@@ -63,7 +63,11 @@ waits in a queue). It answers `upload_url` on the platform's own origin
 
 Each file is filed in the folder as the person who made the link, with the
 upload limit, the denied types and `if_exists` a portal upload has, and the
-answer (201) carries its `reference` and `files_remaining`. A PUT that files
+answer (201) carries its `reference` and `files_remaining`. A link issued with
+`if_exists: replace` (the tool's parameter, or the dialog's choice) records a
+PUT to an address that already holds a file as that file's next version, with
+its id, URI and filename kept; a link issued without it never overwrites a
+file, and such a PUT is refused (422) (#2854). A PUT that files
 nothing (a body past the size answers 413, a refused type 422) gives its place
 back, so the service can send it again. A full, revoked, expired or unknown
 link answers 404, told apart to no one.

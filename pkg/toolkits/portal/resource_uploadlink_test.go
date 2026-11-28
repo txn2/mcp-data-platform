@@ -65,6 +65,15 @@ func TestUploadLink(t *testing.T) {
 	} {
 		assert.True(t, callResource(t, tk, in).IsError, label)
 	}
+	// #2854: a link may be issued to replace the file at its address, and the
+	// choice reaches the issuer; the default and "fail" refuse an overwrite.
+	for _, v := range []string{"replace", " replace ", "fail", ""} {
+		in := linkInput()
+		in.IfExists = v
+		res = callResource(t, tk, in)
+		require.False(t, res.IsError, "if_exists %q: %s", v, errText(t, res))
+		assert.Equal(t, strings.TrimSpace(v), links.asked.IfExists, v)
+	}
 	links.err = resourceupload.ErrRefused
 	res = callResource(t, tk, linkInput())
 	assert.True(t, res.IsError)

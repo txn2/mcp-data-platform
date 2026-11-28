@@ -99,7 +99,7 @@ func TestIssue1941_ALibraryLoadedAtItsVersionRuns(t *testing.T) {
 		t.Errorf("validate does not report the library it loads: %v", report["libraries"])
 	}
 	refused, text, err := c.callRaw("run_script", map[string]any{"name": lib, "wait_seconds": 5})
-	if err != nil || !refused.IsError || !strings.Contains(text, "is a library") {
+	if err != nil || !refused.IsError || !strings.Contains(text, "the script is a library, which other scripts load") {
 		t.Errorf("run_script ran a library: %v %s", err, text)
 	}
 }

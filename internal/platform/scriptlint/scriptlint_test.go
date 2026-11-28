@@ -200,6 +200,23 @@ func TestCheck_AHandlerWithoutMainIsNotALibrary(t *testing.T) {
 	assert.NotContains(t, rules(res), RuleEntryPoint)
 }
 
+// A policy's or a transform's script, decide(call) or transform(call, result)
+// and no main(), is run by the platform and is not a library (#2852). A helper
+// of either name taking other parameters, beside a main(), is a helper and
+// checked for nothing.
+func TestCheck_APolicyOrTransformWithoutMainIsNotALibrary(t *testing.T) {
+	for _, src := range []string{
+		"def decide(call):\n    \"\"\"Allows.\"\"\"\n    return platform.allow() if call else platform.deny(\"none\")\n",
+		"def transform(call, result):\n    \"\"\"Passes.\"\"\"\n    return result if call else platform.allow()\n",
+	} {
+		res := Check(src)
+		assert.NotContains(t, rules(res), RuleLibraryEffect, src)
+		assert.NotContains(t, rules(res), RuleEntryPoint, src)
+	}
+	helper := Check("def main():\n    \"\"\"Runs.\"\"\"\n    print(transform([1]))\n\ndef transform(rows):\n    \"\"\"Shapes.\"\"\"\n    return rows\n")
+	assert.NotContains(t, rules(helper), RuleEntryPoint)
+}
+
 // declared is the line a Site routing script declares its integration with.
 const declared = "INTEGRATION = \"site_routing\"\n\n"
 

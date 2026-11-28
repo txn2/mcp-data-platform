@@ -951,7 +951,7 @@ A `create` declares what the bytes are in `content_type`; a create that does not
 |-----------|------|----------|---------|-------------|
 | `action` | string | Yes | - | One of: `create`, `replace_content`, `get`, `list`, `delete` |
 | `reference` | string | Conditional | - | The resource to act on: `mcp:resource:<id>`, from a `search` hit, a `fetch` document, or a `create`. Required for `replace_content`; for `get` and `delete` it is the alternative to naming the address |
-| `if_exists` | string | No | `fail` | What a `create` does when the address already holds a file: `fail` refuses it, `replace` records the next version of what is there |
+| `if_exists` | string | No | `fail` | What a `create`, an `extract` or a PUT to an `upload_link` does when the address already holds a file: `fail` refuses it, `replace` records the next version of what is there. For `upload_link` it is chosen when the link is issued |
 | `force` | boolean | No | `false` | Delete a file even though something still points at it |
 | `limit` | integer | No | `100` | How many files one page of a `list` holds; 100 is also the largest page |
 | `offset` | integer | No | `0` | How many files to skip before a `list`'s page |

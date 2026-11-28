@@ -56,6 +56,8 @@ func TestLoadsAndRefs(t *testing.T) {
 	assert.Error(t, loads[3].Err)
 	assert.Equal(t, []Ref{{"a", 1}, {"b", 2}}, Refs(src), "each version once, in source order, the malformed one dropped")
 	assert.Equal(t, []Ref{}, Refs("def ("), "a source that does not parse loads nothing")
+	assert.Equal(t, []string{"a@1", "b@2"}, LoadKeys(src), "the library_loads column's form")
+	assert.Equal(t, []string{}, LoadKeys("def ("))
 	assert.False(t, IsLibrary(file))
 	assert.False(t, SourceIsLibrary(src))
 	assert.True(t, SourceIsLibrary("def f():\n    return 1\n"))
@@ -63,6 +65,8 @@ func TestLoadsAndRefs(t *testing.T) {
 		"a form script is not a library (#2176)")
 	assert.False(t, SourceIsLibrary("def ("))
 	assert.False(t, SourceIsLibrary("def handle(req):\n    return 1\n"), "an endpoint's handle makes a script (#2172)")
+	assert.False(t, SourceIsLibrary("def decide(call):\n    return None\n"), "a policy's decide makes a script (#2852)")
+	assert.False(t, SourceIsLibrary("def transform(call, result):\n    return result\n"), "a transform's transform makes a script (#2852)")
 	assert.False(t, SourceIsLibrary("INTEGRATION = \"site_routing\"\n\ndef route(req):\n    return {}\n"), "a declared integration's route makes a script (#2659)")
 	assert.True(t, SourceIsLibrary("def route(req):\n    return {}\n"), "route in a script declaring no integration is a helper (#2683)")
 }

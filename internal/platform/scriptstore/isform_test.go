@@ -71,8 +71,8 @@ func TestWritesIsFormFromTheSource(t *testing.T) {
 			s, mock := newMock(t)
 			mock.ExpectBegin()
 			mock.ExpectQuery(regexp.QuoteMeta("UPDATE scripts")).
-				WithArgs(argsWithAt(18, 18, tc.want)...).
-				WillReturnRows(sqlmock.NewRows([]string{"changed"}).AddRow(false))
+				WithArgs(argsWithAt(19, 18, tc.want)...).
+				WillReturnRows(sqlmock.NewRows([]string{"changed", "library"}).AddRow(false, false))
 			expectRestamp(mock)
 			mock.ExpectCommit()
 

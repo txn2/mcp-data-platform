@@ -131,6 +131,18 @@ func Refs(source string) []Ref {
 	return out
 }
 
+// LoadKeys is the "<name>@<version>" list of the library versions source
+// loads, in source order, each once: what the scripts table's library_loads
+// column holds (#1941).
+func LoadKeys(source string) []string {
+	refs := Refs(source)
+	out := make([]string, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, r.String()[len(Prefix):])
+	}
+	return out
+}
+
 // IsLibrary reports whether file is a library: it defines neither main(), an
 // endpoint's handle() (#2172), a form's form_spec() or form_submit() (#2176)
 // nor the function of an integration it declares (#2659, #2683) at its top

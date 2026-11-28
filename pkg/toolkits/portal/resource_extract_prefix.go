@@ -94,7 +94,7 @@ func prefixExtractionOf(input manageResourceInput) (PrefixExtraction, error) {
 		return PrefixExtraction{}, errors.New("path is required for extract: it is the folder the objects are filed " +
 			"under; an object's own folders under the prefix are created beneath it")
 	}
-	if err := validateIfExists(input.IfExists); err != nil && !replaceIfExists(input.IfExists) {
+	if err := validateIfExists(input.IfExists); err != nil {
 		return PrefixExtraction{}, err
 	}
 	if err := validateIndex(input.Index); err != nil {

@@ -860,9 +860,11 @@ func TestEnable_TurningAWebhookOnIsHeldToTheSourceRule(t *testing.T) {
 // never runs, so no kind of handler is added to it, whoever asks, and nothing
 // is written.
 func TestSet_ALibraryHoldsNoHandler(t *testing.T) {
+	t.Run("stored before its function made it a script", testStoredLibraryNamesTheWayOut)
+
 	ctx := context.Background()
 	w := newWorld()
-	lib := w.add("s1", "dates", "jane@example.com", "def handle(req):\n    return 1\n")
+	lib := w.add("s1", "dates", "jane@example.com", "def keep(n):\n    return n\n")
 	lib.Library = true
 	svc := w.service()
 	for _, req := range []SetRequest{
@@ -881,4 +883,16 @@ func TestSet_ALibraryHoldsNoHandler(t *testing.T) {
 
 	_, err := svc.Set(ctx, SetRequest{Caller: bob, Script: lib, Kind: KindSchedule, Cron: "@daily"})
 	require.ErrorIs(t, err, ErrNotAllowed, "who may act is decided before what the script is")
+}
+
+// testStoredLibraryNamesTheWayOut: a library saved before transform() made a
+// source a script (#2852) is refused, naming the save that makes it one.
+func testStoredLibraryNamesTheWayOut(t *testing.T) {
+	w := newWorld()
+	lib := w.add("s1", "passthrough", "jane@example.com", "def transform(_call, result):\n    return result\n")
+	lib.Library = true
+	_, err := w.service().Set(context.Background(), SetRequest{Caller: jane, Script: lib, Kind: KindSchedule, Cron: "@daily"})
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.Contains(t, err.Error(), "passthrough is stored as a library, though its source defines a function the platform calls; "+
+		"save it again (manage_script update) and it becomes a script")
 }

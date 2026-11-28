@@ -10,10 +10,10 @@ import (
 const (
 	// DecideName is a policy's: decide(call) returns platform.allow(),
 	// platform.deny(reason) or platform.require_approval(approvers, summary).
-	DecideName = "decide"
+	DecideName = scriptdialect.DecideName
 	// TransformName is a transform's: transform(call, result) returns the
 	// result the caller gets.
-	TransformName = "transform"
+	TransformName = scriptdialect.TransformName
 	// WatchEntry is a watch's: main(), reading the call from run.call.
 	WatchEntry = "main"
 )

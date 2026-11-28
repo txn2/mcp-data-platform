@@ -94,7 +94,7 @@ func TestALoadCycleIsRefused(t *testing.T) {
 	assert.Contains(t, res.Refusal, "a library cannot load itself")
 }
 
-func TestAScriptAndALibraryDoNotTurnIntoEachOther(t *testing.T) {
+func TestAScriptDoesNotTurnIntoALibrary(t *testing.T) {
 	g := &Gate{Libraries: libraries{}}
 	res := g.Check(context.Background(), Request{
 		Name: "answer", Source: doubler, Caller: jane,
@@ -102,13 +102,20 @@ func TestAScriptAndALibraryDoNotTurnIntoEachOther(t *testing.T) {
 	})
 	require.True(t, res.Refused())
 	assert.Contains(t, res.Refusal, "would make it a library")
+}
 
-	res = g.Check(context.Background(), Request{
-		Name: "doubler", Source: usesDoubler, Caller: jane,
-		Existing: &script.Script{Name: "doubler", Library: true, Source: doubler},
+// #2852: a library saved before decide() and transform() were entries, or one
+// that gains a main(), is saved in place as a script; the store keeps it a
+// library while another script loads it.
+func TestALibraryGainingAnEntryIsSavedAsAScript(t *testing.T) {
+	g := &Gate{Libraries: libraries{}}
+	transform := "def transform(_call, result):\n    \"\"\"Return the call's result unchanged.\"\"\"\n    return result\n\n" +
+		"def test_transform():\n    \"\"\"Checks the result passes through.\"\"\"\n    assert.eq(transform({}, {\"rows\": 1}), {\"rows\": 1})\n"
+	res := g.Check(context.Background(), Request{
+		Name: "passthrough", Source: transform, Caller: jane,
+		Existing: &script.Script{Name: "passthrough", Library: true, Source: transform},
 	})
-	require.True(t, res.Refused())
-	assert.Contains(t, res.Refusal, "this is a library")
+	assert.False(t, res.Refused(), res.Refusal)
 }
 
 func TestANewLibraryNeedsAnUnusedName(t *testing.T) {

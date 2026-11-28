@@ -87,7 +87,7 @@ func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {
 // indexChanged is that answer.
 func expectLiveRowUpdate(mock sqlmock.Sqlmock, indexChanged bool) {
 	mock.ExpectQuery(regexp.QuoteMeta("UPDATE scripts")).
-		WillReturnRows(sqlmock.NewRows([]string{"changed"}).AddRow(indexChanged))
+		WillReturnRows(sqlmock.NewRows([]string{"changed", "library"}).AddRow(indexChanged, false))
 	expectRestamp(mock)
 }
 
@@ -102,7 +102,7 @@ func expectRestamp(mock sqlmock.Sqlmock) {
 // longer exists: no row is returned, which is how the statement reports it.
 func expectLiveRowUpdateMissing(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(regexp.QuoteMeta("UPDATE scripts")).
-		WillReturnRows(sqlmock.NewRows([]string{"changed"}))
+		WillReturnRows(sqlmock.NewRows([]string{"changed", "library"}))
 }
 
 // TestGetByName_ResolvesWithinTheOwner proves a name lookup names an owner: two

@@ -112,7 +112,7 @@ func TestUpdate_TurningExclusiveOnWithTwoRunsOpenIsRefused(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("UPDATE scripts")).
-		WillReturnRows(sqlmock.NewRows([]string{"changed"}).AddRow(false))
+		WillReturnRows(sqlmock.NewRows([]string{"changed", "library"}).AddRow(false, false))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs SET exclusive")).
 		WithArgs("script_1", true, false).WillReturnError(errExclusiveConflict)
 	mock.ExpectRollback()
@@ -129,7 +129,7 @@ func TestUpdate_ARestampFaultIsWrapped(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("UPDATE scripts")).
-		WillReturnRows(sqlmock.NewRows([]string{"changed"}).AddRow(false))
+		WillReturnRows(sqlmock.NewRows([]string{"changed", "library"}).AddRow(false, false))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs SET exclusive")).WillReturnError(errors.New("boom"))
 	mock.ExpectRollback()
 
@@ -146,7 +146,7 @@ func TestUpdate_TurningQueueOnStampsTheOpenRunsQueued(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("UPDATE scripts")).
-		WillReturnRows(sqlmock.NewRows([]string{"changed"}).AddRow(false))
+		WillReturnRows(sqlmock.NewRows([]string{"changed", "library"}).AddRow(false, false))
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE script_runs SET exclusive = $2, queued = $3")).
 		WithArgs("script_1", false, true).WillReturnError(&pq.Error{Code: pgUniqueViolation, Constraint: queuedRunningIndex})
 	mock.ExpectRollback()

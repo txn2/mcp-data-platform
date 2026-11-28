@@ -144,17 +144,31 @@ func DeclaredIntegration(file *syntax.File) string {
 
 // IsEntry reports whether file's top-level function name is one the
 // platform calls: main(), an endpoint's handle(), a form's form_spec() and
-// form_submit() always, and an integration's function only in a script
-// declaring that integration (#2683). A script defining one is a script,
-// not a library.
+// form_submit() always, a policy's decide(call) and a transform's
+// transform(call, result) when defined with those parameters (#2852), so a
+// helper of the same name taking others stays a helper, and an integration's
+// function only in a script declaring that integration (#2683). A script
+// defining one is a script, not a library.
 func IsEntry(file *syntax.File, name string) bool {
 	switch name {
 	case EntryPointName, HandlerName, FormSpecName, FormSubmitName:
 		return true
+	case DecideName:
+		return DefOf(file, name, 1) != nil
+	case TransformName:
+		return DefOf(file, name, 2) != nil
 	}
 	fn, ok := Integrations[DeclaredIntegration(file)]
 	return ok && fn == name
 }
+
+// DecideName and TransformName are the functions a tool-call handler of its
+// own kind calls (#2852): a policy's decide(call) and a transform's
+// transform(call, result). internal/platform/callhandler holds the contract.
+const (
+	DecideName    = "decide"
+	TransformName = "transform"
+)
 
 // FormSpecName and FormSubmitName are the functions a form endpoint's
 // requests call instead (#2176): the spec on a GET, and the checked

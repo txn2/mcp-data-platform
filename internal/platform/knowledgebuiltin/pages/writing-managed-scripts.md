@@ -67,8 +67,10 @@ are not signed in takes a version an administrator approved (`manage_approval`).
 
 Before writing a helper that pages through an API, works out a date window or
 shapes a response, list the deployment's libraries (`manage_script command=list
-library=true`) and read the ones that sound right. A library is a source with no
-`main()` and no `handle()`, and a script loads it at a pinned version:
+library=true`) and read the ones that sound right. A library is a source that
+defines no function the platform calls (`main()`, `handle(req)`, a form's
+functions, a policy's `decide(call)`, a transform's `transform(call, result)`),
+and a script loads it at a pinned version:
 `load("lib:date-windows@3", "last_week")`.
 
 A save that goes through answers `shared_code`: each function in the source
