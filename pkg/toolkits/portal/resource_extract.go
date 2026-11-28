@@ -124,7 +124,7 @@ func extractionOf(input manageResourceInput) (ArchiveExtraction, error) {
 			"members are filed under, for example pipelines/feed/staging; a member's own folders are " +
 			"created beneath it")
 	}
-	if err := validateIfExists(input.IfExists); err != nil && !replaceIfExists(input.IfExists) {
+	if err := validateIfExists(input.IfExists); err != nil {
 		return ArchiveExtraction{}, err
 	}
 	if err := validateIndex(input.Index); err != nil {

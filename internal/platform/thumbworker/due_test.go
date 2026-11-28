@@ -59,25 +59,58 @@ func (d *dueWork) ClearCollectionThumbnailWork(context.Context, int) (int64, err
 	return d.clear()
 }
 
-// A pass clears every kind's settled rows before it claims, and a full clear
-// batch counts as work found, so the worker comes straight back for the rest
-// rather than waiting a poll per thousand rows (#2084).
-func TestPass_AFullClearBatchIsWorkFound(t *testing.T) {
-	assets := &fakeAssets{dueWork: dueWork{clears: []int64{clearBatch, 3}}}
-	res := &fakeResources{dueWork: dueWork{clears: []int64{5}}}
-	colls := &fakeCollections{dueWork: dueWork{clearErr: errors.New("db down")}}
+// A pass clears every kind's settled rows, a batch at a time until one comes
+// back short, before it claims (#2853): a due set holding thousands of files
+// no tile is owed for is emptied in one pass rather than re-read by a claim
+// per thousand rows. A kind whose clear fails stops there and is logged.
+func TestPass_ClearsEverySettledRowBeforeItClaims(t *testing.T) {
+	assets := &fakeAssets{clears: []int64{clearBatch, clearBatch, 3}}
+	res := &fakeResources{clears: []int64{5}}
+	colls := &fakeCollections{clearErr: errors.New("db down")}
 	w := New(Tuning{}, Deps{Drawer: &fakeDrawer{}, Assets: assets, Resources: res, Collections: colls})
 
-	if !w.pass(context.Background()) {
-		t.Error("a pass that cleared a full batch reported no work")
-	}
 	if w.pass(context.Background()) {
-		t.Error("a pass that cleared less than a batch and claimed nothing reported work")
+		t.Error("a pass that cleared every settled row and claimed nothing reported work")
 	}
-	for name, d := range map[string]*dueWork{"assets": &assets.dueWork, "resources": &res.dueWork, "collections": &colls.dueWork} {
-		if _, cleared := d.counts(); cleared != 2 {
-			t.Errorf("%s were cleared %d times in two passes, want 2", name, cleared)
+	for name, tc := range map[string]struct {
+		d    *dueWork
+		want int
+	}{"assets": {&assets.dueWork, 3}, "resources": {&res.dueWork, 1}, "collections": {&colls.dueWork, 1}} {
+		if _, cleared := tc.d.counts(); cleared != tc.want {
+			t.Errorf("%s were cleared %d times in one pass, want %d", name, cleared, tc.want)
 		}
+	}
+}
+
+// A pass stops clearing at maxClearRounds full batches, and reports work so
+// the worker comes straight back for the rest rather than waiting a poll.
+func TestPass_StopsClearingAtTheBoundAndComesBack(t *testing.T) {
+	clears := make([]int64, maxClearRounds+1)
+	for i := range clears {
+		clears[i] = clearBatch
+	}
+	res := &fakeResources{clears: clears}
+	w := New(Tuning{}, Deps{Drawer: &fakeDrawer{}, Resources: res})
+
+	if !w.pass(context.Background()) {
+		t.Error("a pass that stopped on a full batch reported no work")
+	}
+	if _, cleared := res.counts(); cleared != maxClearRounds {
+		t.Errorf("resources were cleared %d times in one pass, want %d", cleared, maxClearRounds)
+	}
+}
+
+// A context ended between batches stops the drain after the batch in hand.
+func TestDrainDue_StopsWhenTheContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	more, err := drainDue(ctx, func(context.Context) (int64, error) {
+		calls++
+		cancel()
+		return clearBatch, nil
+	})
+	if err != nil || !more || calls != 1 {
+		t.Errorf("drainDue = (%v, %v) after %d calls, want (true, nil) after 1", more, err, calls)
 	}
 }
 

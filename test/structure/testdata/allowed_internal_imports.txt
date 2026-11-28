@@ -1782,6 +1782,7 @@ internal/platform/scripthandler -> internal/platform/callhandler
 internal/platform/scripthandler -> internal/platform/integration
 internal/platform/scripthandler -> internal/platform/scriptevents
 internal/platform/scripthandler -> internal/platform/scriptevents/sourcerule
+internal/platform/scripthandler -> internal/platform/scriptlib
 internal/platform/scripthandler -> internal/platform/scriptsave
 internal/platform/scripthandler -> internal/platform/scriptstore
 internal/platform/scripthandler -> internal/webhook/whsource

@@ -21,9 +21,10 @@ var hostNames = []string{"platform", "run"}
 // A script an endpoint calls defines handle(req) (#2172), which takes the
 // request as its one parameter, or a form's form_spec(req) and
 // form_submit(req, values) (#2176), and a Site routing script route(req)
-// (#2659) once it declares INTEGRATION = "site_routing" (#2683); one that
-// defines any of them and no main() is a script rather than a library, since
-// the platform runs it. A route() in a script declaring no integration is a
+// (#2659) once it declares INTEGRATION = "site_routing" (#2683), and a
+// tool-call policy decide(call) or transform transform(call, result) (#2852);
+// one that defines any of them and no main() is a script rather than a
+// library, since the platform runs it. A route() in a script declaring no integration is a
 // helper like any other, checked for nothing.
 func (l *linter) entryPoint() {
 	var main *syntax.DefStmt
@@ -37,8 +38,11 @@ func (l *linter) entryPoint() {
 			main = d
 			continue
 		}
-		if want, ok := requestHandlers[d.Name.Name]; ok && scriptdialect.IsEntry(l.file, d.Name.Name) {
-			called = true
+		if !scriptdialect.IsEntry(l.file, d.Name.Name) {
+			continue
+		}
+		called = true
+		if want, ok := requestHandlers[d.Name.Name]; ok {
 			l.handlerParams(d, want)
 		}
 	}
@@ -74,7 +78,9 @@ type requestHandler struct {
 	hint   string
 }
 
-// requestHandlers are the functions an endpoint's requests call, by name.
+// requestHandlers are the functions an endpoint's requests call, by name. A
+// policy's decide(call) and a transform's transform(call, result) are entries
+// only with those parameters (scriptdialect.IsEntry), so they need no check.
 var requestHandlers = map[string]requestHandler{
 	scriptdialect.HandlerName: {
 		1, "handle() must take one parameter, the request",

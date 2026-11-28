@@ -976,10 +976,13 @@ code it changed, is listed under Source.
 
 ### Libraries
 
-A library is a script with no `main()`: pure code other scripts load, so the
-pagination, date windows, response handling and table shaping many scripts
-repeat is written once (#1941). It is created with `manage_script create` like
-any script, and a source with no `main()` is saved as a library. It is held to
+A library is a script that defines no function the platform calls: no
+`main()`, endpoint `handle(req)`, form functions, policy `decide(call)` or
+transform `transform(call, result)` (#2852). It is pure code other scripts
+load, so the pagination, date windows, response handling and table shaping many
+scripts repeat is written once (#1941). It is created with `manage_script
+create` like any script, and a source defining none of those is saved as a
+library. It is held to
 the same checks as a script: one format, the rules above, and tests reaching
 80% of its statements. Its tests call its functions directly:
 
@@ -1031,8 +1034,13 @@ def main():
 - **A library is never run or scheduled.** `run_script`, `run_draft` and a
   schedule refuse it. It cannot be deleted while a script's current source
   loads it; the refusal names those scripts.
-- **A script and a library do not turn into each other.** A script keeps its
-  `main()`, and a new version of a library cannot add one.
+- **A script does not turn into a library.** A script keeps its `main()` (or
+  the function its handler calls). A library whose new version defines one of
+  those functions is saved as a script, unless another script's current source
+  loads it, when it stays a library so that script keeps running (#2852). A
+  library saved before `decide` and `transform` made a source a script becomes
+  one on its next save the same way, and a handler set on it before then is
+  refused saying so.
 
 `validate` reports `library: true` for a library and `libraries` for the
 library versions a script loads. The script's contract, the document a

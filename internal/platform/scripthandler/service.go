@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents/sourcerule"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
@@ -238,9 +239,22 @@ func (s *Service) checkSet(ctx context.Context, req SetRequest) (Kind, error) {
 		return Kind{}, err
 	}
 	if req.Script.Library {
-		return Kind{}, fmt.Errorf("script %s is a library, which other scripts load and which never runs, so nothing starts it: %w", req.Script.Name, ErrInvalid)
+		return Kind{}, libraryRefusal(req.Script)
 	}
 	return k, s.holds(ctx, req, k)
+}
+
+// libraryRefusal is why a handler cannot be set on a library. A library whose
+// source defines a function the platform calls, saved before that function
+// made a script one (#2852), becomes a script on its next save unless another
+// script loads it, and the refusal says so.
+func libraryRefusal(sc *script.Script) error {
+	if !scriptlib.SourceIsLibrary(sc.Source) {
+		return fmt.Errorf("script %s is stored as a library, though its source defines a function the platform calls; "+
+			"save it again (manage_script update) and it becomes a script, unless another script loads it, then set the handler: %w",
+			sc.Name, ErrInvalid)
+	}
+	return fmt.Errorf("script %s is a library, which other scripts load and which never runs, so nothing starts it: %w", sc.Name, ErrInvalid)
 }
 
 // holds refuses a handler req names that is not one of its script's

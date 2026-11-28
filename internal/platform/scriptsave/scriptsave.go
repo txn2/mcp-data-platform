@@ -329,7 +329,7 @@ func carriedFirst(carried map[string][]byte, stored scripttest.Loader) scripttes
 }
 
 // checkLibraries returns why the source's libraries refuse the save, or "":
-// a script and a library do not turn into each other, a new library's name is
+// a script does not turn into a library, a new library's name is
 // not another library's, and every load names a library version that exists,
 // with no cycle among them (#1941).
 func (g *Gate) checkLibraries(ctx context.Context, req Request, source string) string {
@@ -355,21 +355,17 @@ func (g *Gate) checkLibraries(ctx context.Context, req Request, source string) s
 	return "a load names a library that cannot be loaded, so the source was not saved: " + strings.Join(parts, " | ")
 }
 
-// kindChange refuses a save that would turn a script into a library or a
-// library into a script: which one a script is was decided when it was
-// created, and the scripts loading a library, or the schedule running a
-// script, depend on it staying so.
+// kindChange refuses a save that would turn a script into a library: the
+// handlers and schedule running a script depend on it staying one. A library
+// whose new source defines a function the platform calls (main(), handle(),
+// decide(), transform(), ...) may become a script (#2852); the store keeps it
+// a library while another script's current source loads it.
 func kindChange(existing *script.Script, library bool) string {
-	switch {
-	case existing == nil || existing.Library == library:
+	if existing == nil || existing.Library || !library {
 		return ""
-	case existing.Library:
-		return "this is a library, and a library defines no main(), so it was not saved; " +
-			"a script that runs is created as a new script that loads this library"
-	default:
-		return "this script defines no main(), which would make it a library, so it was not saved; " +
-			"keep the script's work in `def main():`, or create a new script for the library"
 	}
+	return "this script defines no main() or other function the platform calls, which would make it a library, " +
+		"so it was not saved; keep the script's work in `def main():`, or create a new script for the library"
 }
 
 // nameTaken refuses creating a library under a name another library has: a

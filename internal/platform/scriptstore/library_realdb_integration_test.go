@@ -75,3 +75,38 @@ func TestRealDB_Libraries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, listed)
 }
+
+// TestRealDB_ALibraryGainingAnEntryBecomesAScript runs the update's library
+// column against the real schema (#2852): a library whose source now defines
+// a function the platform calls becomes a script, unless another script's
+// current source loads it, and a script never becomes a library.
+func TestRealDB_ALibraryGainingAnEntryBecomesAScript(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db)
+	ctx := context.Background()
+
+	// Saved as a library before transform() was an entry: the row says so.
+	stuck := &script.Script{Name: "passthrough", Source: "def keep(n):\n    return n\n", OwnerEmail: "jane@example.com", Enabled: true}
+	require.NoError(t, s.Create(ctx, stuck, testAuthor))
+	require.True(t, stuck.Library)
+	stuck.Source = "def transform(_call, result):\n    return result\n"
+	require.NoError(t, s.UpdateWithVersion(ctx, stuck, testAuthor))
+	assert.False(t, stuck.Library, "the record carries what the row now says")
+	got, err := s.GetByID(ctx, stuck.ID)
+	require.NoError(t, err)
+	assert.False(t, got.Library, "nothing loads it, so it is a script")
+
+	// A loaded library stays one, whatever its source now defines.
+	loaded := &script.Script{Name: "shared-scaler", Source: "def scale(n):\n    return n * 2\n", OwnerEmail: "jane@example.com", Enabled: true}
+	require.NoError(t, s.Create(ctx, loaded, testAuthor))
+	user := &script.Script{Name: "nightly", Source: "load(\"lib:shared-scaler@1\", \"scale\")\n\ndef main():\n    print(scale(1))\n", OwnerEmail: "bob@example.com", Enabled: true}
+	require.NoError(t, s.Create(ctx, user, testAuthor))
+	loaded.Source = "def scale(n):\n    return n * 2\n\ndef main():\n    print(scale(2))\n"
+	require.NoError(t, s.UpdateWithVersion(ctx, loaded, testAuthor))
+	assert.True(t, loaded.Library, "a script loads it, so it stays a library")
+
+	// A script whose source no longer defines an entry stays a script.
+	user.Source = "def scale(n):\n    return n\n"
+	require.NoError(t, s.UpdateWithVersion(ctx, user, testAuthor))
+	assert.False(t, user.Library)
+}

@@ -45,9 +45,18 @@ const (
 	// becomes due wakes it through NOTIFY; the poll is for a missed signal
 	// and for a hold coming due.
 	maxIdlePoll = time.Minute
-	// clearBatch is how many due rows of each kind one pass takes out of the
-	// due set when the renderer owes them nothing (#2084).
-	clearBatch           = 1000
+	// clearBatch is how many due rows of each kind one clear statement takes
+	// out of the due set when the renderer owes them nothing (#2084).
+	clearBatch = 1000
+	// maxClearRounds is how many full clear batches of one kind a pass takes
+	// before it claims (#2853). The claim reads every due row, so a due set
+	// left holding thousands of files no tile is owed for (a bulk import of
+	// files of a type nothing draws) made each claim on each replica re-read
+	// them all, a pass per thousand cleared: seconds of CPU per claim for
+	// minutes, the whole database's. Clearing them first makes that one read
+	// per row; the bound keeps one pass from holding the worker on a due set
+	// of millions, and a pass that reaches it reports work and comes back.
+	maxClearRounds       = 100
 	defaultConcurrency   = 1
 	defaultRenderTimeout = 45 * time.Second
 	defaultMaxAttempts   = 5
@@ -329,9 +338,9 @@ func (w *Worker) pass(ctx context.Context) bool {
 	if !w.rendererAnswers(ctx) {
 		return false
 	}
-	// The due rows owed nothing leave the due set first; a full batch says
-	// more may wait.
-	cleared := w.clear(ctx) >= clearBatch
+	// The due rows owed nothing leave the due set first, every one of them up
+	// to the bound, so the claims below read only rows owed a tile (#2853).
+	cleared := w.clear(ctx)
 	// Each kind is drawn whatever the one before it found.
 	assets := w.drawBatch(ctx, w.claimAssets(ctx))
 	resources := w.drawBatch(ctx, w.claimResources(ctx))
@@ -341,29 +350,47 @@ func (w *Worker) pass(ctx context.Context) bool {
 	return cleared || assets || resources || collections || scripts || sites
 }
 
-// clear takes the due rows each kind owes nothing out of the due set and
-// returns the most one kind cleared.
-func (w *Worker) clear(ctx context.Context) int64 {
-	var most int64
-	note := func(kind string, n int64, err error) {
+// clear takes the due rows each kind owes nothing out of the due set, a
+// batch at a time until a batch comes back short or maxClearRounds were full,
+// and reports whether any kind may have more waiting.
+func (w *Worker) clear(ctx context.Context) bool {
+	more := false
+	drain := func(kind string, clearOne func(context.Context) (int64, error)) {
+		full, err := drainDue(ctx, clearOne)
 		if err != nil {
 			slog.ErrorContext(ctx, "thumbnails: clearing settled rows failed", "kind", kind, logKeyError, logsan.SanitizeForLog(err.Error()))
 		}
-		most = max(most, n)
+		more = more || full
 	}
 	if w.deps.Assets != nil {
-		n, err := w.deps.Assets.ClearThumbnailWork(ctx, Renderer, clearBatch)
-		note(kindAsset, n, err)
+		drain(kindAsset, func(ctx context.Context) (int64, error) {
+			return w.deps.Assets.ClearThumbnailWork(ctx, Renderer, clearBatch)
+		})
 	}
 	if w.deps.Resources != nil {
-		n, err := w.deps.Resources.ClearThumbnailWork(ctx, Renderer, clearBatch)
-		note(kindResource, n, err)
+		drain(kindResource, func(ctx context.Context) (int64, error) {
+			return w.deps.Resources.ClearThumbnailWork(ctx, Renderer, clearBatch)
+		})
 	}
 	if w.deps.Collections != nil {
-		n, err := w.deps.Collections.ClearCollectionThumbnailWork(ctx, clearBatch)
-		note(kindCollection, n, err)
+		drain(kindCollection, func(ctx context.Context) (int64, error) {
+			return w.deps.Collections.ClearCollectionThumbnailWork(ctx, clearBatch)
+		})
 	}
-	return most
+	return more
+}
+
+// drainDue runs clearOne until it clears less than a batch, fails, the
+// context ends, or maxClearRounds batches were full, and reports whether it
+// stopped on a full batch, so more may wait.
+func drainDue(ctx context.Context, clearOne func(context.Context) (int64, error)) (bool, error) {
+	for round := 0; round < maxClearRounds && ctx.Err() == nil; round++ {
+		n, err := clearOne(ctx)
+		if err != nil || n < clearBatch {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // claimAssets claims one batch of assets.

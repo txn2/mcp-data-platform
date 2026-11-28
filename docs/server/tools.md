@@ -956,7 +956,7 @@ The other three actions close the lifecycle around those two (#1665). `get` answ
 |-----------|------|----------|---------|-------------|
 | `action` | string | Yes | - | `create`, `replace_content`, `update`, `get`, `list`, `delete` or `extract` |
 | `reference` | string | Conditional | - | The resource to act on, `mcp:resource:<id>`. Required for `replace_content`, and for `extract`, where it names the archive; for `get` and `delete` it is the alternative to naming the address |
-| `if_exists` | string | No | `fail` | What a `create` or an `extract` does when an address already holds a file: `fail` refuses it, `replace` records the next version of what is there |
+| `if_exists` | string | No | `fail` | What a `create`, an `extract` or a PUT to an `upload_link` does when an address already holds a file: `fail` refuses it, `replace` records the next version of what is there. For `upload_link` it is chosen when the link is issued |
 | `members` | string | No | every file | For `extract`: a glob choosing members. `*.csv` matches a member's file name wherever it is filed; a pattern with a slash, such as `exports/*.csv`, matches the member's whole path |
 | `force` | boolean | No | `false` | Delete a file even though something still points at it |
 | `limit`, `offset` | integer | No | `100`, `0` | Page a `list`; 100 is also the largest page |

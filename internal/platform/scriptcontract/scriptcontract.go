@@ -722,7 +722,8 @@ FORMS
   src="mcp:form:contact"></iframe>; the form is handed the page's query.
 
 LIBRARIES
-  A library defines no main(), handle(), form_spec() or declared route(): code other scripts load, so the
+  A library defines no main(), handle(), form_spec(), declared route(),
+  decide(call) or transform(call, result): code other scripts load, so the
   pagination, date windows and table shaping many scripts share are written
   once. Create it with manage_script create like any script; with none of
   those functions it is saved as a library. It is held to the same gates (format, lint,
@@ -746,8 +747,9 @@ LIBRARIES
   a draft and a test all run the version named.
   A library's name is unique across the platform, and anyone may load any
   library. A library is never run or scheduled itself, and it cannot be
-  deleted while a script's current source loads it. A script and a library do
-  not turn into each other: a script keeps its main(), and a library gets none.
+  deleted while a script's current source loads it. A script never becomes a
+  library; a library defining one of those functions becomes a script unless
+  a script loads it.
   A script loads a managed resource's text the same way, which is how a page
   script, a SQL file, an HTML template or a GraphQL document is kept as a
   file of its own, edited and reviewed as itself, instead of escaped into one

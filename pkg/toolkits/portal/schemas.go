@@ -511,7 +511,7 @@ var manageResourceSchema = json.RawMessage(`{
     "if_exists": {
       "type": "string",
       "enum": ["fail", "replace"],
-      "description": "What a create or an extract does when a file is already at that address: fail, the default, refuses it, and replace records the NEXT VERSION of the file that is there, keeping its id, its uri and its filename. Pass replace to make a create idempotent, which is what a script landing one rolling file per source wants: it needs no memory of the id it wrote last time, and the result says which of the two happened. An extract checks every member's address before it writes any, so without replace an archive with one member whose address is taken writes nothing."
+      "description": "What a create, an extract or a PUT to an upload_link does when a file is already at that address: fail, the default, refuses it, and replace records the NEXT VERSION of the file that is there, keeping its id, its uri and its filename. For upload_link the choice is made when the link is issued: a link issued without replace never overwrites a file. Pass replace to make a create idempotent, which is what a script landing one rolling file per source wants: it needs no memory of the id it wrote last time, and the result says which of the two happened. An extract checks every member's address before it writes any, so without replace an archive with one member whose address is taken writes nothing."
     },
     "members": {
       "type": "string",

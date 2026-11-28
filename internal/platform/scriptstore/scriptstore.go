@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
@@ -113,17 +112,6 @@ func normalizeSlices(s *script.Script) {
 	}
 }
 
-// libraryLoads is the "<name>@<version>" list the library_loads column holds
-// for source (#1941).
-func libraryLoads(source string) []string {
-	refs := scriptlib.Refs(source)
-	out := make([]string, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, r.Name+"@"+strconv.Itoa(r.Version))
-	}
-	return out
-}
-
 // withTx runs fn inside a transaction, rolling back on error. op names the
 // operation for error wrapping.
 func (s *Store) withTx(ctx context.Context, op string, fn func(tx *sql.Tx) error) error {
@@ -155,7 +143,7 @@ func (s *Store) Create(ctx context.Context, sc *script.Script, author script.Aut
 	sc.Version = 1
 	// Whether a script is a library is decided here, once, from the source it
 	// is created with (#1941).
-	sc.Library, sc.Loads = scriptlib.SourceIsLibrary(sc.Source), libraryLoads(sc.Source)
+	sc.Library, sc.Loads = scriptlib.SourceIsLibrary(sc.Source), scriptlib.LoadKeys(sc.Source)
 	if err := s.withTx(ctx, "create script", func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `
 			INSERT INTO scripts (name, display_name, description, category, source_code, params,
@@ -238,16 +226,21 @@ func (s *Store) Update(ctx context.Context, sc *script.Script) error {
 // chunks. An owner change leaves the hash where it was. A row saved before
 // 000177 has no hash yet and reports a move, which is right: it owes an
 // embedding.
+// A library becomes a script when its source ($19) is not a library's and no
+// other script loads it (#2852); a script never becomes a library here.
 const updateScriptQuery = `
 		UPDATE scripts s
 		   SET name = $2, display_name = $3, description = $4, category = $5,
 		       source_code = $6, params = $7,
 		       owner_email = $8, tags = $9, enabled = $10, status = $11,
 		       superseded_by = $12, deprecated_at = $13, version = $14,
-		       library_loads = $16, exclusive_mode = $17, is_form = $18, index_text_hash = $15, updated_at = NOW()
+		       library_loads = $16, exclusive_mode = $17, is_form = $18, index_text_hash = $15, updated_at = NOW(),
+		       library = s.library AND ($19 OR EXISTS (
+		           SELECT 1 FROM scripts u, unnest(u.library_loads) AS l
+		            WHERE u.id <> s.id AND split_part(l, '@', 1) = s.name))
 		  FROM (SELECT id, index_text_hash AS prev FROM scripts WHERE id = $1 FOR UPDATE) p
 		 WHERE s.id = $1 AND p.id = s.id
-		 RETURNING p.prev IS DISTINCT FROM $15`
+		 RETURNING p.prev IS DISTINCT FROM $15, s.library`
 
 // updateTx writes the live script row within the caller's transaction,
 // reporting whether the write moved the text the scripts index is built from.
@@ -261,7 +254,8 @@ func updateTx(ctx context.Context, tx *sql.Tx, sc *script.Script) (bool, error) 
 		sc.ID, sc.Name, sc.DisplayName, sc.Description, sc.Category, sc.Source, paramsJSON,
 		sc.OwnerEmail, pq.Array(sc.Tags),
 		sc.Enabled, sc.Status, sc.SupersededBy, sc.DeprecatedAt, sc.Version,
-		indexjobs.TextHash(scriptindex.Corpus(sc)), pq.Array(libraryLoads(sc.Source)), sc.Exclusive.Or(), epform.DefinesSource(sc.Source)).Scan(&changed)
+		indexjobs.TextHash(scriptindex.Corpus(sc)), pq.Array(scriptlib.LoadKeys(sc.Source)), sc.Exclusive.Or(), epform.DefinesSource(sc.Source),
+		scriptlib.SourceIsLibrary(sc.Source)).Scan(&changed, &sc.Library)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, fmt.Errorf("script %s not found", sc.ID)
 	}

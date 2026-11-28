@@ -569,13 +569,15 @@ func replaceIfExists(v string) bool {
 	return strings.TrimSpace(v) == ifExistsReplace
 }
 
-// validateIfExists refuses a value that is neither of the two. It is said
+// validateIfExists refuses a value that is neither of the two, and accepts
+// both for every action that takes it (#2854): create, extract and
+// upload_link alike. It is said
 // rather than defaulted because the two behaviors differ in whether an
 // existing file survives, and a misspelled "replace" that silently meant "fail"
 // would look like a platform that lost the write.
 func validateIfExists(v string) error {
 	switch strings.TrimSpace(v) {
-	case "", ifExistsFail:
+	case "", ifExistsFail, ifExistsReplace:
 		return nil
 	default:
 		return fmt.Errorf("if_exists %q is not one this tool takes: pass %q to refuse an address that "+

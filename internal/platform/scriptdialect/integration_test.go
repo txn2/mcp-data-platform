@@ -40,4 +40,10 @@ func TestIsEntry(t *testing.T) {
 	assert.True(t, IsEntry(declared, RouteName))
 	assert.False(t, IsEntry(declared, "helper"))
 	assert.False(t, IsEntry(parsed(t, "INTEGRATION = \"dns\"\n"), RouteName), "an integration the platform does not have makes no entry")
+	// #2852: a policy's decide(call) and a transform's transform(call, result)
+	// are entries; helpers of those names taking other parameters are not.
+	assert.True(t, IsEntry(parsed(t, "def decide(call):\n    return None\n"), DecideName))
+	assert.True(t, IsEntry(parsed(t, "def transform(call, result):\n    return result\n"), TransformName))
+	assert.False(t, IsEntry(parsed(t, "def decide(a, b):\n    return a\n"), DecideName))
+	assert.False(t, IsEntry(parsed(t, "def transform(rows):\n    return rows\n"), TransformName))
 }
