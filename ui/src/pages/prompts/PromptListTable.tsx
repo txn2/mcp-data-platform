@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import { markdownToPlainText } from "@/lib/markdownText";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { SortableHead } from "./primitives";
 import { PromptStatusBadge } from "./PromptStatusBadge";
 import { formatLastRun, usageBadge, type UsageBadgeInfo } from "./promptUsage";
@@ -48,6 +49,7 @@ export function PromptListTable({
   collectionById,
   onOpen,
 }: Props) {
+  const phone = useIsMobile();
   const header = (label: string, key?: SortKey, extra?: string) =>
     sortable && key ? (
       <SortableHead
@@ -61,6 +63,20 @@ export function PromptListTable({
     ) : (
       <TableHead className={cn("px-4 text-muted-foreground", extra)}>{label}</TableHead>
     );
+
+  if (phone) {
+    return (
+      <PromptCards
+        rows={rows}
+        showStatus={showStatus}
+        usageMap={usageMap}
+        usageReady={usageReady}
+        collectionById={collectionById}
+        showCollection={showCollection}
+        onOpen={onOpen}
+      />
+    );
+  }
 
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
@@ -188,5 +204,77 @@ function NameBadges({ row, showStatus, badge }: { row: Row; showStatus: boolean;
         </Badge>
       )}
     </div>
+  );
+}
+
+// PromptCards is the list on a phone (#2463): a table of five columns there
+// was a description one word a line, so each prompt is a card naming it, its
+// marks, its description and its use, opened by a tap.
+type CardProps = Pick<Props, "showStatus" | "usageReady" | "onOpen">;
+
+function PromptCards({
+  rows,
+  usageMap,
+  collectionById,
+  showCollection,
+  ...card
+}: Pick<Props, "rows" | "usageMap" | "collectionById" | "showCollection"> & CardProps) {
+  return (
+    <ul className="divide-y overflow-hidden rounded-lg border bg-card" data-testid="prompt-cards">
+      {rows.map((r) => (
+        <PromptCard
+          key={`${r.prompt.id}-${r.sharedBy ?? "own"}`}
+          row={r}
+          usage={usageMap?.[r.prompt.id]}
+          collection={showCollection && r.prompt.collection_id ? collectionById.get(r.prompt.collection_id) : undefined}
+          {...card}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function PromptCard({
+  row,
+  usage,
+  collection,
+  showStatus,
+  usageReady,
+  onOpen,
+}: CardProps & { row: Row; usage: PromptUsage | undefined; collection: PromptCollection | undefined }) {
+  const p = row.prompt;
+  const badge = usageReady ? usageBadge(usage, p.created_at) : null;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(p)}
+        className="flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-muted/50"
+      >
+        <NameBadges row={row} showStatus={showStatus} badge={badge} />
+        {p.description && (
+          <span className="line-clamp-2 text-sm text-muted-foreground break-words">
+            {markdownToPlainText(p.description)}
+          </span>
+        )}
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {usageReady && (
+            <span>
+              {usage?.run_count ?? 0} runs · {formatLastRun(usage)}
+            </span>
+          )}
+          {row.sharedBy && (
+            <span className="flex items-center gap-1">
+              <Users className="size-3" /> Shared by {row.sharedBy}
+            </span>
+          )}
+          {collection && (
+            <span className="flex items-center gap-1">
+              <FolderOpen className="size-3" /> {collection.name}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
   );
 }

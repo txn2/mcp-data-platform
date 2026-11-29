@@ -191,7 +191,13 @@ func TestIssue1899_AnUploadRaisesTheResourcesCountBeforeTheListing(t *testing.T)
 	const uploaded1899 = 1 << 20
 	c := connect(t)
 	labels := map[string]string{"bucket": issue1899Bucket, "purpose": "resources"}
-	for attempt := 1; attempt <= 3; attempt++ {
+	// Attempts continue until one has a window to itself or attempts1899
+	// passes (#2857): three attempts on a runner with no idle CPU each took
+	// longer than the dev stack's 30-second listing interval, and the
+	// criterion ran out of attempts rather than finding the write's count
+	// wrong. The claim is unchanged; only how long it is looked for.
+	deadline := time.Now().Add(attempts1899)
+	for attempt := 1; time.Now().Before(deadline); attempt++ {
 		awaitSettledUsage(t)
 		// The attempt starts as a listing finishes, so the upload and the
 		// write's count have the time until the next listing to themselves
@@ -224,8 +230,12 @@ func TestIssue1899_AnUploadRaisesTheResourcesCountBeforeTheListing(t *testing.T)
 		}
 		return
 	}
-	t.Fatal("every attempt overlapped a listing; raise DEV_STORAGE_SCAN_INTERVAL and run again")
+	t.Fatalf("every attempt for %s overlapped a listing; raise DEV_STORAGE_SCAN_INTERVAL and run again", attempts1899)
 }
+
+// attempts1899 is how long the upload criterion keeps looking for a window
+// between two listings.
+const attempts1899 = 8 * time.Minute
 
 // TestIssue1899_TheReconcileCountsOneOrphanAndOneDangling: with one object
 // seeded under a platform prefix with no row, and one row pointing at a

@@ -19,6 +19,7 @@
     "screenshots:apps": "playwright test --config e2e/screenshots/mcpapp.config.ts",
     "screenshots:convert": "tsx e2e/screenshots/helpers/convert.ts",
     "test:e2e": "playwright test --config e2e/interactive/playwright.config.ts",
+    "test:phone": "playwright test --config e2e/screenshots/phone.config.ts",
     "test:public-viewer": "playwright test --config e2e/public-viewer/playwright.config.ts"
   },
   "dependencies": {

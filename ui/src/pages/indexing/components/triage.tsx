@@ -45,7 +45,7 @@ function FailedUnitRow({
           size="xs"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="h-auto min-w-0 justify-start px-0 font-normal hover:bg-transparent"
+          className="h-auto min-w-0 shrink justify-start px-0 font-normal hover:bg-transparent"
         >
           {open ? (
             <ChevronDown className="text-muted-foreground" />

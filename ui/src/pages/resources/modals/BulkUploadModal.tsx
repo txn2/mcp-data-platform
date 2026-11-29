@@ -143,7 +143,7 @@ export function BulkUploadModal({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {destination ? (
           <div data-testid="upload-destination" className="rounded-md border bg-muted/40 px-3 py-2">
             <p className="text-xs text-muted-foreground">Destination</p>
@@ -161,7 +161,7 @@ export function BulkUploadModal({
         )}
         <PathField label="Base folder" value={base} onChange={setBase} folders={folders} disabled={batch.running} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="bulk-upload-tags" className="text-xs text-muted-foreground">
             Tags for every file (comma-separated)

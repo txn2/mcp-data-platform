@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useMemo, useState } from "react";
 import { AlertTriangle, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { KnowledgeGraphNode, KnowledgeGraphResponse } from "@/api/portal/hooks";
@@ -77,7 +78,10 @@ export function GraphWorkspace({ data, width, query, onOpenPage, onNavigate }: G
     () => new Set(focus.visible.nodes.filter((n) => matches.has(n.id)).map((n) => n.id)),
     [focus.visible.nodes, matches],
   );
-  const canvasWidth = Math.max(320, width - INSPECTOR_WIDTH);
+  // On a phone the inspector sits under the canvas, which then takes the whole
+  // width (#2463); beside it the canvas is what the inspector leaves.
+  const phone = useIsMobile();
+  const canvasWidth = phone ? Math.max(240, width) : Math.max(320, width - INSPECTOR_WIDTH);
   const layout = useForceLayout(
     focus.visible.nodes,
     focus.visible.edges,
@@ -158,7 +162,7 @@ export function GraphWorkspace({ data, width, query, onOpenPage, onNavigate }: G
         </Alert>
       )}
 
-      <div className="flex gap-3">
+      <div className="flex flex-col gap-3 md:flex-row">
         <GraphCanvas
           nodes={layout.nodes}
           links={layout.links}

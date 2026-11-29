@@ -45,7 +45,10 @@ export function PageHeader({
               running under the actions beside it. */}
           <h2 className="flex items-center gap-2 text-lg font-semibold break-words">
             {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
-            {title}
+            {/* Its own span: a flex row's text is a flex item that will not
+                shrink below its longest word, so a name with no break point
+                held the page open past a phone's width (#2463). */}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
           </h2>
           {urn && <p className="break-all font-mono text-xs text-muted-foreground">{urn}</p>}
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}

@@ -74,6 +74,11 @@ export async function openNamed(page: Page, name: string): Promise<void> {
   const hit = rowNamed(page, name).first();
   await expect(hit).toBeVisible({ timeout: 10_000 });
   await hit.click();
+  // On a phone a tap opens the file: there is no preview pane (#2463).
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await expect(page).toHaveURL(/\/resources\/res-[^/?]+$/);
+    return;
+  }
   const pane = page.getByTestId("preview-file");
   await expect(pane.getByRole("heading", { name, exact: true })).toBeVisible();
   await pane.getByRole("button", { name: "Open", exact: true }).click();

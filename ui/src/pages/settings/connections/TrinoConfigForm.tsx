@@ -10,7 +10,7 @@ import {
 export function TrinoConfigForm({ config, onChange }: ConfigFormProps) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ConfigField
           label="Host"
           value={String(config.host ?? "")}
@@ -29,7 +29,7 @@ export function TrinoConfigForm({ config, onChange }: ConfigFormProps) {
           help="Trino coordinator port (default: 443 for SSL, 8080 for plain)"
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ConfigField
           label="Username"
           value={String(config.user ?? "")}
@@ -46,7 +46,7 @@ export function TrinoConfigForm({ config, onChange }: ConfigFormProps) {
           help="Leave blank to keep the existing password. To use a stored secret, write {{secret:<name>}}; it is read when the connection is saved or the platform starts."
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ConfigField
           label="Default Catalog"
           value={String(config.catalog ?? "")}

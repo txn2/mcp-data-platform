@@ -96,8 +96,7 @@ var capabilities = []capability{
 		return "Discover before you act. `search` is the one way in: one query covers the data " +
 			"catalog and its governance, context documents, knowledge pages, memory, insights, " +
 			"feedback, assets, uploads, prompts, scripts, recorded calls, API endpoints and " +
-			"connections. The answer may not be in the warehouse at all, so do not assume a " +
-			"backend or stop at the first result."
+			"connections. Do not assume a backend or stop at the first result."
 	}},
 	{tool: toolSearch, line: func(has map[string]bool) string { return reuseBullet(has[toolFetch]) }},
 	{tool: toolManagePrompt, line: func(map[string]bool) string {
@@ -136,7 +135,8 @@ var capabilities = []capability{
 	}},
 	{tool: toolSaveAsset, line: func(map[string]bool) string {
 		return "Output is an asset, whatever the user calls it: make it with `save_asset`, " +
-			"never a local file, an install or a bucket. A PowerPoint is a presentation, a report " +
+			"never a local file, an install, a bucket, or your client's artifact or canvas, which " +
+			"others cannot reach. A PowerPoint is a presentation, a report " +
 			"Markdown or HTML, a spreadsheet CSV; name what you make when it differs."
 	}},
 	{tool: toolSaveAsset, line: func(map[string]bool) string {
@@ -175,6 +175,7 @@ const (
 	PageProvenanceCapture     = "platform-provenance-and-the-capture-loop"
 	PageContentTypes          = "platform-content-types-for-stored-files"
 	PageFitAnyScreen          = "platform-documents-that-fit-any-screen"
+	PageWhyAssetsLiveHere     = "platform-why-assets-live-in-the-platform"
 	PagePresentations         = "platform-presentations"
 	PageMaps                  = "platform-maps"
 	PageVisualLibraries       = "platform-visual-libraries"
@@ -195,7 +196,7 @@ type baselinePage struct {
 var baselinePages = []baselinePage{
 	{
 		toolManageScript, PageWritingManagedScripts,
-		"the dialect, what a script may call and who decides, the draft and test loop",
+		"the dialect, what a script may call, the draft and test loop",
 	},
 	{
 		toolManageScript, PageReferenceScript,
@@ -220,6 +221,10 @@ var baselinePages = []baselinePage{
 	{
 		toolSaveAsset, PageContentTypes,
 		"the media type a write must declare",
+	},
+	{
+		toolSaveAsset, PageWhyAssetsLiveHere,
+		"why output is saved here",
 	},
 	{
 		toolSaveAsset, PageFitAnyScreen,
@@ -266,11 +271,11 @@ func pageIndex(has map[string]bool) string {
 	// cannot follow.
 	// The index page is named in the head rather than as an entry, which would
 	// cost a line every session carries for a page that lists the others.
-	head := "What the platform documents about itself (mcp:knowledge_page:" + PageIndex + " lists every page). "
+	head := "Platform pages (mcp:knowledge_page:" + PageIndex + " lists all); "
 	var reach string
 	switch {
 	case has[toolFetch]:
-		reach = "`fetch` one by the reference named here, not by waiting for a search:"
+		reach = "`fetch` one by the reference here:"
 	case has[toolSearch]:
 		reach = "`search` finds one by the slug named here:"
 	default:

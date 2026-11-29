@@ -112,8 +112,39 @@ jobs:
   # for well over an hour, and the tag check waits on this workflow. Each other
   # environment in test/acceptance/environments.txt is one job. The steps are
   # acceptance-run.yml's, which CI's pull request check runs too (#2274).
+  # On a pull request, the tickets whose criteria the branch changed, which
+  # each group repeats beside its time-sensitive criteria (#2857).
+  repeat-set:
+    name: Criteria to repeat
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tickets: ${{ steps.changed.outputs.tickets }}
+    steps:
+      - name: Checkout code
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the tickets the branch changed
+        id: changed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          tickets=""
+          if [ -n "${PR_BASE_SHA:-}" ]; then
+            tickets=$(git diff --name-only "$PR_BASE_SHA...HEAD" -- 'test/acceptance/issue_*_test.go' \
+              | sed -nE 's#^test/acceptance/issue_([0-9]+)(_[a-z0-9_]+)?_test\.go$#\1#p' | sort -un | paste -sd, -)
+          fi
+          echo "tickets=$tickets" >> "$GITHUB_OUTPUT"
+          echo "The branch changed the criteria of tickets: ${tickets:-none}"
+
   acceptance:
     name: Acceptance (${{ matrix.environment }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
+    needs: [repeat-set]
     permissions:
       contents: read
     strategy:
@@ -137,6 +168,8 @@ jobs:
       environment: ${{ matrix.environment }}
       shard: ${{ matrix.shard }}
       id: ${{ matrix.id }}
+      repeat: ${{ github.event_name == 'pull_request' }}
+      repeat-tickets: ${{ needs.repeat-set.outputs.tickets }}
 
   # A red night opens (or comments on) the one tracking issue, and a green one
   # closes it (#2036): a failure nobody reads is how the suite stayed red for

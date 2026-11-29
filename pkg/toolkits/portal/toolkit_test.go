@@ -878,10 +878,16 @@ func advertisedFieldDescription(t *testing.T, tool *mcp.Tool, field string) stri
 	return prop.Description
 }
 
+// clientArtifactPhrase is the one place the advertised surface says
+// "artifact": naming the agent's own client's feature, which output is saved
+// instead of (#2463). The platform's own noun stays asset.
+const clientArtifactPhrase = "your own client offers an artifact, canvas or similar feature"
+
 // TestToolsListVocabulary is the #1029 acceptance check on the advertised
 // surface: a real tools/list response names the portal tools save_asset and
 // manage_asset, and no portal tool's name, description, or input schema uses
-// the word "artifact" anywhere the model reads it.
+// the word "artifact" anywhere the model reads it, except to name the
+// client's own feature save_asset is used in place of.
 func TestToolsListVocabulary(t *testing.T) {
 	tools := advertisedTools(t)
 
@@ -891,6 +897,7 @@ func TestToolsListVocabulary(t *testing.T) {
 		schemaJSON, err := json.Marshal(tool.InputSchema)
 		require.NoError(t, err)
 		surface := tool.Name + "\n" + tool.Title + "\n" + tool.Description + "\n" + string(schemaJSON)
+		surface = strings.Replace(surface, clientArtifactPhrase, "", 1)
 		assert.NotContains(t, strings.ToLower(surface), "artifact",
 			"advertised surface of %q must not use the word artifact", tool.Name)
 	}

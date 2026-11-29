@@ -411,12 +411,12 @@ func TestIssue2436_TheTestPanelMatchesTheRealCall(t *testing.T) {
 // TestIssue2436_AnUnmatchedCallIsNoSlower: with 50 policies bound to other
 // connections, the handlers' layer spends at most a millisecond on at least
 // 99% of the unmatched calls, measured in process, and end to end the calls'
-// p50 and p99 stay within 5% of the same calls with none bound plus an
-// absolute allowance for the runner's noise (#2653), the two states
-// interleaved on the same server under the same limits.
+// median stays within 5% of the same calls with the policies disabled, on top
+// of the noise the runner shows between two blocks of the same state, the
+// states measured in alternating rounds (compareLatency, #2857).
 func TestIssue2436_AnUnmatchedCallIsNoSlower(t *testing.T) {
-	admin := connect(t)
-	owner := connectAs(t, devOwnerAPIKey)
+	admin := connectFor(t, latencySession)
+	owner := connectAtFor(t, baseURL(), devOwnerAPIKey, latencySession)
 	unmatchedLatency(t, admin, owner, "acc-2436-latency", "policy", allowPolicy, "decide")
 }
 

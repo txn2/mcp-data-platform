@@ -1,0 +1,112 @@
+# Every acceptance criterion that asserts a duration, a percentile, a rate, or
+# an order on concurrent or background work (#2857). On a pull request the E2E
+# Nightly runs each of these ACCEPTANCE_REPEAT more times after its group
+# (scripts/acceptance-env.py repeat), beside every criterion the branch
+# changed, so a criterion that fails one run in several fails on the branch
+# and not on main. TestTimeSensitiveCriteriaExist (test/gates) fails on a name
+# no acceptance file declares.
+#
+# <criterion> <class> [once] <what holds it>
+#
+# Classes: relative (two states of the stack compared: compareLatency),
+# throughput (a rate or a burst), deadline (background or cross-replica work
+# by a bound or "at once": pollUntil, or a one-shot whose claim is the next
+# request), absence (nothing happens within a wait), feature-latency (the
+# latency is the claim itself, bounded in timing-exempt.txt with its reason),
+# long (not time-sensitive: listed only to be marked once).
+# "once" marks a criterion that runs for minutes by itself and is never
+# repeated, even when its ticket changed; its own run is the sample.
+
+TestIssue2436_AnUnmatchedCallIsNoSlower relative compareLatency: 7 rounds of baseline, treatment, baseline; bound 5% plus the A/A noise; layer share asserted beside it
+TestIssue2634_AnUnmatchedCallIsNoSlower relative compareLatency, as 2436
+TestIssue2635_AWatchDoesNotDelayTheCall relative compareLatency: 5 rounds toggling the watch, 5% plus 1ms (the run row the watch writes); layer share asserted beside it
+TestIssue1988_ASearchIsNotQueuedBehindABacklog relative searches behind a backlog against idle searches plus 5s and the platform's own allowance for the input already at the embedder (MaxSearchAllowance, 20s); the backlog is minutes
+TestIssue2480_ABurstToAnUnboundSourceDoesNotReadScriptsPerDelivery relative reads during a burst against an idle period of equal length; unchanged
+TestIssue2402_AnEndpointUnderLoadAnswersFromTheStatementCache throughput the 200/s rate and its 0.1% error budget moved to the load workflow's Endpoint latency job; this keeps correct answers and a 90% cache hit rate
+TestIssue1870_AFullBufferRefusesAndStaysBounded throughput unchanged: the bound is the buffer, the 20s is a window for the answers
+TestIssue1870_WindowsCompactOnceAndRetentionFollows throughput once unchanged: polls compaction to minute bounds
+TestIssue2001_UnauthorizedRowsSurviveARateLimitBurst throughput unchanged: the limiter's window is a minute, the counts are polled
+TestIssue2174_ACallerPastTheirLimitGets429AndAnotherIsAnswered throughput unchanged: three sequential requests in one window
+TestIssue2556_BehindATrustedProxyEachClientHasItsOwnLimit throughput unchanged: as 2174
+TestIssue2436_TheRateLimitExampleHoldsTheFourthCall throughput unchanged: the window is an hour
+TestIssue1714_AnUploadThroughOneReplicaIsServedByTheOtherAtOnce deadline unchanged: "at once" is the claim (the next request); its main failure was the product defect fixed in #2704
+TestIssue1714_ARefusedReReadIsReportedTheSameWayByBothReplicasAtOnce deadline unchanged, as above
+TestIssue1714_TheOtherReplicaReportsTheSchemaTheRegisteringReplicaRead deadline unchanged, as above
+TestIssue1714_TheOtherReplicaServesEveryGraphQLToolAtOnce deadline unchanged, as above
+TestIssue1714_TheOtherReplicaTakesAReReadAtOnce deadline unchanged, as above
+TestIssue1715_ACreatedKeyIsListedAndAuthenticatesOnTheOtherReplica deadline unchanged: the next request on the other replica
+TestIssue1745_ListConnectionsReportsTheCatalogAndItsSurface deadline unchanged: the next request on the other replica
+TestIssue1746_TheOtherReplicaBrowsesAConnectionAtOnce deadline unchanged: the next request on the other replica
+TestIssue1746_TheOtherReplicaDiscoversAConnectionAtOnce deadline unchanged: the next request on the other replica
+TestIssue1746_TheOtherReplicaInvokesAConnectionAtOnce deadline unchanged: the next request on the other replica
+TestIssue1746_TheOtherReplicaReportsTheCatalogsOperations deadline unchanged: the next request on the other replica
+TestIssue1757_TheOtherReplicaCallsAKindWithNoCatchUpOfItsOwn deadline unchanged: the next request on the other replica
+TestIssue1757_TheOtherReplicaListsTheConnectionInTheAPIBrowser deadline unchanged: the next request on the other replica
+TestIssue1757_TheOtherReplicaNamesAConnectionAtOnce deadline unchanged: the next request on the other replica
+TestIssue1757_TheOtherReplicaReportsTheConnectionsSurface deadline unchanged: the next request on the other replica
+TestIssue2172_TheNextRequestOnTheOtherReplicaRunsTheNewVersion deadline unchanged: the next request on the other replica
+TestIssue2175_ASingleUseTokenIsRefusedOnItsSecondUseOnTheOtherReplica deadline unchanged: the next request on the other replica
+TestIssue2218_ACallServedByOneReplicaIsCitedThroughTheOther deadline unchanged: the next request on the other replica
+TestIssue2218_ATrinoConnectionSavedOnOneReplicaHoldsATableOnTheOther deadline unchanged: the next request on the other replica
+TestIssue2386_ReadHoldsOnEveryReplica deadline unchanged: the next request on each replica
+TestIssue2604_APersonaChangeAppliesOnTheNextRequest deadline unchanged: the next request
+TestIssue2662_AConnectionSavedOnOneReplicaServesOnTheOther deadline unchanged: the next request on the other replica
+TestIssue2704_AGatewayConnectionsToolsStayThroughTheAnnouncement deadline unchanged: every call through the window
+TestIssue2704_ATrinoConnectionKeepsAnsweringThroughTheAnnouncement deadline unchanged: every call through the window
+TestIssue1899_AnUploadRaisesTheResourcesCountBeforeTheListing deadline attempts bounded by 8 minutes rather than three: an attempt on a busy runner outlasted the 30s listing interval
+TestIssue1847_ProgressAndTheLogSoFarShowOnARunningRun deadline pollUntil; a queued run may wait 3 minutes for a worker (adaptive admission), not 1
+TestIssue1847_CancelingARunningRunEndsItWithinSeconds deadline pollUntil; start bound 3 minutes, the cancel still within 20s
+TestIssue1847_CancelRunBeforeAWorkerExecutesItStopsIt deadline pollUntil; the cancel within 20s
+TestIssue1843_RunsQueuedTogetherExecuteAtTheSameTime deadline unchanged: an order (every start before any finish), not a duration
+TestIssue1868_ADocumentThatPinnedTheRendererIsDrawn deadline unchanged: the tile within 60s of a pinned renderer, the renderer's own bound
+TestIssue2009_ARunScriptTaskReportsProgressAndItsResult deadline unchanged: a task handle within 10s, the protocol's own answer
+TestIssue2058_ARunInFlightAtSIGTERMFinishes deadline unchanged: a lower bound
+TestIssue2107_ASenderThatGivesUpIsSenderGoneAndNamesItsEvents deadline unchanged: the sender's own timeout is the case
+TestIssue2112_AScriptPollsEveryTenSecondsWithShortCalls deadline unchanged: a lower bound
+TestIssue2117_AnAdministratorDraftsASlowFlowInTheBackground deadline unchanged: polls to 8 minutes
+TestIssue2169_AReplicaHoldingMoreLocksThanConnectionsKeepsServing deadline unchanged: slots held within half the hold; answers bounded in timing-exempt.txt
+TestIssue2180_TheOwnerSeesANewSubmissionAndExportsIt deadline unchanged: polls to 10s
+TestIssue2209_ALimitedConnectionTakesOneCallAtATimeAcrossReplicas deadline unchanged: a lower bound
+TestIssue2367_AResourceDeletedWhileItsTileIsDrawnEndsQuietly deadline unchanged: polls for the claim to 30s
+TestIssue2381_ACappedIndexKeepsTablesAndReadsShort deadline once unchanged: polls the drain to 25 minutes
+TestIssue2408_AnInsertIntoAnOutboxedTableRunsTheScriptWithTheRowWithinSeconds deadline unchanged: 30s against a 300s poll, so the run came from the notification
+TestIssue2659_ADomainIsRoutedByTheChosenScript deadline unchanged: the status read while the slow run holds it
+TestIssue2659_AReaderRetriesOnlyWhatFailed deadline unchanged: absence after a wait
+TestIssue2659_ChangesDuringARunWaitForIt deadline unchanged: an order
+TestIssue2663_ReferencesRemovedDuringTheListingAreNotDangling deadline unchanged: churn during the listings
+TestIssue2707_ARunOnAJustStartedReplicaWaitsForTheGraphQLSchema deadline unchanged: an order
+TestIssue2853_ABulkImportOfFilesNoTileIsOwedForLeavesTheDueSetInSeconds deadline unchanged: polls to 90s
+TestIssue1648_SignedJWTReusesTheTokenUntilItNearsExpiry absence unchanged: a token lifetime
+TestIssue1694_ARevocationNobodyActedOnIsEscalated absence unchanged
+TestIssue1694_OneAlertPerRevocation absence unchanged
+TestIssue1722_ALongerRepeatAfterHoldsTheKeyAndAnUnkeyedSendIsNeverHeld absence unchanged: a window
+TestIssue1737_AnUpstreamExpiryStillWins absence unchanged: a token lifetime
+TestIssue1789_AnSVGKeepsOneTile absence unchanged
+TestIssue1897_AStoppedSchedulerShowsItsDueSchedulesAging absence unchanged: the gauge grows between samples
+TestIssue2172_ABodyPastTheLimitIs413WithoutRunning absence unchanged
+TestIssue2173_ASolvedChallengeIsAcceptedOnceAndNotAfterItExpires absence unchanged: a challenge lifetime
+TestIssue2178_ARefusedBotCheckStoresNothing absence unchanged: a challenge lifetime
+TestIssue2332_ASubmissionRunsTheScriptThatNamesItsSource absence unchanged
+TestIssue2408_RowsWrittenWhileNoReplicaListensAreDeliveredOnceEachWhenOneListensAgain absence unchanged
+TestIssue2434_TwoScriptsOnOneSourceRunOncePerEvent absence unchanged
+TestIssue2437_AnAllowanceSpendsAndExpires absence unchanged: an allowance lifetime
+TestIssue2480_ABindingReachesTheNextDeliveryAtOnce absence unchanged
+TestIssue2483_AHeldChangeWaitsUntilApplied absence unchanged
+TestIssue2486_ASunsetAndARemovalAreRecordedAndSentOnce absence unchanged
+TestIssue2639_ALinkIsOneWriteOfItsSizeBeforeItExpires absence unchanged: a link lifetime
+TestIssue2647_RecordingOffRecordsNothing absence unchanged
+TestIssue2747_AnOwnerTheDirectoryCannotSpeakForDrawsForNobody absence unchanged
+TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder feature-latency the product re-reads the embed allowance when the search's bound runs out (it gave up at exactly 5.0s); bound 30s, the platform's own 5s plus its 20s allowance; the page's embed polled
+TestIssue2837_TheResourcesPageStaysResponsiveOnALargeLibrary feature-latency unchanged: interaction bounds are the claim (timing-exempt.txt)
+TestIssue2837_EachLevelOfALargeLibraryAnswersWithinASecond feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue1987_ACaptureAnswersWhileTheEmbedderIsStalled feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2829_APostIsStoredWhileTheEmbedderIsStalled feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2121_AStalledObjectStoreDoesNotDelayTheAnswer feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2231_EachOutcomeAnswersWithinASecond feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2272_ADeepPageIsAsFastAsTheFirst feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2272_TheFilterValuesAreListed feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2272_TheTotalStopsAtTheCap feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2292_AWordInHalfTheLibraryIsRankedWithinTheBound feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2292_TheSameSearchWithEverySourceKeepsTheResourcesGroup feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2112_ATestOfThePollingScriptRunsInstantly feature-latency unchanged: the claim (timing-exempt.txt)
+TestIssue2463_EveryPortalRouteFitsAPhone long once the phone-width pass over every portal route, both roles: minutes by itself and not timed

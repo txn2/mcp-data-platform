@@ -13,6 +13,12 @@
   vars <env>    the dev stack's variables for env, one NAME=value per line.
   services <env>  the services the run starts beside the stack, one per line.
   nightly       the environments the E2E Nightly runs, one per line.
+  repeat [env] [--shard i/N] [--changed n,n]
+                the go test -run flag for the criteria a run repeats (#2857):
+                of the criteria the same run selects (the environment's, or the
+                plain stack's group), those test/acceptance/time-sensitive.txt
+                lists, except the ones marked once, and every criterion of the
+                tickets --changed names. Empty when the run selects none.
 
 An unknown environment is an error naming the known ones.
 """
@@ -29,6 +35,8 @@ from pathlib import Path
 MANIFEST = Path(__file__).resolve().parent.parent / "test" / "acceptance" / "environments.txt"
 DEV = "dev"
 CRITERION = re.compile(r"^func TestIssue(\d+)_", re.MULTILINE)
+CRITERION_NAME = re.compile(r"^func (TestIssue(\d+)_\w+)\(", re.MULTILINE)
+TIME_SENSITIVE = MANIFEST.parent / "time-sensitive.txt"
 
 
 @dataclass
@@ -124,6 +132,52 @@ def ticket_flags(envs: list[Environment], spec: str) -> str:
     return group_flags(envs, sorted({int(n) for n in spec.split(",")}))
 
 
+def time_sensitive(path: Path = TIME_SENSITIVE) -> tuple[list[str], set[str]]:
+    """The criteria time-sensitive.txt lists for repetition, and the ones it
+    marks once, which are never repeated, a changed ticket's included."""
+    names, once = [], set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        tokens = line.split()
+        if not tokens or tokens[0].startswith("#"):
+            continue
+        if len(tokens) > 2 and tokens[2] == "once":
+            once.add(tokens[0])
+            continue
+        names.append(tokens[0])
+    return names, once
+
+
+def criteria(directory: Path) -> dict[str, int]:
+    """Every criterion the acceptance files declare, with its ticket."""
+    found: dict[str, int] = {}
+    for path in directory.glob("*_test.go"):
+        for name, number in CRITERION_NAME.findall(path.read_text()):
+            found[name] = int(number)
+    return found
+
+
+def repeat_flags(envs: list[Environment], env: str, spec: str, changed: str) -> str:
+    """The -run flag for the criteria a run repeats, or empty for none."""
+    declared = criteria(MANIFEST.parent)
+    listed, once = time_sensitive()
+    wanted = set(listed)
+    changed_tickets = {int(n) for n in changed.split(",") if n.strip().isdigit()}
+    wanted.update(name for name, number in declared.items() if number in changed_tickets)
+    wanted -= once
+    if env in ("", DEV):
+        group = set(shard(spec, tickets(MANIFEST.parent))) if spec else None
+        elsewhere = [re.compile(e.pattern) for e in envs]
+        selected = [n for n in wanted if n in declared
+                    and (group is None or declared[n] in group)
+                    and not any(p.search(n) for p in elsewhere)]
+    else:
+        pattern = re.compile(find(envs, env).pattern)
+        selected = [n for n in wanted if n in declared and pattern.search(n)]
+    if not selected:
+        return ""
+    return "-run " + shlex.quote("^(" + "|".join(sorted(selected)) + ")$")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -134,8 +188,15 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("vars").add_argument("env")
     sub.add_parser("services").add_argument("env")
     sub.add_parser("nightly")
+    repeat_cmd = sub.add_parser("repeat")
+    repeat_cmd.add_argument("env", nargs="?", default="")
+    repeat_cmd.add_argument("--shard", default="")
+    repeat_cmd.add_argument("--changed", default="")
     args = parser.parse_args(argv)
     envs = load()
+    if args.command == "repeat":
+        print(repeat_flags(envs, args.env, args.shard, args.changed))
+        return 0
     if args.command == "flags" and (args.shard or args.tickets) and args.env not in ("", DEV):
         raise SystemExit(f"acceptance: --shard and --tickets select the plain stack's criteria, not {args.env}'s")
     if args.command == "flags" and args.tickets:

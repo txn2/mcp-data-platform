@@ -56,21 +56,25 @@ func save1847(t *testing.T, c *client, tag string) (name, id string) {
 	return name, id
 }
 
-// until1847 re-reads a run over HTTP until ok says so or the time runs out.
+// until1847 re-reads a run over HTTP until ok says so or the time runs out,
+// failing with the last state it read (pollUntil, #2857).
 func until1847(t *testing.T, c *client, scriptID, runID string, within time.Duration, ok func(map[string]any) bool) map[string]any {
 	t.Helper()
-	deadline := time.Now().Add(within)
-	for {
-		_, run := c.rest(http.MethodGet, "/api/v1/portal/scripts/"+scriptID+"/runs/"+runID, http.NoBody)
-		if ok(run) {
-			return run
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("run %s did not reach the state within %s: %v", runID, within, run)
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
+	var run map[string]any
+	pollUntil(t, "run "+runID+" reaching the state", within, func() (bool, string) {
+		_, run = c.rest(http.MethodGet, "/api/v1/portal/scripts/"+scriptID+"/runs/"+runID, http.NoBody)
+		return ok(run), fmt.Sprint(run)
+	})
+	return run
 }
+
+// start1847 is how long a queued run may wait for a worker to claim it. A
+// replica claims another run only while its CPU and memory have headroom
+// (adaptive admission, #1843), and on a runner shared with the whole stack,
+// with other criteria's runs executing, a run can wait its turn for longer
+// than the minute these criteria first allowed (#2857). What they hold is
+// what a running run shows and how a cancel stops it, not how soon it starts.
+const start1847 = 3 * time.Minute
 
 func TestIssue1847_ProgressAndTheLogSoFarShowOnARunningRun(t *testing.T) {
 	c := connect(t)
@@ -78,7 +82,7 @@ func TestIssue1847_ProgressAndTheLogSoFarShowOnARunningRun(t *testing.T) {
 	out := c.call("run_script", map[string]any{"name": name, "args": map[string]any{"steps": 400}, "wait_seconds": -1})
 	runID, _ := out["run_id"].(string)
 
-	live := until1847(t, c, id, runID, 60*time.Second, func(run map[string]any) bool {
+	live := until1847(t, c, id, runID, start1847, func(run map[string]any) bool {
 		p, _ := run["progress"].(map[string]any)
 		done, _ := p["done"].(float64)
 		return run["status"] == "running" && done >= 3
@@ -102,7 +106,7 @@ func TestIssue1847_CancelingARunningRunEndsItWithinSeconds(t *testing.T) {
 	name, id := save1847(t, c, "stop")
 	out := c.call("run_script", map[string]any{"name": name, "args": map[string]any{"steps": 200}, "wait_seconds": -1})
 	runID, _ := out["run_id"].(string)
-	until1847(t, c, id, runID, 60*time.Second, func(run map[string]any) bool { return run["status"] == "running" })
+	until1847(t, c, id, runID, start1847, func(run map[string]any) bool { return run["status"] == "running" })
 
 	status, body := c.rest(http.MethodPost, "/api/v1/portal/scripts/"+id+"/runs/"+runID+"/cancel", http.NoBody)
 	if status != http.StatusOK || body["outcome"] != "requested" {

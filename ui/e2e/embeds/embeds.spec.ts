@@ -1,4 +1,7 @@
 import { test, expect, type Browser, type FrameLocator, type Page } from "@playwright/test";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
 // #2069 and #2395: each case is one HTML asset test/acceptance saved, named in
 // EMBED_CASES with its public share and what to check of its video.
@@ -122,9 +125,46 @@ async function traceOpens(page: Page) {
   });
 }
 
-/** watched is a page whose provider pages are never loaded and whose opens are traced. */
+/**
+ * The criteria reach no host outside the dev stack (#2857). A video host's
+ * player page, a CDN clip and a poster are answered here from fixture files,
+ * at their real addresses, so the page's content policy is still judged on
+ * those addresses: a host off the list is refused before any request, and a
+ * listed one loads the fixture. Every other request to a host that is not the
+ * stack's is refused and recorded, and the case fails naming it.
+ */
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURE_ROUTES: Array<[RegExp, string, string]> = [
+  [/^https:\/\/fast\.wistia\.(net|com)\//, "player.html", "text/html"],
+  [/^https:\/\/interactive-examples\.mdn\.mozilla\.net\/.*\.(mp4|webm)$/, "clip.webm", "video/webm"],
+  [/^https:\/\/interactive-examples\.mdn\.mozilla\.net\/.*\.(jpg|png)$/, "poster.jpg", "image/jpeg"],
+  [/^https:\/\/i\.ytimg\.com\//, "poster.jpg", "image/jpeg"],
+  [/^https:\/\/i\.vimeocdn\.com\//, "poster.jpg", "image/jpeg"],
+];
+const escaped: string[] = [];
+
+function local(url: string): boolean {
+  const host = new URL(url).hostname;
+  return host === "localhost" || host === "127.0.0.1" || url.startsWith("data:") || url.startsWith("blob:");
+}
+
+/** watched is a page whose provider pages are never loaded, whose outside
+ * requests are answered from fixtures or refused, and whose opens are traced. */
 async function watched(page: Page): Promise<Page> {
-  await page.context().route(PROVIDER_PAGES, (route) => route.abort());
+  await page.context().route(
+    (url) => !local(url.toString()),
+    async (route) => {
+      const url = route.request().url();
+      if (PROVIDER_PAGES.test(url)) return route.abort();
+      for (const [pattern, file, contentType] of FIXTURE_ROUTES) {
+        if (pattern.test(url)) {
+          return route.fulfill({ body: fs.readFileSync(path.join(FIXTURES, file)), contentType, headers: { "access-control-allow-origin": "*" } });
+        }
+      }
+      escaped.push(url);
+      return route.abort();
+    },
+  );
   await traceOpens(page);
   return page;
 }
@@ -178,5 +218,6 @@ for (const c of cases()) {
       page.removeAllListeners("console");
     }
     expect(failures, failures.join("\n")).toEqual([]);
+    expect(escaped, `requests to hosts outside the dev stack: ${escaped.join(", ")}`).toEqual([]);
   });
 }

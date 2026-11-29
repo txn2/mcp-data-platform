@@ -1,0 +1,101 @@
+# The hardened timing criteria under load (#2857): each runs ten times on the
+# dev stack with stress-ng holding every CPU of the runner busy beside it, on
+# the machine the nightly runs on. A criterion that passes ten of ten here holds
+# on a loaded shared runner. The start-order jobs start the stack three times
+# each way, with and without DEV_JVM_LAST, and print how long each start took.
+#
+# Started by the acceptance-stress label on a pull request, or by hand.
+name: Acceptance under load
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ matrix.name }}
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'acceptance-stress'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: "relative latency (2436, 2634)", id: relative, environment: dev, stress: "^(TestIssue2436_AnUnmatchedCallIsNoSlower|TestIssue2634_AnUnmatchedCallIsNoSlower)$", start_only: "", jvm_last: ""}
+          - {name: "watch, cache and background work (2635, 2402, 1847, 1899)", id: background, environment: dev, stress: "^(TestIssue2635_AWatchDoesNotDelayTheCall|TestIssue2402_AnEndpointUnderLoadAnswersFromTheStatementCache|TestIssue1847_.*|TestIssue1899_AnUploadRaisesTheResourcesCountBeforeTheListing)$", start_only: "", jvm_last: ""}
+          - {name: "search beside the embedder (2839)", id: embedder, environment: embeddings, stress: "^TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder$", start_only: "", jvm_last: ""}
+          - {name: "start order: together 1", id: start-together-1, environment: dev, stress: "", start_only: "1", jvm_last: ""}
+          - {name: "start order: together 2", id: start-together-2, environment: dev, stress: "", start_only: "1", jvm_last: ""}
+          - {name: "start order: together 3", id: start-together-3, environment: dev, stress: "", start_only: "1", jvm_last: ""}
+          - {name: "start order: JVMs last 1", id: start-jvm-last-1, environment: dev, stress: "", start_only: "1", jvm_last: "1"}
+          - {name: "start order: JVMs last 2", id: start-jvm-last-2, environment: dev, stress: "", start_only: "1", jvm_last: "1"}
+          - {name: "start order: JVMs last 3", id: start-jvm-last-3, environment: dev, stress: "", start_only: "1", jvm_last: "1"}
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h /
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ui/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install air and stress-ng
+        run: |
+          scripts/go-install.sh github.com/air-verse/air@v1.64.5
+          sudo apt-get update -q && sudo apt-get install -y -q stress-ng
+
+      - name: Install the portal's dependencies and its test browser
+        run: |
+          npm ci --prefix ui
+          scripts/install-test-browser.sh
+
+      - name: Sample the host's memory, I/O and containers for the run
+        run: nohup scripts/host-sampler.sh build/release/host-samples.log 5 >/dev/null 2>&1 &
+
+      - name: Run under load
+        shell: bash
+        env:
+          ACCEPTANCE_ENV: ${{ matrix.environment == 'dev' && '' || matrix.environment }}
+          ACCEPTANCE_STRESS: ${{ matrix.stress }}
+          ACCEPTANCE_STRESS_COUNT: "10"
+          ACCEPTANCE_START_ONLY: ${{ matrix.start_only }}
+          DEV_JVM_LAST: ${{ matrix.jvm_last }}
+        run: bash scripts/release-acceptance.sh 2>&1 | tee stress-output-${{ matrix.id }}.txt
+
+      - name: Say how long the stack took to start
+        if: always()
+        run: grep -h "Stack started in\|ready after" stress-output-${{ matrix.id }}.txt build/release/dev-stack.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | tee -a "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the output and the stack's logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-stress-${{ matrix.id }}
+          path: |
+            stress-output-${{ matrix.id }}.txt
+            build/release/
+          if-no-files-found: warn
+          retention-days: 14

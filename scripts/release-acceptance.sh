@@ -35,6 +35,16 @@
 # ACCEPTANCE_TICKETS=<n>,<n> runs those tickets' criteria alone and not the
 # browser suite: CI's run of the criteria a pull request changed (#2341).
 #
+# ACCEPTANCE_STRESS=<-run pattern> runs those criteria alone,
+# ACCEPTANCE_STRESS_COUNT times each, with stress-ng loading every CPU beside
+# the stack (.github/workflows/acceptance-stress.yml, #2857).
+# ACCEPTANCE_START_ONLY=1 starts the stack and runs nothing, which is how the
+# start order is measured (DEV_JVM_LAST).
+#
+# ACCEPTANCE_REPEAT_RUN=1 runs `make acceptance-repeat` after the criteria:
+# the run's time-sensitive criteria and those of the tickets
+# ACCEPTANCE_REPEAT_TICKETS names, ACCEPTANCE_REPEAT more times each (#2857).
+#
 # Environment: MCP_BASE_URL (as `make acceptance` reads it), ISSUE,
 # ACCEPTANCE_ENV, ACCEPTANCE_SHARD and ACCEPTANCE_TICKETS (passed through), ACCEPTANCE_SMOKE, RELEASE_DEV_TIMEOUT seconds to wait for the
 # stack (default 900), RELEASE_INDEX_DRAIN_TIMEOUT seconds to wait for a fresh
@@ -62,15 +72,48 @@ done
 # ACCEPTANCE_SHARD), and with the plain stack the live-stack browser suite
 # after them, in the first group only.
 run_suite() {
+  if [ "${ACCEPTANCE_START_ONLY:-}" = 1 ]; then
+    echo "release-acceptance: ACCEPTANCE_START_ONLY: the stack started; no criteria run."
+    return 0
+  fi
+  if [ -n "${ACCEPTANCE_STRESS:-}" ]; then
+    run_under_load
+    return
+  fi
   if [ "${ACCEPTANCE_SMOKE:-}" = 1 ]; then
     make --no-print-directory dev-smoke
   fi
   make --no-print-directory acceptance
   [ -z "${ACCEPTANCE_TICKETS:-}" ] || return 0
+  # A pull request's nightly repeats the run's time-sensitive criteria and the
+  # criteria the branch changed (#2857).
+  if [ "${ACCEPTANCE_REPEAT_RUN:-}" = 1 ]; then
+    make --no-print-directory acceptance-repeat
+  fi
   case "${ACCEPTANCE_SHARD:-1/}" in 1/*) ;; *) return 0 ;; esac
   if [ -z "$ACCEPTANCE_ENV" ] || [ "$ACCEPTANCE_ENV" = dev ]; then
     make --no-print-directory frontend-e2e-public-viewer
   fi
+}
+
+# run_under_load runs the criteria ACCEPTANCE_STRESS names (a -run pattern)
+# ACCEPTANCE_STRESS_COUNT times each (default 10) with stress-ng holding every
+# CPU of the host busy beside the stack: #2857's proof that a hardened
+# criterion holds on a loaded runner. The verbose output names each run.
+run_under_load() {
+  local workers stress rc=0
+  workers="$(getconf _NPROCESSORS_ONLN)"
+  stress-ng --cpu "$workers" --cpu-load "${ACCEPTANCE_STRESS_LOAD:-100}" --timeout 0 > "$LOG_DIR/stress-ng.log" 2>&1 &
+  stress=$!
+  echo "release-acceptance: stress-ng holds $workers CPUs at ${ACCEPTANCE_STRESS_LOAD:-100}% beside the stack; running $ACCEPTANCE_STRESS ${ACCEPTANCE_STRESS_COUNT:-10} times each."
+  set -a
+  # shellcheck disable=SC1091
+  [ -f dev/.dev-ports.env ] && . ./dev/.dev-ports.env
+  set +a
+  go test -count="${ACCEPTANCE_STRESS_COUNT:-10}" -timeout 240m -tags=integration ./test/acceptance/ -v -run "$ACCEPTANCE_STRESS" || rc=$?
+  kill "$stress" 2> /dev/null || true
+  wait "$stress" 2> /dev/null || true
+  return "$rc"
 }
 
 platform_url() {
@@ -108,7 +151,27 @@ echo "release-acceptance: no platform answers at $(platform_url); starting the d
 DEV_REQUIRE_EMBEDDER=1 bash dev/start.sh > "$LOG" 2>&1 &
 DEV_PID=$!
 
+# save_stack_state writes what every container of the stack was doing:
+# `docker compose ps -a` and each container's whole log, into $LOG_DIR, which
+# the nightly uploads (#2857). #2856's group failed waiting for SeaweedFS and
+# the artifact held no word from SeaweedFS itself.
+save_stack_state() {
+  mkdir -p "$LOG_DIR/containers"
+  docker compose -f dev/docker-compose.yml ps -a > "$LOG_DIR/compose-ps.txt" 2>&1 || true
+  docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Image}}' > "$LOG_DIR/docker-ps.txt" 2>&1 || true
+  for name in $(docker ps -a --format '{{.Names}}' 2> /dev/null); do
+    docker logs --timestamps "$name" > "$LOG_DIR/containers/$name.log" 2>&1 || true
+  done
+  echo "release-acceptance: the stack's state is in $LOG_DIR/compose-ps.txt and every container's log in $LOG_DIR/containers/."
+}
+
 stop_stack() {
+  local status=$?
+  # A stack that did not start, or a suite that failed, keeps the state of
+  # every container before anything is stopped.
+  if [ "$status" -ne 0 ]; then
+    save_stack_state
+  fi
   for service in $services; do
     bash scripts/acceptance-services.sh down "$service" > "$LOG_DIR/$service-down.log" 2>&1 || true
   done

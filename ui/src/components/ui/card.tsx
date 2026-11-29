@@ -64,6 +64,9 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="card-action"
       className={cn(
         "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
+        // On a phone the header's actions sit on a row of their own under the
+        // title, as wide as the card, rather than squeezing it (#2463).
+        "max-md:col-span-2 max-md:col-start-1 max-md:row-span-1 max-md:row-start-auto max-md:max-w-full max-md:justify-self-start",
         className
       )}
       {...props}

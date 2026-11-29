@@ -65,7 +65,7 @@ func TestDevStartCompilesBeforeTheHealthWait(t *testing.T) {
 	s := string(src)
 	build := strings.Index(s, "if ! bash scripts/dev-build.sh ./build/air/mcp-data-platform")
 	air := strings.Index(s, "air -c dev/.air.toml > \"$AIR_LOG\"")
-	wait := strings.Index(s, "Go server did not become healthy within 60s")
+	wait := strings.Index(s, "Go server did not become healthy")
 	if build < 0 || air < 0 || wait < 0 || build > air || air > wait {
 		t.Fatalf("dev/start.sh must compile the server before air starts and the health wait begins (build at %d, air at %d, wait at %d)", build, air, wait)
 	}

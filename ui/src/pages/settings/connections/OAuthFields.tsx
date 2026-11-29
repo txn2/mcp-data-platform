@@ -79,7 +79,7 @@ function ClientCredentialFields({
   const idHelp = isPassword ? COPY.clientIDPassword : isJWTBearer ? COPY.clientIDJWTBearer : undefined;
   const secretHelp = isPassword ? COPY.secretPassword : isJWTBearer ? COPY.secretJWTBearer : COPY.secret;
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ConfigField
         label="Client ID"
         help={idHelp}
@@ -188,7 +188,7 @@ function grantHelp(jwtBearer: boolean | undefined, isPassword: boolean): string 
 // PasswordUserFields edits the API user the password grant posts (#2689).
 function PasswordUserFields({ config, onChange }: ConfigFormProps) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ConfigField
         label="Username"
         help={COPY.username}

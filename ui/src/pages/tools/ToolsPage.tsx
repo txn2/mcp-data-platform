@@ -86,8 +86,9 @@ export function ToolsPage({ initialTab: _initialTab }: { initialTab?: string } =
   }, [selected, tab]);
 
   return (
-    <div className="flex h-[calc(100vh-8rem)] gap-3 overflow-hidden rounded-lg border bg-card">
-      <aside className="w-72 shrink-0 border-r">
+    // On a phone the tools stack above the one opened (#2463).
+    <div className="flex h-[calc(100dvh-8rem)] flex-col gap-3 overflow-hidden rounded-lg border bg-card md:flex-row">
+      <aside className="max-h-[40dvh] w-full shrink-0 overflow-auto border-b md:max-h-none md:w-72 md:border-r md:border-b-0">
         {toolsLoading ? (
           <p className="p-6 text-center text-sm text-muted-foreground">
             Loading tools…

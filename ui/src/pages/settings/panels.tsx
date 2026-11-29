@@ -19,8 +19,10 @@ function HeaderBar({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b px-5 py-3">
-      <div className="flex min-w-0 items-center gap-3">
+    // The title keeps a readable width and the actions wrap under it when the
+    // two do not fit on one line, as on a phone (#2463).
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b px-5 py-3">
+      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
         {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
         <div className="min-w-0">
           <h3 className="text-sm font-semibold leading-none">{title}</h3>
@@ -29,7 +31,7 @@ function HeaderBar({
           )}
         </div>
       </div>
-      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+      {action && <div className="flex flex-wrap items-center gap-2 md:shrink-0">{action}</div>}
     </div>
   );
 }

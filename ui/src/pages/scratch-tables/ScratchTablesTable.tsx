@@ -88,7 +88,9 @@ export function ScratchTablesTable({
                   `whitespace-nowrap`, which is the other half of why the old
                   cell overflowed -- a narrowed cell still cannot wrap while
                   its own class forbids wrapping. */}
-              <TableCell className="px-3 whitespace-normal">
+              {/* On a narrow screen the layout is by content (theme.css), so the
+                  name gets a width to break in rather than a letter a line. */}
+              <TableCell className="px-3 whitespace-normal max-lg:min-w-[14rem]">
                 <span className="block font-mono text-sm break-all">{row.query_table}</span>
               </TableCell>
               <TableCell className="px-3 text-xs">

@@ -27,7 +27,7 @@ func TestIssue1995_TheBaselineMapsOutputWordsToAssets(t *testing.T) {
 	for _, form := range []map[string]any{nil, {}} {
 		info := issue1767Instructions(t, c, form)
 		for _, want := range []string{"PowerPoint is a presentation", "a spreadsheet CSV", "make it with `save_asset`",
-			"never a local file, an install or a bucket", "name what you make when it differs"} {
+			"never a local file, an install, a bucket", "name what you make when it differs"} {
 			if !strings.Contains(info, want) {
 				t.Errorf("platform_info (params %v) does not say %q:\n%s", form, want, info)
 			}

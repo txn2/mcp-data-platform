@@ -206,7 +206,7 @@ interface PartProps {
 function SchemeFields({ config, set, preset, source }: PartProps) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigSelect
           label="Algorithm"
           value={str(config, "hmac_algorithm")}
@@ -220,7 +220,7 @@ function SchemeFields({ config, set, preset, source }: PartProps) {
           options={inherit(source, preset.encoding, ENCODINGS)}
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Signature header"
           value={str(config, "hmac_signature_header")}
@@ -259,7 +259,7 @@ function SignedFields({ config, set, preset, source }: PartProps) {
   const chooseSigned = (v: string) => set("hmac_signed")(v === TEMPLATE ? startTemplate : v);
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Prefix"
           help="Written before the signature, such as sha256= or v1,"
@@ -298,7 +298,7 @@ function signsTimestamp(signed: string): boolean {
 // TimestampFields are the header the timestamp is written to and its unit.
 function TimestampFields({ config, set, preset }: PartProps) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ConfigField
         label="Timestamp header"
         value={str(config, "hmac_timestamp_header")}

@@ -66,7 +66,7 @@ export function SessionLoginAuthFields({ config, onChange }: ConfigFormProps) {
         onChange={set("session_login_body")}
         placeholder={'{"credentials":{"personalAccessTokenName":"platform","personalAccessTokenSecret":"{{secret}}","site":{"contentUrl":"acme"}}}'}
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigSelect
           label="Body content type"
           value={text("session_login_content_type") || "application/json"}
@@ -102,7 +102,7 @@ export function SessionLoginAuthFields({ config, onChange }: ConfigFormProps) {
         mono
         required
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Token header"
           help="The header the token is sent in on every call. With this and the prefix both blank: Authorization: Bearer <token>."
@@ -119,7 +119,7 @@ export function SessionLoginAuthFields({ config, onChange }: ConfigFormProps) {
           mono
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Session lifetime"
           help="Sign in again after this long without waiting to be rejected (e.g. 2h). Blank uses a session until the upstream rejects it."
@@ -151,7 +151,7 @@ export function SessionLoginAuthFields({ config, onChange }: ConfigFormProps) {
           valuePlaceholder="body:credentials.site.id"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Expired statuses"
           help="Statuses that mean the session is no longer accepted; the platform signs in again and retries the call once. Defaults to 401."

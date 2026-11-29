@@ -265,8 +265,9 @@ export function ApisPage({ scope = "portal" }: { scope?: ApisScope } = {}) {
         <FailedSpecsNotice specs={index.failedSpecs} />
       </div>
 
-      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden rounded-lg border bg-card">
-        <aside className="w-80 shrink-0 border-r">
+      {/* On a phone the operations stack above the one opened (#2463). */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-lg border bg-card md:flex-row">
+        <aside className="max-h-[40dvh] w-full shrink-0 overflow-auto border-b md:max-h-none md:w-80 md:border-r md:border-b-0">
           <OperationIndex
             operations={index.operations}
             selected={selected}

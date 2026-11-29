@@ -21,4 +21,10 @@ export interface ScreenshotRoute {
    * later capture of that section unless it restores it here.
    */
   afterCapture?: (page: Page) => Promise<void>;
+  /**
+   * Why the phone-width pass (phone.spec.ts, #2463) leaves this capture out:
+   * a state that exists only on a wider screen. Unset, the route is held to a
+   * phone's width like every other.
+   */
+  desktopOnly?: string;
 }

@@ -83,17 +83,24 @@ func TestIssue1897_AStoppedSchedulerShowsItsDueSchedulesAging(t *testing.T) {
 	issue1897Await(t, "background_queue_oldest_age_seconds{loop=script_scheduler} never reported a due schedule", func(body string) bool {
 		return metricSeries(body, "background_queue_oldest_age_seconds", age) > 0
 	})
-	before := scrapeRaw(t)
-	time.Sleep(issue1897Sample)
-	after := scrapeRaw(t)
-
-	if a, b := metricSeries(before, "background_queue_oldest_age_seconds", age), metricSeries(after, "background_queue_oldest_age_seconds", age); b <= a {
-		t.Errorf("the oldest due schedule did not age: %v then %v", a, b)
-	}
+	// Each sample is two scrapes issue1897Sample apart. A schedule an earlier
+	// run of this criterion left due, its script deleted as that run ended,
+	// can still be the oldest at the first scrape and gone by the second,
+	// which reads as the age falling (#2857: repeated runs of this criterion
+	// on one stack failed three of five). Sampling goes on, within
+	// issue1897Wait, until a window shows the oldest due schedule aging.
+	last := "background_loop_last_success_timestamp_seconds"
+	var before, after string
+	pollUntil(t, "the oldest due schedule aging across "+issue1897Sample.String(), issue1897Wait, func() (bool, string) {
+		before = scrapeRaw(t)
+		time.Sleep(issue1897Sample)
+		after = scrapeRaw(t)
+		a, b := metricSeries(before, "background_queue_oldest_age_seconds", age), metricSeries(after, "background_queue_oldest_age_seconds", age)
+		return b > a, fmt.Sprintf("%v then %v", a, b)
+	})
 	if n := metricSeries(after, "background_queue_items", map[string]string{"loop": "script_scheduler", "state": "pending"}); n < 1 {
 		t.Errorf("no due schedule counted: %v", n)
 	}
-	last := "background_loop_last_success_timestamp_seconds"
 	if a, b := metricSeries(before, last, age), metricSeries(after, last, age); a != b {
 		t.Errorf("the scheduler's last success advanced with no worker: %v then %v", a, b)
 	}

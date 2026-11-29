@@ -9,6 +9,7 @@ import {
   type SegmentedOption,
 } from "@/components/patterns/SegmentedControl";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   Bold,
   Italic,
@@ -132,13 +133,17 @@ export function MarkdownEditor({
     [],
   );
 
-  const showEditor = viewMode === "edit" || viewMode === "split";
-  const showPreview = viewMode === "preview" || viewMode === "split";
+  // On a phone two panes side by side are a word a line each, so there is no
+  // split: the source or the preview, and the source first (#2463).
+  const phone = useIsMobile();
+  const mode: ViewMode = phone && viewMode === "split" ? "edit" : viewMode;
+  const showEditor = mode === "edit" || mode === "split";
+  const showPreview = mode === "preview" || mode === "split";
 
   return (
     <div className="flex h-full flex-col rounded-lg border bg-card overflow-hidden">
       {/* Toolbar */}
-      <div className="flex items-center justify-between border-b bg-muted/30 px-2 py-1">
+      <div className="flex flex-wrap items-center justify-between gap-1 border-b bg-muted/30 px-2 py-1">
         {/* Formatting buttons */}
         <div className="flex items-center gap-0.5">
           {!readOnly &&
@@ -171,9 +176,9 @@ export function MarkdownEditor({
         {/* View mode toggle */}
         <SegmentedControl
           label="Editor view"
-          value={viewMode}
+          value={mode}
           onChange={setViewMode}
-          options={VIEW_MODES}
+          options={phone ? VIEW_MODES.filter((m) => m.value !== "split") : VIEW_MODES}
           className="bg-card"
         />
       </div>

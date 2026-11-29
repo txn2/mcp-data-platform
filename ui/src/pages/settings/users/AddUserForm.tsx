@@ -47,7 +47,7 @@ export function AddUserForm({ onDone }: { onDone: () => void }) {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor={`${ids}-email`} className="gap-0.5 text-xs">
             Email

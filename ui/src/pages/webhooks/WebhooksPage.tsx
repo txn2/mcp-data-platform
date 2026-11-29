@@ -244,7 +244,7 @@ function VolumeSection({
               ))}
             </SelectContent>
           </Select>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {RANGES.map((r) => (
               <Button
                 key={r.value}

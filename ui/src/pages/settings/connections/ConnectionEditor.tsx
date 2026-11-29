@@ -95,7 +95,7 @@ export function ConnectionEditor({ connection, onSave, onCancel, onDirtyChange }
       {/* Form */}
       <div className="flex-1 space-y-6 overflow-auto p-6">
         {/* Kind & Name */}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <ConfigSelect
             label="Kind"
             value={kind}

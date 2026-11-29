@@ -220,10 +220,10 @@ function RunPicker({
   onStatus: (status: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 text-sm">
       <span className="text-xs text-muted-foreground">Run</span>
       <Select value={value ?? NO_RUN} onValueChange={(v) => onChange(v === NO_RUN ? null : v)}>
-        <SelectTrigger aria-label="Run drawn on the diagram" className="h-8 w-auto min-w-72">
+        <SelectTrigger aria-label="Run drawn on the diagram" className="h-8 w-auto max-w-full min-w-0 sm:min-w-72">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

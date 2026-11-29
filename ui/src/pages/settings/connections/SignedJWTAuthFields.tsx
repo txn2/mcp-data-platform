@@ -156,7 +156,7 @@ export function SignedJWTAuthFields({
         placeholder={copy.audiencePlaceholder}
         mono
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Token lifetime"
           help={copy.lifetimeHelp}

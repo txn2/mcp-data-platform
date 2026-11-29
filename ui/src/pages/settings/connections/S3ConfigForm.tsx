@@ -18,7 +18,7 @@ export function S3ConfigForm({ config, onChange }: ConfigFormProps) {
         mono
         help="S3-compatible endpoint URL. Leave blank for AWS S3. Set for MinIO, SeaweedFS, etc."
       />
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ConfigField
           label="Region"
           value={String(config.region ?? "")}
@@ -36,7 +36,7 @@ export function S3ConfigForm({ config, onChange }: ConfigFormProps) {
           help="Limits the connection to buckets whose name starts with this prefix; other buckets are refused"
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <ConfigField
           label="Access Key ID"
           value={String(config.access_key_id ?? "")}

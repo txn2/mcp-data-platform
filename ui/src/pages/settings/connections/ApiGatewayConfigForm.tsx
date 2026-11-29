@@ -91,7 +91,7 @@ export function ApiGatewayConfigForm({
       <APICatalogPicker config={config} onChange={onChange} />
       <LegacyOpenAPISpecBanner config={config} onChange={onChange} />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Connect timeout"
           help="Initial dial timeout (e.g. 10s, 1m)."

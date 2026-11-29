@@ -20,6 +20,7 @@ export function ToolBreakdownTable({
   const most = Math.max(...data.map((d) => d.count), 1);
   return (
     <div className="space-y-3">
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-xs text-muted-foreground">
@@ -62,6 +63,7 @@ export function ToolBreakdownTable({
           })}
         </tbody>
       </table>
+      </div>
       <p className="text-xs text-muted-foreground">
         Success leaves holds out: a call that waits for an approval or an answer is neither a
         success nor a failure.

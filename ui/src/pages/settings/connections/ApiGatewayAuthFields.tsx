@@ -58,7 +58,7 @@ function ApiKeyFields({ config, onChange }: ConfigFormProps) {
         onChange={(v) => onChange(update(config, "credential", v))}
         sensitive
       />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigSelect
           label="Placement"
           value={String(config.api_key_placement ?? "header")}
