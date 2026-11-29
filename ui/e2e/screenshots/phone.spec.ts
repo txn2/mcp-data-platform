@@ -61,14 +61,14 @@ async function signedInState(browser: Browser, width: number, role: "admin" | "a
 async function signIn(page: Page): Promise<void> {
   await page.goto("/portal/");
   const shell = page.getByRole("button", { name: "Open navigation" }).or(page.locator("nav").first());
-  const apiKey = page.locator('input[placeholder="API Key"]');
+  const apiKey = page.locator('input[placeholder="API Key"], input[placeholder="X-API-Key"]').first();
   const which = await Promise.race([
     shell.waitFor({ state: "visible", timeout: 30_000 }).then(() => "shell" as const),
     apiKey.waitFor({ state: "visible", timeout: 30_000 }).then(() => "login" as const),
   ]);
   if (which === "login") {
     await apiKey.fill("mock-screenshot-key");
-    await page.locator('button:has-text("Sign In with API Key")').click();
+    await page.getByRole("button", { name: /sign in with api key/i }).click();
     await shell.waitFor({ state: "visible", timeout: 15_000 });
   }
 }
@@ -144,7 +144,7 @@ async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCh
   // opened on "Your session has expired". A route that opens on the sign-in
   // form signs in again and opens once more; it is the session, not the page.
   const shell = page.getByRole("button", { name: "Open navigation" }).or(page.locator("nav").first()).first();
-  const apiKey = page.locator('input[placeholder="API Key"]');
+  const apiKey = page.locator('input[placeholder="API Key"], input[placeholder="X-API-Key"]').first();
   const which = await Promise.race([
     shell.waitFor({ state: "visible", timeout: 45_000 }).then(() => "shell" as const),
     apiKey.waitFor({ state: "visible", timeout: 45_000 }).then(() => "login" as const),

@@ -41,7 +41,12 @@ export default defineConfig({
   retries: process.env["CI"] ? 2 : 0,
   reporter: [["list"]],
   webServer: {
-    command: `VITE_MSW=true npm run dev -- --port ${PORT}`,
+    // The proxy behind the mocks points at a port nothing listens on. A request
+    // the mocks do not answer passes through to it, and with a platform on the
+    // default :8080 (the acceptance runner's stack) that answered 401, which
+    // signs the portal out as "Your session has expired" and read as a page
+    // with no navigation (#2857). Here it fails as it does with no platform.
+    command: `VITE_API_TARGET=http://127.0.0.1:9 VITE_MSW=true npm run dev -- --port ${PORT}`,
     port: PORT,
     reuseExistingServer: true,
     timeout: 60_000,
