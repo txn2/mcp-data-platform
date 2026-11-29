@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/pkg/embedding"
+
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
@@ -259,7 +261,13 @@ func TestIssue1988_ASearchIsNotQueuedBehindABacklog(t *testing.T) {
 	}
 	slices.Sort(busy)
 	t.Logf("search on an idle embedder %v (median %s); behind the backfill %v", idle, baseline, busy)
-	if limit := baseline + 5*time.Second; busy[2] > limit {
+	// A search waits for the one input already at the embedder, up to
+	// embedding.MaxSearchAllowance (#2846), and since #2857 it also waits for
+	// one that reached the embedder after the search began. What it must not
+	// do is wait behind the backlog: a hundred files, minutes on this
+	// embedder. A search that waited for its input took 6.9 seconds against an
+	// idle 0.6 (#2857's pre-merge nightly).
+	if limit := baseline + 5*time.Second + embedding.MaxSearchAllowance; busy[2] > limit {
 		t.Errorf("a search behind the backfill took %s; an idle one takes %s, want under %s", busy[2], baseline, limit)
 	}
 }

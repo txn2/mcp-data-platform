@@ -28,6 +28,16 @@ async function signIn(page: Page): Promise<void> {
   }
 }
 
+/**
+ * Resolves on the first animation frame cond holds in the page. An interaction
+ * is timed to the frame it answered on rather than through expect's retries,
+ * which re-check at 100, 250 and 500 ms and so added their own wait to what
+ * was measured: one interaction read 1,149 ms on #2857's pre-merge nightly.
+ */
+async function frameWhen<A>(page: Page, cond: (arg: A) => boolean, arg: A): Promise<void> {
+  await page.waitForFunction(cond, arg, { polling: "raf", timeout: INTERACTION_MS * 10 });
+}
+
 /** How long fn takes to make done true. */
 async function timed(page: Page, what: string, fn: () => Promise<void>, done: () => Promise<void>): Promise<number> {
   const start = Date.now();
@@ -60,18 +70,27 @@ test("a large library loads, opens a folder of 5,000 folders, and scrolls throug
   const topNode = tree.getByTestId(`tree-node-global:${c.top}`);
   await expect(topNode).toBeVisible();
   const dayNode = tree.getByTestId(`tree-node-global:${c.top}/${c.day}`);
+  const dayID = `tree-node-global:${c.top}/${c.day}`;
   const days = await timed(
     page,
     "open the folder of 301 days in the tree",
     () => topNode.locator("span").first().click(),
-    () => expect(dayNode).toBeVisible(),
+    () =>
+      frameWhen(page, (id) => (document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().height ?? 0) > 0, dayID),
   );
   expect(days).toBeLessThan(INTERACTION_MS);
   const open = await timed(
     page,
     "open the day of 5,000 folders in the tree",
     () => dayNode.locator("span").first().click(),
-    () => expect(dayNode).toHaveAttribute("aria-expanded", "true").then(() => expect(tree.locator(`[data-node-id^="global|${c.top}/${c.day}/"]`).first()).toBeVisible()),
+    () =>
+      frameWhen(
+        page,
+        ({ id, child }) =>
+          document.querySelector(`[data-testid="${id}"]`)?.getAttribute("aria-expanded") === "true" &&
+          (document.querySelector(`[data-node-id^="${child}"]`)?.getBoundingClientRect().height ?? 0) > 0,
+        { id: dayID, child: `global|${c.top}/${c.day}/` },
+      ),
   );
   expect(open).toBeLessThan(INTERACTION_MS);
 
@@ -80,7 +99,12 @@ test("a large library loads, opens a folder of 5,000 folders, and scrolls throug
     page,
     "show the day's 5,000 folders in the listing",
     () => dayNode.click(),
-    () => expect(listing.locator(`[data-key^="d:${c.top}/${c.day}/"]`).first()).toBeVisible(),
+    () =>
+      frameWhen(
+        page,
+        (prefix) => (document.querySelector(`[data-testid="listing"] [data-key^="${prefix}"]`)?.getBoundingClientRect().height ?? 0) > 0,
+        `d:${c.top}/${c.day}/`,
+      ),
   );
   expect(show).toBeLessThan(INTERACTION_MS);
 
@@ -94,7 +118,12 @@ test("a large library loads, opens a folder of 5,000 folders, and scrolls throug
       page,
       `scroll to row ${before}`,
       () => scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight)),
-      () => expect.poll(() => rows.count(), { timeout: INTERACTION_MS * 5 }).toBeGreaterThan(before),
+      () =>
+        frameWhen(
+          page,
+          ({ prefix, n }) => document.querySelectorAll(`[data-testid="listing"] [data-key^="${prefix}"]`).length > n,
+          { prefix: `d:${c.top}/${c.day}/`, n: before },
+        ),
     );
     expect(took).toBeLessThan(INTERACTION_MS);
     drawn = await rows.count();

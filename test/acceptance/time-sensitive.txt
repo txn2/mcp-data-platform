@@ -20,7 +20,7 @@
 TestIssue2436_AnUnmatchedCallIsNoSlower relative compareLatency: 7 rounds of baseline, treatment, baseline; bound 5% plus the A/A noise; layer share asserted beside it
 TestIssue2634_AnUnmatchedCallIsNoSlower relative compareLatency, as 2436
 TestIssue2635_AWatchDoesNotDelayTheCall relative compareLatency: 5 rounds toggling the watch, 5% plus 1ms (the run row the watch writes); layer share asserted beside it
-TestIssue1988_ASearchIsNotQueuedBehindABacklog relative searches behind a backlog against idle searches plus 5s; unchanged
+TestIssue1988_ASearchIsNotQueuedBehindABacklog relative searches behind a backlog against idle searches plus 5s and the platform's own allowance for the input already at the embedder (MaxSearchAllowance, 20s); the backlog is minutes
 TestIssue2480_ABurstToAnUnboundSourceDoesNotReadScriptsPerDelivery relative reads during a burst against an idle period of equal length; unchanged
 TestIssue2402_AnEndpointUnderLoadAnswersFromTheStatementCache throughput the 200/s rate and its 0.1% error budget moved to the load workflow's Endpoint latency job; this keeps correct answers and a 90% cache hit rate
 TestIssue1870_AFullBufferRefusesAndStaysBounded throughput unchanged: the bound is the buffer, the 20s is a window for the answers
