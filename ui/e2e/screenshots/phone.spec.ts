@@ -132,17 +132,28 @@ interface RouteCheck {
 }
 
 async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCheck): Promise<void> {
-  await page.goto(tab ? `${route.path}#${tab}` : route.path, { waitUntil: "domcontentloaded" });
+  const target = tab ? `${route.path}#${tab}` : route.path;
+  await page.goto(target, { waitUntil: "domcontentloaded" });
   // The shell first: on a loaded runner the dev server compiles a route's
   // chunk while the page waits, and a page measured before its header drew
   // read as having no navigation (#2857's runner, 20 of 392). A shell that
   // never draws is still reported, by the navigation check below.
-  await page
-    .getByRole("button", { name: "Open navigation" })
-    .or(page.locator("nav").first())
-    .first()
-    .waitFor({ state: "visible", timeout: 45_000 })
-    .catch(() => {});
+  //
+  // The signed-in state a worker saved can outlive the portal's session on a
+  // slow run: on #2857's acceptance runner the routes after the first hour
+  // opened on "Your session has expired". A route that opens on the sign-in
+  // form signs in again and opens once more; it is the session, not the page.
+  const shell = page.getByRole("button", { name: "Open navigation" }).or(page.locator("nav").first()).first();
+  const apiKey = page.locator('input[placeholder="API Key"]');
+  const which = await Promise.race([
+    shell.waitFor({ state: "visible", timeout: 45_000 }).then(() => "shell" as const),
+    apiKey.waitFor({ state: "visible", timeout: 45_000 }).then(() => "login" as const),
+  ]).catch(() => "none" as const);
+  if (which === "login") {
+    await signIn(page);
+    await page.goto(target, { waitUntil: "domcontentloaded" });
+    await shell.waitFor({ state: "visible", timeout: 45_000 }).catch(() => {});
+  }
   await settle(page, route.waitFor);
   // A capture's own step (opening a drawer, a tab, a dialog) runs as it does
   // for the desktop screenshot. A step that cannot run here is reported
