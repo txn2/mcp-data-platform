@@ -397,6 +397,12 @@ jobs:
       - name: Run interactive E2E suite
         run: cd ui && npm run test:e2e
 
+      # Every route of the screenshot route manifest at a phone's width,
+      # signed in as an administrator and as a non-admin; a page that scrolls
+      # sideways or a dialog wider than the screen fails it (#2463).
+      - name: Run the phone-width pass
+        run: cd ui && npm run test:phone
+
   security:
     name: Security Scan
     needs: delta

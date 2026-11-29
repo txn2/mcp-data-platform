@@ -45,4 +45,7 @@ export const sectionIntroRoutes: ScreenshotRoute[] = SECTIONS.map(({ slug, path 
   category: "user" as const,
   beforeCapture: (page: Page) => setIntroExpanded(page, false),
   afterCapture: (page: Page) => setIntroExpanded(page, true),
+  // The section's own route already opens on a phone, where the closed intro
+  // is one link with no card to collapse (#2723).
+  desktopOnly: "on a phone the closed intro is one link, not a collapsed card",
 }));

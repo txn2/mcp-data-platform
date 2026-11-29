@@ -1,6 +1,14 @@
-import { Plus } from "lucide-react";
+import { createContext, useContext, useMemo, useState } from "react";
+import { ChevronLeft, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
+
+// On a phone the rail and the detail do not fit side by side, so the shell
+// shows one at a time (#2463): the list, until a record or the add button is
+// tapped, and then the detail under a Back control that returns to the list.
+// The rail's rows open the detail through this context, so no panel tracks it.
+const PhonePane = createContext<{ open: () => void } | null>(null);
 
 // The master/detail shell the personas and connections panels share: a fixed
 // left rail listing the records, a scrolling detail pane, and one "add" button
@@ -10,10 +18,41 @@ import { cn } from "@/lib/utils";
 export function MasterDetail({
   list,
   children,
+  backLabel = "Back to the list",
+  ownPhoneNav = false,
 }: {
   list: React.ReactNode;
   children: React.ReactNode;
+  // backLabel names the list the phone's Back control returns to.
+  backLabel?: string;
+  // ownPhoneNav marks a panel that hides its rail on a phone and navigates
+  // with a control of its own in the detail (the settings sections' picker):
+  // the shell then shows the detail as it is.
+  ownPhoneNav?: boolean;
 }) {
+  const phone = useIsMobile() && !ownPhoneNav;
+  const [detail, setDetail] = useState(false);
+  const pane = useMemo(() => ({ open: () => setDetail(true) }), []);
+  if (phone && detail) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden">
+        <div className="shrink-0 border-b px-2 py-1.5">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setDetail(false)}>
+            <ChevronLeft />
+            {backLabel}
+          </Button>
+        </div>
+        <div className="min-w-0 flex-1 overflow-auto">{children}</div>
+      </div>
+    );
+  }
+  if (phone) {
+    return (
+      <PhonePane.Provider value={pane}>
+        <div className="flex h-full overflow-hidden">{list}</div>
+      </PhonePane.Provider>
+    );
+  }
   return (
     <div className="flex h-full overflow-hidden">
       {list}
@@ -34,7 +73,7 @@ export function DetailList({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex w-56 shrink-0 flex-col overflow-hidden border-r bg-muted/10">
+    <div className="flex w-full shrink-0 flex-col overflow-hidden bg-muted/10 md:w-56 md:border-r">
       {header && <div className="space-y-2 border-b p-2">{header}</div>}
       <div className="flex-1 overflow-auto">{children}</div>
       {footer && <div className="border-t p-2">{footer}</div>}
@@ -58,10 +97,14 @@ export function DetailListItem({
   onClick: () => void;
   children: React.ReactNode;
 }) {
+  const pane = useContext(PhonePane);
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => {
+        onClick();
+        pane?.open();
+      }}
       className={cn(
         "flex w-full flex-col border-b border-l-2 px-4 py-3 text-left transition-colors",
         selected
@@ -102,12 +145,16 @@ export function DetailListAddButton({
   label: string;
   onClick: () => void;
 }) {
+  const pane = useContext(PhonePane);
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      onClick={onClick}
+      onClick={() => {
+        onClick();
+        pane?.open();
+      }}
       className={cn("w-full", active && "bg-primary/10 text-primary hover:bg-primary/10")}
     >
       <Plus />

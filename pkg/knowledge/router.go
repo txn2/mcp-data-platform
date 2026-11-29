@@ -100,7 +100,10 @@ type Router struct {
 	providers       []Provider
 	providerTimeout time.Duration
 	embedTimeout    time.Duration
-	connScope       ConnectionScope
+	// allowance reads the search allowance (embedding.SearchAllowance over
+	// embedder when nil); a test supplies its own.
+	allowance func(context.Context) time.Duration
+	connScope ConnectionScope
 }
 
 // NewRouter builds a router over an embedder, an optional lineage expander, and
@@ -180,12 +183,17 @@ func (r *Router) scoped(caller Caller) (Caller, *connGate) {
 // request context unchanged (with a no-op cancel) when the bound is disabled.
 // The allowance is the time the background input already at a shared
 // embedding server is expected to take, which the search waits for however it
-// is ordered (#2846); it is zero when no background work is at the server.
+// is ordered (#2846); it is zero when no background work is at the server,
+// and it is read again when the bound runs out (waitForEmbed, #2857).
 func (r *Router) embedContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if r.embedTimeout <= 0 {
 		return ctx, func() {}
 	}
-	return context.WithTimeout(ctx, r.embedTimeout+embedding.SearchAllowance(ctx, r.embedder))
+	allowance := r.allowance
+	if allowance == nil {
+		allowance = func(ctx context.Context) time.Duration { return embedding.SearchAllowance(ctx, r.embedder) }
+	}
+	return waitForEmbed(ctx, r.embedTimeout, allowance)
 }
 
 // Providers returns the registered providers, for introspection and wiring

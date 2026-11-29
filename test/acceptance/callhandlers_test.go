@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -291,22 +290,22 @@ func handlerTest(t *testing.T, c *client, args map[string]any) map[string]any {
 
 // unmatchedLatency holds the handlers' own cost on a call none of them
 // applies to, while 50 handlers of kind are bound to other connections
-// (#2436, #2634), and logs the call end to end beside it.
+// (#2436, #2634), two ways:
 //
-// The handlers' layer reports its own time per call, the call itself left out
-// (call_handlers_layer_seconds): at least 99% of the unmatched calls spend
-// at most a millisecond in it. That is what is asserted. The end-to-end p50
-// and p99 with and without the handlers are logged, not asserted (#2682):
-// the stack shares its runner with the rest of the suite, and the p99 of the
-// same call differed by 20ms between blocks with the layer at or under 1ms on
-// every call (nightly 43912189822). The Endpoint latency job of
-// .github/workflows/load.yml holds a latency bound on a runner of its own
-// (#2544). The two states are measured interleaved (#2645): five rounds of
-// 200 calls each, the order alternating, the 50 handlers enabled or disabled
-// between blocks, so both states sample the same stack.
+//   - the handlers' layer reports its own time per call, the call itself left
+//     out (call_handlers_layer_seconds): at least 99% of the unmatched calls
+//     spend at most a millisecond in it;
+//   - end to end, the call with the 50 handlers bound is no slower than with
+//     them disabled, by more than 5% on top of the runner's own noise
+//     (compareLatency, #2857): seven rounds, each 200 calls with the handlers
+//     disabled, 200 with them enabled and 200 disabled again, so the bound is
+//     read from the baseline against itself in the same run. #2682 had logged
+//     the end-to-end figures rather than asserting them because two blocks
+//     measured one after the other differed by 20ms at p99 on a loaded runner
+//     (nightly 43912189822); the A/A margin is that difference, measured.
 func unmatchedLatency(t *testing.T, admin, caller *client, prefix, kind, source, entry string) {
 	t.Helper()
-	const rounds, block, settle = 5, 200, 20
+	const rounds, block, settle = 7, 200, 20
 	const toggleSettle = 3 * time.Second
 	call := func() time.Duration {
 		start := time.Now()
@@ -337,7 +336,12 @@ func unmatchedLatency(t *testing.T, admin, caller *client, prefix, kind, source,
 			admin.handlerOff(id)
 		}
 	})
+	enabled := true
 	toggle := func(on bool) {
+		if on == enabled {
+			return
+		}
+		enabled = on
 		command := "handler_disable"
 		if on {
 			command = "handler_enable"
@@ -357,34 +361,28 @@ func unmatchedLatency(t *testing.T, admin, caller *client, prefix, kind, source,
 			call()
 		}
 	}
-	samples := map[bool][]time.Duration{}
 	// The layer's time is read around each measured block alone: the settle
 	// calls after a toggle pay the index's re-read of the handlers, which a
 	// change of handlers costs once and is not what an unmatched call costs.
 	var n, within float64
-	for r := range rounds {
-		// AB, BA, AB, ...: neither state always runs first in a round.
-		for _, on := range []bool{r%2 == 1, r%2 == 0} {
-			toggle(on)
+	compareLatency(t, latencyCase{
+		What:    kind + ": an unmatched call with 50 handlers bound elsewhere",
+		Rounds:  rounds,
+		Block:   block,
+		Allowed: 0.05,
+		Set:     toggle,
+		Call:    call,
+		Around: func(bool) func() {
 			before := scrapeRaw(t)
-			for range block {
-				samples[on] = append(samples[on], call())
+			return func() {
+				bn, bw := layerShare(before, scrapeRaw(t), "false", "0.001")
+				n, within = n+bn, within+bw
 			}
-			bn, bw := layerShare(before, scrapeRaw(t), "false", "0.001")
-			n, within = n+bn, within+bw
-		}
-	}
-	pct := func(d []time.Duration, n int) time.Duration {
-		s := slices.Clone(d)
-		slices.Sort(s)
-		return s[len(s)*n/100]
-	}
-	without50, without99 := pct(samples[false], 50), pct(samples[false], 99)
-	with50, with99 := pct(samples[true], 50), pct(samples[true], 99)
-	t.Logf("%s: without handlers p50 %v p99 %v; with 50 elsewhere p50 %v p99 %v", kind, without50, without99, with50, with99)
+		},
+	})
 	t.Logf("%s: the handlers' layer spent at most 1ms on %.0f of %.0f unmatched calls", kind, within, n)
-	if n < rounds*block*2 || within < 0.99*n {
-		t.Errorf("the handlers' layer spent at most 1ms on %.0f of %.0f unmatched calls; want at least 99%% of at least %d", within, n, rounds*block*2)
+	if n < rounds*block*3 || within < 0.99*n {
+		t.Errorf("the handlers' layer spent at most 1ms on %.0f of %.0f unmatched calls; want at least 99%% of at least %d", within, n, rounds*block*3)
 	}
 }
 

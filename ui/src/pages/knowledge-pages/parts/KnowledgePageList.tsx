@@ -29,7 +29,7 @@ export function KnowledgePageList({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CorpusCount total={browse.total} tag={searching ? "" : tag} />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ViewToggle value={browse.view} onChange={browse.setView} />
           {canEdit && (
             <>

@@ -1,0 +1,32 @@
+# The acceptance criteria that compare a measured duration with a bound
+# written into them, and why each bound holds on a runner shared with the
+# whole stack (#2857). Every other such comparison goes through compareLatency
+# or pollUntil (timing_test.go); TestAcceptanceTimingGoesThroughTheHelpers
+# (test/gates) fails one that does neither, and an entry here no file needs.
+#
+# <file>:<function> <reason>
+
+issue_1837_test.go:TestIssue1837_ThroughputAndLatencyComeFromTheMetrics a figure the platform reports (a PromQL quantile above zero), not a duration this test measured
+issue_2107_test.go:TestIssue2107_ResponseTimeIsReportedPerSource reported figures compared with each other (p50 <= p99 <= max), not a measured duration against a bound
+issue_2647_test.go:TestIssue2647_TheTrafficViewShowsProdsRequests reported figures compared with each other and with zero, not a measured duration against a bound
+issue_2112_test.go:TestIssue2112_AScriptPollsEveryTenSecondsWithShortCalls a lower bound (the script waited at least 20s): load can only make it longer
+issue_2209_test.go:TestIssue2209_ALimitedConnectionTakesOneCallAtATimeAcrossReplicas a lower bound (four serialized 700ms calls take at least 2.8s): load can only make it longer
+issue_2381_test.go:issue2381Drain polls the index drain; the 5-minute stall and 25-minute cap are the claim and sit far past any runner's slowness
+issue_1868_test.go:TestIssue1868_ADocumentThatPinnedTheRendererIsDrawn the renderer's own render timeout releases the pinned document; 60s is that timeout's multiple, not a workstation figure
+issue_2009_test.go:TestIssue2009_ARunScriptTaskReportsProgressAndItsResult the task handle is answered before the work runs; 10s is past the request itself on any runner
+issue_2408_test.go:TestIssue2408_AnInsertIntoAnOutboxedTableRunsTheScriptWithTheRowWithinSeconds 30s against a 300s poll: the claim is that the notification, not the poll, ran the script, and the margin is tenfold
+issue_2180_test.go:TestIssue2180_TheOwnerSeesANewSubmissionAndExportsIt polls the listing to 10s; the submission is stored before the form is answered
+issue_2659_test.go:TestIssue2659_ADomainIsRoutedByTheChosenScript adding a domain is a write that queues the routing run; 3s bounds the write, not the run, which is held 6s by the slow host
+issue_1987_test.go:TestIssue1987_ACaptureAnswersWhileTheEmbedderIsStalled the claim is a latency: with the embedder paused a capture answers within 10s rather than waiting for it
+issue_2829_test.go:TestIssue2829_APostIsStoredWhileTheEmbedderIsStalled the claim is a latency: with the embedder paused a post is stored within 20s rather than waiting for it
+issue_2121_test.go:TestIssue2121_AStalledObjectStoreDoesNotDelayTheAnswer the claim is a latency: with the object store paused a delivery is answered within 2s from the spool
+issue_2169_test.go:issue2169Timed the claim is a latency: with every slot held, a read answers within 3s rather than waiting for a connection
+issue_2231_test.go:TestIssue2231_EachOutcomeAnswersWithinASecond the claim is a latency over a seeded table, an indexed read
+issue_2272_test.go:TestIssue2272_TheFilterValuesAreListed the claim is a latency over 30,000 seeded rows, an indexed read
+issue_2272_test.go:TestIssue2272_TheTotalStopsAtTheCap the claim is a latency: the count stops at its cap rather than scanning 30,000 rows
+issue_2292_test.go:TestIssue2292_AWordInHalfTheLibraryIsRankedWithinTheBound the claim is a latency: one ranked statement over 30,000 files
+issue_2292_test.go:TestIssue2292_TheSameSearchWithEverySourceKeepsTheResourcesGroup the claim is a latency: the same search across every source
+issue_2837_test.go:TestIssue2837_EachLevelOfALargeLibraryAnswersWithinASecond the claim is a latency: each level of a large library is one indexed read
+issue_2839_test.go:TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder the claim is a latency; the bound is the platform's own longest wait (5s plus the 20s allowance) with a margin, not a workstation figure
+issue_2853_test.go:TestIssue2853_ABulkImportOfFilesNoTileIsOwedForLeavesTheDueSetInSeconds the claim is a latency: the day level answers within a second after the import
+issue_2112_test.go:TestIssue2112_ATestOfThePollingScriptRunsInstantly the script sleeps 20s in total; 10s is half of that, so the bound separates a test that waited from one that did not on any runner

@@ -121,7 +121,7 @@ export function GraphQLConfigForm({
           help="What happens when a document does not validate against the schema the platform read from this endpoint. Strict refuses it and names the connection and when its schema was read, so schema drift diagnoses itself. Warn sends it and reports the violations alongside the answer — for a deployment whose endpoint has moved ahead of the stored schema."
         />
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ConfigField
             label="Max query depth"
             help="Deepest selection a document may have. A deeply nested document is how one small request makes an endpoint do unbounded work. Default 15, which is deeper than any document Discover renders."
@@ -158,7 +158,7 @@ export function GraphQLConfigForm({
         />
       </ConfigGroup>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ConfigField
           label="Connect timeout"
           help="Initial dial timeout (e.g. 10s, 1m)."

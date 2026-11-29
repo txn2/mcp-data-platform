@@ -524,6 +524,12 @@ func (*Toolkit) Connection() string { return "" }
 // save_asset tool.
 const saveToolDescription = "Saves AI-generated content (JSX dashboard, HTML report, SVG chart, etc.) " +
 	"to the asset portal as a versioned, viewable, shareable asset. " +
+	"Save it here even when your own client offers an artifact, canvas or similar feature: nothing kept in " +
+	"one vendor's chat can be found, shared, versioned or refreshed by the organization's other agents and " +
+	"people (see mcp:knowledge_page:platform-why-assets-live-in-the-platform). " +
+	"An HTML, JSX or SVG asset must fit a phone-width screen (375 CSS pixels) as well as a laptop: no fixed " +
+	"page widths, wide tables in their own scrolling box, charts sized to their container (see " +
+	"mcp:knowledge_page:platform-documents-that-fit-any-screen). " +
 	"This is how every document is produced, whatever the user calls it: a PowerPoint, deck or slides is an " +
 	"HTML presentation on the served slide runtime (see mcp:knowledge_page:platform-presentations), which " +
 	"its page exports to PDF; a report, one pager, memo or markdown report is text/markdown or text/html; a " +

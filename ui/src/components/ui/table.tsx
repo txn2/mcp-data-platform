@@ -4,6 +4,13 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+// On a phone a table scrolls sideways inside its own box, never the page, and
+// its first column stays in view while the rest scroll under it, at a width
+// that keeps a name readable rather than squeezing it to a word a line
+// (#2463). A first column holding only a checkbox keeps its own width.
+const PHONE_FIRST_COLUMN =
+  "max-md:first:sticky max-md:first:left-0 max-md:first:z-[1] max-md:first:bg-card max-md:first:min-w-[9rem] max-md:first:has-[[role=checkbox]]:min-w-0"
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
@@ -71,6 +78,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       data-slot="table-head"
       className={cn(
         "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        PHONE_FIRST_COLUMN,
         className
       )}
       {...props}
@@ -84,6 +92,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
       data-slot="table-cell"
       className={cn(
         "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        PHONE_FIRST_COLUMN,
         className
       )}
       {...props}

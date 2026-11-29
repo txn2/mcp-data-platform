@@ -328,8 +328,9 @@ func TestIssue2634_AProtectedValueReachesNoCoveredSink(t *testing.T) {
 
 // TestIssue2634_AnUnmatchedCallIsNoSlower: with 50 transforms bound to other
 // connections, the handlers' layer spends at most a millisecond on at least
-// 99% of the unmatched calls, measured in process, and end to end the calls
-// stay within 5% of none bound plus an absolute allowance (#2653).
+// 99% of the unmatched calls, measured in process, and end to end the calls'
+// median stays within 5% of the transforms disabled, on top of the runner's
+// own noise (compareLatency, #2857).
 func TestIssue2634_AnUnmatchedCallIsNoSlower(t *testing.T) {
 	admin := connect(t)
 	owner := connectAs(t, devOwnerAPIKey)

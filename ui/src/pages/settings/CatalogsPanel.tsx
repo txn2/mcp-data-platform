@@ -142,8 +142,9 @@ export function CatalogsPanel() {
         </Alert>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)] gap-4">
-        <aside className="overflow-y-auto rounded-md border bg-card">
+      {/* On a phone the catalogs stack above the one opened (#2463). */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
+        <aside className="max-h-[40dvh] overflow-y-auto rounded-md border bg-card md:max-h-none">
           {isLoading ? (
             <p className="p-3 text-sm text-muted-foreground">Loading…</p>
           ) : catalogs && catalogs.length === 0 ? (

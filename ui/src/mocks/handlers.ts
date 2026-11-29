@@ -1352,6 +1352,17 @@ const mockEmbedHosts = [
   "https://player.vimeo.com",
 ];
 
+/** Whether the mock portal is signed in as a non-admin analyst rather than
+ * the administrator: the phone-width suite (#2463) sets
+ * localStorage["mock-persona"] to "analyst" before the portal loads. */
+function mockSignedInAsAnalyst(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("mock-persona") === "analyst";
+  } catch {
+    return false;
+  }
+}
+
 export const handlers = [
   // Persona effective access and file shares (#2257, #2258). First, because
   // /api/v1/resources/shared-with-me would otherwise be read as a resource id.
@@ -1400,9 +1411,11 @@ export const handlers = [
     HttpResponse.json({
       user_id: "sarah.chen@example.com",
       email: "sarah.chen@example.com",
-      roles: ["admin"],
-      is_admin: true,
-      persona: "admin",
+      // The phone-width suite signs in as a non-admin too (#2463); it sets
+      // this key before the portal loads.
+      ...(mockSignedInAsAnalyst()
+        ? { roles: ["analyst"], is_admin: false, persona: "analyst" }
+        : { roles: ["admin"], is_admin: true, persona: "admin" }),
       tools: [
         "trino_query",
         "trino_describe_table",

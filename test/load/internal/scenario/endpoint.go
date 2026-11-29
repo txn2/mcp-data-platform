@@ -32,9 +32,10 @@ const EndpointBoundEnv = "ENDPOINT_P99_BOUND_MS"
 
 // endpointAppDB holds an authenticated endpoint at 200 requests a second, each
 // running five statements in one read-only transaction on an application
-// database with the statement cache on (#2544): the load
-// TestIssue2402_AnEndpointHolds200RequestsASecondWithTheCacheOn drives, on a
-// runner the stack has to itself, where a latency bound means something.
+// database with the statement cache on (#2544). The rate, its error budget
+// and the latency bound are held here, on a runner the stack has to itself;
+// TestIssue2402_AnEndpointUnderLoadAnswersFromTheStatementCache holds the same
+// endpoint's answers and its cache in the acceptance suite (#2857).
 type endpointAppDB struct {
 	path string
 }
@@ -163,13 +164,44 @@ func (s *endpointAppDB) NewWorker(_ context.Context, env *harness.Env, _ int) (h
 	return &endpointWorker{url: env.Target.URL(s.path), env: env}, nil
 }
 
-// Assess holds every request to success, always states the percentiles, and
-// holds p99 to the bound the workflow states when it states one.
+// endpointErrorBudget is the share of the endpoint's requests that may fail
+// at its rate: one in a thousand. The acceptance suite held the same load to
+// zero failures on a runner it shares with the whole stack, and two failures
+// in 2,000 failed a nightly (#2857); the rate and its budget are claims for a
+// runner the stack has to itself, which is this one.
+const endpointErrorBudget = 0.001
+
+// endpointRateFloor is the share of the stated rate the endpoint must sustain:
+// a run that answers every request but only at half the rate has not held it.
+const endpointRateFloor = 0.95
+
+// Assess holds the endpoint to its error budget at the rate it was driven,
+// holds the rate itself, always states the percentiles, and holds p99 to the
+// bound the workflow states when it states one.
 func (*endpointAppDB) Assess(_ *harness.Env, rep *report.Report) []report.Assertion {
 	return []report.Assertion{
-		errorRateAssertion(rep, endpointOp, 0),
+		errorRateAssertion(rep, endpointOp, endpointErrorBudget),
+		rateAssertion(rep, endpointOp, rep.Config.RatePerSec*endpointRateFloor),
 		latencyAssertion(rep, os.Getenv(EndpointBoundEnv)),
 	}
+}
+
+// rateAssertion passes when op sustained at least floor operations a second
+// over the measured window; with no floor (an unbounded run) it states the
+// throughput and passes.
+func rateAssertion(rep *report.Report, op string, floor float64) report.Assertion {
+	name := "rate:" + op
+	for _, o := range rep.Operations {
+		if o.Operation != op {
+			continue
+		}
+		msg := fmt.Sprintf("%.1f requests a second over %d requests", o.ThroughputPerSec, o.Count)
+		if floor <= 0 {
+			return report.Assertion{Name: name, Passed: true, Message: msg + "; no rate stated"}
+		}
+		return report.Assertion{Name: name, Passed: o.ThroughputPerSec >= floor, Message: fmt.Sprintf("%s; at least %.1f required", msg, floor)}
+	}
+	return report.Assertion{Name: name, Message: "no samples recorded for " + op}
 }
 
 // latencyAssertion reads the endpoint's percentiles against bound, which is

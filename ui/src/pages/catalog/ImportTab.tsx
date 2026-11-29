@@ -96,8 +96,8 @@ function ConfiguredImport({
         The platform imports it after its first catalog scan, and after each
         later scan until an import finishes without error.
       </p>
-      <div className="flex items-center justify-between gap-3">
-        <span className="font-mono text-sm">{address}</span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="min-w-0 font-mono text-sm break-all">{address}</span>
         <div className="flex items-center gap-3">
           {start.isSuccess && (
             <span className="text-sm text-muted-foreground">

@@ -260,3 +260,39 @@
     animation: none;
   }
 }
+
+/* The portal at a phone's width (#2463). A table never squeezes its columns to
+   a word a line: on a phone each column keeps a readable width and the table
+   scrolls sideways inside its own box (the shared Table's container, or the
+   box around a table of its own), while the page itself never scrolls
+   sideways. A column holding only a checkbox, or nothing, keeps its own
+   width. A tablet, beside the sidebar, has about as little room. */
+@media (max-width: 1023.98px) {
+  /* Only a table inside a box that scrolls sideways: a table with no such
+     box keeps the page's width rather than pushing past it. */
+  main :is([data-slot="table-container"], .overflow-x-auto, .overflow-auto) :is(th, td) {
+    min-width: 6.5rem;
+  }
+  main :is([data-slot="table-container"], .overflow-x-auto, .overflow-auto) :is(th, td):is(:has(> [role="checkbox"]), :has(> input[type="checkbox"]), :empty) {
+    min-width: 0;
+  }
+
+  /* A grid item's default minimum width is its content's, so one long line
+     (a URL, a path, an unbroken name) held a whole grid open past the screen.
+     On a phone a grid item shrinks to its track and its content wraps or
+     truncates inside it. */
+  main .grid > * {
+    min-width: 0;
+  }
+}
+
+/* On a phone a fixed-layout table divides the width it is given by its column
+   widths, which overlapped one column's text with the next; there it lays out
+   by its content and scrolls in its box instead. From 768 pixels its own
+   widths hold, which is what truncates a long name in place (the Sites list
+   at 900px, #2658). */
+@media (max-width: 767.98px) {
+  main [data-slot="table-container"] table.table-fixed {
+    table-layout: auto;
+  }
+}

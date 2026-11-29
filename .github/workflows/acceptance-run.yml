@@ -36,6 +36,16 @@ on:
         required: false
         type: boolean
         default: false
+      repeat:
+        description: Repeat the run's time-sensitive criteria and repeat-tickets' criteria afterwards (make acceptance-repeat).
+        required: false
+        type: boolean
+        default: false
+      repeat-tickets:
+        description: The tickets whose criteria the repeat adds, as n,n.
+        required: false
+        type: string
+        default: ""
       timeout-minutes:
         description: The job's limit.
         required: false
@@ -114,6 +124,8 @@ jobs:
           ACCEPTANCE_SHARD: ${{ inputs.shard }}
           ACCEPTANCE_TICKETS: ${{ inputs.tickets }}
           ACCEPTANCE_SMOKE: ${{ inputs.smoke && '1' || '' }}
+          ACCEPTANCE_REPEAT_RUN: ${{ inputs.repeat && '1' || '' }}
+          ACCEPTANCE_REPEAT_TICKETS: ${{ inputs.repeat-tickets }}
           ACCEPTANCE_TIMEOUT: 75m
         run: bash scripts/release-acceptance.sh 2>&1 | tee nightly-output-acceptance-${{ inputs.id }}.txt
 

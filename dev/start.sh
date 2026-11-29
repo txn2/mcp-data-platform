@@ -171,6 +171,21 @@ http_status() {
   curl -s --max-time 5 -o /dev/null -w "%{http_code}" "$@" 2>/dev/null || true
 }
 
+# wait_ready, bounded and report_unready: one wait for every service, one
+# bound (DEV_WAIT_TIMEOUT), and what a wait that gave up knows (#2857).
+# shellcheck source=dev/lib/wait.sh
+. dev/lib/wait.sh
+
+# The probes the waits below run, one attempt each.
+probe_postgres() { docker exec -e PGPASSWORD=platform_secret "$PG_CONTAINER" psql -h 127.0.0.1 -U platform -d mcp_platform -tAc 'SELECT 1'; }
+probe_answers() { [ "$(http_status "$@")" != "000" ]; }
+probe_trino() { curl -sf --max-time 5 http://localhost:9283/v1/info 2> /dev/null | grep -q '"starting":false'; }
+probe_ok() { curl -sf --max-time 5 "$@"; }
+probe_graphql() { curl -sf --max-time 5 -H 'Content-Type: application/json' -d '{"query":"{ __typename }"}' "http://localhost:9286/graphql"; }
+probe_radicale() { [ "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X PROPFIND "http://localhost:${DEV_RADICALE_PORT:-5232}/")" = "401" ]; }
+probe_dovecot() { printf 'a LOGOUT\r\n' | openssl s_client -quiet -connect "127.0.0.1:${DEV_IMAPS_PORT:-9993}" 2> /dev/null | grep -q 'Dovecot ready'; }
+probe_target_pg() { docker exec acme-dev-postgres-target pg_isready -h 127.0.0.1 -U orders_app -d orders; }
+
 # pull_images pulls the compose images a machine lacks, retrying a failed
 # pull. A registry answering one request 503 used to stop the stack inside
 # `docker compose up`,
@@ -401,16 +416,8 @@ docker compose -f dev/docker-compose.yml up -d postgres 2>&1 | grep -v "^$" | se
 # connection succeeds only against the final server.
 PG_CONTAINER="acme-dev-postgres"
 info "Waiting for PostgreSQL..."
-for i in $(seq 1 60); do
-  if docker exec -e PGPASSWORD=platform_secret "$PG_CONTAINER" psql -h 127.0.0.1 -U platform -d mcp_platform -tAc 'SELECT 1' > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "PostgreSQL did not become ready within 60s"
-  fi
-  sleep 1
-done
-ok "PostgreSQL ready on :$DEV_PG_PORT"
+wait_ready PostgreSQL "$PG_CONTAINER" probe_postgres || fail "PostgreSQL did not become ready"
+ok "PostgreSQL ready on :$DEV_PG_PORT (${WAITED}s)"
 
 # Idempotently ensure the auxiliary databases exist. The fixture init
 # script creates these on first volume bring-up; this block handles
@@ -496,53 +503,48 @@ export AWS_CA_BUNDLE="$PWD/dev/.tls/seaweedfs/public.crt"
 # Now bring up the remaining services. Keycloak depends_on postgres
 # (already healthy), so this is a no-op for postgres and pulls/starts
 # everything else in parallel.
-docker compose -f dev/docker-compose.yml up -d 2>&1 | grep -v "^$" | sed 's/^/  /'
+#
+# DEV_JVM_LAST=1 starts the JVM services (Keycloak, Trino, Mattermost) only
+# once the object stores answer, so the light services do not start beside
+# three JVMs taking every core (#2857). It is a measurement switch: the start
+# order is adopted only if runs on the CI runner say it shortens or steadies
+# the start.
+JVM_SERVICES="keycloak trino mattermost"
+if [ "${DEV_JVM_LAST:-}" = 1 ]; then
+  # shellcheck disable=SC2046 # one word per service
+  docker compose -f dev/docker-compose.yml up -d $(docker compose -f dev/docker-compose.yml config --services \
+    | grep -vxF -e keycloak -e trino -e mattermost) 2>&1 | grep -v "^$" | sed 's/^/  /'
+else
+  docker compose -f dev/docker-compose.yml up -d 2>&1 | grep -v "^$" | sed 's/^/  /'
+fi
 
 # Wait for SeaweedFS (S3 returns 403 on GET /, so check for any HTTP response)
 info "Waiting for SeaweedFS..."
-for i in $(seq 1 30); do
-  HTTP_CODE=$(http_status "http://localhost:$DEV_S3_PORT/")
-  if [ "$HTTP_CODE" != "000" ]; then
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    fail "SeaweedFS did not become ready within 30s"
-  fi
-  sleep 1
-done
-ok "SeaweedFS ready on :$DEV_S3_PORT"
+wait_ready SeaweedFS acme-dev-seaweedfs probe_answers "http://localhost:$DEV_S3_PORT/" \
+  || fail "SeaweedFS did not become ready"
+ok "SeaweedFS ready on :$DEV_S3_PORT (${WAITED}s)"
 
 # Wait for the SeaweedFS that serves managed resources over TLS. Any HTTP
 # answer is ready (S3 refuses an anonymous GET / with 403); --cacert is the
 # dev certificate rather than -k, so a certificate the platform will not trust
 # fails here rather than at the first upload.
 info "Waiting for the managed-resource store (SeaweedFS, TLS)..."
-for i in $(seq 1 60); do
-  HTTP_CODE=$(http_status --cacert dev/.tls/seaweedfs/public.crt "https://localhost:$DEV_S3_TLS_PORT/")
-  if [ "$HTTP_CODE" != "000" ]; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "The managed-resource store did not become ready within 60s (check 'docker logs acme-dev-seaweedfs-resources')"
-  fi
-  sleep 1
-done
-ok "Managed-resource store ready on :$DEV_S3_TLS_PORT (SeaweedFS, TLS)"
+wait_ready "The managed-resource store (SeaweedFS, TLS)" acme-dev-seaweedfs-resources \
+  probe_answers --cacert dev/.tls/seaweedfs/public.crt "https://localhost:$DEV_S3_TLS_PORT/" \
+  || fail "The managed-resource store did not become ready"
+ok "Managed-resource store ready on :$DEV_S3_TLS_PORT (SeaweedFS, TLS, ${WAITED}s)"
+if [ "${DEV_JVM_LAST:-}" = 1 ]; then
+  info "Starting the JVM services ($JVM_SERVICES) now the object stores answer (DEV_JVM_LAST)..."
+  # shellcheck disable=SC2086 # one word per service
+  docker compose -f dev/docker-compose.yml up -d $JVM_SERVICES 2>&1 | grep -v "^$" | sed 's/^/  /'
+fi
 
 # Wait for Trino. It is the slowest service here (a JVM warming up a
 # coordinator), and the platform's trino toolkit is enabled only once it
 # answers, so a slow start does not become a platform that starts without it.
 info "Waiting for Trino..."
-for i in $(seq 1 120); do
-  if curl -sf http://localhost:9283/v1/info 2>/dev/null | grep -q '"starting":false'; then
-    break
-  fi
-  if [ "$i" -eq 120 ]; then
-    fail "Trino did not become ready within 120s (check 'docker logs acme-dev-trino')"
-  fi
-  sleep 1
-done
-ok "Trino ready on :9283 (catalogs: scratch, scratch_resources, memory, unreachable)"
+wait_ready Trino acme-dev-trino probe_trino || fail "Trino did not become ready"
+ok "Trino ready on :9283 (catalogs: scratch, scratch_resources, memory, unreachable; ${WAITED}s)"
 # Point the trino toolkit at this Trino: every TRINO_* the platform config
 # reads is set here, SSL and password included, because a value left to the
 # shell or .env (a TRINO_SSL=true or TRINO_PASSWORD from a profile that
@@ -564,33 +566,18 @@ fi
 # the platform's PromQL proxy). Scrapes the platform's /metrics on the
 # host; data appears in the portal once gateway traffic is generated.
 info "Waiting for Prometheus..."
-for i in $(seq 1 30); do
-  if curl -sf http://localhost:9091/-/healthy > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    fail "Prometheus did not become ready within 30s (check 'docker logs acme-dev-prometheus')"
-  fi
-  sleep 1
-done
-ok "Prometheus ready on :9091"
+wait_ready Prometheus acme-dev-prometheus probe_ok http://localhost:9091/-/healthy || fail "Prometheus did not become ready"
+ok "Prometheus ready on :9091 (${WAITED}s)"
 
 # Wait for Keycloak. First boot performs realm import + DB schema
 # creation, which is slow (90s on a fresh volume); steady-state
 # restarts come up in <10s. Realm endpoint is checked rather than
 # / because Keycloak's root returns a redirect even before the
 # realm is ready.
-info "Waiting for Keycloak (first boot imports realm — up to 120s)..."
-for i in $(seq 1 120); do
-  if curl -sf http://localhost:9090/realms/mcp-platform/.well-known/openid-configuration > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 120 ]; then
-    fail "Keycloak did not become ready within 120s (check 'docker logs acme-dev-keycloak')"
-  fi
-  sleep 1
-done
-ok "Keycloak ready on :9090 (realm mcp-platform)"
+info "Waiting for Keycloak (first boot imports the realm)..."
+wait_ready Keycloak acme-dev-keycloak probe_ok http://localhost:9090/realms/mcp-platform/.well-known/openid-configuration \
+  || fail "Keycloak did not become ready"
+ok "Keycloak ready on :9090 (realm mcp-platform, ${WAITED}s)"
 
 # The realm registers the portal's callback at :8080 (dev/keycloak-realm.json),
 # so a relocated stack's sign-in would be refused as an invalid redirect_uri.
@@ -628,80 +615,29 @@ fi
 
 # Wait for the postgres connection kind's target database (#2400).
 info "Waiting for the target PostgreSQL..."
-for i in $(seq 1 60); do
-  if docker exec acme-dev-postgres-target pg_isready -h 127.0.0.1 -U orders_app -d orders > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "the target PostgreSQL did not become ready within 60s (check 'docker logs acme-dev-postgres-target')"
-  fi
-  sleep 1
-done
-ok "Target PostgreSQL ready (orders on 127.0.0.1:$DEV_PG_TARGET_PORT)"
+wait_ready "The target PostgreSQL" acme-dev-postgres-target probe_target_pg || fail "the target PostgreSQL did not become ready"
+ok "Target PostgreSQL ready (orders on 127.0.0.1:$DEV_PG_TARGET_PORT, ${WAITED}s)"
 
-# Wait for the mcp-test fixture. First run pulls the image, which can
-# take longer than the other waits — give it up to 60s before failing.
 info "Waiting for mcp-test fixture..."
-for i in $(seq 1 60); do
-  if curl -sf http://localhost:9281/healthz > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "mcp-test fixture did not become healthy within 60s (check 'docker logs acme-dev-mcp-test')"
-  fi
-  sleep 1
-done
-ok "mcp-test fixture ready on :9281"
+wait_ready "The mcp-test fixture" acme-dev-mcp-test probe_ok http://localhost:9281/healthz || fail "mcp-test fixture did not become healthy"
+ok "mcp-test fixture ready on :9281 (${WAITED}s)"
 
 # Wait for the api-test fixture.
 info "Waiting for api-test fixture..."
-for i in $(seq 1 60); do
-  if curl -sf http://localhost:9282/healthz > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "api-test fixture did not become healthy within 60s (check 'docker logs acme-dev-api-test')"
-  fi
-  sleep 1
-done
-ok "api-test fixture ready on :9282"
+wait_ready "The api-test fixture" acme-dev-api-test probe_ok http://localhost:9282/healthz || fail "api-test fixture did not become healthy"
+ok "api-test fixture ready on :9282 (${WAITED}s)"
 
 info "Waiting for the GraphQL fixture..."
-for i in $(seq 1 60); do
-  if curl -sf -H 'Content-Type: application/json' -d '{"query":"{ __typename }"}' \
-    http://localhost:9286/graphql > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "GraphQL fixture did not answer on :9286 within 60s (docker logs acme-dev-graphql)"
-  fi
-  sleep 1
-done
-ok "GraphQL fixture ready on :9286 (/graphql)"
+wait_ready "The GraphQL fixture" acme-dev-graphql probe_graphql || fail "GraphQL fixture did not answer on :9286"
+ok "GraphQL fixture ready on :9286 (/graphql, ${WAITED}s)"
 
 info "Waiting for the CalDAV server..."
-for i in $(seq 1 60); do
-  if [ "$(curl -s -o /dev/null -w '%{http_code}' -X PROPFIND "http://localhost:${DEV_RADICALE_PORT:-5232}/")" = "401" ]; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "Radicale did not answer on :${DEV_RADICALE_PORT:-5232} within 60s (docker logs acme-dev-radicale)"
-  fi
-  sleep 1
-done
-ok "CalDAV server ready on :${DEV_RADICALE_PORT:-5232} (dana / calendar-pw)"
+wait_ready "The CalDAV server (Radicale)" acme-dev-radicale probe_radicale || fail "Radicale did not answer on :${DEV_RADICALE_PORT:-5232}"
+ok "CalDAV server ready on :${DEV_RADICALE_PORT:-5232} (dana / calendar-pw, ${WAITED}s)"
 
 info "Waiting for the IMAP server..."
-for i in $(seq 1 60); do
-  if printf 'a LOGOUT\r\n' | openssl s_client -quiet -connect "127.0.0.1:${DEV_IMAPS_PORT:-9993}" 2>/dev/null | grep -q 'Dovecot ready'; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    fail "Dovecot did not answer on :${DEV_IMAPS_PORT:-9993} within 60s (docker logs acme-dev-dovecot)"
-  fi
-  sleep 1
-done
-ok "IMAP server ready on :${DEV_IMAPS_PORT:-9993} (platform / app-password, IMAPS)"
+wait_ready "The IMAP server (Dovecot)" acme-dev-dovecot probe_dovecot || fail "Dovecot did not answer on :${DEV_IMAPS_PORT:-9993}"
+ok "IMAP server ready on :${DEV_IMAPS_PORT:-9993} (platform / app-password, IMAPS, ${WAITED}s)"
 
 # Wait for Ollama (the embedding provider for semantic indexing), when
 # embeddings are on (DEV_EMBEDDING_PROVIDER=ollama, #2637). The platform
@@ -715,13 +651,9 @@ ok "IMAP server ready on :${DEV_IMAPS_PORT:-9993} (platform / app-password, IMAP
 if [ "$DEV_EMBEDDING_PROVIDER" = ollama ]; then
   info "Waiting for Ollama embedder..."
   OLLAMA_READY=""
-  for i in $(seq 1 60); do
-    if curl -sf http://localhost:$DEV_OLLAMA_PORT/api/tags > /dev/null 2>&1; then
-      OLLAMA_READY=1
-      break
-    fi
-    sleep 1
-  done
+  if wait_ready "The Ollama embedder" acme-dev-ollama probe_ok "http://localhost:$DEV_OLLAMA_PORT/api/tags"; then
+    OLLAMA_READY=1
+  fi
   if [ -n "$OLLAMA_READY" ]; then
     ok "Ollama ready on :$DEV_OLLAMA_PORT"
     # Pull the embedding model the platform is configured to use. Cached in the
@@ -760,18 +692,14 @@ fi
 # Create the portal-assets S3 bucket (requires aws CLI)
 if which aws > /dev/null 2>&1; then
   info "Creating S3 bucket..."
-  for i in $(seq 1 30); do
-    if AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
-       aws --endpoint-url http://localhost:$DEV_S3_PORT s3 ls s3://portal-assets 2>/dev/null || \
-       AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
-       aws --endpoint-url http://localhost:$DEV_S3_PORT s3 mb s3://portal-assets 2>/dev/null; then
-      break
-    fi
-    if [ "$i" -eq 30 ]; then
-      fail "Could not create S3 bucket after 30s"
-    fi
-    sleep 1
-  done
+  # The store answers before its filer takes a bucket, so this is a wait too.
+  probe_portal_bucket() {
+    AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
+      aws --cli-connect-timeout 5 --cli-read-timeout 10 --endpoint-url "http://localhost:$DEV_S3_PORT" s3 ls s3://portal-assets \
+      || AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
+        aws --cli-connect-timeout 5 --cli-read-timeout 10 --endpoint-url "http://localhost:$DEV_S3_PORT" s3 mb s3://portal-assets
+  }
+  wait_ready "The portal-assets bucket" acme-dev-seaweedfs probe_portal_bucket || fail "Could not create the portal-assets S3 bucket"
   ok "S3 bucket portal-assets ready"
   # The scratch catalog's file metastore lives in its own bucket, which
   # nothing else writes to (docs/server/registered-tables.md).
@@ -796,22 +724,18 @@ if which aws > /dev/null 2>&1; then
   # Retried like portal-assets above: the store answers before its filer is
   # ready to take a bucket. The last refusal is printed, since it is the only
   # word on why (#2264).
-  for i in $(seq 1 30); do
-    if AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
-         aws --cli-connect-timeout 5 --cli-read-timeout 10 --endpoint-url "https://localhost:$DEV_S3_TLS_PORT" \
-         s3 ls s3://managed-resources > /dev/null 2>&1; then
-      break
-    fi
-    if MB_ERR=$(AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
-         aws --cli-connect-timeout 5 --cli-read-timeout 10 --endpoint-url "https://localhost:$DEV_S3_TLS_PORT" \
-         s3 mb s3://managed-resources 2>&1); then
-      break
-    fi
-    if [ "$i" -eq 30 ]; then
-      fail "Could not create the managed-resources S3 bucket on the TLS store: $MB_ERR (docker logs acme-dev-seaweedfs-resources)"
-    fi
-    sleep 1
-  done
+  MB_ERR_FILE="$(mktemp)"
+  probe_resources_bucket() {
+    AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
+      aws --cli-connect-timeout 5 --cli-read-timeout 10 --endpoint-url "https://localhost:$DEV_S3_TLS_PORT" \
+      s3 ls s3://managed-resources && return 0
+    AWS_ACCESS_KEY_ID=dev-access-key AWS_SECRET_ACCESS_KEY=dev-secret-key \
+      aws --cli-connect-timeout 5 --cli-read-timeout 10 --endpoint-url "https://localhost:$DEV_S3_TLS_PORT" \
+      s3 mb s3://managed-resources 2> "$MB_ERR_FILE"
+  }
+  wait_ready "The managed-resources bucket" acme-dev-seaweedfs-resources probe_resources_bucket \
+    || fail "Could not create the managed-resources S3 bucket on the TLS store: $(cat "$MB_ERR_FILE")"
+  rm -f "$MB_ERR_FILE"
   ok "S3 bucket managed-resources ready (SeaweedFS, TLS)"
   # The scratch_resources catalog keeps its own file metastore, on the same
   # endpoint as the data it describes: a Hive catalog reads its metastore and
@@ -844,17 +768,7 @@ go build -o build/dev-mcp-mock ./cmd/dev-mcp-mock || fail "could not build cmd/d
 ./build/dev-mcp-mock > "$MOCK_LOG" 2>&1 &
 PIDS+=($!)
 info "Compiling and starting mock (first run takes a moment)..."
-for i in $(seq 1 30); do
-  if curl -sf http://localhost:9181/.health > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    echo -e "  ${RED}dev-mcp-mock log (last 10 lines):${NC}"
-    tail -10 "$MOCK_LOG" 2>/dev/null | sed 's/^/    /'
-    fail "dev-mcp-mock did not become healthy within 30s"
-  fi
-  sleep 1
-done
+wait_ready dev-mcp-mock "$MOCK_LOG" probe_ok http://localhost:9181/.health || fail "dev-mcp-mock did not become healthy"
 ok "dev-mcp-mock ready on :9180 (OAuth) and :9181 (MCP)"
 
 echo ""
@@ -869,17 +783,7 @@ SOAP_MOCK_LOG="/tmp/mcp-dev-soap-mock.log"
 go build -o build/dev-soap-mock ./cmd/dev-soap-mock || fail "could not build cmd/dev-soap-mock"
 ./build/dev-soap-mock > "$SOAP_MOCK_LOG" 2>&1 &
 PIDS+=($!)
-for i in $(seq 1 30); do
-  if curl -sf http://localhost:9285/.health > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    echo -e "  ${RED}dev-soap-mock log (last 10 lines):${NC}"
-    tail -10 "$SOAP_MOCK_LOG" 2>/dev/null | sed 's/^/    /'
-    fail "dev-soap-mock did not become healthy within 30s"
-  fi
-  sleep 1
-done
+wait_ready dev-soap-mock "$SOAP_MOCK_LOG" probe_ok http://localhost:9285/.health || fail "dev-soap-mock did not become healthy"
 ok "dev-soap-mock ready on :9285 (SOAP 1.1 /Orders.svc, SOAP 1.2 /Orders12.svc)"
 
 echo ""
@@ -957,18 +861,8 @@ PIDS+=($!)
 
 # Wait for server health
 info "Building and starting server (this may take a moment on first run)..."
-for i in $(seq 1 60); do
-  if curl -sf http://localhost:$DEV_API_PORT/healthz > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    echo -e "  ${RED}Air log (last 20 lines):${NC}"
-    tail -20 "$AIR_LOG" 2>/dev/null | sed 's/^/    /'
-    fail "Go server did not become healthy within 60s"
-  fi
-  sleep 1
-done
-ok "Go server ready on :$DEV_API_PORT"
+wait_ready "The Go server" "$AIR_LOG" probe_ok "http://localhost:$DEV_API_PORT/healthz" || fail "Go server did not become healthy"
+ok "Go server ready on :$DEV_API_PORT (${WAITED}s)"
 
 if [ "$DEV_REPLICAS" = 2 ]; then
   # The second replica: the same configuration and database, its own listen
@@ -987,38 +881,25 @@ if [ "$DEV_REPLICAS" = 2 ]; then
     > "$AIR_B_LOG" 2>&1 &
   PIDS+=($!)
   info "Starting the second replica..."
-  for i in $(seq 1 60); do
-    if curl -sf "http://localhost:$DEV_API_PORT_B/healthz" > /dev/null 2>&1; then
-      break
-    fi
-    if [ "$i" -eq 60 ]; then
-      echo -e "  ${RED}Air log, second replica (last 20 lines):${NC}"
-      tail -20 "$AIR_B_LOG" 2>/dev/null | sed 's/^/    /'
-      fail "The second replica did not become healthy within 60s"
-    fi
-    sleep 1
-  done
-  ok "Second replica ready on :$DEV_API_PORT_B"
+  wait_ready "The second replica" "$AIR_B_LOG" probe_ok "http://localhost:$DEV_API_PORT_B/healthz" \
+    || fail "The second replica did not become healthy"
+  ok "Second replica ready on :$DEV_API_PORT_B (${WAITED}s)"
 
   # The proxy is ready when it has answered from both replicas. A replica it
   # reached before that replica listened is set aside for a few seconds, so
   # this waits that out rather than reporting a one-replica lane.
   info "Waiting for the proxy to reach both replicas..."
-  for i in $(seq 1 30); do
-    SEEN=$(for _ in 1 2 3 4; do
-      { curl -s -o /dev/null -D - "http://localhost:$DEV_PROXY_PORT/healthz" 2>/dev/null || true; } \
+  probe_proxy() {
+    local seen
+    seen=$(for _ in 1 2 3 4; do
+      { curl -s --max-time 5 -o /dev/null -D - "http://localhost:$DEV_PROXY_PORT/healthz" 2> /dev/null || true; } \
         | tr -d '\r' | awk -F': ' 'tolower($1)=="x-platform-instance"{print $2}'
     done | sort -u | wc -l | tr -d ' ')
-    if [ "$SEEN" = 2 ]; then
-      break
-    fi
-    if [ "$i" -eq 30 ]; then
-      docker logs --tail 20 acme-dev-platform-lb 2>&1 | sed 's/^/    /'
-      fail "The proxy on :$DEV_PROXY_PORT answered from $SEEN of 2 replicas within 30s"
-    fi
-    sleep 1
-  done
-  ok "Proxy round-robins both replicas on :$DEV_PROXY_PORT"
+    [ "$seen" = 2 ]
+  }
+  wait_ready "The proxy to both replicas" acme-dev-platform-lb probe_proxy \
+    || fail "The proxy on :$DEV_PROXY_PORT did not answer from both replicas"
+  ok "Proxy round-robins both replicas on :$DEV_PROXY_PORT (${WAITED}s)"
 fi
 
 echo ""
@@ -1468,16 +1349,8 @@ echo -e "${BOLD}Starting Vite UI${NC}"
 PIDS+=($!)
 
 # Wait for Vite
-for i in $(seq 1 15); do
-  if curl -sf http://localhost:5173/portal/ > /dev/null 2>&1; then
-    break
-  fi
-  if [ "$i" -eq 15 ]; then
-    fail "Vite dev server did not start within 15s"
-  fi
-  sleep 1
-done
-ok "Vite UI ready on :5173"
+wait_ready "The Vite dev server" "" probe_ok http://localhost:5173/portal/ || fail "Vite dev server did not start"
+ok "Vite UI ready on :5173 (${WAITED}s)"
 
 echo ""
 
@@ -1674,6 +1547,9 @@ echo -e "  UI files  → Vite hot-reloads automatically"
 echo ""
 echo -e "  Scrolled away? Re-print the login any time with ${BOLD}make dev-info${NC}"
 echo ""
+# The whole start's seconds, which runs with and without DEV_JVM_LAST are
+# compared by (#2857).
+echo -e "  Stack started in ${SECONDS}s${DEV_JVM_LAST:+ (DEV_JVM_LAST=1)}."
 echo -e "  Press ${BOLD}Ctrl-C${NC} to stop all services."
 echo ""
 

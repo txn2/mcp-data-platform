@@ -73,6 +73,7 @@ const (
 	slugAssetRefs     = "platform-asset-references-and-the-refresh-loop"
 	slugProvenance    = "platform-provenance-and-the-capture-loop"
 	slugFitScreen     = "platform-documents-that-fit-any-screen"
+	slugWhyAssets     = "platform-why-assets-live-in-the-platform"
 	slugPresentations = "platform-presentations"
 	slugMaps          = "platform-maps"
 	slugVisuals       = "platform-visual-libraries"
@@ -222,11 +223,18 @@ var pageMetas = []pageMeta{
 		related: []string{slugOutputs, slugAssetRefs, slugWriting},
 	},
 	{
+		file:    "why-assets-live-in-the-platform.md",
+		slug:    slugWhyAssets,
+		summary: "Why output is saved to the platform with save_asset even when the agent's own client offers an artifact, canvas or similar feature: one library across agent vendors, shareable under the organization's rules, versioned, refreshable from its sources, with provenance, and what to do when making, changing and handing over a document.",
+		tags:    []string{"assets", "authoring", "sharing"},
+		related: []string{slugFitScreen, slugAssetRefs, slugDashboards, slugProvenance},
+	},
+	{
 		file:    "documents-that-fit-any-screen.md",
 		slug:    slugFitScreen,
-		summary: "Writing a stored document that reflows into the reader's screen rather than scrolling sideways: which content type is framed by what, the viewport declaration an HTML asset owes, rows that wrap, the three things allowed their own scroll box, and the five defects to look for before saving.",
+		summary: "Writing a stored document that reflows into the reader's screen rather than scrolling sideways: which content type is framed by what, the viewport declaration an HTML asset owes, rows that wrap, grid floors and flex children that shrink, the three things allowed their own scroll box, and the defects to look for before saving, checked at 375 pixels.",
 		tags:    []string{"assets", "authoring", "layout"},
-		related: []string{slugPresentations, slugMaps, slugAssetRefs, slugContentTypes},
+		related: []string{slugPresentations, slugMaps, slugAssetRefs, slugContentTypes, slugWhyAssets},
 	},
 	{
 		file:    "presentations.md",

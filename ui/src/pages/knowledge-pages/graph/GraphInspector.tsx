@@ -40,7 +40,7 @@ export function GraphInspector(props: GraphInspectorProps) {
   const { node, analysis, path, tracingFrom } = props;
   if (!node) {
     return (
-      <Card asChild className="w-72 shrink-0 p-4 text-sm text-muted-foreground">
+      <Card asChild className="w-full shrink-0 p-4 text-sm text-muted-foreground md:w-72">
         <aside>Select a node to inspect it.</aside>
       </Card>
     );
@@ -50,7 +50,7 @@ export function GraphInspector(props: GraphInspectorProps) {
   const citedBy = [...(analysis.index.citedBy.get(node.id) ?? [])];
 
   return (
-    <Card asChild className="w-72 shrink-0 gap-3 overflow-y-auto p-4">
+    <Card asChild className="w-full shrink-0 gap-3 overflow-y-auto p-4 md:w-72">
       <aside>
         <InspectorHeader node={node} />
 

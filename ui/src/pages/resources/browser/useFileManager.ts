@@ -4,6 +4,7 @@ import { useMyFolderGrants } from "@/api/resources/folderGrants";
 import { fetchDownloadLink, useUploadLinks, type DownloadExpiry } from "@/api/resources/links";
 import type { ViewMode } from "@/components/listView";
 import { useAuthStore, type UserProfile } from "@/stores/auth";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import type { Resource } from "@/api/resources/types";
 import {
   canWriteScope,
@@ -325,6 +326,7 @@ function useEditing(fm: Base) {
 
 /** Rows dragged onto a folder move there; files dropped from the desktop upload there. */
 function useDragDrop(fm: Base) {
+  const phone = useIsMobile();
   const dragKeys = useRef<string[]>([]);
   const { selection, root } = fm;
 
@@ -353,9 +355,13 @@ function useDragDrop(fm: Base) {
     onClick: (entry, e) => {
       // A folder opens on click; a file is selected and previewed, and opens
       // on double-click or Enter. Resources is the stated exception to the
-      // portal's row-click rule (#1872).
+      // portal's row-click rule (#1872). On a phone there is no preview pane
+      // and no double-click, so a tap opens a file, as it opens a folder, and
+      // the row's checkbox selects; once something is selected a tap adds to
+      // the selection, as a phone's own file manager does (#2463).
       const mod = e.shiftKey || e.metaKey || e.ctrlKey;
       if (entry.kind === "folder" && !mod) return fm.loc.go(root.key, entry.path);
+      if (phone && !mod && selection.keys.length === 0) return fm.openEntry(entry);
       selection.click(entry.key, e, fm.data.entries.map((x) => x.key));
     },
     onOpen: fm.openEntry,

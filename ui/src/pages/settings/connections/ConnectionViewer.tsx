@@ -268,7 +268,7 @@ export function ConnectionViewer({
       )}
 
       {/* Metadata */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <InfoCard label="Kind" value={kindLabel(connection.kind)} />
         <InfoCard
           label="Created By"

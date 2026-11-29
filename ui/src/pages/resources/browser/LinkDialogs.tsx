@@ -149,7 +149,7 @@ function LinkFields({ form, set }: { form: LinkForm; set: (patch: Partial<LinkFo
   const one = Number.parseInt(form.files, 10) === 1;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field id="ul-type" label="File type">
           <Input id="ul-type" value={form.contentType} placeholder="image/png" onChange={(e) => set({ contentType: e.target.value })} />
         </Field>

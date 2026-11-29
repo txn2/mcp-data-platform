@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,27 +132,26 @@ const gateWatch = `def main():
 `
 
 // TestIssue2635_AWatchDoesNotDelayTheCall: the handlers' layer, measured in
-// process, spends at most 2.5ms on at least half of the watched calls, and the
-// update's p50 over 200 calls with the watch bound is within 5% of the same
-// calls with none plus an absolute allowance (#2653). What is
-// measured is the call's own path, matching it and queuing its run: the
-// watch's script runs one at a time behind a run that waits, so the runs are
-// written and none executes on the replicas while the calls are timed (the
-// work a run does is the worker's, wherever it runs).
+// process, spends at most 2.5ms on at least half of the watched calls, and end
+// to end the update's median with the watch enabled is within 5% of the same
+// calls with it disabled, on top of the noise the runner shows between two
+// blocks of the same state (compareLatency, #2857: five rounds of 80 calls
+// disabled, enabled and disabled again). What is measured is the call's own
+// path, matching it and queuing its run: the watch's script runs one at a
+// time behind a run that waits, so the runs are written and none executes on
+// the replicas while the calls are timed (the work a run does is the
+// worker's, wherever it runs).
 func TestIssue2635_AWatchDoesNotDelayTheCall(t *testing.T) {
 	admin := connect(t)
 	owner := connectAs(t, devOwnerAPIKey)
-	p50 := func() time.Duration {
-		var d []time.Duration
-		for i := range 200 {
-			start := time.Now()
-			if res, text := echoPut(t, owner, handlerNonce("t2635-lat"), map[string]any{"id": 900000 + i}); res.IsError {
-				t.Fatalf("an update failed: %s", text)
-			}
-			d = append(d, time.Since(start))
+	i := 0
+	call := func() time.Duration {
+		i++
+		start := time.Now()
+		if res, text := echoPut(t, owner, handlerNonce("t2635-lat"), map[string]any{"id": 900000 + i}); res.IsError {
+			t.Fatalf("an update failed: %s", text)
 		}
-		slices.Sort(d)
-		return d[len(d)/2]
+		return time.Since(start)
 	}
 	name := handlerNonce("acc-2635-lat")
 	admin.saveScript(map[string]any{"command": "create", "name": name, "source": gateWatch}, nil)
@@ -166,19 +164,43 @@ func TestIssue2635_AWatchDoesNotDelayTheCall(t *testing.T) {
 		}
 		admin.callRaw("manage_script", map[string]any{"command": "delete", "name": name})
 	})
-	p50()
-	before := p50()
 	h := bindHandler(t, admin, name, "", "watch", map[string]any{"operations": []string{"PUT /v1/echo"}, "users": []string{devOwnerEmail}})
-	scraped := scrapeRaw(t)
-	with := p50()
-	n, within := layerShare(scraped, scrapeRaw(t), "true", "0.0025")
-	admin.handlerOff(h["handler"])
-	after := p50()
-	base := (before + after) / 2
-	// #2653: the handlers' own time, measured in process, is what a watch adds
-	// to a call and what is asserted. End to end is logged (#2682): the watched
-	// runs and the rest of the suite share the runner with the calls.
-	t.Logf("the update's p50 without a watch %v, with %v; the layer spent at most 2.5ms on %.0f of %.0f matched calls", base, with, within, n)
+	handler := fmt.Sprint(h["handler"])
+	enabled := true
+	set := func(on bool) {
+		if on == enabled {
+			return
+		}
+		enabled = on
+		command := "handler_disable"
+		if on {
+			command = "handler_enable"
+		}
+		if res, text, err := admin.callRaw("manage_script", map[string]any{"command": command, "handler": handler}); err != nil || res.IsError {
+			t.Fatalf("%s %s: %v %s", command, handler, err, text)
+		}
+		// Unmeasured: the change is heard on each replica and the first call
+		// after it re-reads the handlers.
+		time.Sleep(3 * time.Second)
+		for range 10 {
+			call()
+		}
+	}
+	var n, within float64
+	compareLatency(t, latencyCase{
+		What: "an update with a watch bound", Rounds: 5, Block: 80, Allowed: 0.05,
+		Set: set, Call: call,
+		Around: func(treatment bool) func() {
+			before := scrapeRaw(t)
+			return func() {
+				if treatment {
+					bn, bw := layerShare(before, scrapeRaw(t), "true", "0.0025")
+					n, within = n+bn, within+bw
+				}
+			}
+		},
+	})
+	t.Logf("the layer spent at most 2.5ms on %.0f of %.0f matched calls", within, n)
 	if n == 0 || within < 0.5*n {
 		t.Errorf("the handlers' layer spent at most 2.5ms on %.0f of %.0f matched calls; want at least half", within, n)
 	}

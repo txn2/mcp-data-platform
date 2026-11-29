@@ -1,0 +1,47 @@
+import { defineConfig } from "@playwright/test";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// The phone-width pass over the screenshot route manifest (#2463): every
+// route, signed in as an administrator and as a non-admin, at a phone's width
+// and a tablet's.
+// It fails on a route whose page scrolls sideways or whose dialog is wider than
+// the screen. PHONE_CAPTURE=1 also writes a screenshot of each route to
+// build/phone-width/ for review; the gate itself writes only the report.
+//
+// Playwright wipes outputDir before a run, so it is never the screenshot
+// directory (see playwright.config.ts).
+const outputDir = path.resolve(__dirname, "../../test-results/phone-width");
+
+// The MSW dev server's port, the same default as the desktop suite: one
+// `make dev` never takes (#2523).
+const PORT = Number(process.env["E2E_PORT"] ?? 5273);
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "phone.spec.ts",
+  timeout: 120_000,
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    reducedMotion: "reduce",
+    colorScheme: "light",
+    // A capture's step that clicks a control a phone does not show fails
+    // here in seconds and is reported beside the route, rather than holding
+    // the test to its timeout (Playwright's own action timeout is none).
+    actionTimeout: 8_000,
+    navigationTimeout: 20_000,
+  },
+  workers: Number(process.env["PHONE_WORKERS"] ?? 6),
+  fullyParallel: true,
+  retries: 0,
+  reporter: [["list"]],
+  webServer: {
+    command: `VITE_MSW=true npm run dev -- --port ${PORT}`,
+    port: PORT,
+    reuseExistingServer: true,
+    timeout: 60_000,
+  },
+  outputDir,
+});

@@ -878,6 +878,21 @@ acceptance:
 	if [ -n "$(ISSUE)" ]; then python3 scripts/acceptance-evidence.py transcript $(ISSUE) || rc=1; fi; \
 	exit $$rc
 
+## acceptance-repeat: Run one acceptance run's time-sensitive and changed criteria ACCEPTANCE_REPEAT more times (#2857)
+## Of the criteria the run selects (ACCEPTANCE_ENV's, or ACCEPTANCE_SHARD's
+## group of the plain stack), those test/acceptance/time-sensitive.txt lists
+## and every criterion of the tickets ACCEPTANCE_REPEAT_TICKETS names, except
+## the ones marked once. The E2E Nightly runs it on a pull request after each
+## group, so a criterion that fails one run in several fails on the branch.
+ACCEPTANCE_REPEAT ?= 5
+acceptance-repeat: SHELL := /bin/bash
+acceptance-repeat:
+	@set -a; [ -f dev/.dev-ports.env ] && . ./dev/.dev-ports.env; set +a; \
+	run_flag=$$(python3 scripts/acceptance-env.py repeat "$(ACCEPTANCE_ENV)" --shard "$(ACCEPTANCE_SHARD)" --changed "$(ACCEPTANCE_REPEAT_TICKETS)") || exit 1; \
+	if [ -z "$$run_flag" ]; then echo "acceptance-repeat: this run selects no time-sensitive or changed criterion"; exit 0; fi; \
+	echo "acceptance-repeat: $$(printf '%s' "$$run_flag" | tr '|' '\n' | wc -l | tr -d ' ') criteria, each $(ACCEPTANCE_REPEAT) more times (ACCEPTANCE_REPEAT=$(ACCEPTANCE_REPEAT))"; \
+	eval "$(GOTEST) -count=$(ACCEPTANCE_REPEAT) -timeout $(ACCEPTANCE_TIMEOUT) -tags=integration ./test/acceptance/ -v $$run_flag"
+
 ## dev-smoke: One call through the platform per service the dev stack runs, in under a minute (#2248)
 ## A managed resource read back by digest (the TLS store), a portal asset read
 ## back (the plain store), a query on each scratch catalog, a Keycloak sign-in,
@@ -1487,7 +1502,9 @@ frontend-e2e:
 		echo "frontend-e2e: :$$port serves a server that is not the MSW one; running the suite on :$$next beside it."; \
 		port=$$next; \
 	fi; \
-	cd $(UI_DIR) && npx playwright install chromium && E2E_PORT=$$port npm run test:e2e
+	cd $(UI_DIR) && npx playwright install chromium && E2E_PORT=$$port npm run test:e2e && \
+		echo "frontend-e2e: the phone-width pass (#2463): every manifest route at 375px, administrator and non-admin" && \
+		E2E_PORT=$$port npm run test:phone
 
 ## frontend-e2e-public-viewer: Run the public share viewer suite against a live stack (needs `make dev`; the E2E Nightly runs it, verify does not)
 frontend-e2e-public-viewer:

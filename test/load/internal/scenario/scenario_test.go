@@ -134,3 +134,35 @@ func TestBytesAssertion(t *testing.T) {
 		t.Error("no views passes")
 	}
 }
+
+// TestEndpointAssessHoldsTheRateAndItsErrorBudget: the endpoint scenario
+// fails a run past its error budget and a run that did not sustain the rate it
+// was driven at, and passes one within both (#2857).
+func TestEndpointAssessHoldsTheRateAndItsErrorBudget(t *testing.T) {
+	run := func(count, errs int, throughput float64) map[string]bool {
+		rep := &report.Report{
+			Config:     report.Config{RatePerSec: 200},
+			Operations: []stats.OpSummary{{Operation: endpointOp, Count: count, Errors: errs, ErrorRate: float64(errs) / float64(count), ThroughputPerSec: throughput, P50Ms: 4, P99Ms: 20}},
+		}
+		out := map[string]bool{}
+		for _, a := range (&endpointAppDB{}).Assess(nil, rep) {
+			out[a.Name] = a.Passed
+		}
+		return out
+	}
+	if got := run(6000, 2, 199.5); !got["error-rate:"+endpointOp] || !got["rate:"+endpointOp] {
+		t.Errorf("2 failures in 6,000 at 199.5/s should pass: %v", got)
+	}
+	if got := run(6000, 12, 199.5); got["error-rate:"+endpointOp] {
+		t.Errorf("12 failures in 6,000 is past a 0.1%% budget: %v", got)
+	}
+	if got := run(3000, 0, 100); got["rate:"+endpointOp] {
+		t.Errorf("100/s driven at 200/s should fail the rate: %v", got)
+	}
+	if a := rateAssertion(&report.Report{}, endpointOp, 190); a.Passed {
+		t.Error("no samples passed the rate")
+	}
+	if a := rateAssertion(&report.Report{Operations: []stats.OpSummary{{Operation: endpointOp, Count: 5, ThroughputPerSec: 3}}}, endpointOp, 0); !a.Passed {
+		t.Errorf("an unbounded run should state its rate and pass: %s", a.Message)
+	}
+}

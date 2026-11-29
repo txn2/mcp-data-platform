@@ -190,7 +190,7 @@ export function ConnectionsPanel() {
   }
 
   return (
-    <MasterDetail
+    <MasterDetail backLabel="All connections"
       list={
         <DetailList
           header={

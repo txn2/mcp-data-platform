@@ -193,6 +193,28 @@ func TestScheduledReport_ACriterionFailingInTwoIssuesWithinTheWindowIsFlaky(t *t
 	}
 }
 
+// TestScheduledReport_ACriterionFailingOnTwoNightsInOneIssueIsFlaky: a
+// tracking issue stays open across the nights a criterion keeps failing, so a
+// criterion failing again in a run recorded on the still-open issue is flaky
+// too; requiring a second issue missed #2653's two failures of
+// TestIssue2436_AnUnmatchedCallIsNoSlower (#2857).
+func TestScheduledReport_ACriterionFailingOnTwoNightsInOneIssueIsFlaky(t *testing.T) {
+	root := scheduledReportRepo(t)
+	env := reportGH(t, root, map[string]string{
+		"issues-open.json": `[{"number": 3, "title": "E2E Nightly is failing"}]`,
+		"issues-all.json":  `[{"number": 3, "title": "E2E Nightly is failing"}]`,
+		"issue-3.json": `{"createdAt": "` + daysAgo(2) + `", "body": "The E2E Nightly failed: https://x/runs/30\n\nFailing tests:\n- ` +
+			"`TestIssue2436_AnUnmatchedCallIsNoSlower`" + `\n", "comments": []}`,
+	})
+	writeFile(t, root, "out.txt", "--- FAIL: TestIssue2436_AnUnmatchedCallIsNoSlower (48.00s)\n")
+
+	calls := runReport(t, root, env, "failure", "out.txt", "--workflow", "E2E Nightly")
+	if !strings.Contains(calls, "issue create --title Flaky criteria") ||
+		!strings.Contains(calls, "`TestIssue2436_AnUnmatchedCallIsNoSlower`: E2E Nightly: failed in #3 (https://x/runs/30) and again in https://github.com/txn2/example/actions/runs/99") {
+		t.Errorf("a criterion failing in two runs on one open tracking issue was not listed:\n%s", calls)
+	}
+}
+
 func TestScheduledReport_AFlakyCriterionIsListedOnce(t *testing.T) {
 	root := scheduledReportRepo(t)
 	env := reportGH(t, root, map[string]string{

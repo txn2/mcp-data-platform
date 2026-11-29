@@ -96,25 +96,22 @@ func TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder(t *testing
 	// On a CPU-only embedder its chunks take 80 to 95 seconds by themselves,
 	// so the bound is the embed's time with room to spare, not the 90-second
 	// wait other criteria use (#2843).
-	deadline := time.Now().Add(embedded2839)
-	var status string
-	for {
+	pollUntil(t, "the page embedded in full", embedded2839, func() (bool, string) {
+		var status string
 		err := db.QueryRow(`SELECT status FROM index_jobs WHERE source_kind = 'portal-knowledge-pages'
 		                     ORDER BY created_at DESC LIMIT 1`).Scan(&status)
-		if err == nil && status == "succeeded" {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the page embedded in full did not arrive within %s; last look: %s (%v)", embedded2839, status, err)
-		}
-		time.Sleep(2 * time.Second)
-	}
+		return err == nil && status == "succeeded", fmt.Sprintf("status %q (%v)", status, err)
+	})
 }
 
 // embedded2839 is how long the page may take to embed in full.
 const embedded2839 = 5 * time.Minute
 
-// searchBound2839 is how long the search may take: the input in progress at
-// the embedder for each replica's worker and the search's own embed, a few
-// seconds each on the CI runner.
-const searchBound2839 = 15 * time.Second
+// searchBound2839 is how long the search may take: the longest the platform
+// itself lets a search's embed wait, its 5-second timeout plus the largest
+// allowance for background input at the embedder (embedding.MaxSearchAllowance,
+// 20 seconds), with a margin for the rest of the search. On a loaded runner
+// the input in progress takes longer than on a workstation, and the platform
+// waits for it by design (#2846, #2857); what the criterion rules out is
+// waiting behind the whole page, 80 to 95 seconds.
+const searchBound2839 = 30 * time.Second

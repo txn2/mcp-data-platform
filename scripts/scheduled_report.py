@@ -26,7 +26,11 @@ lose that, and it failed again on a later night. So:
     the criteria that failed there as flaky on the tracking issue before
     closing it, and lists them in the "Flaky criteria" issue;
   - a failing run lists in that issue each of its criteria that also failed in
-    another tracking issue of the same workflow within 14 days, with both runs.
+    another run of the same workflow within 14 days, recorded in this tracking
+    issue or another, with both runs (#2857). A failure on a pull request's
+    branch is not counted: it may be the branch's own defect, and the
+    pre-merge repetition of the time-sensitive criteria catches a flaky one
+    there.
 
 The "Flaky criteria" issue is opened when it is needed and never closed here:
 it stays open until each criterion it lists is fixed. A criterion it already
@@ -266,10 +270,15 @@ def flaky_on_tree(workflow: str, records: list[Record], sha: str, url: str) -> l
 
 def flaky_recurring(workflow: str, records: list[Record], names: list[str], issue: int | None,
                     url: str) -> list[Flaky]:
-    """This run's criteria that also failed in another tracking issue in the window."""
+    """This run's criteria that also failed in another run in the window, in
+    this tracking issue or another. A tracking issue stays open across the
+    nights a criterion keeps failing, so requiring a second issue missed the
+    criterion that failed on consecutive nights: #2653 recorded
+    TestIssue2436_AnUnmatchedCallIsNoSlower failing in two runs and nothing was
+    listed (#2857)."""
     out = []
     for n in names:
-        other = next((r for r in records if r.issue != issue and n in r.names), None)
+        other = next((r for r in records if r.url != url and n in r.names), None)
         if other is not None:
             out.append(Flaky(n, f"{workflow}: failed in #{other.issue} ({other.url}) and again in {url}, "
                                 f"within {WINDOW_DAYS} days"))
@@ -277,7 +286,7 @@ def flaky_recurring(workflow: str, records: list[Record], names: list[str], issu
 
 
 FLAKY_INTRO = (
-    "Criteria that failed and passed on one tree, or failed in two tracking issues within "
+    "Criteria that failed and passed on one tree, or failed in two runs within "
     f"{WINDOW_DAYS} days (#2731). Each is flaky: a criterion asserting background or cross-replica "
     "work once is made to poll up to a bound, and one fixed already is recorded with the commit "
     "that fixed it. Close this issue when every criterion listed is fixed."

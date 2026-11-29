@@ -70,13 +70,21 @@ screen. Two rules do it, and one of them is always enough:
 
 ```css
 .row  { display: flex; flex-wrap: wrap; gap: 1rem; }
-.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
 ```
 
 `auto-fit` with a `minmax` floor is the one to prefer for tiles and cards: it
 chooses the column count from the space available instead of naming a
 breakpoint, so it is right at every width rather than at the two you thought
-of.
+of. Wrap the floor in `min(..., 100%)`: a bare `minmax(20rem, 1fr)` is a
+320-pixel column that cannot shrink, and with the body's padding it is wider
+than a phone. A fixed count (`repeat(4, 1fr)`) is four columns on every screen;
+give it a breakpoint or use `auto-fit`.
+
+**A flex or grid child that holds long content gets `min-width: 0`.** Its
+default minimum width is the width of its content, so a child holding a long
+heading, a code line or a chart refuses to shrink and pushes the row past the
+screen even though the row wraps.
 
 **Only a table, a code block or a diagram may be wider than the screen, and
 each goes in its own scroll box.** The body itself never scrolls sideways; a
@@ -119,23 +127,58 @@ parent resolves to zero and the chart does not draw at all:
 </div>
 ```
 
+**Never `100vw` for a width.** `width: 100vw` is the window including its
+scrollbar, so it is always a little wider than the page and scrolls it
+sideways. `width: 100%` is the page. The same holds for a chart library's
+fixed width: `<LineChart width={800}>` or `chart.resize(800, 400)` is 800
+pixels on every screen; size it from its container.
+
+**Nothing positioned past the edge.** An absolutely positioned badge, tooltip
+or decoration placed with a positive `right` offset larger than its container,
+or a negative margin, extends the page as surely as a wide box does.
+
 **Long unbroken strings get a break rule.** A URN, a file path, a hash or a SQL
 string in a heading will hold a column open past the screen on its own.
 `overflow-wrap: anywhere` on the element that holds it, or `word-break:
 break-all` for an identifier, is the fix.
 
+## What saved documents miss most
+
+Dashboards and reports agents have saved break on a phone in the same three
+ways, each of them a rule above:
+
+- **No viewport declaration.** An `html` document without the `<meta
+  name="viewport">` line is drawn at a desktop width and shrunk, so a layout
+  that would have reflowed never gets the chance.
+- **A breakpoint for a tablet and none for a phone.** A strip of KPI tiles
+  written `repeat(6, 1fr)` with one `@media (max-width: 900px)` that drops it
+  to `repeat(3, 1fr)` is still three columns of 100-pixel tiles at 375 pixels,
+  each figure cut off. `repeat(auto-fit, minmax(min(10rem, 100%), 1fr))`
+  needs no breakpoint at all.
+- **A card floor wider than the room left.** `minmax(300px, 1fr)` inside a
+  page with 24 pixels of padding a side leaves 327 pixels of a 375-pixel
+  screen: one card, and anything wider in it pushes past the edge.
+
 ## Before you save
 
-Read back what you have written and look for the five things that break it:
+Read back what you have written and look for the things that break it:
 
-1. a `width` or `min-width` in pixels on anything that holds the page,
+1. a `width` or `min-width` in pixels on anything that holds the page, or a
+   `100vw`,
 2. an `html` document with no viewport declaration,
-3. a `display: flex` row with no `flex-wrap`,
-4. a `<table>` or `<pre>` that is not inside a scroll container,
-5. an `<svg>` or `<img>` with fixed pixel dimensions and no `max-width`.
+3. a `display: flex` row with no `flex-wrap`, or a flex child holding long
+   content with no `min-width: 0`,
+4. a grid with a fixed column count, or a `minmax` floor not wrapped in
+   `min(..., 100%)`,
+5. a `<table>` or `<pre>` that is not inside a scroll container,
+6. an `<svg>` or `<img>` with fixed pixel dimensions and no `max-width`, or a
+   chart given a pixel width instead of its container's.
 
 Each of them is one line to fix while you are still composing, and each of them
-is a document the reader has to pan across once it is saved.
+is a document the reader has to pan across once it is saved. Then picture the
+document 375 pixels wide, the width of a common phone: every row a column,
+every table in its box, every chart as wide as the screen. The asset's page in
+the portal at that width is the check.
 
 Links work as written. In an HTML, JSX or Markdown document, a link to a
 website (`http:` or `https:`) or an email address (`mailto:`) opens in a new

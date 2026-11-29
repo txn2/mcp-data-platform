@@ -335,7 +335,7 @@ export function AdminSettingsPage({
   const go = (id: SettingsSectionId) => onNavigate(settingsSectionPath(id));
 
   return (
-    <MasterDetail
+    <MasterDetail ownPhoneNav
       list={
         <div className="hidden md:flex" data-testid="settings-nav">
           <DetailList>

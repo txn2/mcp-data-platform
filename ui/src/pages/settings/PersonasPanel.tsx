@@ -237,7 +237,7 @@ export function PersonasPanel() {
   );
 
   return (
-    <MasterDetail
+    <MasterDetail backLabel="All personas"
       list={
         <DetailList
           footer={
