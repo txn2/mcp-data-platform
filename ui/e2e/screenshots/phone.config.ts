@@ -35,7 +35,10 @@ export default defineConfig({
   },
   workers: Number(process.env["PHONE_WORKERS"] ?? 6),
   fullyParallel: true,
-  retries: 0,
+  // On CI the dev server sometimes compiles a route past the shell wait on a
+  // loaded runner; a page that does not fit a phone fails every attempt, so
+  // a retry answers only the slow draw (#2857).
+  retries: process.env["CI"] ? 2 : 0,
   reporter: [["list"]],
   webServer: {
     command: `VITE_MSW=true npm run dev -- --port ${PORT}`,

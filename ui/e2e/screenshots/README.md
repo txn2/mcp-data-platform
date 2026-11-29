@@ -62,7 +62,7 @@ when `localStorage["mock-persona"]` is `analyst`), and fails when the page
 scrolls sideways, an open dialog is wider than the screen, or there is no way
 to open the navigation (#2463). Each route's reading is written beside it as
 JSON: the widest content that reaches past the edge, and buttons smaller than
-24 by 24 pixels. `make verify`'s `frontend-e2e` and CI's Frontend E2E job run
+24 by 24 pixels. `make verify`'s `frontend-e2e` and CI's Portal phone width job run
 it, so a page added later is held to it.
 
 ## Adding New Routes

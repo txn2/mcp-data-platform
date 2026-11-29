@@ -397,9 +397,36 @@ jobs:
       - name: Run interactive E2E suite
         run: cd ui && npm run test:e2e
 
-      # Every route of the screenshot route manifest at a phone's width,
-      # signed in as an administrator and as a non-admin; a page that scrolls
-      # sideways or a dialog wider than the screen fails it (#2463).
+  # Every route of the screenshot route manifest at a phone's width and a
+  # tablet's, signed in as an administrator and as a non-admin; a page that
+  # scrolls sideways, a dialog wider than the screen or no way to open the
+  # navigation fails it (#2463). Its own job beside Frontend E2E: the two
+  # suites together took the runner past that job's limit.
+  phone-width:
+    name: Portal phone width
+    needs: delta
+    if: ${{ !cancelled() && needs.delta.outputs.skip_frontend_e2e != 'true' && (needs.delta.outputs.mode != 'delta' || needs.delta.outputs.ui == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ui/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install dependencies
+        run: cd ui && npm ci
+
+      - name: Install Playwright browsers
+        run: scripts/install-test-browser.sh
+
       - name: Run the phone-width pass
         run: cd ui && npm run test:phone
 

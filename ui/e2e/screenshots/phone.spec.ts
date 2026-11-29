@@ -141,7 +141,7 @@ async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCh
     .getByRole("button", { name: "Open navigation" })
     .or(page.locator("nav").first())
     .first()
-    .waitFor({ state: "visible", timeout: 30_000 })
+    .waitFor({ state: "visible", timeout: 45_000 })
     .catch(() => {});
   await settle(page, route.waitFor);
   // A capture's own step (opening a drawer, a tab, a dialog) runs as it does

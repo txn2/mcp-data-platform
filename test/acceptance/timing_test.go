@@ -43,6 +43,11 @@ type latencyCase struct {
 	// Allowed is the regression the criterion allows, as a fraction (0.05 is
 	// 5%), on top of the noise the baseline shows against itself.
 	Allowed float64
+	// AllowedAbsolute is a fixed cost the treatment may add on top of
+	// Allowed, for one whose work is a fixed step in the call's path (a watch
+	// writes its run's row): on a loaded runner a fixed step is a larger share
+	// of a call. It enters the bound as a share of the baseline's median.
+	AllowedAbsolute time.Duration
 	// Set puts the stack in the treatment (true) or the baseline (false), and
 	// waits for it to apply. It is not measured.
 	Set func(treatment bool)
@@ -79,9 +84,12 @@ type latencyVerdict struct {
 	// Noise is the 75th percentile, over rounds, of how far the baseline
 	// strayed from itself (|A'/A - 1|).
 	Noise float64
-	// Bound is 1 + Allowed + Noise: the ratio above which the treatment is
-	// slower than the runner's noise explains.
+	// Bound is 1 + Allowed + Noise, plus AllowedAbsolute as a share of the
+	// baseline's median: the ratio above which the treatment is slower than
+	// the runner's noise and the allowance explain.
 	Bound float64
+	// BaselineMedian is the median of every baseline call.
+	BaselineMedian time.Duration
 	// P99 compares the 99th percentiles when each state has enough calls to
 	// have one (1000 or more); zero otherwise.
 	BaselineP99, TreatmentP99 time.Duration
@@ -90,7 +98,7 @@ type latencyVerdict struct {
 // String prints every round, which is what a failure shows.
 func (v latencyVerdict) String() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "median ratio %.3f, A/A noise %.3f, bound %.3f", v.Ratio, v.Noise, v.Bound)
+	fmt.Fprintf(&b, "median ratio %.3f, A/A noise %.3f, bound %.3f (baseline median %v)", v.Ratio, v.Noise, v.Bound, v.BaselineMedian)
 	if v.BaselineP99 > 0 {
 		fmt.Fprintf(&b, "; p99 baseline %v treatment %v", v.BaselineP99, v.TreatmentP99)
 	}
@@ -155,7 +163,11 @@ func measureLatency(lc latencyCase) latencyVerdict {
 	}
 	v.Ratio = quantile(ratios, 0.5)
 	v.Noise = quantile(noise, 0.75)
+	v.BaselineMedian = medianDuration(all[false])
 	v.Bound = 1 + lc.Allowed + v.Noise
+	if lc.AllowedAbsolute > 0 && v.BaselineMedian > 0 {
+		v.Bound += float64(lc.AllowedAbsolute) / float64(v.BaselineMedian)
+	}
 	if len(all[true]) >= 1000 && len(all[false]) >= 1000 {
 		v.BaselineP99, v.TreatmentP99 = percentileDuration(all[false], 99), percentileDuration(all[true], 99)
 	}
@@ -239,6 +251,24 @@ func TestCompareLatency_ADelayFails(t *testing.T) {
 	for seed := uint64(1); seed <= 20; seed++ {
 		if v := measureLatency(syntheticLatency(2*time.Millisecond, 1*time.Millisecond, 700*time.Microsecond, seed)); v.Ratio <= v.Bound {
 			t.Errorf("seed %d: a 700µs delay on a 2.5ms call was not caught: %s", seed, v)
+		}
+	}
+}
+
+// TestCompareLatency_AnAbsoluteAllowanceCoversAFixedStep: a treatment that
+// adds a fixed step within the absolute allowance passes, and one that adds
+// twice it fails.
+func TestCompareLatency_AnAbsoluteAllowanceCoversAFixedStep(t *testing.T) {
+	for seed := uint64(1); seed <= 20; seed++ {
+		within := syntheticLatency(6*time.Millisecond, 1*time.Millisecond, 800*time.Microsecond, seed)
+		within.AllowedAbsolute = time.Millisecond
+		if v := measureLatency(within); v.Ratio > v.Bound {
+			t.Errorf("seed %d: a step inside the allowance judged slower: %s", seed, v)
+		}
+		past := syntheticLatency(6*time.Millisecond, 1*time.Millisecond, 2*time.Millisecond, seed)
+		past.AllowedAbsolute = time.Millisecond
+		if v := measureLatency(past); v.Ratio <= v.Bound {
+			t.Errorf("seed %d: a step twice the allowance was not caught: %s", seed, v)
 		}
 	}
 }
