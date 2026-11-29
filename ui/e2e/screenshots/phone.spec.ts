@@ -158,7 +158,23 @@ async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCh
       actionError = String(err instanceof Error ? err.message : err).split("\n")[0] ?? "error";
     }
   }
-  const fit = await measurePhoneFit(page);
+  let fit = await measurePhoneFit(page);
+  // A page with no navigation is loaded once more before it is judged, and
+  // what it showed is kept for the failure: on the CI acceptance runner a run
+  // of routes read as having none while every one passed elsewhere (#2857).
+  let shown = "";
+  if (!fit.navigation) {
+    shown = `${page.url()} showed: ${(await page.evaluate(() => document.body.innerText).catch(() => "")).replace(/\s+/g, " ").slice(0, 240)}`;
+    await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+    await page
+      .getByRole("button", { name: "Open navigation" })
+      .or(page.locator("nav").first())
+      .first()
+      .waitFor({ state: "visible", timeout: 45_000 })
+      .catch(() => {});
+    await settle(page, route.waitFor);
+    fit = await measurePhoneFit(page);
+  }
   record(width, role, name, fit, actionError);
   if (CAPTURE) {
     await page.screenshot({ path: path.join(OUT, String(width), role, `${name}.png`) });
@@ -171,5 +187,5 @@ async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCh
     fit.dialogsTooWide,
     `${name} at ${width}px (${role}) opens a dialog wider than the screen: ${JSON.stringify(fit.dialogsTooWide)}`,
   ).toEqual([]);
-  expect(fit.navigation, `${name} at ${width}px (${role}) has no way to open the navigation`).toBe(true);
+  expect(fit.navigation, `${name} at ${width}px (${role}) has no way to open the navigation; ${shown}`).toBe(true);
 }
