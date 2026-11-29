@@ -332,8 +332,8 @@ func TestIssue2634_AProtectedValueReachesNoCoveredSink(t *testing.T) {
 // median stays within 5% of the transforms disabled, on top of the runner's
 // own noise (compareLatency, #2857).
 func TestIssue2634_AnUnmatchedCallIsNoSlower(t *testing.T) {
-	admin := connect(t)
-	owner := connectAs(t, devOwnerAPIKey)
+	admin := connectFor(t, latencySession)
+	owner := connectAtFor(t, baseURL(), devOwnerAPIKey, latencySession)
 	unmatchedLatency(t, admin, owner, "acc-2634-latency", "transform", maskTransform, "transform")
 }
 

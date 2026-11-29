@@ -97,7 +97,8 @@ func TestIssue2463_EveryPortalRouteFitsAPhone(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	cmd := exec.Command("npx", "playwright", "test", "--config", "e2e/screenshots/phone.config.ts")
 	cmd.Dir = filepath.Join(root, "ui")
-	cmd.Env = append(os.Environ(), "PHONE_WIDTHS=375", "PHONE_ROLES=admin,analyst")
+	// Three workers beside the stack it shares the runner with.
+	cmd.Env = append(os.Environ(), "PHONE_WIDTHS=375", "PHONE_ROLES=admin,analyst", "PHONE_WORKERS=3")
 	out, err := cmd.CombinedOutput()
 	tail := string(out)
 	if len(tail) > 20000 {

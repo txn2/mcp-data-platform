@@ -133,6 +133,16 @@ interface RouteCheck {
 
 async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCheck): Promise<void> {
   await page.goto(tab ? `${route.path}#${tab}` : route.path, { waitUntil: "domcontentloaded" });
+  // The shell first: on a loaded runner the dev server compiles a route's
+  // chunk while the page waits, and a page measured before its header drew
+  // read as having no navigation (#2857's runner, 20 of 392). A shell that
+  // never draws is still reported, by the navigation check below.
+  await page
+    .getByRole("button", { name: "Open navigation" })
+    .or(page.locator("nav").first())
+    .first()
+    .waitFor({ state: "visible", timeout: 30_000 })
+    .catch(() => {});
   await settle(page, route.waitFor);
   // A capture's own step (opening a drawer, a tab, a dialog) runs as it does
   // for the desktop screenshot. A step that cannot run here is reported

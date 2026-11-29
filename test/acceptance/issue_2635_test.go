@@ -142,8 +142,8 @@ const gateWatch = `def main():
 // the replicas while the calls are timed (the work a run does is the
 // worker's, wherever it runs).
 func TestIssue2635_AWatchDoesNotDelayTheCall(t *testing.T) {
-	admin := connect(t)
-	owner := connectAs(t, devOwnerAPIKey)
+	admin := connectFor(t, latencySession)
+	owner := connectAtFor(t, baseURL(), devOwnerAPIKey, latencySession)
 	i := 0
 	call := func() time.Duration {
 		i++

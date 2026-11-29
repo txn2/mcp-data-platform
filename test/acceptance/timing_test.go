@@ -26,6 +26,13 @@ import (
 //     state within a bound. It asks again until the condition holds or the
 //     bound passes, and a failure names the last value it saw.
 
+// latencySession is how long a session a compareLatency criterion opens may
+// run: its rounds take one to two minutes on a quiet stack and longer under
+// load, past the suite's two-minute default session (#2857's runner under
+// stress-ng took 122 seconds over seven rounds and the session's deadline,
+// not the comparison, failed it).
+const latencySession = 10 * time.Minute
+
 // latencyCase is what compareLatency measures.
 type latencyCase struct {
 	// What is being compared, as the failure names it.

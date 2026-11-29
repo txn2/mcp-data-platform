@@ -890,7 +890,7 @@ acceptance-repeat:
 	@set -a; [ -f dev/.dev-ports.env ] && . ./dev/.dev-ports.env; set +a; \
 	run_flag=$$(python3 scripts/acceptance-env.py repeat "$(ACCEPTANCE_ENV)" --shard "$(ACCEPTANCE_SHARD)" --changed "$(ACCEPTANCE_REPEAT_TICKETS)") || exit 1; \
 	if [ -z "$$run_flag" ]; then echo "acceptance-repeat: this run selects no time-sensitive or changed criterion"; exit 0; fi; \
-	echo "acceptance-repeat: $$(printf '%s' "$$run_flag" | tr '|' '\n' | wc -l | tr -d ' ') criteria, each $(ACCEPTANCE_REPEAT) more times (ACCEPTANCE_REPEAT=$(ACCEPTANCE_REPEAT))"; \
+	echo "acceptance-repeat: $$(printf '%s' "$$run_flag" | awk -F'|' '{print NF}') criteria, each $(ACCEPTANCE_REPEAT) more times (ACCEPTANCE_REPEAT=$(ACCEPTANCE_REPEAT))"; \
 	eval "$(GOTEST) -count=$(ACCEPTANCE_REPEAT) -timeout $(ACCEPTANCE_TIMEOUT) -tags=integration ./test/acceptance/ -v $$run_flag"
 
 ## dev-smoke: One call through the platform per service the dev stack runs, in under a minute (#2248)
