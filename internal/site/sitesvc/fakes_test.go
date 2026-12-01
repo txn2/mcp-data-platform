@@ -18,6 +18,7 @@ import (
 // release the move was decided against. Jobs run on their own goroutine, so
 // every method locks; a test reads the maps directly only when none is running.
 type memStore struct {
+	routes      map[string]*site.Route
 	mu          sync.Mutex
 	sites       map[string]*site.Site
 	releases    map[string][]site.Release
@@ -178,6 +179,9 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 	if set.AgentsMayPromote != nil {
 		e.AgentsMayPromote = *set.AgentsMayPromote
 	}
+	if set.Access != nil {
+		e.Access = *set.Access
+	}
 	switch {
 	case set.KeepDefault:
 		e.KeepReleases, e.KeepDefault = nil, true
@@ -250,7 +254,13 @@ func (m *memStore) SetMainEnvironment(_ context.Context, siteID, env string) err
 	return nil
 }
 
-func (*memStore) RouteEnv(context.Context, string, string) (*site.Route, error) {
+// RouteEnv answers the routes a test names in routes, by "<site>/<env>".
+func (m *memStore) RouteEnv(_ context.Context, siteName, env string) (*site.Route, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.routes[siteName+"/"+env]; ok {
+		return r, nil
+	}
 	return nil, site.ErrNoDomain
 }
 
@@ -787,6 +797,12 @@ type fakeApprovals struct {
 	envApproved  bool
 	envAsked     [][3]string
 	envSubmitted []approval.SubmitEnvironment
+	// settled are the releases served without a request (#2873).
+	settled []approval.SubmitRelease
+}
+
+func (f *fakeApprovals) SettleRelease(_ context.Context, _ string, in approval.SubmitRelease) {
+	f.settled = append(f.settled, in)
 }
 
 func (f *fakeApprovals) SubmitRelease(_ context.Context, actor approval.Actor, in approval.SubmitRelease) (*approval.Request, error) {

@@ -3,6 +3,7 @@ package siteconfig
 
 import (
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -72,6 +73,17 @@ type Config struct {
 	// Typecheck bounds the type check of a release whose site asks for one
 	// (#2793).
 	Typecheck TypecheckConfig `yaml:"typecheck"`
+	// Identity is what an application's own identity provider may be
+	// reached at (#2878).
+	Identity IdentityConfig `yaml:"identity"`
+}
+
+// IdentityConfig is the sites.identity section (#2878).
+type IdentityConfig struct {
+	// AllowPrivateCIDRs are the private address ranges an application's
+	// identity provider may be on, for one on the internal network; every
+	// other private, loopback or link-local address is refused.
+	AllowPrivateCIDRs []string `yaml:"allow_private_cidrs"`
 }
 
 // TypecheckConfig is the sites.typecheck section (#2793).
@@ -293,6 +305,11 @@ func (c Config) Check(portalURL, cookieDomain string) error {
 func (c Config) Validate(portalHost, cookieDomain string) error {
 	if err := c.Releases.validate(); err != nil {
 		return err
+	}
+	for _, cidr := range c.Identity.AllowPrivateCIDRs {
+		if _, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err != nil {
+			return fmt.Errorf("sites.identity.allow_private_cidrs: %q is not an address range such as 10.20.0.0/16", cidr)
+		}
 	}
 	if c.PagesDomain != "" {
 		if err := site.ValidateHostname(c.PagesDomain); err != nil {

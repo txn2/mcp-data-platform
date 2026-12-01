@@ -16,6 +16,9 @@ import (
 // diffContext is the lines of context the changes diff keeps.
 const diffContext = 3
 
+// logKeyError is the attribute a failure is logged under.
+const logKeyError = "error"
+
 // Scripts reads the scripts and versions a request names.
 type Scripts interface {
 	GetByID(ctx context.Context, id string) (*script.Script, error)
@@ -128,20 +131,39 @@ func (s *Service) Submit(ctx context.Context, actor Actor, in Submit) (*Request,
 // checkSubmit refuses a request that names no person or no purpose this
 // platform decides, defaulting the purpose, and returns its reason trimmed.
 func checkSubmit(actor Actor, in *Submit) (string, error) {
-	if actor.Email == "" {
-		return "", refused("a request belongs to a person: sign in with an account that has an email")
-	}
 	if in.Purpose == "" {
 		in.Purpose = PurposeFormPublic
 	}
 	if in.Purpose != PurposeFormPublic && in.Purpose != PurposeCallHandler {
 		return "", refused("purpose %q is not one a script version is asked for: %s or %s", in.Purpose, PurposeFormPublic, PurposeCallHandler)
 	}
-	reason, err := limitReason(in.Reason)
+	return requesterReason(actor, in.Reason)
+}
+
+// requesterReason refuses a request that names no person and returns its
+// reason trimmed.
+func requesterReason(actor Actor, reason string) (string, error) {
+	if actor.Email == "" {
+		return "", refused("a request belongs to a person: sign in with an account that has an email")
+	}
+	out, err := limitReason(reason)
 	if err != nil {
 		return "", refused("reason: at most %d bytes", MaxReason)
 	}
-	return reason, nil
+	return out, nil
+}
+
+// file stores r and tells the approvers, answering the request already
+// waiting through pending when one is.
+func (s *Service) file(ctx context.Context, actor Actor, r *Request, pending func() (*Request, error)) (*Request, error) {
+	if err := s.Store.Insert(ctx, r); err != nil {
+		if errors.Is(err, ErrPending) {
+			return pending()
+		}
+		return nil, fmt.Errorf("filing the request: %w", err)
+	}
+	s.notifyRequested(ctx, actor, r, s.Approvers)
+	return r, nil
 }
 
 // subject reads the script and version a request names, refusing anyone but
@@ -251,10 +273,10 @@ func (s *Service) DecideAllowance(ctx context.Context, actor Actor, id string, r
 	if err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
-	if actor.Agent && kindOf(cur.SubjectKind, cur.Purpose) == KindSite {
+	if k := kindOf(cur.SubjectKind, cur.Purpose); actor.Agent && (k == KindSite || k == KindApplication) {
 		// #2643: moving an environment people use, making a domain public or
 		// redirecting one is a person's decision, made in the portal.
-		return nil, refused("A site request is decided by a person in the portal (Approvals), never from an agent's session: " +
+		return nil, refused("A site or application sign-in request is decided by a person in the portal (Approvals), never from an agent's session: " +
 			"give the person the request and the dev address to look at.")
 	}
 	if cur.SubjectKind == SubjectCall {
@@ -348,8 +370,11 @@ func statusOf(decision string) (string, error) {
 // one requested. Versions are kept as written, so this holds unless the
 // history was rewritten under the request.
 func (s *Service) stillTheSource(ctx context.Context, r *Request) error {
-	if r.SubjectKind == SubjectSiteRelease || r.SubjectKind == SubjectSiteEnvironment {
-		return nil // a release is immutable, and promoting compares the digest; making public compares the access stamp
+	if r.SubjectKind == SubjectSiteRelease || r.SubjectKind == SubjectSiteEnvironment || r.SubjectKind == SubjectApplicationEnvironment {
+		// A release is immutable, and promoting compares the digest; making
+		// public compares the access stamp; an identity provider is approved
+		// for its stamp, which saving it compares (#2878).
+		return nil
 	}
 	v, err := s.Scripts.GetVersion(ctx, r.ScriptID, r.Version)
 	if err != nil || v == nil {
@@ -372,7 +397,7 @@ func (s *Service) Approved(ctx context.Context, scriptID, purpose string) int {
 		return 0
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "approvals: reading the approved version failed", "error", logsan.SanitizeForLog(err.Error()))
+		slog.WarnContext(ctx, "approvals: reading the approved version failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 		return 0
 	}
 	return r.Version
@@ -449,22 +474,12 @@ func releaseRequest(actor Actor, in SubmitRelease, reason string) *Request {
 // SubmitRelease files a request to serve a site release in an environment
 // that requires approval (#2518), or returns the one already waiting.
 func (s *Service) SubmitRelease(ctx context.Context, actor Actor, in SubmitRelease) (*Request, error) {
-	if actor.Email == "" {
-		return nil, refused("a request belongs to a person: sign in with an account that has an email")
-	}
-	reason, err := limitReason(in.Reason)
+	reason, err := requesterReason(actor, in.Reason)
 	if err != nil {
-		return nil, refused("reason: at most %d bytes", MaxReason)
+		return nil, err
 	}
 	r := releaseRequest(actor, in, reason)
-	if err := s.Store.Insert(ctx, r); err != nil {
-		if errors.Is(err, ErrPending) {
-			return s.pendingRelease(ctx, in)
-		}
-		return nil, fmt.Errorf("filing the request: %w", err)
-	}
-	s.notifyRequested(ctx, actor, r, s.Approvers)
-	return r, nil
+	return s.file(ctx, actor, r, func() (*Request, error) { return s.pendingRelease(ctx, in) })
 }
 
 // pendingRelease is the request already waiting on a release and target.
@@ -481,6 +496,36 @@ func (s *Service) pendingRelease(ctx context.Context, in SubmitRelease) (*Reques
 	return nil, ErrPending
 }
 
+// SettleRelease withdraws the request waiting on a release that was just
+// served in its target without it (#2873): a person promoted it themselves,
+// or confirmed an agent's promote, so nobody is left to decide a request for
+// what is already live. Its approvers' notices not sent yet are dropped. No
+// request waiting is not an error; a failure is logged, since the release is
+// served either way.
+func (s *Service) SettleRelease(ctx context.Context, by string, in SubmitRelease) {
+	pending, err := s.pendingRelease(ctx, in)
+	if err != nil {
+		if !errors.Is(err, ErrPending) {
+			slog.WarnContext(ctx, "approvals: reading a served release's request failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		}
+		return
+	}
+	comment := fmt.Sprintf("Release %d was served in %s without this request", in.Number, in.Target)
+	if by != "" {
+		comment += ", by " + by
+	}
+	r, err := s.Store.Decide(ctx, pending.ID, Decision{Status: StatusWithdrawn, By: by, Comment: comment + ".", At: s.now()})
+	if err != nil {
+		if !errors.Is(err, ErrDecided) {
+			slog.WarnContext(ctx, "approvals: withdrawing a served release's request failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		}
+		return
+	}
+	if s.Notifier != nil {
+		s.Notifier.Withdraw(ctx, r)
+	}
+}
+
 // SubmitEnvironment asks to make a site environment that requires approval
 // public (#2604).
 type SubmitEnvironment struct {
@@ -491,20 +536,22 @@ type SubmitEnvironment struct {
 	// alone.
 	Stamp  string
 	Reason string
-	// Purpose is PurposeSitePublic (the default) or PurposeSiteRedirect.
+	// Purpose is PurposeSitePublic (the default), PurposeSiteRedirect or
+	// PurposeSiteApplication.
 	Purpose string
+	// ApplicationID and Rendering are, for PurposeSiteApplication, the
+	// application whose provider the environment would open to and the
+	// platform's reading of that provider (its issuer and client).
+	ApplicationID, Rendering string
 }
 
 // SubmitEnvironment files a request to make a site environment's domain
 // public, or to redirect the environment (#2632), or returns the one already
 // waiting.
 func (s *Service) SubmitEnvironment(ctx context.Context, actor Actor, in SubmitEnvironment) (*Request, error) {
-	if actor.Email == "" {
-		return nil, refused("a request belongs to a person: sign in with an account that has an email")
-	}
-	reason, err := limitReason(in.Reason)
+	reason, err := requesterReason(actor, in.Reason)
 	if err != nil {
-		return nil, refused("reason: at most %d bytes", MaxReason)
+		return nil, err
 	}
 	purpose := in.Purpose
 	if purpose == "" {
@@ -513,16 +560,10 @@ func (s *Service) SubmitEnvironment(ctx context.Context, actor Actor, in SubmitE
 	r := &Request{
 		ID: NewID(), SubjectKind: SubjectSiteEnvironment, Purpose: purpose, SourceSHA256: in.Stamp,
 		RequesterEmail: actor.Email, RequesterPersona: actor.Persona, Reason: reason,
-		SiteID: in.SiteID, Target: in.Target, SiteName: in.Site,
+		SiteID: in.SiteID, Target: in.Target, SiteName: in.Site, ApplicationID: in.ApplicationID,
 	}
-	if err := s.Store.Insert(ctx, r); err != nil {
-		if errors.Is(err, ErrPending) {
-			return s.pendingEnvironment(ctx, in)
-		}
-		return nil, fmt.Errorf("filing the request: %w", err)
-	}
-	s.notifyRequested(ctx, actor, r, s.Approvers)
-	return r, nil
+	r.Rendering = in.Rendering
+	return s.file(ctx, actor, r, func() (*Request, error) { return s.pendingEnvironment(ctx, in) })
 }
 
 func (s *Service) pendingEnvironment(ctx context.Context, in SubmitEnvironment) (*Request, error) {
@@ -531,11 +572,79 @@ func (s *Service) pendingEnvironment(ctx context.Context, in SubmitEnvironment) 
 		return nil, fmt.Errorf("reading the waiting requests: %w", err)
 	}
 	for i := range pending {
-		if pending[i].SubjectKind == SubjectSiteEnvironment && pending[i].Target == in.Target {
+		if pending[i].SubjectKind == SubjectSiteEnvironment && pending[i].Target == in.Target && pending[i].Purpose == purposeOr(in.Purpose) {
 			return &pending[i], nil
 		}
 	}
 	return nil, ErrPending
+}
+
+// purposeOr is a site environment request's purpose, site_public when unset.
+func purposeOr(p string) string {
+	if p == "" {
+		return PurposeSitePublic
+	}
+	return p
+}
+
+// SubmitApplicationIdentity asks to name or change an application
+// environment's identity provider (#2878).
+type SubmitApplicationIdentity struct {
+	ApplicationID, Application, Environment string
+	// Rendering is the platform's reading of the provider asked for: its
+	// issuer and client, which the approver reads.
+	Rendering string
+	// Stamp is the provider asked for (appidentity.Provider.Stamp): an
+	// approval holds for it alone.
+	Stamp  string
+	Reason string
+}
+
+// SubmitApplicationIdentity files the request, or returns the one already
+// waiting for the environment.
+func (s *Service) SubmitApplicationIdentity(ctx context.Context, actor Actor, in SubmitApplicationIdentity) (*Request, error) {
+	reason, err := requesterReason(actor, in.Reason)
+	if err != nil {
+		return nil, err
+	}
+	r := &Request{
+		ID: NewID(), SubjectKind: SubjectApplicationEnvironment, Purpose: PurposeApplicationIdentity, SourceSHA256: in.Stamp,
+		RequesterEmail: actor.Email, RequesterPersona: actor.Persona, Reason: reason,
+		ApplicationID: in.ApplicationID, ApplicationName: in.Application, Target: in.Environment,
+	}
+	r.Rendering = in.Rendering
+	return s.file(ctx, actor, r, func() (*Request, error) { return s.pendingApplication(ctx, in) })
+}
+
+func (s *Service) pendingApplication(ctx context.Context, in SubmitApplicationIdentity) (*Request, error) {
+	pending, err := s.Store.List(ctx, Filter{Status: StatusPending})
+	if err != nil {
+		return nil, fmt.Errorf("reading the waiting requests: %w", err)
+	}
+	for i := range pending {
+		if pending[i].SubjectKind == SubjectApplicationEnvironment && pending[i].ApplicationID == in.ApplicationID && pending[i].Target == in.Environment {
+			return &pending[i], nil
+		}
+	}
+	return nil, ErrPending
+}
+
+// ApplicationIdentityApproved reports whether an application environment's
+// provider is approved at the stamp. A failure to read is logged and reads
+// as not approved, which changes no one's access.
+func (s *Service) ApplicationIdentityApproved(ctx context.Context, appID, env, stamp string) bool {
+	reader, ok := s.Store.(interface {
+		ApplicationIdentityApproved(ctx context.Context, appID, env, stamp string) (bool, error)
+	})
+	if !ok {
+		return false
+	}
+	found, err := reader.ApplicationIdentityApproved(ctx, appID, env, stamp)
+	if err != nil {
+		slog.WarnContext(ctx, "approvals: reading an identity provider's approval failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return false
+	}
+	return found
 }
 
 // EnvironmentApproved reports whether making a site environment public is
@@ -544,7 +653,7 @@ func (s *Service) pendingEnvironment(ctx context.Context, in SubmitEnvironment) 
 func (s *Service) EnvironmentApproved(ctx context.Context, siteID, target, stamp string) bool {
 	ok, err := s.Store.EnvironmentApproved(ctx, siteID, target, stamp)
 	if err != nil {
-		slog.WarnContext(ctx, "approvals: reading an environment's approval failed", "error", logsan.SanitizeForLog(err.Error()))
+		slog.WarnContext(ctx, "approvals: reading an environment's approval failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 		return false
 	}
 	return ok
@@ -556,7 +665,7 @@ func (s *Service) EnvironmentApproved(ctx context.Context, siteID, target, stamp
 func (s *Service) ReleaseApproved(ctx context.Context, releaseID, target, digest string) bool {
 	ok, err := s.Store.ReleaseApproved(ctx, releaseID, target, digest)
 	if err != nil {
-		slog.WarnContext(ctx, "approvals: reading a release's approval failed", "error", logsan.SanitizeForLog(err.Error()))
+		slog.WarnContext(ctx, "approvals: reading a release's approval failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 		return false
 	}
 	return ok

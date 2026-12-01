@@ -266,3 +266,19 @@ describe("ApprovalsPage opened from an email (#2725)", () => {
     expect(onNavigate).toHaveBeenCalledWith("/approvals?request=apr_r1");
   });
 });
+
+// #2878: the two requests an application's own sign-in files read what they
+// ask for, never as a form or a release.
+describe("ApprovalsPage application sign-in (#2878)", () => {
+  it("shows an opening to an application's people and a new identity provider", async () => {
+    serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ApprovalsPage onNavigate={vi.fn()} />);
+    const open = await screen.findByTestId("approval-apr_site_app");
+    expect(open).toHaveTextContent("Open environment prod of site partner-web to everyone partner-portal's identity provider signs in");
+    expect(open).toHaveTextContent("https://auth.example-business.com/realms/staff as client partner-portal");
+    const idp = screen.getByTestId("approval-apr_idp_prod");
+    expect(idp).toHaveTextContent("Sign people in to environment prod of application partner-portal through https://auth.example-business.com/realms/staff");
+    expect(idp).not.toHaveTextContent("form");
+  });
+});

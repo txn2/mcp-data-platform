@@ -88,6 +88,16 @@ const (
 	// including through the unsubscribe link, remains each recipient's own
 	// opt-out.
 	CategoryVerification = "verification"
+	// CategoryApproval covers a decision waiting on the recipient and the
+	// answer to one they asked for (#2876): a request for access to an item
+	// they own, the answer to theirs, a request for an administrator's
+	// approval, and its decision. Like the alerts above it carries no
+	// per-user toggle: a request is addressed to the person who must decide
+	// it, and an answer to the person who asked. It was filed under shares,
+	// so turning shares off silently stopped an administrator's approval
+	// requests. ModeOff, including through the unsubscribe link, remains
+	// each recipient's own opt-out.
+	CategoryApproval = "approval"
 )
 
 // Delivery modes for user preferences.
@@ -123,6 +133,9 @@ const (
 	// KindResource marks a shared managed resource, which people see as a
 	// file (#2258).
 	KindResource = "resource"
+	// KindSite marks a site someone was given access to (#2876). ItemTitle
+	// is the site's name and Link its address for them.
+	KindSite = "site"
 	// KindComment marks a thread comment.
 	KindComment = "comment"
 	// KindFeedback marks a thread feedback event.
@@ -293,6 +306,14 @@ type Payload struct {
 	// on its own; a single one may be a bad moment outside the script. Zero
 	// where it was not read, which renders as a first failure.
 	Repeats int `json:"repeats,omitempty"`
+	// Trigger is what started a KindScriptRun alert's run: "schedule" or
+	// "event" (#2876). An event run's failure was once called scheduled.
+	// Empty on a row enqueued before it was recorded, which names neither.
+	Trigger string `json:"trigger,omitempty"`
+	// Held reports that the failure opened its script's incident, so further
+	// failures are held until a run succeeds (#2876). False where no
+	// incident is recorded, and every failure is then told.
+	Held bool `json:"held,omitempty"`
 	// Recovery is set on a KindScriptRun alert that a failing automation ran
 	// successfully again (#2041), and is nil on a failure alert and every
 	// other kind.

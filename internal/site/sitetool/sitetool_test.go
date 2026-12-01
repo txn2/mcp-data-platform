@@ -478,6 +478,8 @@ func (a *memApprovals) ReleaseApproved(context.Context, string, string, string) 
 	return a.approved
 }
 
+func (*memApprovals) SettleRelease(context.Context, string, approval.SubmitRelease) {}
+
 func (a *memApprovals) RecordReleaseSelfApproval(context.Context, approval.Actor, approval.SubmitRelease) error {
 	a.selfApproved++
 	return nil
@@ -1548,4 +1550,17 @@ func TestDomainRole(t *testing.T) {
 		modes[host] = m["mode"]
 	}
 	assert.Equal(t, map[string]any{"example.org": "redirect", "www.example.org": "serve"}, modes)
+}
+
+// TestSetEnvironment_Access is #2878: set_environment access names who signs
+// in; an environment of no application is refused naming what to do.
+func TestSetEnvironment_Access(t *testing.T) {
+	f := newFixture()
+	createSite(t, f)
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdEnvironment, Site: siteName, Environment: "prod", Access: "application"}),
+		"is not a part of an application")
+	call(t, f, admin(), Input{Command: CmdEnvironment, Site: siteName, Environment: "prod", Access: "platform"})
+	assert.True(t, settingsGiven(Input{Access: "platform"}))
+	assert.Nil(t, optional(""))
+	assert.Equal(t, "x", *optional("x"))
 }

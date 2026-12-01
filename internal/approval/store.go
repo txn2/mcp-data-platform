@@ -73,10 +73,12 @@ const requestColumns = `r.id, r.subject_kind, r.purpose, COALESCE(r.script_id::t
 	r.requester_email, r.requester_persona, r.reason, r.changes, r.status, r.decided_by, r.decided_at,
 	r.decision_comment, r.self_approved, r.created_at, COALESCE(r.site_release_id, ''), r.target, COALESCE(st.name, ''), COALESCE(r.site_id, ''),
 	r.decided_roles, r.call_tool, r.call_connection, r.call_operation, r.call_arguments, r.call_rendering, r.call_handlers,
-	r.approvers, r.calls_asked, r.calls_approved, r.calls_used, r.allowance_until`
+	r.approvers, r.calls_asked, r.calls_approved, r.calls_used, r.allowance_until,
+	COALESCE(r.application_id, ''), COALESCE(ap.name, '')`
 
 const requestFrom = ` FROM approval_requests r LEFT JOIN scripts s ON s.id = r.script_id
-	LEFT JOIN site_releases sr ON sr.id = r.site_release_id LEFT JOIN sites st ON st.id = COALESCE(sr.site_id, r.site_id)`
+	LEFT JOIN site_releases sr ON sr.id = r.site_release_id LEFT JOIN sites st ON st.id = COALESCE(sr.site_id, r.site_id)
+	LEFT JOIN applications ap ON ap.id = r.application_id`
 
 // Insert stores a new pending request.
 func (p *PostgresStore) Insert(ctx context.Context, r *Request) error {
@@ -91,13 +93,15 @@ func (p *PostgresStore) Insert(ctx context.Context, r *Request) error {
 	err = p.db.QueryRowContext(ctx, `
 		INSERT INTO approval_requests (id, subject_kind, purpose, script_id, version, source_sha256,
 			requester_email, requester_persona, reason, changes, site_release_id, target, site_id,
-			call_tool, call_connection, call_operation, call_arguments, call_rendering, call_handlers, approvers, calls_asked)
+			call_tool, call_connection, call_operation, call_arguments, call_rendering, call_handlers, approvers, calls_asked,
+			application_id)
 		VALUES ($1, $2, $3, NULLIF($4, '')::uuid, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), $12, NULLIF($13, ''),
-			$14, $15, $16, $17, $18, $19, $20, $21)
+			$14, $15, $16, $17, $18, $19, $20, $21, NULLIF($22, ''))
 		RETURNING status, created_at`,
 		r.ID, r.SubjectKind, r.Purpose, r.ScriptID, r.Version, r.SourceSHA256,
 		r.RequesterEmail, r.RequesterPersona, r.Reason, changes, r.SiteReleaseID, r.Target, r.SiteID,
 		r.CallTool, r.CallConnection, r.CallOperation, args, r.Rendering, handlers, pq.Array(nonNil(r.Approvers)), r.CallsAsked,
+		r.ApplicationID,
 	).Scan(&r.Status, &r.CreatedAt)
 	r.Kind = kindOf(r.SubjectKind, r.Purpose)
 	if isUnique(err) {
@@ -262,6 +266,21 @@ func (p *PostgresStore) EnvironmentApproved(ctx context.Context, siteID, target,
 	return found, nil
 }
 
+// ApplicationIdentityApproved reports whether an application environment's
+// provider is approved at the stamp (#2878).
+func (p *PostgresStore) ApplicationIdentityApproved(ctx context.Context, appID, env, stamp string) (bool, error) {
+	var found bool
+	err := p.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM approval_requests
+		                WHERE subject_kind = 'application_environment' AND application_id = $1 AND target = $2
+		                  AND source_sha256 = $3 AND status = 'approved')`,
+		appID, env, stamp).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("reading the identity provider's approval: %w", err)
+	}
+	return found, nil
+}
+
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanRequest(row rowScanner) (*Request, error) {
@@ -274,7 +293,7 @@ func scanRequest(row rowScanner) (*Request, error) {
 		&r.RequesterEmail, &r.RequesterPersona, &r.Reason, &changes, &r.Status, &r.DecidedBy, &decided,
 		&r.DecisionComment, &r.SelfApproved, &r.CreatedAt, &r.SiteReleaseID, &r.Target, &r.SiteName, &r.SiteID,
 		pq.Array(&r.DecidedRoles), &r.CallTool, &r.CallConnection, &r.CallOperation, &args, &r.Rendering, &asked,
-		pq.Array(&r.Approvers), &r.CallsAsked, &r.CallsApproved, &r.CallsUsed, &until)
+		pq.Array(&r.Approvers), &r.CallsAsked, &r.CallsApproved, &r.CallsUsed, &until, &r.ApplicationID, &r.ApplicationName)
 	if err != nil {
 		return nil, fmt.Errorf("reading a request: %w", err)
 	}

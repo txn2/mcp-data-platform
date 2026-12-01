@@ -37,7 +37,7 @@ type runFlowResponse struct {
 	Version int    `json:"version" example:"3"`
 	Status  string `json:"status" example:"failed"`
 	// Cause is why a failed run failed (script, upstream, memory, worker_lost,
-	// platform, state_conflict), and Error its message.
+	// platform, state_conflict, refused), and Error its message.
 	Cause string           `json:"cause,omitempty" example:"upstream"`
 	Error string           `json:"error,omitempty"`
 	Graph scriptflow.Graph `json:"graph"`

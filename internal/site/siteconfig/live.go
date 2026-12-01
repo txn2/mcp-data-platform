@@ -31,6 +31,9 @@ type Settings struct {
 	// hours) and hour rows (in days) are kept; nil keeps the file's value.
 	TrafficMinuteHours *int `json:"traffic_minute_hours,omitempty" example:"24"`
 	TrafficHourDays    *int `json:"traffic_hour_days,omitempty" example:"90"`
+	// IdentityPrivateCIDRs are the private ranges an application's identity
+	// provider may be on (#2878); nil keeps the file's value.
+	IdentityPrivateCIDRs []string `json:"identity_private_cidrs,omitempty" example:"10.20.0.0/16"`
 }
 
 // Settings is the config's run-time values, every bound at its default when
@@ -45,6 +48,7 @@ func (c Config) Settings() Settings {
 		MaxReleaseBytes: l.MaxReleaseBytes, CrawlMaxPages: l.Crawl.MaxPages, CrawlMaxBytes: l.Crawl.MaxBytes,
 		ReleasesKeep: &keep, ReleasesMode: l.Releases.SweepMode(),
 		TrafficEnabled: &traffic, TrafficMinuteHours: &minuteHours, TrafficHourDays: &hourDays,
+		IdentityPrivateCIDRs: append([]string{}, c.Identity.AllowPrivateCIDRs...),
 	}
 }
 
@@ -72,6 +76,9 @@ func (c Config) With(s Settings) Config {
 	}
 	if s.TrafficHourDays != nil && *s.TrafficHourDays > 0 {
 		c.Traffic.HourRetention = time.Duration(*s.TrafficHourDays) * day
+	}
+	if s.IdentityPrivateCIDRs != nil {
+		c.Identity.AllowPrivateCIDRs = append([]string{}, s.IdentityPrivateCIDRs...)
 	}
 	return c
 }

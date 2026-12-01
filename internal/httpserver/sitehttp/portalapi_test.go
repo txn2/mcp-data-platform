@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
 
@@ -953,6 +954,8 @@ func TestPortal_GrantNotifiesWhenAsked(t *testing.T) {
 		assert.Equal(t, "https://marketing.pages.example.net", f.sharer.body[0].Link, "the first private environment the grant opens, dev on the main address")
 		assert.Equal(t, siteName, f.sharer.body[0].ItemTitle)
 		assert.Equal(t, userOwner.Email, f.sharer.body[0].Actor)
+		assert.Equal(t, notification.KindSite, f.sharer.body[0].Kind, "a site share has its own sentence, not a comment's (#2876)")
+		assert.Empty(t, f.sharer.body[0].Message, "the platform's words are not quoted as the sharer's note")
 	})
 	t.Run("a failed email leaves the grant standing", func(t *testing.T) {
 		f := newFixture(t)
@@ -1103,4 +1106,15 @@ func TestPortal_ReleasesSayWhatKeepsThem(t *testing.T) {
 	rec = f.do(t, http.MethodGet, siteBase+"/releases/1", userOwner, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"kept_by":[]`)
+}
+
+// TestPortal_EnvironmentAccess is #2878: the environment route takes access,
+// and opening one that is part of no application is refused saying so.
+func TestPortal_EnvironmentAccess(t *testing.T) {
+	f := newFixture(t)
+	w := f.statusIs(t, http.StatusUnprocessableEntity, route{http.MethodPut, siteBase + "/environments/stage", map[string]any{"access": "application"}}, userOwner)
+	assert.Contains(t, w.Body.String(), "is not a part of an application")
+	env := decodeBody[EnvironmentResponse](t, f.statusIs(t, 200, route{http.MethodPut, siteBase + "/environments/stage", map[string]any{"access": "platform"}}, userOwner))
+	assert.Equal(t, sitesvc.StatusDone, env.Status)
+	assert.Nil(t, accessOf(""))
 }

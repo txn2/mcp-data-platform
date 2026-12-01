@@ -934,7 +934,7 @@ apigateway:
       - "10.20.0.0/16"
 ```
 
-With no `util_connection` block, the connection is enabled and the default posture applies: **public destinations open, internal address space closed.**
+With no `util_connection` block, the connection is enabled and the default posture applies: **public destinations open, internal address space closed.** A name the guard treats as internal (`localhost`, `*.localhost`, `*.internal`, `*.cluster.local`) is refused while no prefix is listed, and once prefixes are listed it reaches only the addresses inside them (#2878): the name alone admits nothing.
 
 ## Memory safety and the in-flight budget
 

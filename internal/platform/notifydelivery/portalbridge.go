@@ -238,7 +238,7 @@ func (n *PortalNotifier) enqueueKind(ctx context.Context, kind string, a AccessN
 	p := notification.Payload{
 		Kind: kind, ItemID: a.ItemID, ItemTitle: a.ItemTitle, Actor: a.Actor, Message: a.Message, Link: a.Link,
 	}
-	if _, err := n.enq.Notify(ctx, a.To, notification.CategoryShare, p); err != nil {
+	if _, err := n.enq.Notify(ctx, a.To, notification.CategoryApproval, p); err != nil {
 		slog.WarnContext(ctx, "notification: enqueue failed", "what", what, // #nosec G706 -- structured slog call; error sanitized
 			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}

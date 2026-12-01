@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/siteaccess"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
@@ -43,6 +44,9 @@ type Approvals interface {
 	SubmitRelease(ctx context.Context, actor approval.Actor, in approval.SubmitRelease) (*approval.Request, error)
 	ReleaseApproved(ctx context.Context, releaseID, target, digest string) bool
 	RecordReleaseSelfApproval(ctx context.Context, actor approval.Actor, in approval.SubmitRelease) error
+	// SettleRelease withdraws a request still waiting on a release that was
+	// served in its target without it (#2873).
+	SettleRelease(ctx context.Context, by string, in approval.SubmitRelease)
 	// SubmitEnvironment files a request to make an environment public.
 	SubmitEnvironment(ctx context.Context, actor approval.Actor, in approval.SubmitEnvironment) (*approval.Request, error)
 	// EnvironmentApproved reports whether making an environment public is
@@ -63,6 +67,8 @@ type Service struct {
 	Live      *siteconfig.Live
 	Apps      Applications
 	Approvals Approvals
+	// IdentityOf is siteaccess.Checker's: the provider an application environment names (#2878).
+	IdentityOf func(ctx context.Context, appID, env string) (issuer, client string, ok bool)
 	// CheckPromote refuses a promotion of a release into an environment the
 	// release cannot serve (sitecontract.Check, #2679); nil refuses none.
 	CheckPromote func(ctx context.Context, st *site.Site, env string, rel *site.Release) error
@@ -321,6 +327,8 @@ type EnvironmentChange struct {
 	// only so the refusal can say so.
 	Public       *bool
 	InternalView *bool
+	// Access is who signs in at its private addresses (#2878): platform or application.
+	Access *string
 	// AgentsMayPromote is #2643's setting, checked by siteenv.
 	AgentsMayPromote *bool
 	// Keep sets how many releases the environment keeps (0 keeps every one),
@@ -335,8 +343,10 @@ type EnvironmentChange struct {
 // EnvironmentResult is what setting an environment did.
 type EnvironmentResult struct {
 	Site *site.Site `json:"site"`
-	// Status is StatusDone.
+	// Status is StatusDone, or StatusAwaitingApproval for an access change (#2878).
 	Status string `json:"status"`
+	// Approval is the request an access change waits on.
+	Approval *approval.Request `json:"approval,omitempty"`
 	// Note says the old environment name was read as dev.
 	Note string `json:"note,omitempty"`
 }
@@ -370,7 +380,18 @@ func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name str
 	if err != nil {
 		return nil, err
 	}
-	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, AgentsMayPromote: c.AgentsMayPromote, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
+	checker := siteaccess.Checker{Routes: s.Store, Approvals: s.Approvals, IdentityOf: s.IdentityOf}
+	waiting, err := checker.Decide(ctx, approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin, Agent: actor.Agent}, siteaccess.Change{Site: t.st, Name: t.name, Env: t.env, Access: c.Access})
+	var refusal *siteaccess.RefusedError
+	switch {
+	case errors.As(err, &refusal):
+		return nil, refusedBy(err)
+	case err != nil:
+		return nil, fmt.Errorf("access: %w", err)
+	case waiting != nil:
+		return &EnvironmentResult{Site: st, Status: StatusAwaitingApproval, Approval: waiting}, nil
+	}
+	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, Access: c.Access, AgentsMayPromote: c.AgentsMayPromote, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
 	if err := s.Store.SetEnvironment(ctx, st.ID, name, set, actor.Email); err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}

@@ -111,7 +111,9 @@ func filesAsLinks(d notification.Delivery) []notification.Attachment {
 func (s *WebhookSender) envelope(ch notification.Channel, d notification.Delivery) Envelope {
 	typ := d.Type
 	if typ == "" {
-		typ = notification.DocumentNotifySent
+		// Every producer stamps its type; one that did not is named as
+		// untyped, never as a person's send (#2876).
+		typ = notification.DocumentUntyped
 	}
 	return Envelope{
 		ID:          d.ID,

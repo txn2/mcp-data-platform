@@ -277,13 +277,10 @@ func (h *Handle) enqueueDocument(ctx context.Context, ch notification.Channel, c
 	case res.Suppressed:
 		result.Detail = fmt.Sprintf("not posted: a message with key %q went to %q inside the channel's repeat window; "+
 			"it was counted, and the next post with this key states how many were held back", doc.Key, ch.Name)
-	case res.Queued == 0 && res.OptedOut > 0:
-		result.Detail = fmt.Sprintf("nothing was queued: all %d of %q's recipients have opted out of email", res.OptedOut, ch.Name)
 	case res.Queued == 0:
-		// Nothing was written and nothing went wrong: the actor is over their
-		// enqueue rate. Reporting this as a send would be a lie the caller
-		// acts on.
-		result.Detail = "nothing was queued: this session has enqueued too many messages in the last minute"
+		// Nothing was written and nothing went wrong: the result says why,
+		// and the caller is told that reason, never another (#2876).
+		result.Detail = emptySendDetail(ch.Name, res)
 	case res.OptedOut > 0:
 		// A send that reached some of a list and not others says so, so a
 		// feed that stopped reaching someone does not go unnoticed (#2743).
@@ -294,6 +291,26 @@ func (h *Handle) enqueueDocument(ctx context.Context, ch notification.Channel, c
 			"in the platform's notification history", ch.Name)
 	}
 	return result, true
+}
+
+// emptySendDetail says why a send queued nothing.
+func emptySendDetail(channel string, res notification.ChannelResult) string {
+	switch {
+	case res.RateLimited:
+		return "nothing was queued: this session has enqueued too many messages in the last minute"
+	case res.Unavailable:
+		return "nothing was queued: this deployment has no notification delivery"
+	case res.OptedOut > 0 && res.Undeliverable > 0:
+		return fmt.Sprintf("nothing was queued: of %q's recipients, %d opted out of email and %d have no address mail can be sent to",
+			channel, res.OptedOut, res.Undeliverable)
+	case res.OptedOut > 0:
+		return fmt.Sprintf("nothing was queued: all %d of %q's recipients have opted out of email", res.OptedOut, channel)
+	case res.Undeliverable > 0:
+		return fmt.Sprintf("nothing was queued: none of %q's %d recipients has an address mail can be sent to; "+
+			"an administrator replaces them under Admin > Settings > Notification Channels", channel, res.Undeliverable)
+	default:
+		return fmt.Sprintf("nothing was queued for %q", channel)
+	}
 }
 
 // maxRepeatAfter bounds how long a sender may lengthen a key's window: a week,

@@ -252,7 +252,7 @@ func TestBulletin_OneDocumentListingEachItem(t *testing.T) {
 		{ID: "ntf_2", Document: notification.Document{Title: "Report ready", Body: "Revenue rose 4%.", Link: "https://p/2"}},
 	}
 	b := Bulletin(ch, ds)
-	if b.ID != "ntf_1" || b.Title != "reports: 2 updates today" {
+	if b.ID != "ntf_1" || b.Title != "reports: daily bulletin, 2 updates" {
 		t.Errorf("bulletin id %q title %q", b.ID, b.Title)
 	}
 	want := "**Feed stale**\nLast row 41m ago.\nhttps://p/1\n\n**Report ready**\nRevenue rose 4%.\nhttps://p/2"
@@ -262,8 +262,11 @@ func TestBulletin_OneDocumentListingEachItem(t *testing.T) {
 	if len(b.Attachments) != 0 {
 		t.Error("a bulletin carried attachments")
 	}
-	if one := Bulletin(ch, ds[:1]); one.Title != "reports: 1 update today" {
-		t.Errorf("single-item title %q", one.Title)
+	if b.Type != notification.DocumentBulletin {
+		t.Errorf("a bulletin of two kinds of document is typed %q, not as either one (#2876)", b.Type)
+	}
+	if one := Bulletin(ch, ds[:1]); one.Title != "reports: daily bulletin, 1 update" || one.Type != notification.DocumentScriptFinding {
+		t.Errorf("single-item title %q type %q", one.Title, one.Type)
 	}
 	if empty := Bulletin(ch, nil); empty.Title != "" {
 		t.Errorf("empty bulletin title %q", empty.Title)

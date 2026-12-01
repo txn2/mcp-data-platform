@@ -68,16 +68,42 @@ type Result struct {
 
 // Apply sends each finding at its level to channels, sends a resolved
 // notification for each condition of family that was alerting and is not
-// among findings, and records the result.
-//
-// unknown names key prefixes whose conditions this pass could not judge (a
-// store that could not be read): what was recorded under them is left as it
-// stands, neither resolved nor sent again, until a pass can judge them.
+// among findings, and records the result. It is ApplyPass with Findings and
+// Unknown alone.
+func (e *Engine) Apply(ctx context.Context, family string, channels []string, findings []Finding, unknown ...string) (Result, error) {
+	return e.ApplyPass(ctx, family, channels, Pass{Findings: findings, Unknown: unknown})
+}
+
+// Pass is what one evaluation of a family judged.
+type Pass struct {
+	// Findings are the conditions at warning or critical.
+	Findings []Finding
+	// Unknown names key prefixes whose conditions this pass could not judge
+	// (a store that could not be read): what was recorded under them is left
+	// as it stands, neither ended nor sent again, until a pass can judge them.
+	Unknown []string
+	// Stopped says why a recorded condition is no longer checked at all (its
+	// source was deleted, its schema was not checked), or "" when this pass
+	// checked it (#2876). Nil checks every condition.
+	Stopped func(key string) string
+	// SettingsSavedAt is when the family's settings were last saved. A
+	// condition that began before it and is gone now may have gone because a
+	// threshold was raised or a rule turned off, not because it improved,
+	// and its notice says so (#2876).
+	SettingsSavedAt time.Time
+}
+
+// ApplyPass sends each finding at its level to channels and ends each
+// condition of family that was alerting and is not among the findings, once,
+// in words that say why: "Resolved" only when the condition was checked
+// under the settings it began under and is gone (#2876). A condition no
+// longer checked, or gone after the settings changed, once read "Resolved"
+// although nobody fixed anything.
 //
 // A send's key carries the condition, its level and when that level began,
 // so the channel's repeat window holds back repeats of one episode while a
 // condition that clears and returns, or changes level, is posted at once.
-func (e *Engine) Apply(ctx context.Context, family string, channels []string, findings []Finding, unknown ...string) (Result, error) {
+func (e *Engine) ApplyPass(ctx context.Context, family string, channels []string, p Pass) (Result, error) {
 	if e == nil {
 		return Result{}, nil
 	}
@@ -85,14 +111,14 @@ func (e *Engine) Apply(ctx context.Context, family string, channels []string, fi
 	if err != nil {
 		return Result{}, fmt.Errorf("reading %s alert conditions: %w", family, err)
 	}
-	seen, errs := e.alert(ctx, family, channels, findings, previous)
-	res := Result{Alerting: len(findings)}
+	seen, errs := e.alert(ctx, family, channels, p.Findings, previous)
+	res := Result{Alerting: len(p.Findings)}
 	for _, r := range previous {
-		if seen[r.Key] || hasPrefix(r.Key, unknown) {
+		if seen[r.Key] || hasPrefix(r.Key, p.Unknown) {
 			continue
 		}
-		body := fmt.Sprintf("Was %s since %s.", r.Level, r.Since.UTC().Format(time.RFC3339))
-		e.send(ctx, channels, episodeKey(r.Key, "resolved", r.Since), payloadOf("resolved", "Resolved: "+r.Title, body, ""))
+		state, title, body := p.ending(r)
+		e.send(ctx, channels, episodeKey(r.Key, state, r.Since), payloadOf(Level(state), title, body, ""))
 		if err := e.store.Delete(ctx, r.Key); err != nil {
 			errs = append(errs, err)
 			continue
@@ -103,6 +129,30 @@ func (e *Engine) Apply(ctx context.Context, family string, channels []string, fi
 		return res, fmt.Errorf("recording %s alert conditions: %w", family, err)
 	}
 	return res, nil
+}
+
+// How a condition that is no longer alerting ended, which is its notice's
+// repeat key and opens its title.
+const (
+	endResolved  = "resolved"
+	endUnchecked = "unchecked"
+	endSettings  = "settings"
+)
+
+// ending is how r ended and the notice that says so.
+func (p Pass) ending(r Record) (state, title, body string) {
+	was := fmt.Sprintf("Was %s since %s.", r.Level, r.Since.UTC().Format(time.RFC3339))
+	if p.Stopped != nil {
+		if why := p.Stopped(r.Key); why != "" {
+			return endUnchecked, "No longer checked: " + r.Title, was + " " + why
+		}
+	}
+	if p.SettingsSavedAt.After(r.Since) {
+		return endSettings, "No longer alerting: " + r.Title, fmt.Sprintf("%s The alert settings were saved at %s, after it began: "+
+			"it no longer meets them, which may be that change (a threshold raised, a rule turned off) rather than an improvement.",
+			was, p.SettingsSavedAt.UTC().Format(time.RFC3339))
+	}
+	return endResolved, "Resolved: " + r.Title, was
 }
 
 // alert sends and records each finding, carrying the time its level began
@@ -157,7 +207,8 @@ func (e *Engine) send(ctx context.Context, channels []string, key string, p noti
 // with the level so a channel reader sorts the posts at a glance.
 func payloadOf(level Level, title, body, link string) notification.Payload {
 	heading := strings.ToUpper(string(level)) + ": " + title
-	if level == "resolved" {
+	if level != Warning && level != Critical {
+		// An ending's title already says how it ended.
 		heading = title
 	}
 	return notification.Payload{

@@ -348,3 +348,39 @@ func TestNotifyChannel_ADeliveryListSendsToEveryAddress(t *testing.T) {
 		}
 	}
 }
+
+// TestNotifyChannel_SaysWhyNothingWasQueued is #2876: a send that queued
+// nothing said the actor was over their rate whatever the reason. The result
+// carries the reason: undeliverable recipients, the rate, no substrate.
+func TestNotifyChannel_SaysWhyNothingWasQueued(t *testing.T) {
+	e, _ := channelEnqueuer(t, nil)
+	ch := Channel{
+		Name: "keys", Kind: ChannelKindEmail, Enabled: true, Mode: ChannelModeImmediate,
+		Recipients: []string{"svc@" + syntheticAPIKeyDomain, "bot@" + syntheticAPIKeyDomain},
+	}
+	res, err := e.NotifyChannel(context.Background(), ChannelSend{Channel: ch, Actor: "alice@example.com", Document: Document{Title: "t"}})
+	if err != nil || res.Queued != 0 || res.Undeliverable != 2 || res.RateLimited {
+		t.Fatalf("a list of undeliverable addresses = %+v err %v, want 2 undeliverable", res, err)
+	}
+
+	limited := Channel{Name: "ops", Kind: ChannelKindMattermost, Enabled: true, Mode: ChannelModeImmediate, Connection: "c", Target: "C1"}
+	sawLimit := false
+	for i := range actorBurst + 5 {
+		res, err := e.NotifyChannel(context.Background(), ChannelSend{Channel: limited, Actor: "busy@example.com", Document: Document{Title: fmt.Sprintf("m%d", i)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Queued == 0 {
+			sawLimit = res.RateLimited
+			break
+		}
+	}
+	if !sawLimit {
+		t.Error("an actor over their rate queued nothing without saying so")
+	}
+
+	var none *Enqueuer
+	if res, _ := none.NotifyChannel(context.Background(), ChannelSend{Channel: limited}); !res.Unavailable {
+		t.Errorf("no substrate = %+v, want Unavailable", res)
+	}
+}

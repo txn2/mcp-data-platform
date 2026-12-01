@@ -59,7 +59,8 @@ func (a Alerter) Failed(ctx context.Context, run *script.Run, sc *script.Script,
 	// the worker on an alert.
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), WriteTimeout)
 	defer cancel()
-	if !a.opens(writeCtx, ctx, run, sc, res) {
+	told, held := a.opens(writeCtx, ctx, run, sc, res)
+	if !told {
 		return
 	}
 	payload := notification.Payload{
@@ -80,6 +81,10 @@ func (a Alerter) Failed(ctx context.Context, run *script.Run, sc *script.Script,
 		// and whether it keeps failing the same way decides how firmly (#1935).
 		Cause:   res.Cause,
 		Repeats: repeats(),
+		// What started the run is what the alert says it was (#2876), and
+		// whether further failures are held is whether it says so.
+		Trigger: run.Trigger,
+		Held:    held,
 	}
 	a.mailOwner(writeCtx, ctx, run, sc, payload)
 	// The script is the key: the channel's repeat window holds back a repeat
@@ -88,10 +93,11 @@ func (a Alerter) Failed(ctx context.Context, run *script.Run, sc *script.Script,
 }
 
 // opens records the failed run on its script's incident and reports whether
-// it opened it, which is whether it is told.
-func (a Alerter) opens(writeCtx, ctx context.Context, run *script.Run, sc *script.Script, res script.RunResult) bool {
+// it is told (it opened the incident, or none could be recorded) and whether
+// further failures are now held (it opened one).
+func (a Alerter) opens(writeCtx, ctx context.Context, run *script.Run, sc *script.Script, res script.RunResult) (told, held bool) {
 	if a.Store == nil {
-		return true
+		return true, false
 	}
 	opened, err := a.Store.Open(writeCtx, Opening{
 		ScriptID: sc.ID, RunID: run.ID, Cause: res.Cause, Error: failureLine(res.Error), FailedAt: time.Now(),
@@ -99,9 +105,9 @@ func (a Alerter) opens(writeCtx, ctx context.Context, run *script.Run, sc *scrip
 	if err != nil {
 		slog.WarnContext(ctx, "scripts: recording a failed run on its automation's incident failed; alerting anyway", // #nosec G706 -- structured slog call; error sanitized
 			logKeyRunID, run.ID, logKeyError, logsan.SanitizeForLog(err.Error()))
-		return true
+		return true, false
 	}
-	return opened
+	return opened, opened
 }
 
 // Succeeded closes the script's incident and tells of the recovery, when one
@@ -129,6 +135,7 @@ func (a Alerter) Succeeded(ctx context.Context, run *script.Run, sc *script.Scri
 		ItemTitle: sc.Name,
 		Link:      RunPage(a.PortalURL, sc.ID, run.ID),
 		Actor:     sc.Principal(),
+		Trigger:   run.Trigger,
 		Recovery: &notification.ScriptRecovery{
 			FailedRuns:   in.FailedRuns,
 			FailingSince: in.OpenedAt,

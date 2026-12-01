@@ -227,6 +227,8 @@ func TestWorker_AGateRefusalStillReachesTheOwner(t *testing.T) {
 	assert.Equal(t, []string{"jane@example.com"}, n.queued())
 	require.Len(t, n.payloads, 1)
 	assert.Contains(t, n.payloads[0].Message, "disabled")
+	assert.Equal(t, runstate.CauseRefused, n.payloads[0].Cause,
+		"the platform refused the run; nothing in the script failed (#2876)")
 }
 
 // TestNewNotifier covers the three ways the enqueue side is resolved.

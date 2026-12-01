@@ -33,6 +33,30 @@ vi.mock("@/api/portal/hooks/applicationEnvironments", async (orig) => ({
   }),
 }));
 
+vi.mock("@/api/portal/hooks/applicationIdentity", async (orig) => ({
+  ...(await orig<typeof import("@/api/portal/hooks/applicationIdentity")>()),
+  useApplicationIdentity: () => ({
+    data: {
+      identity_providers: [
+        {
+          environment: "dev", issuer: "https://auth.example.com/realms/staff", client_id: "shop-dev", client_secret: "s", scopes: ["openid"],
+          claim_subject: "sub", claim_email: "email", claim_name: "name", require_verified_email: true, session_seconds: 28800,
+          idle_seconds: 3600, updated_at: "",
+        },
+      ],
+      sessions: { dev: 3 },
+    },
+  }),
+  useApplicationSessions: () => ({ data: { sessions: [] }, error: null, isLoading: false }),
+  useEndSessions: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetIdentityProvider: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveIdentityProvider: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/api/portal/hooks/sites", async (orig) => ({
+  ...(await orig<typeof import("@/api/portal/hooks/sites")>()),
+  useSites: () => ({ data: { pages_domain: "pages.example.net" } }),
+}));
+
 function detail(): ApplicationDetail {
   return {
     application: {
@@ -259,5 +283,31 @@ describe("ApplicationEnvironments addresses", () => {
     expect(screen.getByTestId("environment-endpoints-dev").textContent).toContain("/environments/dev/endpoints/research/");
     expect(screen.getByTestId("environment-endpoints-stage").textContent).toBe("None");
     expect(document.body.textContent).not.toContain("/endpoints/…");
+  });
+});
+
+// #2878: each environment card says how people sign in, to the owner and
+// administrators: an identity provider with its sessions, or platform sign-in.
+describe("ApplicationEnvironments sign-in (#2878)", () => {
+  it("shows the provider and its sessions, or platform sign-in, and opens the dialog", () => {
+    render(<ApplicationEnvironments detail={detail()} isAdmin canEdit />);
+    const dev = screen.getByTestId("environment-signin-dev");
+    expect(within(dev).getByText("auth.example.com/realms/staff · client shop-dev")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3 active" })).toBeInTheDocument();
+    const stage = screen.getByTestId("environment-signin-stage");
+    expect(within(stage).getByText("Platform sign-in")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "3 active" }));
+    expect(screen.getByTestId("sessions-dialog")).toBeInTheDocument();
+  });
+
+  it("opens the identity provider dialog from an environment with none", () => {
+    render(<ApplicationEnvironments detail={detail()} isAdmin canEdit />);
+    fireEvent.click(within(screen.getByTestId("environment-signin-stage")).getByRole("button", { name: "Set identity provider" }));
+    expect(screen.getByTestId("identity-provider-dialog")).toBeInTheDocument();
+  });
+
+  it("shows no sign-in row to someone who does not edit the application", () => {
+    render(<ApplicationEnvironments detail={detail()} isAdmin={false} canEdit={false} />);
+    expect(screen.queryByTestId("environment-signin-dev")).not.toBeInTheDocument();
   });
 });

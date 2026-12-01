@@ -457,6 +457,7 @@ export const siteHandlers = [
     const b = (await request.json()) as {
       requires_approval?: boolean; public?: boolean; internal_view?: boolean; keep_releases?: number | "default"; after?: string;
       status?: "online" | "offline" | "redirect"; message?: string; back_at?: string; redirect_to?: string; keep_path?: boolean; rename_to?: string; agents_may_promote?: boolean;
+      access?: "platform" | "application";
     };
     const name = params.name as string;
     const named = s.environments.find((x) => x.name === name);
@@ -477,6 +478,21 @@ export const siteHandlers = [
         { status: 422 },
       );
     }
+    if (b.access === "application" && named) {
+      // #2878: opening an environment to its application's people needs it
+      // to be part of an application, and waits in Approvals where it
+      // requires approval.
+      if (!named.application) {
+        return HttpResponse.json({ detail: `access application: ${s.name}/${name} is not a part of an application with an environment named ${name}` }, { status: 422 });
+      }
+      if (named.requires_approval) {
+        return HttpResponse.json({
+          site: s, status: "awaiting_approval",
+          approval: { id: "apr_site_app", subject_kind: "site_environment", purpose: "site_application", status: "pending" },
+        });
+      }
+    }
+    if (b.access !== undefined && named) named.access = b.access;
     if (b.keep_releases !== undefined && !s.permissions.own) return HttpResponse.json({ detail: "you do not have permission to do this on this site" }, { status: 403 });
     let e = s.environments.find((x) => x.name === name);
     if (!e) {

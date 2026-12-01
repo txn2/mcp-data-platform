@@ -343,3 +343,24 @@ func TestSiteOrigin_Direct(t *testing.T) {
 		})
 	}
 }
+
+// #2878: a page endpoint of an application sends someone with no session to
+// the application's sign-in, admits the application's person, and holds
+// each person to the per-caller limit by issuer and subject.
+func TestServePage_ApplicationSignIn(t *testing.T) {
+	f := newPageFixture()
+	f.handler.Identity = fakeIdentity{}
+	b := f.add("portal", epbinding.AuthApplication, epbinding.ResponsePage, appShop)
+	b.CallerRateLimit = 1
+	route := PageRoute{Application: appShop, Name: "portal", Nonce: testNonce}
+
+	rec := f.serve(http.MethodGet, route, nil)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	assert.Equal(t, "/_auth/app/start?return_to=/", rec.Header().Get("Location"))
+	assert.Equal(t, http.StatusUnauthorized, f.serve(http.MethodPost, route, nil).Code, "only a page GET is sent to sign in")
+
+	dana := http.Header{"Cookie": {"app=dana"}}
+	assert.Equal(t, http.StatusOK, f.serve(http.MethodGet, route, dana).Code)
+	assert.Equal(t, http.StatusTooManyRequests, f.serve(http.MethodGet, route, dana).Code, "past the per-caller limit")
+	assert.Zero(t, f.portal, "an application endpoint never reads a portal session")
+}

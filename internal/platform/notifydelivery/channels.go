@@ -45,11 +45,17 @@ func (h *Handle) ChannelActivity(ctx context.Context, name string) (notification
 
 // testDocument is what a test send delivers: enough for the administrator to
 // recognize it in the destination and nothing they would have to clean up.
-func testDocument(name string) notification.Document {
+// What receiving it confirms is said for the channel's kind (#2876): an
+// email channel has no connection, credential or target, only a mail server
+// and a list.
+func testDocument(name, kind string) notification.Document {
+	confirms := "Receiving it confirms the channel's connection, credential and target are correct."
+	if kind == notification.ChannelKindEmail {
+		confirms = "Receiving it confirms the mail server delivers this channel's email to this address."
+	}
 	return notification.Document{
-		Title: "Test message from the data platform",
-		Body: fmt.Sprintf("This is a test of the %q notification channel. "+
-			"Receiving it confirms the channel's connection, credential and target are correct.", name),
+		Title:  "Test message from the data platform",
+		Body:   fmt.Sprintf("This is a test of the %q notification channel. %s", name, confirms),
 		Type:   notification.DocumentTest,
 		Source: &notification.DocumentSource{Kind: notification.DocumentSourceAdmin},
 	}
@@ -61,7 +67,7 @@ func testDelivery(name string, now time.Time) notification.Delivery {
 	return notification.Delivery{
 		ID:         fmt.Sprintf("ntf_test_%d", now.UnixNano()),
 		OccurredAt: now,
-		Document:   testDocument(name),
+		Document:   testDocument(name, ""),
 	}
 }
 
@@ -111,15 +117,22 @@ const channelTestTimeout = 20 * time.Second
 // being tested, and one bad address among twenty is exactly the defect a test
 // exists to surface.
 func (h *Handle) sendChannelTestEmails(ctx context.Context, ch notification.Channel) error {
-	doc := testDocument(ch.Name)
+	doc := testDocument(ch.Name, ch.Kind)
+	sent := 0
 	for _, addr := range ch.Recipients {
 		to := notification.NormalizeAddress(addr)
-		if to == "" {
+		if !notification.Deliverable(to) {
+			// The queue writes such an address no row; the test does not
+			// report it reached (#2876).
 			continue
 		}
 		if err := h.SendDocumentEmail(ctx, to, doc); err != nil {
 			return fmt.Errorf("channel %q recipient %s: %w", ch.Name, to, err)
 		}
+		sent++
+	}
+	if sent == 0 {
+		return fmt.Errorf("channel %q has no recipient mail can be sent to, so nothing was sent", ch.Name)
 	}
 	return nil
 }

@@ -164,8 +164,10 @@ naming the release and the address to look at; when it cannot, the call answers
 `APPROVAL_REQUIRED` and files a request a person decides in the portal, which you
 cannot decide (`manage_approval decide` refuses it). So finish your change on
 `dev`, give the person the dev address, and stop. Call again only once they
-accepted or approved. An environment an administrator marked
-`agents_may_promote` is the exception.
+accepted or approved. If the person promotes the release themselves instead,
+or accepts your promote in their client, the request you filed for it is
+withdrawn, since nobody is left to decide it. An environment an administrator
+marked `agents_may_promote` is the exception.
 
 **One hostname wins.** When a site answers at both `example.com` and
 `www.example.com`, make one the environment's primary (`set_domain primary:
@@ -728,6 +730,27 @@ front end of and the contract versions it works with,
 served, and reads back through `manage_asset` like `_redirects`. A promote into an
 environment that is a part of that application is refused when the range
 excludes the application's contract.
+
+### An application's own identity provider
+
+An environment that is a part of an application may open to the people that
+application's own OpenID Connect provider signs in, rather than to platform
+users (#2878). The application environment names the provider
+(`manage_application command=set_identity_provider`, with the client secret
+as a stored secret allowed for `application_identity`), and the site
+environment sets `access=application` (`manage_site command=set_environment`,
+or Who can open in the portal); `access=platform`, the default, keeps the
+platform's sign-in. With `access=application` a visitor with no session is
+sent to `/_auth/app/start`, the site's grants and personas no longer apply,
+`/_viewer` answers `auth_type` `application` with `issuer`, `subject`, `email`,
+`email_verified`, `name` and `claims`, and the application's endpoints bound
+with `auth_mode: "application"` run as that person. A request to `/endpoints/`
+is admitted by the endpoint's own access mode, so another front end's bearer
+token reaches it. They are not platform
+users and cannot open the portal or any other site. Opening an environment
+that requires approval this way, or an agent doing so outside dev, waits on a
+person in Approvals. The whole walk-through is in
+mcp:knowledge_page:platform-public-applications.
 
 The rest of building an application is in mcp:knowledge_page:platform-applications,
 and every built-in page is listed in mcp:knowledge_page:platform-index.

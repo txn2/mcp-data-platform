@@ -15,7 +15,8 @@ func recoveredNotification() notification.Notification {
 	return notification.Notification{
 		Recipient: "jane@b.io",
 		Payload: notification.Payload{
-			Kind: notification.KindScriptRun, ItemID: "dpx_4", ItemTitle: "daily-sales",
+			Trigger: "schedule",
+			Kind:    notification.KindScriptRun, ItemID: "dpx_4", ItemTitle: "daily-sales",
 			Link: "https://p.example.com/portal/automations/s/runs/dpx_4",
 			Recovery: &notification.ScriptRecovery{
 				FailedRuns: 3, FailingSince: since, RecoveredAt: since.Add(2*time.Hour + 15*time.Minute),
@@ -50,7 +51,7 @@ func TestScriptRecovery(t *testing.T) {
 		t.Error("a recovery is not worded as a failure")
 	}
 
-	bare := notification.Payload{Kind: notification.KindScriptRun, Recovery: &notification.ScriptRecovery{FailedRuns: 1, OpeningRunID: "r"}}
+	bare := notification.Payload{Kind: notification.KindScriptRun, Trigger: "schedule", Recovery: &notification.ScriptRecovery{FailedRuns: 1, OpeningRunID: "r"}}
 	if got := scriptRunSubject(bare); got != "A scheduled automation recovered" {
 		t.Errorf("bare subject = %q", got)
 	}
@@ -67,11 +68,18 @@ func TestScriptRecovery(t *testing.T) {
 	}
 }
 
-// TestScriptRunBody_SaysFurtherFailuresAreNotMailed: the failure email tells
-// its owner they will hear once more, when it recovers.
-func TestScriptRunBody_SaysFurtherFailuresAreNotMailed(t *testing.T) {
-	if body := scriptRunBody(scriptRunNotification().Payload); !strings.Contains(body, "You will not be emailed about further failed runs while it keeps failing") {
+// TestScriptRunBody_SaysFurtherFailuresAreHeld: the failure alert tells its
+// reader they will hear once more, when it recovers, in words that hold for
+// a chat channel too, and only where the incident holds the repeats (#2876).
+func TestScriptRunBody_SaysFurtherFailuresAreHeld(t *testing.T) {
+	p := scriptRunNotification().Payload
+	const held = "Further failed runs are not announced while it keeps failing"
+	if body := scriptRunBody(p); !strings.Contains(body, held) || strings.Contains(body, "emailed") {
 		t.Errorf("body = %s", body)
+	}
+	p.Held = false
+	if body := scriptRunBody(p); strings.Contains(body, held) {
+		t.Errorf("with no incident every failure is told, so none is promised held: %s", body)
 	}
 }
 

@@ -47,6 +47,16 @@ type ChannelResult struct {
 	// a row because they turned email notifications off (#2743). A delivery
 	// list has none: its recipients' preferences do not apply.
 	OptedOut int
+	// Undeliverable is how many of an email channel's recipients have no
+	// address mail can be sent to (an API key's synthetic address), and were
+	// written no row (#2876).
+	Undeliverable int
+	// RateLimited reports a send refused because its actor is over their
+	// enqueue rate: nothing was written (#2876).
+	RateLimited bool
+	// Unavailable reports a deployment with no notification substrate:
+	// nothing could be written.
+	Unavailable bool
 }
 
 // ChannelGate is what a channel send is checked against before its rows are
@@ -90,23 +100,25 @@ type ChannelOutcome struct {
 // exhaust a budget that exists to bound the addresses a sender picks.
 //
 // A zero Queued with a nil error and Suppressed false means the send was
-// accepted and nothing was queued -- every recipient on an email channel had
-// opted out, or the actor was over their rate limit. A caller reporting to a
-// person should say so rather than reporting a send.
+// accepted and nothing was queued, and the result says why: every recipient
+// on an email channel had opted out or has no deliverable address, the actor
+// was over their rate limit, or there is no substrate. A caller reporting to
+// a person should say which rather than reporting a send (#2876).
 func (e *Enqueuer) NotifyChannel(ctx context.Context, s ChannelSend) (ChannelResult, error) {
 	if e == nil {
-		return ChannelResult{}, nil
+		return ChannelResult{Unavailable: true}, nil
 	}
 	ch := s.Channel
 	if err := checkSend(s); err != nil {
 		return ChannelResult{}, err
 	}
 	if !s.Platform && !e.allowActor(s.Actor, ch.Name) {
-		return ChannelResult{}, nil
+		return ChannelResult{RateLimited: true}, nil
 	}
-	rows, optedOut, err := e.channelRows(ctx, s)
+	rows, skipped, err := e.channelRows(ctx, s)
+	optedOut := skipped.optedOut
 	if err != nil || len(rows) == 0 {
-		return ChannelResult{OptedOut: optedOut}, err
+		return ChannelResult{OptedOut: optedOut, Undeliverable: skipped.undeliverable}, err
 	}
 	out, err := e.queue.EnqueueChannel(ctx, rows, gateFor(s))
 	if errors.Is(err, ErrChannelOverCap) {
@@ -119,7 +131,12 @@ func (e *Enqueuer) NotifyChannel(ctx context.Context, s ChannelSend) (ChannelRes
 	if out.Suppressed {
 		return ChannelResult{Suppressed: true}, nil
 	}
-	return ChannelResult{Queued: len(rows), OptedOut: optedOut}, nil
+	return ChannelResult{Queued: len(rows), OptedOut: optedOut, Undeliverable: skipped.undeliverable}, nil
+}
+
+// skippedRecipients counts the recipients of an email channel written no row.
+type skippedRecipients struct {
+	optedOut, undeliverable int
 }
 
 // checkSend refuses a send no channel could deliver: a disabled or
@@ -160,27 +177,28 @@ func gateFor(s ChannelSend) ChannelGate {
 // could apply. Nor for a delivery list (#2743): its administrator decides who
 // receives it, every address receives every message as it is sent, and the
 // rows say so, so their email carries no unsubscribe.
-func (e *Enqueuer) channelRows(ctx context.Context, s ChannelSend) ([]Notification, int, error) {
+func (e *Enqueuer) channelRows(ctx context.Context, s ChannelSend) ([]Notification, skippedRecipients, error) {
 	ch := s.Channel
 	payload := channelPayload(s.Actor, s.Document)
 	if ch.Kind != ChannelKindEmail {
 		n := Notification{Recipient: ch.Recipient(), Category: CategoryChannel, Channel: ch.Name, Payload: payload}
 		e.applyChannelSchedule(&n, ch, false)
-		return []Notification{n}, 0, nil
+		return []Notification{n}, skippedRecipients{}, nil
 	}
 	payload.DeliveryList = ch.DeliveryList
 	rows := make([]Notification, 0, len(ch.Recipients))
-	optedOut := 0
+	optedOut, undeliverable := 0, 0
 	for _, addr := range ch.Recipients {
 		recipient := NormalizeAddress(addr)
 		if recipient == "" || !Deliverable(recipient) {
+			undeliverable++
 			continue
 		}
 		mode := ModeImmediate
 		if !ch.DeliveryList {
 			prefs, err := e.prefs.Get(ctx, recipient)
 			if err != nil {
-				return nil, 0, fmt.Errorf("reading notification prefs for %s: %w", logsan.SanitizeForLog(recipient), err)
+				return nil, skippedRecipients{}, fmt.Errorf("reading notification prefs for %s: %w", logsan.SanitizeForLog(recipient), err)
 			}
 			mode = prefs.Mode
 		}
@@ -195,7 +213,7 @@ func (e *Enqueuer) channelRows(ctx context.Context, s ChannelSend) ([]Notificati
 	for i := range rows {
 		rows[i].Payload.OptedOut = optedOut
 	}
-	return rows, optedOut, nil
+	return rows, skippedRecipients{optedOut: optedOut, undeliverable: undeliverable}, nil
 }
 
 // applyChannelSchedule puts the row in the right delivery window. The

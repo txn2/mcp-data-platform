@@ -169,3 +169,23 @@ func TestValidate(t *testing.T) {
 		t.Errorf("too many: %v", err)
 	}
 }
+
+// TestDocumentType is #2876: a platform alert reached a JSON receiver as
+// notify.sent, a person's send. Each is typed by what produced it.
+func TestDocumentType(t *testing.T) {
+	for want, p := range map[string]notification.Payload{
+		notification.DocumentPlatformAlert:  {Kind: notification.KindScriptRun},
+		notification.DocumentFeedbackPosted: {Kind: notification.KindFeedback},
+		notification.DocumentAPIChange:      {Kind: notification.KindChannel, Document: &notification.Document{Type: notification.DocumentAPIChange}},
+	} {
+		if got := documentType(p); got != want {
+			t.Errorf("documentType(%s) = %q, want %q", p.Kind, got, want)
+		}
+	}
+	if got := documentType(notification.Payload{Kind: notification.KindComment}); got != notification.DocumentFeedbackPosted {
+		t.Errorf("a General post's comment = %q", got)
+	}
+	if got := documentType(notification.Payload{Kind: notification.KindChannel, Document: &notification.Document{}}); got != notification.DocumentPlatformAlert {
+		t.Errorf("a leveled alert's document = %q", got)
+	}
+}

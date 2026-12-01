@@ -2604,6 +2604,7 @@ email says the same thing in words.
 | `worker_lost` | Its workers kept stopping without a result until its take-overs were spent | no |
 | `platform` | The run's session or its script could not be opened or read, past the attempt budget | no |
 | `state_conflict` | Another run of the script saved its state first; the outputs stand | yes |
+| `refused` | Nothing: the platform did not run it, because the script was disabled, deprecated, superseded or made a library after the run was queued (#2876) | no |
 
 The platform never re-executes a failed run on its own, whatever the cause: a
 run that already queried or wrote must not be replayed on the chance that its

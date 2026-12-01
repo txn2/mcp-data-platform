@@ -6,7 +6,9 @@ export type EndpointRange = "day" | "week";
 // EndpointAuthMode is who an endpoint answers (#2259): a platform API key or a
 // browser session among its callers, anyone with no check, or anyone who
 // passes the bot check it names.
-export type EndpointAuthMode = "authenticated" | "public" | "bot_check";
+// application answers people the application environment's own identity
+// provider signs in (#2878), never platform users.
+export type EndpointAuthMode = "authenticated" | "public" | "bot_check" | "application";
 
 export interface EndpointStatusClasses {
   "2xx": number;
@@ -73,7 +75,7 @@ export interface AdminEndpointList {
 // AdminEndpointListParams narrows and pages the list on the server.
 export interface AdminEndpointListParams {
   range: EndpointRange;
-  access?: "" | "public" | "signed_in";
+  access?: "" | "authenticated" | "public" | "bot_check" | "application";
   status?: "" | "on" | "off";
   page?: number;
   perPage?: number;

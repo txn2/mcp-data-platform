@@ -462,12 +462,12 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 	if in.settings() || in.Status == "" {
 		res, err := a.ops().SetEnvironment(ctx, c.actor, ref, name, sitesvc.EnvironmentChange{
 			RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, AgentsMayPromote: in.AgentsMayPromote,
-			Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in.After),
+			Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in.After), Access: accessOf(in.Access),
 		})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // the service's error, answered by fail
 		}
-		out.Site, out.Status, out.Note = res.Site, res.Status, res.Note
+		out.Site, out.Status, out.Note, out.Approval = res.Site, res.Status, res.Note, res.Approval
 	}
 	if in.Status == "" {
 		return out, nil
@@ -791,8 +791,8 @@ func (a *portalAPI) share(ctx context.Context, c *caller, ref string, g *site.Gr
 		return
 	}
 	_, err = a.d.Sharer.Notify(ctx, g.Email, notification.CategoryShare, notification.Payload{
-		Kind: paramSite, ItemID: st.ID, ItemTitle: st.Name, Actor: c.user.Email,
-		Message: "shared a site with you", Link: shareLink(ctx, a.svc(), st, g),
+		Kind: notification.KindSite, ItemID: st.ID, ItemTitle: st.Name, Actor: c.user.Email,
+		Link: shareLink(ctx, a.svc(), st, g),
 	})
 	if err != nil && !errors.Is(err, context.Canceled) {
 		slog.WarnContext(ctx, "sites: emailing a shared site failed", "error", logsan.SanitizeForLog(err.Error()))
@@ -846,4 +846,12 @@ func shareLink(_ context.Context, svc *sitesvc.Service, st *site.Site, g *site.G
 		}
 	}
 	return svc.Addressing().OwnAddress(st)
+}
+
+// accessOf is an environment body's access as a change, nil when unset.
+func accessOf(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }

@@ -762,3 +762,36 @@ func TestApprovalLinkWithNoRequestIsTheList(t *testing.T) {
 		t.Errorf("ApprovalLink = %q", got)
 	}
 }
+
+// sharesOffPrefs mutes the share category and leaves every other default.
+type sharesOffPrefs struct{ defaultPrefs }
+
+func (sharesOffPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
+	p := notification.DefaultPrefs(email)
+	p.SharesEnabled = false
+	return p, nil
+}
+
+// TestApprovalAndAccessNoticesAreNotShares is #2876: approval and access
+// emails were queued as shares, so turning "Shares" off silently stopped an
+// administrator's approval requests. They are their own category, which only
+// Delivery "Off" stops, while a share to the same person is still muted.
+func TestApprovalAndAccessNoticesAreNotShares(t *testing.T) {
+	n, queue := bridgeWithPrefs(t, PortalStores{}, "https://x.io", sharesOffPrefs{})
+	ctx := context.Background()
+	n.NotifyApprovalRequest(ctx, []string{"admin@b.io"}, AccessNotice{Actor: "jane@b.io", ItemTitle: "release 3 of site marketing to be served in prod", ItemID: "apr_1"})
+	n.NotifyApprovalDecision(ctx, AccessNotice{To: "jane@b.io", Actor: "admin@b.io", ItemTitle: "x", ItemID: "apr_1"})
+	n.NotifyAccessRequest(ctx, AccessNotice{To: "owner@b.io", Actor: "reader@b.io", ItemTitle: "Report", ItemID: "a1"})
+	n.NotifyAccessDecision(ctx, AccessNotice{To: "reader@b.io", Actor: "owner@b.io", ItemTitle: "Report", ItemID: "a1"})
+	n.NotifyShare(ctx, &portal.Share{CreatedBy: "o@b.io", SharedWithEmail: "admin@b.io"}, portal.ShareEvent{Kind: "asset", ItemID: "a2", ItemTitle: "Muted"})
+
+	rows := queue.snapshot()
+	if len(rows) != 4 {
+		t.Fatalf("expected the 4 approval and access rows and no share, got %d: %+v", len(rows), rows)
+	}
+	for _, r := range rows {
+		if r.Category != notification.CategoryApproval {
+			t.Errorf("%s to %s is queued under %q, want %q", r.Payload.Kind, r.Recipient, r.Category, notification.CategoryApproval)
+		}
+	}
+}

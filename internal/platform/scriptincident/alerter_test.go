@@ -90,6 +90,8 @@ func TestAlerter_OneIncidentOneFailureOneRecovery(t *testing.T) {
 	require.Len(t, n.got, 1, "the second failure is counted, not sent")
 	assert.Equal(t, 1, repeats, "the streak is read only for the run that is told")
 	assert.Equal(t, 7, n.got[0].Repeats)
+	assert.Equal(t, script.TriggerSchedule, n.got[0].Trigger, "the alert names what started the run (#2876)")
+	assert.True(t, n.got[0].Held, "an opened incident holds the next failures, and the alert may say so")
 	assert.Equal(t, "r1", n.got[0].ItemID)
 	assert.Equal(t, "https://p.example.com/portal/automations/s1/runs/r1", n.got[0].Link)
 	assert.Equal(t, sc.Principal(), n.got[0].Actor)
@@ -125,6 +127,7 @@ func TestAlerter_Degrades(t *testing.T) {
 	a.Failed(ctx, run("b"), sc, res, zero)
 	a.Succeeded(ctx, run("c"), sc)
 	assert.Len(t, n.got, 2, "with no store every failure is told and no recovery")
+	assert.False(t, n.got[0].Held, "with no store nothing is held, so the alert promises nothing (#2876)")
 
 	n = &notifier{}
 	down := &memStore{openErr: errors.New("down"), closeErr: errors.New("down")}
@@ -132,6 +135,7 @@ func TestAlerter_Degrades(t *testing.T) {
 	a.Failed(ctx, run("a"), sc, res, zero)
 	a.Succeeded(ctx, run("b"), sc)
 	assert.Len(t, n.got, 1, "an unwritable incident still tells the failure, and no recovery")
+	assert.False(t, n.got[0].Held, "an unwritable incident holds nothing")
 
 	n = &notifier{err: errors.New("queue full")}
 	p := &poster{err: errors.New("settings unreadable")}

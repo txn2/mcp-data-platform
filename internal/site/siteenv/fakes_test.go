@@ -784,6 +784,8 @@ func (f *fakeApprovals) ReleaseApproved(_ context.Context, releaseID, target, di
 	return f.approved
 }
 
+func (*fakeApprovals) SettleRelease(context.Context, string, approval.SubmitRelease) {}
+
 func (f *fakeApprovals) RecordReleaseSelfApproval(_ context.Context, actor approval.Actor, in approval.SubmitRelease) error {
 	if f.failSelf != nil {
 		return f.failSelf

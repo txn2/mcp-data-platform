@@ -577,3 +577,85 @@ func TestEnvironmentPrefixMatchesTheURLsWritten(t *testing.T) {
 		t.Errorf("ephttp serves %q and epbinding writes %q", EnvironmentPrefix, epbinding.EnvironmentPrefix)
 	}
 }
+
+// fakeIdentity is an application environment's sign-in for the endpoint
+// tests: the session cookie "dana", or a bearer token "partner-token" for
+// the audience "partner-api".
+type fakeIdentity struct{ err error }
+
+func (f fakeIdentity) Caller(r *http.Request, _, _ string, audiences []string) (*eprun.Caller, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if r.Header.Get("Authorization") == "Bearer partner-token" {
+		if len(audiences) == 0 || audiences[0] != "partner-api" {
+			return nil, errors.New("the token was issued for another audience")
+		}
+		return &eprun.Caller{UserID: "application:partner/dev", Email: "svc@partner.example", AuthType: eprun.AuthTypeApplication, Subject: "svc"}, nil
+	}
+	if c, err := r.Cookie("app"); err == nil && c.Value == "dana" {
+		return &eprun.Caller{UserID: "application:partner/dev", Email: "dana@partner.example", AuthType: eprun.AuthTypeApplication, Issuer: "https://idp", Subject: "u-1"}, nil
+	}
+	return nil, nil //nolint:nilnil // nobody
+}
+
+func (fakeIdentity) SignInURL(path string) string { return "/_auth/app/start?return_to=" + path }
+
+// #2878: an application endpoint admits the people its application
+// environment's provider signed in and bearer tokens for its audiences, and
+// never a platform session or API key.
+func TestApplication_AdmitsOnlyTheApplicationsPeople(t *testing.T) {
+	f := newFixture()
+	b := binding("grants", epbinding.AuthApplication)
+	b.TokenAudiences, b.CallerRateLimit = []string{"partner-api"}, 0
+	f.runner.bindings["grants"] = b
+	h := &Handler{Runner: f.runner, Checker: f.checker, Identity: fakeIdentity{}, Authenticate: func(*http.Request) (*eprun.Caller, error) {
+		return &eprun.Caller{UserID: "ann", Email: "ann@example.com", Persona: "analyst"}, nil
+	}}
+	h.Refused = func(id, reason string) { f.refused = append(f.refused, id+"/"+reason) }
+	f.mux = http.NewServeMux()
+	h.Mount(f.mux)
+
+	rec := f.do("GET", "/endpoints/grants/1", http.Header{"Authorization": {"Bearer ann-key"}}, "")
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "a platform credential is not an application sign-in")
+	assert.Contains(t, rec.Body.String(), "signed in through its application's identity provider")
+
+	rec = f.do("GET", "/endpoints/grants/1", http.Header{"Cookie": {"app=dana"}}, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "dana@partner.example", fields(t, rec)["caller"])
+
+	rec = f.do("GET", "/endpoints/grants/1", http.Header{"Authorization": {"Bearer partner-token"}}, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "svc@partner.example", fields(t, rec)["caller"])
+
+	b.TokenAudiences = []string{"other"}
+	rec = f.do("GET", "/endpoints/grants/1", http.Header{"Authorization": {"Bearer partner-token"}}, "")
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Contains(t, rec.Body.String(), "another audience")
+	assert.Contains(t, rec.Header().Get("WWW-Authenticate"), "invalid_token")
+}
+
+func TestApplication_RefusalsAndNoProvider(t *testing.T) {
+	f := newFixture()
+	f.runner.bindings["grants"] = binding("grants", epbinding.AuthApplication)
+	for name, tc := range map[string]struct {
+		identity AppIdentity
+		header   http.Header
+		want     int
+	}{
+		"no identity service":        {identity: nil, want: http.StatusServiceUnavailable},
+		"no application environment": {identity: fakeIdentity{err: ErrNoApplicationIdentity}, want: http.StatusServiceUnavailable},
+		"a cross-origin write":       {identity: fakeIdentity{err: ErrForbidden}, want: http.StatusForbidden},
+		"nobody, to an API endpoint": {identity: fakeIdentity{}, want: http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &Handler{Runner: f.runner, Checker: f.checker}
+			if tc.identity != nil {
+				h.Identity = tc.identity
+			}
+			f.mux = http.NewServeMux()
+			h.Mount(f.mux)
+			assert.Equal(t, tc.want, f.do("GET", "/endpoints/grants/1", tc.header, "").Code)
+		})
+	}
+}

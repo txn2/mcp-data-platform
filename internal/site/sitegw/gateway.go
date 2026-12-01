@@ -35,6 +35,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -91,6 +92,10 @@ type Deps struct {
 	Pages *Pages
 	// Access guards a site's own address; with none, no such address answers.
 	Access *Access
+	// Identity is an application environment's own sign-in (#2878); nil
+	// answers none, and an environment opened to an application's people
+	// answers 404.
+	Identity AppIdentity
 	// Metrics records what the gateway answers (#2597); nil records nothing.
 	Metrics *observability.Metrics
 	// Media serves a site's mounted resource folders (#2591); nil serves none.
@@ -256,17 +261,12 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, host string) {
 		g.deps.Pages.serve(w, r, route.Application)
 		return
 	}
-	var viewer *epform.Viewer
-	if route.Private {
-		if g.deps.Access == nil {
-			http.NotFound(w, r)
-			return
-		}
-		v, ok := g.deps.Access.allow(w, r, route)
-		if !ok {
-			return
-		}
-		viewer = &v
+	if g.serveAppSignIn(w, r, route, host) {
+		return
+	}
+	viewer, person, ok := g.admit(w, r, route, host)
+	if !ok {
+		return
 	}
 	if route.PrimaryHost != "" {
 		redirectToPrimary(w, r, route.PrimaryHost, g.deps.Secure || r.TLS != nil)
@@ -275,10 +275,40 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, host string) {
 	if g.serveStatus(w, r, route) {
 		return
 	}
+	if person != nil && r.URL.Path == pathViewer {
+		writeAppViewer(w, person)
+		return
+	}
 	if g.serveSiteRoutes(w, r, route, viewer) {
 		return
 	}
 	g.serveSite(w, r, route, viewer)
+}
+
+// admit decides who may open route's private addresses: the platform's
+// viewer, or the person its application environment's provider signed in;
+// false has answered. On an environment opened to its application, a request
+// to /endpoints/ goes to the endpoint, whose own access mode admits it (a
+// session, a bearer token, or anyone for a public endpoint), as on a public
+// domain (#2878).
+func (g *Gateway) admit(w http.ResponseWriter, r *http.Request, route *site.Route, host string) (*epform.Viewer, *appidentity.Person, bool) {
+	switch {
+	case route.Private && route.ApplicationAccess && strings.HasPrefix(r.URL.Path, prefixEP):
+		return nil, nil, true
+	case route.Private && route.ApplicationAccess:
+		p, ok := g.appAllow(w, r, route, host)
+		return nil, p, ok
+	case route.Private:
+		if g.deps.Access == nil {
+			http.NotFound(w, r)
+			return nil, nil, false
+		}
+		v, ok := g.deps.Access.allow(w, r, route)
+		return &v, nil, ok
+	case r.URL.Path == pathViewer:
+		return nil, g.appPerson(r, route, host), true
+	}
+	return nil, nil, true
 }
 
 // primaryRedirectMaxAge is how long a browser may hold a redirect domain's

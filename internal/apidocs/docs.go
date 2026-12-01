@@ -6253,7 +6253,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The endpoint bindings on the deployment, ordered by name, a page at a time: total is how many match the filters, page and per_page the page answered (per_page defaults to 50, at most 200). Each endpoint carries its script (id, name, owner), address, methods, path, access (authenticated: a platform API key or a browser session among its callers; public: anyone, with no check; bot_check: anyone who passes the named bot check), the callers an authenticated endpoint admits, the bot check a bot_check endpoint names with that check's provider and the methods it checks (empty for every method), whether it is on, its limits, and who last changed it and when. traffic is what it answered over the range: requests by status class, failures, p50 and p95 duration, distinct authenticated callers and the last request's time, read from each request's audit row. refused counts the requests it turned away before its handler ran, by reason: the bot check, the endpoint's or a caller's rate limit, the body limit, a missing or refused credential, an authenticated caller the endpoint's callers do not name, an origin the binding does not list. A deployment with no bindings answers an empty list.",
+                "description": "The endpoint bindings on the deployment, ordered by name, a page at a time: total is how many match the filters, page and per_page the page answered (per_page defaults to 50, at most 200). Each endpoint carries its script (id, name, owner), address, methods, path, access (authenticated: a platform API key or a browser session among its callers; public: anyone, with no check; bot_check: anyone who passes the named bot check; application: a person the application environment's own identity provider signed in), the callers an authenticated endpoint admits, the bot check a bot_check endpoint names with that check's provider and the methods it checks (empty for every method), whether it is on, its limits, and who last changed it and when. traffic is what it answered over the range: requests by status class, failures, p50 and p95 duration, distinct authenticated callers and the last request's time, read from each request's audit row. refused counts the requests it turned away before its handler ran, by reason: the bot check, the endpoint's or a caller's rate limit, the body limit, a missing or refused credential, an authenticated caller the endpoint's callers do not name, an origin the binding does not list. A deployment with no bindings answers an empty list.",
                 "produces": [
                     "application/json"
                 ],
@@ -6276,7 +6276,8 @@ const docTemplate = `{
                         "enum": [
                             "authenticated",
                             "public",
-                            "bot_check"
+                            "bot_check",
+                            "application"
                         ],
                         "type": "string",
                         "description": "Only the endpoints with this access mode",
@@ -16203,6 +16204,158 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/applications/{app}/environments/{env}/identity": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Names the OpenID Connect provider people with no platform account sign in through on the environment's site environments and the application's page origin (#2878). The issuer must answer its discovery document (a private address only where an administrator listed its range under Admin \u003e Settings \u003e Sites); client_secret names a stored secret whose allow_connections lists application_identity. Changing who signs people in (issuer, client, secret, scopes) on an environment that requires approval waits in Approvals (202, status awaiting_approval) unless an administrator makes it. The application's owner and administrators.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "Set an application environment's identity provider",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "env",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The provider",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.identityRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/appidentity.SetResult"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/appidentity.SetResult"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The environment signs no one in through its own provider any more, and every session of it ends (#2878). The application's owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "Remove an application environment's identity provider",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "env",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.endedResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/applications/{app}/environments/{env}/promote": {
             "post": {
                 "security": [
@@ -16363,6 +16516,215 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/applications/{app}/environments/{env}/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The people signed in through the environment's identity provider (#2878): who, when they signed in, their last request and when the session ends. No token is ever kept. The application's owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "List an application environment's sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "env",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.sessionsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everyone signed in through the environment's identity provider is signed out on their next request, on every replica (#2878). The application's owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "End every session of an application environment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "env",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.endedResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/applications/{app}/environments/{env}/sessions/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The person is signed out on their next request, on every replica (#2878). The application's owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "End one session of an application environment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "env",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.endedResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/applications/{app}/export": {
             "get": {
                 "security": [
@@ -16435,6 +16797,61 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/applications/{app}/identity": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Each environment that names its own OpenID Connect provider (#2878): the issuer, client, the stored secret's name (never its value), the claims mapped and the session lifetimes, with how many live sessions each environment has. The application's owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "Read an application's identity providers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.identityResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -42202,6 +42619,14 @@ const docTemplate = `{
                 }
             }
         },
+        "apphttp.endedResponse": {
+            "type": "object",
+            "properties": {
+                "ended": {
+                    "type": "integer"
+                }
+            }
+        },
         "apphttp.environmentPatch": {
             "type": "object",
             "properties": {
@@ -42229,6 +42654,88 @@ const docTemplate = `{
                     "description": "Schema is the schema the environment runs in (#2709), built from\nthe last environment's structure; empty gives it\n\u003cschema\u003e_\u003cenvironment\u003e.",
                     "type": "string",
                     "example": "orders_dev"
+                }
+            }
+        },
+        "apphttp.identityRequest": {
+            "type": "object",
+            "properties": {
+                "claim_email": {
+                    "type": "string",
+                    "example": "email"
+                },
+                "claim_name": {
+                    "type": "string",
+                    "example": "name"
+                },
+                "claim_roles": {
+                    "type": "string",
+                    "example": "realm_access.roles"
+                },
+                "claim_subject": {
+                    "type": "string",
+                    "example": "sub"
+                },
+                "client_id": {
+                    "type": "string",
+                    "example": "partner-portal"
+                },
+                "client_secret": {
+                    "description": "ClientSecret is the name of the stored secret holding the client\nsecret; the secret itself is never sent.",
+                    "type": "string",
+                    "example": "partner-portal-oidc"
+                },
+                "idle_seconds": {
+                    "type": "integer",
+                    "example": 3600
+                },
+                "issuer": {
+                    "type": "string",
+                    "example": "https://auth.example.com/realms/staff"
+                },
+                "reason": {
+                    "description": "Reason is for the person who approves it, where the environment\nrequires approval.",
+                    "type": "string"
+                },
+                "require_verified_email": {
+                    "type": "boolean"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "openid",
+                        "email",
+                        "profile"
+                    ]
+                },
+                "session_seconds": {
+                    "type": "integer",
+                    "example": 28800
+                },
+                "signed_out_redirect": {
+                    "type": "string",
+                    "example": "/"
+                }
+            }
+        },
+        "apphttp.identityResponse": {
+            "type": "object",
+            "properties": {
+                "identity_providers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/appidentity.Provider"
+                    }
+                },
+                "sessions": {
+                    "description": "Sessions is how many live sessions each environment has.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
                 }
             }
         },
@@ -42323,6 +42830,17 @@ const docTemplate = `{
                 }
             }
         },
+        "apphttp.sessionsResponse": {
+            "type": "object",
+            "properties": {
+                "sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/appidentity.Session"
+                    }
+                }
+            }
+        },
         "apphttp.updateRequest": {
             "type": "object",
             "properties": {
@@ -42361,6 +42879,140 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/application.Variable"
                     }
+                }
+            }
+        },
+        "appidentity.Provider": {
+            "type": "object",
+            "properties": {
+                "claim_email": {
+                    "type": "string",
+                    "example": "email"
+                },
+                "claim_name": {
+                    "type": "string",
+                    "example": "name"
+                },
+                "claim_roles": {
+                    "type": "string",
+                    "example": "realm_access.roles"
+                },
+                "claim_subject": {
+                    "description": "The claim each value is read from; Roles is a dotted path, \"\" for none.",
+                    "type": "string",
+                    "example": "sub"
+                },
+                "client_id": {
+                    "type": "string",
+                    "example": "partner-portal"
+                },
+                "client_secret": {
+                    "description": "ClientSecret is the name of the stored secret holding the client\nsecret, never its value.",
+                    "type": "string",
+                    "example": "partner-portal-oidc"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "idle_seconds": {
+                    "type": "integer",
+                    "example": 3600
+                },
+                "issuer": {
+                    "type": "string",
+                    "example": "https://auth.example.com/realms/staff"
+                },
+                "require_verified_email": {
+                    "description": "RequireVerifiedEmail refuses a person whose provider has not verified\ntheir email.",
+                    "type": "boolean"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "openid",
+                        "email",
+                        "profile"
+                    ]
+                },
+                "session_seconds": {
+                    "description": "SessionSeconds is how long a sign-in lasts and IdleSeconds how long it\nlasts with no request.",
+                    "type": "integer",
+                    "example": 28800
+                },
+                "signed_out_redirect": {
+                    "description": "SignedOutRedirect is the path a person is sent to after signing out,\n\"\" for the platform's signed-out page.",
+                    "type": "string",
+                    "example": "/"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "appidentity.Session": {
+            "type": "object",
+            "properties": {
+                "claims": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "email_verified": {
+                    "type": "boolean"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the session's public id, shown in the portal and used to end it;\nit opens nothing.",
+                    "type": "string",
+                    "example": "as_3f9c0d2a7b1e"
+                },
+                "idle_seconds": {
+                    "type": "integer"
+                },
+                "issuer": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                }
+            }
+        },
+        "appidentity.SetResult": {
+            "type": "object",
+            "properties": {
+                "approval": {
+                    "$ref": "#/definitions/approval.Request"
+                },
+                "provider": {
+                    "$ref": "#/definitions/appidentity.Provider"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "saved"
                 }
             }
         },
@@ -42878,6 +43530,14 @@ const docTemplate = `{
         "approval.Request": {
             "type": "object",
             "properties": {
+                "application_id": {
+                    "description": "ApplicationID and ApplicationName are the application an\napplication_environment request is about (#2878).",
+                    "type": "string"
+                },
+                "application_name": {
+                    "type": "string",
+                    "example": "partner-portal"
+                },
                 "approvers": {
                     "description": "Approvers are the people or personas the policies named; empty is an\nadministrator.",
                     "type": "array",
@@ -46760,7 +47420,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "auth_mode": {
-                    "description": "AuthMode is authenticated, public or bot_check.",
+                    "description": "AuthMode is authenticated, public, bot_check or application.",
                     "type": "string"
                 },
                 "bot_check": {
@@ -46874,7 +47534,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "auth_mode": {
-                    "description": "AuthMode is authenticated, public or bot_check.",
+                    "description": "AuthMode is authenticated, public, bot_check or application.",
                     "type": "string"
                 },
                 "bot_check": {
@@ -47883,7 +48543,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "cause": {
-                    "description": "Cause is why a failed run failed (script, upstream, memory, worker_lost,\nplatform, state_conflict), and Error its message.",
+                    "description": "Cause is why a failed run failed (script, upstream, memory, worker_lost,\nplatform, state_conflict, refused), and Error its message.",
                     "type": "string",
                     "example": "upstream"
                 },
@@ -48907,6 +49567,13 @@ const docTemplate = `{
                 "timezone": {
                     "type": "string",
                     "example": "America/Los_Angeles"
+                },
+                "token_audiences": {
+                    "description": "TokenAudiences are the audiences an application endpoint accepts a\nbearer token for (#2878).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "users": {
                     "type": "array",
@@ -59331,6 +59998,11 @@ const docTemplate = `{
         "site.Environment": {
             "type": "object",
             "properties": {
+                "access": {
+                    "description": "Access is who signs in at its private addresses (#2878): platform, the\nplatform's own sign-in; application, everyone the identity provider of\nthe application environment of its name signs in, with no platform\naccount.",
+                    "type": "string",
+                    "example": "platform"
+                },
                 "agents_may_promote": {
                     "description": "AgentsMayPromote lets an agent's promote, rollback or public domain\nhere go ahead without a person's decision (#2643). Off by default;\nonly an administrator turns it on.",
                     "type": "boolean"
@@ -59973,6 +60645,16 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 2000
                 },
+                "identity_private_cidrs": {
+                    "description": "IdentityPrivateCIDRs are the private ranges an application's identity\nprovider may be on (#2878); nil keeps the file's value.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "10.20.0.0/16"
+                    ]
+                },
                 "max_file_bytes": {
                     "type": "integer",
                     "example": 67108864
@@ -60290,6 +60972,14 @@ const docTemplate = `{
         "sitehttp.EnvironmentBody": {
             "type": "object",
             "properties": {
+                "access": {
+                    "description": "Access is who signs in at its private addresses (#2878): platform, or\napplication for everyone its application environment's identity\nprovider signs in. Opening it waits in Approvals where the environment\nrequires approval.",
+                    "type": "string",
+                    "enum": [
+                        "platform",
+                        "application"
+                    ]
+                },
                 "after": {
                     "description": "After places a new environment, or moves one, immediately after the\nenvironment it names: dev or one between dev and prod (#2617).",
                     "type": "string"
@@ -60932,6 +61622,16 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 2000
                 },
+                "identity_private_cidrs": {
+                    "description": "IdentityPrivateCIDRs are the private ranges an application's identity\nprovider may be on (#2878); nil keeps the file's value.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "10.20.0.0/16"
+                    ]
+                },
                 "max_file_bytes": {
                     "type": "integer",
                     "example": 67108864
@@ -61394,6 +62094,14 @@ const docTemplate = `{
         "sitesvc.ApprovalRequest": {
             "type": "object",
             "properties": {
+                "application_id": {
+                    "description": "ApplicationID and ApplicationName are the application an\napplication_environment request is about (#2878).",
+                    "type": "string"
+                },
+                "application_name": {
+                    "type": "string",
+                    "example": "partner-portal"
+                },
                 "approvers": {
                     "description": "Approvers are the people or personas the policies named; empty is an\nadministrator.",
                     "type": "array",

@@ -243,7 +243,11 @@ func TestKinds(t *testing.T) {
 	assert.Equal(t, KindCall, kindOf(SubjectCall, PurposeCallAllowance))
 	assert.Equal(t, KindHandlerVersion, kindOf(SubjectScriptVersion, PurposeCallHandler))
 	assert.Equal(t, KindForm, kindOf(SubjectScriptVersion, PurposeFormPublic))
-	assert.Equal(t, KindSite, kindOf(SubjectSiteRelease, ""))
+	for _, purpose := range []string{PurposeSitePromote, PurposeSitePublic, PurposeSiteRedirect} {
+		assert.Equal(t, KindSite, kindOf(SubjectSiteRelease, purpose), purpose)
+	}
+	assert.Equal(t, "something_new", kindOf(SubjectScriptVersion, "something_new"),
+		"a purpose with no kind is listed as itself, not as a site's (#2876)")
 }
 
 // TestPostgresStore_PendingRollup reads the approvals queue for its alert.

@@ -19,7 +19,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/stores/auth";
 import { PreviewButton } from "@/pages/scripts/endpoints/FormPublish";
 import { formatWhen } from "@/pages/scripts/runFormat";
-import { AllRequestsLink, DecidedNote, NothingPending, STATUS_VARIANT } from "./ApprovalViews";
+import { AllRequestsLink, DecidedNote, FromAgent, NothingPending, StatusBadges, fromAgent } from "./ApprovalViews";
+import { ApplicationAccessRequest, ApplicationIdentityRequest } from "./ApplicationRequests";
 
 // ApprovalsPage is the Approvals queue (#2437, #2494). An administrator reads
 // every request and decides the pending ones, their own included; anyone else
@@ -138,15 +139,6 @@ function RequestList({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate: (p
 }
 
 /** StatusBadges are the request's status and whether its asker approved it. */
-function StatusBadges({ request: r }: { request: ApprovalRequest }) {
-  return (
-    <>
-      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
-      {r.self_approved && <Badge variant="muted">self-approved</Badge>}
-    </>
-  );
-}
-
 /** ScriptRequest is what a form's approval shows: the form, its changes and a preview. */
 function ScriptRequest({ request: r, onNavigate }: { request: ApprovalRequest; onNavigate: (path: string) => void }) {
   return (
@@ -174,6 +166,7 @@ function ScriptRequest({ request: r, onNavigate }: { request: ApprovalRequest; o
 function SiteRequest({ request: r }: { request: ApprovalRequest }) {
   if (r.purpose === "site_public") return <SitePublicRequest request={r} />;
   if (r.purpose === "site_redirect") return <SiteRedirectRequest request={r} />;
+  if (r.purpose === "site_application") return <ApplicationAccessRequest request={r} />;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -190,15 +183,6 @@ function SiteRequest({ request: r }: { request: ApprovalRequest }) {
       {r.site_name && <SiteRequestChanges site={r.site_name} target={r.target ?? ""} release={r.version} />}
     </>
   );
-}
-
-/** Whether an agent filed the request (#2643): its reason starts so. */
-function fromAgent(r: ApprovalRequest): boolean {
-  return (r.reason ?? "").startsWith("From an agent.");
-}
-
-function FromAgent({ request: r }: { request: ApprovalRequest }) {
-  return fromAgent(r) ? <Badge variant="info">From an agent</Badge> : null;
 }
 
 function AgentNote({ request: r }: { request: ApprovalRequest }) {
@@ -336,6 +320,7 @@ function RequestBody({ request: r, onNavigate, decides }: { request: ApprovalReq
   if (r.subject_kind === "call") return <CallRequest request={r} decides={decides} />;
   if (r.subject_kind === "site_release" || r.subject_kind === "site_environment") return <SiteRequest request={r} />;
   if (r.purpose === "call_handler") return <HandlerVersionRequest request={r} onNavigate={onNavigate} />;
+  if (r.subject_kind === "application_environment") return <ApplicationIdentityRequest request={r} />;
   return <ScriptRequest request={r} onNavigate={onNavigate} />;
 }
 

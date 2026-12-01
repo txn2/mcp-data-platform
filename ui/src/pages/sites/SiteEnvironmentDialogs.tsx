@@ -8,6 +8,7 @@ import {
   useSites,
   type Site,
   type SiteEnvironment,
+  type EnvironmentChanged,
 } from "@/api/portal/hooks/sites";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -277,6 +278,8 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
   const [approval, setApproval] = useState(env.requires_approval);
   const [keep, setKeep] = useState<KeepChoice>(() => keepChoiceOf(env));
   const [agents, setAgents] = useState(env.agents_may_promote ?? false);
+  const [access, setAccess] = useState(accessOf(env));
+  const [waiting, setWaiting] = useState<EnvironmentChanged | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const admin = useAuthStore((st) => st.user?.is_admin === true);
   const working = env.name === DEV_ENVIRONMENT;
@@ -289,8 +292,12 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
       ...(working ? {} : { requires_approval: approval }),
       ...(keepReleases !== undefined ? { keep_releases: keepReleases } : {}),
       ...(admin && !working && agents !== (env.agents_may_promote ?? false) ? { agents_may_promote: agents } : {}),
+      ...accessChange(env, access),
     };
-    set.mutate(body, { onSuccess: onClose, onError: (e) => setFailure(errorText(e, "The settings could not be saved")) });
+    set.mutate(body, {
+      onSuccess: (res) => (res.status === "awaiting_approval" ? setWaiting(res) : onClose()),
+      onError: (e) => setFailure(errorText(e, "The settings could not be saved")),
+    });
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -308,6 +315,8 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
                 : `Every address of ${env.name} asks for a sign-in and opens for whoever it is shared with. To open it to anyone, add a domain and make that domain public on the Domains tab.`
             }
           />
+          <WhoCanOpen env={env} value={access} onChange={setAccess} />
+          {waiting && <AccessWaiting env={env.name} changed={waiting} />}
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
             <span>
@@ -340,6 +349,69 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type Access = "platform" | "application";
+
+/** accessOf is who signs in at env's private addresses, platform when unset. */
+function accessOf(env: SiteEnvironment): Access {
+  return env.access ?? "platform";
+}
+
+/** accessChange is the access field a save sends: only a change. */
+function accessChange(env: SiteEnvironment, access: Access): { access?: Access } {
+  return access === accessOf(env) ? {} : { access };
+}
+
+// WhoCanOpen is the environment's access (#2878): people with platform
+// access, or the people its application environment's identity provider
+// signs in. The second is offered once the environment is a part of an
+// application; the server says when that environment names no provider.
+function WhoCanOpen({ env, value, onChange }: { env: SiteEnvironment; value: Access; onChange: (v: Access) => void }) {
+  const app = env.application;
+  return (
+    <fieldset className="space-y-2" data-testid="who-can-open">
+      <legend className="text-sm font-medium">Who can open {env.name}</legend>
+      <label className="flex items-start gap-2 rounded-md border p-2">
+        <input type="radio" name="access" className="mt-1" checked={value === "platform"} onChange={() => onChange("platform")} />
+        <span>
+          <span className="block font-medium">People with platform access</span>
+          <span className="block text-xs text-muted-foreground">
+            Platform sign-in: administrators, the people and personas it is shared with, and internal people when internal view is on.
+          </span>
+        </span>
+      </label>
+      <label className={`flex items-start gap-2 rounded-md border p-2 ${app ? "" : "opacity-60"}`}>
+        <input type="radio" name="access" className="mt-1" disabled={!app} checked={value === "application"} onChange={() => onChange("application")} />
+        <span>
+          <span className="block font-medium">People the application signs in</span>
+          <span className="block text-xs text-muted-foreground">
+            {app
+              ? `Anyone ${app.name}'s ${env.name} identity provider signs in, with no platform account and no share. The application decides what each person may do.`
+              : `Available once ${env.name} is part of an application whose ${env.name} environment names an identity provider.`}
+          </span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
+// AccessWaiting says an access change waits in Approvals.
+function AccessWaiting({ env, changed }: { env: string; changed: EnvironmentChanged }) {
+  return (
+    <div role="status" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950">
+      <p className="font-medium">Waiting for approval</p>
+      <p>
+        {env} requires approval. Opening it to everyone the application signs in waits in Approvals; {env} keeps platform sign-in until an administrator
+        decides.
+      </p>
+      {changed.approval && (
+        <a className="underline" href={`/portal/approvals?request=${encodeURIComponent(changed.approval.id)}`}>
+          Open the request
+        </a>
+      )}
+    </div>
   );
 }
 

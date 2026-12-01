@@ -101,6 +101,9 @@ type Input struct {
 	// unset.
 	InternalView *bool `json:"internal_view,omitempty"`
 	Public       *bool `json:"public,omitempty"`
+	// Access is who signs in at an environment's private addresses (#2878):
+	// platform or application.
+	Access string `json:"access,omitempty"`
 	// Primary and Mode place a domain among its environment's domains
 	// (#2687): the primary, and serve or redirect.
 	Primary *bool  `json:"primary,omitempty"`
@@ -306,7 +309,14 @@ func schema() map[string]any {
 					"scope_id": str("The persona's name or the person's subject; none for global."), keyFolder: str("The folder in the library."),
 				}},
 			},
-			"internal_view":     map[string]any{keyType: typBool, keyDesc: "set_environment: open this private environment to everyone signed in whose persona is not external."},
+			"internal_view": map[string]any{keyType: typBool, keyDesc: "set_environment: open this private environment to everyone signed in whose persona is not external."},
+			"access": map[string]any{
+				keyType: typString, "enum": []string{site.AccessPlatform, site.AccessApplication},
+				keyDesc: "set_environment: who signs in at the environment's private addresses (#2878). platform (the default) is the platform's " +
+					"own sign-in; application opens it to everyone the identity provider of the application environment of its name signs in, " +
+					"with no platform account (manage_application set_identity_provider first). Opening it waits on a person in Approvals " +
+					"where the environment requires approval, and for an agent outside dev (APPROVAL_REQUIRED).",
+			},
 			"public":            map[string]any{keyType: typBool, keyDesc: "add_domain, set_domain: true opens this one domain to anyone (owner or administrator only; through Approvals where the environment requires approval), false makes it private. A domain is added private unless this is true. Every address on the pages domain is always private, so set_environment refuses public."},
 			"after":             str("set_environment: put the environment immediately after this one (dev, or one between dev and prod; never after prod). With a new environment, or to move one. add_domain creating an environment: the same."),
 			"main":              map[string]any{keyType: typBool, keyDesc: "set_environment: true gives this environment the main address, <site>.<pages domain> (owner or administrator)."},
@@ -601,7 +611,7 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 		return nil, &sitesvc.RefusedError{Msg: err.Error()}
 	}
 	res, err := t.ops().SetEnvironment(ctx, a, in.Site, in.Environment, sitesvc.EnvironmentChange{
-		RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView,
+		RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, Access: optional(in.Access),
 		AgentsMayPromote: in.AgentsMayPromote, Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in),
 	})
 	if err == nil && in.Status != "" {
@@ -620,7 +630,15 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 // only the status.
 func settingsGiven(in Input) bool {
 	return in.RequiresApproval != nil || in.Public != nil || in.InternalView != nil || in.AgentsMayPromote != nil ||
-		len(in.KeepReleases) > 0 || in.After != "" || in.Main != nil
+		len(in.KeepReleases) > 0 || in.After != "" || in.Main != nil || in.Access != ""
+}
+
+// optional is v as a setting, nil when unset.
+func optional(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }
 
 // setStatus takes the environment offline, redirects it, or brings it online.

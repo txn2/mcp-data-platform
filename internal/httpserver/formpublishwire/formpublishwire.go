@@ -209,17 +209,34 @@ func (n Notifier) Decided(ctx context.Context, r *approval.Request) {
 	})
 }
 
-// subject names what a request asks for, in a sentence's words.
+// subject names what a request asks for, in a sentence's words: one per
+// purpose (#2873), from the request's own fields. A purpose with no sentence
+// of its own is named as it is, never given another purpose's words: a site
+// promotion once read as a form opened to callers with no session.
 func subject(r *approval.Request) string {
-	switch r.Kind {
-	case approval.KindCall:
+	switch r.Purpose {
+	case approval.PurposeCallAllowance:
 		op := r.CallOperation
 		if op == "" {
 			op = r.CallTool
 		}
 		return fmt.Sprintf("%d %s call(s) on %s, which a policy held", r.CallsAsked, op, r.CallConnection)
-	case approval.KindHandlerVersion:
+	case approval.PurposeCallHandler:
 		return fmt.Sprintf("version %d of %s to run as a policy, transform or watch", r.Version, r.ScriptName)
+	case approval.PurposeFormPublic:
+		return fmt.Sprintf("version %d of the form %s for use without signing in", r.Version, r.ScriptName)
+	case approval.PurposeSitePromote:
+		return fmt.Sprintf("release %d of site %s to be served in %s", r.Version, r.SiteName, r.Target)
+	case approval.PurposeSitePublic:
+		// Target is the domain asked for (sitesvc.requestPublic).
+		return fmt.Sprintf("the address %s of site %s to be opened to anyone, without signing in", r.Target, r.SiteName)
+	case approval.PurposeSiteRedirect:
+		// Target is the environment (siteenv's redirect request).
+		return fmt.Sprintf("environment %s of site %s to redirect to another website", r.Target, r.SiteName)
+	case approval.PurposeSiteApplication:
+		return fmt.Sprintf("environment %s of site %s to be opened to anyone %s's identity provider signs in", r.Target, r.SiteName, r.ApplicationName)
+	case approval.PurposeApplicationIdentity:
+		return fmt.Sprintf("the identity provider %s for environment %s of application %s", r.Rendering, r.Target, r.ApplicationName)
 	}
-	return fmt.Sprintf("version %d of the form %s for use without signing in", r.Version, r.ScriptName)
+	return fmt.Sprintf("a request of purpose %q", r.Purpose)
 }

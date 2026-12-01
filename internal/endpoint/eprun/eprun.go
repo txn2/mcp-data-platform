@@ -613,6 +613,11 @@ func (r *Runner) recordAudit(ctx context.Context, t *Target, req Request, o outc
 		if req.Caller.AuthType == AuthTypeSiteTile {
 			params["tile_draw"] = true
 		}
+		if req.Caller.AuthType == AuthTypeApplication {
+			// Named as the application environment's person (#2878), never
+			// as a platform user.
+			params["caller_issuer"], params["caller_subject"] = req.Caller.Issuer, req.Caller.Subject
+		}
 	}
 	if req.Asset != "" {
 		params["asset"] = req.Asset

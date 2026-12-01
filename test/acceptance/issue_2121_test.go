@@ -33,6 +33,10 @@ import (
 // it can stall that replica's object store and kill it without touching the
 // others. Every request to /hooks/{source} is raw HTTP, sent as JSON and as a
 // form post.
+//
+// Wire forms: a /hooks/{source} body is sent as application/json and as
+// application/x-www-form-urlencoded carrying the JSON in a payload field
+// (issue1870Forms); metrics are read as the Prometheus text form.
 
 const issue2121Secret = "whsec_2121"
 
@@ -174,16 +178,38 @@ type issue2121Replica struct {
 	log     string
 }
 
-// issue2121FreePort is a port nothing listens on.
+// issue2121FreePort is a port nothing listens on and no earlier call in this
+// run handed out.
 func issue2121FreePort(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	issue2121Handed.Lock()
+	defer issue2121Handed.Unlock()
+	for range issue2121PortTries {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := ln.Addr().(*net.TCPAddr).Port
+		_ = ln.Close() // released for the replica
+		if !issue2121Handed.ports[port] {
+			issue2121Handed.ports[port] = true
+			return strconv.Itoa(port)
+		}
 	}
-	defer ln.Close() //nolint:errcheck // released for the replica
-	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	t.Fatalf("no free port in %d tries that was not already handed out", issue2121PortTries)
+	return ""
 }
+
+// issue2121Handed is every port issue2121FreePort handed out in this run. A
+// port is released before the next is chosen, so the system may offer it
+// again; a replica given one port for both its API and its metrics listener
+// fails to start (address already in use).
+var issue2121Handed = struct {
+	sync.Mutex
+	ports map[int]bool
+}{ports: map[int]bool{}}
+
+const issue2121PortTries = 50
 
 // issue2121Start starts a replica with a spool in dir, reaching the object
 // store through proxy, and waits for it to answer. extra is added to its

@@ -52,6 +52,7 @@ func (s *Sender) Send(ctx context.Context, names []string, key string, p notific
 	}
 	doc := notifyrender.AlertDocument(p)
 	doc.Key = key
+	doc.Type = documentType(p)
 	queued := 0
 	for _, name := range names {
 		ch, err := s.channels.Get(ctx, name)
@@ -69,6 +70,19 @@ func (s *Sender) Send(ctx context.Context, names []string, key string, p notific
 		}
 	}
 	return queued
+}
+
+// documentType is what a JSON receiver routes the alert by (#2876): the type
+// its producer stamped, a General feedback post's, or a platform alert's.
+func documentType(p notification.Payload) string {
+	switch {
+	case p.Document != nil && p.Document.Type != "":
+		return p.Document.Type
+	case p.Kind == notification.KindComment, p.Kind == notification.KindFeedback, p.Kind == notification.KindMention:
+		return notification.DocumentFeedbackPosted
+	default:
+		return notification.DocumentPlatformAlert
+	}
 }
 
 // warn logs a channel an alert did not reach, with why.

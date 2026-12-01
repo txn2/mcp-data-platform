@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -521,3 +522,132 @@ type notFoundView struct{ Host string }
 var notFoundPage = template.Must(template.New("notfound").Parse(pageHead + `<title>Nothing is published here</title>` + pageOpen +
 	`<h1>Nothing is published here</h1><p class="m">{{.Host}}</p>` +
 	`<p>Check the address, or ask whoever sent it for the current link.</p>` + pageClose))
+
+// AppIdentity is an application environment's own sign-in (#2878,
+// appidentity.Service): its paths on the application's addresses, and who
+// is signed in there.
+type AppIdentity interface {
+	Serve(w http.ResponseWriter, r *http.Request, t appidentity.Target)
+	Session(r *http.Request, appID, env string) (*appidentity.Person, error)
+}
+
+// appTarget is the application environment a site environment's host signs
+// people in to, false when it is part of none or the application has no
+// environment of its name.
+func appTarget(route *site.Route, host string) (appidentity.Target, bool) {
+	if route.PartOfID == "" || route.PartOfEnvironment == "" {
+		return appidentity.Target{}, false
+	}
+	return appidentity.Target{
+		ApplicationID: route.PartOfID, Application: route.PartOf, Environment: route.PartOfEnvironment, Host: host,
+	}, true
+}
+
+// serveAppSignIn answers the application sign-in's own paths on a site
+// environment's host, before any access check, and reports whether it did.
+func (g *Gateway) serveAppSignIn(w http.ResponseWriter, r *http.Request, route *site.Route, host string) bool {
+	if g.deps.Identity == nil || !appidentity.Handles(r.URL.Path) {
+		return false
+	}
+	t, ok := appTarget(route, host)
+	if !ok {
+		http.NotFound(w, r)
+		return true
+	}
+	g.deps.Identity.Serve(w, r, t)
+	return true
+}
+
+// appAllow answers a request to an environment opened to its application's
+// people (#2878): the person the application environment's provider signed
+// in on this host, or a sign-in. No platform session is read, and the
+// person is never a platform user.
+func (g *Gateway) appAllow(w http.ResponseWriter, r *http.Request, route *site.Route, host string) (*appidentity.Person, bool) {
+	h := w.Header()
+	h.Set(hdrRobots, noIndex)
+	h.Set(hdrNosniff, nosniff)
+	t, ok := appTarget(route, host)
+	if g.deps.Identity == nil || !ok {
+		h.Set(hdrCache, noStore)
+		http.Error(w, "this environment opens to its application's people, and it is not part of an application environment that signs anyone in", http.StatusNotFound)
+		return nil, false
+	}
+	p, err := g.deps.Identity.Session(r, t.ApplicationID, t.Environment)
+	switch {
+	case errors.Is(err, appidentity.ErrNoSession):
+		h.Set(hdrCache, noStore)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			// The target is always the application's own sign-in path; only the
+			// escaped return_to comes from the request.
+			// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+			http.Redirect(w, r, appidentity.StartURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the fixed sign-in path; the request URI is only its URL-encoded return_to
+			return nil, false
+		}
+		httpjson.WriteError(w, http.StatusUnauthorized, "sign in through this application first: "+appidentity.PathStart)
+		return nil, false
+	case err != nil:
+		reqlog.Failed(r, "sites: reading an application session failed", err)
+		h.Set(hdrCache, noStore)
+		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		return nil, false
+	}
+	h.Add(hdrVary, "Cookie")
+	h.Set(hdrCache, cachePrivate)
+	return p, true
+}
+
+// appPerson is who is signed in on a host through its application
+// environment's provider, nil for nobody: what /_viewer answers on a public
+// domain or beside a platform session.
+func (g *Gateway) appPerson(r *http.Request, route *site.Route, host string) *appidentity.Person {
+	t, ok := appTarget(route, host)
+	if g.deps.Identity == nil || !ok {
+		return nil
+	}
+	p, err := g.deps.Identity.Session(r, t.ApplicationID, t.Environment)
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
+// writeAppViewer answers /_viewer for an application's person.
+func writeAppViewer(w http.ResponseWriter, p *appidentity.Person) {
+	w.Header().Set(hdrCache, noStore)
+	w.Header().Set(hdrType, "application/json")
+	_ = wirejson.Encode(w, appidentity.ViewerJSON(p))
+}
+
+// serveAppSignIn answers the application sign-in's paths on the page origin,
+// for the environment the origin runs.
+func (p *Pages) serveAppSignIn(w http.ResponseWriter, r *http.Request, entry *appEntry) {
+	env := entry.app.Last()
+	if p.Identity == nil || env == nil {
+		http.NotFound(w, r)
+		return
+	}
+	p.Identity.Serve(w, r, appidentity.Target{
+		ApplicationID: entry.app.ID, Application: entry.app.Name, Environment: env.Name, Host: site.NormalizeHost(r.Host),
+	})
+}
+
+// appPerson is who the application's own provider signed in on the page
+// origin, nil for nobody.
+func (p *Pages) appPerson(r *http.Request, app string) *appidentity.Person {
+	if p.Identity == nil {
+		return nil
+	}
+	entry := p.application(r.Context(), app)
+	if entry == nil {
+		return nil
+	}
+	env := entry.app.Last()
+	if env == nil {
+		return nil
+	}
+	person, err := p.Identity.Session(r, entry.app.ID, env.Name)
+	if err != nil {
+		return nil
+	}
+	return person
+}

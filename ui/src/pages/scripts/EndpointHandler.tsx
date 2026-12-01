@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/stores/auth";
-import { ACCESS_LABELS, PUBLIC_NOTE } from "./endpoints/endpointLabels";
+import { ACCESS_LABELS, APPLICATION_NOTE, PUBLIC_NOTE } from "./endpoints/endpointLabels";
 import { FormEmbed } from "./endpoints/FormEmbed";
 import { PageFields, type PageLists, pageListInput, pageListsOf } from "./endpoints/PageFields";
 import { EndpointFacts, withDefaults } from "./endpoints/EndpointFacts";
@@ -110,7 +110,8 @@ export function EndpointEditor({
 
 // The access modes a form's owner chooses from: signed-in people at once,
 // and everyone once a version is approved (#2494). A bot check is chosen by
-// an administrator, who reads the deployment's checks.
+// an administrator, who reads the deployment's checks, and so is an
+// application's own sign-in (#2878).
 const internalModes: EndpointAuthMode[] = ["authenticated"];
 const publicModes: EndpointAuthMode[] = ["authenticated", "public"];
 
@@ -163,6 +164,8 @@ interface formState {
   // callers is one entry a line; everyCaller stands for "*".
   callers: string;
   everyCaller: boolean;
+  // tokenAudiences is one audience a line (#2878).
+  tokenAudiences: string;
   botCheck: string;
   checkedMethods: string[];
   timeout: string;
@@ -189,6 +192,7 @@ function initialForm(endpoint: ScriptEndpoint): formState {
     authMode: e.auth_mode,
     callers: e.callers.filter((c) => c !== "*").join("\n"),
     everyCaller: e.callers.includes("*"),
+    tokenAudiences: (e.token_audiences ?? []).join("\n"),
     botCheck: e.bot_check,
     checkedMethods: e.checked_methods,
     timeout: String(e.timeout_seconds),
@@ -258,6 +262,8 @@ function modeFields(f: formState): ScriptEndpointInput {
       };
     case "bot_check":
       return { bot_check: f.botCheck, checked_methods: f.checkedMethods.filter((m) => f.methods.includes(m)) };
+    case "application":
+      return { token_audiences: f.tokenAudiences.split("\n").map((a) => a.trim()).filter(Boolean) };
     default:
       return {};
   }
@@ -395,6 +401,8 @@ function ModeFields({ form, set, onToggle }: { form: formState; set: setField; o
       return <CallersFields form={form} set={set} />;
     case "bot_check":
       return <BotCheckFields form={form} set={set} onToggle={onToggle} />;
+    case "application":
+      return <ApplicationFields form={form} set={set} />;
     default:
       return (
         <p className="text-sm text-muted-foreground">
@@ -403,6 +411,29 @@ function ModeFields({ form, set, onToggle }: { form: formState; set: setField; o
         </p>
       );
   }
+}
+
+// ApplicationFields are what an application endpoint accepts besides the
+// signed-in session (#2878): bearer tokens for the audiences listed.
+function ApplicationFields({ form, set }: { form: formState; set: setField }) {
+  const eid = useEndpointIds();
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">{APPLICATION_NOTE}</p>
+      <Field id={eid("endpoint-audiences")} label="Allowed token audiences">
+        <Textarea
+          id={eid("endpoint-audiences")}
+          rows={2}
+          value={form.tokenAudiences}
+          placeholder="partner-portal-api"
+          onChange={(e) => set("tokenAudiences", e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          One a line, for another front end that already signs people in to the same provider. Empty accepts only the session cookie.
+        </p>
+      </Field>
+    </div>
+  );
 }
 
 // CallersFields are who an authenticated endpoint admits.

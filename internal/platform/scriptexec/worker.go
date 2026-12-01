@@ -735,7 +735,7 @@ func (w *worker) load(ctx context.Context, run *script.Run) (*script.Script, *sc
 		return sc, nil, terminal("the version this run was queued against no longer exists", runstate.CausePlatform)
 	}
 	if refusal := script.RefuseRun(sc); refusal != nil {
-		return sc, v, terminal(refusal.Error(), runstate.CauseScript)
+		return sc, v, terminal(refusal.Error(), runstate.CauseRefused)
 	}
 	return sc, v, nil
 }

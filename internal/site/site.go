@@ -149,6 +149,11 @@ type Environment struct {
 	// InternalView opens the environment's private addresses to everyone
 	// signed in whose persona is not external: a company intranet.
 	InternalView bool `json:"internal_view"`
+	// Access is who signs in at its private addresses (#2878): platform, the
+	// platform's own sign-in; application, everyone the identity provider of
+	// the application environment of its name signs in, with no platform
+	// account.
+	Access string `json:"access" example:"platform"`
 	// Status is what every address of the environment answers (#2631,
 	// #2632): online, offline or redirect.
 	Status string `json:"status" example:"online"`
@@ -241,6 +246,8 @@ func (e *Environment) AnswersAnyone() bool { return len(e.PublicDomains) > 0 }
 type EnvironmentSettings struct {
 	RequiresApproval *bool
 	InternalView     *bool
+	// Access sets who signs in at its private addresses (#2878).
+	Access *string
 	// AgentsMayPromote sets #2643's setting; an administrator's alone.
 	AgentsMayPromote *bool
 	// Place is where the environment goes in the site's order (#2617): a new
@@ -569,3 +576,9 @@ func keepNumber(text string) (KeepSetting, error) {
 	n := int(f)
 	return KeepSetting{Keep: &n}, nil
 }
+
+// The access an environment's private addresses sign people in with (#2878).
+const (
+	AccessPlatform    = "platform"
+	AccessApplication = "application"
+)

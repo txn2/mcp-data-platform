@@ -2,13 +2,9 @@ import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { Input } from "@/components/ui/input";
 import { STAT_TILES } from "./StatusTiles";
 import { sortNames } from "@/lib/sortByName";
+import { NOTIFICATION_CATEGORIES } from "@/lib/notificationCategories";
 
-const CATEGORIES = [
-  { value: "share", label: "Shares" },
-  { value: "comment", label: "Comments" },
-  { value: "mention", label: "Mentions" },
-  { value: "channel", label: "Channels" },
-];
+const CATEGORIES = NOTIFICATION_CATEGORIES.map((c) => ({ value: c.value, label: c.plural }));
 
 // NotificationFilters narrows the delivery history to one recipient, one
 // delivery state, one kind of notification, or one channel. Extracted from

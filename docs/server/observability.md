@@ -940,7 +940,7 @@ oldest-due age grows while `background_loop_last_success_timestamp_seconds{loop=
 stays where it was.
 
 Script runs add `script_run_failures_total{cause}` (`script`, `upstream`,
-`memory`, `worker_lost`, `platform`, `state_conflict`),
+`memory`, `worker_lost`, `platform`, `state_conflict`, `refused`),
 `script_runs_shed_total` (runs stopped and requeued to relieve memory) and
 `script_worker_load_ratio{reason}`, the share of the memory and CPU limits the
 worker's admission reads. Notifications add

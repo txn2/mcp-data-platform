@@ -123,6 +123,7 @@ const TITLES: Partial<Record<ApprovalRequest["subject_kind"], (r: ApprovalReques
   call: (r) => `${r.calls_asked ?? 1} ${r.operation || r.tool || "call"} call(s) on ${r.connection ?? ""}`,
   site_release: (r) => `${r.site_name ?? ""} release ${r.version} in ${r.target ?? ""}`,
   site_environment: (r) => `${r.site_name ?? ""} ${r.target ?? ""}`,
+  application_environment: (r) => `${r.application_name ?? ""} ${r.target ?? ""} identity provider`,
 };
 
 function scriptTitle(r: ApprovalRequest): string {
@@ -132,4 +133,23 @@ function scriptTitle(r: ApprovalRequest): string {
 /** requestTitle names what a request asks for, in a few words, for a list row. */
 export function requestTitle(r: ApprovalRequest): string {
   return (TITLES[r.subject_kind] ?? scriptTitle)(r).trim();
+}
+
+/** StatusBadges are a request's status and whether its requester approved it. */
+export function StatusBadges({ request: r }: { request: ApprovalRequest }) {
+  return (
+    <>
+      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+      {r.self_approved && <Badge variant="muted">self-approved</Badge>}
+    </>
+  );
+}
+
+/** Whether an agent filed the request (#2643): its reason starts so. */
+export function fromAgent(r: ApprovalRequest): boolean {
+  return (r.reason ?? "").startsWith("From an agent.");
+}
+
+export function FromAgent({ request: r }: { request: ApprovalRequest }) {
+  return fromAgent(r) ? <Badge variant="info">From an agent</Badge> : null;
 }

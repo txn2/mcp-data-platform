@@ -163,6 +163,8 @@ sites:
     allow_private_cidrs: []
     max_pages: 2000
     max_bytes: 536870912
+  identity:                      # an application's own identity provider (#2878)
+    allow_private_cidrs: []      # ranges a provider on the internal network may be on
   reserved_hostnames: []         # names the deployment answers on itself
   releases:
     keep_default: 50             # releases each environment keeps; 0 keeps every one
@@ -188,6 +190,13 @@ sites:
 ```
 
 `sites.typecheck` bounds the [type checks](#type-checks) a release asks for.
+
+`sites.identity.allow_private_cidrs` lists the private ranges an application's
+own identity provider may be on (#2878). Every provider is reached through the
+egress guard, which refuses private, loopback, link-local and metadata
+addresses unless a range here, or **Private provider addresses** under Admin >
+Settings > Sites, admits it. The ranges are seeded from the file and then read
+from the saved settings on every replica. A provider at an internal name (`localhost`, `*.internal`, `*.svc.cluster.local`) is reached only at addresses inside a listed range.
 
 The file's values are the seed. Once an administrator saves **Admin > Settings >
 Sites** (`PUT /api/v1/admin/settings/sites`), the pages domain and the limits
@@ -278,6 +287,19 @@ A share names **who** and **which environments**:
 - **Everyone internal** is a per-environment setting (`internal_view`): it opens
   that environment's private addresses to everyone signed in whose persona is not
   external.
+- **The application's sign-in** (`access: "application"`, #2878; **Who can open**
+  in the portal) opens an environment that is a part of an application to the
+  people that application environment's own identity provider signs in, in place
+  of platform users: a visitor with no session goes to `/_auth/app/start`, grants,
+  personas and `internal_view` no longer apply, and `/_viewer` answers
+  `auth_type` `application` with `issuer`, `subject`, `email`, `email_verified`,
+  `name` and `claims`, never a token. A request to `/endpoints/` is admitted by
+  the endpoint's own access mode (a session, a bearer token, or anyone for a
+  public endpoint), as on a public domain. The application environment must name a
+  provider ([Applications](applications.md)). Opening an environment that
+  requires approval this way, or an agent doing so outside dev, waits in
+  Approvals (purpose `site_application`); `access: "platform"`, the default,
+  goes back at once.
 
 A share naming no environments opens every environment. A share applies at every
 private address of an environment; at a public domain anyone opens it.
@@ -908,6 +930,14 @@ on for fifteen minutes reads as failed, since the replica running it has stopped
 An environment may require approval: a release reaches it only by promote, and
 someone who is not an administrator files a request in Approvals first. Promote
 and Approvals show the files changed, added and removed and the redirects added.
+A promote that serves a release while a request for that release and
+environment still waits, an administrator's own or one an agent's promote
+confirmed in its client, withdraws the request (`withdrawn`, its comment naming
+who served it) and drops its approvers' emails not yet sent, so nobody is left
+to decide what is already live (#2873). The approvers' email names what the
+request is for: "release 55 of site marketing to be served in prod",
+"the address www.example.com of site marketing to be opened to anyone, without signing in" or
+"environment prod of site marketing to redirect to another website".
 
 Every `manage_site` call and every portal write is audited. Requests to a site
 are not audited individually; they are recorded under the HTTP route `site`
@@ -1062,7 +1092,7 @@ is left out.
 | Command | What it does |
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address |
-| `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `requires_approval`, `keep_releases` (owner and administrators), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `agents_may_promote` is refused, an administrator's in the portal |
+| `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `requires_approval`, `keep_releases` (owner and administrators), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `agents_may_promote` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
 | `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release) |
@@ -1086,7 +1116,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/shared-sites` | The environments a share to the caller's verified email or persona opens, each `{site, environment, address, online, message?}`, in site name order; `[]` for none. Every signed-in person, external included; nothing else of those sites is named (#2718) |
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
-| `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{requires_approval?, internal_view?, keep_releases?, after?, agents_may_promote?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `agents_may_promote` is an administrator's, and `public` is refused. Answers `{site, status, note?, approval?}` |
+| `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{requires_approval?, internal_view?, keep_releases?, after?, agents_may_promote?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `agents_may_promote` is an administrator's, and `public` is refused. Answers `{site, status, note?, approval?}` |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
 | `POST /api/v1/portal/sites/check-name` | `{name}`: what the typed name becomes, its addresses, `environment_name_room` and `refusal?` |
 | `GET /api/v1/portal/sites/{site}/file/content?path=&release=` | One file's bytes for the viewer |

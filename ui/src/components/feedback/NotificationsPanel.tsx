@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { categoryLabel } from "@/lib/notificationCategories";
 import {
   useMarkNotificationsRead,
   useMyNotifications,
@@ -26,13 +27,6 @@ const STATUS_LABEL: Record<NotificationStatus, string> = {
   failed: "Not delivered",
   sending: "Sending",
   pending: "Queued",
-};
-
-const CATEGORY_LABEL: Record<string, string> = {
-  share: "Share",
-  comment: "Comment",
-  mention: "Mention",
-  channel: "Channel",
 };
 
 // describeRetention states the window this list covers. The server reports the
@@ -246,7 +240,7 @@ function NotificationRow({ item, onOpen }: { item: NotificationItem; onOpen: () 
           )}
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {CATEGORY_LABEL[item.category] ?? item.category}
+          {categoryLabel(item.category)}
           {item.digest && " - daily digest"} - {new Date(when).toLocaleString()}
         </p>
       </div>

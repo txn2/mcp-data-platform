@@ -104,7 +104,8 @@ func (s *Service) Pass(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.d.Engine.Apply(ctx, AlertFamily, view.Channels, Evaluate(view.Settings, r)); err != nil {
+	pass := levelalert.Pass{Findings: Evaluate(view.Settings, r), Stopped: Stopped(r), SettingsSavedAt: savedAt(view.UpdatedAt)}
+	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, view.Channels, pass); err != nil {
 		return fmt.Errorf("routing webhook alerts: %w", err)
 	}
 	return nil
@@ -142,4 +143,10 @@ func mapValues(m map[string]SourceRules) []SourceRules {
 		out = append(out, v)
 	}
 	return out
+}
+
+// savedAt reads a view's updated_at, the zero time for none.
+func savedAt(updated string) time.Time {
+	t, _ := time.Parse(time.RFC3339, updated)
+	return t
 }

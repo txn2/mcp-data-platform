@@ -31,7 +31,10 @@ func TestRender_ApprovalQueueAlert(t *testing.T) {
 	if email.Subject != "3 requests waiting for a decision in Approvals" {
 		t.Errorf("Subject = %q", email.Subject)
 	}
-	for _, want := range []string{"The oldest has been waiting 4 days.", "1 request has been waiting 2 days or more.", "Open Approvals", "/portal/approvals"} {
+	for _, want := range []string{
+		"The oldest has been waiting 4 days.", "1 request has been waiting 2 days or more.", "Open Approvals", "/portal/approvals",
+		"a form to serve without signing in", "a site release, public address or redirect",
+	} { // #2876: it counts these too
 		if !strings.Contains(email.HTML, want) {
 			t.Errorf("HTML missing %q", want)
 		}

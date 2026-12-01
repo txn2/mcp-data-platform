@@ -19,6 +19,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appdiagram"
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
@@ -55,6 +56,9 @@ type Schema interface {
 
 // Service is the application operations.
 type Service struct {
+	// Identity sets and reads application environments' own identity
+	// providers and their sessions (#2878); nil refuses both.
+	Identity      IdentityManager
 	Store         application.Store
 	Scripts       Scripts
 	Assets        Assets
@@ -811,4 +815,15 @@ func (s *Service) readable(ctx context.Context, p application.Pin) bool {
 		return err == nil && v != nil
 	}
 	return true
+}
+
+// IdentityManager sets and reads application environments' own identity
+// providers and their sessions (#2878): appidentity.Manager.
+type IdentityManager interface {
+	Set(ctx context.Context, actor application.Actor, ref string, p appidentity.Provider, reason string) (*appidentity.SetResult, error)
+	Remove(ctx context.Context, actor application.Actor, ref, env string) error
+	Providers(ctx context.Context, actor application.Actor, ref string) ([]appidentity.Provider, error)
+	Sessions(ctx context.Context, actor application.Actor, ref, env string) ([]appidentity.Session, error)
+	EndSession(ctx context.Context, actor application.Actor, ref, env, id string) (int, error)
+	SessionCounts(ctx context.Context, actor application.Actor, ref string) (map[string]int, error)
 }

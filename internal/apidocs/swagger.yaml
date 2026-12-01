@@ -3570,6 +3570,11 @@ definitions:
           $ref: '#/definitions/appsvc.SitePartView'
         type: array
     type: object
+  apphttp.endedResponse:
+    properties:
+      ended:
+        type: integer
+    type: object
   apphttp.environmentPatch:
     properties:
       requires_approval:
@@ -3593,6 +3598,69 @@ definitions:
           <schema>_<environment>.
         example: orders_dev
         type: string
+    type: object
+  apphttp.identityRequest:
+    properties:
+      claim_email:
+        example: email
+        type: string
+      claim_name:
+        example: name
+        type: string
+      claim_roles:
+        example: realm_access.roles
+        type: string
+      claim_subject:
+        example: sub
+        type: string
+      client_id:
+        example: partner-portal
+        type: string
+      client_secret:
+        description: |-
+          ClientSecret is the name of the stored secret holding the client
+          secret; the secret itself is never sent.
+        example: partner-portal-oidc
+        type: string
+      idle_seconds:
+        example: 3600
+        type: integer
+      issuer:
+        example: https://auth.example.com/realms/staff
+        type: string
+      reason:
+        description: |-
+          Reason is for the person who approves it, where the environment
+          requires approval.
+        type: string
+      require_verified_email:
+        type: boolean
+      scopes:
+        example:
+        - openid
+        - email
+        - profile
+        items:
+          type: string
+        type: array
+      session_seconds:
+        example: 28800
+        type: integer
+      signed_out_redirect:
+        example: /
+        type: string
+    type: object
+  apphttp.identityResponse:
+    properties:
+      identity_providers:
+        items:
+          $ref: '#/definitions/appidentity.Provider'
+        type: array
+      sessions:
+        additionalProperties:
+          type: integer
+        description: Sessions is how many live sessions each environment has.
+        type: object
     type: object
   apphttp.importRequest:
     properties:
@@ -3660,6 +3728,13 @@ definitions:
         example: 2
         type: integer
     type: object
+  apphttp.sessionsResponse:
+    properties:
+      sessions:
+        items:
+          $ref: '#/definitions/appidentity.Session'
+        type: array
+    type: object
   apphttp.updateRequest:
     properties:
       contract_version:
@@ -3691,6 +3766,113 @@ definitions:
         items:
           $ref: '#/definitions/application.Variable'
         type: array
+    type: object
+  appidentity.Provider:
+    properties:
+      claim_email:
+        example: email
+        type: string
+      claim_name:
+        example: name
+        type: string
+      claim_roles:
+        example: realm_access.roles
+        type: string
+      claim_subject:
+        description: The claim each value is read from; Roles is a dotted path, ""
+          for none.
+        example: sub
+        type: string
+      client_id:
+        example: partner-portal
+        type: string
+      client_secret:
+        description: |-
+          ClientSecret is the name of the stored secret holding the client
+          secret, never its value.
+        example: partner-portal-oidc
+        type: string
+      environment:
+        example: prod
+        type: string
+      idle_seconds:
+        example: 3600
+        type: integer
+      issuer:
+        example: https://auth.example.com/realms/staff
+        type: string
+      require_verified_email:
+        description: |-
+          RequireVerifiedEmail refuses a person whose provider has not verified
+          their email.
+        type: boolean
+      scopes:
+        example:
+        - openid
+        - email
+        - profile
+        items:
+          type: string
+        type: array
+      session_seconds:
+        description: |-
+          SessionSeconds is how long a sign-in lasts and IdleSeconds how long it
+          lasts with no request.
+        example: 28800
+        type: integer
+      signed_out_redirect:
+        description: |-
+          SignedOutRedirect is the path a person is sent to after signing out,
+          "" for the platform's signed-out page.
+        example: /
+        type: string
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+    type: object
+  appidentity.Session:
+    properties:
+      claims:
+        additionalProperties: {}
+        type: object
+      created_at:
+        type: string
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      environment:
+        example: prod
+        type: string
+      expires_at:
+        type: string
+      id:
+        description: |-
+          ID is the session's public id, shown in the portal and used to end it;
+          it opens nothing.
+        example: as_3f9c0d2a7b1e
+        type: string
+      idle_seconds:
+        type: integer
+      issuer:
+        type: string
+      last_seen_at:
+        type: string
+      name:
+        type: string
+      subject:
+        type: string
+    type: object
+  appidentity.SetResult:
+    properties:
+      approval:
+        $ref: '#/definitions/approval.Request'
+      provider:
+        $ref: '#/definitions/appidentity.Provider'
+      status:
+        example: saved
+        type: string
     type: object
   application.Application:
     properties:
@@ -4103,6 +4285,14 @@ definitions:
     type: object
   approval.Request:
     properties:
+      application_id:
+        description: |-
+          ApplicationID and ApplicationName are the application an
+          application_environment request is about (#2878).
+        type: string
+      application_name:
+        example: partner-portal
+        type: string
       approvers:
         description: |-
           Approvers are the people or personas the policies named; empty is an
@@ -7245,7 +7435,7 @@ definitions:
   endpointapi.Detail:
     properties:
       auth_mode:
-        description: AuthMode is authenticated, public or bot_check.
+        description: AuthMode is authenticated, public, bot_check or application.
         type: string
       bot_check:
         description: |-
@@ -7329,7 +7519,7 @@ definitions:
   endpointapi.Endpoint:
     properties:
       auth_mode:
-        description: AuthMode is authenticated, public or bot_check.
+        description: AuthMode is authenticated, public, bot_check or application.
         type: string
       bot_check:
         description: |-
@@ -8067,7 +8257,7 @@ definitions:
       cause:
         description: |-
           Cause is why a failed run failed (script, upstream, memory, worker_lost,
-          platform, state_conflict), and Error its message.
+          platform, state_conflict, refused), and Error its message.
         example: upstream
         type: string
       error:
@@ -8892,6 +9082,13 @@ definitions:
       timezone:
         example: America/Los_Angeles
         type: string
+      token_audiences:
+        description: |-
+          TokenAudiences are the audiences an application endpoint accepts a
+          bearer token for (#2878).
+        items:
+          type: string
+        type: array
       users:
         items:
           type: string
@@ -17361,6 +17558,14 @@ definitions:
     type: object
   site.Environment:
     properties:
+      access:
+        description: |-
+          Access is who signs in at its private addresses (#2878): platform, the
+          platform's own sign-in; application, everyone the identity provider of
+          the application environment of its name signs in, with no platform
+          account.
+        example: platform
+        type: string
       agents_may_promote:
         description: |-
           AgentsMayPromote lets an agent's promote, rollback or public domain
@@ -17879,6 +18084,15 @@ definitions:
       crawl_max_pages:
         example: 2000
         type: integer
+      identity_private_cidrs:
+        description: |-
+          IdentityPrivateCIDRs are the private ranges an application's identity
+          provider may be on (#2878); nil keeps the file's value.
+        example:
+        - 10.20.0.0/16
+        items:
+          type: string
+        type: array
       max_file_bytes:
         example: 67108864
         type: integer
@@ -18142,6 +18356,16 @@ definitions:
     type: object
   sitehttp.EnvironmentBody:
     properties:
+      access:
+        description: |-
+          Access is who signs in at its private addresses (#2878): platform, or
+          application for everyone its application environment's identity
+          provider signs in. Opening it waits in Approvals where the environment
+          requires approval.
+        enum:
+        - platform
+        - application
+        type: string
       after:
         description: |-
           After places a new environment, or moves one, immediately after the
@@ -18642,6 +18866,15 @@ definitions:
       crawl_max_pages:
         example: 2000
         type: integer
+      identity_private_cidrs:
+        description: |-
+          IdentityPrivateCIDRs are the private ranges an application's identity
+          provider may be on (#2878); nil keeps the file's value.
+        example:
+        - 10.20.0.0/16
+        items:
+          type: string
+        type: array
       max_file_bytes:
         example: 67108864
         type: integer
@@ -19016,6 +19249,14 @@ definitions:
     type: object
   sitesvc.ApprovalRequest:
     properties:
+      application_id:
+        description: |-
+          ApplicationID and ApplicationName are the application an
+          application_environment request is about (#2878).
+        type: string
+      application_name:
+        example: partner-portal
+        type: string
       approvers:
         description: |-
           Approvers are the people or personas the policies named; empty is an
@@ -26036,12 +26277,13 @@ paths:
         answered (per_page defaults to 50, at most 200). Each endpoint carries its
         script (id, name, owner), address, methods, path, access (authenticated: a
         platform API key or a browser session among its callers; public: anyone, with
-        no check; bot_check: anyone who passes the named bot check), the callers an
-        authenticated endpoint admits, the bot check a bot_check endpoint names with
-        that check''s provider and the methods it checks (empty for every method),
-        whether it is on, its limits, and who last changed it and when. traffic is
-        what it answered over the range: requests by status class, failures, p50 and
-        p95 duration, distinct authenticated callers and the last request''s time,
+        no check; bot_check: anyone who passes the named bot check; application: a
+        person the application environment''s own identity provider signed in), the
+        callers an authenticated endpoint admits, the bot check a bot_check endpoint
+        names with that check''s provider and the methods it checks (empty for every
+        method), whether it is on, its limits, and who last changed it and when. traffic
+        is what it answered over the range: requests by status class, failures, p50
+        and p95 duration, distinct authenticated callers and the last request''s time,
         read from each request''s audit row. refused counts the requests it turned
         away before its handler ran, by reason: the bot check, the endpoint''s or
         a caller''s rate limit, the body limit, a missing or refused credential, an
@@ -26060,6 +26302,7 @@ paths:
         - authenticated
         - public
         - bot_check
+        - application
         in: query
         name: access
         type: string
@@ -32624,6 +32867,112 @@ paths:
       summary: Change an application environment
       tags:
       - Applications
+  /portal/applications/{app}/environments/{env}/identity:
+    delete:
+      description: The environment signs no one in through its own provider any more,
+        and every session of it ends (#2878). The application's owner and administrators.
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: env
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apphttp.endedResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove an application environment's identity provider
+      tags:
+      - Applications
+    put:
+      consumes:
+      - application/json
+      description: Names the OpenID Connect provider people with no platform account
+        sign in through on the environment's site environments and the application's
+        page origin (#2878). The issuer must answer its discovery document (a private
+        address only where an administrator listed its range under Admin > Settings
+        > Sites); client_secret names a stored secret whose allow_connections lists
+        application_identity. Changing who signs people in (issuer, client, secret,
+        scopes) on an environment that requires approval waits in Approvals (202,
+        status awaiting_approval) unless an administrator makes it. The application's
+        owner and administrators.
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: env
+        required: true
+        type: string
+      - description: The provider
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/apphttp.identityRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appidentity.SetResult'
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/appidentity.SetResult'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set an application environment's identity provider
+      tags:
+      - Applications
   /portal/applications/{app}/environments/{env}/promote:
     post:
       description: 'The environment after {env} runs the release {env} runs. It applies
@@ -32731,6 +33080,144 @@ paths:
       summary: Roll back an application environment
       tags:
       - Applications
+  /portal/applications/{app}/environments/{env}/sessions:
+    delete:
+      description: Everyone signed in through the environment's identity provider
+        is signed out on their next request, on every replica (#2878). The application's
+        owner and administrators.
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: env
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apphttp.endedResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: End every session of an application environment
+      tags:
+      - Applications
+    get:
+      description: 'The people signed in through the environment''s identity provider
+        (#2878): who, when they signed in, their last request and when the session
+        ends. No token is ever kept. The application''s owner and administrators.'
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: env
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apphttp.sessionsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List an application environment's sessions
+      tags:
+      - Applications
+  /portal/applications/{app}/environments/{env}/sessions/{id}:
+    delete:
+      description: The person is signed out on their next request, on every replica
+        (#2878). The application's owner and administrators.
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: env
+        required: true
+        type: string
+      - description: Session id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apphttp.endedResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: End one session of an application environment
+      tags:
+      - Applications
   /portal/applications/{app}/export:
     get:
       description: 'Answers one release as a bundle to download: its migrations, script
@@ -32783,6 +33270,43 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Export an application release
+      tags:
+      - Applications
+  /portal/applications/{app}/identity:
+    get:
+      description: 'Each environment that names its own OpenID Connect provider (#2878):
+        the issuer, client, the stored secret''s name (never its value), the claims
+        mapped and the session lifetimes, with how many live sessions each environment
+        has. The application''s owner and administrators.'
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apphttp.identityResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read an application's identity providers
       tags:
       - Applications
   /portal/applications/{app}/parts:

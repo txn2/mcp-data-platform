@@ -40,6 +40,53 @@ release pins, with no approval. Only a `public` or bot-checked *form* serves
 people who are not signed in its administrator-approved version
 (`manage_approval`), so a form needs that approval before it opens to them.
 
+## People your own identity provider signs in
+
+Some visitors are not anonymous and are not platform users either: a
+business's staff who sign in with its own OpenID Connect provider, or its
+customers' staff later. An application environment may name that provider,
+and the platform then signs them in on the application's own addresses and
+hands them to its handlers. They never become platform users: no directory
+row, no persona, no portal, no tools.
+
+1. Store the client secret the provider issued under Admin > Secrets with
+   `allow_connections: ["application_identity"]`. Only its name is ever sent.
+2. Name the provider per environment, each against its own client:
+   `manage_application command=set_identity_provider application=store
+   environment=dev issuer=https://login.example.com client_id=store-dev
+   client_secret={{secret:store-dev-oidc}}`. Register
+   `https://<address>/_auth/app/callback` with the provider for every address
+   the environment answers on. `scopes`, the claims (`claim_subject`,
+   `claim_email`, `claim_name`, `claim_roles`), `require_verified_email`
+   (true by default), `session_seconds` (8 hours), `idle_seconds` (1 hour) and
+   `signed_out_redirect` are optional. The issuer is reached through the egress
+   guard: a provider on the internal network is refused unless an
+   administrator lists its range under Admin > Settings > Sites, Private
+   provider addresses.
+3. Open a site environment that is a part of the application to them:
+   `manage_site command=set_environment site=store-web environment=prod
+   access=application`. Its addresses then send a visitor with no session to
+   `/_auth/app/start?return_to=<path>` instead of the platform's sign-in, and
+   `/_viewer` answers the signed-in person. `/_auth/app/signout` ends the
+   session.
+4. Bind the endpoints they call with `auth_mode: "application"`. A handler
+   reads `req["caller"]`: `auth_type` `application`, `issuer`, `subject`,
+   `email`, `email_verified`, `name` and `claims` (with `roles` when
+   `claim_roles` names a claim). It never sees a token. Key your own
+   permission table on `issuer` and `subject`, not on the email. A request
+   that changes something must come from the site's own address. An endpoint
+   another front end calls with an access token from the same provider names
+   the audiences it accepts in `token_audiences`; a token from another
+   issuer, for another audience or past its expiry is refused, saying which.
+
+Changing who signs people in on an environment that requires approval waits in
+the portal's Approvals, and an agent's change outside dev always waits there
+(`APPROVAL_REQUIRED`). `manage_application command=sessions` lists who is
+signed in, and `end_sessions` ends one (`session_id`) or all of an
+environment's sessions on every replica at once; the application's page in
+the portal does the same. Sessions are kept by the platform and never hold a
+token.
+
 ## 1. The schema
 
 Create the application and its schema as mcp:knowledge_page:platform-applications
@@ -662,6 +709,9 @@ as it is, so a secret is never compressed beside text a visitor can choose.
   internal person (`internal_view`). Its pages read who signed in from
   `/_viewer`, and as a part of an application its `/endpoints/<name>` run as
   that person, so an authenticated endpoint applies its own rules to them.
+- **A partner portal**: a site whose people sign in with the partner's own
+  provider (see People your own identity provider signs in above), its
+  permissions in the application's own table keyed on `issuer` and `subject`.
 - **A single-page application**: one shell page, `/* /index.html 200` in
   `_redirects`, and the API it calls on its own address, as above.
 

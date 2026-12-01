@@ -103,7 +103,7 @@ function CategoryToggles({
     >
       <ConfigToggle
         label="Shares"
-        help="When someone shares an asset, collection, or prompt with you"
+        help="When someone shares an asset, collection, prompt, file or site with you"
         checked={prefs.shares_enabled}
         onChange={(v) => onChange({ shares_enabled: v })}
         disabled={disabled}

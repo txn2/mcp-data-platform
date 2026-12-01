@@ -78,7 +78,8 @@ export type ScriptRunCause =
   | "memory"
   | "worker_lost"
   | "platform"
-  | "state_conflict";
+  | "state_conflict"
+  | "refused";
 
 // ScriptRunLiveness is what a running run's worker is doing.
 export type ScriptRunLiveness = "executing" | "unresponsive" | "lease_expired";

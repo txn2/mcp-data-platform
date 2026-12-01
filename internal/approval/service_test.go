@@ -32,7 +32,7 @@ func (m *memStore) Insert(_ context.Context, r *Request) error {
 	}
 	for _, x := range m.rows {
 		if r.SubjectKind != SubjectCall && x.Status == StatusPending && x.ScriptID == r.ScriptID && x.Purpose == r.Purpose && x.Version == r.Version &&
-			x.SiteReleaseID == r.SiteReleaseID && x.Target == r.Target && x.SiteID == r.SiteID {
+			x.SiteReleaseID == r.SiteReleaseID && x.Target == r.Target && x.SiteID == r.SiteID && x.ApplicationID == r.ApplicationID {
 			return ErrPending
 		}
 	}
@@ -107,6 +107,18 @@ func (m *memStore) EnvironmentApproved(_ context.Context, siteID, target, stamp 
 	}
 	for _, r := range m.rows {
 		if r.SubjectKind == SubjectSiteEnvironment && r.SiteID == siteID && r.Target == target && r.SourceSHA256 == stamp && r.Status == StatusApproved {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memStore) ApplicationIdentityApproved(_ context.Context, appID, env, stamp string) (bool, error) {
+	if m.failApproved != nil {
+		return false, m.failApproved
+	}
+	for _, r := range m.rows {
+		if r.SubjectKind == SubjectApplicationEnvironment && r.ApplicationID == appID && r.Target == env && r.SourceSHA256 == stamp && r.Status == StatusApproved {
 			return true, nil
 		}
 	}
@@ -732,4 +744,86 @@ func TestNotices_NoApproverLeftAsksNobody(t *testing.T) {
 	_, err := svc.SubmitRelease(ctx, jane, prodRelease)
 	require.NoError(t, err)
 	assert.Empty(t, n.requested)
+}
+
+// TestSettleRelease is #2873's second half: a release served in its target
+// without the request waiting on it (a person promoted it, or confirmed an
+// agent's promote) withdraws that request and drops its unsent notices, and
+// leaves every other request alone.
+func TestSettleRelease(t *testing.T) {
+	svc, st, n := service()
+	ctx := context.Background()
+
+	waiting, err := svc.SubmitRelease(ctx, jane, prodRelease)
+	require.NoError(t, err)
+	other := prodRelease
+	other.Target = "stage"
+	untouched, err := svc.SubmitRelease(ctx, jane, other)
+	require.NoError(t, err)
+
+	svc.SettleRelease(ctx, "admin@example.com", prodRelease)
+	got := st.rows[waiting.ID]
+	assert.Equal(t, StatusWithdrawn, got.Status)
+	assert.Equal(t, "admin@example.com", got.DecidedBy)
+	assert.Equal(t, "Release 3 was served in prod without this request, by admin@example.com.", got.DecisionComment)
+	assert.Equal(t, []string{waiting.ID}, n.withdrawn, "the approvers' unsent notices are dropped")
+	assert.Equal(t, StatusPending, st.rows[untouched.ID].Status, "a request for another target waits on")
+
+	svc.SettleRelease(ctx, "admin@example.com", prodRelease)
+	assert.Len(t, n.withdrawn, 1, "nothing waiting is not an error and withdraws nothing")
+}
+
+// TestSubmitApplicationIdentity is #2878: naming an application
+// environment's identity provider files one request per environment, which
+// an administrator approves for exactly that provider; an agent cannot decide
+// it.
+func TestSubmitApplicationIdentity(t *testing.T) {
+	svc, st, n := service()
+	ctx := context.Background()
+	in := SubmitApplicationIdentity{ApplicationID: "app_1", Application: "partner", Environment: "prod", Stamp: "s1", Rendering: "https://a as client c", Reason: " go "}
+	_, err := svc.SubmitApplicationIdentity(ctx, Actor{}, in)
+	require.Error(t, err, "a request belongs to a person")
+	r, err := svc.SubmitApplicationIdentity(ctx, jane, in)
+	require.NoError(t, err)
+	assert.Equal(t, SubjectApplicationEnvironment, r.SubjectKind)
+	assert.Equal(t, PurposeApplicationIdentity, r.Purpose)
+	assert.Equal(t, KindApplication, kindOf(r.SubjectKind, r.Purpose))
+	assert.Equal(t, "https://a as client c", r.Rendering)
+	assert.Equal(t, "go", r.Reason)
+	assert.Equal(t, [][]string{{"admin@example.com"}}, n.requested)
+	again, err := svc.SubmitApplicationIdentity(ctx, jane, in)
+	require.NoError(t, err)
+	assert.Equal(t, r.ID, again.ID, "one waits per environment")
+	assert.False(t, svc.ApplicationIdentityApproved(ctx, "app_1", "prod", "s1"))
+
+	_, err = svc.Decide(ctx, Actor{Email: "admin@example.com", Admin: true, Agent: true}, r.ID, DecisionApprove, "")
+	assert.ErrorContains(t, err, "decided by a person in the portal", "an agent never decides it")
+	_, err = svc.Decide(ctx, admin, r.ID, DecisionApprove, "")
+	require.NoError(t, err)
+	assert.True(t, svc.ApplicationIdentityApproved(ctx, "app_1", "prod", "s1"))
+	assert.False(t, svc.ApplicationIdentityApproved(ctx, "app_1", "prod", "s2"), "approved for that provider alone")
+
+	st.failApproved = errors.New("down")
+	assert.False(t, svc.ApplicationIdentityApproved(ctx, "app_1", "prod", "s1"), "a failed read approves nothing")
+	_, err = svc.SubmitApplicationIdentity(ctx, jane, SubmitApplicationIdentity{Reason: strings.Repeat("x", MaxReason+1)})
+	assert.Error(t, err)
+}
+
+// TestSubmitEnvironment_SiteApplication is #2878: opening a site
+// environment to its application's people carries the application and the
+// provider's reading, and waits beside a redirect of the same environment.
+func TestSubmitEnvironment_SiteApplication(t *testing.T) {
+	svc, _, _ := service()
+	ctx := context.Background()
+	r, err := svc.SubmitEnvironment(ctx, jane, SubmitEnvironment{
+		SiteID: "site_1", Site: "web", Target: "prod", Stamp: "site_application:x", Purpose: PurposeSiteApplication,
+		ApplicationID: "app_1", Rendering: "https://a as client c",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, KindSite, kindOf(r.SubjectKind, r.Purpose))
+	assert.Equal(t, "app_1", r.ApplicationID)
+	again, err := svc.SubmitEnvironment(ctx, jane, SubmitEnvironment{SiteID: "site_1", Site: "web", Target: "prod", Stamp: "site_application:x", Purpose: PurposeSiteApplication, ApplicationID: "app_1"})
+	require.NoError(t, err)
+	assert.Equal(t, r.ID, again.ID)
+	assert.Equal(t, PurposeSitePublic, purposeOr(""))
 }

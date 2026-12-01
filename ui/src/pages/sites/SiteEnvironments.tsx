@@ -220,6 +220,18 @@ function UsedBy({ env, onNavigate }: { env: SiteEnvironment; onNavigate: (path: 
   );
 }
 
+// EnvironmentBadges are an environment card's access and settings badges.
+function EnvironmentBadges({ env }: { env: SiteEnvironment }) {
+  return (
+    <>
+      <AccessBadge env={env} />
+      {env.requires_approval && <Badge variant="warning">Requires approval</Badge>}
+      {env.agents_may_promote && <Badge variant="info">Agents may promote</Badge>}
+      {env.access === "application" && <Badge variant="info">Application sign-in</Badge>}
+    </>
+  );
+}
+
 function EnvironmentCard({
   site,
   env,
@@ -249,9 +261,7 @@ function EnvironmentCard({
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <StatusBadge env={env} />
-          <AccessBadge env={env} />
-          {env.requires_approval && <Badge variant="warning">Requires approval</Badge>}
-          {env.agents_may_promote && <Badge variant="info">Agents may promote</Badge>}
+          <EnvironmentBadges env={env} />
         </div>
       </div>
       <StatusBlock site={site} env={env} canEdit={canEdit} />

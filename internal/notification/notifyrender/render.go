@@ -399,6 +399,10 @@ func subjectFor(n notification.Notification) string {
 		return fmt.Sprintf("%s shared the %s %q with you", n.Payload.Actor, n.Payload.Kind, n.Payload.ItemTitle)
 	case notification.KindResource:
 		return fmt.Sprintf("%s shared the file %q with you", n.Payload.Actor, n.Payload.ItemTitle)
+	case notification.KindSite:
+		return fmt.Sprintf("%s shared the site %q with you", n.Payload.Actor, n.Payload.ItemTitle)
+	case notification.KindComment:
+		return fmt.Sprintf("%s commented on %q", n.Payload.Actor, n.Payload.ItemTitle)
 	case notification.KindFeedback:
 		return fmt.Sprintf("%s left feedback on %q", n.Payload.Actor, n.Payload.ItemTitle)
 	case notification.KindMention:
@@ -426,8 +430,20 @@ func subjectFor(n notification.Notification) string {
 	case notification.KindVerificationExpiring:
 		return fmt.Sprintf("The verification of %q expires soon", n.Payload.ItemTitle)
 	default:
-		return fmt.Sprintf("%s commented on %q", n.Payload.Actor, n.Payload.ItemTitle)
+		return neutralSubject(n.Payload)
 	}
+}
+
+// neutralSubject is the line a kind with no sentence of its own is given
+// (#2876): it names the item and the kind, and claims nothing about what
+// happened. It was the comment sentence, so a site share read "alice
+// commented on ...". TestSubject_EveryKindHasItsOwnSentence fails on a
+// declared kind that reaches it.
+func neutralSubject(p notification.Payload) string {
+	if p.ItemTitle == "" {
+		return fmt.Sprintf("A notification (%s)", p.Kind)
+	}
+	return fmt.Sprintf("A notification about %q (%s)", p.ItemTitle, p.Kind)
 }
 
 // joinURL joins a base URL and a path without doubling slashes. An empty

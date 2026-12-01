@@ -40,11 +40,24 @@ const tokenChars = "!#$%&'*+-.^_`|~" // #nosec G101 -- the RFC 9110 token punctu
 // marked tile_draw, so a draw is told apart from the owner's own visit.
 const AuthTypeSiteTile = "site_tile"
 
+// AuthTypeApplication is the AuthType of a person an application
+// environment's own identity provider signed in (#2878): never a platform
+// user, with no persona, administrator or API key.
+const AuthTypeApplication = "application"
+
 // Caller is who sent a request to an authenticated endpoint.
 type Caller struct {
 	UserID   string
 	Email    string
 	AuthType string
+	// Issuer, Subject, EmailVerified, Name and Claims are an application
+	// caller's (#2878): who the provider says they are, and the claims the
+	// environment maps. Empty for every other caller.
+	Issuer        string
+	Subject       string
+	EmailVerified bool
+	Name          string
+	Claims        map[string]any
 	// Admin, Persona and APIKey are whether the caller is the administrator,
 	// the persona their roles resolve to and the name of the API key the
 	// request carried; an authenticated endpoint admits by them (#2259).
@@ -131,12 +144,9 @@ func requestValue(req Request) (starlark.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	caller := starlark.Value(starlark.None)
-	if req.Caller != nil {
-		caller = stringDict(map[string]starlark.Value{
-			"user_id": starlark.String(req.Caller.UserID), "email": starlark.String(req.Caller.Email),
-			"auth_type": starlark.String(req.Caller.AuthType),
-		})
+	caller, err := callerValue(req.Caller)
+	if err != nil {
+		return nil, err
 	}
 	fields := map[string]starlark.Value{
 		"method": starlark.String(req.Method), "path": starlark.String(req.Path), "params": params,
@@ -364,4 +374,30 @@ func typeName(v starlark.Value) string {
 func errorResponse(status int, msg string) Response {
 	body, _ := json.Marshal(map[string]string{"error": msg}) // a map of strings always marshals
 	return Response{Status: status, Header: http.Header{headerContentType: {mediaJSON}}, Body: body}
+}
+
+// callerValue is req["caller"]: None for nobody, the user id, email and auth
+// type for a platform caller, and for an application caller (#2878) its
+// issuer, subject, email, whether the provider verified it, name and mapped
+// claims. No token ever reaches it.
+func callerValue(c *Caller) (starlark.Value, error) {
+	if c == nil {
+		return starlark.None, nil
+	}
+	fields := map[string]starlark.Value{
+		"user_id": starlark.String(c.UserID), "email": starlark.String(c.Email), "auth_type": starlark.String(c.AuthType),
+	}
+	if c.AuthType == AuthTypeApplication {
+		claims := c.Claims
+		if claims == nil {
+			claims = map[string]any{}
+		}
+		v, err := starlarkconv.ToStarlark(claims)
+		if err != nil {
+			return nil, fmt.Errorf("the caller's claims: %w", err)
+		}
+		fields["issuer"], fields["subject"] = starlark.String(c.Issuer), starlark.String(c.Subject)
+		fields["email_verified"], fields["name"], fields["claims"] = starlark.Bool(c.EmailVerified), starlark.String(c.Name), v
+	}
+	return stringDict(fields), nil
 }

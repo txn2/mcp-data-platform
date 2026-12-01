@@ -188,3 +188,32 @@ func TestTitlesNameTheValueAndWhere(t *testing.T) {
 	assert.Equal(t, "", page("", "x"))
 	assert.Equal(t, 3*time.Second, roundDur(3200*time.Millisecond))
 }
+
+// TestStopped is #2876: a condition whose source was disabled or deleted, or
+// whose replica is gone or stopped reporting, is no longer checked, and its
+// notice says why rather than calling it resolved.
+func TestStopped(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	r := Readings{
+		Now:     now,
+		Sources: map[string]bool{"orders": true, "paused": false},
+		Spools: []whstore.SpoolState{
+			{Replica: "live", UpdatedAt: now.Add(-time.Minute)},
+			{Replica: "quiet", UpdatedAt: now.Add(-time.Hour)},
+		},
+	}
+	stopped := Stopped(r)
+	for key, want := range map[string]string{
+		"webhook:refusals:orders":      "",
+		"webhook:compaction:orders":    "",
+		"webhook:refusals:paused":      "Webhook source paused was disabled, so it is no longer checked.",
+		"webhook:compaction:gone":      "Webhook source gone was deleted, so it is no longer checked.",
+		"webhook:spool_fill:live":      "",
+		"webhook:not_reporting:quiet":  "",
+		"webhook:spool_fill:quiet":     "Replica quiet stopped reporting, so its spool is no longer judged from its last report.",
+		"webhook:not_reporting:old-rs": "Replica old-rs is gone, so its spool is no longer judged.",
+		"storage:x:used":               "",
+	} {
+		assert.Equal(t, want, stopped(key), key)
+	}
+}

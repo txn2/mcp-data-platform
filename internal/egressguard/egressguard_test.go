@@ -253,3 +253,32 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+// An internal name reaches an address only inside a range the operator
+// listed (#2878): a provider at keycloak.auth.svc.cluster.local is named once
+// its range is listed, and the name never admits an address outside it.
+func TestGuard_DialContext_InternalNameIntoAListedRange(t *testing.T) {
+	inside, outside := netip.MustParseAddr("10.1.2.3"), netip.MustParseAddr("169.254.169.254")
+	g, dialed := stubGuard(t, []netip.Addr{outside, inside}, nil, nil)
+	prefix := netip.MustParsePrefix("10.0.0.0/8")
+	g.allowPrivate = []netip.Prefix{prefix}
+	conn, err := g.DialContext(context.Background(), "tcp", "keycloak.auth.svc.cluster.local:443")
+	if err != nil {
+		t.Fatalf("an internal name resolving into a listed range was refused: %v", err)
+	}
+	_ = conn.Close()
+	if len(*dialed) != 1 || (*dialed)[0].Addr() != inside {
+		t.Fatalf("dialed %v; want only the address inside the listed range", *dialed)
+	}
+
+	g, dialed = stubGuard(t, []netip.Addr{outside}, nil, nil)
+	g.allowPrivate = []netip.Prefix{prefix}
+	_, err = g.DialContext(context.Background(), "tcp", "metadata.google.internal:80")
+	var blocked *BlockedError
+	if !errors.As(err, &blocked) || blocked.Class != ClassInternalHostname {
+		t.Fatalf("err = %v; an internal name outside every listed range must stay refused", err)
+	}
+	if len(*dialed) != 0 {
+		t.Errorf("dialed %v", *dialed)
+	}
+}

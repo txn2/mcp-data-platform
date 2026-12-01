@@ -35,6 +35,8 @@ export interface SiteSettings {
   /** How long minute rows are kept, in hours, and hour rows, in days. */
   traffic_minute_hours?: number;
   traffic_hour_days?: number;
+  /** The private ranges an application's own identity provider may be on (#2878). */
+  identity_private_cidrs?: string[];
   updated_by?: string;
   updated_at?: string;
 }

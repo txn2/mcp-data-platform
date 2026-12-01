@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -54,11 +55,11 @@ var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdAddPart, CmdRemovePart, CmdSetPart,
 	CmdRelease, CmdRollback, CmdReleases, CmdExport, CmdImport,
 	CmdPromote, CmdAddEnvironment, CmdRemoveEnvironment, CmdSetEnvironment, CmdVariables, CmdSetVariable, CmdDeleteVariable,
-	CmdPrepare,
+	CmdPrepare, CmdIdentityProviders, CmdSetIdentityProvider, CmdRemoveIdentityProvider, CmdSessions, CmdEndSessions,
 }
 
 // Reads is the commands that change nothing.
-var Reads = []string{CmdGet, CmdList, CmdReleases}
+var Reads = []string{CmdGet, CmdList, CmdReleases, CmdIdentityProviders, CmdSessions}
 
 // Input is the tool's arguments.
 type Input struct {
@@ -102,6 +103,7 @@ type Input struct {
 	Value    string `json:"value,omitempty"`
 	// Save saves what prepare shows (#2709).
 	Save bool `json:"save,omitempty"`
+	IdentityInput
 }
 
 // Bundles exports and imports applications; nil on a deployment that cannot.
@@ -124,7 +126,7 @@ func (t *Tool) Register(server *mcp.Server) {
 	toolkit.AddTool(server, &mcp.Tool{
 		Name:        ToolName,
 		Title:       "Manage Applications",
-		Description: description,
+		Description: description + identityDescription,
 		InputSchema: schema(),
 		Annotations: toolkit.WriteAnnotations(true),
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
@@ -196,6 +198,13 @@ const (
 )
 
 func schema() map[string]any {
+	out := baseSchema()
+	props, _ := out["properties"].(map[string]any)
+	maps.Copy(props, identityProperties())
+	return out
+}
+
+func baseSchema() map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{keyType: typString, keyDesc: desc} }
 	num := func(desc string) map[string]any { return map[string]any{keyType: "integer", keyDesc: desc} }
 	return map[string]any{
@@ -345,6 +354,9 @@ func (t *Tool) handlers() map[string]handler {
 
 func (t *Tool) run(ctx context.Context, actor application.Actor, in Input) (any, error) {
 	h, ok := t.handlers()[in.Command]
+	if !ok {
+		h, ok = t.identityHandlers()[in.Command]
+	}
 	if !ok {
 		return nil, &appsvc.RefusedError{Msg: fmt.Sprintf("unknown command %q", in.Command)}
 	}

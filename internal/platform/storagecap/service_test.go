@@ -431,3 +431,25 @@ func TestSeaweedFSBucketsNamesOnlyDetectedBuckets(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Empty(t, got)
 }
+
+// TestStopped is #2876: a store gone from the report, or one whose capacity
+// could not be read, is no longer checked, and its notice says why rather
+// than calling it resolved.
+func TestStopped(t *testing.T) {
+	pct := 40.0
+	r := Report{Stores: []StoreView{
+		{Store: "bucket:portal", Name: "portal", PercentUsed: &pct},
+		{Store: "volume:data", Name: "data volume"},
+	}}
+	stopped := Stopped(r)
+	for key, want := range map[string]string{
+		"storage:bucket:portal:used":       "",
+		"storage:bucket:portal:exhaustion": "",
+		"storage:volume:data:exhaustion":   "",
+		"storage:volume:data:used":         "data volume's capacity could not be read on this pass, so how full it is was not judged.",
+		"storage:bucket:gone:used":         "The store is no longer in the storage report, so it is no longer checked.",
+		"webhook:refusals:x":               "",
+	} {
+		assert.Equal(t, want, stopped(key), key)
+	}
+}

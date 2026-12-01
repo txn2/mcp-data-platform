@@ -193,15 +193,23 @@ internal/application/appenv -> pkg/script
 internal/application/apphttp -> internal/application
 internal/application/apphttp -> internal/application/appbundle
 internal/application/apphttp -> internal/application/appdiagram
+internal/application/apphttp -> internal/application/appidentity
 internal/application/apphttp -> internal/application/appprepare
 internal/application/apphttp -> internal/application/appsvc
 internal/application/apphttp -> internal/application/apptool
+internal/application/apphttp -> internal/approval
 internal/application/apphttp -> internal/endpoint/epaddr
 internal/application/apphttp -> internal/httpjson
 internal/application/apphttp -> internal/logsan
 internal/application/apphttp -> internal/selfcall
 internal/application/apphttp -> pkg/audit
 internal/application/apphttp -> pkg/middleware
+internal/application/appidentity -> internal/application
+internal/application/appidentity -> internal/approval
+internal/application/appidentity -> internal/endpoint/ephttp
+internal/application/appidentity -> internal/endpoint/eprun
+internal/application/appidentity -> internal/logsan
+internal/application/appidentity -> pkg/oidcdiscovery
 internal/application/appprepare -> internal/application
 internal/application/appprepare -> internal/application/appschema
 internal/application/appprepare -> internal/pglex
@@ -229,6 +237,7 @@ internal/application/appstore -> internal/application
 internal/application/appstore -> internal/application/appenv
 internal/application/appsvc -> internal/application
 internal/application/appsvc -> internal/application/appdiagram
+internal/application/appsvc -> internal/application/appidentity
 internal/application/appsvc -> internal/application/appprepare
 internal/application/appsvc -> internal/application/appschema
 internal/application/appsvc -> internal/logsan
@@ -241,6 +250,7 @@ internal/application/appsvc -> internal/portal/portaldomain
 internal/application/appsvc -> internal/site
 internal/application/appsvc -> pkg/script
 internal/application/apptool -> internal/application
+internal/application/apptool -> internal/application/appidentity
 internal/application/apptool -> internal/application/appsvc
 internal/application/apptool -> internal/wirejson
 internal/application/apptool -> pkg/middleware
@@ -249,6 +259,7 @@ internal/application/appwire -> internal/appdbdrift
 internal/application/appwire -> internal/application
 internal/application/appwire -> internal/application/appbundle
 internal/application/appwire -> internal/application/appdiagram
+internal/application/appwire -> internal/application/appidentity
 internal/application/appwire -> internal/application/appprepare
 internal/application/appwire -> internal/application/appschema
 internal/application/appwire -> internal/application/appstore
@@ -393,9 +404,11 @@ internal/endpoint/epsubmit -> internal/webhook/whsource
 internal/endpoint/epsubmit -> internal/webhook/whtable
 internal/endpoint/epsubmit -> pkg/audit
 internal/endpoint/epsubmit -> pkg/middleware
+internal/endpoint/epwire -> internal/application/appidentity
 internal/endpoint/epwire -> internal/application/appstore
 internal/endpoint/epwire -> internal/approval
 internal/endpoint/epwire -> internal/botcheck
+internal/endpoint/epwire -> internal/egressguard
 internal/endpoint/epwire -> internal/endpoint/epbinding
 internal/endpoint/epwire -> internal/endpoint/epcmd
 internal/endpoint/epwire -> internal/endpoint/epform
@@ -404,6 +417,7 @@ internal/endpoint/epwire -> internal/endpoint/eppreview
 internal/endpoint/epwire -> internal/endpoint/eprefusal
 internal/endpoint/epwire -> internal/endpoint/eprun
 internal/endpoint/epwire -> internal/endpoint/epstore
+internal/endpoint/epwire -> internal/outbound
 internal/endpoint/epwire -> internal/platform/callrun
 internal/endpoint/epwire -> internal/platform/integration
 internal/endpoint/epwire -> internal/platform/scriptlib
@@ -2378,6 +2392,8 @@ internal/server -> pkg/platform
 internal/shutdown -> internal/inprocess
 internal/site -> internal/refscheme
 internal/site -> pkg/contenttype
+internal/site/siteaccess -> internal/approval
+internal/site/siteaccess -> internal/site
 internal/site/siteaddr -> internal/namesort
 internal/site/siteaddr -> internal/site
 internal/site/sitebuild/modfetch -> internal/egressguard
@@ -2395,6 +2411,7 @@ internal/site/siteenv -> internal/site
 internal/site/siteenv -> internal/site/sitestatus
 internal/site/siteenv -> internal/site/sitesvc
 internal/site/sitegw -> internal/application
+internal/site/sitegw -> internal/application/appidentity
 internal/site/sitegw -> internal/contentenc
 internal/site/sitegw -> internal/endpoint/epform
 internal/site/sitegw -> internal/endpoint/epformpage
@@ -2445,6 +2462,7 @@ internal/site/sitesvc -> internal/approval
 internal/site/sitesvc -> internal/contentenc
 internal/site/sitesvc -> internal/logsan
 internal/site/sitesvc -> internal/site
+internal/site/sitesvc -> internal/site/siteaccess
 internal/site/sitesvc -> internal/site/sitebuild
 internal/site/sitesvc -> internal/site/siteconfig
 internal/site/sitesvc -> internal/site/sitefs

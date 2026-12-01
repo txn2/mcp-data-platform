@@ -31,10 +31,11 @@ var columns = []string{
 	"decision_comment", "self_approved", "created_at", "site_release_id", "target", "site_name", "site_id",
 	"decided_roles", "call_tool", "call_connection", "call_operation", "call_arguments", "call_rendering", "call_handlers",
 	"approvers", "calls_asked", "calls_approved", "calls_used", "allowance_until",
+	"application_id", "application_name",
 }
 
 // noCall is the call columns of a request that is not a call.
-var noCall = []driver.Value{"{}", "", "", "", nil, "", []byte(`[]`), "{}", 0, 0, 0, nil}
+var noCall = []driver.Value{"{}", "", "", "", nil, "", []byte(`[]`), "{}", 0, 0, 0, nil, "", ""}
 
 func row(id, status string, decided any) *sqlmock.Rows {
 	return sqlmock.NewRows(columns).AddRow(append([]driver.Value{
@@ -158,7 +159,7 @@ func TestStoreInsertCarriesTheRelease(t *testing.T) {
 	}
 	mock.ExpectQuery(regexp.QuoteMeta("NULLIF($11, '')")).
 		WithArgs("apr_1", SubjectSiteRelease, PurposeSitePromote, "", 3, "digest", "jane@example.com", "", "", sqlmock.AnyArg(), "srel_1", "prod", "",
-			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0).
+			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "").
 		WillReturnRows(sqlmock.NewRows([]string{"status", "created_at"}).AddRow(StatusPending, at))
 	require.NoError(t, s.Insert(context.Background(), r))
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -217,7 +218,7 @@ func TestStoreSiteEnvironmentRequest(t *testing.T) {
 	}
 	mock.ExpectQuery(regexp.QuoteMeta("NULLIF($13, '')")).
 		WithArgs("apr_2", SubjectSiteEnvironment, PurposeSitePublic, "", 0, "public:t0", "jane@example.com", "", "", sqlmock.AnyArg(), "", "prod", "site_1",
-			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0).
+			"", "", "", sqlmock.AnyArg(), "", sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "").
 		WillReturnRows(sqlmock.NewRows([]string{"status", "created_at"}).AddRow(StatusPending, at))
 	require.NoError(t, s.Insert(context.Background(), r))
 
@@ -261,5 +262,21 @@ func TestStoreEnvironmentApproved(t *testing.T) {
 	ok, err = s.EnvironmentApproved(ctx, "site_1", "prod", "public:t0")
 	require.ErrorContains(t, err, "reading the environment's approval")
 	assert.False(t, ok)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestStoreApplicationIdentityApproved(t *testing.T) {
+	s, mock := mockStore(t)
+	expect := func() *sqlmock.ExpectedQuery {
+		return mock.ExpectQuery(regexp.QuoteMeta("subject_kind = 'application_environment' AND application_id = $1")).
+			WithArgs("app_1", "prod", "stamp")
+	}
+	expect().WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
+	ok, err := s.ApplicationIdentityApproved(context.Background(), "app_1", "prod", "stamp")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	expect().WillReturnError(errors.New("down"))
+	_, err = s.ApplicationIdentityApproved(context.Background(), "app_1", "prod", "stamp")
+	assert.ErrorContains(t, err, "identity provider's approval")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
