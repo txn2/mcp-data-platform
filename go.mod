@@ -41,7 +41,7 @@ require (
 	github.com/testcontainers/testcontainers-go/modules/ollama v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/tetratelabs/wazero v1.12.0
-	github.com/trinodb/trino-go-client v1.6.0
+	github.com/trinodb/trino-go-client v1.4.1
 	github.com/txn2/mcp-s3 v1.5.1
 	github.com/txn2/mcp-trino v1.9.0
 	github.com/vektah/gqlparser/v2 v2.5.64
