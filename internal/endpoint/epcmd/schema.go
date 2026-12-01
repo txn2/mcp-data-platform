@@ -47,7 +47,7 @@ func Properties() map[string]any {
 		},
 		"token_audiences": strings("For an endpoint handler on an application endpoint: the audiences a bearer access token " +
 			"from the application environment's identity provider may be issued for, for a separate front end that already " +
-			"signs people in to that provider. Empty accepts only the signed-in session."),
+			"signs people in to that provider. Empty accepts only the session cookie the application's sign-in sets."),
 		"callers": strings("For an endpoint handler on an authenticated endpoint: who it admits. \"*\" admits every " +
 			"authenticated caller and is named alone; \"persona:<name>\" admits the callers whose persona it is; " +
 			"\"api_key:<name>\" admits that API key. Empty admits no one; a caller not admitted is answered 403. " +

@@ -7435,7 +7435,7 @@ definitions:
   endpointapi.Detail:
     properties:
       auth_mode:
-        description: AuthMode is authenticated, public or bot_check.
+        description: AuthMode is authenticated, public, bot_check or application.
         type: string
       bot_check:
         description: |-
@@ -7519,7 +7519,7 @@ definitions:
   endpointapi.Endpoint:
     properties:
       auth_mode:
-        description: AuthMode is authenticated, public or bot_check.
+        description: AuthMode is authenticated, public, bot_check or application.
         type: string
       bot_check:
         description: |-
@@ -26277,12 +26277,13 @@ paths:
         answered (per_page defaults to 50, at most 200). Each endpoint carries its
         script (id, name, owner), address, methods, path, access (authenticated: a
         platform API key or a browser session among its callers; public: anyone, with
-        no check; bot_check: anyone who passes the named bot check), the callers an
-        authenticated endpoint admits, the bot check a bot_check endpoint names with
-        that check''s provider and the methods it checks (empty for every method),
-        whether it is on, its limits, and who last changed it and when. traffic is
-        what it answered over the range: requests by status class, failures, p50 and
-        p95 duration, distinct authenticated callers and the last request''s time,
+        no check; bot_check: anyone who passes the named bot check; application: a
+        person the application environment''s own identity provider signed in), the
+        callers an authenticated endpoint admits, the bot check a bot_check endpoint
+        names with that check''s provider and the methods it checks (empty for every
+        method), whether it is on, its limits, and who last changed it and when. traffic
+        is what it answered over the range: requests by status class, failures, p50
+        and p95 duration, distinct authenticated callers and the last request''s time,
         read from each request''s audit row. refused counts the requests it turned
         away before its handler ran, by reason: the bot check, the endpoint''s or
         a caller''s rate limit, the body limit, a missing or refused credential, an
@@ -26301,6 +26302,7 @@ paths:
         - authenticated
         - public
         - bot_check
+        - application
         in: query
         name: access
         type: string

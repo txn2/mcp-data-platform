@@ -44,6 +44,7 @@ const ACCESS_OPTIONS = [
   { value: "authenticated", label: ACCESS_LABELS.authenticated },
   { value: "public", label: ACCESS_LABELS.public },
   { value: "bot_check", label: ACCESS_LABELS.bot_check },
+  { value: "application", label: ACCESS_LABELS.application },
 ];
 
 const STATUS_OPTIONS = [

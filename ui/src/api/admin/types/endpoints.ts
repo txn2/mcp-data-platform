@@ -75,7 +75,7 @@ export interface AdminEndpointList {
 // AdminEndpointListParams narrows and pages the list on the server.
 export interface AdminEndpointListParams {
   range: EndpointRange;
-  access?: "" | "public" | "signed_in";
+  access?: "" | "authenticated" | "public" | "bot_check" | "application";
   status?: "" | "on" | "off";
   page?: number;
   perPage?: number;

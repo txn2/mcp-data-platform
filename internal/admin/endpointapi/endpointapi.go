@@ -86,7 +86,7 @@ type Endpoint struct {
 	URL     string   `json:"url"`
 	Methods []string `json:"methods"`
 	Path    string   `json:"path"`
-	// AuthMode is authenticated, public or bot_check.
+	// AuthMode is authenticated, public, bot_check or application.
 	AuthMode string `json:"auth_mode"`
 	// Callers is who an authenticated endpoint admits.
 	Callers []string `json:"callers"`
@@ -160,11 +160,11 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // list handles GET /api/v1/admin/endpoints.
 //
 // @Summary      List every endpoint with its traffic
-// @Description  The endpoint bindings on the deployment, ordered by name, a page at a time: total is how many match the filters, page and per_page the page answered (per_page defaults to 50, at most 200). Each endpoint carries its script (id, name, owner), address, methods, path, access (authenticated: a platform API key or a browser session among its callers; public: anyone, with no check; bot_check: anyone who passes the named bot check), the callers an authenticated endpoint admits, the bot check a bot_check endpoint names with that check's provider and the methods it checks (empty for every method), whether it is on, its limits, and who last changed it and when. traffic is what it answered over the range: requests by status class, failures, p50 and p95 duration, distinct authenticated callers and the last request's time, read from each request's audit row. refused counts the requests it turned away before its handler ran, by reason: the bot check, the endpoint's or a caller's rate limit, the body limit, a missing or refused credential, an authenticated caller the endpoint's callers do not name, an origin the binding does not list. A deployment with no bindings answers an empty list.
+// @Description  The endpoint bindings on the deployment, ordered by name, a page at a time: total is how many match the filters, page and per_page the page answered (per_page defaults to 50, at most 200). Each endpoint carries its script (id, name, owner), address, methods, path, access (authenticated: a platform API key or a browser session among its callers; public: anyone, with no check; bot_check: anyone who passes the named bot check; application: a person the application environment's own identity provider signed in), the callers an authenticated endpoint admits, the bot check a bot_check endpoint names with that check's provider and the methods it checks (empty for every method), whether it is on, its limits, and who last changed it and when. traffic is what it answered over the range: requests by status class, failures, p50 and p95 duration, distinct authenticated callers and the last request's time, read from each request's audit row. refused counts the requests it turned away before its handler ran, by reason: the bot check, the endpoint's or a caller's rate limit, the body limit, a missing or refused credential, an authenticated caller the endpoint's callers do not name, an origin the binding does not list. A deployment with no bindings answers an empty list.
 // @Tags         Endpoints
 // @Produce      json
 // @Param        range     query  string  false  "day (the default) or week"  Enums(day, week)
-// @Param        access    query  string  false  "Only the endpoints with this access mode"  Enums(authenticated, public, bot_check)
+// @Param        access    query  string  false  "Only the endpoints with this access mode"  Enums(authenticated, public, bot_check, application)
 // @Param        status    query  string  false  "Only endpoints that are on, or off"  Enums(on, off)
 // @Param        page      query  int     false  "1-based page (default 1)"
 // @Param        per_page  query  int     false  "Endpoints per page (default 50, at most 200)"
