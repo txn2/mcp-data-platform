@@ -61,7 +61,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
         }
       />
       <ApplicationFacts application={a} migrations={data.migrations} />
-      <ApplicationEnvironments detail={data} isAdmin={isAdmin} />
+      <ApplicationEnvironments detail={data} isAdmin={isAdmin} canEdit={canEdit} />
       <ApplicationVariables detail={data} canEdit={canEdit} />
       <ApplicationParts detail={data} canEdit={canEdit} isAdmin={isAdmin} onNavigate={onNavigate} />
       <ApplicationSiteParts detail={data} canEdit={canEdit} isAdmin={isAdmin} />

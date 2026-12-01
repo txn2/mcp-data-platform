@@ -103,6 +103,10 @@ the script's. A read that Trino itself fails for a temporary reason is issued
 again by the host up to three times; a statement is never issued twice,
 because the host cannot know it is safe to repeat.
 
+A run the platform did not execute, because the script was disabled,
+deprecated, superseded or made a library after the run was queued, fails with
+cause `refused`: nothing in the script failed, and its error names which.
+
 A script that wants to decide for itself passes `on_error = "return"` to
 `platform.query`, `platform.execute` or `platform.call` and gets the failure
 back as `{"error": {...}}` (code, category, retryable, message, and Trino's own

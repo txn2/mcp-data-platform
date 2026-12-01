@@ -670,3 +670,21 @@ func TestSend_SaysWhoItDidNotReach(t *testing.T) {
 		t.Errorf("a send that reached everyone mentions opting out: %v", out)
 	}
 }
+
+// TestEmptySendDetail is #2876: every send that queued nothing was blamed on
+// the session's rate, including an email channel whose recipients have no
+// address mail can be sent to.
+func TestEmptySendDetail(t *testing.T) {
+	for want, res := range map[string]notification.ChannelResult{
+		"too many messages in the last minute":                {RateLimited: true},
+		"no notification delivery":                            {Unavailable: true},
+		`all 2 of "ops"'s recipients have opted out of email`: {OptedOut: 2},
+		`none of "ops"'s 3 recipients has an address`:         {Undeliverable: 3},
+		"1 opted out of email and 2 have no address":          {OptedOut: 1, Undeliverable: 2},
+		`nothing was queued for "ops"`:                        {},
+	} {
+		if got := emptySendDetail("ops", res); !strings.Contains(got, want) {
+			t.Errorf("emptySendDetail(%+v) = %q, want it to say %q", res, got, want)
+		}
+	}
+}

@@ -22,6 +22,8 @@ interface Draft {
   traffic: boolean;
   minuteHours: string;
   hourDays: string;
+  /** Private provider addresses (#2878): one range a line. */
+  providerRanges: string;
 }
 
 function draftOf(s: SiteSettings): Draft {
@@ -36,6 +38,7 @@ function draftOf(s: SiteSettings): Draft {
     traffic: s.traffic_enabled ?? true,
     minuteHours: String(s.traffic_minute_hours ?? 24),
     hourDays: String(s.traffic_hour_days ?? 90),
+    providerRanges: (s.identity_private_cidrs ?? []).join("\n"),
   };
 }
 
@@ -97,6 +100,10 @@ function toSettings(d: Draft, data: SiteSettings): SiteSettings {
     traffic_enabled: d.traffic,
     traffic_minute_hours: Number(d.minuteHours),
     traffic_hour_days: Number(d.hourDays),
+    identity_private_cidrs: d.providerRanges
+      .split("\n")
+      .map((r) => r.trim())
+      .filter(Boolean),
   };
 }
 
@@ -130,6 +137,23 @@ function Fields({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(k: 
           <ConfigField label="Keep minute figures (hours)" type="number" value={draft.minuteHours} onChange={set("minuteHours")} help="They draw the last hour and 24 hours." />
           <ConfigField label="Keep hourly figures (days)" type="number" value={draft.hourDays} onChange={set("hourDays")} help="They draw the last 7 and 30 days." />
         </div>
+      </div>
+      <div className="space-y-1 border-t pt-4" data-testid="provider-ranges">
+        <label htmlFor="provider-ranges" className="block text-sm font-medium">
+          Private provider addresses
+        </label>
+        <textarea
+          id="provider-ranges"
+          rows={2}
+          className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm"
+          placeholder="10.20.0.0/16"
+          value={draft.providerRanges}
+          onChange={(e) => set("providerRanges")(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          One address range a line. An application's own identity provider may be on these ranges of the internal network; every other private,
+          loopback or link-local address is refused.
+        </p>
       </div>
     </div>
   );

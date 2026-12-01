@@ -40,8 +40,14 @@ func Properties() map[string]any {
 			keyDescription: "For an endpoint handler: authenticated answers a platform API key or a browser session among " +
 				"callers, and req.caller is that identity; public answers anyone with no check; bot_check answers anyone " +
 				"who passes the bot check named in bot_check. req.caller is None on public and bot_check. An automated " +
-				"caller, a partner system included, calls an authenticated endpoint with an API key.",
+				"caller, a partner system included, calls an authenticated endpoint with an API key. application answers only " +
+				"people the identity provider of the application environment the request runs in signed in (#2878), and bearer " +
+				"tokens it issued for one of token_audiences; req.caller.auth_type is application, with issuer, subject, email, " +
+				"email_verified, name and claims. They are never platform users.",
 		},
+		"token_audiences": strings("For an endpoint handler on an application endpoint: the audiences a bearer access token " +
+			"from the application environment's identity provider may be issued for, for a separate front end that already " +
+			"signs people in to that provider. Empty accepts only the signed-in session."),
 		"callers": strings("For an endpoint handler on an authenticated endpoint: who it admits. \"*\" admits every " +
 			"authenticated caller and is named alone; \"persona:<name>\" admits the callers whose persona it is; " +
 			"\"api_key:<name>\" admits that API key. Empty admits no one; a caller not admitted is answered 403. " +

@@ -54,3 +54,16 @@ describe("Sites settings: releases kept (#2602)", () => {
     expect(sent.filter((r) => r.method === "PUT")).toHaveLength(1);
   });
 });
+
+// #2878: the private ranges an application's own identity provider may be
+// on, one a line.
+describe("Sites settings: private provider addresses (#2878)", () => {
+  it("saves one range a line", async () => {
+    signIn("admin@example.com", true);
+    renderWithQuery(<SitesSettingsCard />);
+    const ranges = await screen.findByLabelText("Private provider addresses");
+    fireEvent.change(ranges, { target: { value: " 10.20.0.0/16 \n\n127.0.0.0/8" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save/ }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PUT")?.body).toMatchObject({ identity_private_cidrs: ["10.20.0.0/16", "127.0.0.0/8"] }));
+  });
+});

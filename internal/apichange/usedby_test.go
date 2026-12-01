@@ -222,3 +222,17 @@ func TestChannelNotifier(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, got.Channels, "an empty list is [], never null")
 }
+
+// TestChangeTitlesAndLabelsSayWhatHappened is #2876: a held or reported
+// change was titled "API spec changed" although the copy in use was not, and
+// an unnamed status or warning kind read as "Applied" or "Removed".
+func TestChangeTitlesAndLabelsSayWhatHappened(t *testing.T) {
+	assert.Equal(t, "API spec changed: ", changeTitle(StatusApplied))
+	assert.Equal(t, "API spec change waiting for review: ", changeTitle(StatusPending))
+	assert.Equal(t, "API spec differs upstream, not applied: ", changeTitle(StatusReported))
+	assert.Equal(t, "API spec change (Discarded): ", changeTitle(StatusDiscarded))
+	assert.Equal(t, "Replaced by a newer change", statusLabel(StatusSuperseded))
+	assert.Equal(t, "something_new", statusLabel("something_new"))
+	assert.Equal(t, "something_new", warningLabel("something_new"))
+	assert.Equal(t, notification.DocumentAPIWarning, document("t", "b", "l", notification.DocumentAPIWarning).Document.Type)
+}

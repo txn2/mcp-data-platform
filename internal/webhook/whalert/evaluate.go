@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
@@ -67,6 +68,67 @@ func Evaluate(settings Settings, r Readings) []levelalert.Finding {
 		out = append(out, sourceFindings(settings.RulesFor(name), name, rd, r)...)
 	}
 	return out
+}
+
+// replicaConditions are the conditions judged about a replica's spool; every
+// other condition is judged about a source.
+var replicaConditions = map[string]bool{
+	"not_reporting": true, "spool_fill": true, "spool_age": true, "drain_failing": true, "spool_volume": true,
+}
+
+// keyParts is how many parts a webhook condition key has:
+// webhook:<condition>:<subject>.
+const keyParts = 3
+
+// Stopped says why a recorded webhook condition is no longer checked, or ""
+// when Evaluate judges it (#2876): a source disabled or deleted, a replica
+// that is gone or stopped reporting. Its notice says so rather than calling
+// the condition resolved.
+func Stopped(r Readings) func(key string) string {
+	fresh, known := map[string]bool{}, map[string]bool{}
+	for _, sp := range r.Spools {
+		known[sp.Replica] = true
+		if r.Now.Sub(sp.UpdatedAt) <= spoolStale {
+			fresh[sp.Replica] = true
+		}
+	}
+	return func(key string) string {
+		parts := strings.SplitN(key, ":", keyParts)
+		if len(parts) != keyParts || parts[0] != "webhook" {
+			return ""
+		}
+		if replicaConditions[parts[1]] {
+			return replicaStopped(parts[1], parts[2], fresh, known)
+		}
+		return sourceStopped(parts[2], r.Sources)
+	}
+}
+
+// replicaStopped is why a replica's condition is no longer judged: not
+// reporting is judged of every replica with a row, the rest only of one whose
+// last report is current (spoolFindings).
+func replicaStopped(cond, replica string, fresh, known map[string]bool) string {
+	switch {
+	case fresh[replica], cond == "not_reporting" && known[replica]:
+		return ""
+	case known[replica]:
+		return "Replica " + replica + " stopped reporting, so its spool is no longer judged from its last report."
+	default:
+		return "Replica " + replica + " is gone, so its spool is no longer judged."
+	}
+}
+
+// sourceStopped is why a source's condition is no longer judged.
+func sourceStopped(source string, sources map[string]bool) string {
+	enabled, exists := sources[source]
+	switch {
+	case enabled:
+		return ""
+	case exists:
+		return "Webhook source " + source + " was disabled, so it is no longer checked."
+	default:
+		return "Webhook source " + source + " was deleted, so it is no longer checked."
+	}
 }
 
 // collector gathers the findings raised about one subject, a replica or a

@@ -211,12 +211,36 @@ func TestSendDocumentEmail_ReportsAnUnusableMailServer(t *testing.T) {
 }
 
 func TestTestDocument_NamesTheChannel(t *testing.T) {
-	doc := testDocument("ops")
+	doc := testDocument("ops", notification.ChannelKindSlack)
 	if doc.Title == "" {
 		t.Error("the test document has no title")
 	}
-	if !strings.Contains(doc.Body, "ops") {
-		t.Errorf("the test document does not name the channel: %q", doc.Body)
+	if !strings.Contains(doc.Body, "ops") || !strings.Contains(doc.Body, "connection, credential and target") {
+		t.Errorf("the test document does not name the channel and what it confirms: %q", doc.Body)
+	}
+	// #2876: an email channel has no connection, credential or target.
+	if email := testDocument("ops", notification.ChannelKindEmail); strings.Contains(email.Body, "credential") || !strings.Contains(email.Body, "mail server") {
+		t.Errorf("an email channel's test speaks of what it does not have: %q", email.Body)
+	}
+}
+
+// TestSendChannelTest_AnEmailChannelWithNoDeliverableRecipientFails is #2876:
+// a test of a list holding only addresses mail cannot be sent to reported
+// success with nothing sent.
+func TestSendChannelTest_AnEmailChannelWithNoDeliverableRecipientFails(t *testing.T) {
+	sender := &captureSender{}
+	h := &Handle{
+		channels: &stubChannels{channels: map[string]notification.Channel{
+			"keys": {Name: "keys", Kind: notification.ChannelKindEmail, Enabled: true, Recipients: []string{"svc@apikey.local"}},
+		}},
+		settings: enabledSMTP(), renderer: testRenderer(t), sender: sender,
+	}
+	err := h.SendChannelTest(context.Background(), "keys")
+	if err == nil || !strings.Contains(err.Error(), "no recipient mail can be sent to") {
+		t.Errorf("err = %v, want the test to fail naming why", err)
+	}
+	if len(sender.sent) != 0 {
+		t.Errorf("sent %d emails to an undeliverable address", len(sender.sent))
 	}
 }
 

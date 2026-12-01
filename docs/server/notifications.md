@@ -6,13 +6,22 @@ channels](#notification-channels), is the same pipeline delivering to a
 Mattermost channel, an incoming webhook, or an operator-named mailing list.
 
 The platform emails users when something needs their attention: a teammate
-shares an asset, collection, or prompt with them, comments on something they
-own or that is shared with them, or names them in a comment with an
-@-mention. It also alerts operators when the knowledge review queue goes
-unworked, and tells whoever authorized a connection when its credential is
-discarded. Delivery is durable (a database-backed queue with retries), never
-blocks the originating request, and respects per-user preferences including
-a daily digest mode.
+shares an asset, collection, prompt, file or site with them, comments on
+something they own or that is shared with them, names them in a comment with
+an @-mention, asks them to decide a request (access to an item they own, or an
+administrator's approval), or answers a request of theirs. It also alerts
+operators when the knowledge review queue goes unworked, and tells whoever
+authorized a connection when its credential is discarded. Delivery is durable
+(a database-backed queue with retries), never blocks the originating request,
+and respects per-user preferences including a daily digest mode.
+
+Every email says what happened in a sentence of its own kind (#2876): a site
+share reads "alice@example.com shared the site "marketing" with you", an
+approval request names its purpose ("release 55 of site marketing to be
+served in prod", "the address www.example.com of site marketing to be opened
+to anyone, without signing in", "version 3 of the form intake for use without
+signing in"), and a notification of a kind this build has no sentence for
+reads "A notification about "<item>" (<kind>)", never another kind's words.
 
 Email is one of three ways the platform tells someone that something needs
 them. The [portal activity feed](../portal/activity.md) shows it to anyone who
@@ -334,11 +343,16 @@ link the email carries like any other.
 
 ## Scheduled run failures
 
-A managed script's scheduled run that fails emails the script's owner: they
-are accountable for the automation and can fix it. The email names the
-script, why the run failed, the head of its error and the tail of its log, and
-links to the run's page. A run somebody started with `run_script` reports its
-failure in the answer they are already reading and sends nothing.
+A managed script's run that nobody was present for, a scheduled one or one an
+incoming webhook event started (#2332), that fails emails the script's owner:
+they are accountable for the automation and can fix it. The email names the
+script and what started the run ("The scheduled automation ... failed", "The
+event automation ... failed"), why the run failed, the head of its error and
+the tail of its log, and links to the run's page. A run the platform refused
+because the script was disabled, deprecated, superseded or made a library
+after the run was queued has cause `refused` and says nothing in the script
+failed (#2876). A run somebody started with `run_script` reports its failure
+in the answer they are already reading and sends nothing.
 
 A failing automation is one incident, not one email per run. The failed
 scheduled run that starts it is the one emailed; the scheduled runs that fail
@@ -348,7 +362,9 @@ that succeeds, scheduled or started by hand, ends the incident and sends one
 **recovered** email: the run that succeeded, when the failing began and how long
 it lasted, how many runs failed, and the cause, the error line naming the failure and the link of
 the run that began it. A single failed run followed by a success therefore
-sends exactly two emails. A canceled run neither starts nor ends an incident;
+sends exactly two emails. The failure says further failed runs are not
+announced only where the incident was recorded; with none recorded every
+failure is told, and the alert says nothing about holding the next ones. A canceled run neither starts nor ends an incident;
 a run failed because its worker was lost counts as a failure.
 
 "Recovered" says the latest run succeeded. It does not say that what the
@@ -387,9 +403,17 @@ under a key carrying its level and when that level began,
 `<condition key>:<warning|critical>:<unix time>`, so the channel's
 [repeat window](#repeating-alerts-key) holds back the repeats of one episode,
 while a move to critical, or a condition that clears and comes back, posts at
-once. A condition that was alerting and has cleared is posted once more under
-`<condition key>:resolved:<unix time>`. A store or replica a pass could not
-read keeps the condition it had rather than reading as resolved. What was
+once. A condition that was alerting and is not alerting now is posted once
+more, saying how it ended (#2876):
+
+| Title | When | Key |
+|-------|------|-----|
+| `Resolved: <title>` | The pass checked the condition under the settings it began under, and it is gone. | `<condition key>:resolved:<unix time>` |
+| `No longer checked: <title>` | The pass no longer checks it, and the body says why: its webhook source was disabled or deleted, its replica is gone or stopped reporting, its schema's drift could not be checked, its connection was removed, its store left the storage report or its capacity could not be read. | `<condition key>:unchecked:<unix time>` |
+| `No longer alerting: <title>` | The alert settings were saved after it began, so it may have ended because a threshold was raised or a rule turned off rather than improved; the body says when they were saved. | `<condition key>:settings:<unix time>` |
+
+A store or replica a pass could not read keeps the condition it had rather
+than ending it. What was
 alerting is kept in the database (`alert_conditions`), so a restart, or the
 next evaluation running on another replica, still sends the resolution.
 
@@ -511,7 +535,9 @@ not count.
 A channel with `mode: daily` delivers once a day, at the deployment's
 `notifications.digest_hour_utc`. A chat or text webhook channel posts the
 day's documents as **one bulletin**: each document's title, its first
-paragraph and its link, titled `<channel>: <n> updates today`. Attachments
+paragraph and its link, titled `<channel>: daily bulletin, <n> updates`. It goes
+out at the digest hour with what arrived since the last one, so it claims no
+day. A bulletin of documents of more than one type is typed `bulletin`. Attachments
 are not carried in a bulletin; each item's link is where its files are. A
 `json` webhook still receives each document as its own envelope, because a
 system wants each event. An email channel's recipients get the day's documents
@@ -580,8 +606,14 @@ for a system that routes on fields rather than a person reading a chat client:
   `platform.notify`), `script.published` (`platform.publish`),
   `notify.sent` and `notify.published` (a person's `notify` call),
   `platform.feedback` (an agent's [platform feedback](tools.md#platform-feedback)
-  post, whose `data` is the post's fields), or `test` (**Send test**). A receiver
-  routes on it.
+  post, whose `data` is the post's fields), `platform.alert` (one of the
+  platform's own alerts: a leveled condition and its end, a failed or
+  recovered automation, a revoked connection, a queue past its threshold),
+  `api.change` and `api.warning` (an API catalog spec's change report and an
+  upstream's warning), `feedback.posted` (a General feedback post),
+  `bulletin` (a daily bulletin of mixed types), or `test` (**Send test**). A
+  document with no type is `document`; before #2876 the platform's alerts
+  arrived as `notify.sent`, a person's send. A receiver routes on it.
 - `source` is a script's reference and run, or `{"kind": "user"}`.
 - `data` is the sender's structured payload, verbatim: `notify action=send
   data=...` or `platform.notify(..., data=...)`, JSON of at most 64 KiB. A
@@ -780,9 +812,18 @@ ever read or write their own preferences.
 
 - **Delivery mode**: `immediate` (one email per event, the default),
   `daily` (one digest email per day), or `off`.
-- **Category toggles**: shares, comments/feedback, and mentions, each individually
+- **Category toggles**: shares (an asset, collection, prompt, file or site
+  shared with you), comments/feedback, and mentions, each individually
   switchable. Review queue alerts have no toggle here; see
-  [Review queue alerts](#review-queue-alerts).
+  [Review queue alerts](#review-queue-alerts). Neither do approvals: a request
+  for access to an item you own, the answer to yours, a request for an
+  administrator's approval and its decision are queued in the `approval`
+  category, addressed to the person who must decide or who asked (#2876).
+  They were filed as shares, so turning shares off stopped an administrator's
+  approval requests; only delivery mode `off` and the unsubscribe link stop
+  them now. The Inbox labels each notification by its category (Share,
+  Comment, Mention, Approval, Channel, Review queue, Automation run,
+  Connection, Verification).
 
 Users with no stored preferences get the defaults: immediate delivery with
 all categories enabled. Turning notifications off drops events at enqueue

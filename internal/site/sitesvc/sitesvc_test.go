@@ -381,6 +381,9 @@ func TestPromote_NoApprovalNeeded(t *testing.T) {
 	assert.Equal(t, site.ActionPromote, store.deployments[siteID][0].Action)
 	assert.Empty(t, approvals.asked, "the queue is not consulted")
 	assert.Empty(t, approvals.submitted)
+	require.Len(t, approvals.settled, 1, "a request still waiting on the served release is settled (#2873)")
+	assert.Equal(t, "stage", approvals.settled[0].Target)
+	assert.Equal(t, 1, approvals.settled[0].Number)
 }
 
 func TestPromote_ANonAdministratorWaitsOnARequest(t *testing.T) {
@@ -394,6 +397,7 @@ func TestPromote_ANonAdministratorWaitsOnARequest(t *testing.T) {
 	assert.Equal(t, "apr_1", got.Approval.ID)
 	assert.Empty(t, got.URL, "nothing is served yet")
 	assert.Zero(t, store.sites[siteID].Environment(envProd).Release, "prod did not move")
+	assert.Empty(t, approvals.settled, "nothing was served, so nothing is settled")
 
 	require.Len(t, approvals.submitted, 1)
 	assert.Equal(t, approval.SubmitRelease{

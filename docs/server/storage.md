@@ -67,7 +67,11 @@ key `storage:<store>:used:<level>:<unix time>` or
 `storage:<store>:exhaustion:<level>:<unix time>`, the time being when the
 level began. The channel's repeat window holds back repeats of one episode; a
 move from warning to critical, or a condition that clears and returns, posts
-at once; a store back under its thresholds is posted once more as resolved. A
+at once; a store back under its thresholds is posted once more as resolved,
+a store gone from the report or whose capacity could not be read as
+`No longer checked`, and a condition that ended after the settings were saved
+as `No longer alerting` (#2876, see
+[Leveled alerts](notifications.md#leveled-alerts-webhooks-and-storage)). A
 store the pass could not read (the cluster when its read fails, a bucket whose
 capacity is the cluster's, a spool whose replica missed its reports in the
 last 15 minutes) keeps its condition rather than reading as resolved. The post names the store, how full it is or when it fills, the rate,

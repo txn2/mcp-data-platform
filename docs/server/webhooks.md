@@ -1166,7 +1166,10 @@ overrides it). A condition is posted under the key
 the channel's repeat window holds back the repeats of one episode while a move
 from warning to critical, or a condition that clears and returns, posts at
 once; a condition that clears is posted once more under
-`...:resolved:<unix time>`. A replica that stopped reporting for two minutes
+`...:resolved:<unix time>`, one whose source was disabled or deleted or whose
+replica is gone or stopped reporting under `...:unchecked:<unix time>` titled
+`No longer checked`, and one that ended after the settings were saved under
+`...:settings:<unix time>` titled `No longer alerting` (#2876). A replica that stopped reporting for two minutes
 is judged only by whether it holds events, never by its last report. A post
 names the source or replica, the value, the threshold and the page, and never
 a payload.

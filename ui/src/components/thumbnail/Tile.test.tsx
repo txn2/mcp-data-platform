@@ -82,10 +82,12 @@ describe("Tile", () => {
     const svg = render(
       <Tile data={data({ contentType: "image/svg+xml", content: "<svg/>" })} dark={false} onDrawn={() => {}} />,
     );
-    expect((svg.container.firstChild as HTMLElement).style.background).toBe("transparent");
+    expect((svg.container.firstChild as HTMLElement).style.backgroundColor).toBe("transparent");
     svg.unmount();
     const md = render(<Tile data={data({ content: "x" })} dark={false} onDrawn={() => {}} />);
-    expect((md.container.firstChild as HTMLElement).style.background).not.toBe("transparent");
+    const mdBackground = (md.container.firstChild as HTMLElement).style.backgroundColor;
+    expect(mdBackground).not.toBe("transparent");
+    expect(mdBackground).not.toBe("");
   });
 
   it("lays out a CSV as its table, split by the delimiter the viewer uses", async () => {

@@ -225,3 +225,49 @@ func TestAConditionThatCouldNotBeJudgedIsCarried(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Resolved, "a pass that can judge it resolves it")
 }
+
+// TestApplyPassSaysHowAConditionEnded is #2876: "Resolved" only for a
+// condition checked under the settings it began under and gone; one no
+// longer checked says why, and one gone after the settings were saved says
+// the change may be why.
+func TestApplyPassSaysHowAConditionEnded(t *testing.T) {
+	ctx := context.Background()
+	store, sender := newStore(), &fakeSender{}
+	e := New(store, sender)
+	began := time.Unix(1000, 0)
+	e.now = func() time.Time { return began }
+	ch := []string{"ops"}
+	f := func(key string) Finding { return Finding{Key: key, Level: Warning, Title: key} }
+	_, err := e.Apply(ctx, "webhook", ch, []Finding{f("gone"), f("fixed"), f("raised")})
+	require.NoError(t, err)
+
+	sender.sent = nil
+	_, err = e.ApplyPass(ctx, "webhook", ch, Pass{
+		Stopped: func(key string) string {
+			if key == "gone" {
+				return "Webhook source gone was deleted, so it is no longer checked."
+			}
+			return ""
+		},
+		SettingsSavedAt: began.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	got := map[string]sent{}
+	for _, s := range sender.sent {
+		got[s.title] = s
+	}
+	require.Contains(t, got, "No longer checked: gone")
+	assert.Contains(t, got["No longer checked: gone"].body, "Webhook source gone was deleted")
+	assert.Equal(t, "gone:unchecked:1000", got["No longer checked: gone"].key)
+	require.Contains(t, got, "No longer alerting: fixed", "the settings were saved after it began, so it is not called resolved")
+	assert.Contains(t, got["No longer alerting: fixed"].body, "a threshold raised, a rule turned off")
+	assert.Empty(t, store.rows, "every ended condition is forgotten")
+
+	_, err = e.Apply(ctx, "webhook", ch, []Finding{f("again")})
+	require.NoError(t, err)
+	sender.sent = nil
+	_, err = e.ApplyPass(ctx, "webhook", ch, Pass{SettingsSavedAt: began.Add(-time.Hour)})
+	require.NoError(t, err)
+	require.Len(t, sender.sent, 1)
+	assert.Equal(t, "Resolved: again", sender.sent[0].title, "settings saved before it began leave a plain resolution")
+}

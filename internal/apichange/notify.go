@@ -82,9 +82,9 @@ func (n *ChannelNotifier) Changed(ctx context.Context, c Change) {
 	if len(names) == 0 {
 		return
 	}
-	title := "API spec changed: " + c.CatalogID + "/" + c.SpecName
+	title := changeTitle(c.Status) + c.CatalogID + "/" + c.SpecName
 	link := strings.TrimRight(n.PortalBase, "/") + "/portal/admin/api-catalogs"
-	n.Sender.Send(ctx, names, "api_change:"+c.ID, document(title, ChangeBody(c), link))
+	n.Sender.Send(ctx, names, "api_change:"+c.ID, document(title, ChangeBody(c), link, notification.DocumentAPIChange))
 }
 
 // Warned sends a new upstream warning.
@@ -100,13 +100,29 @@ func (n *ChannelNotifier) Warned(ctx context.Context, w Warning) {
 	}
 	body := strings.Join(paragraphs, "\n\n")
 	link := strings.TrimRight(n.PortalBase, "/") + "/portal/admin/connections"
-	n.Sender.Send(ctx, names, "api_warning:"+w.Connection+":"+w.Operation+":"+w.Kind, document(title, body, link))
+	n.Sender.Send(ctx, names, "api_warning:"+w.Connection+":"+w.Operation+":"+w.Kind, document(title, body, link, notification.DocumentAPIWarning))
 }
 
-func document(title, body, link string) notification.Payload {
+func document(title, body, link, typ string) notification.Payload {
 	return notification.Payload{
 		Kind: notification.KindChannel, ItemTitle: title, Link: link,
-		Document: &notification.Document{Title: title, Body: body, Link: link},
+		Document: &notification.Document{Title: title, Body: body, Link: link, Type: typ},
+	}
+}
+
+// changeTitle opens a change report's title with what happened to the spec
+// in use (#2876): every report read "API spec changed" although a held or
+// reported change left the copy in use as it was.
+func changeTitle(status string) string {
+	switch status {
+	case StatusApplied:
+		return "API spec changed: "
+	case StatusPending:
+		return "API spec change waiting for review: "
+	case StatusReported:
+		return "API spec differs upstream, not applied: "
+	default:
+		return "API spec change (" + statusLabel(status) + "): "
 	}
 }
 
@@ -117,8 +133,12 @@ func warningLabel(kind string) string {
 		return "Deprecation"
 	case WarningSunset:
 		return "Sunset"
-	default:
+	case WarningRemoved:
 		return "Removed"
+	default:
+		// A kind this build does not name is shown as it is, never as
+		// another kind (#2876).
+		return kind
 	}
 }
 
@@ -131,8 +151,12 @@ func statusLabel(status string) string {
 		return "Reported (the spec in use was not changed)"
 	case StatusDiscarded:
 		return "Discarded"
-	default:
+	case StatusApplied:
 		return "Applied"
+	case StatusSuperseded:
+		return "Replaced by a newer change"
+	default:
+		return status
 	}
 }
 

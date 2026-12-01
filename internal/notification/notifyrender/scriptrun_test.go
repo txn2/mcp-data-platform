@@ -1,6 +1,7 @@
 package notifyrender
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,7 +13,7 @@ func scriptRunNotification() notification.Notification {
 	return notification.Notification{
 		Recipient: "jane@b.io",
 		Payload: notification.Payload{
-			Kind: notification.KindScriptRun, ItemID: "dpx_1", ItemTitle: "daily-sales",
+			Kind: notification.KindScriptRun, ItemID: "dpx_1", ItemTitle: "daily-sales", Trigger: "schedule", Held: true,
 			Message: "Failure:\nError: division by zero\n\nLast output:\nquerying warehouse",
 		},
 	}
@@ -110,10 +111,61 @@ func TestScriptRunRendersThroughTheRealTemplates(t *testing.T) {
 // TestScriptRunSubject_SpeaksOfAutomations pins the section's name in the
 // inbox (#1912): the recipient owns an automation, whose kind is a script.
 func TestScriptRunSubject_SpeaksOfAutomations(t *testing.T) {
-	if got := scriptRunSubject(notification.Payload{Kind: notification.KindScriptRun}); got != "A scheduled automation failed" {
+	if got := scriptRunSubject(notification.Payload{Kind: notification.KindScriptRun, Trigger: "schedule"}); got != "A scheduled automation failed" {
 		t.Errorf("bare subject = %q", got)
+	}
+	if got := scriptRunSubject(notification.Payload{Kind: notification.KindScriptRun}); got != "An automation failed" {
+		t.Errorf("a row with no trigger names neither = %q", got)
 	}
 	if got := scriptRunSubject(scriptRunNotification().Payload); got != `The scheduled automation "daily-sales" failed` {
 		t.Errorf("titled subject = %q", got)
+	}
+}
+
+// TestScriptRun_AnEventRunIsNotCalledScheduled is #2876: a run an event
+// started (#2332) was told as a scheduled one, and promised the next
+// scheduled run.
+func TestScriptRun_AnEventRunIsNotCalledScheduled(t *testing.T) {
+	p := scriptRunNotification().Payload
+	p.Trigger = "event"
+	if got := scriptRunSubject(p); got != `The event automation "daily-sales" failed` {
+		t.Errorf("subject = %q", got)
+	}
+	body := scriptRunBody(p)
+	if !strings.HasPrefix(body, "The platform ran this automation for an event its webhook source received") {
+		t.Errorf("body = %s", body)
+	}
+	for _, cause := range []string{"", "script", "upstream", "transient", "memory", "worker_lost", "platform", "state_conflict", "refused"} {
+		p.Cause = cause
+		if b := scriptRunBody(p); strings.Contains(b, "schedule") {
+			t.Errorf("cause %q: an event run's alert speaks of a schedule: %s", cause, b)
+		}
+	}
+}
+
+// TestScriptRun_EveryCauseHasItsOwnSentence is #2876: a refused run read
+// "The script raised this failure". Every cause internal/runstate declares
+// says something of its own, and one it does not is named as it is.
+func TestScriptRun_EveryCauseHasItsOwnSentence(t *testing.T) {
+	causes := declaredStrings(t, "../../runstate/runstate.go", "Cause")
+	if len(causes) < 8 {
+		t.Fatalf("read %d causes from internal/runstate; the parse is wrong", len(causes))
+	}
+	seen := map[string]string{}
+	for _, cause := range causes {
+		got := scriptRunCauseSentence(cause, 0)
+		if got == fmt.Sprintf("It failed with cause %q.", cause) {
+			t.Errorf("cause %q has no sentence of its own", cause)
+		}
+		if other, dup := seen[got]; dup && cause != "script" && other != "script" {
+			t.Errorf("causes %q and %q read the same", cause, other)
+		}
+		seen[got] = cause
+	}
+	if got := scriptRunCauseSentence("refused", 5); strings.Contains(got, "script raised") || strings.Contains(got, "fix it") {
+		t.Errorf("a refused run is the platform's refusal, never the script's fault: %q", got)
+	}
+	if got := scriptRunCauseSentence("from_a_newer_build", 0); got != `It failed with cause "from_a_newer_build".` {
+		t.Errorf("unknown cause = %q", got)
 	}
 }

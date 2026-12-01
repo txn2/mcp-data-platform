@@ -38,13 +38,23 @@ func Bulletin(ch notification.Channel, ds []notification.Delivery) notification.
 	if len(ds) == 1 {
 		noun = "update"
 	}
+	typ := ds[0].Type
+	for _, d := range ds[1:] {
+		if d.Type != typ {
+			// A bulletin of several kinds of document is not any one of them.
+			typ = notification.DocumentBulletin
+			break
+		}
+	}
 	return notification.Delivery{
 		ID:         ds[0].ID,
 		OccurredAt: ds[0].OccurredAt,
 		Document: notification.Document{
-			Title: fmt.Sprintf("%s: %d %s today", ch.Name, len(ds), noun),
+			// It goes out at the digest hour with what arrived since the
+			// last one, so it claims no day (#2876).
+			Title: fmt.Sprintf("%s: daily bulletin, %d %s", ch.Name, len(ds), noun),
 			Body:  b.String(),
-			Type:  ds[0].Type,
+			Type:  typ,
 		},
 	}
 }

@@ -114,6 +114,12 @@ type Route struct {
 	// the one its endpoints run in (#2709); "" when PartOf has none of that
 	// name, and the endpoints answer 404 naming it rather than run another.
 	PartOfEnvironment string
+	// PartOfID is PartOf's id, "" for none.
+	PartOfID string
+	// ApplicationAccess is an environment opened to everyone its application
+	// environment's identity provider signs in (#2878), in place of platform
+	// sign-in.
+	ApplicationAccess bool
 	// Status is what the environment answers in place of its release, after
 	// the access check (#2631, #2632); its zero value is online.
 	Status EnvironmentStatus

@@ -203,6 +203,18 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 		endpoints.Commands.PageAllowed = rt.PageAllowed
 		endpoints.Commands.PageAddress = rt.PageAddress
 	}
+	if rt != nil && endpoints.Identity != nil {
+		// A site environment opened to its application's people reads the
+		// application environment's provider (#2878).
+		id := endpoints.Identity
+		rt.Service.IdentityOf = func(ctx context.Context, appID, env string) (string, string, bool) {
+			p, err := id.Store.Provider(ctx, appID, env)
+			if err != nil {
+				return "", "", false
+			}
+			return p.Issuer, p.ClientID, true
+		}
+	}
 	if rt != nil && deps.BindSiteContent != nil {
 		deps.BindSiteContent(&sitetool.Content{Service: rt.Service, ToolAllowed: func(name string) bool {
 			return deps.SitePersonas.ToolAllowed(name, ToolManageSite)
@@ -252,6 +264,12 @@ func applicationDeps(deps Deps, endpoints *epwire.Endpoints, gate *scriptsave.Ga
 	}
 	if sites != nil {
 		d.Sites, d.Contracts = sites.Service, sites.Contracts()
+	}
+	if endpoints != nil && endpoints.Identity != nil {
+		d.Identity, d.IdentityApprovals = endpoints.Identity, endpoints.Approvals
+	}
+	if deps.Authority != nil {
+		d.PersonaOf = func(roles []string) string { name, _ := deps.Authority(roles); return name }
 	}
 	return d
 }

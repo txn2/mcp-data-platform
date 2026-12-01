@@ -35,6 +35,7 @@ import { userHandlers } from "./handlers/users";
 import { connectionInstanceHandlers } from "./handlers/connections";
 import { appdbHandlers } from "./handlers/appdb";
 import { applicationHandlers } from "./handlers/applications";
+import { applicationIdentityHandlers } from "./handlers/applicationIdentity";
 import { siteHandlers } from "./handlers/sites";
 import { approvalHandlers } from "./handlers/approvals";
 import { scriptHandlers } from "./handlers/scripts";
@@ -4961,6 +4962,7 @@ export const handlers = [
   ...userHandlers,
   ...connectionInstanceHandlers,
   ...appdbHandlers,
+  ...applicationIdentityHandlers,
   ...applicationHandlers,
   ...siteHandlers,
   ...approvalHandlers,

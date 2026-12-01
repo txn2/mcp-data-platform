@@ -18,6 +18,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
@@ -94,6 +95,13 @@ type Deps struct {
 	Sites appsvc.Sites
 	// Contracts reads site parts' contracts (#2679); nil checks none.
 	Contracts appsvc.ContractSites
+	// Identity is application environments' own sign-in (#2878), with the
+	// approvals a provider on an environment people use waits on and the
+	// persona a stored secret's allow_personas is checked against; nil
+	// sets no provider.
+	Identity          *appidentity.Service
+	IdentityApprovals appidentity.Approvals
+	PersonaOf         func(roles []string) string
 }
 
 // Service builds the application service over deps, nil without a database.
@@ -143,6 +151,9 @@ func Service(d Deps) *appsvc.Service {
 		svc.AssetVersions = d.AssetVersions
 	}
 	svc.Lister = lister{scripts: scripts, assets: d.Assets, db: d.DB}
+	if d.Identity != nil {
+		svc.Identity = &appidentity.Manager{Apps: svc, Service: d.Identity, Approvals: d.IdentityApprovals, PersonaOf: d.PersonaOf}
+	}
 	return svc
 }
 

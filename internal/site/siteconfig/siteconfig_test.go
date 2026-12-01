@@ -125,14 +125,14 @@ func TestSettings_ReadsEachBoundAndFillsItsDefault(t *testing.T) {
 	assert.Equal(t, Settings{
 		PagesDomain: "pages.example.net", MaxFiles: 7, MaxFileBytes: 8, MaxReleaseBytes: 9,
 		CrawlMaxPages: 10, CrawlMaxBytes: 11, ReleasesKeep: intp(0), ReleasesMode: ModeReport,
-		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90),
+		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90), IdentityPrivateCIDRs: []string{},
 	}, set.Settings(), "0 keeps every release and is read as 0, not as unset")
 
 	assert.Equal(t, Settings{
 		MaxFiles: DefaultMaxFiles, MaxFileBytes: DefaultMaxFileBytes, MaxReleaseBytes: DefaultMaxReleaseBytes,
 		CrawlMaxPages: DefaultCrawlPages, CrawlMaxBytes: DefaultCrawlBytes,
 		ReleasesKeep: intp(DefaultKeepReleases), ReleasesMode: ModeDelete,
-		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90),
+		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90), IdentityPrivateCIDRs: []string{},
 	}, Config{}.Settings(), "an unset bound reads as its default")
 }
 
@@ -184,10 +184,12 @@ func TestWith_SavedSettingsReplaceTheFileAndLeaveTheRest(t *testing.T) {
 	want := saved
 	want.ReleasesKeep, want.ReleasesMode = intp(DefaultKeepReleases), ModeDelete
 	want.TrafficEnabled, want.TrafficMinuteHours, want.TrafficHourDays = new(true), intp(24), intp(90)
+	want.IdentityPrivateCIDRs = []string{}
 	assert.Equal(t, want, got.Settings(), "every saved value is in force, and a section saved before the release limit keeps the file's")
 
 	saved.ReleasesKeep, saved.ReleasesMode = intp(7), ModeReport
 	saved.TrafficEnabled, saved.TrafficMinuteHours, saved.TrafficHourDays = new(true), intp(24), intp(90)
+	saved.IdentityPrivateCIDRs = []string{}
 	assert.Equal(t, saved, base.With(saved).Settings(), "a saved release limit and mode are in force")
 	assert.Equal(t, base.Cache, got.Cache, "the cache is not a saved setting")
 	assert.Equal(t, base.Crawl.AllowPrivateCIDRs, got.Crawl.AllowPrivateCIDRs, "the private ranges are not a saved setting")
@@ -211,4 +213,15 @@ func TestHSTSHeader(t *testing.T) {
 	assert.Empty(t, HSTSConfig{}.Header())
 	assert.Equal(t, "max-age=31536000", HSTSConfig{Enabled: true}.Header())
 	assert.Equal(t, "max-age=600; includeSubDomains", HSTSConfig{Enabled: true, MaxAge: 600, IncludeSubdomains: true}.Header())
+}
+
+// TestIdentityPrivateCIDRs is #2878: the private ranges an application's
+// provider may be on are saved over the file's and refused when malformed.
+func TestIdentityPrivateCIDRs(t *testing.T) {
+	base := Config{Identity: IdentityConfig{AllowPrivateCIDRs: []string{"10.0.0.0/8"}}}
+	assert.Equal(t, []string{"10.0.0.0/8"}, base.Settings().IdentityPrivateCIDRs)
+	assert.Equal(t, []string{"10.0.0.0/8"}, base.With(Settings{}).Identity.AllowPrivateCIDRs, "a section saved before it keeps the file's")
+	assert.Equal(t, []string{"127.0.0.0/8"}, base.With(Settings{IdentityPrivateCIDRs: []string{"127.0.0.0/8"}}).Identity.AllowPrivateCIDRs)
+	bad := Config{Identity: IdentityConfig{AllowPrivateCIDRs: []string{"not-a-range"}}}
+	assert.ErrorContains(t, bad.Validate("portal.example.com", ""), "sites.identity.allow_private_cidrs")
 }

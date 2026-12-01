@@ -111,6 +111,9 @@ func mountOver(mux *http.ServeMux, e *epwire.Endpoints, id identity, settings fu
 	if e.Refusals != nil {
 		h.Refused = e.Refusals.Refused
 	}
+	if e.IdentityCaller != nil {
+		h.Identity = e.IdentityCaller
+	}
 	h.Mount(mux)
 	e.Handler, e.PortalCaller = h, id.auth // an application's page origin answers through it (#2517)
 	if e.Sites != nil {

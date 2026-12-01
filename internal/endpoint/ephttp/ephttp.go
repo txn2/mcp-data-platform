@@ -115,6 +115,9 @@ type Handler struct {
 	// Refused counts a request refused before its handler ran, by endpoint
 	// and reason (#2208). Nil counts nothing.
 	Refused func(endpointID, reason string)
+	// Identity is who an application environment's own identity provider
+	// signed in (#2878), for an application endpoint; nil answers none.
+	Identity AppIdentity
 	// ViewerKey opens the viewer token an authenticated form embedded in an
 	// asset is sent with (epform.ViewerKey, #2177); nil honors none.
 	ViewerKey []byte
@@ -369,6 +372,8 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, t *eprun.Target)
 			return nil, false
 		}
 		return h.optional(r, t), true
+	case epbinding.AuthApplication:
+		return h.application(w, r, t)
 	}
 	httpjson.WriteError(w, http.StatusServiceUnavailable, "the endpoint's access mode is not one this platform answers")
 	return nil, false
@@ -660,4 +665,66 @@ func (ls *limiters) allow(name string, rpm int, key string) bool {
 	}
 	ls.mu.Unlock()
 	return l.l.Allow(key)
+}
+
+// ErrNoApplicationIdentity is an application endpoint whose script runs in no
+// application environment naming an identity provider (#2878).
+var ErrNoApplicationIdentity = errors.New("ephttp: no application identity provider")
+
+const noApplicationIdentity = "this endpoint answers people an application's identity provider signs in, and its script is not part of an application environment that names one"
+
+// AppIdentity is who an application environment's own identity provider
+// signed in (#2878): its session on the application's address, or a bearer
+// access token it issued for one of audiences. Nil caller and nil error is
+// nobody; an error is a credential refused, saying why.
+type AppIdentity interface {
+	Caller(r *http.Request, appID, env string, audiences []string) (*eprun.Caller, error)
+	// SignInURL is where a browser with no session is sent, coming back to
+	// path.
+	SignInURL(path string) string
+}
+
+// application admits a person the endpoint's application environment's
+// provider signed in, and nobody else: no platform session, API key or
+// persona is read (#2878).
+func (h *Handler) application(w http.ResponseWriter, r *http.Request, t *eprun.Target) (*eprun.Caller, bool) {
+	b := t.Binding
+	if h.Identity == nil {
+		httpjson.WriteError(w, http.StatusServiceUnavailable, noApplicationIdentity)
+		return nil, false
+	}
+	caller, err := h.Identity.Caller(r, t.ApplicationID(), t.Environment, b.TokenAudiences)
+	switch {
+	case errors.Is(err, ErrNoApplicationIdentity):
+		httpjson.WriteError(w, http.StatusServiceUnavailable, noApplicationIdentity)
+		return nil, false
+	case errors.Is(err, ErrForbidden):
+		h.refused(b, eprefusal.ReasonCredential)
+		httpjson.WriteError(w, http.StatusForbidden, "the request's credential was refused")
+		return nil, false
+	case err != nil:
+		h.refused(b, eprefusal.ReasonCredential)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="endpoints", error="invalid_token"`)
+		httpjson.WriteError(w, http.StatusUnauthorized, "the bearer token was refused: "+err.Error())
+		return nil, false
+	case caller == nil:
+		h.refused(b, eprefusal.ReasonCredential)
+		if page := pageOf(r); page != nil && b.ResponseMode == epbinding.ResponsePage && r.Method == http.MethodGet {
+			// The target is always the application's own sign-in path; only the
+			// escaped return_to comes from the request.
+			// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+			http.Redirect(w, r, h.Identity.SignInURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the fixed sign-in path; the request URI is only its URL-encoded return_to
+			return nil, false
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="endpoints"`)
+		httpjson.WriteError(w, http.StatusUnauthorized, "this endpoint answers a person signed in through its application's identity provider")
+		return nil, false
+	}
+	key := caller.Issuer + "|" + caller.Subject
+	if !h.callerLimits.allow(b.Name, b.CallerRateLimit, key) {
+		h.refused(b, eprefusal.ReasonCallerRateLimit)
+		tooMany(w, r, b.CallerRateLimit)
+		return nil, false
+	}
+	return caller, true
 }

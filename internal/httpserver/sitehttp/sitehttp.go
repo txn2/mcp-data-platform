@@ -92,6 +92,14 @@ func gatewayDeps(p *platform.Platform, rt *sitewire.Runtime) (sitegw.Deps, error
 	if p.Endpoints().Handler != nil {
 		deps.Pages = sitepages.Over(p, rt, portal)
 	}
+	// An application environment's own sign-in on its site environments'
+	// hosts and its page origin (#2878).
+	if id := p.Endpoints().Identity; id != nil {
+		deps.Identity = id
+		if deps.Pages != nil {
+			deps.Pages.Identity = id
+		}
+	}
 	return deps, nil
 }
 

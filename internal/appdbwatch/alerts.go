@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/appdbdrift"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 // The conditions an application database is alerted on, the last part of
@@ -27,6 +28,64 @@ const driftListed = 5
 
 // keyPrefix opens every alert key of connection.
 func keyPrefix(connection string) string { return AlertFamily + ":" + connection + ":" }
+
+// Stopped says why a recorded condition is no longer checked, or "" when
+// this pass checked it (#2876): a connection that was removed, or a schema
+// whose drift could not be checked (its ledger disagrees with its
+// migrations, it has none, or the expected schema could not be built). Such
+// a condition used to be posted as resolved.
+func Stopped(conns []toolkit.ConnectionDetail, samples []Sample) func(key string) string {
+	present := map[string]bool{}
+	drift := map[string]appdbdrift.Result{}
+	for i, c := range conns {
+		present[c.Name] = true
+		if i >= len(samples) {
+			continue
+		}
+		for _, r := range samples[i].Drift {
+			drift[keyPrefix(c.Name)+ConditionDrift+":"+r.Schema] = r
+		}
+	}
+	return func(key string) string {
+		rest, ok := strings.CutPrefix(key, AlertFamily+":")
+		if !ok {
+			return ""
+		}
+		conn := connectionOf(rest, present)
+		if conn == "" {
+			return "Its connection was removed, so it is no longer checked."
+		}
+		if !strings.HasPrefix(key, keyPrefix(conn)+ConditionDrift+":") {
+			return ""
+		}
+		return driftStopped(drift, key)
+	}
+}
+
+// connectionOf is the longest connection name rest starts with, "" for none.
+func connectionOf(rest string, present map[string]bool) string {
+	conn := ""
+	for name := range present {
+		if strings.HasPrefix(rest, name+":") && len(name) > len(conn) {
+			conn = name
+		}
+	}
+	return conn
+}
+
+// driftStopped is why a schema's drift condition is no longer checked. The
+// check's own reason stays on the connection's page: it can carry the
+// database's error text, which no alert repeats.
+func driftStopped(drift map[string]appdbdrift.Result, key string) string {
+	r, found := drift[key]
+	switch {
+	case !found:
+		return "Its schema is no longer checked for drift."
+	case !r.Checked:
+		return "Its schema's drift could not be checked on this pass; the connection's drift report says why."
+	}
+	return ""
+}
 
 // Findings judges one connection's sample against the settings. Titles and
 // bodies carry counts and object names, never statement or session text.

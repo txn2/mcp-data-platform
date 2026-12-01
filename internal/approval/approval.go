@@ -47,6 +47,17 @@ const (
 	// handler (#2436): a policy, transform or watch runs the highest version
 	// approved for it, with the roles of the administrator who approved it.
 	PurposeCallHandler = "call_handler"
+	// PurposeSiteApplication opens a site environment to everyone its
+	// application environment's identity provider signs in (#2878): Target
+	// is the environment and SourceSHA256 the provider it was asked against.
+	PurposeSiteApplication = "site_application"
+	// SubjectApplicationEnvironment is one environment of an application,
+	// by ApplicationID and Target (#2878).
+	SubjectApplicationEnvironment = "application_environment"
+	// PurposeApplicationIdentity names or changes an application
+	// environment's identity provider (#2878): SourceSHA256 is the
+	// provider's stamp (issuer, client, secret, scopes).
+	PurposeApplicationIdentity = "application_identity"
 )
 
 // The kinds a list filters requests by.
@@ -55,9 +66,12 @@ const (
 	KindHandlerVersion = "handler_version"
 	KindForm           = "form"
 	KindSite           = "site"
+	KindApplication    = "application"
 )
 
-// kindOf is the kind a request is listed under.
+// kindOf is the kind a request is listed under. A purpose with no kind of
+// its own is listed as itself, never as another kind (#2876): every purpose
+// not named here used to be listed, and emailed, as a site's.
 func kindOf(subject, purpose string) string {
 	switch {
 	case subject == SubjectCall:
@@ -66,8 +80,12 @@ func kindOf(subject, purpose string) string {
 		return KindHandlerVersion
 	case purpose == PurposeFormPublic:
 		return KindForm
+	case purpose == PurposeSitePromote, purpose == PurposeSitePublic, purpose == PurposeSiteRedirect, purpose == PurposeSiteApplication:
+		return KindSite
+	case purpose == PurposeApplicationIdentity:
+		return KindApplication
 	}
-	return KindSite
+	return purpose
 }
 
 // The statuses a request moves through. A request is decided once.
@@ -143,7 +161,11 @@ type Request struct {
 	// SiteID is the site an environment request is about (#2604).
 	SiteID string `json:"site_id,omitempty"`
 	// SiteName is the site the release or environment belongs to.
-	SiteName        string     `json:"site_name,omitempty" example:"marketing"`
+	SiteName string `json:"site_name,omitempty" example:"marketing"`
+	// ApplicationID and ApplicationName are the application an
+	// application_environment request is about (#2878).
+	ApplicationID   string     `json:"application_id,omitempty"`
+	ApplicationName string     `json:"application_name,omitempty" example:"partner-portal"`
 	Status          string     `json:"status" example:"pending"`
 	DecidedBy       string     `json:"decided_by,omitempty"`
 	DecidedAt       *time.Time `json:"decided_at,omitempty"`

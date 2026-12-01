@@ -113,7 +113,7 @@ func TestWorker_ADailyChannelsBatchPostsOneBulletin(t *testing.T) {
 	if snd.count() != 1 {
 		t.Fatalf("posted %d messages for a three-document digest, want one bulletin", snd.count())
 	}
-	if got := snd.posts[0].Title; got != "daily: 3 updates today" {
+	if got := snd.posts[0].Title; got != "daily: daily bulletin, 3 updates" {
 		t.Errorf("bulletin title = %q", got)
 	}
 	for _, title := range []string{"**A**", "**B**", "**C**"} {

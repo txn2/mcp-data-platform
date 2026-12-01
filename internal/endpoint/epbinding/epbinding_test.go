@@ -306,3 +306,25 @@ func TestCallable(t *testing.T) {
 		"a form is callable without handle(req)")
 	require.ErrorContains(t, Callable("def handle(:\n"), "does not parse")
 }
+
+// TestBuild_AnApplicationEndpointsAudiences is #2878: an application
+// endpoint names the audiences it accepts a bearer token for; no other mode
+// names any, and a change of mode clears them.
+func TestBuild_AnApplicationEndpointsAudiences(t *testing.T) {
+	app, err := Build(lookup(), nil, Request{Name: "grants", AuthMode: AuthApplication, TokenAudiences: []string{" partner-api ", "partner-api", "", "two"}}, now)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"partner-api", "two"}, app.TokenAudiences)
+	assert.Contains(t, AuthModes, AuthApplication)
+
+	authed, err := Build(lookup(), app, Request{AuthMode: AuthAuthenticated}, now)
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, authed.TokenAudiences, "a change of mode clears them")
+	_, err = Build(lookup(), authed, Request{TokenAudiences: []string{"x"}}, now)
+	assert.ErrorContains(t, err, "token_audiences belong to an application endpoint")
+	many := make([]string, maxCallers+1)
+	for i := range many {
+		many[i] = "aud" + string(rune('a'+i%26)) + string(rune('a'+i/26))
+	}
+	_, err = Build(lookup(), nil, Request{Name: "grants", AuthMode: AuthApplication, TokenAudiences: many}, now)
+	assert.ErrorContains(t, err, "at most")
+}

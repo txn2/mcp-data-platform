@@ -178,3 +178,25 @@ func TestRealDB_EveryRefusalReasonIsStored(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, failures)
 }
+
+// An application endpoint (#2878) is stored with its access mode and the
+// audiences it accepts a bearer token for, and read back with both; the
+// table's own check admits the mode.
+func TestRealDB_AnApplicationEndpointKeepsItsAudiences(t *testing.T) {
+	db := testdb.New(t)
+	scripts, s := scriptstore.New(db), New(db)
+	ctx := context.Background()
+	sc := savedScript(ctx, t, scripts, "grants")
+	b := sample()
+	b.ScriptID, b.Name, b.AuthMode, b.Callers, b.TokenAudiences = sc.ID, "grants", epbinding.AuthApplication, []string{}, []string{"partner-api", "second"}
+	require.NoError(t, s.Set(ctx, b))
+	got, err := s.GetByName(ctx, "grants")
+	require.NoError(t, err)
+	assert.Equal(t, epbinding.AuthApplication, got.AuthMode)
+	assert.Equal(t, []string{"partner-api", "second"}, got.TokenAudiences)
+	b.TokenAudiences = []string{}
+	require.NoError(t, s.Set(ctx, b))
+	got, err = s.GetByName(ctx, "grants")
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, got.TokenAudiences, "no audiences reads back as empty, never null")
+}

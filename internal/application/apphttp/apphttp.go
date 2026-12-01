@@ -125,6 +125,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	mux.Handle("GET "+Prefix+"/{app}/export", wrap(http.HandlerFunc(h.export)))
 	mux.Handle("GET "+Prefix+"/{app}/diagram", wrap(http.HandlerFunc(h.diagram)))
 	h.mountEnvironments(mux, wrap)
+	h.mountIdentity(mux, wrap)
 	if cfg.Databases != nil {
 		mux.Handle("GET "+DatabasesPath, wrap(http.HandlerFunc(h.databases)))
 	}
@@ -176,7 +177,7 @@ func status(err error) int {
 	case errors.As(err, &refused):
 		return http.StatusUnprocessableEntity
 	}
-	return http.StatusInternalServerError
+	return identityStatus(err)
 }
 
 func (*handler) answer(w http.ResponseWriter, v any, err error) {

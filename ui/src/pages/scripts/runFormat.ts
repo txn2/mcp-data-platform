@@ -82,6 +82,8 @@ export function causeNote(run: Pick<ScriptRun, "status" | "cause">): string {
       return "Its workers kept stopping without a result, most often from running out of memory, so it is not run again.";
     case "platform":
       return "The platform could not execute it. Nothing in the script needs fixing; run it again.";
+    case "refused":
+      return "Not run: the script was disabled, deprecated, superseded or made a library after this run was queued. Nothing in the script failed.";
     default:
       return "";
   }

@@ -192,7 +192,10 @@ func (s *Service) Pass(ctx context.Context) error {
 		now.Add(-time.Duration(settings.HistoryDays)*day)); err != nil {
 		return fmt.Errorf("pruning application database health history: %w", err)
 	}
-	if _, err := s.d.Engine.Apply(ctx, AlertFamily, settings.Channels, findings, unjudged...); err != nil {
+	pass := levelalert.Pass{
+		Findings: findings, Unknown: unjudged, Stopped: Stopped(conns, samples), SettingsSavedAt: savedAt(view.UpdatedAt),
+	}
+	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Channels, pass); err != nil {
 		return fmt.Errorf("evaluating application database alerts: %w", err)
 	}
 	return nil
@@ -363,4 +366,10 @@ func (s *Service) pageURL(connection string) string {
 		return ""
 	}
 	return s.d.PageURL(connection)
+}
+
+// savedAt reads a view's updated_at, the zero time for none.
+func savedAt(updated string) time.Time {
+	t, _ := time.Parse(time.RFC3339, updated)
+	return t
 }

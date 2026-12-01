@@ -54,11 +54,14 @@ func (e *storeError) Unwrap() []error { return []error{ErrStore, e.err} }
 // Input is the part of manage_script's input an endpoint handler reads.
 // handler_set kind=endpoint also reads manage_script's timeout_seconds.
 type Input struct {
-	Endpoint        string   `json:"endpoint,omitempty"`
-	Methods         []string `json:"methods,omitempty"`
-	Path            *string  `json:"path,omitempty"`
-	AuthMode        string   `json:"auth_mode,omitempty"`
-	Callers         []string `json:"callers,omitempty"`
+	Endpoint string   `json:"endpoint,omitempty"`
+	Methods  []string `json:"methods,omitempty"`
+	Path     *string  `json:"path,omitempty"`
+	AuthMode string   `json:"auth_mode,omitempty"`
+	Callers  []string `json:"callers,omitempty"`
+	// TokenAudiences are the audiences an application endpoint accepts a
+	// bearer token for (#2878).
+	TokenAudiences  []string `json:"token_audiences,omitempty"`
 	BotCheck        string   `json:"bot_check,omitempty"`
 	CheckedMethods  []string `json:"checked_methods,omitempty"`
 	MaxMemoryBytes  int64    `json:"max_memory_bytes,omitempty"`
@@ -204,7 +207,7 @@ func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) 
 	}
 	in := req.Input
 	b, err := epbinding.Build(sc, prev, epbinding.Request{
-		Name: in.Endpoint, Methods: in.Methods, Path: in.Path, AuthMode: in.AuthMode, Callers: in.Callers,
+		Name: in.Endpoint, Methods: in.Methods, Path: in.Path, AuthMode: in.AuthMode, Callers: in.Callers, TokenAudiences: in.TokenAudiences,
 		BotCheck: in.BotCheck, CheckedMethods: in.CheckedMethods,
 		TimeoutSeconds: req.TimeoutSeconds, MaxMemoryBytes: in.MaxMemoryBytes, MaxBodyBytes: in.MaxBodyBytes,
 		AllowedOrigins: in.AllowedOrigins, RateLimit: in.RateLimit, CallerRateLimit: in.CallerRateLimit,

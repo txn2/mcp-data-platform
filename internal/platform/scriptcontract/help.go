@@ -12,7 +12,7 @@ const LimitsNote = "A draft run is bounded more tightly than a platform run; the
 	"deadline and issues the call again, and the wait is written to the run's log; an " +
 	"upstream's 429 (upstream_retryable) is waited on the same way, at most 3 times. " +
 	"A failed run carries cause (script, upstream, transient, memory, worker_lost, platform, " +
-	"state_conflict) and retryable, which is true only when running it again is expected " +
+	"state_conflict, refused) and retryable, which is true only when running it again is expected " +
 	"to succeed. run_max_memory_bytes is the memory one run may hold " +
 	"(scripts.worker.max_run_memory; 0 is no budget), measured at every host call over the " +
 	"values the script can still reach. A page of rows costs far more once decoded than on the " +

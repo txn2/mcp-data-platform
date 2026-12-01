@@ -8,21 +8,64 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
-// scriptRunSubject is the subject and heading of a failed scheduled run
-// (#1286). It names the script, because that is what the recipient owns and
-// what they will go and look at; the run id is in the body.
+// scriptRunSubject is the subject and heading of a failed run that nobody
+// was present for (#1286): a scheduled one, or one an event started (#2332).
+// It names the script, because that is what the recipient owns and what they
+// will go and look at; the run id is in the body.
 //
 // A payload with no title still renders a meaningful line: a queue row outlives
 // the check that wrote it, so a row enqueued by one build may be delivered by
-// another.
+// another. A row with no trigger predates it and names neither (#2876).
 func scriptRunSubject(p notification.Payload) string {
 	if p.Recovery != nil {
 		return scriptRecoverySubject(p)
 	}
+	what := automationNoun(p.Trigger)
 	if p.ItemTitle == "" {
-		return "A scheduled automation failed"
+		return fmt.Sprintf("%s failed", articled(what))
 	}
-	return fmt.Sprintf("The scheduled automation %q failed", p.ItemTitle)
+	return fmt.Sprintf("The %s %q failed", what, p.ItemTitle)
+}
+
+// Triggers a run alert names (script.TriggerSchedule, runstate.TriggerEvent),
+// spelled here for the reason the causes below are.
+const (
+	triggerSchedule = "schedule"
+	triggerEvent    = "event"
+)
+
+// automationNoun is how an alert names the automation by what started the
+// run: a scheduled run's, an event run's, or neither for a row that predates
+// the trigger (#2876).
+func automationNoun(trigger string) string {
+	switch trigger {
+	case triggerSchedule:
+		return "scheduled automation"
+	case triggerEvent:
+		return "event automation"
+	default:
+		return "automation"
+	}
+}
+
+// articled is noun with its indefinite article, capitalized.
+func articled(noun string) string {
+	if strings.HasPrefix(noun, "e") || strings.HasPrefix(noun, "a") {
+		return "An " + noun
+	}
+	return "A " + noun
+}
+
+// scriptRunOpening is the body's first sentence: what started the run.
+func scriptRunOpening(trigger string) string {
+	switch trigger {
+	case triggerSchedule:
+		return "The platform ran this automation on its schedule and the run did not finish."
+	case triggerEvent:
+		return "The platform ran this automation for an event its webhook source received, and the run did not finish."
+	default:
+		return "A run of this automation that nobody started by hand did not finish."
+	}
 }
 
 // scriptRunBody is the alert's prose body: what failed, and what the script had
@@ -33,14 +76,18 @@ func scriptRunBody(p notification.Payload) string {
 	if p.Recovery != nil {
 		return scriptRecoveryBody(p)
 	}
-	sentences := []string{
-		"The platform ran this automation on its schedule and the run did not finish.",
-	}
+	sentences := []string{scriptRunOpening(p.Trigger)}
 	if p.ItemID != "" {
 		sentences = append(sentences, fmt.Sprintf("Its run is %s.", p.ItemID))
 	}
-	sentences = append(sentences, scriptRunCauseSentence(p.Cause, p.Repeats),
-		"You will not be emailed about further failed runs while it keeps failing; you will be emailed when a run of it next succeeds.")
+	sentences = append(sentences, scriptRunCauseSentence(p.Cause, p.Repeats))
+	if p.Held {
+		// Said only where the incident holds the repeats (#2876): with none
+		// recorded every failure is told, and the alert also goes to chat
+		// channels, so it says notified, not emailed.
+		sentences = append(sentences, "Further failed runs are not announced while it keeps failing; "+
+			"a run of it that next succeeds is.")
+	}
 	body := strings.Join(sentences, " ")
 	if detail := strings.TrimSpace(p.Message); detail != "" {
 		body += "\n\n" + detail
@@ -58,6 +105,8 @@ const (
 	causeWorkerLost = "worker_lost"
 	causePlatform   = "platform"
 	causeState      = "state_conflict"
+	causeRefused    = "refused"
+	causeScript     = "script"
 )
 
 // repeatedFailure is how many runs in a row must fail the same way
@@ -79,12 +128,12 @@ func scriptRunCauseSentence(cause string, repeats int) string {
 		return "It failed because a service it called was unavailable or answered with an error: it timed out, " +
 			"dropped the connection, kept refusing after the platform waited and retried, or answered the " +
 			"script's last call with a server error just before the script stopped. This is usually temporary " +
-			"and there is nothing in the script to fix; the next scheduled run will try again." + repeatedNote(repeats)
+			"and there is nothing in the script to fix; the next run will try again." + repeatedNote(repeats)
 	case causeTransient:
 		return "The script reported this failure as temporary, so there is nothing in it to fix yet; the next " +
-			"scheduled run will try again." + repeatedNote(repeats)
+			"run will try again." + repeatedNote(repeats)
 	case causeMemory:
-		return "It was stopped for holding more memory than a run is allowed. The next scheduled run will stop " +
+		return "It was stopped for holding more memory than a run is allowed. The next run will stop " +
 			"the same way: page the work and export each page (platform.export with append=True), or hold less " +
 			"of each result at once."
 	case causeWorkerLost:
@@ -93,19 +142,33 @@ func scriptRunCauseSentence(cause string, repeats int) string {
 			"each page, or ask an administrator for more memory."
 	case causeState:
 		return "Another run of the script saved its state first, so this run's save was refused; the outputs it " +
-			"wrote stand, and the next scheduled run reads the state the other one saved."
+			"wrote stand, and the next run reads the state the other one saved."
 	case causePlatform:
 		return "The platform could not execute it: the run's session or the script itself could not be read. " +
-			"There is nothing in the script to fix; the next scheduled run will try again."
+			"There is nothing in the script to fix; the next run will try again."
+	case causeRefused:
+		return "The platform did not run it: the script was disabled, deprecated, superseded or made a library " +
+			"after this run was queued, as the failure below says. Nothing in the script failed; runs stop " +
+			"until the script is enabled again or its replacement takes over."
+	case causeScript, "":
+		return scriptCauseSentence(repeats)
 	default:
-		if repeats >= repeatedFailure {
-			return fmt.Sprintf("It has now failed %d runs in a row the same way, so the script needs "+
-				"correcting: find the cause in the failure below, fix it, dry-run it and save it.", repeats)
-		}
-		return "The script raised this failure. If it depends on something outside the script, such as a " +
-			"service that answered with an error or data that changed, the next scheduled run may succeed; " +
-			"if the same failure repeats, the script needs correcting."
+		// A cause this build does not know (a row from a newer one) is
+		// named as it is, never read as the script's fault (#2876).
+		return fmt.Sprintf("It failed with cause %q.", cause) + repeatedNote(repeats)
 	}
+}
+
+// scriptCauseSentence is a failure the script raised: one may be a bad
+// moment outside it, a failure repeated word for word asks for a fix (#1935).
+func scriptCauseSentence(repeats int) string {
+	if repeats >= repeatedFailure {
+		return fmt.Sprintf("It has now failed %d runs in a row the same way, so the script needs "+
+			"correcting: find the cause in the failure below, fix it, dry-run it and save it.", repeats)
+	}
+	return "The script raised this failure. If it depends on something outside the script, such as a " +
+		"service that answered with an error or data that changed, the next run may succeed; " +
+		"if the same failure repeats, the script needs correcting."
 }
 
 // repeatedNote adds, to a failure that is usually temporary, that this one has
@@ -120,10 +183,11 @@ func repeatedNote(repeats int) string {
 // scriptRecoverySubject is the subject and heading of a failing automation's
 // recovery (#2041).
 func scriptRecoverySubject(p notification.Payload) string {
+	what := automationNoun(p.Trigger)
 	if p.ItemTitle == "" {
-		return "A scheduled automation recovered"
+		return fmt.Sprintf("%s recovered", articled(what))
 	}
-	return fmt.Sprintf("The scheduled automation %q recovered", p.ItemTitle)
+	return fmt.Sprintf("The %s %q recovered", what, p.ItemTitle)
 }
 
 // scriptRecoveryBody says which run succeeded, how long the automation was

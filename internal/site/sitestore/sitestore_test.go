@@ -27,12 +27,12 @@ var (
 
 var (
 	siteCols    = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at"}
-	envCols     = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "agents_may_promote", "kept", "public_domains", "tile_failure", "application_id", "application_name"}
+	envCols     = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "agents_may_promote", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access"}
 	releaseCols = []string{"id", "site_id", "number", "source", "note", "file_count", "total_bytes", "manifest_sha256", "redirects", "created_by", "created_at", "base_number", "manifest_parent", "manifest_depth", "rendered", "pruned_at", "headers", "contract", "private_maps"}
 	fileCols    = []string{"path", "sha256", "content_type", "size", "gzip_size", "brotli_size", "stored_in"}
 	deployCols  = []string{"environment", "action", "from_release", "to_release", "actor", "detail", "decided_by", "removed", "created_at"}
 	domainCols  = []string{"hostname", "site_id", "name", "environment", "application_id", "application", "created_by", "created_at", "public", "access_changed_at", "is_primary", "mode", "redirects_to", "primary_public"}
-	routeCols   = []string{"id", "name", "env", "number", "private", "part_of", "part_of_environment", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path"}
+	routeCols   = []string{"id", "name", "env", "number", "private", "part_of", "part_of_environment", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "part_of_id", "application_access"}
 )
 
 func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {
@@ -130,7 +130,7 @@ func TestGetAndGetByName(t *testing.T) {
 	ctx := context.Background()
 	s, mock := newMock(t)
 	env := func() *sqlmock.Rows {
-		return sqlmock.NewRows(envCols).AddRow("dev", 3, false, false, "jane@example.com", rowTime, nil, "online", "", nil, "", false, "", nil, false, 0, "{}", "the page did not finish drawing within 20s", "app_1", "hello").AddRow("prod", 0, true, false, "", rowTime, 5, "online", "", nil, "", false, "", nil, false, 3, "{www.example.org}", "", "", "")
+		return sqlmock.NewRows(envCols).AddRow("dev", 3, false, false, "jane@example.com", rowTime, nil, "online", "", nil, "", false, "", nil, false, 0, "{}", "the page did not finish drawing within 20s", "app_1", "hello", "application").AddRow("prod", 0, true, false, "", rowTime, 5, "online", "", nil, "", false, "", nil, false, 3, "{www.example.org}", "", "", "", "platform")
 	}
 
 	mock.ExpectQuery(q("FROM sites WHERE id = $1")).WithArgs("site_1").WillReturnRows(siteRows("marketing"))
@@ -194,7 +194,7 @@ func TestGetAndGetByName(t *testing.T) {
 
 	mock.ExpectQuery(q("FROM sites WHERE id = $1")).WillReturnRows(siteRows("marketing"))
 	mock.ExpectQuery(q("FROM site_environments")).WillReturnRows(
-		sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, false, 0, "{}", "", "", "").RowError(0, errDown))
+		sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, false, 0, "{}", "", "", "", "platform").RowError(0, errDown))
 	_, err = s.Get(ctx, "site_1")
 	require.ErrorContains(t, err, "list environments")
 }
@@ -207,7 +207,7 @@ func TestList(t *testing.T) {
 		sqlmock.NewRows(siteCols).
 			AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime).
 			AddRow("site_2", "b", "", "o", false, "o", rowTime, rowTime))
-	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_1", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, false, 0, "{}", "", "", ""))
+	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_1", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, false, 0, "{}", "", "", "", "platform"))
 	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_2", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols))
 	got, err := s.List(ctx)
 	require.NoError(t, err)
@@ -286,7 +286,7 @@ func TestSetEnvironment(t *testing.T) {
 	t.Run("a change to an existing environment leaves its place", func(t *testing.T) {
 		s, mock := newMock(t)
 		lock(mock)
-		upsert(mock, false, "site_1", "qa", &yes, nil, "jane@example.com", sql.NullInt64{}, false, (*bool)(nil))
+		upsert(mock, false, "site_1", "qa", &yes, nil, "jane@example.com", sql.NullInt64{}, false, (*bool)(nil), (*string)(nil))
 		mock.ExpectCommit()
 		require.NoError(t, s.SetEnvironment(ctx, "site_1", "qa", set, "jane@example.com"))
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -325,11 +325,11 @@ func TestSetEnvironment(t *testing.T) {
 		s, mock := newMock(t)
 		five := 5
 		lock(mock)
-		upsert(mock, false, "site_1", "qa", nil, nil, "jane@example.com", sql.NullInt64{Int64: 5, Valid: true}, false, (*bool)(nil))
+		upsert(mock, false, "site_1", "qa", nil, nil, "jane@example.com", sql.NullInt64{Int64: 5, Valid: true}, false, (*bool)(nil), (*string)(nil))
 		mock.ExpectCommit()
 		require.NoError(t, s.SetEnvironment(ctx, "site_1", "qa", site.EnvironmentSettings{Keep: &five}, "jane@example.com"), "a limit is written")
 		lock(mock)
-		upsert(mock, false, "site_1", "qa", nil, nil, "jane@example.com", sql.NullInt64{}, true, (*bool)(nil))
+		upsert(mock, false, "site_1", "qa", nil, nil, "jane@example.com", sql.NullInt64{}, true, (*bool)(nil), (*string)(nil))
 		mock.ExpectCommit()
 		require.NoError(t, s.SetEnvironment(ctx, "site_1", "qa", site.EnvironmentSettings{KeepDefault: true}, "jane@example.com"), "back to the default")
 	})
@@ -836,7 +836,7 @@ func TestRouteHost(t *testing.T) {
 		s, mock := newMock(t)
 		domain(mock, domainRow("www.example.com"))
 		mock.ExpectQuery(q("WHERE s.id = $2 AND e.name = $3")).WithArgs(false, "site_1", "prod").
-			WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", "prod", 2, false, "", "", "online", "", nil, "", false))
+			WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", "prod", 2, false, "", "", "online", "", nil, "", false, "", false))
 		mock.ExpectQuery(q("WHERE site_id = $1 AND number = $2")).WithArgs("site_1", 2).
 			WillReturnRows(sqlmock.NewRows(releaseCols).AddRow(releaseRow(2, `[]`)...))
 		r, err := s.RouteHost(ctx, "www.example.com")
@@ -865,7 +865,7 @@ func TestRouteHost(t *testing.T) {
 	t.Run("an environment serving nothing has no release", func(t *testing.T) {
 		s, mock := newMock(t)
 		domain(mock, domainRow("www.example.com"))
-		mock.ExpectQuery(q("WHERE s.id = $2 AND e.name = $3")).WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", "prod", 0, false, "", "", "online", "", nil, "", false))
+		mock.ExpectQuery(q("WHERE s.id = $2 AND e.name = $3")).WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", "prod", 0, false, "", "", "online", "", nil, "", false, "", false))
 		r, err := s.RouteHost(ctx, "www.example.com")
 		require.NoError(t, err)
 		assert.Nil(t, r.Release)
@@ -876,7 +876,7 @@ func TestRouteHost(t *testing.T) {
 		row[8] = false
 		domain(mock, row)
 		mock.ExpectQuery(q("WHERE s.id = $2 AND e.name = $3")).WithArgs(true, "site_1", "prod").
-			WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", "prod", 0, true, "", "", "online", "", nil, "", false))
+			WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", "prod", 0, true, "", "", "online", "", nil, "", false, "", false))
 		r, err := s.RouteHost(ctx, "beta.example.com")
 		require.NoError(t, err)
 		assert.True(t, r.Private)
@@ -895,7 +895,7 @@ func TestRouteOwn(t *testing.T) {
 	s, mock := newMock(t)
 
 	mock.ExpectQuery(q("WHERE s.name = $2 AND e.name = s.main_environment")).WithArgs(true, "marketing").
-		WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", site.EnvDev, 1, true, "", "", "online", "", nil, "", false))
+		WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", site.EnvDev, 1, true, "", "", "online", "", nil, "", false, "", false))
 	mock.ExpectQuery(q("WHERE site_id = $1 AND number = $2")).WillReturnRows(sqlmock.NewRows(releaseCols).AddRow(releaseRow(1, `[]`)...))
 	r, err := s.RouteOwn(ctx, "marketing")
 	require.NoError(t, err)
@@ -911,7 +911,7 @@ func TestRouteOwn(t *testing.T) {
 	_, err = s.RouteOwn(ctx, "marketing")
 	require.ErrorContains(t, err, "read route")
 
-	mock.ExpectQuery(q("WHERE s.name = $2 AND e.name = s.main_environment")).WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", site.EnvDev, 9, true, "", "", "online", "", nil, "", false))
+	mock.ExpectQuery(q("WHERE s.name = $2 AND e.name = s.main_environment")).WillReturnRows(sqlmock.NewRows(routeCols).AddRow("site_1", "marketing", site.EnvDev, 9, true, "", "", "online", "", nil, "", false, "", false))
 	mock.ExpectQuery(q("WHERE site_id = $1 AND number = $2")).WillReturnError(sql.ErrNoRows)
 	_, err = s.RouteOwn(ctx, "marketing")
 	require.ErrorIs(t, err, site.ErrNoRelease, "a pointer at a release that is gone is told as that")

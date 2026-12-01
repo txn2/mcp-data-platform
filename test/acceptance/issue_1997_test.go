@@ -23,6 +23,11 @@ import (
 // tool's data parameter is untyped; the MCP client sends it as an object, an
 // array and a string as literal tools/call params, and a script hands
 // platform.notify a dict. The admin API takes one JSON object per route.
+//
+// Wire forms: notify's data is sent as a JSON object, a JSON array and a
+// string of JSON as literal tools/call params, and handed to platform.notify
+// as a dict from a script; channel, connection and source routes take one
+// JSON object each; trino_query takes sql as a string.
 
 // issue1997Channel registers a webhook channel and removes it when the test
 // ends.
@@ -56,13 +61,14 @@ func issue1997Landed(t *testing.T, c *client, source, title string) issue1997Eve
 	return got
 }
 
-// issue1997All reads every event the source holds whose title is title.
+// issue1997All reads every event the source holds whose title is title; a
+// quote in the title is doubled, as an SQL string literal holds it.
 func issue1997All(t *testing.T, c *client, source, title string) []issue1997Event {
 	t.Helper()
 	out := c.call("trino_query", map[string]any{
 		"connection": issue1870Conn, "purpose": issue1996Purpose,
 		"sql": fmt.Sprintf("SELECT event_id, event_type, payload FROM %s.webhook_%s WHERE json_extract_scalar(payload, '$.title') = '%s'",
-			issue1870Schema, strings.ReplaceAll(source, "-", "_"), title),
+			issue1870Schema, strings.ReplaceAll(source, "-", "_"), strings.ReplaceAll(title, "'", "''")),
 	})
 	rows, _ := out["rows"].([]any)
 	events := make([]issue1997Event, 0, len(rows))

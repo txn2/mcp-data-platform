@@ -23,14 +23,14 @@ var bindingColumns = []string{
 	"id", "script_id", "name", "methods", "path", "auth_mode", "callers", "bot_check", "checked_methods", "timeout_seconds",
 	"max_memory_bytes", "max_body_bytes", "allowed_origins", "rate_limit", "caller_rate_limit", "enabled",
 	"created_by", "updated_by", "created_at", "updated_at", "response_mode", "page_cdns",
-	"page_frame_origins", "page_connect_origins", "page_form_origins", "ip_rate_limit",
+	"page_frame_origins", "page_connect_origins", "page_form_origins", "ip_rate_limit", "token_audiences",
 }
 
 func bindingRow() []driver.Value {
 	return []driver.Value{
 		"e1", "s1", "orders", "{GET,POST}", "/{id}", epbinding.AuthAuthenticated, "{persona:analyst}", "", nil, 10,
 		int64(64 << 20), 1 << 20, "{}", 600, 120, true, "a@example.com", "a@example.com", rowTime, rowTime, "api", "{}",
-		"{https://js.stripe.com}", "{}", nil, 30,
+		"{https://js.stripe.com}", "{}", nil, 30, "{}",
 	}
 }
 
@@ -58,7 +58,7 @@ func TestSet_StoresAndReadsBackTheIdentity(t *testing.T) {
 	mock.ExpectQuery(`^\s*INSERT INTO script_endpoints [^;]*RETURNING id, created_by, created_at, updated_at$`).
 		WithArgs("s1", "orders", sqlmock.AnyArg(), "", epbinding.AuthAuthenticated, sqlmock.AnyArg(), "", sqlmock.AnyArg(),
 			10, int64(64<<20), 1<<20, sqlmock.AnyArg(), 600, 120, true, "a@example.com", "", sqlmock.AnyArg(),
-			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), 0).
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), 0, sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_by", "created_at", "updated_at"}).
 			AddRow("e1", "first@example.com", rowTime, rowTime))
 	b := sample()
@@ -72,14 +72,14 @@ func TestSet_StoresAndReadsBackTheIdentity(t *testing.T) {
 // an id read from another script's binding changes nothing and reads as
 // ErrNotFound; the creator and creation stamp the row had are kept.
 func TestSet_ReplacesTheBindingWithItsID(t *testing.T) {
-	update := regexp.QuoteMeta("WHERE id = $23 AND script_id = $1")
+	update := regexp.QuoteMeta("WHERE id = $24 AND script_id = $1")
 	created := rowTime.Add(-time.Hour)
 
 	s, mock := newMock(t)
 	mock.ExpectQuery(update).
 		WithArgs("s1", "orders", sqlmock.AnyArg(), "", epbinding.AuthAuthenticated, sqlmock.AnyArg(), "", sqlmock.AnyArg(),
 			10, int64(64<<20), 1<<20, sqlmock.AnyArg(), 600, 120, true, "a@example.com", "", sqlmock.AnyArg(),
-			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), 0, "e1").
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), 0, sqlmock.AnyArg(), "e1").
 		WillReturnRows(sqlmock.NewRows([]string{"created_by", "created_at", "updated_at"}).
 			AddRow("first@example.com", created, rowTime))
 	b := sample()

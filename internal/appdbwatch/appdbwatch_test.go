@@ -362,3 +362,29 @@ func TestSmallPieces(t *testing.T) {
 	assert.Equal(t, DefaultTick, svc.d.Tick)
 	assert.Empty(t, svc.pageURL("shop"), "no page without an address")
 }
+
+// TestStopped is #2876: a condition whose connection was removed, or whose
+// schema's drift was not checked on this pass, is no longer checked, and its
+// notice says why rather than calling it resolved.
+func TestStopped(t *testing.T) {
+	conns := []toolkit.ConnectionDetail{{Name: "app"}, {Name: "app-2"}}
+	samples := []Sample{
+		{Drift: []appdbdrift.Result{
+			{Schema: "orders", Checked: true},
+			{Schema: "billing", Checked: false, Reason: "the ledger disagrees with the migrations"},
+		}},
+		{},
+	}
+	stopped := Stopped(conns, samples)
+	for key, want := range map[string]string{
+		"appdb:app:transaction_id_age":  "",
+		"appdb:app-2:connections":       "",
+		"appdb:app:drift:orders":        "",
+		"appdb:app:drift:billing":       "Its schema's drift could not be checked on this pass; the connection's drift report says why.",
+		"appdb:app:drift:dropped":       "Its schema is no longer checked for drift.",
+		"appdb:gone:transaction_id_age": "Its connection was removed, so it is no longer checked.",
+		"storage:unrelated:used":        "",
+	} {
+		assert.Equal(t, want, stopped(key), key)
+	}
+}

@@ -73,6 +73,26 @@ const (
 	// DocumentPlatformFeedback is an agent's report of what the platform
 	// could not do for it (#2820).
 	DocumentPlatformFeedback = "platform.feedback"
+	// DocumentPlatformAlert is one of the platform's own alerts (#2876): a
+	// leveled condition (storage, webhooks, an application database) and its
+	// end, a failed or recovered automation, a revoked connection, a queue
+	// past its threshold. These once reached a JSON receiver as notify.sent,
+	// a person's send.
+	DocumentPlatformAlert = "platform.alert"
+	// DocumentAPIChange is an API catalog spec's change report (#2469).
+	DocumentAPIChange = "api.change"
+	// DocumentAPIWarning is an upstream's deprecation, sunset or removal
+	// warning on an API connection (#2486).
+	DocumentAPIWarning = "api.warning"
+	// DocumentFeedbackPosted is a post to the General feedback channel sent
+	// to the people and channels that handle feedback (#2603).
+	DocumentFeedbackPosted = "feedback.posted"
+	// DocumentBulletin is a daily channel's bulletin of documents of more
+	// than one type.
+	DocumentBulletin = "bulletin"
+	// DocumentUntyped is a document whose producer named no type: named as
+	// such rather than as another producer's (#2876).
+	DocumentUntyped = "document"
 )
 
 // Document source kinds.

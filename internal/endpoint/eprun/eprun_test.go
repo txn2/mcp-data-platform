@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.starlark.net/starlark"
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
@@ -613,4 +614,49 @@ func TestEndpointClaims(t *testing.T) {
 	assert.Equal(t, scriptsession.EndpointCaller{}, endpointClaims(nil))
 	assert.Equal(t, scriptsession.EndpointCaller{UserID: "sub-1", Email: "a@example.com"},
 		endpointClaims(&Caller{UserID: "sub-1", Email: "a@example.com", Persona: "analyst", APIKey: "k"}))
+}
+
+// TestCallerValue_AnApplicationCaller is #2878: a person an application's
+// identity provider signed in reaches the handler with who the provider says
+// they are and the claims mapped, and the audit row names them as the
+// application's person; no token reaches either.
+func TestCallerValue_AnApplicationCaller(t *testing.T) {
+	v, err := callerValue(&Caller{
+		UserID: "application:partner/dev", Email: "dana@partner.example", AuthType: AuthTypeApplication,
+		Issuer: "https://idp.example", Subject: "u-1", EmailVerified: true, Name: "Dana", Claims: map[string]any{"roles": []any{"a"}},
+	})
+	require.NoError(t, err)
+	asDict := func(v starlark.Value) *starlark.Dict {
+		d, ok := v.(*starlark.Dict)
+		require.True(t, ok, "a dict")
+		return d
+	}
+	d := asDict(v)
+	for key, want := range map[string]string{"issuer": `"https://idp.example"`, "subject": `"u-1"`, "auth_type": `"application"`, "email_verified": "True", "claims": `{"roles": ["a"]}`} {
+		got, found, _ := d.Get(starlark.String(key))
+		require.True(t, found, key)
+		assert.Equal(t, want, got.String(), key)
+	}
+	platform, err := callerValue(&Caller{UserID: "u", AuthType: "apikey"})
+	require.NoError(t, err)
+	_, found, _ := asDict(platform).Get(starlark.String("issuer"))
+	assert.False(t, found, "a platform caller has no issuer")
+	none, err := callerValue(nil)
+	require.NoError(t, err)
+	assert.Equal(t, starlark.None, none)
+	empty, err := callerValue(&Caller{AuthType: AuthTypeApplication})
+	require.NoError(t, err)
+	got, _, _ := asDict(empty).Get(starlark.String("claims"))
+	assert.Equal(t, "{}", got.String())
+
+	f := newFixture(t, lookupSource)
+	resp := f.serve(t, Request{
+		Method: "GET", Path: "/endpoints/orders/42", Params: map[string]string{"id": "42"},
+		Caller: &Caller{UserID: "application:partner/dev", Email: "dana@partner.example", AuthType: AuthTypeApplication, Issuer: "https://idp.example", Subject: "u-1"},
+	})
+	require.Equal(t, http.StatusOK, resp.Status, string(resp.Body))
+	e := f.audit.events[len(f.audit.events)-1]
+	assert.Equal(t, "application:partner/dev", e.Parameters["caller_id"])
+	assert.Equal(t, "https://idp.example", e.Parameters["caller_issuer"])
+	assert.Equal(t, "u-1", e.Parameters["caller_subject"])
 }

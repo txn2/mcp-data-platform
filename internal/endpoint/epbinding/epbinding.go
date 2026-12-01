@@ -27,10 +27,15 @@ const (
 	AuthAuthenticated = "authenticated"
 	AuthPublic        = "public"
 	AuthBotCheck      = "bot_check"
+	// AuthApplication answers only people signed in through the identity
+	// provider of the application environment the request runs in, and
+	// bearer access tokens that provider issued for one of TokenAudiences
+	// (#2878). They are never platform users.
+	AuthApplication = "application"
 )
 
 // AuthModes is every access mode, in the order they are offered.
-var AuthModes = []string{AuthAuthenticated, AuthPublic, AuthBotCheck}
+var AuthModes = []string{AuthAuthenticated, AuthPublic, AuthBotCheck, AuthApplication}
 
 // Callers an authenticated endpoint names: every authenticated caller, the
 // callers whose persona is the named one, or the named API key.
@@ -132,6 +137,10 @@ type Binding struct {
 	Callers []string `json:"callers" example:"persona:analyst"`
 	// BotCheck is the named bot check a bot_check endpoint requires.
 	BotCheck string `json:"bot_check,omitempty" example:"default"`
+	// TokenAudiences are the audiences an application endpoint accepts a
+	// bearer access token for, from its application environment's identity
+	// provider (#2878); empty accepts only the signed-in session.
+	TokenAudiences []string `json:"token_audiences" example:"partner-portal-api"`
 	// CheckedMethods are the methods a bot_check endpoint checks, empty for
 	// every method it answers; HEAD is checked where GET is.
 	CheckedMethods []string `json:"checked_methods"`
@@ -238,6 +247,7 @@ type Request struct {
 	Callers         []string
 	BotCheck        string
 	CheckedMethods  []string
+	TokenAudiences  []string
 	TimeoutSeconds  int
 	MaxMemoryBytes  int64
 	MaxBodyBytes    int
@@ -287,7 +297,10 @@ func Build(sc *script.Script, prev *Binding, req Request, now time.Time) (*Bindi
 func apply(b *Binding, req Request) {
 	setString(&b.Name, strings.TrimSpace(req.Name))
 	if req.AuthMode != "" && req.AuthMode != b.AuthMode {
-		b.AuthMode, b.Callers, b.BotCheck, b.CheckedMethods = req.AuthMode, []string{}, "", []string{}
+		b.AuthMode, b.Callers, b.BotCheck, b.CheckedMethods, b.TokenAudiences = req.AuthMode, []string{}, "", []string{}, []string{}
+	}
+	if req.TokenAudiences != nil {
+		b.TokenAudiences = normalizeAudiences(req.TokenAudiences)
 	}
 	if req.Callers != nil {
 		b.Callers = normalizeCallers(req.Callers)
@@ -446,6 +459,10 @@ func (b Binding) validateAuth() error {
 		return fmt.Errorf("callers name who an %s endpoint admits; a %s endpoint names none", AuthAuthenticated, b.AuthMode)
 	case (b.BotCheck != "" || len(b.CheckedMethods) > 0) && b.AuthMode != AuthBotCheck:
 		return fmt.Errorf("bot_check and checked_methods belong to a %s endpoint; a %s endpoint names neither", AuthBotCheck, b.AuthMode)
+	case len(b.TokenAudiences) > 0 && b.AuthMode != AuthApplication:
+		return fmt.Errorf("token_audiences belong to an %s endpoint; a %s endpoint names none", AuthApplication, b.AuthMode)
+	case len(b.TokenAudiences) > maxCallers:
+		return fmt.Errorf("an endpoint names at most %d token audiences", maxCallers)
 	case b.AuthMode == AuthAuthenticated:
 		return b.validateCallers()
 	case b.AuthMode == AuthBotCheck:
@@ -552,4 +569,15 @@ func Callable(source string) error {
 			scriptdialect.HandlerName, epform.SpecName, epform.SubmitName, scriptdialect.HandlerName)
 	}
 	return nil
+}
+
+// normalizeAudiences trims and drops blank or repeated audiences.
+func normalizeAudiences(list []string) []string {
+	out := []string{}
+	for _, a := range list {
+		if a = strings.TrimSpace(a); a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }

@@ -153,8 +153,11 @@ func (s *Service) Pass(ctx context.Context) error {
 		report.GeneratedAt.Add(-time.Duration(settings.HistoryDays)*day)); err != nil {
 		return fmt.Errorf("pruning storage history: %w", err)
 	}
-	if _, err := s.d.Engine.Apply(ctx, AlertFamily, settings.Channels, Findings(report, settings.Settings, s.d.PageURL),
-		Unjudged(report)...); err != nil {
+	pass := levelalert.Pass{
+		Findings: Findings(report, settings.Settings, s.d.PageURL), Unknown: Unjudged(report),
+		Stopped: Stopped(report), SettingsSavedAt: savedAt(settings.UpdatedAt),
+	}
+	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Channels, pass); err != nil {
 		return fmt.Errorf("evaluating storage alerts: %w", err)
 	}
 	return nil
@@ -204,6 +207,38 @@ func Unjudged(r Report) []string {
 		}
 	}
 	return out
+}
+
+// Stopped says why a recorded storage condition is no longer checked, or ""
+// when this pass judged it (#2876): a store gone from the report, or one
+// whose capacity could not be read. Such a condition used to be posted as
+// resolved.
+func Stopped(r Report) func(key string) string {
+	return func(key string) string {
+		if !strings.HasPrefix(key, "storage:") {
+			return ""
+		}
+		var found *StoreView
+		for i := range r.Stores {
+			st := &r.Stores[i]
+			if strings.HasPrefix(key, "storage:"+st.Store+":") && (found == nil || len(st.Store) > len(found.Store)) {
+				found = st
+			}
+		}
+		switch {
+		case found == nil:
+			return "The store is no longer in the storage report, so it is no longer checked."
+		case strings.HasSuffix(key, ":used") && found.PercentUsed == nil:
+			return found.Name + "'s capacity could not be read on this pass, so how full it is was not judged."
+		}
+		return ""
+	}
+}
+
+// savedAt reads a view's updated_at, the zero time for none.
+func savedAt(updated string) time.Time {
+	t, _ := time.Parse(time.RFC3339, updated)
+	return t
 }
 
 // record writes one sample per store read.

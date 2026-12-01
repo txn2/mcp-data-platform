@@ -20,7 +20,7 @@ export interface ApprovalChanges {
 }
 
 /** ApprovalKind is the type a list filters requests by. */
-export type ApprovalKind = "call" | "handler_version" | "form" | "site";
+export type ApprovalKind = "call" | "handler_version" | "form" | "site" | "application";
 
 /** HandlerAsk is one policy that held a call, and what it said. */
 export interface HandlerAsk {
@@ -31,13 +31,24 @@ export interface HandlerAsk {
 
 export interface ApprovalRequest {
   id: string;
-  subject_kind: "script_version" | "site_release" | "site_environment" | "call";
-  purpose: "form_public" | "site_promote" | "site_public" | "site_redirect" | "call_allowance" | "call_handler";
+  subject_kind: "script_version" | "site_release" | "site_environment" | "call" | "application_environment";
+  purpose:
+    | "form_public"
+    | "site_promote"
+    | "site_public"
+    | "site_redirect"
+    | "call_allowance"
+    | "call_handler"
+    | "site_application"
+    | "application_identity";
   kind?: ApprovalKind;
   script_id: string;
   script_name?: string;
   site_release_id?: string;
   site_name?: string;
+  /** The application an application_environment or site_application request is about (#2878). */
+  application_id?: string;
+  application_name?: string;
   /** The environment a site release would serve, or that would become public. */
   target?: string;
   version: number;

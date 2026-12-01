@@ -104,7 +104,7 @@ func TestJSONEnvelopeWithoutAnIDHeaderOrType(t *testing.T) {
 	require.NoError(t, NewWebhookSender(up, "").Send(context.Background(), jsonChannel(), d))
 	var env map[string]any
 	require.NoError(t, json.Unmarshal((*got)[0].body, &env))
-	assert.Equal(t, "notify.sent", env["type"], "a document queued before types reads as a send")
+	assert.Equal(t, "document", env["type"], "a document with no type is named untyped, never a person's send: platform alerts read as notify.sent (#2876)")
 	assert.NotContains(t, env, "data")
 	assert.NotContains(t, env, "deployment")
 	assert.Empty(t, (*got)[0].header.Get("webhook-id"))

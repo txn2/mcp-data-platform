@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
@@ -107,6 +108,9 @@ type Pages struct {
 	Server   PageServer
 	// Authenticate reads the portal session on the handoff route.
 	Authenticate Authenticate
+	// Identity is an application environment's own sign-in (#2878): on the
+	// page origin, the environment the origin runs; nil answers none.
+	Identity AppIdentity
 	// RouteHost says what an added hostname serves.
 	RouteHost func(ctx context.Context, host string) (*site.Route, error)
 	// UseHandoff records a code's hash and reports false when it was used.
@@ -266,6 +270,8 @@ func (p *Pages) serve(w http.ResponseWriter, r *http.Request, appName string) {
 	}
 	w.Header().Set(hdrNosniff, nosniff)
 	switch {
+	case appidentity.Handles(r.URL.Path):
+		p.serveAppSignIn(w, r, entry)
 	case r.URL.Path == pathAuth:
 		p.completeHandoff(w, r, appName)
 	case r.URL.Path == pathViewer:
@@ -344,11 +350,17 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
-// viewer tells a page's script who is signed in on this origin.
+// viewer tells a page's script who is signed in on this origin: a portal
+// person handed over, or a person the application's own provider signed in
+// (#2878).
 func (p *Pages) viewer(w http.ResponseWriter, r *http.Request, app string) {
 	w.Header().Set(hdrCache, noStore)
 	v, ok := p.openViewer(r, app)
 	if !ok {
+		if person := p.appPerson(r, app); person != nil {
+			writeAppViewer(w, person)
+			return
+		}
 		httpjson.WriteError(w, http.StatusUnauthorized, "nobody is signed in on this origin")
 		return
 	}

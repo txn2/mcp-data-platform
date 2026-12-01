@@ -1,7 +1,7 @@
 import type { EndpointAuthMode, ScriptEndpoint } from "@/api/portal/hooks/scriptEndpoint";
 import { Badge } from "@/components/ui/badge";
 import { formatBytes, formatWhen } from "../runFormat";
-import { PUBLIC_NOTE, accessLabel, callersSummary } from "./endpointLabels";
+import { APPLICATION_NOTE, PUBLIC_NOTE, accessLabel, callersSummary } from "./endpointLabels";
 import { formStorage } from "./FormStorageFields";
 import { pageFacts } from "./PageFields";
 
@@ -38,6 +38,24 @@ export function withDefaults(e: ScriptEndpoint): typeof DEFAULTS & ScriptEndpoin
   return { ...DEFAULTS, ...defined } as typeof DEFAULTS & ScriptEndpoint;
 }
 
+// accessFacts are the rows only e's access mode has.
+function accessFacts(e: ReturnType<typeof withDefaults>): [string, string][] {
+  switch (e.auth_mode) {
+    case "authenticated":
+      return [["Admits", callersSummary(e.callers)]];
+    case "bot_check":
+      return [["Checked methods", e.checked_methods.length === 0 ? "Every method" : e.checked_methods.join(", ")]];
+    case "public":
+      return [["Check", PUBLIC_NOTE]];
+    case "application":
+      return [
+        ["Admits", APPLICATION_NOTE],
+        ["Token audiences", (e.token_audiences ?? []).join(", ") || "None: the signed-in session only"],
+      ];
+  }
+  return [];
+}
+
 // factsOf is the binding as rows of label and value.
 function factsOf(endpoint: ScriptEndpoint): [string, string][] {
   const e = withDefaults(endpoint);
@@ -48,11 +66,7 @@ function factsOf(endpoint: ScriptEndpoint): [string, string][] {
     ["Path", pathFact(e.path)],
     ["Access", accessLabel(e)],
   ];
-  if (e.auth_mode === "authenticated") rows.push(["Admits", callersSummary(e.callers)]);
-  if (e.auth_mode === "bot_check") {
-    rows.push(["Checked methods", e.checked_methods.length === 0 ? "Every method" : e.checked_methods.join(", ")]);
-  }
-  if (e.auth_mode === "public") rows.push(["Check", PUBLIC_NOTE]);
+  rows.push(...accessFacts(e));
   rows.push(
     ["Timeout", `${e.timeout_seconds} s`],
     ["Memory", formatBytes(e.max_memory_bytes)],

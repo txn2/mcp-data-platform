@@ -25,6 +25,12 @@ export interface SiteEnvironment {
   public_domains: string[];
   /** Everyone signed in whose persona is not external can open it. */
   internal_view: boolean;
+  /**
+   * Who signs in at its private addresses (#2878): platform sign-in, or
+   * everyone the identity provider of the application environment of its
+   * name signs in, with no platform account.
+   */
+  access?: "platform" | "application";
   /** How many releases it keeps (#2602): its last N distinct releases; 0 keeps every one. */
   keep_releases: number;
   /** True when keep_releases is the deployment's default rather than its own. */
@@ -534,6 +540,8 @@ export function useRevokeSite(site: string) {
 export interface EnvironmentBody {
   requires_approval?: boolean;
   internal_view?: boolean;
+  /** Opening it to the application's people waits in Approvals where it requires approval (#2878). */
+  access?: "platform" | "application";
   /** Administrators only (#2643). */
   agents_may_promote?: boolean;
   /** Takes it offline, redirects it or brings it online (#2631, #2632). */

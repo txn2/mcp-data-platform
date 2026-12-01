@@ -59,6 +59,11 @@ type EnvironmentBody struct {
 	// Public is refused (#2619): public is a setting of a domain.
 	Public       *bool `json:"public,omitempty"`
 	InternalView *bool `json:"internal_view,omitempty"`
+	// Access is who signs in at its private addresses (#2878): platform, or
+	// application for everyone its application environment's identity
+	// provider signs in. Opening it waits in Approvals where the environment
+	// requires approval.
+	Access string `json:"access,omitempty" enums:"platform,application"`
 	// After places a new environment, or moves one, immediately after the
 	// environment it names: dev or one between dev and prod (#2617).
 	After string `json:"after,omitempty"`
@@ -86,5 +91,5 @@ type EnvironmentBody struct {
 // settings reports whether the body changes a setting, beyond status.
 func (b EnvironmentBody) settings() bool {
 	return b.RequiresApproval != nil || b.Public != nil || b.InternalView != nil || b.AgentsMayPromote != nil ||
-		b.After != "" || len(b.KeepReleases) > 0
+		b.After != "" || len(b.KeepReleases) > 0 || b.Access != ""
 }

@@ -34,6 +34,7 @@ func approvalQueueBody(q *notification.ReviewQueue) string {
 			countOf(q.StaleCount, "request")+has(q.StaleCount), countOf(q.StaleAfterDays, "day")))
 	}
 	sentences = append(sentences,
-		"Each one is a call a policy held, or a version of a script that waits to run, until someone it names or an administrator decides it.")
+		"Each one waits for a decision in Approvals: a call a policy held, a script version to run as a policy, transform or watch, "+
+			"a form to serve without signing in, or a site release, public address or redirect.")
 	return strings.Join(sentences, " ")
 }

@@ -6,7 +6,12 @@ export const ACCESS_LABELS: Record<EndpointAuthMode, string> = {
   authenticated: "Authenticated (API key or session)",
   public: "Public",
   bot_check: "Bot check",
+  application: "Signed in through the application",
 };
+
+/** APPLICATION_NOTE is how an application endpoint is marked wherever it is shown (#2878). */
+export const APPLICATION_NOTE =
+  "Admits only people the identity provider of the application environment the request runs in signed in, and bearer tokens it issued for an allowed audience. They are never platform users.";
 
 /** accessLabel is an endpoint's access mode, with the check a bot_check one names. */
 export function accessLabel(e: { auth_mode: EndpointAuthMode; bot_check?: string }): string {

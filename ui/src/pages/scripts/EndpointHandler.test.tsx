@@ -242,3 +242,22 @@ describe("EndpointHandler (#2171)", () => {
     expect(screen.getByText(/needs an approved version/)).toBeInTheDocument();
   });
 });
+
+// #2878: an application endpoint admits the people its application
+// environment's identity provider signs in, and bearer tokens for the
+// audiences listed; an administrator chooses it, and a form's owner is not
+// offered it.
+describe("EndpointEditor application access (#2878)", () => {
+  it("sends the application mode with its token audiences and no callers", () => {
+    admin = true;
+    render(<EndpointEditor scriptId="script-001" endpoint={fresh} onDone={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "grants" } });
+    fireEvent.change(screen.getByLabelText("Access"), { target: { value: "application" } });
+    expect(screen.getByText(/never platform users/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Allowed token audiences"), { target: { value: " partner-api \n\n second " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const input = save.mock.calls[0]![0];
+    expect(input).toMatchObject({ auth_mode: "application", token_audiences: ["partner-api", "second"] });
+    expect(input).not.toHaveProperty("callers");
+  });
+});

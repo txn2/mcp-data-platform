@@ -155,7 +155,7 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		                  WHERE d.site_id = e.site_id AND d.environment = e.name AND d.public), '{}'),
 		       COALESCE((SELECT t.failure FROM site_tiles t
 		                  WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number), ''),
-		       COALESCE(a.id::text, ''), COALESCE(a.name, '')
+		       COALESCE(a.id::text, ''), COALESCE(a.name, ''), e.access
 		  FROM site_environments e
 		  JOIN sites s ON s.id = e.site_id
 		  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name
@@ -175,7 +175,7 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		if err := rows.Scan(&e.Name, &e.Release, &e.RequiresApproval, &e.InternalView, &e.UpdatedBy, &e.UpdatedAt,
 			&keep, &e.Status, &e.StatusMessage, &backAt, &e.RedirectTo, &e.RedirectKeepPath,
 			&e.StatusChangedBy, &changedAt, &e.AgentsMayPromote, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
-			&appID, &appName); err != nil {
+			&appID, &appName, &e.Access); err != nil {
 			return nil, fmt.Errorf("read environment: %w", err)
 		}
 		if appID != "" {
@@ -269,16 +269,17 @@ func (s *Store) SetEnvironment(ctx context.Context, siteID, name string, set sit
 		}
 		var created bool
 		err := tx.QueryRowContext(ctx, `
-			INSERT INTO site_environments (site_id, name, requires_approval, internal_view, updated_by, keep_releases, agents_may_promote)
-			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE), $5, $6::int, COALESCE($8, FALSE))
+			INSERT INTO site_environments (site_id, name, requires_approval, internal_view, updated_by, keep_releases, agents_may_promote, access)
+			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE), $5, $6::int, COALESCE($8, FALSE), COALESCE($9, 'platform'))
 			ON CONFLICT (site_id, name) DO UPDATE
 			   SET requires_approval = COALESCE($3, site_environments.requires_approval),
 			       internal_view = COALESCE($4, site_environments.internal_view),
+			       access = COALESCE($9, site_environments.access),
 			       agents_may_promote = COALESCE($8, site_environments.agents_may_promote),
 			       keep_releases = CASE WHEN $7 THEN NULL ELSE COALESCE($6::int, site_environments.keep_releases) END,
 			       updated_by = EXCLUDED.updated_by, updated_at = NOW()
 			RETURNING xmax = 0`,
-			siteID, name, set.RequiresApproval, set.InternalView, actor, keep, set.KeepDefault, set.AgentsMayPromote).Scan(&created)
+			siteID, name, set.RequiresApproval, set.InternalView, actor, keep, set.KeepDefault, set.AgentsMayPromote, set.Access).Scan(&created)
 		if err != nil {
 			return fmt.Errorf("set environment: %w", err)
 		}
@@ -865,7 +866,8 @@ func (s *Store) RemoveDomain(ctx context.Context, hostname string) error {
 const routeSelect = `
 	SELECT s.id, s.name, e.name, COALESCE(e.release_number, 0), $1::boolean, COALESCE(a.name, ''),
 	       COALESCE(ae.name, ''),
-	       e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path
+	       e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
+	       COALESCE(a.id, ''), e.access = 'application'
 	  FROM site_environments e JOIN sites s ON s.id = e.site_id
 	  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name
 	  LEFT JOIN applications a ON a.id = p.application_id
@@ -908,7 +910,7 @@ func (s *Store) routeOf(ctx context.Context, query string, args ...any) (*site.R
 	var number int
 	var backAt sql.NullTime
 	err := s.db.QueryRowContext(ctx, query, args...).Scan(&r.SiteID, &r.Site, &r.Environment, &number, &r.Private, &r.PartOf, &r.PartOfEnvironment,
-		&r.Status.Status, &r.Status.Message, &backAt, &r.Status.RedirectTo, &r.Status.KeepPath)
+		&r.Status.Status, &r.Status.Message, &backAt, &r.Status.RedirectTo, &r.Status.KeepPath, &r.PartOfID, &r.ApplicationAccess)
 	r.Status.BackAt = timePtr(backAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, site.ErrNoDomain

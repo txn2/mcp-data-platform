@@ -11,6 +11,7 @@ import { AddEnvironmentDialog, PromoteDialog, RemoveEnvironmentDialog } from "./
 import { EnvironmentEndpoints, endpointsOf } from "./EnvironmentEndpoints";
 import { counted, envSchemaOf, prepareTotal, siteLabel, sitePartsCalling } from "./environmentModel";
 import { PrepareDialog } from "./PrepareDialog";
+import { EnvironmentSignIn } from "./EnvironmentSignIn";
 
 // ApplicationEnvironments is where an application runs (#2696): a card per
 // environment in promotion order, each with the release it runs, where its
@@ -26,9 +27,11 @@ import { PrepareDialog } from "./PrepareDialog";
 interface Props {
   detail: ApplicationDetail;
   isAdmin: boolean;
+  /** The owner or an administrator: who sets an environment's identity provider (#2878). */
+  canEdit?: boolean;
 }
 
-export function ApplicationEnvironments({ detail, isAdmin }: Props) {
+export function ApplicationEnvironments({ detail, isAdmin, canEdit = isAdmin }: Props) {
   const app = detail.application;
   const envs = app.environments ?? [];
   const [adding, setAdding] = useState(false);
@@ -55,17 +58,9 @@ export function ApplicationEnvironments({ detail, isAdmin }: Props) {
       }
     >
       <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          A release lands in {envs[0]!.name} and is promoted one environment at a time. Each runs its own release with its own variables
-          {app.schema ? " and its own schema" : ""}; {envs[envs.length - 1]!.name} is what the platform's /endpoints serves. A site environment calls the
-          environment with its name.
-        </p>
+        <EnvironmentsIntro first={envs[0]!.name} last={envs[envs.length - 1]!.name} schema={Boolean(app.schema)} />
         {unprepared && <PrepareBanner detail={detail} onReview={() => setPreparing(true)} />}
-        {failure && (
-          <Alert variant="destructive">
-            <AlertDescription>{failure}</AlertDescription>
-          </Alert>
-        )}
+        <FailureAlert failure={failure} />
         <div className="flex flex-col gap-3 md:flex-row md:items-stretch" data-testid="application-environments">
           {envs.map((e, i) => (
             <div key={e.name} className="flex flex-1 flex-col gap-3 md:flex-row md:items-stretch">
@@ -76,6 +71,7 @@ export function ApplicationEnvironments({ detail, isAdmin }: Props) {
                 next={envs[i + 1]}
                 last={i === envs.length - 1}
                 isAdmin={isAdmin}
+                canEdit={canEdit}
                 onFailure={setFailure}
               />
             </div>
@@ -85,6 +81,24 @@ export function ApplicationEnvironments({ detail, isAdmin }: Props) {
       {adding && <AddEnvironmentDialog detail={detail} onClose={() => setAdding(false)} />}
       {preparing && <PrepareDialog detail={detail} isAdmin={isAdmin} onClose={() => setPreparing(false)} />}
     </SectionCard>
+  );
+}
+
+function EnvironmentsIntro({ first, last, schema }: { first: string; last: string; schema: boolean }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      A release lands in {first} and is promoted one environment at a time. Each runs its own release with its own variables
+      {schema ? " and its own schema" : ""}; {last} is what the platform's /endpoints serves. A site environment calls the environment with its name.
+    </p>
+  );
+}
+
+function FailureAlert({ failure }: { failure: string | null }) {
+  if (!failure) return null;
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>{failure}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -121,6 +135,7 @@ function EnvironmentCard({
   next,
   last,
   isAdmin,
+  canEdit,
   onFailure,
 }: {
   detail: ApplicationDetail;
@@ -128,6 +143,7 @@ function EnvironmentCard({
   next?: ApplicationEnvironment;
   last: boolean;
   isAdmin: boolean;
+  canEdit: boolean;
   onFailure: (msg: string | null) => void;
 }) {
   const schema = envSchemaOf(detail, env.name);
@@ -177,6 +193,7 @@ function EnvironmentCard({
             sites.map((p) => <span key={p.part_id}>{siteLabel(p.part_id)}</span>)
           )}
         </dd>
+        {canEdit && <EnvironmentSignIn detail={detail} env={env.name} />}
       </dl>
       {env.updated_by && (
         <p className="text-xs text-muted-foreground">

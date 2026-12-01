@@ -77,6 +77,10 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 		held:    appstore.New(p.DB()).List,
 	}
 	d.Reach = apprunrole.ReachVia(lister, func(roles []string) string { return personaOf(p, roles) })
+	if e := p.Endpoints(); e != nil && e.Identity != nil {
+		d.Identity, d.IdentityApprovals = e.Identity, e.Approvals
+		d.PersonaOf = func(roles []string) string { return personaOf(p, roles) }
+	}
 	register(mux, wrap, d, routes{
 		isAdmin: isAdmin, audit: p.Audit().Logger(), databases: src.choices,
 		viewAsset: assetViewer(p.PortalShareStore()), endpoints: endpointsOf(p),

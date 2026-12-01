@@ -207,7 +207,7 @@ func (m *Metrics) registerBackgroundInstruments(meter metric.Meter) error {
 	bg.queueItems = r.observableGauge(instQueueItems,
 		"Items in a background queue, labeled by loop (the queue's consumer), kind and state (pending, running, waiting). Read with max.")
 	bg.scriptFailures = r.counter(instScriptRunFailures,
-		"Total managed-script runs that failed, labeled by cause (script, upstream, memory, worker_lost, platform, state_conflict).")
+		"Total managed-script runs that failed, labeled by cause (script, upstream, memory, worker_lost, platform, state_conflict, refused).")
 	bg.scriptShed = r.counter(instScriptRunsShed,
 		"Total managed-script runs a replica stopped and requeued because its memory passed the shed threshold.")
 	bg.scriptLoad = r.floatGauge(instScriptWorkerLoad, "",

@@ -320,6 +320,9 @@ services:
       - "127.0.0.1:9090:8080"
     volumes:
       - ./keycloak-realm.json:/opt/keycloak/data/import/mcp-platform.json:ro
+      # A second realm, partner: an application's own identity provider
+      # (#2878), whose people have no platform account.
+      - ./keycloak-partner-realm.json:/opt/keycloak/data/import/partner.json:ro
     depends_on:
       postgres:
         condition: service_healthy

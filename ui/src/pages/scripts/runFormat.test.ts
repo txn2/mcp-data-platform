@@ -285,6 +285,7 @@ describe("causeNote", () => {
     expect(causeNote({ status: "failed", cause: "memory" })).toContain("append=True");
     expect(causeNote({ status: "failed", cause: "worker_lost" })).toContain("not run again");
     expect(causeNote({ status: "failed", cause: "platform" })).toContain("run it again");
+    expect(causeNote({ status: "failed", cause: "refused" })).toContain("Nothing in the script failed");
     expect(causeNote({ status: "failed", cause: "script" })).toBe("");
     expect(causeNote({ status: "succeeded", cause: "upstream" })).toBe("");
   });

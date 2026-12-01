@@ -83,6 +83,13 @@ func (s *Service) Promote(ctx context.Context, actor Actor, req PromoteRequest) 
 	if err := s.move(ctx, actor, repoint{st: st, env: target, to: rel.Number, action: site.ActionPromote}); err != nil {
 		return nil, err
 	}
+	if s.Approvals != nil {
+		// An agent's request for this release stays pending otherwise, and an
+		// agent cannot decide a site request (#2873).
+		s.Approvals.SettleRelease(ctx, actor.Email, approval.SubmitRelease{
+			ReleaseID: rel.ID, Site: st.Name, Number: rel.Number, Target: target.Name, Digest: rel.ManifestSHA256,
+		})
+	}
 	out.URL = s.Address(ctx, st, target.Name)
 	return out, nil
 }

@@ -37,7 +37,7 @@ const checkConstraint = "script_endpoints_bot_check_fkey"
 const columns = `id, script_id, name, methods, path, auth_mode, callers, COALESCE(bot_check, ''), checked_methods,
 	timeout_seconds, max_memory_bytes, max_body_bytes, allowed_origins, rate_limit, caller_rate_limit, enabled,
 	created_by, updated_by, created_at, updated_at, response_mode, page_cdns,
-	page_frame_origins, page_connect_origins, page_form_origins, ip_rate_limit`
+	page_frame_origins, page_connect_origins, page_form_origins, ip_rate_limit, token_audiences`
 
 const selectBinding = "SELECT " + columns + " FROM script_endpoints"
 
@@ -58,11 +58,11 @@ func scan(r rowScanner) (*epbinding.Binding, error) {
 	err := r.Scan(&b.ID, &b.ScriptID, &b.Name, pq.Array(&b.Methods), &b.Path, &b.AuthMode, pq.Array(&b.Callers),
 		&b.BotCheck, pq.Array(&b.CheckedMethods), &b.TimeoutSeconds, &b.MaxMemoryBytes, &b.MaxBodyBytes, pq.Array(&b.AllowedOrigins), &b.RateLimit,
 		&b.CallerRateLimit, &b.Enabled, &b.CreatedBy, &b.UpdatedBy, &b.CreatedAt, &b.UpdatedAt, &b.ResponseMode, pq.Array(&b.PageCDNs),
-		pq.Array(&b.PageFrameOrigins), pq.Array(&b.PageConnectOrigins), pq.Array(&b.PageFormOrigins), &b.IPRateLimit)
+		pq.Array(&b.PageFrameOrigins), pq.Array(&b.PageConnectOrigins), pq.Array(&b.PageFormOrigins), &b.IPRateLimit, pq.Array(&b.TokenAudiences))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each caller says what it was reading
 	}
-	for _, list := range []*[]string{&b.AllowedOrigins, &b.Callers, &b.CheckedMethods, &b.PageCDNs, &b.PageFrameOrigins, &b.PageConnectOrigins, &b.PageFormOrigins} {
+	for _, list := range []*[]string{&b.AllowedOrigins, &b.Callers, &b.CheckedMethods, &b.PageCDNs, &b.PageFrameOrigins, &b.PageConnectOrigins, &b.PageFormOrigins, &b.TokenAudiences} {
 		if *list == nil {
 			*list = []string{}
 		}
@@ -80,6 +80,7 @@ func (s *Store) Set(ctx context.Context, b *epbinding.Binding) error {
 		pq.Array(nonNil(b.CheckedMethods)), b.TimeoutSeconds, b.MaxMemoryBytes, b.MaxBodyBytes,
 		pq.Array(nonNil(b.AllowedOrigins)), b.RateLimit, b.CallerRateLimit, b.Enabled, b.UpdatedBy, b.ResponseMode, pq.Array(nonNil(b.PageCDNs)),
 		pq.Array(nonNil(b.PageFrameOrigins)), pq.Array(nonNil(b.PageConnectOrigins)), pq.Array(nonNil(b.PageFormOrigins)), b.IPRateLimit,
+		pq.Array(nonNil(b.TokenAudiences)),
 	}
 	var err error
 	if b.ID == "" {
@@ -106,20 +107,21 @@ const insertBinding = `
 		INSERT INTO script_endpoints (script_id, name, methods, path, auth_mode, callers, bot_check, checked_methods,
 		                              timeout_seconds, max_memory_bytes, max_body_bytes, allowed_origins, rate_limit,
 		                              caller_rate_limit, enabled, created_by, updated_by, response_mode, page_cdns,
-		                              page_frame_origins, page_connect_origins, page_form_origins, ip_rate_limit)
+		                              page_frame_origins, page_connect_origins, page_form_origins, ip_rate_limit, token_audiences)
 		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, COALESCE(NULLIF($17, ''), 'api'), $18,
-		        $19, $20, $21, $22)
+		        $19, $20, $21, $22, $23)
 		RETURNING id, created_by, created_at, updated_at`
 
-// updateBinding replaces the binding $23 of the script $1.
+// updateBinding replaces the binding $24 of the script $1.
 const updateBinding = `
 		UPDATE script_endpoints
 		   SET name = $2, methods = $3, path = $4, auth_mode = $5, callers = $6, bot_check = NULLIF($7, ''),
 		       checked_methods = $8, timeout_seconds = $9, max_memory_bytes = $10, max_body_bytes = $11,
 		       allowed_origins = $12, rate_limit = $13, caller_rate_limit = $14, enabled = $15,
 		       updated_by = $16, updated_at = NOW(), response_mode = COALESCE(NULLIF($17, ''), 'api'), page_cdns = $18,
-		       page_frame_origins = $19, page_connect_origins = $20, page_form_origins = $21, ip_rate_limit = $22
-		 WHERE id = $23 AND script_id = $1
+		       page_frame_origins = $19, page_connect_origins = $20, page_form_origins = $21, ip_rate_limit = $22,
+		       token_audiences = $23
+		 WHERE id = $24 AND script_id = $1
 		RETURNING created_by, created_at, updated_at`
 
 // nonNil is list, or an empty list for nil: a NOT NULL array column takes no

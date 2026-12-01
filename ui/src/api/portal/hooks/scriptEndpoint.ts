@@ -13,7 +13,9 @@ import { scriptsKey } from "./scriptKeys";
 // EndpointAuthMode is who an endpoint answers (#2259): a platform API key or a
 // browser session among its callers, anyone with no check, or anyone who
 // passes the bot check it names.
-export type EndpointAuthMode = "authenticated" | "public" | "bot_check";
+// application answers people the application environment's own identity
+// provider signs in (#2878), never platform users.
+export type EndpointAuthMode = "authenticated" | "public" | "bot_check" | "application";
 
 // ListedEndpoint is a listed script's endpoint (#2259): where it answers, who
 // it admits and whether it is on.
@@ -48,6 +50,8 @@ export interface ScriptEndpoint {
   // callers is who an authenticated endpoint admits: "*", "persona:<name>"
   // or "api_key:<name>"; empty admits no one.
   callers?: string[];
+  /** The audiences an application endpoint accepts a bearer token for (#2878); empty accepts only the session. */
+  token_audiences?: string[];
   // bot_check is the check a bot_check endpoint names, and checked_methods
   // the methods it checks, empty for every one.
   bot_check?: string;
@@ -108,6 +112,7 @@ export interface ScriptEndpointInput {
   path?: string;
   auth_mode?: EndpointAuthMode;
   callers?: string[];
+  token_audiences?: string[];
   bot_check?: string;
   checked_methods?: string[];
   timeout_seconds?: number;

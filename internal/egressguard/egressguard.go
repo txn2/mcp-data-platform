@@ -247,15 +247,36 @@ func containsAny(prefixes []netip.Prefix, a netip.Addr) bool {
 // classifier would refuse it.
 func (g *Guard) permitted(a netip.Addr) (ok bool, why refusal) {
 	a = a.Unmap()
-	for _, p := range g.allowPrivate {
-		if p.Contains(a) {
-			return true, refusal{}
-		}
+	if g.listed(a) {
+		return true, refusal{}
 	}
 	if r := ipBlockedReason(a); r.class != "" {
 		return false, r
 	}
 	return true, refusal{}
+}
+
+// vet is why a, an address host resolved to, may not be dialed, nil when it
+// may. An internal name reaches only an address inside a listed range.
+func (g *Guard) vet(host string, a netip.Addr, internalName bool) error {
+	if internalName && !g.listed(a) {
+		return &BlockedError{Host: host, Reason: "internal hostname", Class: ClassInternalHostname}
+	}
+	if ok, why := g.permitted(a); !ok {
+		return &BlockedError{Host: host, Reason: why.reason, Class: why.class}
+	}
+	return nil
+}
+
+// listed reports whether a is inside a range the operator listed.
+func (g *Guard) listed(a netip.Addr) bool {
+	a = a.Unmap()
+	for _, p := range g.allowPrivate {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // DialContext resolves the hostname once, filters the answers, and dials only
@@ -271,7 +292,12 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 	if err != nil {
 		return nil, fmt.Errorf("egressguard: dial port %q: %w", portStr, err)
 	}
-	if hostnameBlocked(host) {
+	// An internal name (localhost, *.internal, *.svc.cluster.local) is
+	// refused unless the operator listed private ranges, and then reaches
+	// only the addresses inside them: the name alone never admits a
+	// destination, the listed range does.
+	internalName := hostnameBlocked(host)
+	if internalName && len(g.allowPrivate) == 0 {
 		return nil, &BlockedError{Host: host, Reason: "internal hostname", Class: ClassInternalHostname}
 	}
 	addrs, err := g.lookup(ctx, host)
@@ -280,9 +306,8 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 	}
 	var lastErr error
 	for _, a := range addrs {
-		ok, why := g.permitted(a)
-		if !ok {
-			lastErr = &BlockedError{Host: host, Reason: why.reason, Class: why.class}
+		if refused := g.vet(host, a, internalName); refused != nil {
+			lastErr = refused
 			continue
 		}
 		conn, derr := g.dialIP(ctx, network, netip.AddrPortFrom(a.Unmap(), uint16(port)))
