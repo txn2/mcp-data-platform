@@ -273,9 +273,9 @@ func (p *Pages) serve(w http.ResponseWriter, r *http.Request, appName string) {
 	case appidentity.Handles(r.URL.Path):
 		p.serveAppSignIn(w, r, entry)
 	case r.URL.Path == pathAuth:
-		p.completeHandoff(w, r, appName)
+		p.completeHandoff(w, r, entry.app.ID)
 	case r.URL.Path == pathViewer:
-		p.viewer(w, r, appName)
+		p.viewer(w, r, entry.app)
 	case strings.HasPrefix(r.URL.Path, prefixStatic):
 		p.static(w, r, entry, strings.TrimPrefix(r.URL.Path, prefixStatic))
 	case strings.HasPrefix(r.URL.Path, prefixEP):
@@ -297,7 +297,7 @@ func (p *Pages) endpoint(w http.ResponseWriter, r *http.Request, a *application.
 	}
 	p.Server.ServePage(w, r, ephttp.PageRoute{
 		Application: a.ID, Name: name, Rest: rest, Nonce: base64.RawStdEncoding.EncodeToString(raw[:]),
-		Caller: func(req *http.Request) (*eprun.Caller, error) { return p.caller(req, a.Name) },
+		Caller: func(req *http.Request) (*eprun.Caller, error) { return p.caller(req, a.ID) },
 		SignIn: func(rw http.ResponseWriter, req *http.Request) { p.signIn(rw, req, a.Name) },
 		// The application's own cookies (#2555), withheld from a request that
 		// changes something and does not prove it came from this origin:
@@ -320,8 +320,8 @@ func (p *Pages) cookiePrefix() string {
 // changes something must prove it came from this origin: a sibling page
 // origin under one pages domain is same-site, so SameSite alone would let one
 // application's script act as a visitor to another.
-func (p *Pages) caller(r *http.Request, app string) (*eprun.Caller, error) {
-	v, ok := p.openViewer(r, app)
+func (p *Pages) caller(r *http.Request, appID string) (*eprun.Caller, error) {
+	v, ok := p.openViewer(r, appID)
 	if !ok {
 		return nil, nil //nolint:nilnil // nobody
 	}
@@ -331,12 +331,16 @@ func (p *Pages) caller(r *http.Request, app string) (*eprun.Caller, error) {
 	return &eprun.Caller{UserID: v.UserID, Email: v.Email, AuthType: v.AuthType, Admin: v.Admin, Persona: v.Persona}, nil
 }
 
-func (p *Pages) openViewer(r *http.Request, app string) (epform.Viewer, bool) {
+// openViewer reads the origin's viewer cookie. Its scope is the
+// application's id, never its name (#2875): a name is freed by a rename or a
+// delete and can be taken by another application, which must not open the
+// cookies the first one's visitors still hold.
+func (p *Pages) openViewer(r *http.Request, appID string) (epform.Viewer, bool) {
 	c, err := r.Cookie(p.cookieName(cookieViewer))
 	if err != nil {
 		return epform.Viewer{}, false
 	}
-	v, err := epform.OpenViewer(p.viewerKey(), viewerScope+app, c.Value, p.now())
+	v, err := epform.OpenViewer(p.viewerKey(), viewerScope+appID, c.Value, p.now())
 	return v, err == nil
 }
 
@@ -353,11 +357,11 @@ func sameOrigin(r *http.Request) bool {
 // viewer tells a page's script who is signed in on this origin: a portal
 // person handed over, or a person the application's own provider signed in
 // (#2878).
-func (p *Pages) viewer(w http.ResponseWriter, r *http.Request, app string) {
+func (p *Pages) viewer(w http.ResponseWriter, r *http.Request, app *application.Application) {
 	w.Header().Set(hdrCache, noStore)
-	v, ok := p.openViewer(r, app)
+	v, ok := p.openViewer(r, app.ID)
 	if !ok {
-		if person := p.appPerson(r, app); person != nil {
+		if person := p.appPerson(r, app.Name); person != nil {
 			writeAppViewer(w, person)
 			return
 		}
@@ -415,21 +419,22 @@ func isLocalURL(p string) bool {
 
 // originHost is the host to send a person back to for an application, read
 // from the stored application or hostname and the configured port and never
-// from the request, which only selects it. Empty when host is not one of that
-// application's origins.
-func (p *Pages) originHost(ctx context.Context, host, app string) string {
+// from the request, which only selects it, and the application's id, which the
+// handoff is scoped to. Empty when host is not one of that application's
+// origins.
+func (p *Pages) originHost(ctx context.Context, host, app string) (origin, appID string) {
 	if !hostShape.MatchString(host) || app == "" {
-		return ""
+		return "", ""
 	}
 	entry := p.application(ctx, app)
 	if entry == nil {
-		return ""
+		return "", ""
 	}
 	stored := p.storedHost(ctx, site.NormalizeHost(host), entry.app.Name)
 	if stored == "" || p.PublicPort == "" {
-		return stored
+		return stored, entry.app.ID
 	}
-	return stored + ":" + p.PublicPort
+	return stored + ":" + p.PublicPort, entry.app.ID
 }
 
 // storedHost is the record naming h as an origin of the application, "" for
@@ -459,7 +464,7 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
 		return
 	}
-	origin := p.originHost(r.Context(), host, app)
+	origin, appID := p.originHost(r.Context(), host, app)
 	if !stateShape.MatchString(state) || origin == "" {
 		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
 		return
@@ -474,7 +479,7 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, epformpage.LoginURL(r.URL.RequestURI()), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the request URI is only its URL-encoded return_to value
 		return
 	}
-	code, err := epform.SignViewerFor(p.handoffKey(), handoffScope+app+":"+state, epform.Viewer{
+	code, err := epform.SignViewerFor(p.handoffKey(), handoffScope+appID+":"+state, epform.Viewer{
 		UserID: caller.UserID, Email: caller.Email, AuthType: caller.AuthType, Admin: caller.Admin, Persona: caller.Persona,
 	}, p.now(), handoffTTL)
 	if err != nil {
@@ -493,7 +498,7 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 // completeHandoff trades a code for the origin's viewer cookie. A code opens
 // only for this application, only in the browser holding the state it was
 // issued for, and only once.
-func (p *Pages) completeHandoff(w http.ResponseWriter, r *http.Request, app string) {
+func (p *Pages) completeHandoff(w http.ResponseWriter, r *http.Request, appID string) {
 	w.Header().Set(hdrCache, noStore)
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	q := r.URL.Query()
@@ -503,7 +508,7 @@ func (p *Pages) completeHandoff(w http.ResponseWriter, r *http.Request, app stri
 		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in could not be completed; open the page again")
 		return
 	}
-	v, err := epform.OpenViewer(p.handoffKey(), handoffScope+app+":"+digest(state.Value), code, p.now())
+	v, err := epform.OpenViewer(p.handoffKey(), handoffScope+appID+":"+digest(state.Value), code, p.now())
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in could not be completed; open the page again")
 		return
@@ -513,7 +518,7 @@ func (p *Pages) completeHandoff(w http.ResponseWriter, r *http.Request, app stri
 		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in was already used; open the page again")
 		return
 	}
-	token, err := epform.SignViewer(p.viewerKey(), viewerScope+app, v, p.now())
+	token, err := epform.SignViewer(p.viewerKey(), viewerScope+appID, v, p.now())
 	if err != nil {
 		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment cannot sign a viewer in")
 		return

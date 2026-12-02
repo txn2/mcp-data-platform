@@ -35,6 +35,9 @@ The application answers at `https://<application>.<pages_domain>/`:
 | `/_static/<asset name>` | an asset part, at the version the release pins |
 | `/_viewer` | who is signed in on this origin, as JSON |
 
+Renaming the application moves this address: the old one stops working at
+once, and `/` then serves the endpoint named after the new name.
+
 A path template's last segment may be a catch-all, `{name...}`: it matches the
 rest of the path at any depth, including none, and the handler reads it as
 `req["params"]["name"]`, with no leading slash (`/products/shoe` is

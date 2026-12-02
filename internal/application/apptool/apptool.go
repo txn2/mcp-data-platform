@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -66,15 +67,17 @@ type Input struct {
 	Command     string `json:"command"`
 	Application string `json:"application,omitempty"`
 	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	Connection  string `json:"connection,omitempty"`
-	Schema      string `json:"schema,omitempty"`
-	OwnerEmail  string `json:"owner_email,omitempty"`
-	Kind        string `json:"kind,omitempty"`
-	PartID      string `json:"part_id,omitempty"`
-	Note        string `json:"note,omitempty"`
-	ToRelease   int    `json:"to_release,omitempty"`
-	Release     int    `json:"release,omitempty"`
+	// Description is create's and update's; update leaves it as it is when
+	// omitted.
+	Description *string `json:"description,omitempty"`
+	Connection  string  `json:"connection,omitempty"`
+	Schema      string  `json:"schema,omitempty"`
+	OwnerEmail  string  `json:"owner_email,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
+	PartID      string  `json:"part_id,omitempty"`
+	Note        string  `json:"note,omitempty"`
+	ToRelease   int     `json:"to_release,omitempty"`
+	Release     int     `json:"release,omitempty"`
 	// Bundle is the managed resource an import reads, by id or URI.
 	Bundle string `json:"bundle,omitempty"`
 	// Map names, for each connection and secret the bundle names, the one on
@@ -103,6 +106,8 @@ type Input struct {
 	Value    string `json:"value,omitempty"`
 	// Save saves what prepare shows (#2709).
 	Save bool `json:"save,omitempty"`
+	// RenameTo is the name update renames the application to (#2875).
+	RenameTo string `json:"rename_to,omitempty"`
 	IdentityInput
 }
 
@@ -116,6 +121,8 @@ type Bundles interface {
 type Tool struct {
 	Service *appsvc.Service
 	Bundles Bundles
+	// Renamer renames applications (#2875); nil refuses a rename.
+	Renamer *apprename.Renamer
 }
 
 // Register adds manage_application to the server.
@@ -126,11 +133,11 @@ func (t *Tool) Register(server *mcp.Server) {
 	toolkit.AddTool(server, &mcp.Tool{
 		Name:        ToolName,
 		Title:       "Manage Applications",
-		Description: description + identityDescription,
+		Description: description + identityDescription + renameDescription,
 		InputSchema: schema(),
 		Annotations: toolkit.WriteAnnotations(true),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
-		return t.Handle(ctx, in)
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
+		return t.HandleRequest(ctx, req, in)
 	})
 }
 
@@ -214,7 +221,8 @@ func baseSchema() map[string]any {
 			"command":     map[string]any{keyType: typString, "enum": Commands, keyDesc: "The operation."},
 			"application": str("The application, by name or id (every command but create, list and import)."),
 			"name":        str("create: the application's name, a lowercase slug."),
-			keyDesc:       str("create, update: what the application is."),
+			keyDesc:       str("create, update: what the application is. update leaves it as it is when omitted."),
+			"rename_to":   str("update: the application's new name, a lowercase slug no other application or site holds (owner and administrators). The result's changes say what moved with it."),
 			"connection":  str("create: the application database connection its schema is on (with schema). Same as add_part kind schema afterwards."),
 			"schema": str("create: the schema whose migrations a release applies (with connection). Same as add_part kind schema afterwards. " +
 				"add_environment: the schema the new environment runs in, created from the last environment's structure; <schema>_<environment> when omitted."),
@@ -272,11 +280,21 @@ func insideRun(ctx context.Context) bool {
 
 func isRead(cmd string) bool { return slices.Contains(Reads, cmd) }
 
-// Handle runs one command.
+// Handle runs one command with no request to ask the person through: a
+// rename that waits on them is filed in Approvals.
 func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, error) {
+	return t.HandleRequest(ctx, nil, in)
+}
+
+// HandleRequest runs one command. A rename that waits on the person asks
+// them through their client, or files a request (#2875).
+func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
 	if !isRead(in.Command) && insideRun(ctx) {
 		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: a run never " +
 			"changes what an application is or what it serves. Make the change from your own session.")
+	}
+	if in.Command == CmdUpdate && in.RenameTo != "" {
+		return t.update(ctx, req, actorOf(ctx), in), nil, nil
 	}
 	v, err := t.run(ctx, actorOf(ctx), in)
 	if err != nil {
@@ -295,7 +313,7 @@ func (t *Tool) handlers() map[string]handler {
 	return map[string]handler{
 		CmdCreate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
 			return s.Create(ctx, actor, application.Application{ //nolint:wrapcheck // the caller's message
-				Name: in.Name, Description: in.Description, Connection: in.Connection, Schema: in.Schema,
+				Name: in.Name, Description: deref(in.Description), Connection: in.Connection, Schema: in.Schema,
 			})
 		},
 		CmdGet: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
@@ -305,11 +323,7 @@ func (t *Tool) handlers() map[string]handler {
 			return listResult(s.Store.List(ctx))
 		},
 		CmdUpdate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			a, err := s.Update(ctx, actor, in.Application, in.Description, in.OwnerEmail)
-			if err != nil || in.ContractVersion == nil {
-				return a, err //nolint:wrapcheck // the caller's message
-			}
-			return s.SetContract(ctx, actor, in.Application, *in.ContractVersion) //nolint:wrapcheck // the caller's message
+			return t.updateRecord(ctx, actor, in.Application, in)
 		},
 		CmdDelete: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
 			if err := s.Delete(ctx, actor, in.Application); err != nil {
@@ -414,6 +428,13 @@ func message(err error) string {
 		return refused.Msg
 	}
 	return err.Error()
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func errorResult(msg string) (*mcp.CallToolResult, any, error) {

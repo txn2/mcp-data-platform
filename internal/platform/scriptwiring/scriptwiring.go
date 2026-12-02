@@ -162,6 +162,8 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// A draft of a script not yet an application's part runs in the
 	// application it names (#2709).
 	layer.SetDraftApplications(appstore.DraftIn(deps.DB))
+	// update rename_to renames a script (#2875).
+	layer.SetRenamer(ScriptRenamer(deps.DB, endpoints, deps.Audit, deps.Authority))
 	appDeps := applicationDeps(deps, endpoints, layer.SaveGate(), sites)
 	appDeps.Handlers = layer.Handlers()
 	if svc := appwire.Register(deps.Server, appDeps); svc != nil {
@@ -267,6 +269,12 @@ func applicationDeps(deps Deps, endpoints *epwire.Endpoints, gate *scriptsave.Ga
 	}
 	if endpoints != nil && endpoints.Identity != nil {
 		d.Identity, d.IdentityApprovals = endpoints.Identity, endpoints.Approvals
+	}
+	if endpoints != nil && endpoints.Approvals != nil {
+		d.RenameApprovals = endpoints.Approvals
+	}
+	if deps.Audit != nil {
+		d.Audit = deps.Audit
 	}
 	if deps.Authority != nil {
 		d.PersonaOf = func(roles []string) string { name, _ := deps.Authority(roles); return name }

@@ -20,7 +20,7 @@ import { useAuthStore } from "@/stores/auth";
 import { PreviewButton } from "@/pages/scripts/endpoints/FormPublish";
 import { formatWhen } from "@/pages/scripts/runFormat";
 import { AllRequestsLink, DecidedNote, FromAgent, NothingPending, StatusBadges, fromAgent } from "./ApprovalViews";
-import { ApplicationAccessRequest, ApplicationIdentityRequest } from "./ApplicationRequests";
+import { ApplicationAccessRequest, ApplicationIdentityRequest, RenameRequest } from "./ApplicationRequests";
 
 // ApprovalsPage is the Approvals queue (#2437, #2494). An administrator reads
 // every request and decides the pending ones, their own included; anyone else
@@ -321,6 +321,7 @@ function RequestBody({ request: r, onNavigate, decides }: { request: ApprovalReq
   if (r.subject_kind === "site_release" || r.subject_kind === "site_environment") return <SiteRequest request={r} />;
   if (r.purpose === "call_handler") return <HandlerVersionRequest request={r} onNavigate={onNavigate} />;
   if (r.subject_kind === "application_environment") return <ApplicationIdentityRequest request={r} />;
+  if (r.purpose === "application_rename" || r.purpose === "script_rename") return <RenameRequest request={r} />;
   return <ScriptRequest request={r} onNavigate={onNavigate} />;
 }
 

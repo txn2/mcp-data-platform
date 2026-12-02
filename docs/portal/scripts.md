@@ -537,6 +537,12 @@ its outputs stand.
 
 ![Script state](../images/screenshots/light/user-script-state-light.webp#only-light)![Script state](../images/screenshots/dark/user-script-state-dark.webp#only-dark)
 
+## Renaming a script
+
+**Rename** sits beside the script's name in **Details**, for its owner and administrators (#2875); the title above it is the display name, which **About** edits. The same rename is `manage_script update name=<name> rename_to=<new>` (sent with `owner_email` and `reason` only) and `PUT /api/v1/portal/scripts/{id}/name`. Before anything changes the dialog shows what stays: the versions, run history, state, grants and the version a release pins, the schedules, webhook sources and endpoints at the same addresses, and the output files, which the next run adds versions to rather than making new ones; and what changes: the name `manage_script` and `run_script` take, and `script:<new>`, the name its runs are recorded under from then on (`GET /api/v1/portal/scripts/{id}/rename?to=<new>` answers the same).
+
+A name another script holds, whoever owns it, is refused, because runs are recorded under their script's name and two scripts of one name would be one principal. A script with a run running is renamed once the run ends. A library is not renamed while a version that can still run loads it: the latest saved version, the version a release pins, an approved version, or the version a queued or running run executes. The refusal lists each with its owner, and each needs a saved version that no longer loads it first. Older history does not block it. An agent's rename of a part of a released application waits on a person, filed in Approvals as `script_rename` when its client cannot ask them. The rename is audited with who made it, the old name and the new.
+
 ## Deleting a script
 
 At the bottom of a script you own is **Delete**. It is there for the same reason

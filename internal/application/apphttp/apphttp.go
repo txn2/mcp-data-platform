@@ -18,6 +18,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
+	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epaddr"
@@ -66,6 +67,9 @@ type Config struct {
 	// application serves and every URL each answers at (#2822); nil answers
 	// every environment with none.
 	Endpoints func(ctx context.Context, a *application.Application) map[string][]epaddr.Endpoint
+	// Renamer renames applications (#2875); nil refuses a rename and leaves
+	// its preview unmounted.
+	Renamer *apprename.Renamer
 }
 
 // DatabasesPath is the route the New application dialog fills its
@@ -126,6 +130,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	mux.Handle("GET "+Prefix+"/{app}/diagram", wrap(http.HandlerFunc(h.diagram)))
 	h.mountEnvironments(mux, wrap)
 	h.mountIdentity(mux, wrap)
+	h.mountRename(mux, wrap)
 	if cfg.Databases != nil {
 		mux.Handle("GET "+DatabasesPath, wrap(http.HandlerFunc(h.databases)))
 	}
@@ -176,6 +181,9 @@ func status(err error) int {
 		return http.StatusConflict
 	case errors.As(err, &refused):
 		return http.StatusUnprocessableEntity
+	}
+	if _, waits := errors.AsType[*apprename.WaitingError](err); waits {
+		return http.StatusConflict
 	}
 	return identityStatus(err)
 }
@@ -317,8 +325,11 @@ type (
 		Environments []string `json:"environments,omitempty" example:"dev,prod"`
 	}
 	updateRequest struct {
-		Description string `json:"description"`
-		OwnerEmail  string `json:"owner_email"`
+		// Description is the application's description; omitted leaves it.
+		Description *string `json:"description,omitempty"`
+		OwnerEmail  string  `json:"owner_email"`
+		// RenameTo renames the application (#2875); omitted keeps its name.
+		RenameTo string `json:"rename_to,omitempty" example:"orders-portal"`
 		// ContractVersion sets the contract the application declares
 		// (#2679); omitted leaves it.
 		ContractVersion *int `json:"contract_version,omitempty" example:"3"`
@@ -435,10 +446,11 @@ func (h *handler) candidates(w http.ResponseWriter, r *http.Request) {
 	h.answer(w, out, err)
 }
 
-// update writes the description and, for an administrator, the owner.
+// update writes the description and, for an administrator, the owner, and
+// renames the application.
 //
 // @Summary      Update an application
-// @Description  Writes the description. owner_email moves the application to another owner and is for administrators.
+// @Description  Writes the description (omitted leaves it). owner_email moves the application to another owner and is for administrators. rename_to renames it (#2875), for the owner and administrators: its id, parts, releases, environments, variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to= says first what moves with the name. A rename made through an agent of an application with an environment that requires approval answers 409 APPROVAL_REQUIRED.
 // @Accept       json
 // @Param        app   path  string         true  "Application name or id"
 // @Param        body  body  updateRequest  true  "What to change"
@@ -460,9 +472,18 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok || !ok2 {
 		return
 	}
-	a, err := h.cfg.Service.Update(r.Context(), actor, r.PathValue(pathApp), req.Description, req.OwnerEmail)
+	ref := r.PathValue(pathApp)
+	if req.RenameTo != "" {
+		renamed, err := h.rename(r, actor, ref, req.RenameTo)
+		if err != nil {
+			h.answer(w, nil, err)
+			return
+		}
+		ref = renamed
+	}
+	a, err := h.cfg.Service.Update(r.Context(), actor, ref, req.Description, req.OwnerEmail)
 	if err == nil && req.ContractVersion != nil {
-		a, err = h.cfg.Service.SetContract(r.Context(), actor, r.PathValue(pathApp), *req.ContractVersion)
+		a, err = h.cfg.Service.SetContract(r.Context(), actor, ref, *req.ContractVersion)
 	}
 	h.record(r, actor, apptool.CmdUpdate, map[string]any{keyApplication: r.PathValue(pathApp), "contract_version": req.ContractVersion}, err)
 	h.answer(w, a, err)

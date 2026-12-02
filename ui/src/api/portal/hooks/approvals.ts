@@ -31,7 +31,7 @@ export interface HandlerAsk {
 
 export interface ApprovalRequest {
   id: string;
-  subject_kind: "script_version" | "site_release" | "site_environment" | "call" | "application_environment";
+  subject_kind: "script_version" | "site_release" | "site_environment" | "call" | "application_environment" | "application" | "script";
   purpose:
     | "form_public"
     | "site_promote"
@@ -40,7 +40,9 @@ export interface ApprovalRequest {
     | "call_allowance"
     | "call_handler"
     | "site_application"
-    | "application_identity";
+    | "application_identity"
+    | "application_rename"
+    | "script_rename";
   kind?: ApprovalKind;
   script_id: string;
   script_name?: string;

@@ -195,6 +195,7 @@ internal/application/apphttp -> internal/application/appbundle
 internal/application/apphttp -> internal/application/appdiagram
 internal/application/apphttp -> internal/application/appidentity
 internal/application/apphttp -> internal/application/appprepare
+internal/application/apphttp -> internal/application/apprename
 internal/application/apphttp -> internal/application/appsvc
 internal/application/apphttp -> internal/application/apptool
 internal/application/apphttp -> internal/approval
@@ -222,6 +223,12 @@ internal/application/appprepare -> internal/platform/scripttest
 internal/application/appprepare -> internal/schemaref
 internal/application/appprepare -> pkg/script
 internal/application/appprepare -> pkg/toolkits/postgres
+internal/application/apprename -> internal/application
+internal/application/apprename -> internal/application/appsvc
+internal/application/apprename -> internal/approval
+internal/application/apprename -> internal/persondecide
+internal/application/apprename -> pkg/audit
+internal/application/apprename -> pkg/middleware
 internal/application/apprunrole -> internal/application
 internal/application/apprunrole -> internal/application/appstore
 internal/application/apprunrole -> internal/application/appsvc
@@ -251,7 +258,9 @@ internal/application/appsvc -> internal/site
 internal/application/appsvc -> pkg/script
 internal/application/apptool -> internal/application
 internal/application/apptool -> internal/application/appidentity
+internal/application/apptool -> internal/application/apprename
 internal/application/apptool -> internal/application/appsvc
+internal/application/apptool -> internal/persondecide
 internal/application/apptool -> internal/wirejson
 internal/application/apptool -> pkg/middleware
 internal/application/apptool -> pkg/toolkit
@@ -261,6 +270,7 @@ internal/application/appwire -> internal/application/appbundle
 internal/application/appwire -> internal/application/appdiagram
 internal/application/appwire -> internal/application/appidentity
 internal/application/appwire -> internal/application/appprepare
+internal/application/appwire -> internal/application/apprename
 internal/application/appwire -> internal/application/appschema
 internal/application/appwire -> internal/application/appstore
 internal/application/appwire -> internal/application/appsvc
@@ -273,6 +283,8 @@ internal/application/appwire -> internal/platform/scripthandler
 internal/application/appwire -> internal/platform/scriptrec
 internal/application/appwire -> internal/platform/scriptstore
 internal/application/appwire -> internal/portal/portaldomain
+internal/application/appwire -> internal/site
+internal/application/appwire -> pkg/middleware
 internal/application/appwire -> pkg/registry
 internal/application/appwire -> pkg/resource
 internal/application/appwire -> pkg/script
@@ -483,6 +495,7 @@ internal/httpserver -> internal/httpserver/scripthttp/connchoicehttp
 internal/httpserver -> internal/httpserver/scripthttp/eventshttp
 internal/httpserver -> internal/httpserver/scripthttp/flowhttp
 internal/httpserver -> internal/httpserver/scripthttp/postshttp
+internal/httpserver -> internal/httpserver/scripthttp/renamehttp
 internal/httpserver -> internal/httpserver/scripthttp/submissionshttp
 internal/httpserver -> internal/httpserver/sitehttp
 internal/httpserver -> internal/httpserver/siteportalwire
@@ -510,6 +523,7 @@ internal/httpserver -> internal/platform/resourcedownload
 internal/httpserver -> internal/platform/resourceupload
 internal/httpserver -> internal/platform/scriptgrant
 internal/httpserver -> internal/platform/scriptstore
+internal/httpserver -> internal/platform/scriptwiring
 internal/httpserver -> internal/platform/sessionview
 internal/httpserver -> internal/platform/tablelookup
 internal/httpserver -> internal/platform/tablereconcile
@@ -967,6 +981,11 @@ internal/httpserver/scripthttp/postshttp -> internal/httpjson
 internal/httpserver/scripthttp/postshttp -> internal/httpserver/scripthttp
 internal/httpserver/scripthttp/postshttp -> pkg/notification
 internal/httpserver/scripthttp/postshttp -> pkg/script
+internal/httpserver/scripthttp/renamehttp -> internal/httpjson
+internal/httpserver/scripthttp/renamehttp -> internal/httpserver/scripthttp
+internal/httpserver/scripthttp/renamehttp -> internal/platform/scriptrename
+internal/httpserver/scripthttp/renamehttp -> internal/selfcall
+internal/httpserver/scripthttp/renamehttp -> internal/wirejson
 internal/httpserver/scripthttp/runpage -> internal/httpjson
 internal/httpserver/scripthttp/runpage -> pkg/script
 internal/httpserver/scripthttp/scriptlist -> internal/endpoint/epbinding
@@ -1194,6 +1213,8 @@ internal/outbound -> pkg/observability
 internal/pagewalk -> internal/exportasync
 internal/pagewalk -> internal/outbound
 internal/pagewalk -> internal/upstreamretry
+internal/persondecide -> pkg/audit
+internal/persondecide -> pkg/middleware
 internal/pglint -> internal/pglex
 internal/pglisten -> internal/bgloop
 internal/platform/apigwwiring -> internal/logsan
@@ -1834,6 +1855,7 @@ internal/platform/scriptlayer -> internal/platform/scriptpace
 internal/platform/scriptlayer -> internal/platform/scriptpending
 internal/platform/scriptlayer -> internal/platform/scriptrec
 internal/platform/scriptlayer -> internal/platform/scriptrec/recstore
+internal/platform/scriptlayer -> internal/platform/scriptrename
 internal/platform/scriptlayer -> internal/platform/scriptres
 internal/platform/scriptlayer -> internal/platform/scriptrun
 internal/platform/scriptlayer -> internal/platform/scriptsave
@@ -1890,6 +1912,16 @@ internal/platform/scriptrec -> pkg/script
 internal/platform/scriptrec/recstore -> internal/platform/scriptrec
 internal/platform/scriptrefs -> internal/platform/scriptdialect
 internal/platform/scriptrefs -> pkg/toolkits/postgres
+internal/platform/scriptrename -> internal/approval
+internal/platform/scriptrename -> internal/persondecide
+internal/platform/scriptrename -> internal/platform/scriptindex
+internal/platform/scriptrename -> internal/platform/scriptlib
+internal/platform/scriptrename -> internal/platform/scriptstore
+internal/platform/scriptrename -> internal/wirejson
+internal/platform/scriptrename -> pkg/audit
+internal/platform/scriptrename -> pkg/indexjobs
+internal/platform/scriptrename -> pkg/middleware
+internal/platform/scriptrename -> pkg/script
 internal/platform/scriptres -> internal/platform/scriptlib
 internal/platform/scriptres -> internal/platform/scriptsession
 internal/platform/scriptres -> internal/platform/scriptsrc
@@ -2016,6 +2048,7 @@ internal/platform/scriptwiring -> internal/platform/scriptexec
 internal/platform/scriptwiring -> internal/platform/scriptlayer
 internal/platform/scriptwiring -> internal/platform/scriptrec
 internal/platform/scriptwiring -> internal/platform/scriptrec/recstore
+internal/platform/scriptwiring -> internal/platform/scriptrename
 internal/platform/scriptwiring -> internal/platform/scriptrun
 internal/platform/scriptwiring -> internal/platform/scriptsave
 internal/platform/scriptwiring -> internal/platform/scriptsession
@@ -2407,6 +2440,7 @@ internal/site/sitecrawl -> internal/site
 internal/site/sitecrawl -> internal/site/siteconfig
 internal/site/sitecrawl -> internal/site/sitesvc
 internal/site/siteenv -> internal/approval
+internal/site/siteenv -> internal/persondecide
 internal/site/siteenv -> internal/site
 internal/site/siteenv -> internal/site/sitestatus
 internal/site/siteenv -> internal/site/sitesvc
@@ -2477,6 +2511,7 @@ internal/site/sitetile/tilepage -> internal/inproc
 internal/site/sitetile/tilepage -> internal/site
 internal/site/sitetool -> internal/bucketsource
 internal/site/sitetool -> internal/logsan
+internal/site/sitetool -> internal/persondecide
 internal/site/sitetool -> internal/site
 internal/site/sitetool -> internal/site/sitebuild
 internal/site/sitetool -> internal/site/sitebuild/pkgmap
@@ -2488,7 +2523,6 @@ internal/site/sitetool -> internal/site/sitesvc
 internal/site/sitetool -> internal/site/sitetraffic
 internal/site/sitetool -> internal/site/sitetypecheck
 internal/site/sitetool -> internal/wirejson
-internal/site/sitetool -> pkg/audit
 internal/site/sitetool -> pkg/browsersession
 internal/site/sitetool -> pkg/middleware
 internal/site/sitetool -> pkg/searchgate

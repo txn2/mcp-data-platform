@@ -522,3 +522,30 @@ part's release excludes is refused naming it (`force`, an administrator's, is
 recorded), and `manage_site promote` refuses a release that excludes the
 contract. Ship a breaking change in order: front ends that accept both
 contracts, then the backend with the new one.
+
+## Renaming it
+
+`manage_application update rename_to=<name>` renames an application (its owner
+and administrators; Rename on its page in the portal). It keeps its id, parts,
+releases, environments, variables, schema and data, and makes and promotes no
+release. A name another application or a site holds is refused, as is one
+holding `--`.
+
+What moves with the name, which the result's `changes` lists:
+
+- Its own address, `https://<application>.<pages_domain>`. The old address
+  stops working at once, and anyone can then take it by creating an
+  application or site with that name.
+- Its front page, which serves the endpoint named for the application: after
+  the rename, the endpoint with the new name. Endpoint names do not change;
+  `/endpoints/<old>/` keeps answering.
+- Site releases whose `_application` file names the old name drop out of the
+  contract check until a release names the new one.
+- An environment that signs people in through its own provider needs the new
+  `/_auth/app/callback` address added to the provider.
+
+A bundle exported before the rename imports as a new application with the old
+name, and text that mentions the old name is not changed. An agent's rename of
+an application with an environment that requires approval waits on a person:
+the client asks them, or a request is filed in Approvals and the call is made
+again once it is approved.

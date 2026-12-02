@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/persondecide"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
@@ -102,6 +103,9 @@ type PersonDecisionError struct{ Move AgentMove }
 func (e *PersonDecisionError) Error() string {
 	return "APPROVAL_REQUIRED: " + e.Move.Question()
 }
+
+// Waiting is the move, which is how internal/persondecide asks the person.
+func (e *PersonDecisionError) Waiting() persondecide.Move { return e.Move }
 
 // decision is whose decision carries out a move: "" for a person's own move,
 // one of site.DecidedBy* for an agent's, or a PersonDecisionError when there is

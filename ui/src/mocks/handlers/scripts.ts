@@ -403,6 +403,67 @@ export const scriptHandlers = [
     });
   }),
 
+  // Renaming the script (#2875): what it changes, then the rename. A name
+  // another script holds is refused, and so is a library the mock's
+  // other scripts load.
+  http.get(`${PORTAL_BASE}/scripts/:id/rename`, ({ params, request }) => {
+    const id = String(params.id);
+    const script = scripts.find((s) => s.id === id);
+    if (!script) return HttpResponse.json({ detail: "script not found" }, { status: 404 });
+    const to = new URL(request.url).searchParams.get("to") ?? "";
+    const unchanged = [
+      `A bundle exported before the rename imports ${script.name} as a new automation.`,
+      `Descriptions, knowledge pages, prompts and code that mention ${script.name} aren't changed.`,
+    ];
+    const base = { script: script.name, to, outputs: 0, stays: [] as string[], changes: [] as string[], unchanged, waits_on_person: false };
+    if (scripts.some((s) => s.id !== id && s.name === to)) {
+      return HttpResponse.json({
+        ...base,
+        loaders: [],
+        problem: `Another automation is named ${to}. Choose a name no other automation uses: runs are recorded under their automation's name.`,
+      });
+    }
+    const loaders = scripts
+      .filter((s) => s.id !== id && (s.loads ?? []).some((l) => l.split("@")[0] === script.name))
+      .map((s) => ({ script_id: s.id, script: s.name, owner: s.owner_email, version: s.version, why: "latest" }));
+    if (loaders.length > 0) {
+      return HttpResponse.json({
+        ...base,
+        loaders,
+        problem: `${script.name} isn't renamed. These automations can run a version that loads it as lib:${script.name}, and a rename would stop them loading it. Save a version of each that no longer loads it, then rename.`,
+      });
+    }
+    return HttpResponse.json({
+      ...base,
+      loaders: [],
+      outputs: 2,
+      stays: [
+        "Its versions, run history, state and grants, and which version runs.",
+        "Its schedules, webhook sources and endpoints, at the same addresses.",
+        "Its 2 output files. The next run adds versions to them rather than making new ones.",
+      ],
+      changes: [
+        `manage_script and run_script take the new name; calls using ${script.name} stop finding it.`,
+        `Its runs are recorded as script:${to} from now on. Past runs keep the old name.`,
+      ],
+    });
+  }),
+
+  http.put(`${PORTAL_BASE}/scripts/:id/name`, async ({ params, request }) => {
+    const id = String(params.id);
+    const { name } = (await request.json()) as { name: string };
+    const script = scripts.find((s) => s.id === id);
+    const contract = contracts[id];
+    if (!script || !contract) return HttpResponse.json({ detail: "script not found" }, { status: 404 });
+    if (scripts.some((s) => s.id !== id && s.name === name)) {
+      return HttpResponse.json({ detail: `Another automation is named ${name}.`, loaders: [] }, { status: 422 });
+    }
+    const from = script.name;
+    script.name = name;
+    contract.name = name;
+    return HttpResponse.json({ id, name, renamed_from: from, outputs: 2, changes: [] });
+  }),
+
   // Documenting the script (#1369). It applies at once; the record and the
   // contract both move, because the page reads the contract and the listing
   // reads the record.

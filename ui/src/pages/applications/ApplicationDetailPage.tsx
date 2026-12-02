@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Boxes } from "lucide-react";
 import { useApplication, type Application } from "@/api/portal/hooks/applications";
 import { useApplicationAddresses } from "@/api/portal/hooks/sites";
@@ -5,12 +6,14 @@ import { RoutingCell } from "@/pages/sites/RoutingCell";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth";
 import { ApplicationEnvironments } from "./ApplicationEnvironments";
 import { ApplicationParts } from "./ApplicationParts";
 import { ApplicationReleases } from "./ApplicationReleases";
 import { ApplicationSiteParts } from "./ApplicationSiteParts";
 import { ApplicationVariables } from "./ApplicationVariables";
+import { RenameApplicationDialog } from "./RenameApplicationDialog";
 
 // ApplicationDetailPage is one application (#2411): who owns it, the release
 // in force, its parts with the versions that release pins, and its releases.
@@ -27,6 +30,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
   const { data, isLoading, error } = useApplication(app);
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const email = useAuthStore((s) => s.user?.email ?? "");
+  const [renaming, setRenaming] = useState(false);
 
   if (isLoading) {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -53,13 +57,28 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
         title={a.name}
         subtitle={a.description}
         actions={
-          a.current_release > 0 ? (
-            <Badge variant="info">Release {a.current_release}</Badge>
-          ) : (
-            <Badge variant="muted">Not released</Badge>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && (
+              <Button size="sm" variant="outline" onClick={() => setRenaming(true)}>
+                Rename
+              </Button>
+            )}
+            {a.current_release > 0 ? (
+              <Badge variant="info">Release {a.current_release}</Badge>
+            ) : (
+              <Badge variant="muted">Not released</Badge>
+            )}
+          </div>
         }
       />
+      {renaming && (
+        <RenameApplicationDialog
+          application={a}
+          onClose={() => setRenaming(false)}
+          // A page opened by the old name would no longer find it; the id stays.
+          onRenamed={(id) => id !== app && onNavigate(`/applications/${encodeURIComponent(id)}`)}
+        />
+      )}
       <ApplicationFacts application={a} migrations={data.migrations} />
       <ApplicationEnvironments detail={data} isAdmin={isAdmin} canEdit={canEdit} />
       <ApplicationVariables detail={data} canEdit={canEdit} />

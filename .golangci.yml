@@ -705,6 +705,15 @@ linters:
         linters:
           - revive
         text: "max-public-structs"
+      # internal/platform/scriptrename's surface is the values a script rename
+      # is described by (#2875): who renames, the preview and the result, a
+      # version that loads a library and the refusal naming them, an agent's
+      # rename and its wait, the tool's fields and the store. Each is a value
+      # the tool, the portal route and the approval flow read.
+      - path: internal/platform/scriptrename/
+        linters:
+          - revive
+        text: "max-public-structs"
       # internal/unarchive's surface is the five values an extraction is
       # described by: the limits, the refusal naming one, the source read by
       # range, a member, and the opened archive (#1879). Folding any of them

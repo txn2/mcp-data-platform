@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
+	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
@@ -31,6 +32,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -102,6 +105,12 @@ type Deps struct {
 	Identity          *appidentity.Service
 	IdentityApprovals appidentity.Approvals
 	PersonaOf         func(roles []string) string
+	// RenameApprovals is the queue an agent's rename of an application
+	// with an environment that requires approval waits on (#2875); nil
+	// refuses such a rename to an agent.
+	RenameApprovals apprename.Approvals
+	// Audit records each rename (#2875); nil records none.
+	Audit middleware.AuditLogger
 }
 
 // Service builds the application service over deps, nil without a database.
@@ -157,6 +166,48 @@ func Service(d Deps) *appsvc.Service {
 	return svc
 }
 
+// Renamer builds the application renamer over svc (#2875), nil without one.
+func Renamer(svc *appsvc.Service, d Deps) *apprename.Renamer {
+	if svc == nil {
+		return nil
+	}
+	r := &apprename.Renamer{
+		Apps: svc, Store: apprename.NewStore(d.DB), PersonaOf: d.PersonaOf,
+		EndpointScript: endpointScript(epstore.New(d.DB)),
+	}
+	if d.RenameApprovals != nil {
+		r.Approvals = d.RenameApprovals
+	}
+	if d.Audit != nil {
+		r.Audit = d.Audit
+	}
+	if d.Contracts != nil {
+		r.Contracts = d.Contracts
+	}
+	if at, ok := d.Sites.(interface{ Addressing() site.Addressing }); ok {
+		r.PageOrigin = func(name string) string { return at.Addressing().PageOrigin(name) }
+	}
+	if d.Identity != nil {
+		providers := d.Identity.Store
+		r.SignsIn = func(ctx context.Context, appID, env string) bool {
+			p, err := providers.Provider(ctx, appID, env)
+			return err == nil && p != nil
+		}
+	}
+	return r
+}
+
+// endpointScript is the script the endpoint of a name runs, false for none.
+func endpointScript(bindings *epstore.Store) func(ctx context.Context, name string) (string, bool) {
+	return func(ctx context.Context, name string) (string, bool) {
+		b, err := bindings.GetByName(ctx, name)
+		if err != nil || b == nil {
+			return "", false
+		}
+		return b.ScriptID, true
+	}
+}
+
 // Bundler builds the exporter and importer over svc.
 func Bundler(svc *appsvc.Service, d Deps) *appbundle.Bundler {
 	if svc == nil {
@@ -189,7 +240,7 @@ func Register(server *mcp.Server, d Deps) *appsvc.Service {
 	if svc == nil {
 		return nil
 	}
-	(&apptool.Tool{Service: svc, Bundles: Bundler(svc, d)}).Register(server)
+	(&apptool.Tool{Service: svc, Bundles: Bundler(svc, d), Renamer: Renamer(svc, d)}).Register(server)
 	return svc
 }
 

@@ -317,6 +317,20 @@ var nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 // MaxDescription bounds the description.
 const MaxDescription = 2000
 
+// CheckNewName refuses a name an application cannot be given, created or
+// renamed (#2875): one that is not a lowercase slug, and one holding "--",
+// which is <site>--<env>, a site environment's address on the pages domain
+// (#2604) that an application holding the name would take over.
+func CheckNewName(name string) error {
+	if !nameRE.MatchString(name) {
+		return fmt.Errorf("name %q: a lowercase letter, then lowercase letters, digits and hyphens, at most 63", name)
+	}
+	if strings.Contains(name, "--") {
+		return fmt.Errorf("name %q: \"--\" is kept for site environment addresses; use single hyphens", name)
+	}
+	return nil
+}
+
 // Validate checks the record's own fields.
 func (a *Application) Validate() error {
 	if !nameRE.MatchString(a.Name) {

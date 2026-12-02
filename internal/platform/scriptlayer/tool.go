@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptcontract"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/internal/removedvalue"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
@@ -173,6 +174,8 @@ type manageScriptInput struct {
 	scriptshare.ListInput
 	// A tool-call handler's settings and handler_test's call (#2436).
 	handlercmd.CallSettings
+	// update's rename (#2875).
+	scriptrename.Fields
 }
 
 // RegisterTool registers manage_script and, where the deployment can execute
@@ -196,7 +199,10 @@ func (h *Handle) RegisterTool(server *mcp.Server) {
 		// delete removes a script, and update and the content verbs
 		// overwrite one.
 		Annotations: toolkit.WriteAnnotations(true),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+		if input.Command == cmdUpdate && input.RenameTo != "" {
+			return h.rename(ctx, req, input), nil, nil
+		}
 		return h.handleManageScript(ctx, input)
 	})
 	h.registerRunScript(server)
@@ -486,6 +492,7 @@ func manageScriptSchema() any {
 	maps.Copy(props, epcmd.Properties())
 	maps.Copy(props, scriptshare.ListProperties())
 	maps.Copy(props, handlercmd.Properties())
+	maps.Copy(props, scriptrename.Properties())
 	props["timeout_seconds"] = map[string]any{keyType: "integer", keyDescription: "For run_draft: how long the draft may run. " +
 		"Up to 60 for anyone; an administrator may ask for up to scripts.draft.max_seconds, and a draft longer " +
 		"than 60 runs in the background: run_draft answers its run_id at once and get_run reads it. " +

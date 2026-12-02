@@ -827,3 +827,15 @@ func TestSubmitEnvironment_SiteApplication(t *testing.T) {
 	assert.Equal(t, r.ID, again.ID)
 	assert.Equal(t, PurposeSitePublic, purposeOr(""))
 }
+
+func (m *memStore) RenameApproved(_ context.Context, purpose, subjectID, stamp string) (bool, error) {
+	if m.failApproved != nil {
+		return false, m.failApproved
+	}
+	for _, r := range m.rows {
+		if r.Purpose == purpose && (r.ApplicationID == subjectID || r.ScriptID == subjectID) && r.SourceSHA256 == stamp && r.Status == StatusApproved {
+			return true, nil
+		}
+	}
+	return false, nil
+}

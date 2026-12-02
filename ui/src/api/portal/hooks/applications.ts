@@ -358,9 +358,45 @@ export function useApplicationWrite<I, O>(fn: (input: I) => Promise<O>) {
 }
 
 export function useUpdateApplication(app: string) {
-  return useApplicationWrite((input: { description: string; owner_email?: string; contract_version?: number }) =>
+  return useApplicationWrite((input: { description?: string; owner_email?: string; contract_version?: number }) =>
     apiFetch<Application>(appPath(app), { method: "PATCH", body: JSON.stringify(input) }),
   );
+}
+
+/** What renaming an application to a name changes (#2875), said before it is made. */
+export interface ApplicationRenamePreview {
+  application: string;
+  to: string;
+  /** Why the rename would be refused; absent when it would not. */
+  problem?: string;
+  address_now?: string;
+  address_after?: string;
+  changes: string[];
+  unchanged: string[];
+  waits_on_person: boolean;
+}
+
+/** The preview of renaming app to to, read once to is a name worth asking about. */
+export function useApplicationRenamePreview(app: string, to: string) {
+  return useQuery({
+    queryKey: [...applicationKey(app), "rename", to] as const,
+    queryFn: () => apiFetch<ApplicationRenamePreview>(`${appPath(app)}/rename?to=${encodeURIComponent(to)}`),
+    enabled: to !== "",
+  });
+}
+
+/** Renames an application (#2875); its page and the listing are read again. */
+export function useRenameApplication(app: string) {
+  return useApplicationWrite((name: string) =>
+    apiFetch<Application>(appPath(app), { method: "PATCH", body: JSON.stringify({ rename_to: name }) }),
+  );
+}
+
+/** nameProblem is why a name breaks the rule an application's name follows, "" when it does not. */
+export function applicationNameProblem(name: string): string {
+  if (!APPLICATION_NAME_RE.test(name)) return "A name starts with a lowercase letter, then lowercase letters, digits and hyphens, at most 63.";
+  if (name.includes("--")) return '"--" is kept for site environment addresses; use single hyphens.';
+  return "";
 }
 
 export function useDeleteApplication(app: string) {

@@ -47,6 +47,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/eventshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/flowhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/postshttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/renamehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/submissionshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/thumbwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/userkeywire"
@@ -59,6 +60,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceupload"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptwiring"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
@@ -342,6 +344,8 @@ func mountScriptPortalAPI(mux *http.ServeMux, p *platform.Platform, portalWrap f
 	submissionshttp.ForPortal(scripts, deps, formwire.Submissions(p)).Register(mux, wrap)
 	// The webhook source it runs for (#2332), and how its event runs stand.
 	eventshttp.ForPortal(scripts, eventshttp.ConfigFor(p.DB(), p.Config().Scripts.Events.MaxQueued)).Register(mux, wrap)
+	// Renaming it (#2875), the owner's and an administrator's.
+	renamehttp.ForPortal(scriptwiring.ScriptRenamer(p.DB(), p.Endpoints(), p.Audit().Logger(), nil), deps.PortalUser).Register(mux, wrap)
 }
 
 // scriptDeps assembles the surface-independent script handler dependencies,

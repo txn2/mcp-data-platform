@@ -729,9 +729,11 @@ func TestHandoff_AVerifiedMappingCompletesOnItsOwnHost(t *testing.T) {
 	assert.Equal(t, http.StatusFound, done.Code, done.Body.String())
 }
 
+// viewerToken is a viewer cookie for the application named app, scoped to its
+// id as the origin signs it (#2875).
 func viewerToken(t *testing.T, ph *pageHarness, app string) *http.Cookie {
 	t.Helper()
-	token, err := epform.SignViewer(ph.pages.viewerKey(), viewerScope+app, epform.Viewer{UserID: viewerUser, Email: viewerMail, Persona: "analyst"}, ph.clock)
+	token, err := epform.SignViewer(ph.pages.viewerKey(), viewerScope+appID(app), epform.Viewer{UserID: viewerUser, Email: viewerMail, Persona: "analyst"}, ph.clock)
 	require.NoError(t, err)
 	return &http.Cookie{Name: ph.pages.cookieName(cookieViewer), Value: token} // #nosec G124 -- a request's cookie: name and value are all it sends
 }
@@ -761,7 +763,7 @@ func TestCaller(t *testing.T) {
 			maps.Copy(req.Header, tt.header)
 			withCookies(req, viewerToken(t, ph, appShop))
 
-			caller, err := ph.pages.caller(req, appShop)
+			caller, err := ph.pages.caller(req, appID(appShop))
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
 				assert.Nil(t, caller)
@@ -793,7 +795,7 @@ func TestCaller_WhoIsNobody(t *testing.T) {
 			name: "a token signed with the handoff key opens as nobody", method: http.MethodGet,
 			cookie: func(t *testing.T, ph *pageHarness) *http.Cookie {
 				t.Helper()
-				token, err := epform.SignViewer(ph.pages.handoffKey(), viewerScope+appShop, epform.Viewer{UserID: viewerUser, Email: viewerMail}, ph.clock)
+				token, err := epform.SignViewer(ph.pages.handoffKey(), viewerScope+appID(appShop), epform.Viewer{UserID: viewerUser, Email: viewerMail}, ph.clock)
 				require.NoError(t, err)
 				return &http.Cookie{Name: ph.pages.cookieName(cookieViewer), Value: token} // #nosec G124 -- a request's cookie: name and value are all it sends
 			},
@@ -821,11 +823,32 @@ func TestCaller_WhoIsNobody(t *testing.T) {
 			if tt.setup != nil {
 				tt.setup(ph)
 			}
-			caller, err := ph.pages.caller(req, appShop)
+			caller, err := ph.pages.caller(req, appID(appShop))
 			require.NoError(t, err)
 			assert.Nil(t, caller)
 		})
 	}
+}
+
+// appID is the id the harness's store gives the application named name.
+func appID(name string) string { return "app_" + name }
+
+// TestPages_ACookieOpensOnlyTheApplicationItWasIssuedFor: a viewer cookie is
+// scoped to the application's id (#2875), so one issued while another
+// application held this name (renamed or deleted since) opens nothing here.
+func TestPages_ACookieOpensOnlyTheApplicationItWasIssuedFor(t *testing.T) {
+	ph := newPageHarness()
+	byName, err := epform.SignViewer(ph.pages.viewerKey(), viewerScope+appShop, epform.Viewer{UserID: viewerUser, Email: viewerMail}, ph.clock)
+	require.NoError(t, err)
+	byOtherID, err := epform.SignViewer(ph.pages.viewerKey(), viewerScope+"app_renamed_away", epform.Viewer{UserID: viewerUser, Email: viewerMail}, ph.clock)
+	require.NoError(t, err)
+	for _, token := range []string{byName, byOtherID} {
+		rec := ph.send(hostShop, pathViewer, &http.Cookie{Name: ph.pages.cookieName(cookieViewer), Value: token}) // #nosec G124 -- a request's cookie: name and value are all it sends
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	}
+	rec := ph.send(hostShop, pathViewer, viewerToken(t, ph, appShop))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), viewerMail)
 }
 
 func TestPages_AnEndpointsCallerIsTheOriginsViewer(t *testing.T) {
@@ -868,11 +891,12 @@ func TestOriginHost_IsReadFromStoredRecords(t *testing.T) {
 	pageHost := appShop + "." + ph.pages.PagesDomain()
 	ctx := context.Background()
 
-	assert.Equal(t, pageHost+":8443", ph.pages.originHost(ctx, pageHost+":99", appShop))
-	assert.Equal(t, hostMapped+":8443", ph.pages.originHost(ctx, hostMapped, appShop))
-	assert.Empty(t, ph.pages.originHost(ctx, "evil.example", appShop))
-	assert.Empty(t, ph.pages.originHost(ctx, pageHost+"@evil.example", appShop))
-	assert.Empty(t, ph.pages.originHost(ctx, "other."+ph.pages.PagesDomain(), appShop))
+	origin := func(host string) string { h, _ := ph.pages.originHost(ctx, host, appShop); return h }
+	assert.Equal(t, pageHost+":8443", origin(pageHost+":99"))
+	assert.Equal(t, hostMapped+":8443", origin(hostMapped))
+	assert.Empty(t, origin("evil.example"))
+	assert.Empty(t, origin(pageHost+"@evil.example"))
+	assert.Empty(t, origin("other."+ph.pages.PagesDomain()))
 }
 
 // TestPages_HandsTheEndpointItsCookieRule is #2555 at the page origin: an
