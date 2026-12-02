@@ -22,7 +22,8 @@ import {
 // write. Module state, so a write within one mock session is what the page
 // reads back.
 //   GET    /portal/applications, POST /portal/applications
-//   GET    /portal/applications/:app, PATCH, DELETE
+//   GET    /portal/applications/:app, PATCH (rename_to too, #2875), DELETE
+//   GET    /portal/applications/:app/rename?to= (#2875)
 //   POST   /portal/applications/:app/parts, DELETE .../parts/:kind/:id
 //   GET    /portal/applications/:app/candidates
 //   POST   /portal/applications/:app/release, POST .../rollback
@@ -299,10 +300,42 @@ export const applicationHandlers = [
   http.patch(`${BASE}/:app`, async ({ params, request }) => {
     const d = find(String(params.app));
     if (!d) return notFound(String(params.app));
-    const body = (await request.json()) as { description?: string; owner_email?: string };
+    const body = (await request.json()) as { description?: string; owner_email?: string; rename_to?: string };
+    if (body.rename_to) {
+      const problem = renameProblem(d, body.rename_to);
+      if (problem) return HttpResponse.json({ detail: problem }, { status: 409 });
+      d.application.name = body.rename_to;
+    }
     d.application.description = body.description ?? d.application.description;
     if (body.owner_email) d.application.owner_email = body.owner_email;
     return HttpResponse.json(touch(d));
+  }),
+
+  // What renaming an application changes (#2875), worded as the platform words it.
+  http.get(`${BASE}/:app/rename`, ({ params, request }) => {
+    const d = find(String(params.app));
+    if (!d) return notFound(String(params.app));
+    const name = d.application.name;
+    const to = new URL(request.url).searchParams.get("to") ?? "";
+    const problem = renameProblem(d, to);
+    const unchanged = [
+      `A bundle exported before the rename imports as a new application named ${name}.`,
+      `Descriptions, knowledge pages, prompts and code that mention ${name} aren't changed.`,
+    ];
+    if (problem) return HttpResponse.json({ application: name, to, problem, changes: [], unchanged, waits_on_person: false });
+    return HttpResponse.json({
+      application: name,
+      to,
+      address_now: `https://${name}.pages.example.net`,
+      address_after: `https://${to}.pages.example.net`,
+      changes: [
+        `The old address stops working at once. Anyone can then create an application or site named ${name} and take that address, so update links people have saved.`,
+        `The new address's front page serves the endpoint named ${to}, and there is none. The endpoint ${name} keeps answering at /endpoints/${name}/.`,
+        "People signed in on the old address sign in again on the new one.",
+      ],
+      unchanged,
+      waits_on_person: false,
+    });
   }),
 
   http.delete(`${BASE}/:app`, ({ params }) => {
@@ -637,3 +670,11 @@ export const applicationHandlers = [
     return HttpResponse.json({ variables: variables[d.application.id] });
   }),
 ];
+
+/** renameProblem is why the mock refuses a rename, "" when it does not. */
+function renameProblem(d: ApplicationDetail, to: string): string {
+  if (to === d.application.name) return `the application is already named ${to}`;
+  if (!/^[a-z][a-z0-9-]{0,62}$/.test(to) || to.includes("--")) return `name "${to}" breaks the naming rule`;
+  if (Object.values(details).some((o) => o !== d && o.application.name === to)) return `an application named ${to} exists: an application with that name exists`;
+  return "";
+}

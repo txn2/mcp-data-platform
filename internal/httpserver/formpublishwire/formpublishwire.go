@@ -237,6 +237,11 @@ func subject(r *approval.Request) string {
 		return fmt.Sprintf("environment %s of site %s to be opened to anyone %s's identity provider signs in", r.Target, r.SiteName, r.ApplicationName)
 	case approval.PurposeApplicationIdentity:
 		return fmt.Sprintf("the identity provider %s for environment %s of application %s", r.Rendering, r.Target, r.ApplicationName)
+	case approval.PurposeApplicationRename:
+		// Rendering is the name it had when asked (approval.SubmitRename).
+		return fmt.Sprintf("application %s to be renamed %s", r.Rendering, r.Target)
+	case approval.PurposeScriptRename:
+		return fmt.Sprintf("automation %s to be renamed %s", r.Rendering, r.Target)
 	}
 	return fmt.Sprintf("a request of purpose %q", r.Purpose)
 }

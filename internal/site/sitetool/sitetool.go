@@ -443,21 +443,18 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 	}
 	aliased := canonicalize(&in)
 	actor := actorOf(ctx)
-	run := func(a sitesvc.Actor) (any, error) { return h(ctx, a, in) }
-	if key, answer := answerOf(req); answer != nil {
-		return answered(actor, key, answer, run), nil, nil
+	result := func(v any) *mcp.CallToolResult {
+		if aliased {
+			v = withNote(v)
+		}
+		res, _, _ := jsonResult(v)
+		return res
 	}
-	v, err := run(actor)
-	if wait, ok := errors.AsType[*siteenv.PersonDecisionError](err); ok {
-		return t.personDecides(ctx, req, actor, wait, run), nil, nil
-	}
-	if err != nil {
-		return errorResult(message(err))
-	}
-	if aliased {
-		return jsonResult(withNote(v))
-	}
-	return jsonResult(v)
+	return t.decisionFlow(actor, result).Run(ctx, req, func(decided string) (any, error) {
+		a := actor
+		a.Decided = decided
+		return h(ctx, a, in)
+	}), nil, nil
 }
 
 type handler func(ctx context.Context, actor sitesvc.Actor, in Input) (any, error)

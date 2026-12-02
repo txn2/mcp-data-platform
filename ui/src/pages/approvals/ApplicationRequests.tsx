@@ -52,3 +52,30 @@ export function ApplicationIdentityRequest({ request: r }: { request: ApprovalRe
     </>
   );
 }
+
+// RenameRequest renames an application, or an automation that is a part of a
+// released application, that an agent asked to rename (#2875). rendering is
+// the name it had when asked and target the name asked for; approving lets the
+// agent's next call rename it.
+export function RenameRequest({ request: r }: { request: ApprovalRequest }) {
+  const app = r.purpose === "application_rename";
+  const from = r.rendering ?? (app ? r.application_name : r.script_name) ?? "";
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{from}</span>
+        <Badge variant="warning">Rename</Badge>
+        <FromAgent request={r} />
+        <StatusBadges request={r} />
+      </div>
+      <p className="text-sm">
+        Rename {app ? "application" : "automation"} {from} to {r.target}
+        {app ? "" : ", a part of a released application"}. Asked by {r.requester_email} {formatWhen(r.created_at)}.
+      </p>
+      {r.reason && <p className="text-sm text-muted-foreground">“{r.reason}”</p>}
+      <p className="text-xs text-muted-foreground">
+        Approving lets the agent&apos;s next call rename it. Its owner can also rename it on its page.
+      </p>
+    </>
+  );
+}

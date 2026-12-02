@@ -34,6 +34,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec/recstore"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
@@ -102,7 +103,9 @@ type Handle struct {
 	draftIn func(ctx context.Context, ref, email string, admin bool) (id, connection string, err error)
 	// partFindings is what a save newly gives its application to find (#2540).
 	partFindings func(ctx context.Context, scriptID string, before int) []string
-	store        script.Store
+	// renamer renames a script for update rename_to (#2875); nil refuses it.
+	renamer *scriptrename.Renamer
+	store   script.Store
 	// sources reads resource text (#2113, #2114); pending keeps a refused
 	// create to patch (#2114). Either may be nil.
 	sources    *scriptsrc.Reader

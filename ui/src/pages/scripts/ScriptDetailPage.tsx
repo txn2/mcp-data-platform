@@ -19,6 +19,7 @@ import { ScriptSubmissions } from "./ScriptSubmissions";
 import { scheduleLine } from "./cadence";
 import { executionState, formatWhen } from "./runFormat";
 import { ScriptDelete } from "./ScriptDelete";
+import { NameFact } from "./ScriptNameFact";
 import { ScriptDocumentation } from "./ScriptDocumentation";
 import { ScriptOwnerTransfer } from "./ScriptOwnerTransfer";
 import type { ProducedTargetKind } from "@/api/portal/hooks/producers";
@@ -154,7 +155,7 @@ function ScriptDetail({
       <RefusalNotice contract={contract} />
 
       <SectionCard title="Details">
-        <ScriptFacts contract={contract} />
+        <ScriptFacts scriptId={scriptId} contract={contract} owned={owned} />
       </SectionCard>
 
       {/* What each version does differently, as agreed with the person it
@@ -379,8 +380,9 @@ function nextFire(schedules: NonNullable<ScriptContract["schedules"]>): string |
 // The parameters used to be a section of their own, one card below these five
 // lines. They are the same kind of statement — what this script is and what it
 // takes — so they are read here rather than found separately (#1406).
-function ScriptFacts({ contract }: { contract: ScriptContract }) {
-  if (contract.library) return <LibraryFacts contract={contract} />;
+function ScriptFacts({ scriptId, contract, owned }: { scriptId: string; contract: ScriptContract; owned: boolean }) {
+  const name = <NameFact scriptId={scriptId} contract={contract} owned={owned} />;
+  if (contract.library) return <LibraryFacts contract={contract} name={name} />;
   // In words, as every other surface states a cadence (#1405, #1407): the
   // expression is read and written in the schedule editor below, and a reader
   // asking what this script does is not asking what its cron field says.
@@ -392,6 +394,7 @@ function ScriptFacts({ contract }: { contract: ScriptContract }) {
   return (
     <div className="space-y-4">
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        {name}
         <Fact label="Owner" value={contract.owner_email || "nobody"} />
         <Fact label="Runs" value={`v${contract.version}, the latest saved version`} />
         <ScheduleFact lines={scheduleLines} />
@@ -413,10 +416,11 @@ function ScriptFacts({ contract }: { contract: ScriptContract }) {
 // LibraryFacts is a library's summary: whose it is, its latest saved version,
 // and its status. A library takes no run
 // parameters and has no schedule, so neither is stated.
-function LibraryFacts({ contract }: { contract: ScriptContract }) {
+function LibraryFacts({ contract, name }: { contract: ScriptContract; name: ReturnType<typeof NameFact> }) {
   const loads = contract.loads ?? [];
   return (
     <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+      {name}
       <Fact label="Owner" value={contract.owner_email || "nobody"} />
       <Fact label="Version" value={`v${contract.version}, the latest saved version`} />
       <Fact

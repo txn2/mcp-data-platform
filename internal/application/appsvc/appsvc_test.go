@@ -466,14 +466,24 @@ func TestCreateAndEdit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, jane.Email, a.OwnerEmail, "the creator owns it whatever the request says")
 
-	_, err = svc.Update(ctx, joe, "shop", "theirs", "")
+	text := func(s string) *string { return &s }
+	_, err = svc.Update(ctx, joe, "shop", text("theirs"), "")
 	require.ErrorIs(t, err, application.ErrNotAllowed, "only the owner and administrators edit")
-	_, err = svc.Update(ctx, jane, "shop", "mine", "joe@example.com")
+	_, err = svc.Update(ctx, jane, "shop", text("mine"), "joe@example.com")
 	require.ErrorIs(t, err, application.ErrNotAllowed, "only an administrator moves the owner")
-	got, err := svc.Update(ctx, admin, a.ID, "moved", "joe@example.com")
+	got, err := svc.Update(ctx, admin, a.ID, text("moved"), "joe@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, "joe@example.com", got.OwnerEmail)
+	// An update naming no description leaves it as it is (#2875): moving
+	// the owner alone used to empty it.
+	got, err = svc.Update(ctx, admin, a.ID, nil, "jane@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, "moved", got.Description)
+	assert.Equal(t, "jane@example.com", got.OwnerEmail)
 
+	got, err = svc.Update(ctx, admin, a.ID, nil, "joe@example.com")
+	require.NoError(t, err)
+	require.Equal(t, "joe@example.com", got.OwnerEmail)
 	require.ErrorIs(t, svc.Delete(ctx, jane, "shop"), application.ErrNotAllowed)
 	require.NoError(t, svc.Delete(ctx, joe, "shop"))
 	_, err = svc.Find(ctx, "shop")

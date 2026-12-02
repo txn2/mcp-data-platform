@@ -164,10 +164,8 @@ func (s *Service) Create(ctx context.Context, actor application.Actor, a applica
 	if err := checkEnvironments(a.Environments); err != nil {
 		return nil, err
 	}
-	if strings.Contains(a.Name, "--") {
-		// <site>--<env> is a site environment's address on the pages domain
-		// (#2604): an application holding such a name would take it over.
-		return nil, refused("name %q: \"--\" is kept for site environment addresses; use single hyphens", a.Name)
+	if err := application.CheckNewName(a.Name); err != nil {
+		return nil, &RefusedError{Msg: err.Error()}
 	}
 	if a.Connection != "" && s.HasConnection != nil && !s.HasConnection(ctx, a.Connection) {
 		// Stored, a mistyped name surfaced only later, as a problem on the
@@ -196,13 +194,17 @@ func (s *Service) Create(ctx context.Context, actor application.Actor, a applica
 	return held, nil
 }
 
-// Update writes the description and, for an administrator, the owner.
-func (s *Service) Update(ctx context.Context, actor application.Actor, ref, description, owner string) (*application.Application, error) {
+// Update writes the description, when one is given, and, for an
+// administrator, the owner. A nil description leaves it as it is: an update
+// that moves the owner alone never empties it.
+func (s *Service) Update(ctx context.Context, actor application.Actor, ref string, description *string, owner string) (*application.Application, error) {
 	a, err := s.editable(ctx, actor, ref)
 	if err != nil {
 		return nil, err
 	}
-	a.Description = description
+	if description != nil {
+		a.Description = *description
+	}
 	if owner != "" && owner != a.OwnerEmail {
 		if !actor.Admin {
 			return nil, fmt.Errorf("an administrator moves an application to another owner: %w", application.ErrNotAllowed)

@@ -3744,8 +3744,14 @@ definitions:
         example: 3
         type: integer
       description:
+        description: Description is the application's description; omitted leaves
+          it.
         type: string
       owner_email:
+        type: string
+      rename_to:
+        description: RenameTo renames the application (#2875); omitted keeps its name.
+        example: orders-portal
         type: string
     type: object
   apphttp.variableRequest:
@@ -4197,6 +4203,46 @@ definitions:
       text:
         example: orders.invoices
         type: string
+    type: object
+  apprename.Preview:
+    properties:
+      address_after:
+        example: https://orders-portal.pages.example.net
+        type: string
+      address_now:
+        description: |-
+          AddressNow and AddressAfter are the application's own address before
+          and after, "" with no pages domain.
+        example: https://orders-portal-dev.pages.example.net
+        type: string
+      application:
+        example: orders-portal-dev
+        type: string
+      changes:
+        description: |-
+          Changes are what the rename changes for the people and systems that
+          use the application, one sentence each.
+        items:
+          type: string
+        type: array
+      problem:
+        description: Problem is why the rename is refused, "" when it is not.
+        type: string
+      to:
+        example: orders-portal
+        type: string
+      unchanged:
+        description: |-
+          Unchanged are what it leaves as it is that a reader may expect it to
+          change.
+        items:
+          type: string
+        type: array
+      waits_on_person:
+        description: |-
+          WaitsOnPerson is true when the caller is an agent and the rename waits
+          on a person's decision.
+        type: boolean
     type: object
   apprhttp.RecentCall:
     properties:
@@ -13683,6 +13729,31 @@ definitions:
         example: 42
         type: integer
     type: object
+  renamehttp.refusal:
+    properties:
+      detail:
+        type: string
+      loaders:
+        items:
+          $ref: '#/definitions/scriptrename.Loader'
+        type: array
+      status:
+        example: 422
+        type: integer
+      title:
+        example: Unprocessable Entity
+        type: string
+      type:
+        example: about:blank
+        type: string
+    type: object
+  renamehttp.renameRequest:
+    properties:
+      name:
+        description: Name is the script's new name.
+        example: sync-invoices
+        type: string
+    type: object
   resindexapi.IndexState:
     properties:
       counts:
@@ -16828,6 +16899,93 @@ definitions:
           Path is the address it answers at, with the template's parameters in
           braces.
         example: /endpoints/order-lookup/{id}
+        type: string
+    type: object
+  scriptrename.Loader:
+    properties:
+      application:
+        example: orders-portal
+        type: string
+      owner:
+        example: sam@example.com
+        type: string
+      script:
+        example: sync-invoices
+        type: string
+      script_id:
+        type: string
+      version:
+        example: 12
+        type: integer
+      why:
+        description: |-
+          Why is why the version can run: latest (the latest saved version),
+          release (an application release pins it, Application names which),
+          approved (approved for a form or a handler) or run (a run queued or
+          running executes it).
+        example: release
+        type: string
+    type: object
+  scriptrename.Preview:
+    properties:
+      changes:
+        items:
+          type: string
+        type: array
+      loaders:
+        description: |-
+          Loaders are the versions that load the library when the rename is
+          refused for them.
+        items:
+          $ref: '#/definitions/scriptrename.Loader'
+        type: array
+      outputs:
+        description: Outputs is how many files the script created that move with it.
+        example: 4
+        type: integer
+      problem:
+        description: Problem is why the rename is refused, "" when it is not.
+        type: string
+      script:
+        example: sync-invoices-dev
+        type: string
+      stays:
+        description: |-
+          Stays, Changes and Unchanged are what the rename keeps, what it
+          changes, and what it leaves as it is that a reader may expect it to
+          change, one sentence each.
+        items:
+          type: string
+        type: array
+      to:
+        example: sync-invoices
+        type: string
+      unchanged:
+        items:
+          type: string
+        type: array
+      waits_on_person:
+        description: |-
+          WaitsOnPerson is true when the caller is an agent and the rename waits
+          on a person's decision.
+        type: boolean
+    type: object
+  scriptrename.Result:
+    properties:
+      changes:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      name:
+        example: sync-invoices
+        type: string
+      outputs:
+        example: 4
+        type: integer
+      renamed_from:
+        example: sync-invoices-dev
         type: string
     type: object
   scriptrun.Finding:
@@ -32546,8 +32704,12 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Writes the description. owner_email moves the application to another
-        owner and is for administrators.
+      description: 'Writes the description (omitted leaves it). owner_email moves
+        the application to another owner and is for administrators. rename_to renames
+        it (#2875), for the owner and administrators: its id, parts, releases, environments,
+        variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to=
+        says first what moves with the name. A rename made through an agent of an
+        application with an environment that requires approval answers 409 APPROVAL_REQUIRED.'
       parameters:
       - description: Application name or id
         in: path
@@ -33629,6 +33791,52 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Release an application
+      tags:
+      - Applications
+  /portal/applications/{app}/rename:
+    get:
+      description: 'What renaming the application to the name in to changes (#2875):
+        its own address before and after, and one sentence for each thing that moves
+        with the name (the old address stops at once and can then be taken, the endpoint
+        its front page serves, site releases whose _application file names it, its
+        sign-in''s redirect address, people signed in on the old address) and for
+        what stays as it was (bundles exported before, text that mentions the name).
+        problem says why the rename would be refused, and waits_on_person whether
+        this caller''s rename waits on a person. For the owner and administrators.'
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: The name asked for
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apprename.Preview'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Preview renaming an application
       tags:
       - Applications
   /portal/applications/{app}/rollback:
@@ -41725,6 +41933,63 @@ paths:
       summary: Edit what a script says about itself
       tags:
       - Scripts
+  /portal/scripts/{id}/name:
+    put:
+      consumes:
+      - application/json
+      description: Renames the script (#2875), for the owner and administrators. Its
+        id, versions, handlers (endpoint names and addresses included), run history,
+        state, grants and release pins stay, the same version keeps running, and the
+        files its runs created move with it so the next run adds versions to them.
+        A name another script holds, whoever owns it, is refused (422), and so is
+        a library a version that can still run loads (422, loaders names each), and
+        a script with a run running. A rename made through an agent of a part of a
+        released application answers 409 APPROVAL_REQUIRED.
+      parameters:
+      - description: Script id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The new name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/renamehttp.renameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/scriptrename.Result'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/renamehttp.refusal'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Rename an automation
+      tags:
+      - Scripts
   /portal/scripts/{id}/owner:
     put:
       consumes:
@@ -41821,6 +42086,48 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: List what a script has produced
+      tags:
+      - Scripts
+  /portal/scripts/{id}/rename:
+    get:
+      description: 'What renaming the script to the name in to changes (#2875): what
+        stays (its versions, runs, state, grants, handlers at the same addresses,
+        and how many output files move with it), what changes (the name manage_script
+        and run_script take, the name its runs are recorded under, the name a library
+        is loaded by) and what stays as it was (bundles exported before, text that
+        mentions the name). problem says why the rename would be refused, with loaders
+        naming each version that can still run and loads a library, and waits_on_person
+        whether this caller''s rename waits on a person. For the owner and administrators.'
+      parameters:
+      - description: Script id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The name asked for
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/scriptrename.Preview'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Preview renaming an automation
       tags:
       - Scripts
   /portal/scripts/{id}/runs:

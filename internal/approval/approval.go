@@ -58,6 +58,15 @@ const (
 	// environment's identity provider (#2878): SourceSHA256 is the
 	// provider's stamp (issuer, client, secret, scopes).
 	PurposeApplicationIdentity = "application_identity"
+	// SubjectApplication is an application, by ApplicationID, and
+	// SubjectScript a script, by ScriptID (#2875).
+	SubjectApplication = "application"
+	SubjectScript      = "script"
+	// PurposeApplicationRename and PurposeScriptRename rename an
+	// application or a script an agent asked to rename (#2875): Target is
+	// the name asked for and SourceSHA256 the rename's stamp (RenameStamp).
+	PurposeApplicationRename = "application_rename"
+	PurposeScriptRename      = "script_rename"
 )
 
 // The kinds a list filters requests by.
@@ -82,7 +91,7 @@ func kindOf(subject, purpose string) string {
 		return KindForm
 	case purpose == PurposeSitePromote, purpose == PurposeSitePublic, purpose == PurposeSiteRedirect, purpose == PurposeSiteApplication:
 		return KindSite
-	case purpose == PurposeApplicationIdentity:
+	case purpose == PurposeApplicationIdentity, purpose == PurposeApplicationRename, purpose == PurposeScriptRename:
 		return KindApplication
 	}
 	return purpose

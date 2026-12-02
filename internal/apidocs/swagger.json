@@ -15746,7 +15746,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Writes the description. owner_email moves the application to another owner and is for administrators.",
+                "description": "Writes the description (omitted leaves it). owner_email moves the application to another owner and is for administrators. rename_to renames it (#2875), for the owner and administrators: its id, parts, releases, environments, variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to= says first what moves with the name. A rename made through an agent of an application with an environment that requires approval answers 409 APPROVAL_REQUIRED.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17308,6 +17308,68 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/applications/{app}/rename": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What renaming the application to the name in to changes (#2875): its own address before and after, and one sentence for each thing that moves with the name (the old address stops at once and can then be taken, the endpoint its front page serves, site releases whose _application file names it, its sign-in's redirect address, people signed in on the old address) and for what stays as it was (bundles exported before, text that mentions the name). problem says why the rename would be refused, and waits_on_person whether this caller's rename waits on a person. For the owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "Preview renaming an application",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The name asked for",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apprename.Preview"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -29485,6 +29547,85 @@
                 }
             }
         },
+        "/portal/scripts/{id}/name": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Renames the script (#2875), for the owner and administrators. Its id, versions, handlers (endpoint names and addresses included), run history, state, grants and release pins stay, the same version keeps running, and the files its runs created move with it so the next run adds versions to them. A name another script holds, whoever owns it, is refused (422), and so is a library a version that can still run loads (422, loaders names each), and a script with a run running. A rename made through an agent of a part of a released application answers 409 APPROVAL_REQUIRED.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "Rename an automation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Script id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new name",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/renamehttp.renameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/scriptrename.Result"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/renamehttp.refusal"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/scripts/{id}/owner": {
             "put": {
                 "security": [
@@ -29618,6 +29759,62 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/scripts/{id}/rename": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What renaming the script to the name in to changes (#2875): what stays (its versions, runs, state, grants, handlers at the same addresses, and how many output files move with it), what changes (the name manage_script and run_script take, the name its runs are recorded under, the name a library is loaded by) and what stays as it was (bundles exported before, text that mentions the name). problem says why the rename would be refused, with loaders naming each version that can still run and loads a library, and waits_on_person whether this caller's rename waits on a person. For the owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "Preview renaming an automation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Script id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The name asked for",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/scriptrename.Preview"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -42844,10 +43041,16 @@
                     "example": 3
                 },
                 "description": {
+                    "description": "Description is the application's description; omitted leaves it.",
                     "type": "string"
                 },
                 "owner_email": {
                     "type": "string"
+                },
+                "rename_to": {
+                    "description": "RenameTo renames the application (#2875); omitted keeps its name.",
+                    "type": "string",
+                    "example": "orders-portal"
                 }
             }
         },
@@ -43400,6 +43603,50 @@
                 "text": {
                     "type": "string",
                     "example": "orders.invoices"
+                }
+            }
+        },
+        "apprename.Preview": {
+            "type": "object",
+            "properties": {
+                "address_after": {
+                    "type": "string",
+                    "example": "https://orders-portal.pages.example.net"
+                },
+                "address_now": {
+                    "description": "AddressNow and AddressAfter are the application's own address before\nand after, \"\" with no pages domain.",
+                    "type": "string",
+                    "example": "https://orders-portal-dev.pages.example.net"
+                },
+                "application": {
+                    "type": "string",
+                    "example": "orders-portal-dev"
+                },
+                "changes": {
+                    "description": "Changes are what the rename changes for the people and systems that\nuse the application, one sentence each.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "problem": {
+                    "description": "Problem is why the rename is refused, \"\" when it is not.",
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "orders-portal"
+                },
+                "unchanged": {
+                    "description": "Unchanged are what it leaves as it is that a reader may expect it to\nchange.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "waits_on_person": {
+                    "description": "WaitsOnPerson is true when the caller is an agent and the rename waits\non a person's decision.",
+                    "type": "boolean"
                 }
             }
         },
@@ -55445,6 +55692,42 @@
                 }
             }
         },
+        "renamehttp.refusal": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string"
+                },
+                "loaders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptrename.Loader"
+                    }
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 422
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Unprocessable Entity"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "about:blank"
+                }
+            }
+        },
+        "renamehttp.renameRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Name is the script's new name.",
+                    "type": "string",
+                    "example": "sync-invoices"
+                }
+            }
+        },
         "resindexapi.IndexState": {
             "type": "object",
             "properties": {
@@ -59079,6 +59362,113 @@
                     "description": "Path is the address it answers at, with the template's parameters in\nbraces.",
                     "type": "string",
                     "example": "/endpoints/order-lookup/{id}"
+                }
+            }
+        },
+        "scriptrename.Loader": {
+            "type": "object",
+            "properties": {
+                "application": {
+                    "type": "string",
+                    "example": "orders-portal"
+                },
+                "owner": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "script": {
+                    "type": "string",
+                    "example": "sync-invoices"
+                },
+                "script_id": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "why": {
+                    "description": "Why is why the version can run: latest (the latest saved version),\nrelease (an application release pins it, Application names which),\napproved (approved for a form or a handler) or run (a run queued or\nrunning executes it).",
+                    "type": "string",
+                    "example": "release"
+                }
+            }
+        },
+        "scriptrename.Preview": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "loaders": {
+                    "description": "Loaders are the versions that load the library when the rename is\nrefused for them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptrename.Loader"
+                    }
+                },
+                "outputs": {
+                    "description": "Outputs is how many files the script created that move with it.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "problem": {
+                    "description": "Problem is why the rename is refused, \"\" when it is not.",
+                    "type": "string"
+                },
+                "script": {
+                    "type": "string",
+                    "example": "sync-invoices-dev"
+                },
+                "stays": {
+                    "description": "Stays, Changes and Unchanged are what the rename keeps, what it\nchanges, and what it leaves as it is that a reader may expect it to\nchange, one sentence each.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "to": {
+                    "type": "string",
+                    "example": "sync-invoices"
+                },
+                "unchanged": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "waits_on_person": {
+                    "description": "WaitsOnPerson is true when the caller is an agent and the rename waits\non a person's decision.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "scriptrename.Result": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "sync-invoices"
+                },
+                "outputs": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "renamed_from": {
+                    "type": "string",
+                    "example": "sync-invoices-dev"
                 }
             }
         },

@@ -143,7 +143,7 @@ func identityProperties() map[string]any {
 		"session_seconds":        num("set_identity_provider: how long a sign-in lasts; 28800 (8 hours) when omitted."),
 		"idle_seconds":           num("set_identity_provider: how long a sign-in lasts with no request; 3600 when omitted."),
 		"signed_out_redirect":    str("set_identity_provider: the path on the application's address a person is sent to after signing out."),
-		"reason":                 str("set_identity_provider: why, for the person who approves it when the environment requires approval."),
+		"reason":                 str("set_identity_provider, and update with rename_to: why, for the person who approves it when it waits on one."),
 		"session_id":             str("end_sessions: the session to end, from sessions; omitted ends every session of the environment."),
 	}
 }

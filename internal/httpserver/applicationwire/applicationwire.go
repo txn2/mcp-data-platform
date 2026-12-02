@@ -81,6 +81,10 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 		d.Identity, d.IdentityApprovals = e.Identity, e.Approvals
 		d.PersonaOf = func(roles []string) string { return personaOf(p, roles) }
 	}
+	if e := p.Endpoints(); e != nil && e.Approvals != nil {
+		d.RenameApprovals = e.Approvals
+	}
+	d.Audit = p.Audit().Logger()
 	register(mux, wrap, d, routes{
 		isAdmin: isAdmin, audit: p.Audit().Logger(), databases: src.choices,
 		viewAsset: assetViewer(p.PortalShareStore()), endpoints: endpointsOf(p),
@@ -176,7 +180,7 @@ func register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, d appwir
 	}
 	apphttp.Register(mux, wrap, apphttp.Config{
 		Service: svc, Bundles: appwire.Bundler(svc, d), Actor: Actor(r.isAdmin), Audit: r.audit, Databases: r.databases,
-		ViewAsset: r.viewAsset, Endpoints: r.endpoints,
+		ViewAsset: r.viewAsset, Endpoints: r.endpoints, Renamer: appwire.Renamer(svc, d),
 	})
 }
 

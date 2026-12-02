@@ -185,6 +185,8 @@ func TestSubject_OnePerPurpose(t *testing.T) {
 		approval.PurposeCallAllowance:       "3 addSubscribers call(s) on billing-api, which a policy held",
 		approval.PurposeSiteApplication:     "environment prod of site marketing to be opened to anyone partner's identity provider signs in",
 		approval.PurposeApplicationIdentity: "the identity provider https://auth.example.com as client partner for environment prod of application partner",
+		approval.PurposeApplicationRename:   "application orders-portal-dev to be renamed orders-portal",
+		approval.PurposeScriptRename:        "automation sync-invoices-dev to be renamed sync-invoices",
 		"something_new":                     `a request of purpose "something_new"`,
 	}
 	for purpose, want := range cases {
@@ -201,6 +203,10 @@ func TestSubject_OnePerPurpose(t *testing.T) {
 			r.ApplicationName = "partner"
 		case approval.PurposeApplicationIdentity:
 			r.ApplicationName, r.Rendering = "partner", "https://auth.example.com as client partner"
+		case approval.PurposeApplicationRename:
+			r.Rendering, r.Target = "orders-portal-dev", "orders-portal"
+		case approval.PurposeScriptRename:
+			r.Rendering, r.Target = "sync-invoices-dev", "sync-invoices"
 		}
 		assert.Equal(t, want, subject(&r), purpose)
 	}

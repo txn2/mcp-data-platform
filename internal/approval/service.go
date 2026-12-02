@@ -370,10 +370,12 @@ func statusOf(decision string) (string, error) {
 // one requested. Versions are kept as written, so this holds unless the
 // history was rewritten under the request.
 func (s *Service) stillTheSource(ctx context.Context, r *Request) error {
-	if r.SubjectKind == SubjectSiteRelease || r.SubjectKind == SubjectSiteEnvironment || r.SubjectKind == SubjectApplicationEnvironment {
+	switch r.SubjectKind {
+	case SubjectSiteRelease, SubjectSiteEnvironment, SubjectApplicationEnvironment, SubjectApplication, SubjectScript:
 		// A release is immutable, and promoting compares the digest; making
 		// public compares the access stamp; an identity provider is approved
-		// for its stamp, which saving it compares (#2878).
+		// for its stamp, which saving it compares (#2878); a rename for its
+		// stamp, which renaming compares (#2875).
 		return nil
 	}
 	v, err := s.Scripts.GetVersion(ctx, r.ScriptID, r.Version)

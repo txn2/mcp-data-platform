@@ -392,6 +392,24 @@ the handler. `endpoint_set`, `schedule_set` and the other `endpoint_*` and
 `schedule_*` commands, and `update` with `event_source`, were removed: each is
 refused naming its replacement.
 
+## Renaming a script
+
+`manage_script update name=<name> rename_to=<new>` renames a script, sent with
+`owner_email` and `reason` only (its owner and administrators; Rename beside
+its name in the portal). It keeps its id, versions, handlers (an endpoint's
+name and address are its handler's), run history, state, grants and release
+pins, and the same version keeps running. Its runs act as `script:<new>` from
+then on, and the files they created move with it, so the next
+`platform.export` or `publish_data` adds a version to the same asset.
+
+A name any other script holds, whoever owns it, is refused: runs are recorded
+under their script's name. A script with a run running is renamed once the run
+ends. A library is not renamed while a version that can still run loads it
+(the latest saved, one a release pins, an approved one, or a queued run's);
+the refusal names each, and each needs a version that no longer loads it
+first. An agent's rename of a part of a released application waits on a person,
+as an application's does.
+
 ## The dialect contract
 
 Every module, member and argument a script has, and every rule a save holds it
