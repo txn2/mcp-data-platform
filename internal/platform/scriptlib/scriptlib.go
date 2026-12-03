@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
@@ -69,8 +70,60 @@ type Ref struct {
 // String is the module a load names the version by.
 func (r Ref) String() string { return Prefix + r.Name + "@" + strconv.Itoa(r.Version) }
 
-// moduleRe is lib:<name>@<version>, the name spelled as a script's name is.
-var moduleRe = regexp.MustCompile(`^lib:([a-z0-9][a-z0-9_-]*)@([1-9]\d{0,8})$`)
+// moduleRe is lib:<name>@<version>, the name spelled as a script's name is,
+// or lib:<catalog>/<name>@<version> for a library an API catalog's vendor
+// publishes (#2880), which no script's name can be.
+var moduleRe = regexp.MustCompile(`^lib:([a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9_-]*)?)@([1-9]\d{0,8})$`)
+
+// Namespaced is where a vendor library (a name holding a slash) is read
+// from (#2880). Admit is why a source may not start loading one now, "" when
+// it may: a run keeps loading the version it names whatever Admit says.
+type Namespaced interface {
+	Source
+	Admit(ctx context.Context, name string) string
+}
+
+//nolint:gochecknoglobals // one process-wide store, installed at startup like the outbound recorder
+var namespaced atomic.Pointer[Namespaced]
+
+// SetNamespaced installs where vendor libraries are read from. Until one is
+// installed, a vendor library does not exist.
+func SetNamespaced(n Namespaced) { namespaced.Store(&n) }
+
+// IsNamespaced reports whether name is a vendor library's.
+func IsNamespaced(name string) bool { return strings.Contains(name, "/") }
+
+type namespacedKey struct{}
+
+// WithNamespaced makes n where vendor libraries are read from for what runs
+// under ctx: an import checks a vendor's automations against the libraries
+// shipped beside them before any is stored.
+func WithNamespaced(ctx context.Context, n Namespaced) context.Context {
+	return context.WithValue(ctx, namespacedKey{}, n)
+}
+
+// sourceFor is where ref is read from: the vendor store for a vendor
+// library, src for every other.
+func sourceFor(ctx context.Context, ref Ref, src Source) Source {
+	if !IsNamespaced(ref.Name) {
+		return src
+	}
+	if n, ok := ctx.Value(namespacedKey{}).(Namespaced); ok && n != nil {
+		return n
+	}
+	if n := namespaced.Load(); n != nil && *n != nil {
+		return *n
+	}
+	return missing{}
+}
+
+type missing struct{}
+
+// LibrarySource finds no library: there is no vendor library source.
+func (missing) LibrarySource(context.Context, string, int) (string, error) { return "", ErrNotFound }
+
+// Admit admits every import; with no source, LibrarySource refuses each.
+func (missing) Admit(context.Context, string) string { return "" }
 
 // ParseModule reads the module string of a load.
 func ParseModule(module string) (Ref, error) {
@@ -202,10 +255,11 @@ func (l *loader) load(thread *starlark.Thread, module string) (starlark.StringDi
 	if l.depth >= MaxDepth {
 		return nil, fmt.Errorf("loading %s goes more than %d libraries deep", ref, MaxDepth)
 	}
-	if l.src == nil {
+	src := sourceFor(l.ctx, ref, l.src)
+	if src == nil {
 		return nil, fmt.Errorf("library %s cannot be loaded here: no library store is available", ref)
 	}
-	source, err := l.src.LibrarySource(l.ctx, ref.Name, ref.Version)
+	source, err := src.LibrarySource(l.ctx, ref.Name, ref.Version)
 	if err != nil {
 		return nil, describe(ref, err)
 	}
@@ -245,11 +299,21 @@ func describe(ref Ref, err error) error {
 // names itself is reported as the cycle it is. The findings are returned as
 // one sentence each with its line in source.
 func Check(ctx context.Context, src Source, source, self string) []Problem {
+	return CheckEdit(ctx, src, source, "", self)
+}
+
+// CheckEdit is Check for an edit of previous: a vendor library previous
+// already loads keeps loading, while one it did not is refused when the
+// vendor's store will not admit a new load of it (#2880).
+func CheckEdit(ctx context.Context, src Source, source, previous, self string) []Problem {
 	file, err := scriptdialect.Options.Parse(parseName, source, 0)
 	if err != nil {
 		return nil
 	}
-	c := &checker{ctx: ctx, src: src, self: self, checked: map[Ref]bool{}}
+	c := &checker{ctx: ctx, src: src, self: self, checked: map[Ref]bool{}, kept: map[string]bool{}}
+	for _, r := range Refs(previous) {
+		c.kept[r.Name] = true
+	}
 	var out []Problem
 	for _, ld := range Loads(file) {
 		if msg := c.check(ld, nil); msg != "" {
@@ -270,6 +334,7 @@ type checker struct {
 	src     Source
 	self    string
 	checked map[Ref]bool
+	kept    map[string]bool
 }
 
 // check follows one load, chain being the versions that led to it.
@@ -308,10 +373,16 @@ func (c *checker) refuse(ref Ref, chain []Ref) string {
 
 // follow reads ref and checks every load it makes.
 func (c *checker) follow(ref Ref, chain []Ref) string {
-	if c.src == nil {
+	src := sourceFor(c.ctx, ref, c.src)
+	if src == nil {
 		return fmt.Sprintf("%s cannot be checked: no library store is available", ref)
 	}
-	source, err := c.src.LibrarySource(c.ctx, ref.Name, ref.Version)
+	if n, ok := src.(Namespaced); ok && len(chain) == 0 && !c.kept[ref.Name] {
+		if why := n.Admit(c.ctx, ref.Name); why != "" {
+			return why
+		}
+	}
+	source, err := src.LibrarySource(c.ctx, ref.Name, ref.Version)
 	if err != nil {
 		return describe(ref, err).Error()
 	}

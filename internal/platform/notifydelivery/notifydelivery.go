@@ -145,6 +145,7 @@ func New(cfg Config) (*Handle, error) {
 		Channels:       h.channels,
 		ChannelSenders: h.channelSenders,
 		Attachments:    cfg.Attachments,
+		Address:        mailbox(cfg.DB),
 	})
 	if cfg.DSN != "" {
 		h.listener = notifyqueue.NewListener(cfg.DSN, h.worker)
@@ -316,4 +317,31 @@ func (h *Handle) deliverTest(ctx context.Context, settings smtp.Settings, to str
 		return fmt.Errorf("rendering test email: %w", err)
 	}
 	return h.sender.Send(ctx, settings, *email) //nolint:wrapcheck // sender error already carries context
+}
+
+// mailboxQuery is where a person's email goes (#2883): the address they chose
+// while it still signs in to their account, else their primary, else the
+// address they are recorded under. An alias recipient is the person it
+// belongs to.
+const mailboxQuery = `
+SELECT CASE WHEN p.notify_email IS NOT NULL AND (p.notify_email = u.email
+            OR EXISTS (SELECT 1 FROM user_aliases a WHERE a.alias = p.notify_email AND a.email = u.email))
+            THEN p.notify_email ELSE COALESCE(u.primary_email, u.email) END
+  FROM users u LEFT JOIN user_notification_prefs p ON p.email = u.email
+ WHERE u.email = COALESCE((SELECT email FROM user_aliases WHERE alias = $1), $1)`
+
+// mailbox reads mailboxQuery; a person the directory does not hold, or a
+// failed read, keeps the recipient the row names.
+func mailbox(db *sql.DB) func(ctx context.Context, recipient string) string {
+	return func(ctx context.Context, recipient string) string {
+		var to string
+		if err := db.QueryRowContext(ctx, mailboxQuery, recipient).Scan(&to); err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				slog.WarnContext(ctx, "notification: reading where a person's email goes failed; sending to the address queued",
+					logKeyError, logsan.SanitizeForLog(err.Error()))
+			}
+			return ""
+		}
+		return to
+	}
 }

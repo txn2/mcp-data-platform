@@ -38,7 +38,7 @@ type Config struct {
 
 	// OnLogin records a user, with the subject and roles their id_token
 	// carried, at login; may be nil.
-	OnLogin func(email, firstName, lastName, subject string, roles []string)
+	OnLogin func(email, firstName, lastName, subject string, roles []string, emailVerified bool)
 }
 
 // Session holds the login flow and cookie authenticator for the browser UI.

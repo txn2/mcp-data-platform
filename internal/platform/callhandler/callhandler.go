@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
 // The kinds of tool-call handler.
@@ -315,7 +317,7 @@ func (h *Handler) coversCaller(c *Call) bool {
 	if h.Everyone() {
 		return true
 	}
-	return (c.Persona != "" && slices.Contains(h.Personas, c.Persona)) ||
+	return personaname.HoldsAny(c.Persona, h.Personas) ||
 		(c.User != "" && slices.Contains(h.Users, strings.ToLower(c.User)))
 }
 

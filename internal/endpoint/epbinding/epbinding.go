@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -226,7 +228,7 @@ func (b Binding) Admits(c Caller) bool {
 		switch {
 		case entry == CallersAll:
 			return true
-		case c.Persona != "" && entry == CallerPersona+c.Persona:
+		case strings.HasPrefix(entry, CallerPersona) && personaname.Holds(c.Persona, strings.TrimPrefix(entry, CallerPersona)):
 			return true
 		case c.APIKey != "" && entry == CallerAPIKey+c.APIKey:
 			return true

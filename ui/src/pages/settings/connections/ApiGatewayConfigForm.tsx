@@ -141,7 +141,7 @@ export function ApiGatewayConfigForm({
         value={String(config.trust_level ?? "untrusted")}
         onChange={(v) => onChange(update(config, "trust_level", v))}
         options={TRUST_LEVELS}
-        help="Reserved for future content-fencing of upstream responses."
+        help="Trusted lets this connection's API catalog import its vendor's knowledge pages and automations, for people whose persona reaches this connection. Untrusted imports nothing."
       />
 
       <HelpDialog

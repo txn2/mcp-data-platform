@@ -8,6 +8,8 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/internal/admin/personarules"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -139,9 +141,11 @@ func (s *Service) resolvesTo(p *persona.Persona) func([]string) bool {
 	}
 	_ = reg.Register(p)
 	reg.SetRoleMapping(maps.Clone(s.cfg.RoleMapping))
+	reg.SetCombine(s.cfg.Personas.Combine())
 	return func(roles []string) bool {
 		got, ok := reg.GetForRoles(roles)
-		return ok && got.Name == p.Name
+		// A person holding several personas holds p among them (#2882).
+		return ok && personaname.Holds(got.Name, p.Name)
 	}
 }
 

@@ -93,6 +93,11 @@ type Runner struct {
 	Subjects interface {
 		ForRun(ctx context.Context, address, saved string) string
 	}
+	// Access refuses a request to an endpoint whose owner or author is set to
+	// No access (#2269); nil answers every request.
+	Access interface {
+		RunRefusal(address string) string
+	}
 	// Limits are a platform run's ceilings; a binding's timeout and memory
 	// budget replace those two.
 	Limits       scriptrun.PlatformLimits
@@ -459,6 +464,13 @@ func (r *Runner) run(ctx context.Context, t *Target, req Request, sessionID stri
 
 // invoke runs call in the request's own session.
 func (r *Runner) invoke(ctx context.Context, t *Target, sessionID string, call *invocation) (Response, error) {
+	if r.Access != nil {
+		for _, address := range []string{t.Script.OwnerEmail, t.Version.Author} {
+			if address != "" && r.Access.RunRefusal(address) != "" {
+				return errorResponse(http.StatusServiceUnavailable, "this endpoint is not available"), nil
+			}
+		}
+	}
 	caller, cleanup, err := r.connect(ctx, t, sessionID, call.caller)
 	if err != nil {
 		return errorResponse(http.StatusInternalServerError, "the endpoint could not start"), err

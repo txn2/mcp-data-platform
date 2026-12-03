@@ -11,6 +11,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
 // Mode determines who may open a share token.
@@ -141,7 +143,7 @@ func namesViewer(share Share, viewer *Viewer) bool {
 	if share.RecipientUserID != "" && share.RecipientUserID == viewer.UserID {
 		return true
 	}
-	if share.RecipientPersona != "" && share.RecipientPersona == viewer.Persona {
+	if personaname.Holds(viewer.Persona, share.RecipientPersona) {
 		return true
 	}
 	return emailsEqual(share.RecipientEmail, viewer.Email) ||

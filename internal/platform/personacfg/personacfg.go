@@ -23,6 +23,11 @@ type PersonasConfig struct {
 	// "default_persona".
 	DefaultPersona string            `yaml:"default_persona"`
 	RoleMapping    RoleMappingConfig `yaml:"role_mapping"`
+	// Combine is how a person whose roles grant several personas is
+	// resolved (#2882): "priority" (the default) gives them the one with the
+	// highest priority, "all" gives them every one. It seeds Admin > Settings
+	// > Personas, which wins once saved.
+	Combine string `yaml:"combine"`
 }
 
 // RoleMappingConfig configures role mapping.

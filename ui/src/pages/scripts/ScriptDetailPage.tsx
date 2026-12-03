@@ -1,4 +1,5 @@
 import { BookOpen, FileCode2 } from "lucide-react";
+import { VendorLibraryNotices } from "./templates/VendorLibraryNotices";
 import { useScriptContract } from "@/api/portal/hooks/scripts";
 import type { ScriptContract, ScriptParam } from "@/api/portal/hooks/scripts";
 import { PageHeader } from "@/components/patterns/PageHeader";
@@ -153,6 +154,7 @@ function ScriptDetail({
       />
 
       <RefusalNotice contract={contract} />
+      <VendorLibraryNotices scriptId={scriptId} />
 
       <SectionCard title="Details">
         <ScriptFacts scriptId={scriptId} contract={contract} owned={owned} />

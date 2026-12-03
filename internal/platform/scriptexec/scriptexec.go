@@ -136,6 +136,10 @@ type Config struct {
 	// run keyed by address.
 	Subjects SubjectResolver
 
+	// Access refuses a run of a person set to No access (#2269); nil runs
+	// every run.
+	Access AccessChecker
+
 	// FailureChannels posts the alert a failed scheduled run raises to the
 	// channels the operator named. Optional.
 	FailureChannels FailurePoster
@@ -207,6 +211,12 @@ type Config struct {
 }
 
 // SubjectResolver answers the subject a run acting for an address presents.
+type AccessChecker interface {
+	// RunRefusal is why a run acting for address may not run, or "".
+	RunRefusal(address string) string
+}
+
+// SubjectResolver resolves the subject a run files under.
 type SubjectResolver interface {
 	// ForRun returns saved, the subject the version was saved as, or when it
 	// is "" the subject the address most recently authenticated as ("" when

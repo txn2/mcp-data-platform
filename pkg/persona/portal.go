@@ -144,6 +144,11 @@ func (a PortalAccess) Resolve(granted []string) PortalAccess {
 // always read them: its rules over the tools the deployment registers, so a
 // tool the deployment does not register grants nothing here either.
 func (p *Persona) PortalPermissions(granted []string) PortalAccess {
+	if p.Combined() {
+		// The highest level in each area across the personas held, each
+		// read from the tools it grants on its own (#2882).
+		return combinedPortal(p.members, granted)
+	}
 	var set PortalAccess
 	if p != nil && p.Portal != nil {
 		set = *p.Portal

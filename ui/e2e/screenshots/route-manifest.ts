@@ -469,11 +469,9 @@ export const routes: ScreenshotRoute[] = [
     path: "/portal/admin/keys",
     category: "admin",
   },
-  {
-    slug: "admin-users",
-    path: "/portal/admin/users",
-    category: "admin",
-  },
+  // Users, and one person (#2269): personas, addresses and No access.
+  { slug: "admin-users", path: "/portal/admin/users", category: "admin" },
+  { slug: "admin-user", path: "/portal/admin/users/sarah.chen%40example.com", category: "admin" },
   {
     // Stored secrets (#2051): the list, one secret's editor, and the form a
     // secret is created with. No value is ever shown.

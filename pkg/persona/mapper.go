@@ -94,7 +94,14 @@ func (m *OIDCRoleMapper) MapToPersona(_ context.Context, roles []string) (*Perso
 // matching. It is MapToPersona without the deny-all fallback, for a caller that
 // needs to tell an unmapped identity apart from one mapped to a persona, such
 // as the admin API warning about a key whose roles reach nothing (#1705).
+//
+// A person whose personas were assigned in the platform, and every person
+// when personas.combine is all, resolve through the registry alone, which
+// holds the same role mapping and combines what it grants (#2269, #2882).
 func (m *OIDCRoleMapper) Resolve(roles []string) (*Persona, bool) {
+	if m.Registry.Combine() == CombineAll || slices.ContainsFunc(roles, IsAssignedRole) {
+		return m.Registry.GetForRoles(roles)
+	}
 	for _, role := range roles {
 		if personaName, ok := m.PersonaMapping[role]; ok {
 			if persona, ok := m.Registry.Get(personaName); ok {

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { ConfigToggle } from "./connections/fields";
 import { MyAPIKeys } from "./MyAPIKeys";
+import { YourAddressesCard } from "./YourAddressesCard";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { SettingsCard } from "./panels";
 import { ErrorBanner, WarningBanner } from "./settingsChrome";
@@ -174,6 +175,7 @@ export function UserSettingsPage({ onNavigate }: Props) {
   return (
     <div className="space-y-4">
       <NotificationPrefsCard onNavigate={onNavigate} />
+      <YourAddressesCard />
       {!external && <MyAPIKeys />}
     </div>
   );

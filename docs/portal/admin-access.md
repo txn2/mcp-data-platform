@@ -50,6 +50,9 @@ Features:
 Requires a database. Without one the directory is disabled and the share
 dialog falls back to free-typed email only.
 
+A person's page decides their personas in the platform, sets **No access**, and
+manages the addresses that sign in as them. See [People](../personas/people.md).
+
 ### External users
 
 An external user is a person outside the organization: an account in the identity provider given a role that resolves to an [external persona](../personas/overview.md#external-personas) (#2290). They sign in like anyone else and are recorded in the directory on their first sign-in. The **Persona** column shows the persona each person's recorded roles resolve to, and an external person is marked **External** beside their name, as they are in the share dialog's person picker and in the audit drawer.

@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScheduleTimelineTab } from "./ScheduleTimelineTab";
 import { ScriptListing } from "./ScriptListing";
 import { ScriptRunsList } from "./ScriptRunsList";
+import { VendorTemplates } from "./templates/VendorTemplates";
 
 // MyScriptsPage is Automations for everyone signed in (#1290, #1994): every
 // script, what each is scheduled to do, and how its runs have gone, including
@@ -53,6 +54,7 @@ export function MyScriptsPage({ onNavigate }: Props) {
 
       <TabsContent value="scripts">
         <ScriptListing audience="owner" basePath="/automations" onNavigate={onNavigate} />
+        <VendorTemplates onNavigate={onNavigate} />
       </TabsContent>
 
       <TabsContent value="schedules">

@@ -1,0 +1,191 @@
+package people
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/persona"
+)
+
+func testRegistry(t *testing.T) *persona.Registry {
+	t.Helper()
+	reg := persona.NewRegistry()
+	for _, p := range []*persona.Persona{
+		{Name: "admin", DisplayName: "Administrator", Roles: []string{"admin"}, Priority: 100},
+		{Name: "sales", DisplayName: "Sales", Roles: []string{"dp_sales"}, Priority: 20},
+		{Name: "finance", DisplayName: "Finance", Roles: []string{"dp_finance"}, Priority: 10},
+		{Name: "partner", DisplayName: "Partner", Roles: []string{"partner"}, External: true},
+	} {
+		require.NoError(t, reg.Register(p))
+	}
+	return reg
+}
+
+func testService(t *testing.T, people ...Entry) (*Service, *memory) {
+	t.Helper()
+	m := newMemory(people...)
+	svc := &Service{Store: m, Resolver: NewResolver(m), Registry: testRegistry(t), AdminPersona: "admin"}
+	require.NoError(t, svc.Resolver.Reload(context.Background()))
+	return svc, m
+}
+
+func refusal(t *testing.T, err error) string {
+	t.Helper()
+	var r *RefusalError
+	require.True(t, errors.As(err, &r), "want a refusal, got %v", err)
+	assert.NotEmpty(t, r.Error())
+	return r.Code
+}
+
+var (
+	ana  = Entry{Email: "ana@example.com", Roles: []string{"admin"}}
+	dana = Entry{Email: "dana@example.com", Roles: []string{"dp_sales"}}
+)
+
+func TestAssignPersonas(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+
+	require.NoError(t, svc.AssignPersonas(ctx, "Dana@Example.com", []string{"finance", "sales", "sales"}, "ana@example.com"))
+	assert.Equal(t, []string{"finance", "sales"}, m.assigned["dana@example.com"], "sorted, without repeats")
+	held, assigned := svc.Effective(dana.Person())
+	assert.True(t, assigned)
+	assert.ElementsMatch(t, []string{"sales", "finance"}, held, "applied on this replica at once")
+
+	assert.Equal(t, RefusedNoPersonas, refusal(t, svc.AssignPersonas(ctx, dana.Email, nil, "")))
+	assert.Equal(t, RefusedUnknownPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"nobody"}, "")))
+	assert.Equal(t, RefusedUnknownPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"sales+finance"}, "")),
+		"a combined name is not a persona")
+	assert.Equal(t, RefusedExternalPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"partner"}, "")))
+	assert.ErrorIs(t, svc.AssignPersonas(ctx, "who@example.com", []string{"sales"}, ""), ErrNoPerson)
+}
+
+func TestLastAdministratorIsKept(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := testService(t, ana, dana)
+
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.AssignPersonas(ctx, ana.Email, []string{"sales"}, "")))
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.SetNoAccess(ctx, ana.Email, true, "")))
+
+	// Assigning the administrator persona to someone else first allows it.
+	require.NoError(t, svc.AssignPersonas(ctx, dana.Email, []string{"admin"}, ""))
+	require.NoError(t, svc.SetNoAccess(ctx, ana.Email, true, "dana@example.com"))
+	assert.True(t, svc.Resolver.NoAccess(ana.Email))
+
+	// dana now holds it only through the assignment, and is the last.
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.ReturnToIdentityProvider(ctx, dana.Email)))
+}
+
+func TestReturnToIdentityProvider(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+	require.NoError(t, svc.AssignPersonas(ctx, dana.Email, []string{"finance"}, ""))
+	require.NoError(t, svc.ReturnToIdentityProvider(ctx, dana.Email))
+	assert.NotContains(t, m.assigned, dana.Email)
+	held, assigned := svc.Effective(dana.Person())
+	assert.False(t, assigned)
+	assert.Equal(t, []string{"sales"}, held)
+}
+
+func TestSetNoAccess(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := testService(t, ana, dana)
+	require.NoError(t, svc.SetNoAccess(ctx, dana.Email, true, ana.Email))
+	held, _ := svc.Effective(dana.Person())
+	assert.Empty(t, held)
+	require.NoError(t, svc.SetNoAccess(ctx, dana.Email, false, ana.Email))
+	assert.False(t, svc.Resolver.NoAccess(dana.Email))
+	assert.ErrorIs(t, svc.SetNoAccess(ctx, "who@example.com", false, ""), ErrNoPerson)
+}
+
+func TestAddresses(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+
+	assert.Equal(t, RefusedNotAnAddress, refusal(t, svc.AddAlias(ctx, dana.Email, "not an address", "")))
+	assert.Equal(t, RefusedOwnAddress, refusal(t, svc.AddAlias(ctx, dana.Email, "DANA@example.com", "")))
+	assert.ErrorIs(t, svc.AddAlias(ctx, "who@example.com", "x@example.com", ""), ErrNoPerson)
+	assert.Equal(t, RefusedAddressSeen, refusal(t, svc.AddAlias(ctx, dana.Email, ana.Email, "")), "a person's address")
+	m.seen["shared@example.com"] = Seen{Shares: 2}
+	err := svc.AddAlias(ctx, dana.Email, "shared@example.com", "")
+	var r *RefusalError
+	require.ErrorAs(t, err, &r)
+	require.NotNil(t, r.Seen)
+	assert.Equal(t, 2, r.Seen.Shares, "the refusal says what was found")
+
+	require.NoError(t, svc.AddAlias(ctx, dana.Email, "Dana.Reyes@Example.com", ana.Email))
+	assert.Equal(t, dana.Email, svc.Resolver.RecordOf("dana.reyes@example.com"))
+
+	// Make primary: the address shown and emailed; records keep the first.
+	assert.Equal(t, RefusedNotAnAddress, refusal(t, svc.MakePrimary(ctx, dana.Email, ana.Email)))
+	assert.ErrorIs(t, svc.MakePrimary(ctx, "who@example.com", ana.Email), ErrNoPerson)
+	require.NoError(t, svc.MakePrimary(ctx, dana.Email, "dana.reyes@example.com"))
+	assert.Equal(t, "dana.reyes@example.com", svc.Resolver.PrimaryOf(dana.Email))
+	assert.Equal(t, []string{"dana@example.com"}, svc.Resolver.AliasesOf(dana.Email))
+	assert.Equal(t, RefusedRemovePrimary, refusal(t, svc.RemoveAlias(ctx, dana.Email, "dana.reyes@example.com")))
+
+	require.NoError(t, svc.MakePrimary(ctx, dana.Email, dana.Email))
+	assert.Equal(t, dana.Email, svc.Resolver.PrimaryOf(dana.Email))
+	require.NoError(t, svc.RemoveAlias(ctx, dana.Email, "dana.reyes@example.com"))
+	assert.Equal(t, "dana.reyes@example.com", svc.Resolver.RecordOf("dana.reyes@example.com"))
+	assert.ErrorIs(t, svc.RemoveAlias(ctx, dana.Email, "dana.reyes@example.com"), ErrNoPerson)
+}
+
+func TestAddPerson(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+
+	require.NoError(t, svc.AddPerson(ctx, NewPerson{Email: "New@Example.com", FirstName: "Nia\x00", LastName: "Obi", Personas: []string{"sales"}, By: ana.Email}))
+	assert.Equal(t, "Nia", m.people["new@example.com"].FirstName, "names are sanitized")
+	assert.Equal(t, []string{"sales"}, m.assigned["new@example.com"])
+
+	require.NoError(t, svc.AddPerson(ctx, NewPerson{Email: "plain@example.com", By: ana.Email}))
+	assert.NotContains(t, m.assigned, "plain@example.com", "added only so people can share with them")
+
+	assert.Equal(t, RefusedNotAnAddress, refusal(t, svc.AddPerson(ctx, NewPerson{Email: "nope"})))
+	assert.Equal(t, RefusedExternalPersona, refusal(t, svc.AddPerson(ctx, NewPerson{Email: "x@example.com", Personas: []string{"partner"}})))
+	assert.Equal(t, RefusedAddressSeen, refusal(t, svc.AddPerson(ctx, NewPerson{Email: dana.Email})))
+	require.NoError(t, svc.AddAlias(ctx, dana.Email, "dr@example.com", ""))
+	assert.Equal(t, RefusedAddressSeen, refusal(t, svc.AddPerson(ctx, NewPerson{Email: "dr@example.com"})),
+		"an alias is never a person of its own")
+}
+
+func TestChooseNotifyTo(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+	require.NoError(t, svc.AddAlias(ctx, dana.Email, "dr@example.com", ""))
+
+	require.NoError(t, svc.ChooseNotifyTo(ctx, dana.Email, "DR@example.com"))
+	assert.Equal(t, "dr@example.com", m.people[dana.Email].NotifyTo)
+	require.NoError(t, svc.ChooseNotifyTo(ctx, dana.Email, dana.Email))
+	assert.Empty(t, m.people[dana.Email].NotifyTo, "the primary is stored as the default")
+	assert.Equal(t, RefusedNotAnAddress, refusal(t, svc.ChooseNotifyTo(ctx, dana.Email, ana.Email)))
+}
+
+func TestServiceStoreFailures(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+	m.fail = errDown
+	assert.ErrorIs(t, svc.AssignPersonas(ctx, dana.Email, []string{"sales"}, ""), errDown)
+	assert.ErrorIs(t, svc.ReturnToIdentityProvider(ctx, dana.Email), errDown)
+	assert.ErrorIs(t, svc.SetNoAccess(ctx, dana.Email, true, ""), errDown)
+	assert.ErrorIs(t, svc.SetNoAccess(ctx, dana.Email, false, ""), errDown)
+	assert.ErrorIs(t, svc.AddPerson(ctx, NewPerson{Email: "z@example.com"}), errDown)
+	assert.ErrorIs(t, svc.ChooseNotifyTo(ctx, dana.Email, dana.Email), errDown)
+}
+
+func TestRunRefusal(t *testing.T) {
+	var nilResolver *Resolver
+	assert.Empty(t, nilResolver.RunRefusal("a@example.com"))
+
+	unloaded := NewResolver(&fakeLoader{})
+	assert.Contains(t, unloaded.RunRefusal("a@example.com"), "could not be read yet")
+
+	r := loaded(t)
+	assert.Empty(t, r.RunRefusal("dana@example.com"))
+	assert.Equal(t, "lee@example.com is set to No access", r.RunRefusal("Lee@Example.com"))
+}

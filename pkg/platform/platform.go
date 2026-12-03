@@ -1124,6 +1124,7 @@ func (p *Platform) initRegistries(opts *Options) error {
 	}
 	if p.personaRegistry != nil {
 		p.personaRegistry.SetRoleMapping(p.config.Personas.RoleMapping.OIDCToPersona) // one resolution on every surface (#2228)
+		p.users.Govern(p.personaRegistry, p.config.Personas.Combine)                  // personas.combine (#2882)
 		// A calls.exclude_personas entry naming no persona this deployment
 		// knows excludes nothing and says so nowhere. It is a warning rather
 		// than a refusal because personas come from the config file and from
@@ -1181,13 +1182,10 @@ func (p *Platform) initAuth(opts *Options) error {
 		p.apiKeyAuth = identity.APIKeyAuth
 	}
 
-	// Record every authenticated person in the known-users directory (#614).
-	// Wrapping the authenticator catches all auth paths (MCP, portal, admin)
-	// at their single Authenticate() chokepoint. The observer is best-effort
-	// and asynchronous, so it never blocks or fails authentication.
-	if p.users.Directory() != nil {
-		p.authenticator = auth.NewObservingAuthenticator(p.authenticator, p.users.ObserveAuthenticated)
-	}
+	// Record every authenticated person in the known-users directory (#614)
+	// and resolve who they are (#2269, #2883) at the single Authenticate()
+	// chokepoint every auth path (MCP, portal, admin) passes through.
+	p.authenticator = p.users.Wrap(p.authenticator)
 
 	if opts.Authorizer != nil {
 		p.authorizer = opts.Authorizer
@@ -1281,13 +1279,14 @@ func (p *Platform) initBrowserSession() error {
 		// Portal/admin SPA users log in via the session cookie, so the token
 		// authenticator's ObservingAuthenticator never sees them; record them
 		// here at login instead (#614).
-		OnLogin: p.users.ObserveBrowserLogin,
+		OnLogin: p.users.ObserveBrowserLogin(),
 	})
 	if err != nil {
 		return fmt.Errorf("initializing browser session: %w", err)
 	}
 
 	p.browserSession = bs
+	bs.Authenticator().SetResolve(p.users.ResolveSession)
 
 	slog.Info("browser session enabled",
 		"issuer", oidcCfg.Issuer,
@@ -2796,7 +2795,7 @@ func (p *Platform) Start(ctx context.Context) error {
 		Authority: iam.Authority(p.authorizer, func(name string) bool {
 			return p.personaRegistry.IsAdminName(name, p.config.Admin.Persona)
 		}),
-		Subjects: p.users.Subjects(), Metrics: p.obs.Metrics(),
+		Subjects: p.users.Subjects(), Access: p.users.People(), Metrics: p.obs.Metrics(),
 		Destinations: p.config.Scripts.ScriptDestinations(),
 		RunRetention: p.config.Scripts.RunRetention(),
 		Worker:       p.config.Scripts.Worker.Config,

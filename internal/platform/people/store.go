@@ -1,0 +1,414 @@
+package people
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+// Store reads and writes the three tables the resolver holds.
+type Store struct {
+	db *sql.DB
+}
+
+// errReadingPeople is the error a failed read of the people tables names.
+const errReadingPeople = "reading people: %w"
+
+// NewStore returns the Postgres store over db.
+func NewStore(db *sql.DB) *Store { return &Store{db: db} }
+
+// loadQuery reads the whole snapshot in one round trip, one row per fact.
+const loadQuery = `
+SELECT 'alias', alias, email FROM user_aliases
+UNION ALL
+SELECT 'primary', email, primary_email FROM users WHERE primary_email IS NOT NULL
+UNION ALL
+SELECT 'assigned', email, persona FROM user_personas
+UNION ALL
+SELECT 'no_access', email, '' FROM users WHERE no_access
+UNION ALL
+SELECT 'subject', s.address, s.subject FROM identity_subjects s
+ WHERE s.from_person AND s.address IN (SELECT email FROM user_aliases)
+UNION ALL
+SELECT 'combine', '', COALESCE(value->>'combine', '') FROM platform_settings WHERE section = 'personas'`
+
+// Load reads the snapshot.
+func (s *Store) Load(ctx context.Context) (Snapshot, error) {
+	snap := Snapshot{
+		Aliases: map[string]string{}, Subjects: map[string]string{}, Primary: map[string]string{},
+		Assigned: map[string][]string{}, NoAccess: map[string]bool{},
+	}
+	rows, err := s.db.QueryContext(ctx, loadQuery)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf(errReadingPeople, err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var kind, key, value string
+		if err := rows.Scan(&kind, &key, &value); err != nil {
+			return Snapshot{}, fmt.Errorf(errReadingPeople, err)
+		}
+		snap.add(kind, key, value)
+	}
+	if err := rows.Err(); err != nil {
+		return Snapshot{}, fmt.Errorf(errReadingPeople, err)
+	}
+	return snap, nil
+}
+
+func (snap *Snapshot) add(kind, key, value string) {
+	switch kind {
+	case "alias":
+		snap.Aliases[key] = value
+	case "primary":
+		snap.Primary[key] = value
+	case "assigned":
+		snap.Assigned[key] = append(snap.Assigned[key], value)
+	case "no_access":
+		snap.NoAccess[key] = true
+	case "subject":
+		snap.Subjects[key] = value
+	case "combine":
+		snap.Combine = value
+	}
+}
+
+// Person is a directory row as the rules read it.
+type Person struct {
+	Email    string
+	Roles    []string
+	NoAccess bool
+}
+
+// People reads every person in the directory with the roles their identity
+// provider last stated.
+func (s *Store) People(ctx context.Context) ([]Person, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT email, COALESCE(roles, '[]'::jsonb), no_access FROM users`)
+	if err != nil {
+		return nil, fmt.Errorf(errReadingPeople, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Person{}
+	for rows.Next() {
+		var p Person
+		var roles []byte
+		if err := rows.Scan(&p.Email, &roles, &p.NoAccess); err != nil {
+			return nil, fmt.Errorf(errReadingPeople, err)
+		}
+		if err := json.Unmarshal(roles, &p.Roles); err != nil {
+			return nil, fmt.Errorf("reading the roles of a person: %w", err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(errReadingPeople, err)
+	}
+	return out, nil
+}
+
+// Exists reports whether the directory holds a person at email.
+func (s *Store) Exists(ctx context.Context, email string) (bool, error) {
+	var found bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)`, email).Scan(&found); err != nil {
+		return false, fmt.Errorf("reading a person: %w", err)
+	}
+	return found, nil
+}
+
+// SetPersonas replaces the personas assigned to email.
+func (s *Store) SetPersonas(ctx context.Context, email string, personas []string, by string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM user_personas WHERE email = $1`, email); err != nil {
+			return fmt.Errorf("assigning personas: %w", err)
+		}
+		for _, name := range personas {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO user_personas (email, persona, assigned_by) VALUES ($1, $2, $3)`, email, name, by); err != nil {
+				return fmt.Errorf("assigning personas: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// ClearPersonas removes every persona assigned to email.
+func (s *Store) ClearPersonas(ctx context.Context, email string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM user_personas WHERE email = $1`, email); err != nil {
+		return fmt.Errorf("returning to identity provider roles: %w", err)
+	}
+	return nil
+}
+
+// SetNoAccess sets or clears No access on email. It reports false when the
+// directory holds no such person.
+func (s *Store) SetNoAccess(ctx context.Context, email string, on bool, by string) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET no_access = $2,
+		        no_access_by = CASE WHEN $2 THEN $3 ELSE NULL END,
+		        no_access_at = CASE WHEN $2 THEN NOW() ELSE NULL END,
+		        updated_at = NOW()
+		  WHERE email = $1`, email, on, by)
+	if err != nil {
+		return false, fmt.Errorf("setting No access: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("setting No access: %w", err)
+	}
+	return n == 1, nil
+}
+
+// Seen is what the platform already knows about an address, each a reason it
+// cannot become an alias.
+type Seen struct {
+	Person     bool       `json:"person"`
+	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+	SignedIn   bool       `json:"signed_in"`
+	Alias      bool       `json:"alias"`
+	Primary    bool       `json:"primary"`
+	BoundKeys  int        `json:"bound_keys"`
+	Shares     int        `json:"shares"`
+}
+
+// Any reports whether the platform has seen the address at all.
+func (s Seen) Any() bool {
+	return s.Person || s.SignedIn || s.Alias || s.Primary || s.BoundKeys > 0 || s.Shares > 0
+}
+
+const seenQuery = `
+SELECT EXISTS (SELECT 1 FROM users WHERE email = $1),
+       (SELECT last_seen_at FROM users WHERE email = $1),
+       EXISTS (SELECT 1 FROM identity_subjects WHERE address = $1),
+       EXISTS (SELECT 1 FROM user_aliases WHERE alias = $1),
+       EXISTS (SELECT 1 FROM users WHERE lower(primary_email) = $1),
+       (SELECT COUNT(*) FROM api_keys WHERE lower(user_email) = $1),
+       (SELECT COUNT(*) FROM portal_shares WHERE lower(shared_with_email) = $1
+           AND NOT revoked AND (expires_at IS NULL OR expires_at > NOW()))`
+
+func scanSeen(row *sql.Row) (Seen, error) {
+	var s Seen
+	var last sql.NullTime
+	if err := row.Scan(&s.Person, &last, &s.SignedIn, &s.Alias, &s.Primary, &s.BoundKeys, &s.Shares); err != nil {
+		return Seen{}, fmt.Errorf("reading what the platform knows of an address: %w", err)
+	}
+	if last.Valid {
+		s.LastSeenAt = &last.Time
+	}
+	return s, nil
+}
+
+// AddAlias adds alias to the person at email when the platform has never
+// seen alias, in one transaction holding a lock that serializes alias
+// additions. It returns what was found when it refused.
+func (s *Store) AddAlias(ctx context.Context, alias, email, by string) (Seen, error) {
+	var seen Seen
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('user_aliases'))`); err != nil {
+			return fmt.Errorf("adding an address: %w", err)
+		}
+		found, err := scanSeen(tx.QueryRowContext(ctx, seenQuery, alias))
+		if err != nil {
+			return err
+		}
+		if seen = found; seen.Any() {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO user_aliases (alias, email, added_by) VALUES ($1, $2, $3)`, alias, email, by); err != nil {
+			return fmt.Errorf("adding an address: %w", err)
+		}
+		return nil
+	})
+	return seen, err
+}
+
+// RemoveAlias removes alias from the person at email. It reports false when
+// email holds no such alias.
+func (s *Store) RemoveAlias(ctx context.Context, alias, email string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM user_aliases WHERE alias = $1 AND email = $2`, alias, email)
+	if err != nil {
+		return false, fmt.Errorf("removing an address: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("removing an address: %w", err)
+	}
+	return n == 1, nil
+}
+
+// SetPrimary makes address the one shown and emailed for email; empty makes
+// the record address primary again.
+func (s *Store) SetPrimary(ctx context.Context, email, address string) error {
+	var value any
+	if address != "" {
+		value = address
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE users SET primary_email = $2, updated_at = NOW() WHERE email = $1`, email, value); err != nil {
+		return fmt.Errorf("making an address primary: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("starting a transaction: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing: %w", err)
+	}
+	return nil
+}
+
+// Entry is one person as Admin > Users lists them.
+type Entry struct {
+	Email      string
+	FirstName  string
+	LastName   string
+	Roles      []string
+	Confirmed  bool
+	LastSeenAt *time.Time
+	Primary    string
+	NoAccess   bool
+	NoAccessBy string
+	NoAccessAt *time.Time
+	NotifyTo   string
+}
+
+// Person is the entry as the rules read it.
+func (e Entry) Person() Person { return Person{Email: e.Email, Roles: e.Roles, NoAccess: e.NoAccess} }
+
+const directoryQuery = `
+SELECT u.email, u.first_name, u.last_name, COALESCE(u.roles, '[]'::jsonb), u.confirmed, u.last_seen_at,
+       COALESCE(u.primary_email, ''), u.no_access, COALESCE(u.no_access_by, ''), u.no_access_at,
+       COALESCE(p.notify_email, '')
+  FROM users u LEFT JOIN user_notification_prefs p ON p.email = u.email`
+
+// Directory reads every person, ordered by last name, first name, address;
+// with email set, that person alone.
+func (s *Store) Directory(ctx context.Context, email string) ([]Entry, error) {
+	q, args := directoryQuery+` ORDER BY u.last_name, u.first_name, u.email`, []any{}
+	if email != "" {
+		q, args = directoryQuery+` WHERE u.email = $1`, []any{email}
+	}
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf(errReadingPeople, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Entry{}
+	for rows.Next() {
+		var e Entry
+		var roles []byte
+		var seen, noAt sql.NullTime
+		if err := rows.Scan(&e.Email, &e.FirstName, &e.LastName, &roles, &e.Confirmed, &seen,
+			&e.Primary, &e.NoAccess, &e.NoAccessBy, &noAt, &e.NotifyTo); err != nil {
+			return nil, fmt.Errorf(errReadingPeople, err)
+		}
+		if err := json.Unmarshal(roles, &e.Roles); err != nil {
+			return nil, fmt.Errorf("reading the roles of a person: %w", err)
+		}
+		e.LastSeenAt, e.NoAccessAt = timePtr(seen), timePtr(noAt)
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(errReadingPeople, err)
+	}
+	return out, nil
+}
+
+// Address is one address that signs in as a person, with when it last did.
+type Address struct {
+	Address  string     `json:"address"`
+	AddedBy  string     `json:"added_by,omitempty"`
+	AddedAt  *time.Time `json:"added_at,omitempty"`
+	SignedIn *time.Time `json:"signed_in_at,omitempty"`
+}
+
+// Addresses reads the aliases of the person at email with when each was
+// added and last signed in.
+func (s *Store) Addresses(ctx context.Context, email string) ([]Address, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT a.alias, a.added_by, a.added_at, s.seen_at
+  FROM user_aliases a LEFT JOIN identity_subjects s ON s.address = a.alias
+ WHERE a.email = $1 ORDER BY a.alias`, email)
+	if err != nil {
+		return nil, fmt.Errorf("reading addresses: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Address{}
+	for rows.Next() {
+		var a Address
+		var added time.Time
+		var seen sql.NullTime
+		if err := rows.Scan(&a.Address, &a.AddedBy, &added, &seen); err != nil {
+			return nil, fmt.Errorf("reading addresses: %w", err)
+		}
+		a.AddedAt, a.SignedIn = &added, timePtr(seen)
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading addresses: %w", err)
+	}
+	return out, nil
+}
+
+// AddPerson adds a person before their first sign-in, with the personas
+// assigned to them. It refuses an address that already signs in as someone.
+func (s *Store) AddPerson(ctx context.Context, p NewPerson) (Seen, error) {
+	var seen Seen
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('user_aliases'))`); err != nil {
+			return fmt.Errorf("adding a person: %w", err)
+		}
+		found, err := scanSeen(tx.QueryRowContext(ctx, seenQuery, p.Email))
+		if err != nil {
+			return err
+		}
+		if seen = found; seen.Person || seen.Alias || seen.Primary {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO users (email, first_name, last_name, source, added_by) VALUES ($1, $2, $3, 'admin', $4)`,
+			p.Email, p.FirstName, p.LastName, p.By); err != nil {
+			return fmt.Errorf("adding a person: %w", err)
+		}
+		for _, name := range p.Personas {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO user_personas (email, persona, assigned_by) VALUES ($1, $2, $3)`, p.Email, name, p.By); err != nil {
+				return fmt.Errorf("adding a person: %w", err)
+			}
+		}
+		return nil
+	})
+	return seen, err
+}
+
+// SetNotifyTo records the address the person at email chose for their
+// notifications; empty is the primary.
+func (s *Store) SetNotifyTo(ctx context.Context, email, address string) error {
+	var value any
+	if address != "" {
+		value = address
+	}
+	if _, err := s.db.ExecContext(ctx, `
+INSERT INTO user_notification_prefs (email, notify_email) VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE SET notify_email = EXCLUDED.notify_email, updated_at = NOW()`, email, value); err != nil {
+		return fmt.Errorf("choosing where notifications go: %w", err)
+	}
+	return nil
+}
+
+func timePtr(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
+}

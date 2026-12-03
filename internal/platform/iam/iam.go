@@ -13,7 +13,6 @@ package iam
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
@@ -27,14 +26,11 @@ import (
 // resources, prompt completion, discovery) scope on this set.
 func PersonasForRoles(pr *persona.Registry) middleware.PersonasForRoles {
 	return func(roles []string) []string {
+		// Every persona the roles grant, whatever personas.combine says, and
+		// the ones assigned in the platform (#2269, #2882).
 		var names []string
-		for _, per := range pr.All() {
-			for _, r := range per.Roles {
-				if slices.Contains(roles, r) {
-					names = append(names, per.Name)
-					break
-				}
-			}
+		for _, per := range pr.HeldForRolesIf(roles, persona.CombineAll) {
+			names = append(names, per.Name)
 		}
 		return names
 	}

@@ -5,6 +5,15 @@ import { MyScriptsPage } from "./MyScriptsPage";
 // The page is two tabs over two listings (#1405). Each listing has its own
 // tests; what this file covers is that the page is wired to both of them and
 // that each opens the owner's own section.
+// Vendor templates and library notices (#2880) answer empty here; their own
+// tests cover them.
+vi.mock("@/api/portal/hooks/vendorTemplates", () => ({
+  useVendorTemplates: () => ({ data: [] }),
+  useVendorTemplate: () => ({ data: undefined, isLoading: true, isError: false }),
+  useUseVendorTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useVendorLibraries: () => ({ data: [] }),
+}));
+
 vi.mock("@/api/portal/hooks/scripts", () => ({
   useScriptListing: vi.fn(),
   useScriptRunListing: vi.fn(),

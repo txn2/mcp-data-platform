@@ -2,6 +2,7 @@ import type { ProducedTargetKind } from "@/api/portal/hooks/producers";
 import { MyScriptsPage } from "./MyScriptsPage";
 import { ScriptDetailPage } from "./ScriptDetailPage";
 import { sectionOf } from "./producedPaths";
+import { VendorTemplatePage } from "./templates/VendorTemplatePage";
 
 // PortalScriptRoutes is the portal's script section: the listing, one script,
 // and one run of one script. It owns its own route matching so the shell
@@ -14,6 +15,10 @@ import { sectionOf } from "./producedPaths";
 // page with the run it named already open.
 const RUN_ROUTE = /^\/automations\/([^/]+)\/runs\/([^/]+)$/;
 
+// TEMPLATE_ROUTE is one vendor template (#2880), copied into an automation
+// with Use this.
+const TEMPLATE_ROUTE = /^\/automations\/templates\/([^/]+)\/([^/]+)$/;
+
 export function PortalScriptRoutes({
   route,
   onNavigate,
@@ -22,6 +27,17 @@ export function PortalScriptRoutes({
   onNavigate: (path: string) => void;
 }) {
   if (route === "/automations") return <MyScriptsPage onNavigate={onNavigate} />;
+
+  const template = route.match(TEMPLATE_ROUTE);
+  if (template) {
+    return (
+      <VendorTemplatePage
+        catalog={decodeURIComponent(template[1]!)}
+        name={decodeURIComponent(template[2]!)}
+        onNavigate={onNavigate}
+      />
+    );
+  }
 
   const run = route.match(RUN_ROUTE);
   if (run) {

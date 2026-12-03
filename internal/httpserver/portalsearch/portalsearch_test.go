@@ -1,4 +1,4 @@
-package httpserver
+package portalsearch
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func TestPortalSearchAdapter_MapsRequestAndResponse(t *testing.T) {
 			{Text: "prefers UTC", Source: "memory", Ref: "mem1", Score: 0.5, Status: "active"},
 		}},
 	)
-	adapter := portalSearchAdapter{router: router}
+	adapter := Adapter{Router: router}
 
 	res, err := adapter.Search(context.Background(), portal.SearchQuery{
 		Intent: "sales",
@@ -76,7 +76,7 @@ func TestPortalSearchAdapter_PropagatesError(t *testing.T) {
 	// A router with a single failing provider returns an error (all providers
 	// failed), which the adapter surfaces unchanged.
 	router := knowledge.NewRouter(nil, nil, errProvider{})
-	adapter := portalSearchAdapter{router: router}
+	adapter := Adapter{Router: router}
 	if _, err := adapter.Search(context.Background(), portal.SearchQuery{Intent: "x"}); err == nil {
 		t.Fatal("expected error when all providers fail")
 	}

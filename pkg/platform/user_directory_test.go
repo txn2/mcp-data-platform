@@ -8,7 +8,7 @@ import (
 
 func TestInitUserStore(t *testing.T) {
 	t.Run("nil database disables the directory", func(t *testing.T) {
-		p := &Platform{}
+		p := &Platform{config: &Config{}, lifecycle: NewLifecycle()}
 		p.initUserStore()
 		if p.UserStore() != nil {
 			t.Error("expected nil user store without a database")
@@ -28,7 +28,7 @@ func TestInitUserStore(t *testing.T) {
 		}
 		defer func() { _ = db.Close() }()
 
-		p := &Platform{db: db}
+		p := &Platform{db: db, config: &Config{}, lifecycle: NewLifecycle()}
 		p.initUserStore()
 		if p.UserStore() == nil {
 			t.Error("expected a user store when a database is present")

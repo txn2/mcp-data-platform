@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/internal/pglex"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -591,7 +593,7 @@ func mayApply(ctx context.Context, c *conn) error {
 	if caller, ok := mcpcontext.GetCaller(ctx); ok && caller.IsAdmin {
 		return nil
 	}
-	if persona := mcpcontext.GetPersona(ctx); persona != "" && slices.Contains(c.cfg.SchemaApplyPersonas, persona) {
+	if personaname.HoldsAny(mcpcontext.GetPersona(ctx), c.cfg.SchemaApplyPersonas) {
 		return nil
 	}
 	return &RefusedError{Code: CodeApplyNotAllowed, msg: fmt.Sprintf(

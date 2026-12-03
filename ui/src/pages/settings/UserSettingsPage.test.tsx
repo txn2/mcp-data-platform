@@ -17,6 +17,13 @@ vi.mock("@/api/portal/hooks", () => ({
   useRevokeMyAPIKey: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+// The page also lists the person's own addresses (#2883); YourAddressesCard
+// has its own tests, so here the account is unread and the card renders nothing.
+vi.mock("@/api/admin/hooks", () => ({
+  useAccount: () => ({ data: undefined }),
+  useChooseNotifyTo: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+}));
+
 // The no-delivery notice offers admins the way in to SMTP settings, so the
 // page reads the auth store. Drive is_admin per test.
 vi.mock("@/stores/auth", () => ({

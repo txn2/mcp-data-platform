@@ -493,6 +493,366 @@
                 }
             }
         },
+        "/admin/api-catalogs/{id}/knowledge": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns where the catalog's vendor archive is (its query values masked), how it is kept current, the last check, the catalog's connections and which are trusted, each vendor page and automation with what the last import made of it, the update waiting for review, and the history of updates. A catalog with no knowledge URL answers configured false.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Get an API catalog's vendor knowledge",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apiknowledgeapi.View"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves the knowledge URL (written, never read back whole), whether an update waits for review, and how often the archive is checked (0 never, else 1 hour to 90 days). A changed URL is checked on the next pass. Nothing is imported until a connection of the catalog is trusted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Set an API catalog's vendor knowledge",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apiknowledgeapi.SettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apiknowledgeapi.View"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the knowledge URL and the update waiting for review; the catalog's templates stop being offered. Library versions a script loads keep loading. Vendor pages stay until hidden.",
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Remove an API catalog's knowledge URL",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/api-catalogs/{id}/knowledge/accept": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Applies the update waiting for review. Refused while no connection of the catalog is trusted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Accept a held knowledge update",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apiknowledge.Result"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/api-catalogs/{id}/knowledge/check": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Fetches the catalog's archive now and applies it, holds it for review, or records why it could not. The result names what happened; a failure's reason never holds the URL's query.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Check an API catalog's vendor knowledge now",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apiknowledge.Result"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/api-catalogs/{id}/knowledge/discard": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Drops the update waiting for review; what serves stays.",
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Discard a held knowledge update",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/api-catalogs/{id}/knowledge/pages/{slug}/hide": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Hides one of the catalog's vendor pages from search, fetch and the Knowledge list. It stays hidden after later updates until restored.",
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Hide a vendor page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The page's slug in the archive",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/api-catalogs/{id}/knowledge/pages/{slug}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Brings back a vendor page an administrator hid.",
+                "tags": [
+                    "API Catalogs"
+                ],
+                "summary": "Restore a hidden vendor page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The page's slug in the archive",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/api-catalogs/{id}/specs": {
             "get": {
                 "security": [
@@ -8622,6 +8982,598 @@
                 }
             }
         },
+        "/admin/people": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every person who has signed in or an administrator added, with the personas they hold now, where those come from (assigned in the platform, identity provider roles, or No access), the addresses that sign in as them, and the people each filter holds. filter is all, assigned, identity_provider, not_signed_in or no_access; q matches a name or address.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "List people",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "all, assigned, identity_provider, not_signed_in, no_access",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name or address",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 500)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows to skip",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PeopleList"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds someone who has not signed in yet. With personas, they get those personas on their first sign-in through this address once the identity provider says it is verified; with none, they are added only so people can share with them. An address that already signs in as someone is refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Add a person",
+                "parameters": [
+                    {
+                        "description": "The person",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.AddPersonInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A person's page: the personas they hold and where they come from, which identity provider role gave which persona at their last sign-in, what returning them to those roles would give, their addresses with when each was added and last signed in, where their notifications go, and No access.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Read a person",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/access": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every tool and connection, which of the personas the person holds grants each and the rule that does, and why each other persona does not; every portal area's level and the personas giving it. A call is allowed only when one persona allows the tool, the connection and the route together; split names one call the person cannot make although they hold the tool and the connection through different personas.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Read a person's access",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.AccessReport"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/addresses": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds an address that signs in as the person, matched only when the identity provider says it is verified. Only an address the platform has never seen can be added: one that signed in, has a key bound to it, receives a share or already signs in as someone is refused with what was found. The person is emailed at their primary address.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Add an address",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The address",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.AddressInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/addresses/{address}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The address no longer signs in as the person. The primary address cannot be removed: make another primary first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Remove an address",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The address to remove",
+                        "name": "address",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/no-access": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Refuses every request from the person on their next one, whatever their identity provider says: the portal, agents, the admin API, keys bound to them and runs of their automations. Nothing they own is deleted or moved. Refused when it would leave nobody able to reach the administrator persona.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Set No access",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Restores the person's access on their next request.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Clear No access",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/personas": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes these the person's personas, in the platform: their identity provider roles stop applying, and assigned personas always combine. Takes effect on their next request. Refused for an external persona, an unknown persona, an empty list (return to identity provider roles instead), and a change that would leave nobody able to reach the administrator persona.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Assign personas",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The personas",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonaInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the personas assigned to the person; what their identity provider roles give applies again on their next request. Refused when it would leave nobody able to reach the administrator persona.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Return to identity provider roles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/primary": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The address the platform shows and emails for the person. The previous primary keeps signing in to the same account, and everything the person owns and everything shared with them stays with them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Make an address primary",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The address",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.AddressInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/personas": {
             "get": {
                 "security": [
@@ -8906,6 +9858,49 @@
                         "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/admin.personaDeleteConflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/personas/{name}/people": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The people a persona is assigned to in the platform, the identity provider roles that give it and how many people signed in with one last, and the people holding it together with another persona, whose access a change to it changes too.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Who holds a persona",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Persona name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonaPeople"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -12180,6 +13175,129 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/settings/personas": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How a person whose identity provider roles grant more than one persona is resolved: priority gives them the one with the highest priority, all gives them every one. People assigned personas in the platform always combine.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Read the personas settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonasSettings"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Switches personas.combine on every replica. The change is recorded in the activity log.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Change the personas settings",
+                "parameters": [
+                    {
+                        "description": "The mode",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.SettingsInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonasSettings"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/settings/personas/preview": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas their roles grant, and the connections and tools they would gain or lose. People assigned personas in the platform and people set to No access are not changed by it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Preview a personas settings change",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "priority or all",
+                        "name": "combine",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.Preview"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -25991,6 +27109,94 @@
                 }
             }
         },
+        "/portal/me/account": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The personas you hold and whether an administrator assigned them or your identity provider roles give them, the addresses that sign in to your account, and which of them your notifications go to.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Read your account",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.Self"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/me/notify-to": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends your notifications to one of the addresses that sign in to your account; your primary address unless you choose another.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Choose where your notifications go",
+                "parameters": [
+                    {
+                        "description": "One of your addresses",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.NotifyInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.Self"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/memory/records": {
             "get": {
                 "security": [
@@ -30754,6 +31960,49 @@
                 }
             }
         },
+        "/portal/scripts/{id}/vendor-libraries": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Each vendor library the automation's current source loads: the version it loads, whether the library's catalog has a trusted connection now, and, for a catalog the caller sees, the vendor's name and the newest version (latest is 0 otherwise). An automation keeps running the version it loads either way.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "Read an automation's vendor libraries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Script ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/vendortemplates.Libraries"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/scripts/{id}/versions": {
             "get": {
                 "security": [
@@ -35206,6 +36455,164 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/mentionhttp.errorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/vendor-templates": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The templates the vendors of API catalogs publish that you may copy into an automation of your own: those of catalogs with a trusted connection your persona reaches.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "List vendor templates",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/vendortemplates.List"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/vendor-templates/{catalog}/{name}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One template you may copy: its source and parameters, its Flow diagram, the ids of the steps that reach outside its catalog (a statement, or an API call on another connection), and the catalog's connections you reach. A template of a catalog you do not see answers 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "Get a vendor template",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "catalog",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Template name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/vendortemplates.Detail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/vendor-templates/{catalog}/{name}/use": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves a copy of the template as an automation you own, through the same save gate as any automation you save; it runs as you. Its catalog connection parameter offers only the catalog's connections you reach, set to the one you choose. The gate's refusal answers 422 with its reason.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Scripts"
+                ],
+                "summary": "Copy a vendor template into an automation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Catalog ID",
+                        "name": "catalog",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Template name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The copy",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/vendortemplates.UseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/vendortemplates.Used"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -40996,6 +42403,287 @@
                 }
             }
         },
+        "apiknowledge.Change": {
+            "type": "object",
+            "properties": {
+                "catalog": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "decided_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "report": {
+                    "$ref": "#/definitions/apiknowledge.Report"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "type": "string"
+                }
+            }
+        },
+        "apiknowledge.Finding": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "apiknowledge.ItemChange": {
+            "type": "object",
+            "properties": {
+                "after": {
+                    "type": "string"
+                },
+                "before": {
+                    "type": "string"
+                },
+                "change": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "description": "Kind is an automation's: template or library. Empty for a page.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "apiknowledge.Report": {
+            "type": "object",
+            "properties": {
+                "automations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledge.ItemChange"
+                    }
+                },
+                "first": {
+                    "type": "boolean"
+                },
+                "held": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledge.Finding"
+                    }
+                },
+                "pages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledge.ItemChange"
+                    }
+                },
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledge.Finding"
+                    }
+                }
+            }
+        },
+        "apiknowledge.Result": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "report": {
+                    "$ref": "#/definitions/apiknowledge.Report"
+                },
+                "result": {
+                    "type": "string"
+                }
+            }
+        },
+        "apiknowledgeapi.AutomationView": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "example": "library"
+                },
+                "loaders": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "batching"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "serving"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
+        "apiknowledgeapi.Connection": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "trusted": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "apiknowledgeapi.PageView": {
+            "type": "object",
+            "properties": {
+                "hidden": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string",
+                    "example": "limits"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "serving"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Vectorline limits"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
+        "apiknowledgeapi.SettingsRequest": {
+            "type": "object",
+            "properties": {
+                "hold": {
+                    "type": "boolean"
+                },
+                "refresh_interval_seconds": {
+                    "type": "integer",
+                    "example": 86400
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://kb.vectorline.example/platform.tar.gz?key=abc"
+                }
+            }
+        },
+        "apiknowledgeapi.View": {
+            "type": "object",
+            "properties": {
+                "automations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledgeapi.AutomationView"
+                    }
+                },
+                "catalog": {
+                    "type": "string",
+                    "example": "vectorline"
+                },
+                "configured": {
+                    "type": "boolean"
+                },
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledgeapi.Connection"
+                    }
+                },
+                "entry": {
+                    "type": "string",
+                    "example": "overview"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledge.Change"
+                    }
+                },
+                "hold": {
+                    "type": "boolean"
+                },
+                "last_applied_at": {
+                    "type": "string"
+                },
+                "last_checked_at": {
+                    "type": "string"
+                },
+                "last_error": {
+                    "type": "string"
+                },
+                "last_result": {
+                    "type": "string",
+                    "example": "applied"
+                },
+                "pages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apiknowledgeapi.PageView"
+                    }
+                },
+                "pending": {
+                    "$ref": "#/definitions/apiknowledge.Change"
+                },
+                "refresh_interval_seconds": {
+                    "type": "integer",
+                    "example": 86400
+                },
+                "trusted": {
+                    "type": "boolean"
+                },
+                "updated_by": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is the knowledge URL with each query value masked.",
+                    "type": "string",
+                    "example": "https://kb.vectorline.example/platform.tar.gz?key=\u2022\u2022\u2022\u2022\u2022\u2022"
+                },
+                "vendor": {
+                    "type": "string",
+                    "example": "Vectorline"
+                }
+            }
+        },
         "apiroutesapi.connectionListResponse": {
             "type": "object",
             "properties": {
@@ -44886,6 +46574,9 @@
         "audit.Event": {
             "type": "object",
             "properties": {
+                "allowed_by": {
+                    "type": "string"
+                },
                 "authorized": {
                     "type": "boolean",
                     "example": true
@@ -44965,6 +46656,13 @@
                     "type": "string",
                     "example": "data-engineer"
                 },
+                "personas": {
+                    "description": "Personas is every persona the caller held, primary first; Persona is\nthe primary (#2882). AllowedBy is the one that allowed the call when\nthe caller held several.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "purpose": {
                     "description": "Purpose is the one sentence the caller gave for WHY this call was made:\nthe wider task it serves, stated by the agent as the `purpose` argument\nand taken off the request before the tool saw it (issue #1317). Empty on a\ncall the platform does not gate, on a caller that cannot thread arguments\n(an MCP App, a script run, the REST shim), and on every row written before\nthe feature existed. It is not an argument value, so the parameter\nredaction policy does not apply to it.",
                     "type": "string",
@@ -44985,6 +46683,13 @@
                 "session_id": {
                     "type": "string",
                     "example": "sess_abc123"
+                },
+                "signed_in_email": {
+                    "description": "SignedInEmail and SignedInSubject are the address and subject that\nactually signed in when they were an alias of the person UserEmail and\nUserID name (#2883).",
+                    "type": "string"
+                },
+                "signed_in_subject": {
+                    "type": "string"
                 },
                 "source": {
                     "type": "string",
@@ -50375,6 +52080,16 @@
                 "updated_by": {
                     "type": "string",
                     "example": "bob@example.com"
+                },
+                "vendor": {
+                    "description": "Vendor is the vendor's name its archive gives, else the catalog's id.",
+                    "type": "string",
+                    "example": "Vectorline"
+                },
+                "vendor_catalog": {
+                    "description": "VendorCatalog names the API catalog whose vendor wrote the page (#2880).\nSuch a page is also Builtin: read-only, hidden rather than deleted.",
+                    "type": "string",
+                    "example": "vectorline"
                 }
             }
         },
@@ -51543,6 +53258,148 @@
                 }
             }
         },
+        "people.Address": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string"
+                },
+                "address": {
+                    "type": "string"
+                },
+                "signed_in_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.AccessReport": {
+            "type": "object",
+            "properties": {
+                "combined": {
+                    "type": "boolean"
+                },
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.AccessRow"
+                    }
+                },
+                "email": {
+                    "type": "string"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "portal": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PortalRow"
+                    }
+                },
+                "split": {
+                    "$ref": "#/definitions/peopleapi.Split"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.AccessRow"
+                    }
+                }
+            }
+        },
+        "peopleapi.AccessRow": {
+            "type": "object",
+            "properties": {
+                "granted_by": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "not_granted": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.NotGranted"
+                    }
+                },
+                "rule": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.AddPersonInput": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "peopleapi.AddressInput": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.Change": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "gains_connections": {
+                    "description": "GainsConnections are connections they would reach and do not now;\nLosesConnections the reverse. The tool counts are the same for tools.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "gains_tools": {
+                    "type": "integer"
+                },
+                "loses_connections": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "loses_tools": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "peopleapi.Contributor": {
             "type": "object",
             "properties": {
@@ -51560,6 +53417,77 @@
                 }
             }
         },
+        "peopleapi.Counts": {
+            "type": "object",
+            "properties": {
+                "all": {
+                    "type": "integer"
+                },
+                "assigned": {
+                    "type": "integer"
+                },
+                "identity_provider": {
+                    "type": "integer"
+                },
+                "no_access": {
+                    "type": "integer"
+                },
+                "not_signed_in": {
+                    "type": "integer"
+                }
+            }
+        },
+        "peopleapi.HeldWithAs": {
+            "type": "object",
+            "properties": {
+                "also": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "email": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.NoAccess": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.NotGranted": {
+            "type": "object",
+            "properties": {
+                "persona": {
+                    "type": "string"
+                },
+                "rule": {
+                    "type": "string"
+                },
+                "why": {
+                    "type": "string",
+                    "enum": [
+                        "denies",
+                        "not_allowed"
+                    ]
+                }
+            }
+        },
+        "peopleapi.NotifyInput": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                }
+            }
+        },
         "peopleapi.People": {
             "type": "object",
             "properties": {
@@ -51571,6 +53499,329 @@
                 },
                 "owner": {
                     "$ref": "#/definitions/peopleapi.person"
+                }
+            }
+        },
+        "peopleapi.PeopleList": {
+            "type": "object",
+            "properties": {
+                "combine": {
+                    "type": "string",
+                    "enum": [
+                        "priority",
+                        "all"
+                    ]
+                },
+                "counts": {
+                    "$ref": "#/definitions/peopleapi.Counts"
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonRow"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "peopleapi.PersonDetail": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "description": "Addresses are the aliases with when each was added and signed in.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/people.Address"
+                    }
+                },
+                "aliases": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "identity_provider_personas": {
+                    "description": "The personas the person would hold from their identity provider roles:\nwhat returning them to those roles gives.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "identity_provider_roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "no_access": {
+                    "$ref": "#/definitions/peopleapi.NoAccess"
+                },
+                "notify_to": {
+                    "description": "NotifyTo is where the person's notifications go.",
+                    "type": "string"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "primary_email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "role_grants": {
+                    "description": "RoleGrants say which identity provider role gave which persona at the\nlast sign-in.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.RoleGrant"
+                    }
+                },
+                "signed_in": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "description": "Source is assigned, identity_provider or no_access.",
+                    "type": "string",
+                    "enum": [
+                        "assigned",
+                        "identity_provider",
+                        "no_access"
+                    ]
+                }
+            }
+        },
+        "peopleapi.PersonRow": {
+            "type": "object",
+            "properties": {
+                "aliases": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "identity_provider_roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "no_access": {
+                    "$ref": "#/definitions/peopleapi.NoAccess"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "primary_email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "signed_in": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "description": "Source is assigned, identity_provider or no_access.",
+                    "type": "string",
+                    "enum": [
+                        "assigned",
+                        "identity_provider",
+                        "no_access"
+                    ]
+                }
+            }
+        },
+        "peopleapi.PersonaInput": {
+            "type": "object",
+            "properties": {
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "peopleapi.PersonaPeople": {
+            "type": "object",
+            "properties": {
+                "assigned": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "held_with": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.HeldWithAs"
+                    }
+                },
+                "persona": {
+                    "type": "string"
+                },
+                "roles": {
+                    "description": "Roles are the identity provider roles that give the persona, and\nSignedInWith how many people's roles at their last sign-in did.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "signed_in_with": {
+                    "type": "integer"
+                }
+            }
+        },
+        "peopleapi.PersonaRef": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string",
+                    "example": "Sales"
+                },
+                "external": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "sales"
+                }
+            }
+        },
+        "peopleapi.PersonasSettings": {
+            "type": "object",
+            "properties": {
+                "combine": {
+                    "description": "Combine is the mode applied now.",
+                    "type": "string",
+                    "enum": [
+                        "priority",
+                        "all"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.PortalRow": {
+            "type": "object",
+            "properties": {
+                "area": {
+                    "type": "string"
+                },
+                "granted_by": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.Preview": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.Change"
+                    }
+                },
+                "combine": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.RoleGrant": {
+            "type": "object",
+            "properties": {
+                "persona": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "peopleapi.Self": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/people.Address"
+                    }
+                },
+                "email": {
+                    "type": "string"
+                },
+                "notify_to": {
+                    "type": "string"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "primary_email": {
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source is assigned or identity_provider.",
+                    "type": "string",
+                    "enum": [
+                        "assigned",
+                        "identity_provider"
+                    ]
+                }
+            }
+        },
+        "peopleapi.SettingsInput": {
+            "type": "object",
+            "properties": {
+                "combine": {
+                    "type": "string",
+                    "enum": [
+                        "priority",
+                        "all"
+                    ]
                 }
             }
         },
@@ -51598,6 +53849,23 @@
                 "total": {
                     "type": "integer",
                     "example": 23
+                }
+            }
+        },
+        "peopleapi.Split": {
+            "type": "object",
+            "properties": {
+                "connection": {
+                    "type": "string"
+                },
+                "connection_from": {
+                    "type": "string"
+                },
+                "tool": {
+                    "type": "string"
+                },
+                "tool_from": {
+                    "type": "string"
                 }
             }
         },
@@ -64337,6 +66605,156 @@
                 }
             }
         },
+        "vendortemplates.Detail": {
+            "type": "object",
+            "properties": {
+                "catalog": {
+                    "type": "string",
+                    "example": "vectorline"
+                },
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Embeds every row of a table in batches and saves the vectors."
+                },
+                "flow": {
+                    "$ref": "#/definitions/scriptflow.Graph"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "embed_table"
+                },
+                "outside": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/script.Param"
+                    }
+                },
+                "source": {
+                    "type": "string"
+                },
+                "vendor": {
+                    "type": "string",
+                    "example": "Vectorline"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "vendortemplates.Libraries": {
+            "type": "object",
+            "properties": {
+                "libraries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/vendortemplates.Library"
+                    }
+                }
+            }
+        },
+        "vendortemplates.Library": {
+            "type": "object",
+            "properties": {
+                "latest": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "name": {
+                    "type": "string",
+                    "example": "vectorline/batching"
+                },
+                "trusted": {
+                    "type": "boolean"
+                },
+                "vendor": {
+                    "type": "string",
+                    "example": "Vectorline"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
+        "vendortemplates.List": {
+            "type": "object",
+            "properties": {
+                "templates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/vendortemplates.Summary"
+                    }
+                }
+            }
+        },
+        "vendortemplates.Summary": {
+            "type": "object",
+            "properties": {
+                "catalog": {
+                    "type": "string",
+                    "example": "vectorline"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Embeds every row of a table in batches and saves the vectors."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "embed_table"
+                },
+                "vendor": {
+                    "type": "string",
+                    "example": "Vectorline"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "vendortemplates.UseRequest": {
+            "type": "object",
+            "properties": {
+                "connection": {
+                    "type": "string",
+                    "example": "vectorline-prod"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "embed_support_tickets"
+                }
+            }
+        },
+        "vendortemplates.Used": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "9b2f..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "embed_support_tickets"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "versionhttp.assignCollectionRequest": {
             "type": "object",
             "properties": {
@@ -65977,6 +68395,10 @@
             "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."
         },
         {
+            "name": "People",
+            "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."
+        },
+        {
             "name": "Access requests",
             "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."
         },
@@ -66031,6 +68453,7 @@
                 "External users",
                 "Integrations",
                 "Notifications",
+                "People",
                 "Personas",
                 "Platform feedback",
                 "Scripts",

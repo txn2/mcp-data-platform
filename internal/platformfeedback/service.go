@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/opranking"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
@@ -200,11 +202,11 @@ func (s *Service) post(ctx context.Context, set Settings, c Caller, p Post) (Res
 }
 
 // mayPost reports a persona the settings let post.
-func (s *Service) mayPost(set Settings, persona string) bool {
+func (s *Service) mayPost(set Settings, held string) bool {
 	if len(set.Personas) > 0 {
-		return slices.Contains(set.Personas, persona)
+		return personaname.HoldsAny(held, set.Personas)
 	}
-	return s.d.ServiceAccount == nil || !s.d.ServiceAccount(persona)
+	return s.d.ServiceAccount == nil || !s.d.ServiceAccount(held)
 }
 
 // scan refuses a post with a credential in any field, naming the field and

@@ -3,6 +3,7 @@ package persona
 import (
 	"context"
 	"path/filepath"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -44,6 +45,9 @@ type AccessDecision struct {
 	Allowed        bool         `json:"allowed"`
 	MatchedPattern string       `json:"matched_pattern"`
 	Source         AccessSource `json:"source"`
+	// Persona is the persona the decision came from, for a person holding
+	// several (#2882): the one that allowed it, else empty.
+	Persona string `json:"persona,omitempty"`
 }
 
 // WhyAllowed returns the access decision for a tool name with the
@@ -51,16 +55,31 @@ type AccessDecision struct {
 // (deny first, allow second, default deny last) but surfaces which
 // clause produced the decision so callers can explain it to operators.
 func (*ToolFilter) WhyAllowed(persona *Persona, toolName string) AccessDecision {
-	allowed, pattern, source := evaluateToolAccess(persona, toolName)
-	return AccessDecision{
-		Allowed:        allowed,
-		MatchedPattern: pattern,
-		Source:         source,
+	for _, m := range persona.Held() {
+		allowed, pattern, source := evaluateToolAccess(m, toolName)
+		if allowed || !persona.Combined() {
+			d := AccessDecision{Allowed: allowed, MatchedPattern: pattern, Source: source}
+			if persona.Combined() {
+				d.Persona = m.Name
+			}
+			return d
+		}
 	}
+	return AccessDecision{Source: AccessSourceDefault}
 }
 
 // evaluateToolAccess is the shared core of IsAllowed and WhyAllowed.
 func evaluateToolAccess(persona *Persona, toolName string) (allowed bool, pattern string, source AccessSource) {
+	if persona.Combined() {
+		// A person holding several personas holds a tool when one of them
+		// allows it under its own rules (#2882).
+		for _, m := range persona.Held() {
+			if ok, pat, src := evaluateToolAccess(m, toolName); ok {
+				return true, pat, src
+			}
+		}
+		return false, "", AccessSourceDefault
+	}
 	if persona == nil {
 		// DENY if no persona — fail closed.
 		return false, "", AccessSourceDefault
@@ -107,7 +126,16 @@ func (f *ToolFilter) IsConnectionAllowed(persona *Persona, connectionName string
 // that decided it, so the persona editor can say which rule governs a
 // connection (#2257). A platform-level (empty) connection is allowed with no
 // pattern; a connection no rule matches is denied by default.
-func (*ToolFilter) WhyConnectionAllowed(persona *Persona, connectionName string) AccessDecision {
+func (f *ToolFilter) WhyConnectionAllowed(persona *Persona, connectionName string) AccessDecision {
+	if persona.Combined() {
+		for _, m := range persona.Held() {
+			if d := f.WhyConnectionAllowed(m, connectionName); d.Allowed {
+				d.Persona = m.Name
+				return d
+			}
+		}
+		return AccessDecision{Source: AccessSourceDefault}
+	}
 	if persona == nil {
 		return AccessDecision{Source: AccessSourceDefault}
 	}
@@ -183,6 +211,9 @@ type RouteDecision struct {
 	// AccessSourceDefault, and nil when rules touch the connection but
 	// none matched the query, which is a denial no single rule produced.
 	MatchedRule *APIRouteRule `json:"matched_rule,omitempty"`
+	// Persona is the persona that allowed the query, for a person holding
+	// several (#2882).
+	Persona string `json:"persona,omitempty"`
 }
 
 // IsAPIRouteAllowed reports whether the persona may invoke the query's
@@ -208,7 +239,10 @@ func (f *ToolFilter) IsAPIRouteAllowed(persona *Persona, q RouteQuery) bool {
 // with the deciding rule recorded, so the admin test-access route and
 // the persona editor can render which rule governs an operation rather
 // than only whether it is reachable.
-func (*ToolFilter) WhyAPIRouteAllowed(persona *Persona, q RouteQuery) RouteDecision {
+func (f *ToolFilter) WhyAPIRouteAllowed(persona *Persona, q RouteQuery) RouteDecision {
+	if persona.Combined() {
+		return f.whyCombinedRouteAllowed(persona, q)
+	}
 	if persona == nil {
 		return RouteDecision{Source: AccessSourceDefault}
 	}
@@ -227,6 +261,23 @@ func (*ToolFilter) WhyAPIRouteAllowed(persona *Persona, q RouteQuery) RouteDecis
 	for i, rule := range relevant {
 		if rule.Action != ActionDeny && routeRuleMatches(rule, q.Method, paths) {
 			return RouteDecision{Allowed: true, Source: AccessSourceAllow, MatchedRule: &relevant[i]}
+		}
+	}
+	return RouteDecision{Source: AccessSourceDefault}
+}
+
+// whyCombinedRouteAllowed is WhyAPIRouteAllowed for a person holding more
+// than one persona. Each persona's route rules govern only the connections
+// that persona allows: a route is allowed when a persona that reaches the
+// connection allows it (#2882).
+func (f *ToolFilter) whyCombinedRouteAllowed(persona *Persona, q RouteQuery) RouteDecision {
+	for _, m := range persona.Held() {
+		if !f.IsConnectionAllowed(m, q.Connection) {
+			continue
+		}
+		if d := f.WhyAPIRouteAllowed(m, q); d.Allowed {
+			d.Persona = m.Name
+			return d
 		}
 	}
 	return RouteDecision{Source: AccessSourceDefault}
@@ -334,6 +385,9 @@ func (a *Authorizer) IsAuthorized(ctx context.Context, _ string, roles []string,
 	if persona != nil {
 		personaName = persona.Name
 	}
+	if persona.Combined() {
+		return a.authorizeCombined(persona, toolName, connectionName)
+	}
 
 	// Check if tool is allowed
 	if !a.filter.IsAllowed(persona, toolName) {
@@ -346,6 +400,49 @@ func (a *Authorizer) IsAuthorized(ctx context.Context, _ string, roles []string,
 	}
 
 	return true, personaName, ""
+}
+
+// authorizeCombined allows a call when one of the personas a person holds
+// allows both the tool and the connection (#2882). A tool one persona grants
+// and a connection another grants are not combined into a call neither
+// persona allows. The refusal names every persona held.
+func (a *Authorizer) authorizeCombined(p *Persona, toolName, connectionName string) (allowed bool, personaName, reason string) {
+	toolHeld := false
+	for _, m := range p.Held() {
+		if !a.filter.IsAllowed(m, toolName) {
+			continue
+		}
+		toolHeld = true
+		if a.filter.IsConnectionAllowed(m, connectionName) {
+			return true, p.Name, ""
+		}
+	}
+	held := strings.Join(Names(p.Name), ", ")
+	if !toolHeld {
+		return false, p.Name, "tool not allowed for any of the personas held: " + held
+	}
+	return false, p.Name, "no persona held allows this tool on this connection: " + held
+}
+
+// AllowedByName is AllowedBy for a resolved persona name, as the tool-call
+// middleware holds it; empty for a name the registry cannot resolve.
+func (a *Authorizer) AllowedByName(personaName, toolName, connectionName string) string {
+	p, ok := a.registry.Get(personaName)
+	if !ok {
+		return ""
+	}
+	return a.AllowedBy(p, toolName, connectionName)
+}
+
+// AllowedBy names the persona that allows a call for a person holding
+// several (#2882), or the persona itself; empty when none does.
+func (a *Authorizer) AllowedBy(p *Persona, toolName, connectionName string) string {
+	for _, m := range p.Held() {
+		if a.filter.IsAllowed(m, toolName) && a.filter.IsConnectionAllowed(m, connectionName) {
+			return m.Name
+		}
+	}
+	return ""
 }
 
 // IsConnectionAuthorized authorizes a connection, with no tool, for the user

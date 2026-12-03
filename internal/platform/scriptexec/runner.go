@@ -83,6 +83,7 @@ type runner struct {
 	// tokens answers platform.mint_token and platform.verify_token (#2175).
 	tokens       *scripttoken.Issuer
 	environments appenv.Resolver // #2696; nil runs outside any
+	access       AccessChecker   // #2269; nil runs every run
 }
 
 // newRunner builds the executor the worker drives.
@@ -92,7 +93,7 @@ func newRunner(runs script.RunStore, cfg Config) *runner {
 		audit: cfg.Audit, destinations: cfg.Destinations, subjects: cfg.Subjects,
 		portalURL: cfg.PortalURL, limits: cfg.Limits.WithDefaults(),
 		reportEvery: liveReportEvery, recordings: cfg.Recordings, libraries: cfg.libraries(), sources: cfg.Sources,
-		lineage: cfg.Lineage, tokens: cfg.Tokens, environments: cfg.Environments,
+		lineage: cfg.Lineage, tokens: cfg.Tokens, environments: cfg.Environments, access: cfg.Access,
 	}
 }
 
@@ -112,9 +113,33 @@ func (r *runner) authorSubject(ctx context.Context, v *script.Version) string {
 	return r.subjects.ForRun(ctx, v.Author, v.AuthorSubject)
 }
 
+// refusal is why the run may not run for the people it acts for: the owner
+// who may trigger it and the person whose roles it presents.
+func (r *runner) refusal(run *script.Run, sc *script.Script, v *script.Version) string {
+	if r.access == nil {
+		return ""
+	}
+	author := v.Author
+	if run.RunAs != nil {
+		author = run.RunAs.Email
+	}
+	for _, address := range []string{sc.OwnerEmail, author} {
+		if address == "" {
+			continue
+		}
+		if why := r.access.RunRefusal(address); why != "" {
+			return "Not run: " + why
+		}
+	}
+	return ""
+}
+
 // execute runs one claimed run: open a session as the script principal,
 // execute the queued version's source, and report the outcome.
 func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script, v *script.Version) attempt {
+	if refusal := r.refusal(run, sc, v); refusal != "" {
+		return *terminal(refusal, runstate.CauseRefused)
+	}
 	subject := r.authorSubject(ctx, v)
 	caller, cleanup, err := r.connect(ctx, run, sc, v, subject)
 	if err != nil {

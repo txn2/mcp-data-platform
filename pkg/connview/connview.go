@@ -20,10 +20,12 @@ package connview
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/vendorlinks"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
@@ -232,6 +234,7 @@ func Build(ctx context.Context, toolkits []registry.Toolkit, deps Deps) Output {
 	entries, n := appendStored(ctx, entries, seen, deps)
 	withheld += n
 	enrichWithKnowledge(ctx, deps.Pages, entries)
+	enrichWithEntryPages(ctx, toolkits, entries)
 	return Output{Connections: entries, Count: len(entries), Withheld: withheld, CallLimits: callLimits(entries)}
 }
 
@@ -367,6 +370,46 @@ func appendFallback(
 // enrichWithKnowledge fills each entry's KnowledgePageCount and a bounded sample of
 // referencing pages. A nil lookup or per-connection failure is skipped, never fatal.
 // Knowledge pages are org-shared, so their titles are safe to surface here.
+// EntryPager is a toolkit whose connections may be documented by an entry
+// page that does not reference them: an API catalog's vendor page, which a
+// trusted connection reading the catalog lists first (#2880). ok is false
+// when the connection has none the caller may read.
+type EntryPager interface {
+	EntryPage(ctx context.Context, connection string) (vendorlinks.Link, bool)
+}
+
+// enrichWithEntryPages puts each connection's entry page first among the
+// pages documenting it, once.
+func enrichWithEntryPages(ctx context.Context, toolkits []registry.Toolkit, entries []Entry) {
+	for _, tk := range toolkits {
+		pager, ok := tk.(EntryPager)
+		if !ok {
+			continue
+		}
+		for i := range entries {
+			e := &entries[i]
+			if e.Kind != tk.Kind() || e.CatalogID == "" {
+				continue
+			}
+			if link, found := pager.EntryPage(ctx, e.Name); found {
+				e.putFirst(KnowledgePage{ID: link.ID, Slug: link.Slug, Title: link.Title})
+			}
+		}
+	}
+}
+
+// putFirst lists page first among the entry's pages, unless it is listed.
+func (e *Entry) putFirst(page KnowledgePage) {
+	if slices.ContainsFunc(e.KnowledgePages, func(p KnowledgePage) bool { return p.Slug == page.Slug }) {
+		return
+	}
+	e.KnowledgePageCount++
+	e.KnowledgePages = append([]KnowledgePage{page}, e.KnowledgePages...)
+	if len(e.KnowledgePages) > maxKnowledgePages {
+		e.KnowledgePages = e.KnowledgePages[:maxKnowledgePages]
+	}
+}
+
 func enrichWithKnowledge(ctx context.Context, pages PageLookup, entries []Entry) {
 	if pages == nil {
 		return

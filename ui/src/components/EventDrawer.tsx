@@ -96,13 +96,19 @@ export function EventDrawer({
           <p>
             <PrincipalLabel userId={event.user_id} email={event.user_email} />
           </p>
+          {event.signed_in_email && event.signed_in_email !== event.user_email && (
+            <p className="text-xs text-muted-foreground">Signed in as {event.signed_in_email}</p>
+          )}
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Persona</p>
           <p className="flex items-center gap-1.5">
-            {event.persona || "-"}
+            {heldPersonas(event)}
             {external && <ExternalBadge />}
           </p>
+          {event.allowed_by && (event.personas?.length ?? 0) > 1 && (
+            <p className="text-xs text-muted-foreground">Allowed by {event.allowed_by}</p>
+          )}
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Tool</p>
@@ -209,4 +215,10 @@ export function EventDrawer({
       )}
     </DrawerShell>
   );
+}
+
+/** heldPersonas are every persona the caller held, else the one recorded. */
+function heldPersonas(event: AuditEvent): string {
+  if (event.personas && event.personas.length > 0) return event.personas.join(", ");
+  return event.persona || "-";
 }

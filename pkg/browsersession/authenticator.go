@@ -13,20 +13,22 @@ import (
 // if no cookie is present or the cookie is invalid, it returns nil
 // (allowing fallback to token-based authentication).
 type Authenticator struct {
-	cfg   CookieConfig
-	admit atomic.Pointer[AdmitFunc]
+	cfg     CookieConfig
+	resolve atomic.Pointer[ResolveFunc]
 }
 
-// AdmitFunc judges a valid cookie's session on every request: it returns the
-// roles the request carries and whether to admit it. The platform's external
-// accounts use it (#2092), so a suspended, removed or expired account is
-// refused on its next request although its cookie is still validly signed.
-type AdmitFunc func(ctx context.Context, userID string, roles []string) ([]string, bool)
+// ResolveFunc judges a valid cookie's session on every request: it returns
+// the identity the request carries, or nil to refuse it. The platform
+// resolves who the person is through it (#2269, #2883): an alias address
+// becomes the person it belongs to, a person's assigned personas replace the
+// roles in the cookie, and a person set to No access presents none, on their
+// next request although their cookie is still validly signed.
+type ResolveFunc func(ctx context.Context, info *middleware.UserInfo) *middleware.UserInfo
 
-// SetAdmit installs the session judge. Without one every validly signed
-// cookie is admitted with the roles it carries.
-func (a *Authenticator) SetAdmit(fn AdmitFunc) {
-	a.admit.Store(&fn)
+// SetResolve installs the session judge. Without one every validly signed
+// cookie is admitted as it reads.
+func (a *Authenticator) SetResolve(fn ResolveFunc) {
+	a.resolve.Store(&fn)
 }
 
 // NewAuthenticator creates a cookie-based authenticator.
@@ -51,23 +53,20 @@ func (a *Authenticator) AuthenticateHTTP(r *http.Request) (*middleware.UserInfo,
 	if claims == nil {
 		return nil, nil //nolint:nilnil // no valid cookie → unauthenticated, not an error
 	}
-	roles := claims.Roles
-	if fn := a.admit.Load(); fn != nil && *fn != nil {
-		admitted, ok := (*fn)(r.Context(), claims.UserID, claims.Roles)
-		if !ok {
-			return nil, nil //nolint:nilnil // a refused session is unauthenticated, not an error
-		}
-		roles = admitted
-	}
-
 	info := &middleware.UserInfo{
 		UserID:   claims.UserID,
 		Email:    claims.Email,
-		Roles:    roles,
+		Roles:    claims.Roles,
 		AuthType: "browser_session",
 	}
-	if claims.EmailVerified != nil && !*claims.EmailVerified {
-		info.Claims = map[string]any{ClaimEmailVerified: false}
+	if claims.EmailVerified != nil {
+		info.Claims = map[string]any{ClaimEmailVerified: *claims.EmailVerified}
+	}
+	if fn := a.resolve.Load(); fn != nil && *fn != nil {
+		info = (*fn)(r.Context(), info)
+		if info == nil {
+			return nil, nil //nolint:nilnil // a refused session is unauthenticated, not an error
+		}
 	}
 	return info, nil
 }

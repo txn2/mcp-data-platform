@@ -10,7 +10,8 @@ import (
 // owner. The directory requires a database; without one the feature is disabled
 // (nil handle) and every consumer degrades cleanly to free-typed email sharing.
 func (p *Platform) initUserStore() {
-	p.users = userdir.New(p.db)
+	p.users = userdir.New(p.db, p.config.Database.DSN)
+	p.lifecycle.OnComponent(p.users.Start, p.users.Stop)
 }
 
 // UserStore returns the known-users directory store (nil when no database is

@@ -83,10 +83,12 @@ var segmentAreas = map[string]struct {
 	"application-databases": {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
 	"approvals":             {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
 	"application-addresses": {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
-	"sites":                 {AreaSites, func(a persona.PortalAccess) *bool { return a.Sites }},
-	"search":                {AreaSearch, func(a persona.PortalAccess) *bool { return a.Search }},
-	"memory":                {AreaMemory, func(a persona.PortalAccess) *bool { return a.Memory }},
-	"knowledge":             {AreaMemory, func(a persona.PortalAccess) *bool { return a.Memory }},
+	// The templates an API catalog's vendor publishes (#2880).
+	"vendor-templates": {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
+	"sites":            {AreaSites, func(a persona.PortalAccess) *bool { return a.Sites }},
+	"search":           {AreaSearch, func(a persona.PortalAccess) *bool { return a.Search }},
+	"memory":           {AreaMemory, func(a persona.PortalAccess) *bool { return a.Memory }},
+	"knowledge":        {AreaMemory, func(a persona.PortalAccess) *bool { return a.Memory }},
 }
 
 // Refused returns the area a request belongs to when the permissions do not

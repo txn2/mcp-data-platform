@@ -80,7 +80,7 @@ func TestPromptVisibilityClause(t *testing.T) {
 		clause, args, next := promptVisibilityClause(
 			prompt.SearchQuery{OwnerEmail: "u@x.com", Persona: "analyst"}, 3)
 		assert.Contains(t, clause, "owner_email = $4")
-		assert.Contains(t, clause, "$5 = ANY(personas)")
+		assert.Contains(t, clause, "personas && string_to_array($5, '+')")
 		assert.Equal(t, []any{"u@x.com", "u@x.com", "analyst"}, args)
 		assert.Equal(t, 6, next)
 	})
@@ -93,7 +93,7 @@ func TestPromptVisibilityClause(t *testing.T) {
 		assert.Contains(t, clause, "scope = $3")
 		assert.Contains(t, clause, "(status = 'approved' OR owner_email = $4)")
 		assert.Contains(t, clause, "owner_email = $5")
-		assert.Contains(t, clause, "$6 = ANY(personas)")
+		assert.Contains(t, clause, "personas && string_to_array($6, '+')")
 		assert.Equal(t, []any{"persona", "u@x.com", "u@x.com", "analyst"}, args)
 	})
 }

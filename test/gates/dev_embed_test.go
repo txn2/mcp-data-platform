@@ -91,3 +91,44 @@ func TestDevStackBuildsTheEmbedBeforeEachCompile(t *testing.T) {
 		t.Error("scripts/dev-build.sh must build the embed, then compile with the commit stamped")
 	}
 }
+
+// TestDevEmbedBuildsOnceWhenBothReplicasAsk: both replicas' air rebuild at
+// once after one edit, and two frontend-builds at a time ran two npm ci over
+// one ui/node_modules, each deleting what the other installed. Run together,
+// one builds and the other waits and finds the embed built.
+func TestDevEmbedBuildsOnceWhenBothReplicasAsk(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	script, err := os.ReadFile("../../scripts/dev-embed.sh")
+	require(t, err)
+	writeFile(t, root, "scripts/dev-embed.sh", string(script))
+	calls := filepath.Join(t.TempDir(), "make-calls")
+	// The fake build takes long enough that the second run starts while the
+	// first holds the lock, then writes the embed.
+	fake := "#!/bin/sh\necho build >> " + calls + "\nsleep 2\nmkdir -p internal/ui/dist internal/contentviewer/dist/.vite\n" +
+		"echo built > " + embedUI + "\necho built > " + embedViewer + "\n"
+	writeFile(t, root, "fake-make", fake)
+	require(t, os.Chmod(filepath.Join(root, "fake-make"), 0o700)) // #nosec G302 -- a test fixture the test runs
+	run := func() *exec.Cmd {
+		cmd := exec.CommandContext(t.Context(), "bash", "scripts/dev-embed.sh")
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "MAKE="+filepath.Join(root, "fake-make"))
+		return cmd
+	}
+	first, second := run(), run()
+	require(t, first.Start())
+	require(t, second.Start())
+	if err := first.Wait(); err != nil {
+		t.Errorf("first run: %v", err)
+	}
+	if err := second.Wait(); err != nil {
+		t.Errorf("second run: %v", err)
+	}
+	data, _ := os.ReadFile(calls) // #nosec G304 -- a file under t.TempDir()
+	if n := strings.Count(string(data), "build"); n != 1 {
+		t.Errorf("frontend-build ran %d times; want once", n)
+	}
+	if _, err := os.Stat(filepath.Join(root, "build", "dev-embed.lock")); !os.IsNotExist(err) {
+		t.Errorf("the lock is left behind: %v", err)
+	}
+}

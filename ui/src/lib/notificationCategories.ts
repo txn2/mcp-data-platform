@@ -12,6 +12,7 @@ export const NOTIFICATION_CATEGORIES: { value: string; label: string; plural: st
   { value: "script_run", label: "Automation run", plural: "Automation runs" },
   { value: "connection_auth", label: "Connection", plural: "Connections" },
   { value: "verification", label: "Verification", plural: "Verifications" },
+  { value: "account", label: "Account", plural: "Account" },
 ];
 
 // categoryLabel is the label a category is shown by; a category this list

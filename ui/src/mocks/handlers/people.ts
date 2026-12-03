@@ -1,0 +1,262 @@
+import { http, HttpResponse } from "msw";
+import type {
+  AccessReport,
+  Account,
+  AddPersonInput,
+  CombineMode,
+  CombinePreview,
+  PeopleList,
+  PersonDetail,
+  PersonaPeople,
+  PersonasSettings,
+} from "@/api/admin/types";
+import { mockPeople } from "../data/people";
+import { mockPersonas } from "../data/personas";
+
+// People (#2269, #2882, #2883): the admin routes under /api/v1/admin/people,
+// Settings > Personas, a persona's People tab, and the caller's own account.
+
+const ADMIN = "/api/v1/admin";
+const people: PersonDetail[] = structuredClone(mockPeople);
+let combine: CombineMode = "all";
+
+function find(email: string): PersonDetail | undefined {
+  const e = decodeURIComponent(email).toLowerCase();
+  return people.find((p) => p.email === e || p.aliases.includes(e) || p.primary_email === e);
+}
+
+function refused(status: number, code: string, detail: string, seen?: object) {
+  return HttpResponse.json({ type: "about:blank", title: "Refused", status, detail, code, seen }, { status });
+}
+
+const ref = (name: string) => {
+  const p = mockPersonas.find((x) => x.name === name);
+  return { name, display_name: p?.display_name ?? name, external: p?.external || undefined };
+};
+
+function matches(p: PersonDetail, filter: string): boolean {
+  switch (filter) {
+    case "assigned":
+      return p.source === "assigned";
+    case "identity_provider":
+      return p.source === "identity_provider";
+    case "not_signed_in":
+      return !p.signed_in;
+    case "no_access":
+      return p.source === "no_access";
+    default:
+      return true;
+  }
+}
+
+function list(url: URL): PeopleList {
+  const q = url.searchParams.get("q")?.toLowerCase() ?? "";
+  const filter = url.searchParams.get("filter") ?? "all";
+  const searched = people.filter(
+    (p) => !q || `${p.first_name} ${p.last_name} ${p.email} ${p.aliases.join(" ")}`.toLowerCase().includes(q),
+  );
+  const shown = searched.filter((p) => matches(p, filter));
+  return {
+    people: shown,
+    total: shown.length,
+    combine,
+    counts: {
+      all: searched.length,
+      assigned: searched.filter((p) => matches(p, "assigned")).length,
+      identity_provider: searched.filter((p) => matches(p, "identity_provider")).length,
+      not_signed_in: searched.filter((p) => matches(p, "not_signed_in")).length,
+      no_access: searched.filter((p) => matches(p, "no_access")).length,
+    },
+  };
+}
+
+function holdsAdmin(p: PersonDetail): boolean {
+  return p.source !== "no_access" && p.personas.some((r) => r.name === "admin");
+}
+
+function lastAdmin(p: PersonDetail): boolean {
+  return holdsAdmin(p) && people.filter(holdsAdmin).length === 1;
+}
+
+function access(p: PersonDetail): AccessReport {
+  const names = p.personas.map((r) => r.name);
+  const first = names[0] ?? "";
+  const second = names[1] ?? first;
+  return {
+    email: p.email,
+    personas: p.personas,
+    combined: names.length > 1,
+    tools: [
+      { name: "trino_query", granted_by: first ? [first] : [], rule: "allow trino_*", not_granted: [] },
+      { name: "save_asset", granted_by: names, rule: "allow *", not_granted: [] },
+      { name: "manage_site", granted_by: [], not_granted: names.map((n, i) => ({ persona: n, why: i === 0 ? "denies" : "not_allowed", rule: "deny manage_*" })) },
+    ],
+    connections: [
+      { name: "warehouse", granted_by: first ? [first] : [], not_granted: [] },
+      { name: "inventory-api", granted_by: second ? [second] : [], not_granted: [] },
+      { name: "erp", granted_by: [], not_granted: [] },
+    ],
+    portal: [
+      { area: "Resources", level: "Manage", granted_by: [second].filter(Boolean) },
+      { area: "Knowledge", level: "Read", granted_by: names },
+    ],
+    split: names.length > 1 ? { tool: "trino_query", connection: "inventory-api", tool_from: first, connection_from: second } : undefined,
+  };
+}
+
+export const peopleHandlers = [
+  http.get(`${ADMIN}/people`, ({ request }) => HttpResponse.json(list(new URL(request.url)))),
+
+  http.post(`${ADMIN}/people`, async ({ request }) => {
+    const in_ = (await request.json()) as AddPersonInput;
+    const email = in_.email.trim().toLowerCase();
+    if (!email.includes("@")) return refused(400, "not_an_address", "enter an email address");
+    if (find(email)) return refused(409, "address_seen", "this address already signs in as someone; open their page instead", { person: true, signed_in: true, alias: false, primary: false, bound_keys: 0, shares: 0 });
+    const p: PersonDetail = {
+      email, primary_email: email, first_name: in_.first_name, last_name: in_.last_name, aliases: [],
+      personas: in_.personas.map(ref), source: in_.personas.length ? "assigned" : "identity_provider",
+      identity_provider_roles: [], signed_in: false, addresses: [], notify_to: "", role_grants: [], identity_provider_personas: [],
+    };
+    people.push(p);
+    return HttpResponse.json(p, { status: 201 });
+  }),
+
+  http.get(`${ADMIN}/people/:email`, ({ params }) => {
+    const p = find(String(params.email));
+    return p ? HttpResponse.json(p) : refused(404, "", "no such person");
+  }),
+
+  http.put(`${ADMIN}/people/:email/personas`, async ({ params, request }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const { personas } = (await request.json()) as { personas: string[] };
+    if (personas.length === 0) return refused(400, "no_personas", "choose at least one persona; to remove assigned personas, return to identity provider roles");
+    if (lastAdmin(p) && !personas.includes("admin")) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
+    p.personas = personas.map(ref);
+    p.source = "assigned";
+    return HttpResponse.json(p);
+  }),
+
+  http.delete(`${ADMIN}/people/:email/personas`, ({ params }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    p.source = "identity_provider";
+    p.personas = p.identity_provider_personas;
+    return HttpResponse.json(p);
+  }),
+
+  http.put(`${ADMIN}/people/:email/no-access`, ({ params }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    if (lastAdmin(p)) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
+    p.source = "no_access";
+    p.no_access = { by: "lisa.chang@example.com", at: new Date().toISOString() };
+    return HttpResponse.json(p);
+  }),
+
+  http.delete(`${ADMIN}/people/:email/no-access`, ({ params }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    p.source = "identity_provider";
+    p.no_access = undefined;
+    return HttpResponse.json(p);
+  }),
+
+  http.post(`${ADMIN}/people/:email/addresses`, async ({ params, request }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const address = ((await request.json()) as { address: string }).address.trim().toLowerCase();
+    if (find(address)) {
+      return refused(409, "address_seen", "this address is already known to the platform, so it can't be added", {
+        person: true, signed_in: true, last_seen_at: "2025-01-12T10:00:00Z", alias: false, primary: false, bound_keys: 1, shares: 2,
+      });
+    }
+    p.aliases.push(address);
+    p.addresses.push({ address, added_by: "lisa.chang@example.com", added_at: new Date().toISOString() });
+    return HttpResponse.json(p, { status: 201 });
+  }),
+
+  http.delete(`${ADMIN}/people/:email/addresses/:address`, ({ params }) => {
+    const p = find(String(params.email));
+    const address = decodeURIComponent(String(params.address));
+    if (!p || !p.aliases.includes(address)) return refused(404, "", "no such person");
+    if (p.primary_email === address) return refused(409, "remove_primary", "make another address primary before removing this one");
+    p.aliases = p.aliases.filter((a) => a !== address);
+    p.addresses = p.addresses.filter((a) => a.address !== address);
+    return HttpResponse.json(p);
+  }),
+
+  http.put(`${ADMIN}/people/:email/primary`, async ({ params, request }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const address = ((await request.json()) as { address: string }).address;
+    if (address !== p.email && !p.aliases.includes(address)) return refused(400, "not_an_address", "this is not one of the person's addresses");
+    p.primary_email = address;
+    return HttpResponse.json(p);
+  }),
+
+  http.get(`${ADMIN}/people/:email/access`, ({ params }) => {
+    const p = find(String(params.email));
+    return p ? HttpResponse.json(access(p)) : refused(404, "", "no such person");
+  }),
+
+  http.get(`${ADMIN}/personas/:name/people`, ({ params }) => {
+    const name = String(params.name);
+    const holders = people.filter((p) => p.source !== "no_access" && p.personas.some((r) => r.name === name));
+    const body: PersonaPeople = {
+      persona: name,
+      assigned: holders.filter((p) => p.source === "assigned").map((p) => p.email),
+      roles: mockPersonas.find((p) => p.name === name)?.roles ?? [],
+      signed_in_with: holders.filter((p) => p.source === "identity_provider").length,
+      held_with: holders
+        .filter((p) => p.personas.length > 1)
+        .map((p) => ({ email: p.email, also: p.personas.filter((r) => r.name !== name).map((r) => r.name) })),
+    };
+    return HttpResponse.json(body);
+  }),
+
+  http.get(`${ADMIN}/settings/personas`, () => HttpResponse.json({ combine } satisfies PersonasSettings)),
+
+  http.put(`${ADMIN}/settings/personas`, async ({ request }) => {
+    combine = ((await request.json()) as { combine: CombineMode }).combine;
+    return HttpResponse.json({ combine, updated_by: "lisa.chang@example.com", updated_at: new Date().toISOString() } satisfies PersonasSettings);
+  }),
+
+  http.get(`${ADMIN}/settings/personas/preview`, ({ request }) => {
+    const to = (new URL(request.url).searchParams.get("combine") ?? "all") as CombineMode;
+    const several = people.filter((p) => p.source === "identity_provider" && p.identity_provider_personas.length > 1);
+    const body: CombinePreview = {
+      combine: to,
+      changes: several.map((p) => ({
+        email: p.email,
+        name: `${p.first_name} ${p.last_name}`.trim(),
+        personas: p.identity_provider_personas.map((r) => r.name),
+        gains_connections: to === "all" ? ["inventory-api"] : [],
+        loses_connections: to === "all" ? [] : ["inventory-api"],
+        gains_tools: to === "all" ? 4 : 0,
+        loses_tools: to === "all" ? 0 : 4,
+      })),
+    };
+    return HttpResponse.json(body);
+  }),
+
+  http.get("/api/v1/portal/me/account", () => {
+    const p = people[0]!;
+    const body: Account = {
+      email: p.email, primary_email: p.primary_email, personas: p.personas,
+      source: p.source === "assigned" ? "assigned" : "identity_provider",
+      addresses: p.addresses, notify_to: p.notify_to,
+    };
+    return HttpResponse.json(body);
+  }),
+
+  http.put("/api/v1/portal/me/notify-to", async ({ request }) => {
+    const p = people[0]!;
+    const address = ((await request.json()) as { address: string }).address;
+    p.notify_to = address === p.primary_email ? "" : address;
+    return HttpResponse.json({
+      email: p.email, primary_email: p.primary_email, personas: p.personas,
+      source: p.source === "assigned" ? "assigned" : "identity_provider", addresses: p.addresses, notify_to: p.notify_to,
+    } satisfies Account);
+  }),
+];

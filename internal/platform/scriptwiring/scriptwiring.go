@@ -74,7 +74,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// the same limits and the same identity a run has. Built first because
 	// its token issuer (#2175) answers runs and drafts as well.
 	endpoints := epwire.Build(epwire.Deps{
-		DB: deps.DB, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics, Subjects: deps.Subjects,
+		DB: deps.DB, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics, Subjects: deps.Subjects, Access: deps.Access,
 		Limits: runLimits(deps.Worker, deps.SQL), Destinations: deps.Destinations, Sources: deps.Sources,
 		Key: deps.BotCheckKey, Encryptor: deps.Encryptor, BaseURL: deps.PortalURL,
 		Authority: scripttoken.Authority(deps.Authority),
@@ -107,6 +107,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 		// The subject a run's author authenticates as, so the run files
 		// managed resources where that person's own session does (#1677).
 		Subjects:              deps.Subjects,
+		Access:                deps.Access,
 		Metrics:               deps.Metrics,
 		Destinations:          deps.Destinations,
 		PortalURL:             deps.PortalURL,
@@ -342,6 +343,7 @@ type Deps struct {
 
 	Audit    middleware.AuditLogger
 	Subjects scriptexec.SubjectResolver
+	Access   scriptexec.AccessChecker
 	Metrics  *observability.Metrics
 
 	Destinations []script.Destination

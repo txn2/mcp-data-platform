@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
 // Bounds on a call request's allowance.
@@ -143,7 +145,7 @@ func mayDecideCall(actor Actor, r *Request) error {
 // address or persona.
 func namedApprover(actor Actor, r *Request) bool {
 	for _, a := range r.Approvers {
-		if (actor.Email != "" && strings.EqualFold(a, actor.Email)) || (actor.Persona != "" && a == actor.Persona) {
+		if (actor.Email != "" && strings.EqualFold(a, actor.Email)) || personaname.Holds(actor.Persona, a) {
 			return true
 		}
 	}

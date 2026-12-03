@@ -96,6 +96,10 @@ type Persona struct {
 	// Values: "file" (YAML config), "database" (DB-managed), "both" (file
 	// with DB override). This is runtime metadata — not persisted.
 	Source string `json:"source,omitempty" yaml:"-"`
+
+	// members are the personas this one was built from, in priority order,
+	// when a person holds several (#2882). Empty for a registered persona.
+	members []*Persona
 }
 
 // ToolRules defines tool access rules for a persona.

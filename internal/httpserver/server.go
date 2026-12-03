@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/adminwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/alertwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apichangewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/appdbwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/assetwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
@@ -37,6 +38,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/instanceheader"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mapwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/storagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/thumbwire"
@@ -248,7 +250,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	enableWebhookAlerts(hooks, p, notify)
 	hooks.MountAdmin(mux, p, buildAdminAuth, adminEmail)
 	adminwire.MountDatabaseAPIs(mux, p, buildAdminAuth, adminEmail)
-	mountTableAdmin(mux, p) // table registrations and the scratch reconcile (#2136)
+	peoplewire.Mount(mux, p, func() func(http.Handler) http.Handler { return buildAdminAuth(p) }, adminEmail, notify) // people, personas, addresses (#2269, #2882, #2883)
+	mountTableAdmin(mux, p)                                                                                           // table registrations and the scratch reconcile (#2136)
 
 	// Street maps (#2068): the basemap archives and their listing, served
 	// with no session ahead of the portal UI's catch-all, the settings routes,
@@ -259,6 +262,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// Storage capacity (#2148): the admin routes, and the sampling and alert loop, which starts once the mux is complete.
 	apiChanges := apichangewire.Build(p, notify) // API catalog specs kept current (#2469)
 	apiChanges.Mount(mux, p, buildAdminAuth, adminEmail)
+	vendorKnowledge := apiknowledgewire.For(p, notify) // vendor knowledge pages and automations (#2880)
+	vendorKnowledge.Mount(mux, buildAdminAuth, adminEmail)
 	storage := storagewire.Build(p, notify)
 	storagewire.Mount(mux, p, storage, func() func(http.Handler) http.Handler { return buildAdminAuth(p) })
 	appdbwire.Mount(ctx, mux, p, notify, appdbwire.Admin{Auth: func() func(http.Handler) http.Handler { return buildAdminAuth(p) }, Actor: adminEmail}) // application databases (#2406, #2409)
@@ -329,6 +334,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	defer stopSites()
 	apiChanges.Start(ctx)
 	defer apiChanges.Stop()
+	vendorKnowledge.Start(ctx)
+	defer vendorKnowledge.Stop()
 
 	hcfg.mcpServer, hcfg.observe.Mux = mcpServer, mux
 	// The observer is outermost (#1889): every request, a CORS preflight and a webhook included, is measured under its route template.

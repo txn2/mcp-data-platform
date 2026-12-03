@@ -229,9 +229,9 @@ func applyBuiltinDecision(ctx context.Context, tx *sql.Tx, p BuiltinPage, tagsJS
 		// The operator superseded the topic with their own page; theirs wins.
 		return builtinWrite{outcome: builtinSkipped}, nil
 	case live != nil:
-		return updateBuiltinPage(ctx, tx, *live, p, tagsJSON)
+		return updateOriginPage(ctx, tx, *live, p, releaseOrigin)
 	default:
-		return insertBuiltinPage(ctx, tx, p, tagsJSON)
+		return insertOriginPage(ctx, tx, p, tagsJSON, releaseOrigin)
 	}
 }
 
@@ -261,20 +261,28 @@ func lockLiveBySlug(ctx context.Context, tx *sql.Tx, slug string) (*liveSlugRow,
 	return &row, nil
 }
 
-// updateBuiltinPage rewrites a live builtin row whose content differs from the
+// samePage reports whether a live page already says what p says.
+func samePage(live pageContent, liveTags []string, p BuiltinPage) bool {
+	return live.title == p.Title && live.summary == p.Summary && live.body == p.Body && slices.Equal(liveTags, p.Tags)
+}
+
+// updateOriginPage rewrites a live builtin row whose content differs from the
 // shipped content, through the same invalidation an ordinary edit takes
 // (applyPageUpdate clears the index marker and chunks; a version row records
 // the release change). Unchanged content touches nothing. Tags are compared as
 // decoded values, never as JSON text: jsonb re-serializes with its own
 // whitespace (`["a", "b"]` for a stored `["a","b"]`), so a byte comparison
 // would read every multi-tag page as changed on every boot.
-func updateBuiltinPage(ctx context.Context, tx *sql.Tx, live liveSlugRow, p BuiltinPage, tagsJSON []byte) (builtinWrite, error) {
+func updateOriginPage(ctx context.Context, tx *sql.Tx, live liveSlugRow, p BuiltinPage, o pageOrigin) (builtinWrite, error) {
+	tagsJSON, err := json.Marshal(p.Tags)
+	if err != nil {
+		return builtinWrite{}, fmt.Errorf("encoding page tags: %w", err)
+	}
 	var liveTags []string
 	if err := unmarshalTags(live.content.tagsJSON, &liveTags); err != nil {
 		return builtinWrite{}, err
 	}
-	if live.content.title == p.Title && live.content.summary == p.Summary &&
-		live.content.body == p.Body && slices.Equal(liveTags, p.Tags) {
+	if samePage(live.content, liveTags, p) {
 		return builtinWrite{outcome: builtinSkipped}, nil
 	}
 	content := pageContent{title: p.Title, summary: p.Summary, body: p.Body, tags: p.Tags, tagsJSON: tagsJSON}
@@ -286,26 +294,26 @@ func updateBuiltinPage(ctx context.Context, tx *sql.Tx, live liveSlugRow, p Buil
 	indexedChanged := live.content.title != p.Title || live.content.body != p.Body ||
 		!slices.Equal(liveTags, p.Tags)
 	if err := applyPageUpdate(ctx, tx, pageUpdateRow{
-		id: live.id, content: content, updatedBy: builtinAuthor,
+		id: live.id, content: content, updatedBy: o.author,
 		nextVersion: next, indexedChanged: indexedChanged,
 	}); err != nil {
 		return builtinWrite{}, err
 	}
 	if err := insertPageVersion(ctx, tx, pageVersionRow{
 		pageID: live.id, version: next, content: content,
-		createdBy: builtinAuthor, changeSummary: "Updated by platform release",
+		createdBy: o.author, changeSummary: o.updated,
 	}); err != nil {
 		return builtinWrite{}, err
 	}
 	return builtinWrite{outcome: builtinUpdated, pageID: live.id, notify: indexedChanged}, nil
 }
 
-// insertBuiltinPage creates the shipped page, unless a soft-deleted builtin
+// insertOriginPage creates the shipped page, unless a soft-deleted builtin
 // row holds the slug — the operator hid the page, and the reconcile respects
 // that instead of resurrecting it. Only an operator hide can hold a slug this
 // way: a prune tombstone released its slug (pruneBuiltinPages), so a retired
 // and later re-shipped page passes this probe and is recreated.
-func insertBuiltinPage(ctx context.Context, tx *sql.Tx, p BuiltinPage, tagsJSON []byte) (builtinWrite, error) {
+func insertOriginPage(ctx context.Context, tx *sql.Tx, p BuiltinPage, tagsJSON []byte, o pageOrigin) (builtinWrite, error) {
 	var hidden bool
 	const hiddenQ = `SELECT EXISTS(SELECT 1 FROM portal_knowledge_pages
 		WHERE slug = $1 AND builtin AND deleted_at IS NOT NULL)`
@@ -318,10 +326,10 @@ func insertBuiltinPage(ctx context.Context, tx *sql.Tx, p BuiltinPage, tagsJSON 
 
 	id := NewID()
 	const insertQ = `INSERT INTO portal_knowledge_pages
-		(id, slug, title, summary, body, tags, created_by, created_email, updated_by, current_version, builtin)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, '', $7, 1, TRUE)
+		(id, slug, title, summary, body, tags, created_by, created_email, updated_by, current_version, builtin, vendor_catalog)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, '', $7, 1, TRUE, $8)
 		ON CONFLICT (slug) WHERE slug IS NOT NULL AND deleted_at IS NULL DO NOTHING`
-	res, err := tx.ExecContext(ctx, insertQ, id, p.Slug, p.Title, p.Summary, p.Body, tagsJSON, builtinAuthor)
+	res, err := tx.ExecContext(ctx, insertQ, id, p.Slug, p.Title, p.Summary, p.Body, tagsJSON, o.author, nullIfEmpty(o.vendor))
 	if err != nil {
 		return builtinWrite{}, fmt.Errorf("inserting builtin page: %w", err)
 	}
@@ -336,7 +344,7 @@ func insertBuiltinPage(ctx context.Context, tx *sql.Tx, p BuiltinPage, tagsJSON 
 	if err := insertPageVersion(ctx, tx, pageVersionRow{
 		pageID: id, version: 1,
 		content:   pageContent{title: p.Title, summary: p.Summary, body: p.Body, tagsJSON: tagsJSON},
-		createdBy: builtinAuthor, changeSummary: "Shipped with platform release",
+		createdBy: o.author, changeSummary: o.shipped,
 	}); err != nil {
 		return builtinWrite{}, err
 	}
@@ -349,7 +357,7 @@ func insertBuiltinPage(ctx context.Context, tx *sql.Tx, p BuiltinPage, tagsJSON 
 // same slug would break the live-slug unique index anyway.
 func (s *postgresStore) RestoreHidden(ctx context.Context) (int, error) {
 	const q = `UPDATE portal_knowledge_pages t SET deleted_at = NULL, updated_at = NOW()
-		WHERE t.builtin AND t.deleted_at IS NOT NULL AND t.slug IS NOT NULL
+		WHERE t.builtin AND t.vendor_catalog IS NULL AND t.deleted_at IS NOT NULL AND t.slug IS NOT NULL
 		AND NOT EXISTS (SELECT 1 FROM portal_knowledge_pages l
 			WHERE l.slug = t.slug AND l.deleted_at IS NULL)`
 	res, err := s.db.ExecContext(ctx, q)
@@ -374,7 +382,7 @@ func (s *postgresStore) RestoreHidden(ctx context.Context) (int, error) {
 // already-deleted rows are untouched.
 func (s *postgresStore) pruneBuiltinPages(ctx context.Context, shipped []string) (int, error) {
 	const q = `UPDATE portal_knowledge_pages SET deleted_at = NOW(), updated_at = NOW(), slug = NULL
-		WHERE builtin AND deleted_at IS NULL AND (slug IS NULL OR slug <> ALL($1))`
+		WHERE builtin AND vendor_catalog IS NULL AND deleted_at IS NULL AND (slug IS NULL OR slug <> ALL($1))`
 	res, err := s.db.ExecContext(ctx, q, pq.Array(shipped))
 	if err != nil {
 		return 0, fmt.Errorf("pruning builtin pages: %w", err)

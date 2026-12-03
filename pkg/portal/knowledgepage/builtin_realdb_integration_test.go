@@ -80,8 +80,10 @@ func TestBuiltins_RealDB_ReconcileLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 
 	// The operator supersedes the topic under the same slug: theirs wins.
-	theirs := Page{ID: NewID(), Slug: "platform-topic", Title: "Ours", Body: "our body",
-		CreatedBy: "alice@example.com", CreatedEmail: "alice@example.com"}
+	theirs := Page{
+		ID: NewID(), Slug: "platform-topic", Title: "Ours", Body: "our body",
+		CreatedBy: "alice@example.com", CreatedEmail: "alice@example.com",
+	}
 	require.NoError(t, store.Insert(ctx, theirs))
 	stats, err = store.ReconcileBuiltins(ctx, shipped)
 	require.NoError(t, err)

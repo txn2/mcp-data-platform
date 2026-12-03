@@ -120,8 +120,23 @@ export function PageResults({
           </li>
         ))}
       </ul>
+      {vendorNames(pages).map((v) => (
+        <p key={v} className="text-xs text-muted-foreground">
+          {v} pages appear only for people whose persona reaches a trusted {v} connection.
+        </p>
+      ))}
     </>
   );
+}
+
+/** vendorNames is each API vendor whose pages the list shows, once (#2880). */
+export function vendorNames(pages: KnowledgePage[]): string[] {
+  const out: string[] = [];
+  for (const p of pages) {
+    const v = p.vendor_catalog ? p.vendor || p.vendor_catalog : "";
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
 }
 
 /** EmptyResults says why the list is empty, in the reader's terms. */

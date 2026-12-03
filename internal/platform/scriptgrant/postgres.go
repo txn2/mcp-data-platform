@@ -13,17 +13,17 @@ import (
 // listing query bounded.
 const maxGrantedScripts = 1000
 
-// Both caller queries match the grants naming the caller's persona, any of
+// Both caller queries match the grants naming any persona the caller holds (#2882), any of
 // their roles, or the API key they used. An empty persona or key name matches
 // nothing, because a stored principal is never empty. The statements are
 // written out whole so the SQL gate can prepare them.
 const (
 	allowsSQL = `SELECT EXISTS (SELECT 1 FROM script_grants WHERE script_id = $1 AND (
-		(principal_kind = 'persona' AND principal = $2)
+		(principal_kind = 'persona' AND principal = ANY(string_to_array($2, '+')))
 		OR (principal_kind = 'role' AND principal = ANY($3))
 		OR (principal_kind = 'api_key' AND principal = $4)))`
 	grantedSQL = `SELECT DISTINCT script_id::text FROM script_grants WHERE (
-		(principal_kind = 'persona' AND principal = $1)
+		(principal_kind = 'persona' AND principal = ANY(string_to_array($1, '+')))
 		OR (principal_kind = 'role' AND principal = ANY($2))
 		OR (principal_kind = 'api_key' AND principal = $3)) LIMIT $4`
 )

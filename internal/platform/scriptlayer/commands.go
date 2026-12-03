@@ -325,6 +325,9 @@ func (h *Handle) handleGet(ctx context.Context, input manageScriptInput) (*mcp.C
 		if ex, ok := scriptexamples.Lookup(input.Name); ok {
 			return jsonResult(ex.Fields())
 		}
+		if ex, ok := scriptexamples.LookupVendor(ctx, input.Name); ok {
+			return jsonResult(ex.Fields())
+		}
 		return errResult, nil, nil
 	}
 	fields := scriptFields(sc)

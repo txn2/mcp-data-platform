@@ -213,8 +213,15 @@ func TestChannelNotifier(t *testing.T) {
 	n.Warned(t.Context(), Warning{Connection: "vendor"})
 	assert.Equal(t, 2, s.calls, "a settings read that fails sends nothing")
 
+	mock.ExpectQuery("FROM platform_settings").WillReturnRows(settingsRow())
+	n.Knowledge(t.Context(), "api_knowledge:kc_1", "vector line", "Knowledge updated: Vectorline", "2 pages added.")
+	assert.Equal(t, "api_knowledge:kc_1", s.key)
+	assert.Equal(t, "Knowledge updated: Vectorline", s.p.Document.Title)
+	assert.Equal(t, "https://portal.example/portal/admin/api-catalogs?catalog=vector+line", s.p.Link, "the link opens the catalog")
+
 	var none *ChannelNotifier
 	none.Changed(t.Context(), Change{})
+	none.Knowledge(t.Context(), "", "", "", "")
 
 	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).
 		AddRow([]byte(`{}`), "a", time.Now()))

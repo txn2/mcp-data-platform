@@ -89,6 +89,10 @@ type PlatformContext struct {
 	// UserInfo.OnBehalfOfSub, so a run files managed resources in the library
 	// its author's own session files in (#1677). Empty when unknown.
 	OnBehalfOfSub string
+	// SignedInEmail and SignedInSubject are what actually signed in when it
+	// was an alias of the person UserEmail and UserID name (#2883).
+	SignedInEmail   string
+	SignedInSubject string
 
 	// Tool information
 	ToolName    string
@@ -104,6 +108,9 @@ type PlatformContext struct {
 	// Authorization
 	Authorized bool
 	IsAdmin    bool // user belongs to the platform's admin persona
+	// AllowedBy is the persona that allowed the call when the caller holds
+	// several (#2882).
+	AllowedBy string
 	// DenialReason is the class of the authorizer's refusal
 	// (observability.Denial*), set only when it refused the call; the
 	// metrics layer counts the refusal under it (#1898).

@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/vendorlinks"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -62,6 +63,10 @@ type DiscoverInput struct {
 // catalog-less connection, a ranking that fell back to lexical, an
 // empty match, or a schema too large to return whole.
 type DiscoverOutput struct {
+	// Knowledge is the vendor's pages for this connection's catalog, entry
+	// page first, on a trusted connection (#2880): read them before the
+	// operations.
+	Knowledge  []vendorlinks.Link       `json:"knowledge,omitempty"`
 	Level      string                   `json:"level"`
 	Specs      []SpecSummary            `json:"specs,omitempty"`
 	Operations []RankedOperationSummary `json:"operations,omitempty"`
@@ -146,6 +151,7 @@ func (t *Toolkit) handleDiscover(ctx context.Context, _ *mcp.CallToolRequest, in
 	}
 	if in.Spec == "" && in.Query == "" && len(c.specs) > 1 {
 		out := discoverSpecs(c)
+		out.Knowledge = knowledgeFor(ctx, c)
 		return toolkit.JSONResult(out), out, nil
 	}
 	return t.discoverOperations(ctx, policy, c, in)
@@ -208,6 +214,7 @@ func (t *Toolkit) discoverOperations(ctx context.Context, policy RoutePolicy, c 
 		tk: t, conn: c, ops: visible, query: in.Query, limit: limit, mode: mode,
 	})
 	out := operationsOutput(in, ranked, rankingFallbackNote(rankingDefaulted, mode, ranked.fallbackReason))
+	out.Knowledge = knowledgeFor(ctx, c)
 	return toolkit.JSONResult(out), out, nil
 }
 

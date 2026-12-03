@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { SettingsCard } from "@/pages/settings/panels";
 import { initials } from "@/lib/initials";
 import { useAuthStore } from "@/stores/auth";
+import { useAccount } from "@/api/admin/hooks";
 
 /**
  * signInMethod names how this session was signed in, from how the portal
@@ -16,6 +17,36 @@ function signInMethod(method: "cookie" | "apikey" | null): string {
 }
 
 /**
+ * HeldPersonas are the personas the person holds (#2882), with where they come
+ * from (#2269); the session's one persona until the account is read.
+ */
+function HeldPersonas({
+  fallback,
+  account,
+}: {
+  fallback?: string;
+  account?: { personas: { name: string; display_name: string }[]; source: "assigned" | "identity_provider" };
+}) {
+  if (!account) return <>{fallback || "None"}</>;
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="flex flex-wrap gap-1">
+        {account.personas.length > 0
+          ? account.personas.map((p) => (
+              <Badge key={p.name} variant="secondary">
+                {p.display_name || p.name}
+              </Badge>
+            ))
+          : "None"}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        {account.source === "assigned" ? "Assigned by an administrator" : "From your identity provider roles"}
+      </span>
+    </span>
+  );
+}
+
+/**
  * ProfilePage says who the portal has signed in (#2215): the account, its
  * persona and roles, whether it administers the platform, and how it signed
  * in. It reads the /me payload the app already holds and changes nothing; no
@@ -25,6 +56,7 @@ export function ProfilePage() {
   const user = useAuthStore((s) => s.user);
   const authMethod = useAuthStore((s) => s.authMethod);
   const logout = useAuthStore((s) => s.logout);
+  const account = useAccount();
   if (!user) return null;
   const identity = user.email || user.user_id;
 
@@ -45,8 +77,10 @@ export function ProfilePage() {
           <dd className="min-w-0 break-all">{user.email || "None"}</dd>
           <dt className="text-muted-foreground">User ID</dt>
           <dd className="min-w-0 break-all font-mono text-xs leading-5">{user.user_id}</dd>
-          <dt className="text-muted-foreground">Persona</dt>
-          <dd>{user.persona || "None"}</dd>
+          <dt className="text-muted-foreground">Personas</dt>
+          <dd>
+            <HeldPersonas fallback={user.persona} account={account.data} />
+          </dd>
           <dt className="text-muted-foreground">Roles</dt>
           <dd className="flex flex-wrap gap-1">
             {user.roles.length > 0

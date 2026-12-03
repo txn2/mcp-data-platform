@@ -20,12 +20,12 @@ const DialectContract = scriptcontract.Dialect
 // handleHelp returns the dialect contract, the capability surface, the example
 // names, and the built-in pages that carry the reasoning the contract states
 // only in outline.
-func (h *Handle) handleHelp(_ context.Context, _ manageScriptInput) (*mcp.CallToolResult, any, error) {
+func (h *Handle) handleHelp(ctx context.Context, _ manageScriptInput) (*mcp.CallToolResult, any, error) {
 	names := make([]map[string]any, 0, len(scriptexamples.All))
 	for _, ex := range scriptexamples.All {
 		names = append(names, map[string]any{fieldName: ex.Name, "description": ex.Description})
 	}
-	return jsonResult(map[string]any{
+	out := map[string]any{
 		"dialect":      DialectContract,
 		"capabilities": scriptrun.Capabilities,
 		"limits": map[string]any{
@@ -55,5 +55,14 @@ func (h *Handle) handleHelp(_ context.Context, _ manageScriptInput) (*mcp.CallTo
 		"read_an_example": "Call get with name=" + scriptexamples.All[0].Name + " to read one.",
 		"see_also":        scriptcontract.KnowledgePages,
 		"read_a_page":     "Call fetch with the reference to read one in full.",
-	})
+	}
+	if vendor := scriptexamples.VendorTemplates(ctx); len(vendor) > 0 {
+		templates := make([]map[string]any, 0, len(vendor))
+		for _, ex := range vendor {
+			templates = append(templates, map[string]any{fieldName: ex.Name, "description": ex.Description, "vendor": ex.Vendor})
+		}
+		out["vendor_templates"] = templates
+		out["read_a_template"] = "Call get with a template's name to read it; copy it into create under a name of your own."
+	}
+	return jsonResult(out)
 }

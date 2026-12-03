@@ -72,7 +72,8 @@ func shareAddressedTo(r *portaldomain.Reach) (cond string, args []any) {
 		arms = append(arms, sq.Expr("LOWER(ps.shared_with_email) = LOWER(?)", r.Owner.Email))
 	}
 	if r.Persona != "" {
-		arms = append(arms, sq.Expr("ps.shared_with_persona = ?", r.Persona))
+		// Any persona the caller holds (#2882).
+		arms = append(arms, sq.Expr("ps.shared_with_persona = ANY(string_to_array(?, '+'))", r.Persona))
 	}
 	cond, args, _ = arms.ToSql()
 	return cond, args

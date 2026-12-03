@@ -17,6 +17,9 @@ var (
 	ErrNotFound = errors.New("user not found")
 	// ErrAlreadyExists is returned by Insert when the email is already present.
 	ErrAlreadyExists = errors.New("user already exists")
+	// ErrAddressIsAlias is returned by Insert when the email already signs
+	// in as another person (#2883): it is one of their addresses.
+	ErrAddressIsAlias = errors.New("this address already signs in as someone; open their page instead")
 )
 
 // DefaultListLimit caps a List query that supplies no limit.
@@ -116,9 +119,12 @@ func (s *PostgresStore) Insert(ctx context.Context, u User) error {
 	if source == "" {
 		source = SourceAdmin
 	}
-	_, err := s.db.ExecContext(ctx,
+	// An address that signs in as someone else is one of their addresses,
+	// never a person of its own (#2883).
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO users (email, first_name, last_name, source, confirmed, added_by)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		 SELECT $1, $2, $3, $4, $5, $6
+		  WHERE NOT EXISTS (SELECT 1 FROM user_aliases WHERE alias = $1)`,
 		u.Email, u.FirstName, u.LastName, source, u.Confirmed, u.AddedBy)
 	if err != nil {
 		var pqErr *pq.Error
@@ -126,6 +132,9 @@ func (s *PostgresStore) Insert(ctx context.Context, u User) error {
 			return ErrAlreadyExists
 		}
 		return fmt.Errorf("inserting user: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrAddressIsAlias
 	}
 	return nil
 }

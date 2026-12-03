@@ -66,7 +66,7 @@ export function KnowledgePageDetail({
         backLabel="Back"
         onBack={onBack}
         title={page.title}
-        subtitle={`v${page.current_version}${page.updated_by ? ` · last edited by ${page.updated_by}` : ""}`}
+        subtitle={pageSubtitle(page)}
         actions={
           <DetailActions
             id={id}
@@ -88,7 +88,7 @@ export function KnowledgePageDetail({
           its own default box inside this one drew a second border and doubled
           the padding. */}
       <article className="rounded-xl border bg-card p-6 shadow-sm" data-feedback-anchorable>
-        <MarkdownRenderer content={page.body} refs={resolvedRefs} onNavigate={onNavigate} bare />
+        <MarkdownRenderer content={page.body} refs={resolvedRefs} onNavigate={onNavigate} bare vendor={!!page.vendor_catalog} />
       </article>
 
       <RelatedPanel pageId={id} onNavigate={onNavigate} />
@@ -111,6 +111,16 @@ export function KnowledgePageDetail({
   );
 }
 
+/** pageSubtitle is the page's version and who changed it last; a vendor page
+ * says whose it is. */
+export function pageSubtitle(page: KnowledgePage): string {
+  if (page.vendor_catalog) {
+    const updated = new Date(page.updated_at).toLocaleDateString([], { month: "short", day: "numeric" });
+    return `From ${page.vendor || page.vendor_catalog} · read-only · Version ${page.current_version} · updated ${updated}`;
+  }
+  return `v${page.current_version}${page.updated_by ? ` · last edited by ${page.updated_by}` : ""}`;
+}
+
 /** removeError is what to tell the reader when the remove itself failed. */
 function removeError(err: unknown): string {
   return err instanceof Error ? err.message : "Remove failed.";
@@ -126,6 +136,13 @@ function removeDialogCopy(page: KnowledgePage): {
   description: string;
   confirmLabel: string;
 } {
+  if (page.vendor_catalog) {
+    return {
+      title: `Hide "${page.title}"?`,
+      description: `This page comes from ${page.vendor || page.vendor_catalog}. Hiding it removes it from search on this deployment, and the vendor's updates will not bring it back. Restore it from the catalog's Knowledge section in Admin.`,
+      confirmLabel: "Hide",
+    };
+  }
   if (page.builtin) {
     return {
       title: `Hide "${page.title}"?`,
@@ -199,7 +216,7 @@ function PageIntro({ page }: { page: KnowledgePage }) {
   const tags = page.tags ?? [];
   return (
     <div className="space-y-2">
-      {page.builtin && <BuiltinBadge />}
+      {page.builtin && <BuiltinBadge vendor={page.vendor_catalog ? page.vendor : undefined} />}
       {page.summary && (
         <p className="max-w-3xl text-muted-foreground">{markdownToPlainText(page.summary)}</p>
       )}

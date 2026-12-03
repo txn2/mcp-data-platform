@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -373,6 +375,7 @@ func authenticateAndAuthorize(
 		params.pc.UserEmail = userInfo.Email
 		params.pc.OnBehalfOfEmail = userInfo.OnBehalfOf
 		params.pc.OnBehalfOfSub = userInfo.OnBehalfOfSub
+		params.pc.SignedInEmail, params.pc.SignedInSubject = userInfo.SignedInEmail, userInfo.SignedInSubject
 		params.pc.UserClaims = userInfo.Claims
 		params.pc.Roles = userInfo.Roles
 		params.pc.AuthType = userInfo.AuthType
@@ -384,7 +387,10 @@ func authenticateAndAuthorize(
 	// An external persona is authorized for no tool (#2092), so an
 	// authorized call under the administrator's name is the administrator,
 	// which is what Registry.AdminRule decides everywhere else (#2257).
-	params.pc.IsAdmin = authorized && personaName != "" && personaName == params.adminPersona
+	params.pc.IsAdmin = authorized && personaname.Holds(personaName, params.adminPersona)
+	if by, ok := params.authorizer.(allowedByNamer); ok && authorized && personaName != personaname.Primary(personaName) {
+		params.pc.AllowedBy = by.AllowedByName(personaName, params.toolName, params.pc.Connection)
+	}
 	if !authorized {
 		params.pc.DenialReason = denialReason(personaName, reason)
 		slog.WarnContext(ctx, "tool call authorization denied",
@@ -725,4 +731,10 @@ func withCaller(ctx context.Context, pc *PlatformContext) context.Context {
 		UserID: pc.UserID, Email: pc.UserEmail, Roles: pc.Roles,
 		AuthType: pc.AuthType, Claims: pc.UserClaims, IsAdmin: pc.IsAdmin,
 	})
+}
+
+// allowedByNamer is an authorizer that can say which of the personas a
+// caller holds allowed a call (#2882).
+type allowedByNamer interface {
+	AllowedByName(personaName, toolName, connectionName string) string
 }

@@ -26,10 +26,10 @@ import (
 const (
 	recipientAt1 = `( ($1 <> '' AND shared_with_user_id = $1)
 	OR ($2 <> '' AND LOWER(shared_with_email) = LOWER($2))
-	OR ($3 <> '' AND shared_with_persona = $3) )`
+	OR ($3 <> '' AND shared_with_persona = ANY(string_to_array($3, '+'))) )`
 	recipientAt2 = `( ($2 <> '' AND shared_with_user_id = $2)
 	OR ($3 <> '' AND LOWER(shared_with_email) = LOWER($3))
-	OR ($4 <> '' AND shared_with_persona = $4) )`
+	OR ($4 <> '' AND shared_with_persona = ANY(string_to_array($4, '+'))) )`
 )
 
 // active is a share that still grants: not revoked, not expired.
@@ -63,7 +63,7 @@ const (
 		       AND shared_with_email IS NULL AND shared_with_persona = ''))
 		ORDER BY ` + editorFirst + ` LIMIT 1`
 	sharedWithQuery = `SELECT DISTINCT ON (resource_id) resource_id, id, created_by, created_at, permission,
-		CASE WHEN $3 <> '' AND shared_with_persona = $3 THEN shared_with_persona ELSE '' END
+		CASE WHEN $3 <> '' AND shared_with_persona = ANY(string_to_array($3, '+')) THEN shared_with_persona ELSE '' END
 		FROM portal_shares WHERE resource_id IS NOT NULL AND ` + active + ` AND ` + recipientAt1 + `
 		ORDER BY resource_id, ` + editorFirst + `, created_at DESC`
 )

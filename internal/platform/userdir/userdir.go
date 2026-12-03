@@ -25,10 +25,12 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/subjects"
 	subjectspg "github.com/txn2/mcp-data-platform/internal/platform/subjects/postgres"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/user"
 )
@@ -53,22 +55,99 @@ type Handle struct {
 	// managed-script run reads to file resources in its author's own library
 	// (#1677).
 	subjects *subjects.Book
+	// people is who a signed-in caller is: an alias resolved to its person,
+	// assigned personas and No access (#2269, #2883), kept current by reload.
+	people *people.Resolver
+	reload *people.Reloader
 }
 
 // New builds the user store and directory from db. It returns nil when db is nil
 // (the directory is a no-op without a database), so the caller holds a nil Handle
 // that every accessor and observer treats as disabled.
-func New(db *sql.DB) *Handle {
+//
+// dsn opens the connection the people resolver is told of changes on; an
+// empty dsn reloads on a poll only.
+func New(db *sql.DB, dsn string) *Handle {
 	if db == nil {
 		return nil
 	}
 	store := user.NewPostgresStore(db)
 	slog.Info("user directory enabled")
+	resolver := people.NewResolver(people.NewStore(db))
 	return &Handle{
 		store:     store,
 		directory: user.NewDirectory(store),
 		subjects:  subjects.New(subjectspg.New(db)),
+		people:    resolver,
+		reload:    people.NewReloader(resolver, dsn),
 	}
+}
+
+// People is who a signed-in caller is, or nil on a nil Handle.
+func (h *Handle) People() *people.Resolver {
+	if h == nil {
+		return nil
+	}
+	return h.people
+}
+
+// Start loads the people resolver and keeps it current.
+func (h *Handle) Start(ctx context.Context) error {
+	if h == nil {
+		return nil
+	}
+	return h.reload.Start(ctx) //nolint:wrapcheck // the reloader names its own failure
+}
+
+// Stop ends the people resolver's reload loop.
+func (h *Handle) Stop(ctx context.Context) error {
+	if h == nil {
+		return nil
+	}
+	return h.reload.Stop(ctx) //nolint:wrapcheck // the reloader names its own failure
+}
+
+// Wrap puts the people resolver and the directory's observer around a token
+// chain: an alias becomes its person, the directory records the person with
+// the roles their identity provider stated, and the person's assigned
+// personas or No access then decide what they present. inner unchanged on a
+// nil Handle.
+func (h *Handle) Wrap(inner middleware.Authenticator) middleware.Authenticator {
+	if h == nil || h.directory == nil {
+		return inner
+	}
+	return h.people.Authenticator(inner, h.ObserveAuthenticated)
+}
+
+// Govern makes reg follow personas.combine: seed, the config file's value,
+// until Admin > Settings > Personas saves one, and that saved value on every
+// replica from the next load (#2882).
+func (h *Handle) Govern(reg *persona.Registry, seed string) {
+	reg.SetCombine(seed)
+	if h == nil {
+		return
+	}
+	h.people.OnLoad(func(snap people.Snapshot) {
+		mode := snap.Combine
+		if mode == "" {
+			mode = seed
+		}
+		if mode != persona.CombineAll {
+			mode = persona.CombinePriority
+		}
+		if reg.Combine() != mode {
+			reg.SetCombine(mode)
+		}
+	})
+}
+
+// ResolveSession is the browser session's resolve hook: the same resolution
+// the token chain makes, on every request a cookie carries.
+func (h *Handle) ResolveSession(_ context.Context, info *middleware.UserInfo) *middleware.UserInfo {
+	if h == nil {
+		return info
+	}
+	return h.people.Resolve(info)
 }
 
 // Subjects is the recorded pairs a managed-script run resolves its author's
@@ -128,7 +207,7 @@ func (h *Handle) ObserveAuthenticated(info *middleware.UserInfo) {
 	h.directory.Observe(info.Email, first, last, info.Roles)
 }
 
-// ObserveBrowserLogin records a portal/admin SPA user in the directory at login.
+// ObserveBrowserLogin is what records a portal/admin SPA user in the directory at login.
 // The browser-session flow already supplies a split first/last name and the
 // subject and roles it extracted from the id_token, so this routes straight to
 // the directory (which sanitizes, throttles, and writes asynchronously). No-op
@@ -139,10 +218,19 @@ func (h *Handle) ObserveAuthenticated(info *middleware.UserInfo) {
 // so this is the only place the platform learns what they authenticate as --
 // which a managed-script run acting for them reads (#1677), and which a key
 // issued against their account authenticates as (#1759).
-func (h *Handle) ObserveBrowserLogin(email, firstName, lastName, subject string, roles []string) {
-	if h == nil || h.directory == nil {
-		return
+//
+// A verified alias is recorded as the person it belongs to, and an alias
+// signed in unverified is not recorded at all (#2883).
+func (h *Handle) ObserveBrowserLogin() func(email, firstName, lastName, subject string, roles []string, verified bool) {
+	return func(email, firstName, lastName, subject string, roles []string, verified bool) {
+		if h == nil || h.directory == nil {
+			return
+		}
+		h.people.ObserveLogin(h.observeLogin)(email, firstName, lastName, subject, roles, verified)
 	}
+}
+
+func (h *Handle) observeLogin(email, firstName, lastName, subject string, roles []string) {
 	h.directory.Observe(email, firstName, lastName, roles)
 	h.subjects.Observe(&middleware.UserInfo{
 		UserID:   subject,

@@ -75,6 +75,10 @@ type Config struct {
 	// Attachments reads a document's files at delivery. nil sends every
 	// attachment as its link.
 	Attachments AttachmentLoader
+	// Address returns the mailbox a person's email goes to: the address they
+	// chose, else their primary (#2883). nil, or an empty answer, sends to the
+	// recipient the row names.
+	Address func(ctx context.Context, recipient string) string
 	// PollEvery, Lease, and MaxAttempts default to the package constants
 	// when zero.
 	PollEvery   time.Duration
@@ -340,6 +344,11 @@ func (w *Worker) deliverByEmail(ctx context.Context, settings *smtp.Settings, ba
 	email, err := w.renderEmail(ctx, batch)
 	if err != nil {
 		return true, err //nolint:wrapcheck // the renderer's message is what the history records
+	}
+	if w.cfg.Address != nil {
+		if to := w.cfg.Address(ctx, email.To); to != "" {
+			email.To = to
+		}
 	}
 	if err := w.cfg.Sender.Send(ctx, *settings, *email); err != nil {
 		return false, err //nolint:wrapcheck // the mail server's own words are the operator's answer

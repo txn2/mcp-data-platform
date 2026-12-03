@@ -216,6 +216,13 @@ TAG_DESCRIPTIONS = {
         "The directory of known people, keyed by email. Administrative counterpart to the "
         "single-identity User tag."
     ),
+    "People": (
+        "Who a person is and what they hold: the personas assigned to them in the platform or "
+        "given by their identity provider roles, No access, the addresses that sign in as them "
+        "and which is primary, their access and which persona grants it, and how a person "
+        "whose roles grant several personas is resolved. The signed-in person's own addresses "
+        "and where their notifications go are here too."
+    ),
     "Access requests": (
         "A signed-in person asking an item's owner for access to an asset, collection or "
         "prompt they cannot open, the owner's answer, and how long a request waits."
@@ -272,6 +279,7 @@ TAG_GROUPS = [
             "External users",
             "Integrations",
             "Notifications",
+            "People",
             "Personas",
             "Platform feedback",
             "Scripts",

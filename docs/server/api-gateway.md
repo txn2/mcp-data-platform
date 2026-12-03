@@ -367,6 +367,10 @@ curl -X PUT \
   https://platform.example.com/api/v1/admin/connection-instances/api/vendor
 ```
 
+### Trust level
+
+`trust_level` is `untrusted` (the default) or `trusted`. A trusted connection lets its API catalog import the knowledge pages and automations the vendor publishes, for people whose persona reaches the connection; while no connection of a catalog is trusted, nothing is imported and nothing imported is shown. See [Vendor knowledge for API catalogs](api-knowledge.md).
+
 ### A saved connection is served by every replica at once
 
 The connection store is what a replica answers from, not the announcement that follows a save (#1746). A connection saved through the admin API is applied on the replica that served the request and reaches every other replica over the reload bus; until that message is delivered, a replica that answered only from what the bus had given it told the caller the connection did not exist. Nothing distinguished that from a genuine misconfiguration, so the natural response was to go and check whether the connection had really saved.

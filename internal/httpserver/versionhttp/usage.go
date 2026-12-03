@@ -3,7 +3,8 @@ package versionhttp
 import (
 	"context"
 	"net/http"
-	"slices"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
@@ -134,7 +135,7 @@ func canViewPrompt(user *PortalIdentity, pr *prompt.Prompt) bool {
 	case prompt.ScopeGlobal:
 		return pr.Enabled
 	case prompt.ScopePersona:
-		return pr.Enabled && user.Persona != "" && slices.Contains(pr.Personas, user.Persona)
+		return pr.Enabled && personaname.HoldsAny(user.Persona, pr.Personas)
 	default:
 		return false
 	}

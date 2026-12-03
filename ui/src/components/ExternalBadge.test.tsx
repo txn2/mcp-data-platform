@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
-import type { AuditEvent, DirectoryUser } from "@/api/admin/types";
+import type { AuditEvent } from "@/api/admin/types";
 
 // The external mark (#2290) wherever people are chosen or listed: the share
 // picker, Admin > Users and the audit drawer.
@@ -16,11 +16,10 @@ vi.mock("@/api/portal/hooks", () => ({
 vi.mock("@/api/admin/hooks", () => ({
   useToolSchemas: () => ({ data: { schemas: {} } }),
   usePersonas: (enabled: boolean) => ({ data: enabled ? { personas: personas.list } : undefined }),
-  useUpdateUser: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import { UserPicker } from "./UserPicker";
-import { UserRow } from "@/pages/settings/users/UserRow";
+import { PersonaChips } from "@/pages/people/PersonaChips";
 import { EventDrawer } from "./EventDrawer";
 
 afterEach(cleanup);
@@ -39,36 +38,16 @@ describe("the share picker", () => {
   });
 });
 
-function user(overrides: Partial<DirectoryUser> = {}): DirectoryUser {
-  return { email: "dana@client-a.example.com", first_name: "Dana", last_name: "Reyes", source: "auth", confirmed: true, created_at: "", updated_at: "", ...overrides } as DirectoryUser;
-}
-
-function renderRow(u: DirectoryUser) {
-  render(
-    <table>
-      <tbody>
-        <UserRow user={u} isReadOnly deleteConfirm={false} deleting={false} onRequestDelete={vi.fn()} onCancelDelete={vi.fn()} onConfirmDelete={vi.fn()} />
-      </tbody>
-    </table>,
-  );
-}
-
 describe("Admin > Users", () => {
-  it("shows the persona and marks an external person", () => {
-    renderRow(user({ persona: "client-a", external: true }));
-    expect(screen.getByText("client-a")).toBeTruthy();
-    expect(screen.getByText("External")).toBeTruthy();
+  it("marks an external persona beside it, and nobody else", () => {
+    render(<PersonaChips personas={[{ name: "client-a", display_name: "Client A", external: true }, { name: "staff", display_name: "Staff" }]} />);
+    expect(screen.getByText("Client A")).toBeTruthy();
+    expect(screen.getAllByText("External")).toHaveLength(1);
   });
 
-  it("marks nobody else", () => {
-    renderRow(user({ email: "ann@example.com", persona: "staff" }));
-    expect(screen.getByText("staff")).toBeTruthy();
-    expect(screen.queryByText("External")).toBeNull();
-  });
-
-  it("shows no persona for someone whose roles resolve to none", () => {
-    renderRow(user({ email: "pre@example.com", confirmed: false }));
-    expect(screen.getAllByText("--").length).toBeGreaterThan(0);
+  it("shows None for someone whose roles resolve to no persona", () => {
+    render(<PersonaChips personas={[]} />);
+    expect(screen.getByText("None")).toBeTruthy();
   });
 });
 
@@ -90,5 +69,14 @@ describe("the audit drawer", () => {
     cleanup();
     render(<EventDrawer event={event("client-a")} onClose={vi.fn()} replayable={false} />);
     expect(screen.queryByText("External")).toBeNull();
+  });
+
+  it("lists every persona held, the one that allowed the call, and the address signed in through (#2882, #2883)", () => {
+    personas.list = [];
+    const e = { ...event("sales"), personas: ["sales", "support"], allowed_by: "support", signed_in_email: "dr@example.com" };
+    render(<EventDrawer event={e} onClose={vi.fn()} />);
+    expect(screen.getByText("sales, support")).toBeTruthy();
+    expect(screen.getByText("Allowed by support")).toBeTruthy();
+    expect(screen.getByText("Signed in as dr@example.com")).toBeTruthy();
   });
 });
