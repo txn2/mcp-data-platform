@@ -922,7 +922,9 @@ internal/httpserver/peoplewire -> internal/platform/settingsjson
 internal/httpserver/peoplewire -> internal/portal/access
 internal/httpserver/peoplewire -> internal/portal/portaldomain
 internal/httpserver/peoplewire -> pkg/notification
+internal/httpserver/peoplewire -> pkg/persona
 internal/httpserver/peoplewire -> pkg/platform
+internal/httpserver/peoplewire -> pkg/platform/personastore
 internal/httpserver/peoplewire -> pkg/portal
 internal/httpserver/personaaccesswire -> internal/admin/personaaccess
 internal/httpserver/personaaccesswire -> internal/notification/notifychannel

@@ -2,12 +2,14 @@ package peoplewire
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/platform/personastore"
 )
 
 func TestSettings_ReadsAndWritesTheSectionTheTriggerWatches(t *testing.T) {
@@ -42,5 +44,30 @@ func TestSettings_ReadsAndWritesTheSectionTheTriggerWatches(t *testing.T) {
 func TestAddressAdded_NoNotificationsSendsNothing(t *testing.T) {
 	if addressAdded(nil) != nil {
 		t.Error("a deployment with no notifications has no hook")
+	}
+}
+
+type fakePersonaStore map[string]*personastore.Definition
+
+func (f fakePersonaStore) Get(_ context.Context, name string) (*personastore.Definition, error) {
+	if d, ok := f[name]; ok {
+		return d, nil
+	}
+	return nil, errors.New("not found")
+}
+
+// TestStoredPersona reads a persona another replica created from the shared
+// store, with its external flag; a name the store does not hold is not one.
+func TestStoredPersona(t *testing.T) {
+	if storedPersona(nil) != nil {
+		t.Error("no persona store reads the registry alone")
+	}
+	read := storedPersona(fakePersonaStore{"support": {Name: "support", DisplayName: "Support", Roles: []string{"dp_support"}, External: true}})
+	p, ok := read(context.Background(), "support")
+	if !ok || p.Name != "support" || !p.External {
+		t.Fatalf("support = %+v %v", p, ok)
+	}
+	if _, ok := read(context.Background(), "nobody"); ok {
+		t.Error("a name the store does not hold is no persona")
 	}
 }

@@ -189,3 +189,25 @@ func TestRunRefusal(t *testing.T) {
 	assert.Empty(t, r.RunRefusal("dana@example.com"))
 	assert.Equal(t, "lee@example.com is set to No access", r.RunRefusal("Lee@Example.com"))
 }
+
+// TestAssignPersonas_APersonaAnotherReplicaCreated: a persona created on
+// another replica is in the shared store before this replica's registry
+// reloads, and assigning it is not refused; the store's word on an external
+// persona still refuses, and a name in neither is unknown.
+func TestAssignPersonas_APersonaAnotherReplicaCreated(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+	stored := map[string]*persona.Persona{
+		"support":  {Name: "support", DisplayName: "Support", Roles: []string{"dp_support"}},
+		"reseller": {Name: "reseller", DisplayName: "Reseller", Roles: []string{"reseller"}, External: true},
+	}
+	svc.Stored = func(_ context.Context, name string) (*persona.Persona, bool) {
+		p, ok := stored[name]
+		return p, ok
+	}
+
+	require.NoError(t, svc.AssignPersonas(ctx, dana.Email, []string{"support", "sales"}, "ana@example.com"))
+	assert.Equal(t, []string{"sales", "support"}, m.assigned["dana@example.com"])
+	assert.Equal(t, RefusedExternalPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"reseller"}, "")))
+	assert.Equal(t, RefusedUnknownPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"nobody"}, "")))
+}

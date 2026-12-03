@@ -64,6 +64,10 @@ type Service struct {
 	Resolver     *Resolver
 	Registry     *persona.Registry
 	AdminPersona string
+	// Stored reads a persona from the store every replica shares, for a name
+	// this replica's registry does not hold yet: one created on another
+	// replica moments ago. Nil reads the registry alone.
+	Stored func(ctx context.Context, name string) (*persona.Persona, bool)
 }
 
 // AssignPersonas makes email a managed person holding personas.
@@ -75,7 +79,7 @@ func (s *Service) AssignPersonas(ctx context.Context, email string, personas []s
 			Message: "choose at least one persona; to remove assigned personas, return to identity provider roles",
 		}
 	}
-	names, err := s.checkPersonas(personas)
+	names, err := s.checkPersonas(ctx, personas)
 	if err != nil {
 		return err
 	}
@@ -105,7 +109,7 @@ func (s *Service) AddPerson(ctx context.Context, p NewPerson) error {
 	if !ok {
 		return &RefusalError{Code: RefusedNotAnAddress, Message: "enter an email address"}
 	}
-	names, err := s.checkPersonas(p.Personas)
+	names, err := s.checkPersonas(ctx, p.Personas)
 	if err != nil {
 		return err
 	}
@@ -235,11 +239,11 @@ func (s *Service) MakePrimary(ctx context.Context, email, address string) error 
 }
 
 // checkPersonas returns personas sorted without repeats, refusing a name no
-// registered persona has and an external persona.
-func (s *Service) checkPersonas(personas []string) ([]string, error) {
+// persona has and an external persona.
+func (s *Service) checkPersonas(ctx context.Context, personas []string) ([]string, error) {
 	names := slices.Compact(slices.Sorted(slices.Values(personas)))
 	for _, name := range names {
-		p, ok := s.Registry.Get(name)
+		p, ok := s.persona(ctx, name)
 		if !ok || p.Combined() {
 			return nil, &RefusalError{Code: RefusedUnknownPersona, Message: fmt.Sprintf("there is no persona named %q", name)}
 		}
@@ -254,6 +258,19 @@ func (s *Service) checkPersonas(personas []string) ([]string, error) {
 		names = []string{}
 	}
 	return names, nil
+}
+
+// persona is the persona named name: this replica's registry, else the
+// shared store, which holds one another replica created before this one
+// reloaded.
+func (s *Service) persona(ctx context.Context, name string) (*persona.Persona, bool) {
+	if p, ok := s.Registry.Get(name); ok {
+		return p, true
+	}
+	if s.Stored == nil {
+		return nil, false
+	}
+	return s.Stored(ctx, name)
 }
 
 // Effective returns the personas the person at email holds now, primary

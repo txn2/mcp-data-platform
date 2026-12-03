@@ -19,7 +19,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
+	"github.com/txn2/mcp-data-platform/pkg/platform/personastore"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
 
@@ -44,6 +46,26 @@ func Service(p *platform.Platform) *people.Service {
 	return &people.Service{
 		Store: people.NewStore(p.DB()), Resolver: src.People(),
 		Registry: p.PersonaRegistry(), AdminPersona: p.Config().Admin.Persona,
+		Stored: storedPersona(p.PersonaStore()),
+	}
+}
+
+// storedPersona reads a persona from the persona store every replica shares:
+// a person may be given a persona another replica created before this one
+// reloaded its registry.
+func storedPersona(store interface {
+	Get(ctx context.Context, name string) (*personastore.Definition, error)
+},
+) func(context.Context, string) (*persona.Persona, bool) {
+	if store == nil {
+		return nil
+	}
+	return func(ctx context.Context, name string) (*persona.Persona, bool) {
+		def, err := store.Get(ctx, name)
+		if err != nil || def == nil {
+			return nil, false
+		}
+		return def.ToPersona(), true
 	}
 }
 
