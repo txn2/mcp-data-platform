@@ -101,11 +101,11 @@ func TestService_RealDB_PostFoldListAndRefuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, page.Stats.RefusedThisWeek)
 
-	require.NoError(t, svc.SetStatus(ctx, first.ID, StatusPlanned, "admin@example.com"))
+	require.NoError(t, svc.SetStatus(ctx, first.ID, StatusChange{Status: StatusPlanned}, "admin@example.com"))
 	planned, err := svc.List(ctx, ListFilter{Status: StatusPlanned, Query: "shared"})
 	require.NoError(t, err)
 	require.Len(t, planned.Posts, 1)
-	assert.ErrorIs(t, svc.SetStatus(ctx, "pfb_none", StatusDone, "a"), ErrNotFound)
+	assert.ErrorIs(t, svc.SetStatus(ctx, "pfb_none", StatusChange{Status: StatusDone, Release: "v1"}, "a"), ErrNotFound)
 	_, err = svc.Get(ctx, "pfb_none")
 	assert.ErrorIs(t, err, ErrNotFound)
 
@@ -126,4 +126,86 @@ func TestService_RealDB_PostFoldListAndRefuse(t *testing.T) {
 	_, err = svc.Submit(ctx, caller, Post{TryingTo: "one more", BlockedBy: "y"})
 	require.ErrorAs(t, err, &refusal)
 	assert.Equal(t, CodeLimit, refusal.Code)
+}
+
+// TestService_RealDB_ImprovementsRankAndClose is #2885 against the real
+// schema: an improvement is stored with its fields and never folded onto a
+// block; the ranked list puts the post more personas want first; a post
+// marked shipped answers a repeat with its release, a declined one with its
+// reason; the prompts an audit row recorded are counted per persona with the
+// data note left out.
+func TestService_RealDB_ImprovementsRankAndClose(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	svc := New(Deps{
+		DB: db, Section: settingsjson.New[Settings](db, SectionName), Sender: &recordingSender{}, Channels: oneChannel{},
+		Detector: secretscan.Detector{Known: func(context.Context) ([]string, error) { return nil, nil }},
+	})
+	_, err := svc.SaveSettings(ctx, Settings{Enabled: true}, "admin@example.com")
+	require.NoError(t, err)
+
+	imp := Post{Kind: KindImprovement, Tool: "manage_asset", Improvement: Improvement{
+		Observed: "twelve calls to tag each asset", Proposal: "a bulk tag action", Benefit: "one call", BenefitKind: BenefitFewerCalls,
+	}}
+	a, err := svc.Submit(ctx, Caller{Persona: "analyst", SessionID: "dps_a"}, imp)
+	require.NoError(t, err)
+	_, err = svc.Submit(ctx, Caller{Persona: "engineer", SessionID: "dps_b"}, imp)
+	require.NoError(t, err, "the same improvement from another persona is folded")
+	block, err := svc.Submit(ctx, Caller{Persona: "analyst", SessionID: "dps_c"}, Post{TryingTo: "twelve calls to tag each asset", BlockedBy: "a bulk tag action"})
+	require.NoError(t, err)
+	assert.False(t, block.Folded, "a block is never folded onto an improvement")
+	other, err := svc.Submit(ctx, Caller{Persona: "analyst", SessionID: "dps_d"}, Post{Kind: KindImprovement, Improvement: Improvement{
+		Observed: "a script read the whole table", Proposal: "a columns parameter on trino_export", Benefit: "fewer tokens",
+	}})
+	require.NoError(t, err)
+
+	ranked, err := svc.List(ctx, ListFilter{Kind: KindImprovement, Rank: true})
+	require.NoError(t, err)
+	require.Len(t, ranked.Posts, 2)
+	top := ranked.Posts[0]
+	assert.Equal(t, a.ID, top.ID)
+	assert.Equal(t, 2, top.Personas)
+	assert.Equal(t, 2, top.Sessions)
+	assert.Equal(t, "a bulk tag action", top.Proposal)
+	assert.Equal(t, BenefitFewerCalls, top.BenefitKind)
+	assert.Equal(t, 2, ranked.Stats.ImprovementsOpen)
+	assert.Equal(t, 1, ranked.Stats.Open)
+
+	require.NoError(t, svc.SetStatus(ctx, a.ID, StatusChange{Status: StatusDone, Release: "v1.172.0"}, "admin@example.com"))
+	_, err = svc.Submit(ctx, Caller{Persona: "analyst", SessionID: "dps_e"}, imp)
+	var refusal *RefusedError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, CodeShipped, refusal.Code)
+	assert.Contains(t, refusal.Msg, "v1.172.0")
+	require.NoError(t, svc.SetStatus(ctx, other.ID, StatusChange{Status: StatusDeclined, Reason: "trino_export already takes a query"}, "admin@example.com"))
+	_, err = svc.Submit(ctx, Caller{Persona: "analyst", SessionID: "dps_f"}, Post{Kind: KindImprovement, Improvement: Improvement{
+		Observed: "a script read the whole table", Proposal: "a columns parameter on trino_export", Benefit: "fewer tokens",
+	}})
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, CodeDeclined, refusal.Code)
+	assert.Contains(t, refusal.Msg, "already takes a query")
+	got, err := svc.Get(ctx, other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "trino_export already takes a query", got.StatusReason)
+	assert.Empty(t, got.StatusRelease)
+
+	for _, label := range []string{"refusal", "missing", "pattern:similar_calls", "pattern:query_corrected"} {
+		_, err := db.ExecContext(ctx, `INSERT INTO audit_logs (id, timestamp, request_id, tool_name, persona, success, feedback_prompt)
+			VALUES (substr(md5(random()::text), 1, 32), NOW(), 'r', 'manage_asset', 'analyst', true, $1)`, label)
+		require.NoError(t, err)
+	}
+	prompts, err := svc.Prompts(ctx, 7)
+	require.NoError(t, err)
+	var analyst PersonaPrompts
+	for _, p := range prompts.Personas {
+		if p.Persona == "analyst" {
+			analyst = p
+		}
+	}
+	assert.Equal(t, PromptKinds{Refusal: 1, Missing: 1, Pattern: 1}, analyst.Prompts, "the data note is not counted")
+	assert.Equal(t, 3, analyst.Shown)
+	assert.Equal(t, 3, analyst.Posts)
+	list, err := svc.List(ctx, ListFilter{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, list.Stats.PromptsThisWeek)
 }

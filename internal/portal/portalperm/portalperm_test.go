@@ -89,6 +89,8 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/shared-collections", "/api/v1/portal/threads", "/api/v1/portal/worklist", "/api/v1/portal/feedback",
 		"/api/v1/portal/notification-prefs", "/api/v1/portal/notifications",
 		"/api/v1/portal/recents", "/api/v1/portal/favorites", "/api/v1/portal/shared-sites",
+		// #2505: the views shared with their persona or address.
+		"/api/v1/portal/views", "/api/v1/portal/views/v1/run",
 	} {
 		assert.Empty(t, Refused(ext, http.MethodGet, path), path)
 	}

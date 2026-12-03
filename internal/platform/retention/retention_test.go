@@ -240,6 +240,18 @@ func TestSweepStatements(t *testing.T) {
 	n, err = ScriptTokenUses(db)[0].Run(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), n)
+	// A session's feedback prompt record is kept a day (#2885): its calls,
+	// then the prompts it was given.
+	mock.ExpectExec(regexp.QuoteMeta("DELETE FROM feedback_prompt_calls")).WithArgs(sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 4))
+	mock.ExpectExec(regexp.QuoteMeta("DELETE FROM feedback_prompt_given")).WithArgs(sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
+	sweeps := FeedbackPrompts(db)
+	assert.Equal(t, lockFeedbackPrompts, sweeps[0].LockKey)
+	n, err = sweeps[0].Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, int64(5), n)
+	mock.ExpectExec(regexp.QuoteMeta("DELETE FROM feedback_prompt_calls")).WillReturnError(errors.New("boom"))
+	_, err = sweeps[0].Run(context.Background())
+	require.Error(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -268,7 +280,7 @@ func TestAssemble(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	all := Assemble(Config{DB: db, Portal: true, DeletedDays: 30, ArchivedDays: 90, ProducerDays: 90})
-	assert.Len(t, all.sweeps, 9, "no portal bucket: no bucket pass")
+	assert.Len(t, all.sweeps, 11, "no portal bucket: no bucket pass; the sources pass still runs")
 	assert.Equal(t, DefaultInterval, all.interval)
 
 	withBucket := Assemble(Config{DB: db, Portal: true, Bucket: "portal", DeletedDays: 30, ArchivedDays: 90, ProducerDays: 90})
@@ -276,11 +288,11 @@ func TestAssemble(t *testing.T) {
 	for _, s := range withBucket.sweeps {
 		names = append(names, s.Name)
 	}
-	assert.Equal(t, []string{"asset_bucket", "portal_deleted", "memory_archived", "orphaned_producers", "graphql_superseded_embeddings", "call_tasks", "endpoint_failures", "endpoint_refusals", "bot_check_answers", "script_token_uses"}, names,
+	assert.Equal(t, []string{"asset_bucket", "asset_sources", "portal_deleted", "memory_archived", "orphaned_producers", "graphql_superseded_embeddings", "call_tasks", "endpoint_failures", "endpoint_refusals", "bot_check_answers", "script_token_uses", "feedback_prompts"}, names,
 		"the bucket pass runs ahead of the purge (#1931)")
 
 	portalOff := Assemble(Config{DB: db, ArchivedDays: 90, Every: time.Minute})
-	assert.Len(t, portalOff.sweeps, 7, "memory, GraphQL, call tasks, endpoint failures and refusals, bot check answers and token uses; the portal is off and producer retention is 0")
+	assert.Len(t, portalOff.sweeps, 8, "memory, GraphQL, call tasks, endpoint failures and refusals, bot check answers, token uses and feedback prompts; the portal is off and producer retention is 0")
 	assert.Equal(t, time.Minute, portalOff.interval)
 }
 
@@ -298,6 +310,25 @@ func TestAssetBucket(t *testing.T) {
 	n, err := sweeps[0].Run(context.Background())
 	require.NoError(t, err)
 	assert.Zero(t, n)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// The sources pass derives the sources of assets whose mark is behind and
+// reports how many it read (#2505).
+func TestAssetSources(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	mock.ExpectQuery("FROM portal_assets a").WillReturnRows(sqlmock.NewRows([]string{"id", "captures"}).AddRow("a1", []byte(`[]`)))
+	mock.ExpectBegin()
+	mock.ExpectExec("INSERT INTO portal_asset_sources_indexed").WithArgs("a1", 0).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	sweeps := AssetSources(db)
+	require.Len(t, sweeps, 1)
+	assert.Equal(t, lockAssetSources, sweeps[0].LockKey)
+	n, err := sweeps[0].Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), n)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

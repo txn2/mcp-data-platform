@@ -228,6 +228,7 @@ const ALIASED_ROUTES: Record<string, string> = {
   "/unused": "/assets",
   "/duplicates": "/assets",
   "/trash": "/assets",
+  "/views": "/assets",
   "/knowledge/pages": "/knowledge",
   "/knowledge/catalog": "/knowledge",
   "/activity/sessions": "/activity",

@@ -447,7 +447,9 @@ export default defineConfig(({ mode }) => {
           // bundle instead of the live Vite source.
           xfwd: true,
         },
-        "/portal/view": {
+        // The public share viewer is /portal/view/<token>; the trailing slash
+        // keeps the portal's own /portal/views page (#2505) out of the proxy.
+        "/portal/view/": {
           target: apiTarget,
           changeOrigin: true,
           secure: false,

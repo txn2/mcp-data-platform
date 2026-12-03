@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/views"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -73,10 +74,16 @@ func (t *Toolkit) handleListFavorites(ctx context.Context, input manageAssetInpu
 
 type libraryItems func(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]library.Item, error)
 
-func (*Toolkit) listItems(ctx context.Context, input manageAssetInput, read libraryItems) (*mcp.CallToolResult, any, error) {
+func (t *Toolkit) listItems(ctx context.Context, input manageAssetInput, read libraryItems) (*mcp.CallToolResult, any, error) {
 	key, reach, denial := libraryCaller(ctx)
 	if denial != nil {
 		return denial, nil, nil
+	}
+	// A favorite naming a view is listed under the view's own rule: a person
+	// of an external persona is not one of everyone signed in (#2505).
+	if t.views != nil {
+		pc := middleware.GetPlatformContext(ctx)
+		reach = t.views.Reach(views.Caller{Reach: reach, Roles: pc.Roles, Admin: pc.IsAdmin})
 	}
 	items, err := read(ctx, key, reach, input.Limit)
 	if err != nil {

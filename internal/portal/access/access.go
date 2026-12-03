@@ -356,6 +356,58 @@ func (c *Checker) SeesAssetHistory(ctx context.Context, asset *portaldomain.Asse
 	return GrantsEdit(perm) || persona.On(c.Portal(user).History)
 }
 
+// EditsAsset reports a caller who works on the asset (#2510): its owner, an
+// administrator, or an editor by a direct share or a collection's. Such a
+// caller is served the newest version; everyone else is a reader, served the
+// version the asset publishes. A store error answers false, so a check that
+// did not complete serves the published version rather than the newest.
+func (c *Checker) EditsAsset(ctx context.Context, asset *portaldomain.Asset, user *User) bool {
+	if asset == nil || user == nil {
+		return false
+	}
+	if c.CanManageAsset(asset, user) {
+		return true
+	}
+	perm, err := c.ResolveAssetPermission(ctx, asset.ID, user)
+	return err == nil && GrantsEdit(perm)
+}
+
+// VersionReach is what one caller may read of an asset's versions (#2226,
+// #2510): the newest version they may read, and whether they may read and
+// list the earlier ones. A caller who edits the asset reads every version. A
+// reader whose persona's Earlier versions setting is on reads history, but
+// never a version saved after the asset's published version: that is what
+// publishing holds back from readers.
+func (c *Checker) VersionReach(ctx context.Context, asset *portaldomain.Asset, user *User) (newest int, history bool) {
+	if asset == nil || user == nil {
+		return 0, false
+	}
+	if c.EditsAsset(ctx, asset, user) {
+		return asset.CurrentVersion, true
+	}
+	newest = asset.CurrentVersion
+	if asset.NewerThanPublished() {
+		newest = asset.PublishedVersion
+	}
+	return newest, c.SeesAssetHistory(ctx, asset, user)
+}
+
+// MayReadVersion reports whether the caller may read one version of the
+// asset by number. The version served to readers is readable by anyone who
+// can open the asset. Any other version needs history, and a reader's history
+// stops at the published version. A version past the newest that exists is
+// left to the version store to answer as missing for a caller with history.
+func (c *Checker) MayReadVersion(ctx context.Context, asset *portaldomain.Asset, user *User, version int) bool {
+	if asset == nil || version <= 0 {
+		return false
+	}
+	if version == asset.ServedVersion() {
+		return true
+	}
+	newest, history := c.VersionReach(ctx, asset, user)
+	return history && (version <= newest || newest == asset.CurrentVersion)
+}
+
 // CanViewAsset reports whether the user may view the asset (owner, a direct
 // share, or a collection share). A direct-share store error is tolerated: a
 // collection grant still allows access. It short-circuits on a direct grant to

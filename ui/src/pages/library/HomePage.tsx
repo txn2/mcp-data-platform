@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/api/portal/client";
 import { useFavorites, useRecents, type LibraryItem } from "@/api/portal/hooks/library";
+import { libraryItemPath } from "@/lib/libraryPath";
 import { usePractitionerWorklist, useSMEWorklist } from "@/api/portal/hooks/threads";
 import type { ThreadWithMeta } from "@/api/portal/feedback";
 import type { Asset, PaginatedResponse } from "@/api/portal/types";
@@ -16,7 +17,7 @@ interface Props {
 
 /** The path that opens a library entry. */
 export function itemPath(item: { kind: string; id: string }): string {
-  return item.kind === "collection" ? `/collections/${item.id}` : `/assets/${item.id}`;
+  return libraryItemPath(item);
 }
 
 /**
@@ -60,13 +61,13 @@ export function HomePage({ onNavigate }: Props) {
         />
         <HomeSection
           title="Favorites"
-          empty="Star an asset or collection to keep it here and in the sidebar."
+          empty="Star an asset, collection or view to keep it here and in the sidebar."
           loading={favorites.isLoading}
           items={(favorites.data ?? []).map((it: LibraryItem) => ({
             key: `${it.kind}:${it.id}`,
             label: it.name,
             detail: itemDetail(it, me),
-            meta: it.kind === "collection" ? "Collection" : "Asset",
+            meta: it.kind === "collection" ? "Collection" : it.kind === "view" ? "View" : "Asset",
             path: itemPath(it),
           }))}
           onNavigate={onNavigate}

@@ -629,6 +629,12 @@ func (grantingShareStore) GetActiveShareForTarget(_ context.Context, _, targetID
 	return &portal.Share{AssetID: targetID, Permission: portal.PermissionViewer}, nil
 }
 
+// A reader's content read asks whether a collection makes them an editor
+// (#2510); this grant comes from the asset share alone.
+func (grantingShareStore) GetUserAssetPermissionViaCollection(context.Context, string, string, string) (portal.SharePermission, error) {
+	return "", nil
+}
+
 func TestManageAssetSchemaAdvertisesTheSharedGrammar(t *testing.T) {
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(manageAssetSchema, &schema))

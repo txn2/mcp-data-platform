@@ -120,6 +120,8 @@ function isAssetsSection(route: string): boolean {
     route === "/unused" ||
     route === "/duplicates" ||
     route === "/trash" ||
+    route === "/views" ||
+    route.startsWith("/views/") ||
     route === "/collections" ||
     route.startsWith("/collections/") ||
     route.startsWith("/assets/") ||

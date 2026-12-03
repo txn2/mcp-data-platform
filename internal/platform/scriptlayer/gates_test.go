@@ -2,12 +2,17 @@ package scriptlayer
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -123,4 +128,41 @@ func TestGates_AScriptSavedBeforeTheGatesIsHeldToThemOnItsNextSave(t *testing.T)
 	}
 	assert.True(t, rules[scriptlint.RuleTopLevelWork], "%v", list)
 	assert.True(t, rules[scriptlint.RuleCallInLoop], "%v", list)
+}
+
+// A save a gate refused tells a persona that may post platform feedback how
+// to report a gate that forces a workaround, the first time in the session;
+// so does a source over the size limit; a persona that may not post is told
+// nothing (#2885).
+func TestGates_ARefusalCarriesThePlatformFeedbackNoteOnce(t *testing.T) {
+	feedbackprompt.SetGate(func(_ context.Context, persona string) bool { return persona == "analyst" })
+	t.Cleanup(func() { feedbackprompt.SetGate(nil) })
+	h, _ := newHandle()
+	in := manageScriptInput{Command: cmdCreate, Name: "daily", Source: "rows = platform.query(\"SELECT 1\")\nprint(rows)\n"}
+	// The gate sentence is recorded once per session for the life of the
+	// process, so each run names sessions of its own (the schedule lane runs
+	// a test several times in one binary).
+	run := strconv.FormatInt(time.Now().UnixNano(), 36)
+	session := func(id, persona string) context.Context {
+		pc := middleware.GetPlatformContext(authorCtx())
+		pc.SessionID, pc.PersonaName = id+"_"+run, persona
+		return middleware.WithPlatformContext(context.Background(), pc)
+	}
+
+	ctx := session("dps_gate_1", "analyst")
+	first := resultFields(t, call(t, h, ctx, in))
+	require.Equal(t, "invalid", first[fieldStatus])
+	assert.Contains(t, first["platform_feedback"], "topic=platform")
+	assert.Equal(t, feedbackprompt.LabelGate, middleware.GetPlatformContext(ctx).FeedbackPrompt)
+	assert.NotContains(t, resultFields(t, call(t, h, ctx, in)), "platform_feedback", "given once per session")
+	assert.NotContains(t, resultFields(t, call(t, h, session("dps_gate_2", "viewer"), in)), "platform_feedback")
+
+	big := manageScriptInput{Command: cmdCreate, Name: "big", Source: strings.Repeat("#", script.MaxSourceBytes+1)}
+	res := call(t, h, session("dps_gate_3", "analyst"), big)
+	assert.Contains(t, resultText(res), "over the")
+	assert.Contains(t, resultText(res), "topic=platform")
+	res = call(t, h, session("dps_gate_3", "analyst"), big)
+	assert.NotContains(t, resultText(res), "topic=platform", "given once per session")
+	assert.NotContains(t, resultText(call(t, h, session("dps_gate_4", "analyst"), manageScriptInput{Command: cmdCreate, Name: "x"})),
+		"topic=platform", "a refusal other than the size limit carries nothing")
 }

@@ -50,6 +50,7 @@ preamble	e2e-copy-check	0.8	-	-
 preamble	security-diff	0.9	-	-
 preamble	route-conformance-check	1.0	-	ui internal/apidocs
 preamble	route-manifest-check	1.6	-	ui
+preamble	posture-check	2.1	-	.
 preamble	semgrep-diff	3.5	-	@go .semgrep-diff tool:semgrep
 preamble	dead-code	3.7	-	-
 preamble	docs-build	4.2	-	docs mkdocs.yml

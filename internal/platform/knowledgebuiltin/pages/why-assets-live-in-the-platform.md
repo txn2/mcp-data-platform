@@ -36,7 +36,10 @@ flowchart LR
   inside the organization's own access rules.
 - **Versioned.** Each save of the same asset is a new version, and every
   earlier one stays restorable. Edits from different agents and from people in
-  the portal land in one history.
+  the portal land in one history. An asset with a published version keeps
+  serving that version to the people it is shared with while newer ones are
+  saved, until its owner or an editor publishes again (`manage_asset`
+  `publish_version`); `get` reports `newer_than_published`.
 - **Refreshable.** An asset that names its data by reference
   (mcp:knowledge_page:platform-asset-references-and-the-refresh-loop) or whose
   data region a scheduled script rewrites

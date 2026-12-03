@@ -85,9 +85,29 @@ Every tool that chooses its operation by a `command` or an `action` enum answers
 
 A tool whose enum already lists `help` (`manage_script`) answers its own help, and a tool whose schema cannot be read or that chooses no command by an enum is passed through. Help runs inside authorization and the gates, so a persona that may not call the tool is refused as for any other command. A command that is not in the enum is refused with `invalid_arguments`, and the refusal lists the valid values (the enum sentence above).
 
-### A refusal met twice in a session
+### When a refusal says to report it
 
-The second time one session's call to a tool is refused with the same code, the refusal's message gains a sentence saying it was refused the same way before in this session, and that what the platform cannot do is reported with `manage_feedback action=create target_type=standalone topic=platform` with `trying_to` and `blocked_by` (#2820; see [Platform feedback](../server/tools.md#platform-feedback)). A refusal of a call with no session, and a refusal of `manage_feedback` itself, are left as they are. What has been refused is held per replica, up to 10,000 session, tool and code keys, the oldest forgotten first.
+A refusal's message gains a sentence saying how to report what the platform cannot do, with `manage_feedback action=create target_type=standalone topic=platform` with `trying_to` and `blocked_by`, then keep working and tell the user (#2820, #2885; see [Platform feedback](../server/tools.md#platform-feedback)):
+
+- the first time, when the code means the capability does not exist: `invalid_arguments` (a parameter, action or command the tool does not have), and a call to a tool the server does not have, whose protocol error gains the sentence;
+- on any other refusal once the session has been refused before, by any tool;
+- on a `manage_script` save the save gate refused, and a source over the size limit, the first time in a session, as a `platform_feedback` field beside the findings.
+
+The structured error is left as the tool wrote it, so an agent or script reading the code reads the same thing. The sentence is given only when platform feedback is on, the caller's persona may post and its tool rules let it call `manage_feedback`; a call with no session, a managed script's call and a refusal of `manage_feedback` itself get none. Which sentence a result carried is recorded in its audit row's `feedback_prompt` (`missing`, `refusal`, `gate`). The record is per replica and in memory, up to 10,000 sessions, the least recently seen forgotten first; a session that moves to another replica starts again, which costs at most one sentence.
+
+### Notes on a session's calls
+
+A successful result gains one line when the session's recent calls (the newest 40) show a pattern, once per pattern per session, naming up to five of the calls as `mcp:call:<id>` references and never their arguments or results (#2885):
+
+| Pattern | When |
+|---------|------|
+| `similar_calls` | Six calls to one tool within 10 minutes that differ only in the item they act on (`id`, `asset_id`, `name`, `path` and the other identifier arguments) |
+| `truncated_results` | Three results in the session report `truncated: true` |
+| `draft_cycles` | Six `manage_script` `run_draft`, `patch`, `update` or `validate` calls on one script within 10 minutes |
+| `workaround` | A refusal followed within three calls by another tool's success (a lookup such as `search`, `fetch` or `trino_describe_table` in between is not one) |
+| `query_corrected` | A failed `trino_query`, `trino_execute`, `trino_export` or `graphql_query` followed within three calls by the same tool's success |
+
+The first four are platform notes: they ask for a `kind=improvement` post with `observed`, `proposal`, `benefit` and those calls, and say that a lesson about the data goes to `memory_capture` instead; they are given only under the same conditions as the refusal sentences. `query_corrected` is a knowledge note: it asks the agent to capture what the fix taught it about the data with `memory_capture`, and is given to every persona; for one that may post platform feedback it adds that an error that should have told it is platform feedback. The audit row records `pattern:<name>`; the platform feedback counts leave `pattern:query_corrected` out.
 
 ### A panicking handler
 

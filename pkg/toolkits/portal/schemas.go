@@ -127,8 +127,8 @@ var manageAssetSchemaBase = json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify"],
-      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections. Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). (Human feedback on assets is handled by the separate manage_feedback tool.)"
+      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view"],
+      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections. Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. (Human feedback on assets is handled by the separate manage_feedback tool.)"
     },
     "asset_id": {
       "type": "string",
@@ -254,11 +254,15 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "version": {
       "type": "integer",
-      "description": "Version number (required for revert action)"
+      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted)"
     },
     "collection_id": {
       "type": "string",
       "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections)"
+    },
+    "view_id": {
+      "type": "string",
+      "description": "Saved view ID (required for run_view); list_views lists the views you can open"
     },
     "search": {
       "type": "string",
@@ -343,7 +347,7 @@ var manageFeedbackSchema = json.RawMessage(`{
     "topic": {
       "type": "string",
       "enum": ["platform"],
-      "description": "For create with target_type=standalone: platform reports to the platform's operator what the platform could not do for you, instead of opening a General thread. Post it after the same refusal twice, or when a parameter, tool or capability you need does not exist. Takes trying_to and blocked_by (required), tool, suggestion and calls, and no body. Never put data a tool returned, or a credential, in it: a post holding one is refused."
+      "description": "For create with target_type=standalone: platform reports to the platform's operator, instead of opening a General thread. kind=blocked (the default): what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error; takes trying_to and blocked_by (required), tool, suggestion. kind=improvement: what would have made you faster or more capable; takes observed, proposal and benefit (required), benefit_kind, tool. Both take calls, and no body. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in it: a post holding one is refused."
     },
     "trying_to": {
       "type": "string",
@@ -366,6 +370,23 @@ var manageFeedbackSchema = json.RawMessage(`{
       "items": {"type": "string"},
       "description": "For topic=platform: the calls involved, as mcp:call:<id> references (a result's call_id), never their results"
     },
+    "observed": {
+      "type": "string",
+      "description": "For topic=platform kind=improvement: what was slow, repetitive or awkward, stated as what you did (twelve calls to fetch and edit each asset)"
+    },
+    "proposal": {
+      "type": "string",
+      "description": "For topic=platform kind=improvement: the specific tool, parameter, action, page or behavior that would remove it. 'Better docs' or 'faster queries' is not one"
+    },
+    "benefit": {
+      "type": "string",
+      "description": "For topic=platform kind=improvement: what changes: fewer calls or tokens, one step instead of a workaround, a task that becomes possible"
+    },
+    "benefit_kind": {
+      "type": "string",
+      "enum": ["possible", "fewer_steps", "fewer_calls", "fewer_tokens"],
+      "description": "For topic=platform kind=improvement: the benefit as one kind, optional"
+    },
     "thread_id": {
       "type": "string",
       "description": "Feedback thread ID (required for get, reply, resolve, request_validation, respond_validation, edit, delete; to start a thread, use action=create)"
@@ -380,8 +401,8 @@ var manageFeedbackSchema = json.RawMessage(`{
     },
     "kind": {
       "type": "string",
-      "enum": ["comment", "question", "correction", "rating", "approval", "rejection", "suggestion"],
-      "description": "For create: what the thread is (default comment)"
+      "enum": ["comment", "question", "correction", "rating", "approval", "rejection", "suggestion", "blocked", "improvement"],
+      "description": "For create: what the thread is (default comment). With topic=platform: blocked (default) or improvement"
     },
     "visibility": {
       "type": "string",

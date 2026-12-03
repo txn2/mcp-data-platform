@@ -1,4 +1,9 @@
+import { FileText, FolderOpen, Rows3 } from "lucide-react";
 import { useFavorites } from "@/api/portal/hooks/library";
+import { libraryItemPath } from "@/lib/libraryPath";
+
+// Each kind of favorite carries the icon its section uses (#2505).
+const KIND_ICONS = { asset: FileText, collection: FolderOpen, view: Rows3 } as const;
 
 /**
  * FavoritesNav lists the reader's favorites in the rail (#2504), under the
@@ -13,17 +18,21 @@ export function FavoritesNav({ onNavigate }: { onNavigate: (path: string) => voi
   return (
     <div className="mt-3 space-y-0.5 border-t pt-2" data-testid="sidebar-favorites">
       <p className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Favorites</p>
-      {data.map((f) => (
+      {data.map((f) => {
+        const Icon = KIND_ICONS[f.kind] ?? FileText;
+        return (
         <button
           key={`${f.kind}:${f.id}`}
           type="button"
-          onClick={() => onNavigate(f.kind === "collection" ? `/collections/${f.id}` : `/assets/${f.id}`)}
-          className="block w-full truncate rounded-md px-3 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          onClick={() => onNavigate(libraryItemPath(f))}
+          className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           title={f.name}
         >
-          {f.name}
+          <Icon aria-hidden className="size-3.5 flex-none" />
+          <span className="truncate">{f.name}</span>
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }

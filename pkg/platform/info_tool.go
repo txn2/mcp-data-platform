@@ -257,7 +257,7 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 	}
 	digest := p.portalStore.Notices().Build(ctx, middleware.GetPlatformContext(ctx))
 	feedbackCount, shareCount, automationCount := digest.Counts()
-	notes = append(notes, instructions.NoticesNote(accessibleTools, feedbackCount, shareCount, automationCount))
+	notes = append(notes, instructions.NoticesNote(accessibleTools, feedbackCount, shareCount, automationCount), instructions.CallerNote(ctx, caller))
 	agentInstructions := instructions.ComposeForCaller(
 		p.config.ServerAgentInstructions(ctx),
 		registeredTools,

@@ -8,8 +8,10 @@
 package instructions
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/txn2/mcp-data-platform/internal/agentinstructions"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -343,7 +345,8 @@ func AccessibleTools(allTools []string, p *persona.Persona, reg *persona.Registr
 //  1. the platform baseline (gated to the tools this persona may call),
 //  2. the admin business/deployment context, with the persona's
 //     suffix/override applied to that layer only,
-//  3. runtime notes (for example the uploaded-resources hint), appended last.
+//  3. runtime notes (for example the uploaded-resources hint and CallerNote),
+//     appended last.
 //
 // The baseline is always present and is never replaced by the admin or persona
 // layers. p may be nil (no persona filtering or tuning). Blank notes are
@@ -358,6 +361,49 @@ func ComposeForCaller(adminLayer string, allTools []string, p *persona.Persona, 
 	}
 	return out
 }
+
+// CallerNote is the note SetCallerNote installed for the caller's persona p
+// (nil for none), "" when none is installed or it has nothing to say.
+func CallerNote(ctx context.Context, p *persona.Persona) string {
+	f := callerNote.Load()
+	if f == nil {
+		return ""
+	}
+	name := ""
+	if p != nil {
+		name = p.Name
+	}
+	return (*f)(ctx, name)
+}
+
+// callerNote is a note a part of the platform outside this package adds for a
+// caller, "" for none.
+var callerNote atomic.Pointer[func(ctx context.Context, personaName string) string]
+
+// SetCallerNote installs the note CallerNote gives each caller's persona: the platform feedback wiring installs the two-loops note, given
+// only when platform feedback is on and the persona may post (#2885). Nil
+// removes it.
+func SetCallerNote(f func(ctx context.Context, personaName string) string) {
+	if f == nil {
+		callerNote.Store(nil)
+		return
+	}
+	callerNote.Store(&f)
+}
+
+// TwoLoopsNote is the instruction a session starts with when it may post
+// platform feedback (#2885). It names both loops the platform improves
+// through, so a lesson goes to the one it belongs to: a fact about the data to
+// memory_capture, a fact about the platform to manage_feedback topic=platform,
+// and asks for an improvement post before substantial work ends.
+const TwoLoopsNote = "Two loops make later sessions better, and one session often feeds both. What you learn about the data " +
+	"(a meaning, unit, join or convention) goes to `memory_capture`. What you learn about the platform goes to " +
+	"`manage_feedback` action=create target_type=standalone topic=platform. Post kind=blocked the first time a refusal you " +
+	"cannot fix by correcting your arguments, a missing tool, parameter or capability, a limit or gate that forces a " +
+	"workaround, or a wrong or unclear error stops you; then keep working and tell the user you posted. During substantial " +
+	"work, notice where the platform cost you calls, tokens or workarounds, and before you finish it post at least one " +
+	"kind=improvement naming a specific change and what it would buy (observed, proposal, benefit). \"Better docs\" or " +
+	"\"faster queries\" is not one."
 
 // InfoToolTitle returns the display name for the platform_info tool. A custom
 // server name is used as the title (so a client shows e.g. "ACME Data Platform"

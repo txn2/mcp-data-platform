@@ -27,7 +27,7 @@ mcp-data-platform provides tools from five integrated toolkits. Each tool can be
 | Knowledge | `apply_knowledge` | Review and promote reviewed captures to the catalog (admin-only) |
 | Memory | `memory_manage` | Manage existing memories: update, forget, list, review_stale, review_duplicates, consolidate (opt-in per persona) |
 | Portal | `save_asset` | Save AI-generated content as an asset (JSX, HTML, SVG, Markdown, CSV, etc.): every document an agent produces, whatever the user calls it |
-| Portal | `manage_asset` | List, get, update, delete, or relevance-search saved assets and collections, edit asset content in place (patch, locate, get_content, outline, stats, diff), and share an asset with a person or as a link (share, list_shares, revoke_share); read the caller's library (list_recents, list_favorites, list_trash) and restore from the trash (restore, #2504, #2509); set a status (#2502) and verify (verify, unverify, #2503) |
+| Portal | `manage_asset` | List, get, update, delete, or relevance-search saved assets and collections, edit asset content in place (patch, locate, get_content, outline, stats, diff), and share an asset with a person or as a link (share, list_shares, revoke_share); read the caller's library (list_recents, list_favorites, list_trash) and restore from the trash (restore, #2504, #2509); list and run saved views (list_views, run_view, #2505); set a status (#2502), verify (verify, unverify, #2503), and publish the version readers see (publish_version, unpublish, #2510) |
 | Portal | `manage_table` | Make a stored CSV or JSON-lines file queryable as a table and manage what is registered over it (register, list, unregister), or check that a table could be registered on a connection (check). Takes the `reference` a search hit carries, so it serves an uploaded resource and a saved asset through one action |
 | Portal | `manage_resource` | Manage a file in the managed resource library (create, replace_content, update, get, list, delete, extract): the files a saved asset references, and the members of a stored archive written out as files of their own. A replacement keeps the resource's id, URI and filename, so every asset referencing it serves the new bytes without being re-saved; `create` with `if_exists=replace` makes landing one rolling file idempotent, and a delete is refused while anything still points at the file |
 | Portal | `manage_feedback` | Review, open and respond to feedback (list pending across everything, create, get, reply, resolve, request/respond validation, edit and delete a message) |
@@ -867,7 +867,7 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `action` | string | Yes | - | Action to perform: list, get, update, delete, search, patch, locate, get_content, outline, stats, diff, share, list_shares, revoke_share, list_recents, list_favorites, list_trash, restore, verify, unverify (verify needs the Can verify assets permission or an administrator, #2503) |
+| `action` | string | Yes | - | Action to perform: list, get, update, delete, search, patch, locate, get_content, outline, stats, diff, share, list_shares, revoke_share, list_recents, list_favorites, list_trash, restore, list_views, run_view, verify, unverify, publish_version, unpublish (verify needs the Can verify assets permission or an administrator, #2503; publish_version and unpublish need the owner, an administrator or an editor, #2510) |
 | `asset_id` | string | Conditional | - | Required for get, update, delete, share, list_shares, and every content action |
 | `asset_ids` | array | No | - | Several assets at once in place of `asset_id`, for update, delete and share (#2507; at most 500). Each asset is acted on as its own call would be, with its own permission check, and nothing changes on one you may not act on. The result lists `applied` and `skipped`, each skipped asset with its `reason`: an asset you cannot open, or that does not exist, reads `not found or no access`. A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email. A JSON string is refused by the schema |
 | `add_tags` | array | No | - | Tags to add (update) without replacing the ones an asset carries; a tag it already carries in another case keeps the asset's spelling. With `asset_ids`, added to every asset |
@@ -876,6 +876,7 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 | `status_note` | string | No | - | Note shown with the status (update) |
 | `note` | string | No | - | What was checked (verify, #2503), shown with the Verified badge |
 | `expires_at` | string | No | never | When the Verified badge is removed (verify): a date (the end of that day in UTC) or an RFC 3339 time. The person who verified and the owner are reminded a week before |
+| `version` | integer | No | the newest | For publish_version, the version the asset's readers are served while the owner and editors keep reading the newest (#2510); for revert, the version to restore |
 | `content` | string | No | - | New content (for update; replaces the whole body) |
 | `name` | string | No | - | New name (for update) |
 | `description` | string | No | - | New description (for update) |
@@ -894,6 +895,7 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 | `access_mode` | string | No | authenticated | Who a link admits (share, no recipient): `authenticated` or `public` |
 | `expires_in` | string | Conditional | - | Duration bounding a public link (`24h`). Required for `access_mode: public`, refused otherwise |
 | `share_id` | string | Conditional | - | Share to end (required for revoke_share) |
+| `view_id` | string | Conditional | - | Saved view to run (required for run_view, #2505). run_view returns the assets the view's filters match that you can open (`data`, `total`, `limit`, `offset`) and the counts per status and per tag (`groups`), the same rows the portal shows you for the view; list_views lists the views you own and the ones shared with you. See [Views](../portal/views.md) |
 
 The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, `pattern`, `section`, `selector`, `occurrence`, `line_start`, `line_end`, `context_bytes`, `from_version`, `to_version`) are the shared content-editing grammar documented in [Editing content in place](#editing-content-in-place). Inside `edits`, `occurrence` is a per-edit field; at the top level it disambiguates a `selector` used to scope `locate` or `get_content`.
 
@@ -1185,11 +1187,11 @@ Review, open and respond to feedback. Feedback is its own tool (rather than acti
 | `asset_id` / `collection_id` / `prompt_id` | string | No | - | Scope a `list` to one target, or the target `create` opens a thread on |
 | `knowledge_page_id` | string | No | - | The knowledge page `create` opens a thread on |
 | `target_type` | string | No | - | `standalone` scopes a `list` to, or opens a `create` on, the general channel |
-| `topic` | string | No | - | For create with `target_type=standalone`: `platform` posts [platform feedback](#platform-feedback) instead of opening a thread, with `trying_to`, `blocked_by`, `tool`, `suggestion` and `calls` in place of `body` |
+| `topic` | string | No | - | For create with `target_type=standalone`: `platform` posts [platform feedback](#platform-feedback) instead of opening a thread: `kind=blocked` with `trying_to`, `blocked_by`, `tool`, `suggestion`, or `kind=improvement` with `observed`, `proposal`, `benefit`, `benefit_kind`, `tool`, each with `calls`, in place of `body` |
 | `thread_id` | string | Conditional | - | Required for get, reply, resolve, request_validation, respond_validation, edit, delete |
 | `event_id` | string | Conditional | - | Required for edit and delete: the message, an event id from `get` |
 | `body` | string | Conditional | - | Comment text (required for reply, for create, where it is the first comment, and for edit, where it replaces the message's text) |
-| `kind` | string | No | `comment` | For create: comment, question, correction, rating, approval, rejection, suggestion |
+| `kind` | string | No | `comment` | For create: comment, question, correction, rating, approval, rejection, suggestion. With `topic=platform`: `blocked` (default) or `improvement` |
 | `visibility` | string | No | `internal` | For create: `internal` (the organization's own people) or `shared` (everyone who can open the target, external people included) |
 | `anchor` | object or string | No | - | For create: where in the target the thread points, a JSON object or a string holding one |
 | `target_version` | integer | No | - | For create: the target version the thread was written against |
@@ -1218,15 +1220,26 @@ Edit and delete are served by the portal's own routes, `PATCH` and `DELETE /api/
 
 ### Platform feedback
 
-`manage_feedback action=create target_type=standalone topic=platform` reports to whoever runs the platform what the platform could not do for the agent (#2820), instead of opening a General thread. The audit records that a call failed, not what the agent wanted; a post keeps that. The tool's description asks for one after the same refusal twice, or when a parameter, tool or capability the agent needs does not exist, and the second identical refusal in a session says so in its message ([A refusal met twice in a session](../reference/tools-api.md#a-refusal-met-twice-in-a-session)).
+`manage_feedback action=create target_type=standalone topic=platform` reports to whoever runs the platform what the platform could not do for the agent (#2820), or what would have made it faster or more capable (#2885), instead of opening a General thread. The audit records that a call failed, not what the agent wanted; a post keeps that.
+
+The platform improves through two loops. What an agent learns about the data (a meaning, a unit, a join, a convention) goes to `memory_capture` and the knowledge review queue; what it learns about the platform goes here. When platform feedback is on and the session's persona may post (and its tool rules let it call `manage_feedback`), the platform says so at three points:
+
+- **At session start.** `platform_info`'s agent instructions end with one note naming both loops: post `kind=blocked` the first time a refusal the agent cannot fix by correcting its own arguments, a missing tool, parameter or capability, a limit or gate that forces a workaround, or a wrong or unclear error stops it, then keep working and tell the user; and before substantial work ends, post at least one `kind=improvement` naming a specific change and what it would buy. With the topic off, or the persona excluded, the note is left out. A deployment that added its own section on this to `server.agent_instructions` should remove it once it runs this release, or the guidance appears twice.
+- **On a refusal.** See [When a refusal says to report it](../reference/tools-api.md#when-a-refusal-says-to-report-it).
+- **On a pattern in the session's calls.** See [Notes on a session's calls](../reference/tools-api.md#notes-on-a-sessions-calls).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `topic` | string | Yes | `platform`; any other value is refused, and without it `create` opens a thread as before |
-| `trying_to` | string | Yes | The task the agent was trying to do, in a sentence (at most 500 bytes) |
-| `blocked_by` | string | Yes | What stopped it: the refusal, the missing parameter or tool (at most 2,000 bytes) |
+| `kind` | string | No | `blocked` (the default) or `improvement`. A thread's kinds (`comment`, `question`, ...) are refused on a platform post, and `blocked` and `improvement` on a thread |
+| `trying_to` | string | For `blocked` | The task the agent was trying to do, in a sentence (at most 500 bytes) |
+| `blocked_by` | string | For `blocked` | What stopped it: the refusal, the missing parameter or tool (at most 2,000 bytes) |
+| `suggestion` | string | No | For `blocked`: what would have let it finish (at most 2,000 bytes) |
+| `observed` | string | For `improvement` | What was slow, repetitive or awkward, as what the agent did ("twelve calls to fetch and edit each asset") (at most 2,000 bytes) |
+| `proposal` | string | For `improvement` | The specific tool, parameter, action, page or behavior that would remove it (at most 2,000 bytes) |
+| `benefit` | string | For `improvement` | What changes: fewer calls or tokens, one step instead of a workaround, a task that becomes possible (at most 1,000 bytes) |
+| `benefit_kind` | string | No | For `improvement`: `possible`, `fewer_steps`, `fewer_calls` or `fewer_tokens`, which the ranked list orders by |
 | `tool` | string | No | The tool involved (at most 100 bytes) |
-| `suggestion` | string | No | What would have let it finish (at most 2,000 bytes) |
 | `calls` | string[] | No | The calls involved, as `mcp:call:<id>` references and never their results (at most 20) |
 
 A post takes no `body`, and `target_type` must be `standalone`. The answer is `{id, report_count, folded, channels, message}`. A post waits at most 5 seconds for its embedding, which only folds a near-duplicate onto an open post; past that, as when the embedding service is busy re-embedding after an upgrade, it is stored and sent, folded only onto an open post with the same words, and the platform logs a warning (#2829).
@@ -1237,15 +1250,17 @@ A post takes no `body`, and `target_type` must be `standalone`. The answer is `{
 |------|------|
 | `platform_feedback_off` | Platform feedback is off on the deployment (the default) |
 | `platform_feedback_persona` | The caller's persona may not post |
-| `platform_feedback_invalid` | `trying_to` or `blocked_by` is missing, a field is too long, there are more than 20 calls, or a call is not an `mcp:call:` reference |
+| `platform_feedback_invalid` | A field the kind requires is missing (the message names it), `kind` or `benefit_kind` is not one of its values, a field is too long, there are more than 20 calls, or a call is not an `mcp:call:` reference |
 | `platform_feedback_secret` | A field holds a credential, or the check could not be run |
 | `platform_feedback_limit` | The session has posted `session_limit` times, or the persona `persona_daily_limit` times in the last 24 hours |
+| `platform_feedback_shipped` | The post repeats one an administrator marked shipped; the message names the release it shipped in |
+| `platform_feedback_declined` | The post repeats one an administrator declined; the message gives the reason |
 
 The credential check (`internal/secretscan`) reads every field for credential shapes (a PEM private key, a bearer token, a provider token by its well-known prefix, a JSON Web Token, credentials written into a URL, a password-, secret- or token-style assignment) and for the deployment's own secret values: every stored secret and every connection configuration value the encryption layer seals at rest, as written and base64-, hex-, URL- and JSON-escaped (values shorter than 8 characters are not matched). The refusal names the field and the kind of match and never the value. A refused post stores only why and the persona (`platform_feedback_refusals`), never what it said, and the post's text fields are redacted in its audit row ([Parameter Sanitization](audit.md#parameter-sanitization)). Without a database, or before the server has bound the service, a post is refused as `feature_unavailable`.
 
-**Repeats are counted, not resent.** A post whose words (`trying_to`, `blocked_by`, `tool`) match one of the 500 most recently reported open posts, or whose embedding is at least as close to one of them as the asset near-duplicate threshold (`assetsimilar.NearDuplicate`), is recorded as another report of that post: `report_count` goes up, `folded` is `true`, and nothing is sent. Without an embedding provider only an exact repeat folds.
+**Repeats are counted, not resent.** A post is compared with the 500 most recently reported posts of its kind. When its words (`trying_to`, `blocked_by` and `tool`, or for an improvement `observed`, `proposal` and `tool`) match one, or its embedding is at least as close to one as the asset near-duplicate threshold (`assetsimilar.NearDuplicate`), it repeats that post. A repeat of an open or planned post is recorded as another report of it: `report_count` goes up, `folded` is `true`, and nothing is sent. A repeat of a post marked done or declined is refused with `platform_feedback_shipped` or `platform_feedback_declined`, saying what the administrator recorded, so an agent learns the answer instead of asking again; the refusal is counted under reason `closed`. Without an embedding provider only an exact repeat is matched. A block is never folded onto an improvement, or the other way round.
 
-**Delivery.** A new post is queued for each notification channel the settings name, as a channel document of type `platform.feedback`: the title `Platform feedback: <trying_to>` (cut at 120 characters), the fields as markdown, a link to `/portal/admin/platform-feedback/<id>` when `portal.public_base_url` is set, and `data` holding `{id, trying_to, blocked_by, tool, suggestion, calls, persona}`, which a `format: json` webhook delivers verbatim ([Notifications](notifications.md)). A status change is not sent.
+**Delivery.** A new post is queued for each notification channel the settings name, as a channel document of type `platform.feedback`: the title `Platform feedback: <trying_to>`, or `Platform improvement: <proposal>` (cut at 120 characters), the fields as markdown, a link to `/portal/admin/platform-feedback/<id>` when `portal.public_base_url` is set, and `data` holding `{id, kind, tool, suggestion, calls, persona}` with the kind's own fields, `trying_to` and `blocked_by` for a block or `observed`, `proposal`, `benefit` and `benefit_kind` for an improvement, which a `format: json` webhook delivers verbatim ([Notifications](notifications.md)). A status change is not sent.
 
 **Settings** are the `platform_feedback` section of `platform_settings`, read and saved at `GET`/`PUT /api/v1/admin/settings/platform-feedback`:
 
@@ -1261,12 +1276,13 @@ The credential check (`internal/secretscan`) reads every field for credential sh
 
 | Route | What it does |
 |-------|--------------|
-| `GET /api/v1/admin/platform-feedback?status=&tool=&q=&limit=&offset=` | Posts, most recently reported first (`limit` 1 to 200, otherwise 50), with `total` and `stats`: `open`, `reports_this_week`, `refused_this_week`, `delivery_failures` |
+| `GET /api/v1/admin/platform-feedback?kind=&status=&tool=&q=&rank=&limit=&offset=` | Posts, most recently reported first, or with `rank=true` by how wanted each is: reports, then distinct personas, then distinct sessions, then the benefit kind (`possible` first). `kind` is `blocked` or `improvement`; `limit` 1 to 200, otherwise 50. Each post carries `personas` and `sessions` counts, and the answer `total` and `stats`: `open` (blocks), `improvements_open`, `reports_this_week`, `refused_this_week`, `delivery_failures`, `prompts_this_week` |
+| `GET /api/v1/admin/platform-feedback/prompts?days=` | Per persona over the last 7 (default), 30 or 90 days: how many tool results told it to post, by kind (`refusal`, `missing`, `gate`, `pattern`), against how many posts it made. The knowledge note on a corrected query is not counted |
 | `GET /api/v1/admin/platform-feedback/{id}` | One post with its newest 100 reports (persona, calls, when) and each channel's delivery as the notification queue holds it |
-| `PUT /api/v1/admin/platform-feedback/{id}/status` | `{status}`: `open`, `planned`, `done` or `declined`; `204` |
+| `PUT /api/v1/admin/platform-feedback/{id}/status` | `{status, release, reason}`: `open`, `planned`, `done` (shipped; `release` required, at most 100 bytes) or `declined` (`reason` required, at most 1,000 bytes); `204`. An agent that repeats a done or declined post is told the release or the reason |
 | `POST /api/v1/admin/platform-feedback/{id}/resend` | `{channel}`: queues the post again for one of the channels the settings name, under a key of its own; `204` |
 
-Posts are kept in `platform_feedback` and each report in `platform_feedback_reports` (migration 000267).
+Posts are kept in `platform_feedback` and each report in `platform_feedback_reports` (migrations 000267 and 000279). Which prompt a tool result carried is recorded in its audit row's `feedback_prompt` (`refusal`, `missing`, `gate` or `pattern:<name>`), which the prompts route counts. What a session has done so far (each call's tool, a hash of what it did, its call reference, whether it was refused or cut short, never an argument value) and the prompts it was given are kept in `feedback_prompt_calls` and `feedback_prompt_given` (migration 000282), so every replica reads the same record and a prompt given once per session is given once whichever replica answers; the retention loop deletes rows older than a day. Without a database the record is kept in memory.
 
 ---
 

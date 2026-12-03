@@ -18,14 +18,25 @@ import (
 )
 
 func TestAuditStore_Log_RealDB_RoundTrip(t *testing.T) {
-	store := New(testdb.New(t), Config{RetentionDays: 30})
+	db := testdb.New(t)
+	store := New(db, Config{RetentionDays: 30})
 	ctx := context.Background()
 
 	event := audit.NewEvent("realdb_test_tool").
 		WithUser("user@example.com", "user@example.com").
 		WithPersona("admin").
 		WithResult(true, "", 42)
+	event.FeedbackPrompt = "pattern:similar_calls"
 	require.NoError(t, store.Log(ctx, *event), "log audit event")
+	plain := audit.NewEvent("realdb_test_tool").WithResult(true, "", 1)
+	require.NoError(t, store.Log(ctx, *plain))
+	// The prompt a result carried is stored (#2885); a result with none
+	// stores NULL, which the prompt counts skip.
+	var prompted, unprompted int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE feedback_prompt = 'pattern:similar_calls'),
+		COUNT(*) FILTER (WHERE feedback_prompt IS NULL) FROM audit_logs WHERE tool_name = 'realdb_test_tool'`).Scan(&prompted, &unprompted))
+	assert.Equal(t, 1, prompted)
+	assert.Equal(t, 1, unprompted)
 
 	got, err := store.Query(ctx, audit.QueryFilter{ToolName: "realdb_test_tool", Limit: 10})
 	require.NoError(t, err)

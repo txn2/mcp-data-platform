@@ -192,7 +192,7 @@ func (p *Platform) receivingMiddlewareChain() []mwSpec {
 					return pc.SessionID
 				}
 				return ""
-			}))
+			}, p.db))
 		}},
 		// Argument refusal (#2811): names what the tool accepts, outer to the error contract whose refusal it reads.
 		{Name: mwArgumentRefusal, Requires: []mwName{mwAudit, mwMetrics}, Register: func() {

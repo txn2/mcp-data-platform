@@ -9983,7 +9983,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists what agents reported the platform could not do for them (#2820), newest report first, with how many reports each post has and the counts the page opens on: open posts, reports and refusals this week, and failed deliveries.",
+                "description": "Lists what agents reported the platform could not do for them (#2820) and the improvements they proposed (#2885), newest report first or ranked by how wanted each post is (reports, distinct personas, sessions, then the benefit it claims), with how many reports, personas and sessions each post has and the counts the page opens on: open posts and improvements, reports and refusals this week, failed deliveries, and prompts shown this week.",
                 "produces": [
                     "application/json"
                 ],
@@ -9992,6 +9992,18 @@ const docTemplate = `{
                 ],
                 "summary": "List platform feedback",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "blocked or improvement",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Rank by how wanted a post is instead of by its newest report",
+                        "name": "rank",
+                        "in": "query"
+                    },
                     {
                         "type": "string",
                         "description": "open, planned, done or declined",
@@ -10028,6 +10040,48 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/platformfeedback.ListResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/platform-feedback/prompts": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Counts, per persona over the last 7, 30 or 90 days, the tool results that told an agent to post platform feedback (#2885), by kind (a refusal after the session's first, a missing tool, parameter or action, a script save gate, a pattern in the session's calls), against the posts the persona made. A prompt pointing at memory_capture is not counted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Platform feedback"
+                ],
+                "summary": "Prompts to post platform feedback, and posts, per persona",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "7, 30 or 90 (default 7)",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/platformfeedback.PromptsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -10141,7 +10195,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Moves a post to open, planned, done or declined. A status change is not sent to the channels.",
+                "description": "Moves a post to open, planned, done (shipped) or declined. done requires release, the release it shipped in; declined requires reason. An agent that posts a near-duplicate of a done or declined post is refused with that release or reason (#2885). A status change is not sent to the channels.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10163,7 +10217,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/platformfeedback.StatusRequest"
+                            "$ref": "#/definitions/platformfeedback.StatusChange"
                         }
                     }
                 ],
@@ -19097,7 +19151,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns paginated assets the current user can open in the given scope: mine (owned, the default), shared (shared with them by user, address or persona, directly or through a shared collection) or all. A repeated tag requires every named tag, a repeated owner matches any named owner address, and each metadata.\u003ckey\u003e=\u003cvalue\u003e requires that value in the asset's metadata (the metadata a script output's latest version recorded), all combined with AND. share_summaries covers the rows the caller owns; permissions gives the caller's permission on each row they do not.",
+                "description": "Returns paginated assets the current user can open in the given scope: mine (owned, the default), shared (shared with them by user, address or persona, directly or through a shared collection) or all. A repeated tag requires every named tag, a repeated owner matches any named owner address, and each metadata.\u003ckey\u003e=\u003cvalue\u003e requires that value in the asset's metadata (the metadata a script output's latest version recorded), all combined with AND. share_summaries covers the rows the caller owns; permissions gives the caller's permission on each row they do not. A row the caller only reads whose published version is older than its newest is described at the published version (#2510).",
                 "produces": [
                     "application/json"
                 ],
@@ -19165,6 +19219,58 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only assets carrying an unexpired verification",
                         "name": "verified",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Keep assets of any of these content types (#2505)",
+                        "name": "content_types",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets in this collection; a collection the caller cannot open matches nothing",
+                        "name": "collection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created at or after (RFC 3339 or YYYY-MM-DD)",
+                        "name": "created_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created before (RFC 3339 or YYYY-MM-DD)",
+                        "name": "created_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Updated at or after (RFC 3339 or YYYY-MM-DD)",
+                        "name": "updated_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Updated before (RFC 3339 or YYYY-MM-DD)",
+                        "name": "updated_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets built from this connection",
+                        "name": "source_connection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets built from this table, API operation or path, or GraphQL field",
+                        "name": "source_target",
                         "in": "query"
                     },
                     {
@@ -19427,6 +19533,58 @@ const docTemplate = `{
                         "description": "Only assets carrying an unexpired verification",
                         "name": "verified",
                         "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Keep assets of any of these content types (#2505)",
+                        "name": "content_types",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets in this collection; a collection the caller cannot open matches nothing",
+                        "name": "collection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created at or after (RFC 3339 or YYYY-MM-DD)",
+                        "name": "created_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created before (RFC 3339 or YYYY-MM-DD)",
+                        "name": "created_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Updated at or after (RFC 3339 or YYYY-MM-DD)",
+                        "name": "updated_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Updated before (RFC 3339 or YYYY-MM-DD)",
+                        "name": "updated_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets built from this connection",
+                        "name": "source_connection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets built from this table, API operation or path, or GraphQL field",
+                        "name": "source_target",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -19530,6 +19688,58 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only assets carrying an unexpired verification",
                         "name": "verified",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Keep assets of any of these content types (#2505)",
+                        "name": "content_types",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets in this collection; a collection the caller cannot open matches nothing",
+                        "name": "collection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created at or after (RFC 3339 or YYYY-MM-DD)",
+                        "name": "created_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Created before (RFC 3339 or YYYY-MM-DD)",
+                        "name": "created_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Updated at or after (RFC 3339 or YYYY-MM-DD)",
+                        "name": "updated_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Updated before (RFC 3339 or YYYY-MM-DD)",
+                        "name": "updated_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets built from this connection",
+                        "name": "source_connection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep assets built from this table, API operation or path, or GraphQL field",
+                        "name": "source_target",
                         "in": "query"
                     },
                     {
@@ -20811,6 +21021,217 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/portal.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/assets/{id}/published-version": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes one version of an asset the version its readers (viewer shares, persona shares, a collection's shares, share links) are served from every content route, while the owner and editors keep seeing the newest (#2510). The owner, an administrator and an editor may publish. An asset in a released application is served its release's version and answers 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Portal"
+                ],
+                "summary": "Publish a version of an asset",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assetpublish.publishRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/portaldomain.Asset"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Clears the asset's published version, so every reader is served the newest again (#2510). The owner, an administrator and an editor may do so.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Portal"
+                ],
+                "summary": "Stop pinning an asset's published version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/portaldomain.Asset"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/assets/{id}/published-version/latest": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes the asset's newest version the one its readers are served (#2510). Versions saved later are seen by the owner and editors only, until the next publish. The owner, an administrator and an editor may publish.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Portal"
+                ],
+                "summary": "Publish an asset's newest version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/portaldomain.Asset"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -25220,7 +25641,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The assets and collections the caller starred, newest first, that they can still open (#2504). Favorites are private to the caller and grant nothing.",
+                "description": "The assets, collections and saved views (#2505) the caller starred, newest first, that they can still open (#2504). Favorites are private to the caller and grant nothing.",
                 "produces": [
                     "application/json"
                 ],
@@ -25262,7 +25683,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds an asset or collection the caller can open to their favorites (#2504). Starring grants nothing and is private to the caller; an item the caller cannot open answers 404.",
+                "description": "Adds an asset, collection or saved view (#2505) the caller can open to their favorites (#2504). Starring grants nothing and is private to the caller; an item the caller cannot open answers 404.",
                 "tags": [
                     "Library"
                 ],
@@ -25270,7 +25691,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "asset or collection",
+                        "description": "asset, collection or view",
                         "name": "kind",
                         "in": "path",
                         "required": true
@@ -25318,7 +25739,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "asset or collection",
+                        "description": "asset, collection or view",
                         "name": "kind",
                         "in": "path",
                         "required": true
@@ -29196,7 +29617,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The assets and collections the caller opened in the portal, newest first, that they can still open (#2504). An item whose share was revoked is left out, with no placeholder or count.",
+                "description": "The assets, collections and saved views (#2505) the caller opened in the portal, newest first, that they can still open (#2504). An item whose share was revoked is left out, with no placeholder or count.",
                 "produces": [
                     "application/json"
                 ],
@@ -36617,6 +37038,514 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/views": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's saved views and the views shared with them, most recently changed first, each with the caller's permission: owner, editor or viewer (#2505). A view shared with everyone signed in is not listed for a person of an external persona.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "List my views",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/viewsapi.ViewsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves a named set of filters over assets, owned by the caller (#2505). The view stores the filters, not the assets: opening it lists what matches then, for the person opening it. A person of an external persona creates none.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Save a view",
+                "parameters": [
+                    {
+                        "description": "The view",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/viewsapi.CreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/views.View"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/views/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A view's definition, filter values included, with the caller's permission on it (#2505). A view that does not exist, is deleted, or is not shared with the caller answers 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Read a view",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/views.View"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a view: it stops being listed for everyone it was shared with, and leaves their favorites and recents (#2505). Only the owner or an administrator may; the assets it listed are untouched.",
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Delete a view",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes a view's name, description, filters, sort or layout; a field the body leaves out is kept (#2505). The owner, an editor share's recipient or an administrator may; a viewer share's recipient is refused with 403.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Change a view",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/viewsapi.UpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/views.View"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/views/{id}/run": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The assets the view's filters match that the caller can open, a page at a time, with the counts per status and per tag a board lays out (#2505). The view is run for the caller, never with its owner's access: an asset the caller cannot open is not returned and not counted. A view with a query is ranked by relevance, as asset search ranks, and its counts are over the ranked page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Run a view",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results per page (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset into the results (default 0)",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/viewsapi.RunResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/views/{id}/shares": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Who a view is shared with and as what (#2505). Only the owner or an administrator may list them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "List a view's shares",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/viewsapi.SharesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Shares a view with a person (by user id or address), a persona, or everyone signed in, as viewer or editor (#2505). Everyone signed in leaves out people whose persona is external; a guest gets a view only through a share to their persona or address, and as a viewer. Sharing a view shares its definition only: each recipient sees the assets they can open. Sharing the same audience again replaces its permission. Only the owner or an administrator may.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Share a view",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The audience and permission",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/viewsapi.ShareRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/views.Share"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/views/{id}/shares/{shareId}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Revokes one share of a view (#2505): its audience stops seeing the view at once. Only the owner or an administrator may.",
+                "tags": [
+                    "Views"
+                ],
+                "summary": "Stop sharing a view",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "View id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Share id",
+                        "name": "shareId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -46050,6 +46979,16 @@ const docTemplate = `{
                 }
             }
         },
+        "assetpublish.publishRequest": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "description": "Version is the version readers are served from now on.",
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
         "assetrefapi.audience": {
             "type": "object",
             "properties": {
@@ -46642,6 +47581,10 @@ const docTemplate = `{
                         }
                     ],
                     "example": "mcp_tool_call"
+                },
+                "feedback_prompt": {
+                    "description": "FeedbackPrompt is the prompt the call's result carried to post platform\nfeedback or capture knowledge (#2885): refusal, missing, gate or\npattern:\u003cname\u003e. A fixed label, never caller text; \"\" for none.",
+                    "type": "string"
                 },
                 "handlers": {
                     "description": "Handlers are the tool-call handlers that matched this call (#2436):\neach one's id, kind, script, what it did and how long it took. Never\nwhat it was given or printed.",
@@ -52272,11 +53215,13 @@ const docTemplate = `{
             "type": "string",
             "enum": [
                 "asset",
-                "collection"
+                "collection",
+                "view"
             ],
             "x-enum-varnames": [
                 "KindAsset",
-                "KindCollection"
+                "KindCollection",
+                "KindView"
             ]
         },
         "library.TrashItem": {
@@ -54584,6 +55529,14 @@ const docTemplate = `{
         "platformfeedback.Detail": {
             "type": "object",
             "properties": {
+                "benefit": {
+                    "description": "Benefit is what changes: fewer calls or tokens, one step instead of a\nworkaround, a task that becomes possible.",
+                    "type": "string"
+                },
+                "benefit_kind": {
+                    "description": "BenefitKind is the benefit as one of the ranked kinds, optional.",
+                    "type": "string"
+                },
                 "blocked_by": {
                     "type": "string"
                 },
@@ -54599,7 +55552,22 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "kind": {
+                    "type": "string"
+                },
                 "last_reported_at": {
+                    "type": "string"
+                },
+                "observed": {
+                    "description": "Observed is what was slow, repetitive or awkward, as what the agent did.",
+                    "type": "string"
+                },
+                "personas": {
+                    "description": "Personas and Sessions are how many distinct personas and sessions\nreported the post (#2885): how widely it is wanted.",
+                    "type": "integer"
+                },
+                "proposal": {
+                    "description": "Proposal is the tool, parameter, action, page or behavior that would\nremove it.",
                     "type": "string"
                 },
                 "report_count": {
@@ -54611,7 +55579,17 @@ const docTemplate = `{
                         "$ref": "#/definitions/platformfeedback.Report"
                     }
                 },
+                "sessions": {
+                    "type": "integer"
+                },
                 "status": {
+                    "type": "string"
+                },
+                "status_reason": {
+                    "type": "string"
+                },
+                "status_release": {
+                    "description": "StatusRelease is the release a post marked done shipped in, and\nStatusReason why a declined one was declined.",
                     "type": "string"
                 },
                 "suggestion": {
@@ -54628,6 +55606,14 @@ const docTemplate = `{
         "platformfeedback.Item": {
             "type": "object",
             "properties": {
+                "benefit": {
+                    "description": "Benefit is what changes: fewer calls or tokens, one step instead of a\nworkaround, a task that becomes possible.",
+                    "type": "string"
+                },
+                "benefit_kind": {
+                    "description": "BenefitKind is the benefit as one of the ranked kinds, optional.",
+                    "type": "string"
+                },
                 "blocked_by": {
                     "type": "string"
                 },
@@ -54637,13 +55623,38 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "kind": {
+                    "type": "string"
+                },
                 "last_reported_at": {
+                    "type": "string"
+                },
+                "observed": {
+                    "description": "Observed is what was slow, repetitive or awkward, as what the agent did.",
+                    "type": "string"
+                },
+                "personas": {
+                    "description": "Personas and Sessions are how many distinct personas and sessions\nreported the post (#2885): how widely it is wanted.",
+                    "type": "integer"
+                },
+                "proposal": {
+                    "description": "Proposal is the tool, parameter, action, page or behavior that would\nremove it.",
                     "type": "string"
                 },
                 "report_count": {
                     "type": "integer"
                 },
+                "sessions": {
+                    "type": "integer"
+                },
                 "status": {
+                    "type": "string"
+                },
+                "status_reason": {
+                    "type": "string"
+                },
+                "status_release": {
+                    "description": "StatusRelease is the release a post marked done shipped in, and\nStatusReason why a declined one was declined.",
                     "type": "string"
                 },
                 "suggestion": {
@@ -54671,6 +55682,54 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "platformfeedback.PersonaPrompts": {
+            "type": "object",
+            "properties": {
+                "persona": {
+                    "type": "string"
+                },
+                "posts": {
+                    "type": "integer"
+                },
+                "prompts": {
+                    "$ref": "#/definitions/platformfeedback.PromptKinds"
+                },
+                "shown": {
+                    "type": "integer"
+                }
+            }
+        },
+        "platformfeedback.PromptKinds": {
+            "type": "object",
+            "properties": {
+                "gate": {
+                    "type": "integer"
+                },
+                "missing": {
+                    "type": "integer"
+                },
+                "pattern": {
+                    "type": "integer"
+                },
+                "refusal": {
+                    "type": "integer"
+                }
+            }
+        },
+        "platformfeedback.PromptsResponse": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/platformfeedback.PersonaPrompts"
+                    }
                 }
             }
         },
@@ -54774,7 +55833,14 @@ const docTemplate = `{
                 "delivery_failures": {
                     "type": "integer"
                 },
+                "improvements_open": {
+                    "type": "integer"
+                },
                 "open": {
+                    "type": "integer"
+                },
+                "prompts_this_week": {
+                    "description": "PromptsThisWeek is how many tool results told an agent to post platform\nfeedback this week (#2885).",
                     "type": "integer"
                 },
                 "refused_this_week": {
@@ -54785,12 +55851,20 @@ const docTemplate = `{
                 }
             }
         },
-        "platformfeedback.StatusRequest": {
+        "platformfeedback.StatusChange": {
             "type": "object",
             "properties": {
+                "reason": {
+                    "type": "string",
+                    "example": "Covered by trino_export's columns parameter"
+                },
+                "release": {
+                    "type": "string",
+                    "example": "v1.172.0"
+                },
                 "status": {
                     "type": "string",
-                    "example": "planned"
+                    "example": "done"
                 }
             }
         },
@@ -54855,6 +55929,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Q4 Revenue Dashboard"
                 },
+                "newer_than_published": {
+                    "description": "NewerUnpublished is reported to the owner and editors by manage_asset\nget when versions newer than the published one exist (#2510); it is\nnever stored.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "owner_email": {
                     "type": "string",
                     "example": "alice@example.com"
@@ -54878,6 +55957,11 @@ const docTemplate = `{
                             "$ref": "#/definitions/portaldomain.ProvenanceSummary"
                         }
                     ]
+                },
+                "published_version": {
+                    "description": "PublishedVersion is the version the owner or an editor published\n(#2510), 0 for none. While set, readers are served it and the owner and\neditors keep seeing the newest; a release's pin takes precedence.",
+                    "type": "integer",
+                    "example": 3
                 },
                 "released_version": {
                     "description": "ReleasedVersion is the version the current release of the application\nthe asset belongs to pins (#2411), 0 for an asset in no released\napplication. Set only by that release. While set it is the version the\nasset's content routes serve: a new version changes nothing live until\nthe next release. ServedVersion reads the two.",
@@ -55424,6 +56508,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Q4 Revenue Dashboard"
                 },
+                "newer_than_published": {
+                    "description": "NewerUnpublished is reported to the owner and editors by manage_asset\nget when versions newer than the published one exist (#2510); it is\nnever stored.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "owner_email": {
                     "type": "string",
                     "example": "alice@example.com"
@@ -55447,6 +56536,11 @@ const docTemplate = `{
                             "$ref": "#/definitions/portaldomain.ProvenanceSummary"
                         }
                     ]
+                },
+                "published_version": {
+                    "description": "PublishedVersion is the version the owner or an editor published\n(#2510), 0 for none. While set, readers are served it and the owner and\neditors keep seeing the newest; a release's pin takes precedence.",
+                    "type": "integer",
+                    "example": 3
                 },
                 "released_version": {
                     "description": "ReleasedVersion is the version the current release of the application\nthe asset belongs to pins (#2411), 0 for an asset in no released\napplication. Set only by that release. While set it is the version the\nasset's content routes serve: a new version changes nothing live until\nthe next release. ServedVersion reads the two.",
@@ -56537,6 +57631,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Q4 Revenue Dashboard"
                 },
+                "newer_than_published": {
+                    "description": "NewerUnpublished is reported to the owner and editors by manage_asset\nget when versions newer than the published one exist (#2510); it is\nnever stored.",
+                    "type": "boolean",
+                    "example": true
+                },
                 "owner_email": {
                     "type": "string",
                     "example": "alice@example.com"
@@ -56560,6 +57659,11 @@ const docTemplate = `{
                             "$ref": "#/definitions/portaldomain.ProvenanceSummary"
                         }
                     ]
+                },
+                "published_version": {
+                    "description": "PublishedVersion is the version the owner or an editor published\n(#2510), 0 for none. While set, readers are served it and the owner and\neditors keep seeing the newest; a release's pin takes precedence.",
+                    "type": "integer",
+                    "example": 3
                 },
                 "released_version": {
                     "description": "ReleasedVersion is the version the current release of the application\nthe asset belongs to pins (#2411), 0 for an asset in no released\napplication. Set only by that release. While set it is the version the\nasset's content routes serve: a new version changes nothing live until\nthe next release. ServedVersion reads the two.",
@@ -56660,6 +57764,23 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Q4 Performance Review"
+                }
+            }
+        },
+        "portaldomain.AssetGroups": {
+            "type": "object",
+            "properties": {
+                "statuses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portaldomain.FacetCount"
+                    }
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portaldomain.FacetCount"
+                    }
                 }
             }
         },
@@ -57105,6 +58226,19 @@ const docTemplate = `{
                     "example": "trino_query"
                 }
             }
+        },
+        "portaldomain.Scope": {
+            "type": "string",
+            "enum": [
+                "mine",
+                "shared",
+                "all"
+            ],
+            "x-enum-varnames": [
+                "ScopeMine",
+                "ScopeShared",
+                "ScopeAll"
+            ]
         },
         "portaldomain.SectionSummary": {
             "type": "object",
@@ -66813,6 +67947,363 @@ const docTemplate = `{
                 }
             }
         },
+        "views.Filters": {
+            "type": "object",
+            "properties": {
+                "authors": {
+                    "description": "Authors keeps assets owned by any of these addresses.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "collection_id": {
+                    "description": "CollectionID keeps an asset in that collection, honored only when the\nperson the listing is for can open the collection: one they cannot open\nmatches nothing, so membership of a collection is never revealed to\nsomeone it was not shared with.",
+                    "type": "string"
+                },
+                "content_types": {
+                    "description": "ContentTypes keeps an asset whose content type is any of these.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_from": {
+                    "description": "CreatedFrom, CreatedTo, UpdatedFrom and UpdatedTo bound the asset's\ncreated and updated times; From is inclusive, To exclusive.",
+                    "type": "string"
+                },
+                "created_to": {
+                    "type": "string"
+                },
+                "q": {
+                    "description": "Query ranks and filters by relevance, as the portal's search does.",
+                    "type": "string",
+                    "example": "quarterly revenue"
+                },
+                "scope": {
+                    "description": "Scope is mine, shared or all (the default): which of the assets the\nperson opening the view can open it reads.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portaldomain.Scope"
+                        }
+                    ],
+                    "example": "all"
+                },
+                "source_connection": {
+                    "description": "SourceConnection and SourceTarget keep an asset built from that\nconnection, and from that table, API operation or path, or GraphQL field\non it (portal_asset_sources). A table matches as written or by its\ntrailing parts: \"orders\" and \"sales.orders\" both match\n\"warehouse.sales.orders\". Either may be set alone.",
+                    "type": "string"
+                },
+                "source_target": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is draft, published, deprecated, or none for assets with none.",
+                    "type": "string",
+                    "example": "deprecated"
+                },
+                "tags": {
+                    "description": "Tags keeps assets carrying every one of these tags.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updated_from": {
+                    "type": "string"
+                },
+                "updated_to": {
+                    "type": "string"
+                },
+                "verified": {
+                    "description": "Verified keeps assets carrying an unexpired verification.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "views.Layout": {
+            "type": "string",
+            "enum": [
+                "grid",
+                "table",
+                "board_status",
+                "board_tag"
+            ],
+            "x-enum-varnames": [
+                "LayoutGrid",
+                "LayoutTable",
+                "LayoutBoardStatus",
+                "LayoutBoardTag"
+            ]
+        },
+        "views.Permission": {
+            "type": "string",
+            "enum": [
+                "",
+                "viewer",
+                "editor",
+                "owner"
+            ],
+            "x-enum-varnames": [
+                "PermissionNone",
+                "PermissionViewer",
+                "PermissionEditor",
+                "PermissionOwner"
+            ]
+        },
+        "views.Share": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "everyone": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "vsh_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                },
+                "permission": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/views.Permission"
+                        }
+                    ],
+                    "example": "viewer"
+                },
+                "shared_with_email": {
+                    "type": "string",
+                    "example": "bob@example.com"
+                },
+                "shared_with_persona": {
+                    "type": "string",
+                    "example": "finance"
+                },
+                "shared_with_user_id": {
+                    "type": "string"
+                },
+                "view_id": {
+                    "type": "string",
+                    "example": "view_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                }
+            }
+        },
+        "views.View": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Everything finance marked deprecated"
+                },
+                "filters": {
+                    "$ref": "#/definitions/views.Filters"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "view_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                },
+                "layout": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/views.Layout"
+                        }
+                    ],
+                    "example": "grid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Deprecated finance reports"
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "owner_id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                },
+                "permission": {
+                    "description": "Permission is the caller's: owner, editor or viewer.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/views.Permission"
+                        }
+                    ],
+                    "example": "owner"
+                },
+                "shares": {
+                    "description": "Shares is who the view is shared with, on the owner's and an\nadministrator's reads only.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/views.Share"
+                    }
+                },
+                "sort": {
+                    "type": "string",
+                    "example": "updated_at:desc"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "viewsapi.CreateRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "Everything finance marked deprecated"
+                },
+                "filters": {
+                    "$ref": "#/definitions/views.Filters"
+                },
+                "layout": {
+                    "description": "Layout is grid (the default), table, board_status or board_tag.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/views.Layout"
+                        }
+                    ],
+                    "example": "grid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Deprecated finance reports"
+                },
+                "sort": {
+                    "description": "Sort is column[:dir]: updated_at, created_at, name or size_bytes, asc\nor desc (default updated_at:desc).",
+                    "type": "string",
+                    "example": "updated_at:desc"
+                }
+            }
+        },
+        "viewsapi.RunResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portaldomain.Asset"
+                    }
+                },
+                "groups": {
+                    "$ref": "#/definitions/portaldomain.AssetGroups"
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "permissions": {
+                    "description": "Permissions is the caller's permission on each row they do not own.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portaldomain.SharePermission"
+                    }
+                },
+                "share_summaries": {
+                    "description": "ShareSummaries describe the rows the caller owns.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portaldomain.ShareSummary"
+                    }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "view": {
+                    "$ref": "#/definitions/views.View"
+                }
+            }
+        },
+        "viewsapi.ShareRequest": {
+            "type": "object",
+            "properties": {
+                "everyone": {
+                    "type": "boolean"
+                },
+                "permission": {
+                    "description": "Permission is viewer (the default) or editor.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/views.Permission"
+                        }
+                    ],
+                    "example": "viewer"
+                },
+                "shared_with_email": {
+                    "type": "string",
+                    "example": "bob@example.com"
+                },
+                "shared_with_persona": {
+                    "type": "string",
+                    "example": "finance"
+                },
+                "shared_with_user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "viewsapi.SharesResponse": {
+            "type": "object",
+            "properties": {
+                "shares": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/views.Share"
+                    }
+                }
+            }
+        },
+        "viewsapi.UpdateRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "filters": {
+                    "$ref": "#/definitions/views.Filters"
+                },
+                "layout": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/views.Layout"
+                        }
+                    ],
+                    "example": "board_status"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Deprecated finance reports"
+                },
+                "sort": {
+                    "type": "string",
+                    "example": "name:asc"
+                }
+            }
+        },
+        "viewsapi.ViewsResponse": {
+            "type": "object",
+            "properties": {
+                "views": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/views.View"
+                    }
+                }
+            }
+        },
         "webhookapi.AuthInput": {
             "type": "object",
             "properties": {
@@ -68233,7 +69724,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Prompts", "Resources", "Shares", "Tables"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

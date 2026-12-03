@@ -74,6 +74,11 @@ func (h *Handler) listAssetProvenance(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to read provenance")
 		return
 	}
+	// A reader of a published version is not shown what produced the
+	// versions saved after it (#2510).
+	if newest, _ := h.access.VersionReach(r.Context(), asset, user); newest < asset.CurrentVersion {
+		captures = portaldomain.CapturesUpTo(captures, newest)
+	}
 	if captures == nil {
 		captures = []ProvenanceCapture{}
 	}

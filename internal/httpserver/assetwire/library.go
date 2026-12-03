@@ -19,7 +19,7 @@ import (
 // libraryMount assembles a person's library (#2504, #2509): recents and
 // favorites, and the trash, unused and possible-duplicates lists, with the
 // purge Delete permanently runs and the retention the trash reports.
-func libraryMount(deps *portal.Deps, p *platform.Platform) func(*http.ServeMux, *access.Checker) {
+func libraryMount(deps *portal.Deps, p *platform.Platform, saved libraryapi.ViewReader) func(*http.ServeMux, *access.Checker) {
 	db := p.DB()
 	purger := portalpurge.NewPurger(db, nil, p.Config().Portal.S3Bucket)
 	if client := p.PortalS3Client(); client != nil {
@@ -32,6 +32,7 @@ func libraryMount(deps *portal.Deps, p *platform.Platform) func(*http.ServeMux, 
 		Library:     store,
 		Assets:      deps.AssetStore,
 		Collections: deps.CollectionStore,
+		Views:       saved,
 		Purger:      purger,
 		Retention:   keep,
 	})

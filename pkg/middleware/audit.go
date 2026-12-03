@@ -65,6 +65,9 @@ type AuditEvent struct {
 	CallSite []string `json:"call_site,omitempty"`
 	// Handlers are the tool-call handlers that matched the call (#2436).
 	Handlers []audit.HandlerRun `json:"handlers,omitempty"`
+	// FeedbackPrompt is the prompt to post platform feedback or capture
+	// knowledge the call's result carried (#2885), "" for none.
+	FeedbackPrompt string `json:"feedback_prompt,omitempty"`
 }
 
 // NoopAuditLogger discards all audit events.

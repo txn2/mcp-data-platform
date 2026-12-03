@@ -163,6 +163,11 @@ type PlatformContext struct {
 	// Handlers are the tool-call handlers that matched the call (#2436),
 	// which the call-handler layer records and the audit row carries.
 	Handlers []audit.HandlerRun
+
+	// FeedbackPrompt is the prompt the call's result carried to post platform
+	// feedback or capture knowledge (#2885), set by the layer that added it
+	// and carried by the audit row.
+	FeedbackPrompt string
 }
 
 // NewPlatformContext creates a new platform context.

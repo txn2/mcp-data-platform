@@ -261,6 +261,9 @@ export function AssetMetadataSidebar({
                 currentVersion={asset.current_version}
                 isLoading={versionsLoading ?? false}
                 compare={{ assetId: asset.id, assetName: asset.name, contentType: asset.content_type }}
+                // Readers are served the published version as the newest, so
+                // only the owner and editors see it marked (#2510).
+                publishedVersion={publishedFor(asset, isOwner, isSharedEditor)}
               />
             </div>
           )}
@@ -268,6 +271,11 @@ export function AssetMetadataSidebar({
       )}
     </>
   );
+}
+
+/** The published version to mark (#2510): the owner's and an editor's to see. */
+function publishedFor(asset: Asset, isOwner: boolean, isSharedEditor: boolean): number | undefined {
+  return isOwner || isSharedEditor ? asset.published_version : undefined;
 }
 
 /** fileNameOf is the last segment of an object key, which is what the file is

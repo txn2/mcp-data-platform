@@ -85,7 +85,7 @@ export function PlatformFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
     <SettingsCard
       icon={MessageSquareWarning}
       title="Platform feedback"
-      description="What agents report the platform could not do for them: a tool that refused twice, or a parameter, tool or capability that does not exist. Posts go to the channels chosen here, for whoever runs the platform."
+      description="What agents report the platform could not do for them, and what they propose would make them faster or more capable. Agents are prompted after a refusal, a missing tool or parameter, a script gate, or a pattern of repeated calls. Posts go to the channels chosen here, for whoever runs the platform."
       notices={<Notices view={view} isReadOnly={isReadOnly} loadFailed={!!error} onRetry={() => void refetch()} />}
       feedback={<SaveFeedbackBanners saveError={d.saveError} dirty={d.dirty} />}
       action={

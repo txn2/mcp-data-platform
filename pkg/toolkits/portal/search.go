@@ -121,7 +121,7 @@ func (*Toolkit) searchReach(ctx context.Context, rs portaldomain.ReachSearcher, 
 		fieldTotal:   total,
 		fieldRanking: ranking,
 		"scope":      reach.Scope,
-		"offset":     offset,
-		"limit":      limit,
+		fieldOffset:  offset,
+		fieldLimit:   limit,
 	})
 }

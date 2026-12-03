@@ -14,7 +14,7 @@ const PORTAL_BASE = "/api/v1/portal";
 const STATUSES = new Set<AssetStatusValue>(["draft", "published", "deprecated"]);
 
 /** The mock reader: the signed-in user /me reports. */
-const MOCK_READER = "sarah.chen@example.com";
+export const MOCK_READER = "sarah.chen@example.com";
 
 export interface AssetMarkState {
   /** The library, mutated in place so every other route reads the marks. */
@@ -28,7 +28,8 @@ export interface AssetMarkState {
 /** Every recorded change, per asset, newest first. */
 const history = new Map<string, AssetMarkEvent[]>();
 
-function record(id: string, e: Omit<AssetMarkEvent, "at" | "actor">) {
+/** Records one change in an asset's history; the published-version routes record there too (#2510). */
+export function record(id: string, e: Omit<AssetMarkEvent, "at" | "actor">) {
   const list = history.get(id) ?? [];
   list.unshift({ ...e, actor: MOCK_READER, at: new Date().toISOString() });
   history.set(id, list);

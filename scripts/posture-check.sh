@@ -25,6 +25,12 @@
 #   5. No page claims a SLSA level. release.yml ships
 #      actions/attest-build-provenance instead of the slsa-github-generator
 #      job; see the NOTE in that workflow.
+#   6. The evaluator page (docs/reference/evaluating.md, #2887) states each
+#      count it gives as a floor ("more than 600 files"), and the tree still
+#      clears every floor: acceptance files, fuzz targets, documentation pages
+#      and words, and the test-to-production ratio in the phrase above. The
+#      README's evaluator note and its Engineering posture section both link
+#      to the page, so the figures live in one place.
 #
 # Compatible with bash 3.2+ (macOS) and GNU bash (CI).
 set -euo pipefail
@@ -44,6 +50,15 @@ CLAIM_PAGES="README.md docs/llms.txt docs/llms-full.txt"
 # The exact phrase the prose must use, so the check pins the direction of the
 # claim and not merely the presence of the digits.
 RATIO_PHRASE="more than ${RATIO_FLOOR} lines of test code"
+# The evaluator page and the floors it states (#2887). Each is written on the
+# page as "more than <floor> <noun>", so the check pins the direction.
+EVAL_PAGE="docs/reference/evaluating.md"
+EVAL_LINK="reference/evaluating"
+ACCEPTANCE_FLOOR=600
+FUZZ_TARGET_FLOOR=40
+DOC_PAGE_FLOOR=110
+DOC_WORD_FLOOR=400000
+DOC_WORD_PHRASE="more than 400,000 words"
 
 fail=0
 
@@ -171,6 +186,49 @@ else
     echo "  release.yml ships actions/attest-build-provenance, not slsa-github-generator."
     echo "  Say 'build-provenance attestations', never a SLSA level."
     fail=1
+fi
+
+# ── Check 6: the evaluator page's floors hold and the README links to it ───
+# floor_check <label> <actual> <floor> <phrase>
+floor_check() {
+    local label="$1" actual="$2" floor="$3" phrase="$4"
+    if [ "$actual" -gt "$floor" ]; then
+        echo "OK: ${label}: ${actual} clears the stated ${floor}."
+    else
+        echo "FAIL: ${label}: ${actual} no longer clears the ${floor} ${EVAL_PAGE} states."
+        echo "  Lower the claim on the page and the floor in this script, or restore what was removed."
+        fail=1
+    fi
+    if ! grep -qi "${phrase}" "$EVAL_PAGE"; then
+        echo "FAIL: ${EVAL_PAGE} does not state \"${phrase}\"."
+        fail=1
+    fi
+}
+if [ ! -f "$EVAL_PAGE" ]; then
+    echo "FAIL: ${EVAL_PAGE} not found."
+    fail=1
+else
+    acceptance_files=$(find test/acceptance -name 'issue_*_test.go' | wc -l | tr -d ' ')
+    floor_check "acceptance files" "$acceptance_files" "$ACCEPTANCE_FLOOR" "more than ${ACCEPTANCE_FLOOR} files"
+    fuzz_targets=$( { grep -rh '^func Fuzz' --include='*_test.go' pkg internal cmd 2>/dev/null || true; } | wc -l | tr -d ' ')
+    floor_check "fuzz targets" "$fuzz_targets" "$FUZZ_TARGET_FLOOR" "more than ${FUZZ_TARGET_FLOOR} targets"
+    doc_pages=$(find docs -name '*.md' | wc -l | tr -d ' ')
+    floor_check "documentation pages" "$doc_pages" "$DOC_PAGE_FLOOR" "more than ${DOC_PAGE_FLOOR} pages"
+    doc_words=$(find docs -name '*.md' -print0 | xargs -0 cat | wc -w | tr -d ' ')
+    floor_check "documentation words" "$doc_words" "$DOC_WORD_FLOOR" "$DOC_WORD_PHRASE"
+    if grep -qi "${RATIO_PHRASE}" "$EVAL_PAGE"; then
+        echo "OK: ${EVAL_PAGE} states the ratio claim as \"${RATIO_PHRASE}\"."
+    else
+        echo "FAIL: ${EVAL_PAGE} does not state the ratio claim as \"${RATIO_PHRASE}\"."
+        fail=1
+    fi
+    links=$(grep -c "${EVAL_LINK}" README.md || true)
+    if [ "$links" -ge 2 ]; then
+        echo "OK: README.md links to the evaluator page from its note and its posture section."
+    else
+        echo "FAIL: README.md links to ${EVAL_PAGE} ${links} time(s); the evaluator note and the Engineering posture section each link to it."
+        fail=1
+    fi
 fi
 
 if [ "$fail" -ne 0 ]; then

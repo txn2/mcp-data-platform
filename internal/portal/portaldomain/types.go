@@ -116,6 +116,14 @@ type Asset struct {
 	// asset's content routes serve: a new version changes nothing live until
 	// the next release. ServedVersion reads the two.
 	ReleasedVersion int `json:"released_version,omitempty" example:"2"`
+	// PublishedVersion is the version the owner or an editor published
+	// (#2510), 0 for none. While set, readers are served it and the owner and
+	// editors keep seeing the newest; a release's pin takes precedence.
+	PublishedVersion int `json:"published_version,omitempty" example:"3"`
+	// NewerUnpublished is reported to the owner and editors by manage_asset
+	// get when versions newer than the published one exist (#2510); it is
+	// never stored.
+	NewerUnpublished bool `json:"newer_than_published,omitempty" example:"true"`
 	// MaxVersions is the asset's own version-retention cap. Nil means the
 	// asset has no opinion and inherits the deployment's portal.max_versions;
 	// 0 means it keeps every version; N means it keeps the newest N. See
@@ -636,8 +644,10 @@ type AssetFilter struct {
 	Status string `json:"status,omitempty"`
 	// Verified narrows to assets carrying an unexpired verification (#2503).
 	Verified bool `json:"verified,omitempty"`
-	Limit    int  `json:"limit,omitempty"`
-	Offset   int  `json:"offset,omitempty"`
+	// Narrow is the further filters a view saves (#2505).
+	Narrow AssetNarrow `json:"-"`
+	Limit  int         `json:"limit,omitempty"`
+	Offset int         `json:"offset,omitempty"`
 	// SortBy names the ordering column. It must be a key of
 	// AssetSortColumns; anything else falls back to SortUpdatedAt.
 	SortBy string `json:"sort_by,omitempty"`

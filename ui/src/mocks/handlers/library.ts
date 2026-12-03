@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 import type { DuplicateGroup, LibraryItem, TrashItem, UnusedItem } from "@/api/portal/hooks/library";
 import { mockAssets } from "../data/assets";
 import { mockCollections } from "../data/collections";
+import { viewEntry } from "./views";
 
 // A person's library (#2504, #2509) for the demo and the screenshots: recents
 // and favorites over the mock assets and collections, a trash, unused assets
@@ -12,7 +13,11 @@ const PORTAL_BASE = "/api/v1/portal";
 const DAY = 24 * 60 * 60 * 1000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
-function item(kind: "asset" | "collection", id: string, at: string): LibraryItem | null {
+function item(kind: "asset" | "collection" | "view", id: string, at: string): LibraryItem | null {
+  if (kind === "view") {
+    const v = viewEntry(id);
+    return v ? { kind, id, at, ...v } : null;
+  }
   if (kind === "collection") {
     const c = mockCollections.find((x) => x.id === id);
     return c ? { kind, id, name: c.name, owner_email: c.owner_email, at, updated_at: c.updated_at } : null;
@@ -33,6 +38,7 @@ let favorites: LibraryItem[] = [
   item("asset", "ast-001", ago(3 * DAY)),
   item("asset", "ast-004", ago(5 * DAY)),
   item("collection", "col-001", ago(6 * DAY)),
+  item("view", "view-001", ago(7 * DAY)),
 ].filter((x): x is LibraryItem => x !== null);
 
 let trash: TrashItem[] = [
@@ -65,7 +71,7 @@ export const libraryHandlers = [
   http.post(`${PORTAL_BASE}/recents`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${PORTAL_BASE}/favorites`, () => HttpResponse.json({ items: favorites })),
   http.put(`${PORTAL_BASE}/favorites/:kind/:id`, ({ params }) => {
-    const entry = item(params.kind as "asset" | "collection", String(params.id), new Date().toISOString());
+    const entry = item(params.kind as "asset" | "collection" | "view", String(params.id), new Date().toISOString());
     if (entry && !favorites.some((f) => f.kind === entry.kind && f.id === entry.id)) favorites = [entry, ...favorites];
     return new HttpResponse(null, { status: 204 });
   }),

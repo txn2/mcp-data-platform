@@ -113,7 +113,16 @@ func unreadable(err error) error {
 // claimed. An asset rewritten while it was drawn records the older version and
 // stays owed, so its new content is drawn next. It returns why the attempt did
 // not finish, having recorded any variant it drew without ending the claim.
-func (w *Worker) drawAsset(ctx context.Context, a portaldomain.Asset) error {
+//
+// The tile is drawn from the version readers are served (a release's pin or a
+// published version, #2510) and recorded against it, so a reader's tile never
+// shows a version they cannot open, and a change of that version owes a tile.
+func (w *Worker) drawAsset(ctx context.Context, claimed portaldomain.Asset) error {
+	served, err := portaldomain.Served(ctx, w.deps.Versions, &claimed)
+	if err != nil {
+		return unreadable(err)
+	}
+	a := *served
 	data, err := readObject(ctx, w.deps.AssetBlobs, a.S3Bucket, a.S3Key)
 	if err != nil {
 		return unreadable(err)

@@ -41,8 +41,13 @@ var secretMapKeys = map[string]bool{"static_headers": true, "session_login_heade
 // post (#2820): text an agent wrote for the platform's operator, which may
 // hold what it read. A post is kept in its own table once it passes the
 // content secret check, and a refused one must leave nothing behind, so the
-// audit row keeps none of it.
-var platformFeedbackTextKeys = map[string]bool{"trying_to": true, "blocked_by": true, "suggestion": true}
+// audit row keeps none of it. An improvement post's observed, proposal and
+// benefit are the same kind of text (#2885);
+// TestEveryFreeTextFieldIsRedactedInTheAuditRow (internal/platformfeedback)
+// fails when a post gains a text field this list does not name.
+var platformFeedbackTextKeys = map[string]bool{
+	"trying_to": true, "blocked_by": true, "suggestion": true, "observed": true, "proposal": true, "benefit": true,
+}
 
 // secretValuePaths are the admin routes whose request body carries a stored
 // secret's value under "value" (#2356).

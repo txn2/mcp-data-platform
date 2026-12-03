@@ -17,6 +17,9 @@ export function changedWhen(iso: string, now: Date = new Date()): string {
   return then.toLocaleDateString(undefined, opts);
 }
 
+/** The word an entry's kind is named by; an asset is named by none. */
+const KIND_WORDS: Record<string, string> = { collection: "Collection", view: "View" };
+
 /**
  * itemDetail is the line under an item's name (#2734): whose it is and when it
  * last changed, "Yours" for the reader's own, "Collection" before either for a
@@ -24,7 +27,8 @@ export function changedWhen(iso: string, now: Date = new Date()): string {
  */
 export function itemDetail(it: LibraryItem, me: string, now: Date = new Date()): string {
   const parts: string[] = [];
-  if (it.kind === "collection") parts.push("Collection");
+  const kindWord = KIND_WORDS[it.kind];
+  if (kindWord) parts.push(kindWord);
   const owner = it.owner_email ?? "";
   if (owner && me && owner.toLowerCase() === me.toLowerCase()) parts.push("Yours");
   else if (owner) parts.push(`Shared by ${owner}`);

@@ -49,9 +49,13 @@ export function ViewModeToggle({
   );
 }
 
-/** How a version names itself, in the trigger and in the list alike. */
-export function versionLabel(version: number, currentVersion: number): string {
-  return `v${version}${version === currentVersion ? " (current)" : ""}`;
+/**
+ * How a version names itself, in the trigger and in the list alike. The
+ * published version (#2510) is named for the owner and editors only.
+ */
+export function versionLabel(version: number, currentVersion: number, publishedVersion = 0): string {
+  const marks = [version === currentVersion && "current", publishedVersion > 0 && version === publishedVersion && "published"].filter(Boolean);
+  return `v${version}${marks.length ? ` (${marks.join(", ")})` : ""}`;
 }
 
 /**
@@ -79,6 +83,14 @@ export function versionTime(iso: string): string {
   });
 }
 
+/**
+ * The published version the picker names (#2510). canRevert is the owner's and
+ * an editor's; a reader is served the published version as the newest.
+ */
+function publishedMark(asset: Asset, canRevert: boolean): number {
+  return canRevert ? (asset.published_version ?? 0) : 0;
+}
+
 /** Version picker plus the revert action for an older version. */
 export function VersionControls({
   asset,
@@ -103,6 +115,7 @@ export function VersionControls({
   if (!versions || versions.length === 0 || !onSelectVersion) return null;
 
   const shown = selectedVersion ?? asset.current_version;
+  const published = publishedMark(asset, canRevert);
 
   return (
     <>
@@ -121,7 +134,7 @@ export function VersionControls({
             item's text into the trigger, which is what keeps the timestamp in
             the list and out of a trigger only 36 units wide.
           */}
-          <SelectValue>{compact ? `v${shown}` : versionLabel(shown, asset.current_version)}</SelectValue>
+          <SelectValue>{compact ? `v${shown}` : versionLabel(shown, asset.current_version, published)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {versions.map((v) => {
@@ -133,7 +146,7 @@ export function VersionControls({
                 className="[&>span:last-child]:w-full [&>span:last-child]:justify-between"
               >
                 <span className="whitespace-nowrap">
-                  {versionLabel(v.version, asset.current_version)}
+                  {versionLabel(v.version, asset.current_version, published)}
                 </span>
                 {at && (
                   <span className="whitespace-nowrap text-xs text-muted-foreground">

@@ -74,4 +74,30 @@ func TestPlatformFeedbackTopic(t *testing.T) {
 	other.Topic = "billing"
 	res, _, _ = tk.handleCreateThread(ctx, other)
 	assert.Contains(t, resultText(t, res), "topic is platform, or omitted")
+
+	// kind=improvement carries its fields to the service (#2885), and a
+	// closed post's answer reaches the agent with its code.
+	pf.err = nil
+	imp := manageFeedbackInput{
+		Topic: topicPlatform, TargetType: threadTargetStandalone, Kind: platformfeedback.KindImprovement, Tool: "manage_asset",
+		Observed: "twelve get calls", Proposal: "a bulk get", Benefit: "one call", BenefitKind: platformfeedback.BenefitFewerCalls,
+	}
+	res, _, _ = tk.handleCreateThread(ctx, imp)
+	require.False(t, res.IsError, resultText(t, res))
+	assert.Equal(t, platformfeedback.Post{
+		Kind: platformfeedback.KindImprovement, Tool: "manage_asset",
+		Observed: "twelve get calls", Proposal: "a bulk get", Benefit: "one call", BenefitKind: platformfeedback.BenefitFewerCalls,
+	}, pf.post)
+	pf.err = &platformfeedback.RefusedError{Code: platformfeedback.CodeShipped, Msg: "marked shipped in v1.172.0"}
+	res, _, _ = tk.handleCreateThread(ctx, imp)
+	assert.Contains(t, resultText(t, res), "marked shipped in v1.172.0")
+}
+
+// TestThreadKindsRefusePlatformKinds: blocked and improvement are kinds of a
+// topic=platform post, never of a thread (#2885).
+func TestThreadKindsRefusePlatformKinds(t *testing.T) {
+	for _, kind := range []string{platformfeedback.KindBlocked, platformfeedback.KindImprovement} {
+		_, errText := createPayload(manageFeedbackInput{TargetType: threadTargetStandalone, Kind: kind, Body: "x"})
+		assert.Contains(t, errText, "is for topic=platform posts", kind)
+	}
 }

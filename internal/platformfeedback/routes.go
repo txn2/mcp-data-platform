@@ -25,6 +25,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, svc *Ser
 	mux.Handle("GET "+settingsPath, wrap(http.HandlerFunc(h.getSettings)))
 	mux.Handle("PUT "+settingsPath, wrap(http.HandlerFunc(h.putSettings)))
 	mux.Handle("GET "+postsPath, wrap(http.HandlerFunc(h.list)))
+	mux.Handle("GET "+postsPath+"/prompts", wrap(http.HandlerFunc(h.prompts)))
 	mux.Handle("GET "+postsPath+"/{id}", wrap(http.HandlerFunc(h.get)))
 	mux.Handle("PUT "+postsPath+"/{id}/status", wrap(http.HandlerFunc(h.status)))
 	mux.Handle("POST "+postsPath+"/{id}/resend", wrap(http.HandlerFunc(h.resend)))
@@ -114,9 +115,11 @@ type ListResponse struct {
 // list handles GET /api/v1/admin/platform-feedback.
 //
 // @Summary      List platform feedback
-// @Description  Lists what agents reported the platform could not do for them (#2820), newest report first, with how many reports each post has and the counts the page opens on: open posts, reports and refusals this week, and failed deliveries.
+// @Description  Lists what agents reported the platform could not do for them (#2820) and the improvements they proposed (#2885), newest report first or ranked by how wanted each post is (reports, distinct personas, sessions, then the benefit it claims), with how many reports, personas and sessions each post has and the counts the page opens on: open posts and improvements, reports and refusals this week, failed deliveries, and prompts shown this week.
 // @Tags         Platform feedback
 // @Produce      json
+// @Param        kind    query  string  false  "blocked or improvement"
+// @Param        rank    query  bool    false  "Rank by how wanted a post is instead of by its newest report"
 // @Param        status  query  string  false  "open, planned, done or declined"
 // @Param        tool    query  string  false  "The tool a post names"
 // @Param        q       query  string  false  "Text in what it was trying to do, what blocked it, or its suggestion"
@@ -131,7 +134,8 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	page, err := h.svc.List(r.Context(), ListFilter{
-		Status: q.Get("status"), Tool: q.Get("tool"), Query: q.Get("q"), Limit: limit, Offset: offset,
+		Kind: q.Get("kind"), Status: q.Get("status"), Tool: q.Get("tool"), Query: q.Get("q"),
+		Rank: q.Get("rank") == "true", Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		reqlog.Failed(r, "platform feedback: listing failed", err)
@@ -166,19 +170,14 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// StatusRequest moves a post to a status.
-type StatusRequest struct {
-	Status string `json:"status" example:"planned"`
-}
-
 // status handles PUT /api/v1/admin/platform-feedback/{id}/status.
 //
 // @Summary      Set a platform feedback post's status
-// @Description  Moves a post to open, planned, done or declined. A status change is not sent to the channels.
+// @Description  Moves a post to open, planned, done (shipped) or declined. done requires release, the release it shipped in; declined requires reason. An agent that posts a near-duplicate of a done or declined post is refused with that release or reason (#2885). A status change is not sent to the channels.
 // @Tags         Platform feedback
 // @Accept       json
-// @Param        id    path  string         true  "Post id"
-// @Param        body  body  StatusRequest  true  "The status"
+// @Param        id    path  string        true  "Post id"
+// @Param        body  body  StatusChange  true  "The status"
 // @Success      204
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -186,12 +185,42 @@ type StatusRequest struct {
 // @Security     BearerAuth
 // @Router       /admin/platform-feedback/{id}/status [put]
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
-	var in StatusRequest
+	var in StatusChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&in); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body is not a status")
 		return
 	}
-	h.done(w, r, h.svc.SetStatus(r.Context(), r.PathValue("id"), in.Status, h.author(r)))
+	h.done(w, r, h.svc.SetStatus(r.Context(), r.PathValue("id"), in, h.author(r)))
+}
+
+// prompts handles GET /api/v1/admin/platform-feedback/prompts.
+//
+// @Summary      Prompts to post platform feedback, and posts, per persona
+// @Description  Counts, per persona over the last 7, 30 or 90 days, the tool results that told an agent to post platform feedback (#2885), by kind (a refusal after the session's first, a missing tool, parameter or action, a script save gate, a pattern in the session's calls), against the posts the persona made. A prompt pointing at memory_capture is not counted.
+// @Tags         Platform feedback
+// @Produce      json
+// @Param        days  query  int  false  "7, 30 or 90 (default 7)"
+// @Success      200  {object}  PromptsResponse
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/platform-feedback/prompts [get]
+func (h *handler) prompts(w http.ResponseWriter, r *http.Request) {
+	days := promptPeriods[0]
+	if v := r.URL.Query().Get("days"); v != "" {
+		days, _ = strconv.Atoi(v)
+	}
+	out, err := h.svc.Prompts(r.Context(), days)
+	var invalid *InvalidError
+	switch {
+	case errors.As(err, &invalid):
+		httpjson.WriteError(w, http.StatusBadRequest, invalid.Msg)
+	case err != nil:
+		reqlog.Failed(r, "platform feedback: counting prompts failed", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "the prompts could not be counted")
+	default:
+		httpjson.WriteJSON(w, http.StatusOK, out)
+	}
 }
 
 // ResendRequest names the channel a post is sent to again.

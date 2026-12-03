@@ -144,6 +144,14 @@ func BuildTagFacet(inner string) string {
 		"WHERE t.tag <> '' GROUP BY t.tag ORDER BY COUNT(*) DESC, t.tag LIMIT %d", inner, portaldomain.MaxFacetValues)
 }
 
+// BuildStatusFacet renders the status counts over a statement selecting an
+// asset id per row, "none" counting the assets with no status (#2505).
+func BuildStatusFacet(inner string) string {
+	// #nosec G201 -- as BuildTagFacet.
+	return fmt.Sprintf("SELECT COALESCE(st.status, 'none'), COUNT(*) FROM (%s) a "+
+		"LEFT JOIN portal_asset_status st ON st.asset_id = a.id GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT %d", inner, portaldomain.MaxFacetValues)
+}
+
 // BuildAuthorFacet renders the owner-address counts over a statement selecting
 // owner_email per row.
 func BuildAuthorFacet(inner string) string {

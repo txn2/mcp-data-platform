@@ -26,9 +26,28 @@ export interface AssetVerification {
   changed_since_verified: boolean;
 }
 
-/** One recorded change to an asset's status or verification. */
+/** Which version of an asset its readers are served (#2411, #2510). */
+export interface AssetPublication {
+  /**
+   * The version an application's current release pins (#2411); absent for
+   * none. Served to everyone, and it switches the Published version menu off.
+   */
+  released_version?: number;
+  /**
+   * The version readers are served while the owner and editors work on newer
+   * ones (#2510); absent when none is pinned. A reader's read reports it as
+   * its current_version, so to them it is the newest there is.
+   */
+  published_version?: number;
+}
+
+/**
+ * One recorded change to an asset's status, verification or published
+ * version (#2510: from and to are version numbers, to absent when pinning
+ * stopped).
+ */
 export interface AssetMarkEvent {
-  kind: "status" | "verification";
+  kind: "status" | "verification" | "published";
   from?: string;
   to?: string;
   note?: string;

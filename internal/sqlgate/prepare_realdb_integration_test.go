@@ -30,9 +30,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity"
 	scriptstore "github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/platformfeedback"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
@@ -40,6 +42,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	portalstore "github.com/txn2/mcp-data-platform/internal/portal/portalstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
+	"github.com/txn2/mcp-data-platform/internal/portal/views"
 	"github.com/txn2/mcp-data-platform/internal/sqlgate"
 	"github.com/txn2/mcp-data-platform/internal/sqlrank"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
@@ -118,7 +121,10 @@ var sampleSources = map[string]source{
 	"github.com/txn2/mcp-data-platform/pkg/resource":                  {resource.SQLSamples, 23},
 	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant":   {foldergrant.SQLSamples, 3},
 	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":   {portalstore.SQLSamples, 7},
-	"github.com/txn2/mcp-data-platform/internal/portal/reachstore":    {reachstore.SQLSamples, 3},
+	"github.com/txn2/mcp-data-platform/internal/portal/reachstore":    {reachstore.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/platformfeedback":     {platformfeedback.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt":       {feedbackprompt.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/views":         {views.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks":    {assetlinks.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar":  {assetsimilar.SQLSamples, 0},
 	"github.com/txn2/mcp-data-platform/internal/portal/library":       {library.SQLSamples, 1},

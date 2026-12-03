@@ -84,7 +84,7 @@ describe("HomePage (#2504)", () => {
   it("says what each empty section is for", () => {
     renderWith(<HomePage onNavigate={vi.fn()} />);
     expect(screen.getByText(/Nothing opened yet/)).toBeTruthy();
-    expect(screen.getByText(/Star an asset or collection/)).toBeTruthy();
+    expect(screen.getByText(/Star an asset, collection or view/)).toBeTruthy();
   });
 
   it("lists the site environments shared with the reader, an offline one without a link (#2718)", () => {

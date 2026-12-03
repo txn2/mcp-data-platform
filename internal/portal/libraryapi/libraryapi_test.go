@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalpurge"
+	"github.com/txn2/mcp-data-platform/internal/portal/views"
 )
 
 var errBoom = errors.New("boom")
@@ -165,6 +166,16 @@ var (
 	admin = &access.User{UserID: "root", Email: "root@example.com", Roles: []string{"admin"}}
 )
 
+// fakeViews opens a view for the one user id it names.
+type fakeViews map[string]string
+
+func (f fakeViews) Get(_ context.Context, r *portaldomain.Reach, id string) (*views.View, error) {
+	if uid, ok := f[id]; ok && r.Owner.UserID == uid {
+		return &views.View{ID: id}, nil
+	}
+	return nil, views.ErrNotFound
+}
+
 func newServer(t *testing.T, lib *fakeLibrary, purger Purger) *http.ServeMux {
 	t.Helper()
 	deleted := time.Now()
@@ -184,7 +195,8 @@ func newServer(t *testing.T, lib *fakeLibrary, purger Purger) *http.ServeMux {
 	mux := http.NewServeMux()
 	Mount(Config{
 		Library: lib, Assets: assets, Collections: colls, Purger: purger, Retention: 30 * 24 * time.Hour,
-		Now: func() time.Time { return time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC) },
+		Views: fakeViews{"v-shared": "u2"},
+		Now:   func() time.Time { return time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC) },
 	})(mux, checker)
 	return mux
 }
@@ -246,13 +258,18 @@ func TestStarAndUnstar(t *testing.T) {
 
 	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/asset/shared", "").Code)
 	assert.Equal(t, http.StatusNotFound, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/asset/mine", "").Code)
-	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/view/v1", "").Code)
-	assert.Equal(t, []string{"asset:shared"}, lib.starred)
+	// A view the caller may open is starred (#2505); one they may not reads
+	// as not found, and a kind that is none of the three is refused.
+	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/view/v-shared", "").Code)
+	assert.Equal(t, http.StatusNotFound, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/view/v1", "").Code)
+	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodPut, "/api/v1/portal/favorites/page/v1", "").Code)
+	assert.Equal(t, []string{"asset:shared", "view:v-shared"}, lib.starred)
 
 	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/asset/mine", "").Code)
-	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/view/v1", "").Code)
+	assert.Equal(t, http.StatusNoContent, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/view/v1", "").Code)
+	assert.Equal(t, http.StatusBadRequest, call(mux, other, http.MethodDelete, "/api/v1/portal/favorites/page/v1", "").Code)
 	assert.Equal(t, http.StatusUnauthorized, call(mux, nil, http.MethodDelete, "/api/v1/portal/favorites/asset/mine", "").Code)
-	assert.Equal(t, []string{"asset:mine"}, lib.unstarred)
+	assert.Equal(t, []string{"asset:mine", "view:v1"}, lib.unstarred)
 
 	lib.err = errBoom
 	assert.Equal(t, http.StatusInternalServerError, call(mux, owner, http.MethodPut, "/api/v1/portal/favorites/asset/mine", "").Code)

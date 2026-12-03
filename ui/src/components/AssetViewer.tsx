@@ -52,6 +52,7 @@ export function AssetViewer({
   toolbarExtra,
   phoneToolbarExtra,
   phoneMarkControls,
+  contentNotes,
   collectable,
   detailRows,
   sessionPath,
@@ -306,6 +307,7 @@ export function AssetViewer({
           compact={isMobile}
           onViewVersion={versions && onSelectVersion ? (v) => onSelectVersion(v) : undefined}
         />
+        {contentNotes}
         <AssetContentView
           asset={asset}
           content={content}

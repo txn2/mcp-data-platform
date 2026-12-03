@@ -103,7 +103,8 @@ func (t *Toolkit) handlePlatformFeedback(ctx context.Context, input manageFeedba
 		}
 	}
 	res, err := (*pf).Submit(ctx, c, platformfeedback.Post{
-		TryingTo: input.TryingTo, BlockedBy: input.BlockedBy, Tool: input.Tool, Suggestion: input.Suggestion, Calls: input.Calls,
+		Kind: input.Kind, TryingTo: input.TryingTo, BlockedBy: input.BlockedBy, Tool: input.Tool, Suggestion: input.Suggestion,
+		Calls: input.Calls, Observed: input.Observed, Proposal: input.Proposal, Benefit: input.Benefit, BenefitKind: input.BenefitKind,
 	})
 	var refusal *platformfeedback.RefusedError
 	switch {
@@ -168,8 +169,11 @@ func createPayload(input manageFeedbackInput) (payload createThreadPayload, errT
 		return createThreadPayload{}, err.Error()
 	}
 	kind := input.Kind
-	if kind == "" {
+	switch kind {
+	case "":
 		kind = portal.ThreadKindComment
+	case platformfeedback.KindBlocked, platformfeedback.KindImprovement:
+		return createThreadPayload{}, "kind " + kind + " is for topic=platform posts; a thread is comment, question, correction, rating, approval, rejection or suggestion"
 	}
 	return createThreadPayload{
 		Kind:               kind,

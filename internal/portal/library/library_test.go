@@ -39,6 +39,16 @@ func TestParseKindAndLimits(t *testing.T) {
 	assert.Equal(t, KindCollection, k)
 	_, ok = ParseKind("prompt")
 	assert.False(t, ok)
+	_, ok = ParseKind("view")
+	assert.False(t, ok, "a trash entry is never a view")
+	k, ok = ParseEntryKind("view")
+	assert.True(t, ok)
+	assert.Equal(t, KindView, k)
+	k, ok = ParseEntryKind("collection")
+	assert.True(t, ok)
+	assert.Equal(t, KindCollection, k)
+	_, ok = ParseEntryKind("prompt")
+	assert.False(t, ok)
 
 	assert.Equal(t, DefaultLimit, ClampLimit(0))
 	assert.Equal(t, MaxLimit, ClampLimit(MaxLimit+1))
@@ -343,4 +353,18 @@ func TestDismissAndUndismiss(t *testing.T) {
 	mock.ExpectExec("DELETE FROM portal_duplicate_dismissals").WillReturnError(errBoom)
 	require.ErrorIs(t, s.Undismiss(context.Background(), "u1", "d1"), errBoom)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// A favorite or an open of a view is listed while the view is shared with
+// the person, read through the one audience predicate (#2505).
+func TestBuildItemsListsViewsUnderTheAudience(t *testing.T) {
+	r := reach()
+	r.External = true
+	q, args, err := buildItems("portal_favorites", "created_at", "u1", r, 10)
+	require.NoError(t, err)
+	assert.Contains(t, q, "JOIN portal_views ON portal_views.id = e.target_id")
+	assert.Contains(t, q, "portal_view_shares s")
+	assert.NotContains(t, q, "s.everyone", "a guest's favorites never list a view shared with everyone")
+	assert.Contains(t, args, "view")
+	assert.Equal(t, 10, args[len(args)-1])
 }

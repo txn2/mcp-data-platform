@@ -14,6 +14,7 @@ import { useRecordOpen } from "@/api/portal/hooks/library";
 import { StarButton } from "@/components/library/StarButton";
 import { AssetMarkControls } from "@/components/assetmarks/AssetMarkControls";
 import { AssetLinkProvider } from "@/components/assetmarks/AssetLinkProvider";
+import { publishedControls } from "@/components/assetmarks/PublishedVersion";
 
 interface Props {
   assetId: string;
@@ -70,7 +71,20 @@ export function AssetViewerPage({ assetId, onNavigate, onBack }: Props) {
   }
 
   const canEditMarks = isOwner || sharePermission === "editor" || isAdmin;
-  const markControls = asset ? <AssetMarkControls asset={asset} canEdit={canEditMarks} /> : null;
+  // The published version is the owner's, an editor's and an administrator's
+  // to choose (#2510); a reader is served it as the newest and sees neither.
+  const published = publishedControls({
+    asset,
+    canEdit: canEditMarks,
+    selected: selectedVersion,
+    onSelect: seesHistory ? setSelectedVersion : undefined,
+  });
+  const markControls = asset ? (
+    <>
+      <AssetMarkControls asset={asset} canEdit={canEditMarks} />
+      {published.menu}
+    </>
+  ) : null;
 
   return (
     // Links to other assets in the content open their pages here (#2432).
@@ -138,6 +152,7 @@ export function AssetViewerPage({ assetId, onNavigate, onBack }: Props) {
         }
         // Status and Verify take a row of their own on a phone (#2502, #2503).
         phoneMarkControls={markControls}
+        contentNotes={published.note}
       />
     </AssetLinkProvider>
   );

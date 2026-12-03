@@ -16,7 +16,12 @@ export const markHistoryKey = (id: string) => ["asset-mark-history", id] as cons
 /** The query key an asset's links are cached under. */
 export const assetLinksKey = (id: string) => ["asset-links", id] as const;
 
-function useApplyAsset() {
+/**
+ * Applies the asset a mark or publish route answers with to the cache, and
+ * marks the reads it changes stale. Shared with the published-version hooks
+ * (#2510).
+ */
+export function useApplyAsset() {
   const qc = useQueryClient();
   return (asset: AssetResponse | undefined, id: string) => {
     if (asset) {

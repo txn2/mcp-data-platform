@@ -19,6 +19,8 @@ interface VersionHistoryPanelProps {
   isLoading: boolean;
   /** compare turns on comparing versions; left out, or for a binary asset, the list shows none. */
   compare?: CompareTarget;
+  /** The version readers are served (#2510), marked for the owner and editors; left out for a reader. */
+  publishedVersion?: number;
 }
 
 export function VersionHistoryPanel({
@@ -26,6 +28,7 @@ export function VersionHistoryPanel({
   currentVersion,
   isLoading,
   compare,
+  publishedVersion,
 }: VersionHistoryPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [pair, setPair] = useState<ComparePair | null>(null);
@@ -65,7 +68,7 @@ export function VersionHistoryPanel({
 
       <div className="space-y-1.5">
         {preview.map((v) => (
-          <VersionRow key={v.id} version={v} currentVersion={currentVersion}>
+          <VersionRow key={v.id} version={v} currentVersion={currentVersion} published={!!publishedVersion && v.version === publishedVersion}>
             {cmp.canCompare && (
               <CompareLink
                 version={v}
@@ -136,7 +139,17 @@ function CompareLink({
 
 // VersionRow is one version: its number, size, date, summary, whether it holds
 // all of its content, its author, and the compare control under them.
-function VersionRow({ version: v, currentVersion, children }: { version: AssetVersion; currentVersion: number; children: ReactNode }) {
+function VersionRow({
+  version: v,
+  currentVersion,
+  published,
+  children,
+}: {
+  version: AssetVersion;
+  currentVersion: number;
+  published?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div
       className={`rounded-md border px-2.5 py-1.5 text-xs ${
@@ -147,6 +160,14 @@ function VersionRow({ version: v, currentVersion, children }: { version: AssetVe
         <span className="font-medium">
           v{v.version}
           {v.version === currentVersion && <span className="ml-1.5 text-xs text-primary font-normal">(current)</span>}
+          {published && (
+            <span
+              data-testid={`version-published-${v.version}`}
+              className="ml-1.5 rounded-full border border-green-300 bg-green-50 px-1.5 py-px text-[10px] font-semibold text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-300"
+            >
+              Published
+            </span>
+          )}
         </span>
         <span className="text-muted-foreground">{formatBytes(v.size_bytes)}</span>
       </div>

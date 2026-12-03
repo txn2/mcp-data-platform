@@ -155,3 +155,23 @@ func TestRestore(t *testing.T) {
 	lib.restoreErr = errors.New("down")
 	refused(libCtx(false), manageAssetInput{Action: actionRestore, AssetID: "gone"})
 }
+
+// A guest's favorites are read under the view rule's external mark, which
+// keeps a view shared with everyone signed in out of them (#2505); without
+// views the reach is the caller's as read.
+func TestListFavoritesMarksAGuest(t *testing.T) {
+	lib := &fakeLibrary{}
+	tk, _, _ := libraryToolkit(lib)
+	tk.SetViews(&fakeViews{})
+	guest := middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{
+		UserID: "g1", UserEmail: "guest@example.net", PersonaName: "guest", Roles: []string{"dp_guest"},
+	})
+	res, _, err := tk.handleManageAsset(guest, nil, manageAssetInput{Action: actionListFavorites})
+	require.NoError(t, err)
+	require.False(t, res.IsError)
+	assert.True(t, lib.reach.External)
+
+	_, _, err = tk.handleManageAsset(libCtx(false), nil, manageAssetInput{Action: actionListRecents})
+	require.NoError(t, err)
+	assert.False(t, lib.reach.External)
+}

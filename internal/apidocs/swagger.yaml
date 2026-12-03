@@ -4983,6 +4983,13 @@ definitions:
           type: string
         type: array
     type: object
+  assetpublish.publishRequest:
+    properties:
+      version:
+        description: Version is the version readers are served from now on.
+        example: 3
+        type: integer
+    type: object
   assetrefapi.audience:
     properties:
       public:
@@ -5492,6 +5499,12 @@ definitions:
           "resource_read", "resource_move", "script_run", and "admin". See the
           EventType constants in event.go for the complete set.
         example: mcp_tool_call
+      feedback_prompt:
+        description: |-
+          FeedbackPrompt is the prompt the call's result carried to post platform
+          feedback or capture knowledge (#2885): refusal, missing, gate or
+          pattern:<name>. A fixed label, never caller text; "" for none.
+        type: string
       handlers:
         description: |-
           Handlers are the tool-call handlers that matched this call (#2436):
@@ -9889,10 +9902,12 @@ definitions:
     enum:
     - asset
     - collection
+    - view
     type: string
     x-enum-varnames:
     - KindAsset
     - KindCollection
+    - KindView
   library.TrashItem:
     properties:
       content_type:
@@ -11577,6 +11592,14 @@ definitions:
     type: object
   platformfeedback.Detail:
     properties:
+      benefit:
+        description: |-
+          Benefit is what changes: fewer calls or tokens, one step instead of a
+          workaround, a task that becomes possible.
+        type: string
+      benefit_kind:
+        description: BenefitKind is the benefit as one of the ranked kinds, optional.
+        type: string
       blocked_by:
         type: string
       created_at:
@@ -11587,7 +11610,23 @@ definitions:
         type: array
       id:
         type: string
+      kind:
+        type: string
       last_reported_at:
+        type: string
+      observed:
+        description: Observed is what was slow, repetitive or awkward, as what the
+          agent did.
+        type: string
+      personas:
+        description: |-
+          Personas and Sessions are how many distinct personas and sessions
+          reported the post (#2885): how widely it is wanted.
+        type: integer
+      proposal:
+        description: |-
+          Proposal is the tool, parameter, action, page or behavior that would
+          remove it.
         type: string
       report_count:
         type: integer
@@ -11595,7 +11634,16 @@ definitions:
         items:
           $ref: '#/definitions/platformfeedback.Report'
         type: array
+      sessions:
+        type: integer
       status:
+        type: string
+      status_reason:
+        type: string
+      status_release:
+        description: |-
+          StatusRelease is the release a post marked done shipped in, and
+          StatusReason why a declined one was declined.
         type: string
       suggestion:
         type: string
@@ -11606,17 +11654,50 @@ definitions:
     type: object
   platformfeedback.Item:
     properties:
+      benefit:
+        description: |-
+          Benefit is what changes: fewer calls or tokens, one step instead of a
+          workaround, a task that becomes possible.
+        type: string
+      benefit_kind:
+        description: BenefitKind is the benefit as one of the ranked kinds, optional.
+        type: string
       blocked_by:
         type: string
       created_at:
         type: string
       id:
         type: string
+      kind:
+        type: string
       last_reported_at:
+        type: string
+      observed:
+        description: Observed is what was slow, repetitive or awkward, as what the
+          agent did.
+        type: string
+      personas:
+        description: |-
+          Personas and Sessions are how many distinct personas and sessions
+          reported the post (#2885): how widely it is wanted.
+        type: integer
+      proposal:
+        description: |-
+          Proposal is the tool, parameter, action, page or behavior that would
+          remove it.
         type: string
       report_count:
         type: integer
+      sessions:
+        type: integer
       status:
+        type: string
+      status_reason:
+        type: string
+      status_release:
+        description: |-
+          StatusRelease is the release a post marked done shipped in, and
+          StatusReason why a declined one was declined.
         type: string
       suggestion:
         type: string
@@ -11635,6 +11716,37 @@ definitions:
         $ref: '#/definitions/platformfeedback.Stats'
       total:
         type: integer
+    type: object
+  platformfeedback.PersonaPrompts:
+    properties:
+      persona:
+        type: string
+      posts:
+        type: integer
+      prompts:
+        $ref: '#/definitions/platformfeedback.PromptKinds'
+      shown:
+        type: integer
+    type: object
+  platformfeedback.PromptKinds:
+    properties:
+      gate:
+        type: integer
+      missing:
+        type: integer
+      pattern:
+        type: integer
+      refusal:
+        type: integer
+    type: object
+  platformfeedback.PromptsResponse:
+    properties:
+      days:
+        type: integer
+      personas:
+        items:
+          $ref: '#/definitions/platformfeedback.PersonaPrompts'
+        type: array
     type: object
   platformfeedback.Report:
     properties:
@@ -11707,17 +11819,30 @@ definitions:
     properties:
       delivery_failures:
         type: integer
+      improvements_open:
+        type: integer
       open:
+        type: integer
+      prompts_this_week:
+        description: |-
+          PromptsThisWeek is how many tool results told an agent to post platform
+          feedback this week (#2885).
         type: integer
       refused_this_week:
         type: integer
       reports_this_week:
         type: integer
     type: object
-  platformfeedback.StatusRequest:
+  platformfeedback.StatusChange:
     properties:
+      reason:
+        example: Covered by trino_export's columns parameter
+        type: string
+      release:
+        example: v1.172.0
+        type: string
       status:
-        example: planned
+        example: done
         type: string
     type: object
   pmtiles.Bounds:
@@ -11767,6 +11892,13 @@ definitions:
       name:
         example: Q4 Revenue Dashboard
         type: string
+      newer_than_published:
+        description: |-
+          NewerUnpublished is reported to the owner and editors by manage_asset
+          get when versions newer than the published one exist (#2510); it is
+          never stored.
+        example: true
+        type: boolean
       owner_email:
         example: alice@example.com
         type: string
@@ -11790,6 +11922,13 @@ definitions:
           ProvenanceSummary describes the provenance of a listing row without
           carrying it. Nil on a single asset read, where Provenance is what the
           reader gets.
+      published_version:
+        description: |-
+          PublishedVersion is the version the owner or an editor published
+          (#2510), 0 for none. While set, readers are served it and the owner and
+          editors keep seeing the newest; a release's pin takes precedence.
+        example: 3
+        type: integer
       released_version:
         description: |-
           ReleasedVersion is the version the current release of the application
@@ -12238,6 +12377,13 @@ definitions:
       name:
         example: Q4 Revenue Dashboard
         type: string
+      newer_than_published:
+        description: |-
+          NewerUnpublished is reported to the owner and editors by manage_asset
+          get when versions newer than the published one exist (#2510); it is
+          never stored.
+        example: true
+        type: boolean
       owner_email:
         example: alice@example.com
         type: string
@@ -12261,6 +12407,13 @@ definitions:
           ProvenanceSummary describes the provenance of a listing row without
           carrying it. Nil on a single asset read, where Provenance is what the
           reader gets.
+      published_version:
+        description: |-
+          PublishedVersion is the version the owner or an editor published
+          (#2510), 0 for none. While set, readers are served it and the owner and
+          editors keep seeing the newest; a release's pin takes precedence.
+        example: 3
+        type: integer
       released_version:
         description: |-
           ReleasedVersion is the version the current release of the application
@@ -13136,6 +13289,13 @@ definitions:
       name:
         example: Q4 Revenue Dashboard
         type: string
+      newer_than_published:
+        description: |-
+          NewerUnpublished is reported to the owner and editors by manage_asset
+          get when versions newer than the published one exist (#2510); it is
+          never stored.
+        example: true
+        type: boolean
       owner_email:
         example: alice@example.com
         type: string
@@ -13159,6 +13319,13 @@ definitions:
           ProvenanceSummary describes the provenance of a listing row without
           carrying it. Nil on a single asset read, where Provenance is what the
           reader gets.
+      published_version:
+        description: |-
+          PublishedVersion is the version the owner or an editor published
+          (#2510), 0 for none. While set, readers are served it and the owner and
+          editors keep seeing the newest; a release's pin takes precedence.
+        example: 3
+        type: integer
       released_version:
         description: |-
           ReleasedVersion is the version the current release of the application
@@ -13271,6 +13438,17 @@ definitions:
       name:
         example: Q4 Performance Review
         type: string
+    type: object
+  portaldomain.AssetGroups:
+    properties:
+      statuses:
+        items:
+          $ref: '#/definitions/portaldomain.FacetCount'
+        type: array
+      tags:
+        items:
+          $ref: '#/definitions/portaldomain.FacetCount'
+        type: array
     type: object
   portaldomain.AssetStatus:
     properties:
@@ -13643,6 +13821,16 @@ definitions:
         example: trino_query
         type: string
     type: object
+  portaldomain.Scope:
+    enum:
+    - mine
+    - shared
+    - all
+    type: string
+    x-enum-varnames:
+    - ScopeMine
+    - ScopeShared
+    - ScopeAll
   portaldomain.SectionSummary:
     properties:
       has_asset:
@@ -21645,6 +21833,269 @@ definitions:
         example: 4
         type: integer
     type: object
+  views.Filters:
+    properties:
+      authors:
+        description: Authors keeps assets owned by any of these addresses.
+        items:
+          type: string
+        type: array
+      collection_id:
+        description: |-
+          CollectionID keeps an asset in that collection, honored only when the
+          person the listing is for can open the collection: one they cannot open
+          matches nothing, so membership of a collection is never revealed to
+          someone it was not shared with.
+        type: string
+      content_types:
+        description: ContentTypes keeps an asset whose content type is any of these.
+        items:
+          type: string
+        type: array
+      created_from:
+        description: |-
+          CreatedFrom, CreatedTo, UpdatedFrom and UpdatedTo bound the asset's
+          created and updated times; From is inclusive, To exclusive.
+        type: string
+      created_to:
+        type: string
+      q:
+        description: Query ranks and filters by relevance, as the portal's search
+          does.
+        example: quarterly revenue
+        type: string
+      scope:
+        allOf:
+        - $ref: '#/definitions/portaldomain.Scope'
+        description: |-
+          Scope is mine, shared or all (the default): which of the assets the
+          person opening the view can open it reads.
+        example: all
+      source_connection:
+        description: |-
+          SourceConnection and SourceTarget keep an asset built from that
+          connection, and from that table, API operation or path, or GraphQL field
+          on it (portal_asset_sources). A table matches as written or by its
+          trailing parts: "orders" and "sales.orders" both match
+          "warehouse.sales.orders". Either may be set alone.
+        type: string
+      source_target:
+        type: string
+      status:
+        description: Status is draft, published, deprecated, or none for assets with
+          none.
+        example: deprecated
+        type: string
+      tags:
+        description: Tags keeps assets carrying every one of these tags.
+        items:
+          type: string
+        type: array
+      updated_from:
+        type: string
+      updated_to:
+        type: string
+      verified:
+        description: Verified keeps assets carrying an unexpired verification.
+        type: boolean
+    type: object
+  views.Layout:
+    enum:
+    - grid
+    - table
+    - board_status
+    - board_tag
+    type: string
+    x-enum-varnames:
+    - LayoutGrid
+    - LayoutTable
+    - LayoutBoardStatus
+    - LayoutBoardTag
+  views.Permission:
+    enum:
+    - ""
+    - viewer
+    - editor
+    - owner
+    type: string
+    x-enum-varnames:
+    - PermissionNone
+    - PermissionViewer
+    - PermissionEditor
+    - PermissionOwner
+  views.Share:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        example: jane@example.com
+        type: string
+      everyone:
+        type: boolean
+      id:
+        example: vsh_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+      permission:
+        allOf:
+        - $ref: '#/definitions/views.Permission'
+        example: viewer
+      shared_with_email:
+        example: bob@example.com
+        type: string
+      shared_with_persona:
+        example: finance
+        type: string
+      shared_with_user_id:
+        type: string
+      view_id:
+        example: view_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+    type: object
+  views.View:
+    properties:
+      created_at:
+        type: string
+      description:
+        example: Everything finance marked deprecated
+        type: string
+      filters:
+        $ref: '#/definitions/views.Filters'
+      id:
+        example: view_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+      layout:
+        allOf:
+        - $ref: '#/definitions/views.Layout'
+        example: grid
+      name:
+        example: Deprecated finance reports
+        type: string
+      owner_email:
+        example: jane@example.com
+        type: string
+      owner_id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+      permission:
+        allOf:
+        - $ref: '#/definitions/views.Permission'
+        description: 'Permission is the caller''s: owner, editor or viewer.'
+        example: owner
+      shares:
+        description: |-
+          Shares is who the view is shared with, on the owner's and an
+          administrator's reads only.
+        items:
+          $ref: '#/definitions/views.Share'
+        type: array
+      sort:
+        example: updated_at:desc
+        type: string
+      updated_at:
+        type: string
+    type: object
+  viewsapi.CreateRequest:
+    properties:
+      description:
+        example: Everything finance marked deprecated
+        type: string
+      filters:
+        $ref: '#/definitions/views.Filters'
+      layout:
+        allOf:
+        - $ref: '#/definitions/views.Layout'
+        description: Layout is grid (the default), table, board_status or board_tag.
+        example: grid
+      name:
+        example: Deprecated finance reports
+        type: string
+      sort:
+        description: |-
+          Sort is column[:dir]: updated_at, created_at, name or size_bytes, asc
+          or desc (default updated_at:desc).
+        example: updated_at:desc
+        type: string
+    type: object
+  viewsapi.RunResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/portaldomain.Asset'
+        type: array
+      groups:
+        $ref: '#/definitions/portaldomain.AssetGroups'
+      limit:
+        example: 50
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      permissions:
+        additionalProperties:
+          $ref: '#/definitions/portaldomain.SharePermission'
+        description: Permissions is the caller's permission on each row they do not
+          own.
+        type: object
+      share_summaries:
+        additionalProperties:
+          $ref: '#/definitions/portaldomain.ShareSummary'
+        description: ShareSummaries describe the rows the caller owns.
+        type: object
+      total:
+        example: 42
+        type: integer
+      view:
+        $ref: '#/definitions/views.View'
+    type: object
+  viewsapi.ShareRequest:
+    properties:
+      everyone:
+        type: boolean
+      permission:
+        allOf:
+        - $ref: '#/definitions/views.Permission'
+        description: Permission is viewer (the default) or editor.
+        example: viewer
+      shared_with_email:
+        example: bob@example.com
+        type: string
+      shared_with_persona:
+        example: finance
+        type: string
+      shared_with_user_id:
+        type: string
+    type: object
+  viewsapi.SharesResponse:
+    properties:
+      shares:
+        items:
+          $ref: '#/definitions/views.Share'
+        type: array
+    type: object
+  viewsapi.UpdateRequest:
+    properties:
+      description:
+        type: string
+      filters:
+        $ref: '#/definitions/views.Filters'
+      layout:
+        allOf:
+        - $ref: '#/definitions/views.Layout'
+        example: board_status
+      name:
+        example: Deprecated finance reports
+        type: string
+      sort:
+        example: name:asc
+        type: string
+    type: object
+  viewsapi.ViewsResponse:
+    properties:
+      views:
+        items:
+          $ref: '#/definitions/views.View'
+        type: array
+    type: object
   webhookapi.AuthInput:
     properties:
       algorithm:
@@ -29599,10 +30050,20 @@ paths:
   /admin/platform-feedback:
     get:
       description: 'Lists what agents reported the platform could not do for them
-        (#2820), newest report first, with how many reports each post has and the
-        counts the page opens on: open posts, reports and refusals this week, and
-        failed deliveries.'
+        (#2820) and the improvements they proposed (#2885), newest report first or
+        ranked by how wanted each post is (reports, distinct personas, sessions, then
+        the benefit it claims), with how many reports, personas and sessions each
+        post has and the counts the page opens on: open posts and improvements, reports
+        and refusals this week, failed deliveries, and prompts shown this week.'
       parameters:
+      - description: blocked or improvement
+        in: query
+        name: kind
+        type: string
+      - description: Rank by how wanted a post is instead of by its newest report
+        in: query
+        name: rank
+        type: boolean
       - description: open, planned, done or declined
         in: query
         name: status
@@ -29702,8 +30163,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: Moves a post to open, planned, done or declined. A status change
-        is not sent to the channels.
+      description: Moves a post to open, planned, done (shipped) or declined. done
+        requires release, the release it shipped in; declined requires reason. An
+        agent that posts a near-duplicate of a done or declined post is refused with
+        that release or reason (#2885). A status change is not sent to the channels.
       parameters:
       - description: Post id
         in: path
@@ -29715,7 +30178,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/platformfeedback.StatusRequest'
+          $ref: '#/definitions/platformfeedback.StatusChange'
       responses:
         "204":
           description: No Content
@@ -29731,6 +30194,35 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Set a platform feedback post's status
+      tags:
+      - Platform feedback
+  /admin/platform-feedback/prompts:
+    get:
+      description: Counts, per persona over the last 7, 30 or 90 days, the tool results
+        that told an agent to post platform feedback (#2885), by kind (a refusal after
+        the session's first, a missing tool, parameter or action, a script save gate,
+        a pattern in the session's calls), against the posts the persona made. A prompt
+        pointing at memory_capture is not counted.
+      parameters:
+      - description: 7, 30 or 90 (default 7)
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/platformfeedback.PromptsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Prompts to post platform feedback, and posts, per persona
       tags:
       - Platform feedback
   /admin/prompt-collections:
@@ -35733,7 +36225,9 @@ paths:
         and each metadata.<key>=<value> requires that value in the asset''s metadata
         (the metadata a script output''s latest version recorded), all combined with
         AND. share_summaries covers the rows the caller owns; permissions gives the
-        caller''s permission on each row they do not.'
+        caller''s permission on each row they do not. A row the caller only reads
+        whose published version is older than its newest is described at the published
+        version (#2510).'
       parameters:
       - description: 'mine, shared or all (default: mine)'
         enum:
@@ -35779,6 +36273,43 @@ paths:
         in: query
         name: verified
         type: boolean
+      - collectionFormat: multi
+        description: Keep assets of any of these content types (#2505)
+        in: query
+        items:
+          type: string
+        name: content_types
+        type: array
+      - description: Keep assets in this collection; a collection the caller cannot
+          open matches nothing
+        in: query
+        name: collection
+        type: string
+      - description: Created at or after (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: created_from
+        type: string
+      - description: Created before (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: created_to
+        type: string
+      - description: Updated at or after (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: updated_from
+        type: string
+      - description: Updated before (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: updated_to
+        type: string
+      - description: Keep assets built from this connection
+        in: query
+        name: source_connection
+        type: string
+      - description: Keep assets built from this table, API operation or path, or
+          GraphQL field
+        in: query
+        name: source_target
+        type: string
       - description: 'Results per page (default: 20)'
         in: query
         name: limit
@@ -36694,6 +37225,147 @@ paths:
       summary: Page an asset's provenance
       tags:
       - Assets
+  /portal/assets/{id}/published-version:
+    delete:
+      description: Clears the asset's published version, so every reader is served
+        the newest again (#2510). The owner, an administrator and an editor may do
+        so.
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/portaldomain.Asset'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Stop pinning an asset's published version
+      tags:
+      - Portal
+    put:
+      consumes:
+      - application/json
+      description: Makes one version of an asset the version its readers (viewer shares,
+        persona shares, a collection's shares, share links) are served from every
+        content route, while the owner and editors keep seeing the newest (#2510).
+        The owner, an administrator and an editor may publish. An asset in a released
+        application is served its release's version and answers 409.
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/assetpublish.publishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/portaldomain.Asset'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Publish a version of an asset
+      tags:
+      - Portal
+  /portal/assets/{id}/published-version/latest:
+    post:
+      description: Makes the asset's newest version the one its readers are served
+        (#2510). Versions saved later are seen by the owner and editors only, until
+        the next publish. The owner, an administrator and an editor may publish.
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/portaldomain.Asset'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Publish an asset's newest version
+      tags:
+      - Portal
   /portal/assets/{id}/references:
     get:
       description: Returns what an asset's content references -- managed resources
@@ -37880,6 +38552,43 @@ paths:
         in: query
         name: verified
         type: boolean
+      - collectionFormat: multi
+        description: Keep assets of any of these content types (#2505)
+        in: query
+        items:
+          type: string
+        name: content_types
+        type: array
+      - description: Keep assets in this collection; a collection the caller cannot
+          open matches nothing
+        in: query
+        name: collection
+        type: string
+      - description: Created at or after (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: created_from
+        type: string
+      - description: Created before (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: created_to
+        type: string
+      - description: Updated at or after (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: updated_from
+        type: string
+      - description: Updated before (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: updated_to
+        type: string
+      - description: Keep assets built from this connection
+        in: query
+        name: source_connection
+        type: string
+      - description: Keep assets built from this table, API operation or path, or
+          GraphQL field
+        in: query
+        name: source_target
+        type: string
       produces:
       - application/json
       responses:
@@ -37957,6 +38666,43 @@ paths:
         in: query
         name: verified
         type: boolean
+      - collectionFormat: multi
+        description: Keep assets of any of these content types (#2505)
+        in: query
+        items:
+          type: string
+        name: content_types
+        type: array
+      - description: Keep assets in this collection; a collection the caller cannot
+          open matches nothing
+        in: query
+        name: collection
+        type: string
+      - description: Created at or after (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: created_from
+        type: string
+      - description: Created before (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: created_to
+        type: string
+      - description: Updated at or after (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: updated_from
+        type: string
+      - description: Updated before (RFC 3339 or YYYY-MM-DD)
+        in: query
+        name: updated_to
+        type: string
+      - description: Keep assets built from this connection
+        in: query
+        name: source_connection
+        type: string
+      - description: Keep assets built from this table, API operation or path, or
+          GraphQL field
+        in: query
+        name: source_target
+        type: string
       - description: 'Results per page (default: 20, max: 100)'
         in: query
         name: limit
@@ -39848,9 +40594,9 @@ paths:
       - Sessions
   /portal/favorites:
     get:
-      description: The assets and collections the caller starred, newest first, that
-        they can still open (#2504). Favorites are private to the caller and grant
-        nothing.
+      description: The assets, collections and saved views (#2505) the caller starred,
+        newest first, that they can still open (#2504). Favorites are private to the
+        caller and grant nothing.
       parameters:
       - description: Entries (default 20, at most 200)
         in: query
@@ -39878,7 +40624,7 @@ paths:
       description: Removes an item from the caller's favorites. Removing one that
         is not starred is not an error.
       parameters:
-      - description: asset or collection
+      - description: asset, collection or view
         in: path
         name: kind
         required: true
@@ -39902,11 +40648,11 @@ paths:
       tags:
       - Library
     put:
-      description: Adds an asset or collection the caller can open to their favorites
-        (#2504). Starring grants nothing and is private to the caller; an item the
-        caller cannot open answers 404.
+      description: Adds an asset, collection or saved view (#2505) the caller can
+        open to their favorites (#2504). Starring grants nothing and is private to
+        the caller; an item the caller cannot open answers 404.
       parameters:
-      - description: asset or collection
+      - description: asset, collection or view
         in: path
         name: kind
         required: true
@@ -42460,9 +43206,9 @@ paths:
       - Prompts
   /portal/recents:
     get:
-      description: The assets and collections the caller opened in the portal, newest
-        first, that they can still open (#2504). An item whose share was revoked is
-        left out, with no placeholder or count.
+      description: The assets, collections and saved views (#2505) the caller opened
+        in the portal, newest first, that they can still open (#2504). An item whose
+        share was revoked is left out, with no placeholder or count.
       parameters:
       - description: Entries (default 20, at most 200)
         in: query
@@ -47563,6 +48309,346 @@ paths:
       summary: Copy a vendor template into an automation
       tags:
       - Scripts
+  /portal/views:
+    get:
+      description: 'The caller''s saved views and the views shared with them, most
+        recently changed first, each with the caller''s permission: owner, editor
+        or viewer (#2505). A view shared with everyone signed in is not listed for
+        a person of an external persona.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/viewsapi.ViewsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List my views
+      tags:
+      - Views
+    post:
+      consumes:
+      - application/json
+      description: 'Saves a named set of filters over assets, owned by the caller
+        (#2505). The view stores the filters, not the assets: opening it lists what
+        matches then, for the person opening it. A person of an external persona creates
+        none.'
+      parameters:
+      - description: The view
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/viewsapi.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/views.View'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Save a view
+      tags:
+      - Views
+  /portal/views/{id}:
+    delete:
+      description: 'Deletes a view: it stops being listed for everyone it was shared
+        with, and leaves their favorites and recents (#2505). Only the owner or an
+        administrator may; the assets it listed are untouched.'
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a view
+      tags:
+      - Views
+    get:
+      description: A view's definition, filter values included, with the caller's
+        permission on it (#2505). A view that does not exist, is deleted, or is not
+        shared with the caller answers 404.
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.View'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read a view
+      tags:
+      - Views
+    patch:
+      consumes:
+      - application/json
+      description: Changes a view's name, description, filters, sort or layout; a
+        field the body leaves out is kept (#2505). The owner, an editor share's recipient
+        or an administrator may; a viewer share's recipient is refused with 403.
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/viewsapi.UpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/views.View'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change a view
+      tags:
+      - Views
+  /portal/views/{id}/run:
+    get:
+      description: 'The assets the view''s filters match that the caller can open,
+        a page at a time, with the counts per status and per tag a board lays out
+        (#2505). The view is run for the caller, never with its owner''s access: an
+        asset the caller cannot open is not returned and not counted. A view with
+        a query is ranked by relevance, as asset search ranks, and its counts are
+        over the ranked page.'
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Results per page (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Offset into the results (default 0)
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/viewsapi.RunResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Run a view
+      tags:
+      - Views
+  /portal/views/{id}/shares:
+    get:
+      description: Who a view is shared with and as what (#2505). Only the owner or
+        an administrator may list them.
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/viewsapi.SharesResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a view's shares
+      tags:
+      - Views
+    post:
+      consumes:
+      - application/json
+      description: 'Shares a view with a person (by user id or address), a persona,
+        or everyone signed in, as viewer or editor (#2505). Everyone signed in leaves
+        out people whose persona is external; a guest gets a view only through a share
+        to their persona or address, and as a viewer. Sharing a view shares its definition
+        only: each recipient sees the assets they can open. Sharing the same audience
+        again replaces its permission. Only the owner or an administrator may.'
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The audience and permission
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/viewsapi.ShareRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/views.Share'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Share a view
+      tags:
+      - Views
+  /portal/views/{id}/shares/{shareId}:
+    delete:
+      description: 'Revokes one share of a view (#2505): its audience stops seeing
+        the view at once. Only the owner or an administrator may.'
+      parameters:
+      - description: View id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Share id
+        in: path
+        name: shareId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Stop sharing a view
+      tags:
+      - Views
   /portal/worklist/mentions:
     get:
       description: Feedback threads where a comment @-mentioned the caller, most recently
@@ -49626,6 +50712,8 @@ tags:
     description: "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."
   - name: "Library"
     description: "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."
+  - name: "Views"
+    description: "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."
   - name: "External users"
     description: "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."
 
@@ -49653,6 +50741,7 @@ x-tagGroups:
       - "Resources"
       - "Shares"
       - "Tables"
+      - "Views"
   - name: "Admin API"
     tags:
       - "Sites"

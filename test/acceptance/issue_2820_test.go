@@ -118,7 +118,8 @@ func TestIssue2820_APostReachesTheChannelAsAnEnvelope(t *testing.T) {
 	if data["id"] != id || data["trying_to"] != trying || data["tool"] != "trino_query" {
 		t.Errorf("the envelope's data = %v", data)
 	}
-	allowed := []string{"id", "trying_to", "blocked_by", "tool", "suggestion", "calls", "persona"}
+	// kind names which of a post's two shapes it is (#2885).
+	allowed := []string{"id", "kind", "trying_to", "blocked_by", "tool", "suggestion", "calls", "persona"}
 	for k := range data {
 		if !slices.Contains(allowed, k) {
 			t.Errorf("the envelope carries %q, which a post never sends", k)

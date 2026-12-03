@@ -223,6 +223,11 @@ jobs:
           # shellcheck disable=SC2086 # one word per package
           go test -v -race -coverprofile=coverage.out -covermode=atomic $pkgs
 
+      # The engineering-posture and evaluator-page figures (README.md, docs/llms*.txt,
+      # docs/reference/evaluating.md) checked against the tree (#2887).
+      - name: Posture figures hold
+        run: make posture-check
+
       # The integration-tagged test/e2e tests that need none of the e2e
       # services, the same target `make verify` runs (#2342). Only the E2E
       # Nightly ran the package before, so a test pinning the old behavior of a

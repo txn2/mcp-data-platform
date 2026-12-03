@@ -44,6 +44,7 @@ const KNOWN_ROUTES: readonly string[] = [
   "/unused",
   "/duplicates",
   "/trash",
+  "/views",
   "/activity",
   "/apis",
   "/activity/sessions",
@@ -102,6 +103,8 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   ...Object.values(SITE_ROUTES),
   /^\/assets\/.+$/,
   /^\/shared\/assets\/.+$/,
+  // One saved view (#2505).
+  /^\/views\/[^/]+$/,
   /^\/activity\/sessions\/.+$/,
   /^\/activity\/calls\/.+$/,
   /^\/collections\/[^/]+$/,

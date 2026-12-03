@@ -18,6 +18,8 @@
 
 **[Documentation](https://mcp-data-platform.txn2.com/)** | **[Installation](https://mcp-data-platform.txn2.com/server/installation/)** | **[Quick Start](#quick-start)** | **[Go Library](https://mcp-data-platform.txn2.com/library/overview/)**
 
+> **For evaluators.** Contributor count, stars and GitHub review comments stand in for testing, review and documentation, and this project measures those directly. Line coverage is above 90% ([Codecov](https://codecov.io/gh/txn2/mcp-data-platform)). A change merges only after race-detector tests, real-PostgreSQL tests, migration tests on two PostgreSQL versions and acceptance tests through a real MCP client, with mutation and fuzz testing on top, and each change is reviewed for correctness and then for security before it is committed. [The evidence, each claim linked to its proof](https://mcp-data-platform.txn2.com/reference/evaluating/).
+
 **Your AI assistant can run SQL. But it doesn't know that `cust_id` contains PII, that the table has an open data-quality incident, or who to ask when something breaks.**
 
 mcp-data-platform fixes that. It is a single MCP server that connects AI assistants to your data infrastructure and enriches every response with business context from its own catalog: query a table and get its meaning, owners, tags, glossary terms, and open incidents in the same call.
@@ -261,7 +263,7 @@ The parts an auditor reaches for first:
 
 More than 1.25 lines of test code per line of production Go, with the security-critical packages carrying the highest ratios in the tree: `pkg/oauth` and `pkg/middleware` are both above 2:1. Fuzz targets cover `pkg/oauth`, `pkg/auth`, `pkg/platform` and `pkg/middleware`, and every parser of untrusted input under `internal/`: `internal/pglex`, `internal/pgtext`, `internal/sqltables`, `internal/webhook/jsonpath`, `internal/webhook/whevent`, `internal/webhook/whauth`, `internal/hmacsig`, `internal/unarchive`, `internal/pmtiles`, `internal/imapmail`, `internal/mailtrust`, `internal/untrusted`, `internal/gqlschema`, `internal/swagger2`, `internal/pathtemplate`, `internal/tableparquet`, `internal/scriptprintf`, `internal/scriptre` and `internal/totp`. A daily workflow fuzzes each one, and a failing input is committed so `go test` replays it. Every PR passes race-detector tests, `golangci-lint`, `gosec`, and Semgrep and CodeQL SAST, under a coverage floor enforced in CI. Release artifacts are Cosign-signed with GitHub build-provenance attestations, and supply-chain posture is tracked by [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/txn2/mcp-data-platform).
 
-Those ratios are claims a reader can check, so they are kept true mechanically rather than by hand: `make posture-check` recomputes them and fails when the tree crosses a stated line.
+Those ratios are claims a reader can check, so they are kept true mechanically rather than by hand: `make posture-check` recomputes them and fails when the tree crosses a stated line. The rest of the evidence (coverage, the gates a change passes, acceptance tests, the security process, releases and documentation) is on one page, [Evaluating This Project](https://mcp-data-platform.txn2.com/reference/evaluating/), where each claim links to its proof.
 
 ## Ecosystem
 

@@ -36,8 +36,14 @@ func serveAdmin(t *testing.T, svc *Service, method, path, body string) *httptest
 
 func itemRow() *sqlmock.Rows {
 	now := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
-	return sqlmock.NewRows([]string{"id", "trying_to", "blocked_by", "tool", "suggestion", "status", "report_count", "created_at", "last_reported_at"}).
-		AddRow("pfb_1", "list shared assets", "no filter", "manage_asset", "add scope", StatusOpen, 3, now, now)
+	return sqlmock.NewRows(itemCols).
+		AddRow("pfb_1", KindBlocked, "list shared assets", "no filter", "manage_asset", "add scope", "", "", "", "", StatusOpen, "", "", 3, 2, 3, now, now)
+}
+
+// itemCols is the columns scanItem reads.
+var itemCols = []string{
+	"id", "kind", "trying_to", "blocked_by", "tool", "suggestion", "observed", "proposal", "benefit",
+	"benefit_kind", "status", "status_release", "status_reason", "report_count", "personas", "sessions", "created_at", "last_reported_at",
 }
 
 func TestRoutes_Settings(t *testing.T) {
@@ -74,16 +80,16 @@ func TestRoutes_Settings(t *testing.T) {
 func TestRoutes_ListAndGet(t *testing.T) {
 	svc, mock, _ := wired(t, nil)
 	now := time.Now()
-	mock.ExpectQuery(qList).WithArgs(StatusOpen, "manage_asset", "%shared%", 50, 0).WillReturnRows(
-		sqlmock.NewRows([]string{"id", "trying_to", "blocked_by", "tool", "suggestion", "status", "report_count", "created_at", "last_reported_at", "total"}).
-			AddRow("pfb_1", "list shared assets", "no filter", "manage_asset", "", StatusOpen, 3, now, now, 7))
-	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "r", "f", "d"}).AddRow(4, 9, 2, 1))
+	mock.ExpectQuery(qList).WithArgs(StatusOpen, "manage_asset", "%shared%", 50, 0, "").WillReturnRows(
+		sqlmock.NewRows(append(itemCols, "total")).
+			AddRow("pfb_1", KindBlocked, "list shared assets", "no filter", "manage_asset", "", "", "", "", "", StatusOpen, "", "", 3, 2, 3, now, now, 7))
+	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "p"}).AddRow(4, 5, 9, 2, 1, 6))
 	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?status=open&tool=manage_asset&q=shared&limit=900&offset=-3", "")
 	var page ListResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("list = %d %s", rec.Code, rec.Body)
 	}
-	if page.Total != 7 || len(page.Posts) != 1 || page.Posts[0].ReportCount != 3 || page.Stats != (Stats{Open: 4, ReportsThisWeek: 9, RefusedThisWeek: 2, DeliveryFailures: 1}) {
+	if page.Total != 7 || len(page.Posts) != 1 || page.Posts[0].ReportCount != 3 || page.Stats != (Stats{Open: 4, ImprovementsOpen: 5, ReportsThisWeek: 9, RefusedThisWeek: 2, DeliveryFailures: 1, PromptsThisWeek: 6}) {
 		t.Errorf("page = %+v", page)
 	}
 
@@ -145,16 +151,26 @@ func TestRoutes_Status(t *testing.T) {
 	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"shipped"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown status = %d", rec.Code)
 	}
-	mock.ExpectExec(qSetStatus).WithArgs("pfb_1", StatusPlanned, "admin@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
-	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"planned"}`); rec.Code != http.StatusNoContent {
+	mock.ExpectExec(qSetStatus).WithArgs("pfb_1", StatusPlanned, "admin@example.com", "", "").WillReturnResult(sqlmock.NewResult(0, 1))
+	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"planned","release":"v1","reason":"r"}`); rec.Code != http.StatusNoContent {
 		t.Errorf("a status change = %d %s", rec.Code, rec.Body)
 	}
-	mock.ExpectExec(qSetStatus).WillReturnResult(sqlmock.NewResult(0, 0))
-	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"done"}`); rec.Code != http.StatusNotFound {
+	for body, want := range map[string]string{
+		`{"status":"done"}`:     "release",
+		`{"status":"declined"}`: "reason",
+		`{"status":"done","release":"` + strings.Repeat("v", maxRelease+1) + `"}`:   "release",
+		`{"status":"declined","reason":"` + strings.Repeat("r", maxReason+1) + `"}`: "reason",
+	} {
+		if rec := serveAdmin(t, svc, http.MethodPut, path, body); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	mock.ExpectExec(qSetStatus).WithArgs("pfb_1", StatusDone, "admin@example.com", "v1.172.0", "").WillReturnResult(sqlmock.NewResult(0, 0))
+	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"done","release":" v1.172.0 ","reason":"dropped"}`); rec.Code != http.StatusNotFound {
 		t.Errorf("a missing post = %d", rec.Code)
 	}
-	mock.ExpectExec(qSetStatus).WillReturnError(errDown)
-	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"declined"}`); rec.Code != http.StatusInternalServerError {
+	mock.ExpectExec(qSetStatus).WithArgs("pfb_1", StatusDeclined, "admin@example.com", "", "covered").WillReturnError(errDown)
+	if rec := serveAdmin(t, svc, http.MethodPut, path, `{"status":"declined","reason":"covered"}`); rec.Code != http.StatusInternalServerError {
 		t.Errorf("a failed write = %d", rec.Code)
 	}
 	met(t, mock)
@@ -209,9 +225,9 @@ func TestStore_ScanFailures(t *testing.T) {
 	if _, err := svc.store.deliveries(ctx, "k"); err == nil {
 		t.Error("deliveries read a short row")
 	}
-	mock.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_1", "t", "bad"))
-	if _, err := svc.store.open(ctx); err == nil {
-		t.Error("open read a bad embedding")
+	mock.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_1", "t", StatusOpen, "", "", "bad"))
+	if _, err := svc.store.candidates(ctx, KindBlocked); err == nil {
+		t.Error("candidates read a bad embedding")
 	}
 	met(t, mock)
 }

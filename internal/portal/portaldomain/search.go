@@ -3,6 +3,7 @@ package portaldomain
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 // Search result limits. DefaultSearchLimit is the top-K returned when the caller
@@ -117,8 +118,43 @@ type RankedAssetQuery struct {
 	// Status and Verified narrow as AssetFilter's do (#2502, #2503).
 	Status   string
 	Verified bool
-	Limit    int
-	Offset   int
+	// Narrow is the further filters a view saves (#2505).
+	Narrow AssetNarrow
+	Limit  int
+	Offset int
+}
+
+// AssetNarrow is the filters a view saves beyond the listing's own (#2505):
+// any of several content types, membership of one collection, a created and an
+// updated date range, and the source an asset was built from. The zero value
+// narrows nothing.
+type AssetNarrow struct {
+	// ContentTypes keeps an asset whose content type is any of these.
+	ContentTypes []string `json:"content_types,omitempty"`
+	// CollectionID keeps an asset in that collection, honored only when the
+	// person the listing is for can open the collection: one they cannot open
+	// matches nothing, so membership of a collection is never revealed to
+	// someone it was not shared with.
+	CollectionID string `json:"collection_id,omitempty"`
+	// CreatedFrom, CreatedTo, UpdatedFrom and UpdatedTo bound the asset's
+	// created and updated times; From is inclusive, To exclusive.
+	CreatedFrom *time.Time `json:"created_from,omitempty"`
+	CreatedTo   *time.Time `json:"created_to,omitempty"`
+	UpdatedFrom *time.Time `json:"updated_from,omitempty"`
+	UpdatedTo   *time.Time `json:"updated_to,omitempty"`
+	// SourceConnection and SourceTarget keep an asset built from that
+	// connection, and from that table, API operation or path, or GraphQL field
+	// on it (portal_asset_sources). A table matches as written or by its
+	// trailing parts: "orders" and "sales.orders" both match
+	// "warehouse.sales.orders". Either may be set alone.
+	SourceConnection string `json:"source_connection,omitempty"`
+	SourceTarget     string `json:"source_target,omitempty"`
+}
+
+// IsZero reports whether the narrow narrows nothing.
+func (n AssetNarrow) IsZero() bool {
+	return len(n.ContentTypes) == 0 && n.CollectionID == "" && n.CreatedFrom == nil && n.CreatedTo == nil &&
+		n.UpdatedFrom == nil && n.UpdatedTo == nil && n.SourceConnection == "" && n.SourceTarget == ""
 }
 
 // RankedCollectionQuery is RankedAssetQuery for collections.
@@ -155,6 +191,19 @@ type CollectionReachSearcher interface {
 // AssetFaceter computes the tag and author facets over a listing's filter.
 type AssetFaceter interface {
 	AssetFacets(ctx context.Context, filter AssetFilter) (AssetFacets, error)
+}
+
+// AssetGroups counts the assets a listing filter covers by status ("none" for
+// an asset with none) and by tag, keeping every filter: the columns of a board
+// a view lays out (#2505).
+type AssetGroups struct {
+	Statuses []FacetCount `json:"statuses"`
+	Tags     []FacetCount `json:"tags"`
+}
+
+// AssetGrouper counts a listing's assets by status and by tag.
+type AssetGrouper interface {
+	AssetGroupCounts(ctx context.Context, filter AssetFilter) (AssetGroups, error)
 }
 
 // CollectionAuthorFaceter lists the authors of the collections a reach covers.
@@ -250,6 +299,10 @@ type Reach struct {
 	Owner   AssetOwner
 	Persona string
 	Scope   Scope
+	// External is true for a person whose persona is external (#2092). A
+	// view shared with everyone signed in is not shared with them (#2505);
+	// nothing else reads it.
+	External bool
 }
 
 // NewReach builds a person's reach. The identifiers are normalized the way
