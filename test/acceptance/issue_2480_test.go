@@ -112,7 +112,11 @@ func TestIssue2480_ABurstToAnUnboundSourceDoesNotReadScriptsPerDelivery(t *testi
 	idle := issue2480ScriptReads(t, db) - before
 
 	t.Logf("%d deliveries in %s read scripts %d times; the same time idle, %d", deliveries, elapsed.Round(time.Millisecond), burst, idle)
-	if extra := burst - idle; extra >= 30 {
+	// The per-delivery lookup read scripts once a delivery. Other background
+	// work on a stack earlier criteria filled reads it too, in passes of a
+	// dozen or so that land in either window, so the bound is half the
+	// deliveries: never reached by that work, always by the lookup.
+	if extra := burst - idle; extra >= deliveries/2 {
 		t.Fatalf("%d deliveries to an unbound source scanned scripts %d times more than idle; the per-delivery lookup is back", deliveries, extra)
 	}
 }
