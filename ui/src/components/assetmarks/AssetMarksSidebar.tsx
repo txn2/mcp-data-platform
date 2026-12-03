@@ -93,6 +93,11 @@ export function describeMarkEvent(e: AssetMarkEvent): string {
   if (e.kind === "verification") {
     return e.to ? "Verified" : "Verification removed";
   }
+  // #2510: from and to are version numbers.
+  if (e.kind === "published") {
+    if (!e.to) return `Stopped pinning version ${e.from}`;
+    return e.from ? `Published version ${e.from} → ${e.to}` : `Published version ${e.to}`;
+  }
   if (!e.to) return `Status cleared (was ${label(e.from)})`;
   return e.from ? `Status ${label(e.from)} → ${label(e.to)}` : `Status set to ${label(e.to)}`;
 }

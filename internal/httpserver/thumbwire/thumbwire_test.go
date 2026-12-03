@@ -139,6 +139,7 @@ type fakeSource struct {
 func (f *fakeSource) Config() *platform.Config                      { return &f.cfg }
 func (f *fakeSource) PortalAssetStore() portal.AssetStore           { return f.assets }
 func (f *fakeSource) PortalS3Client() portal.S3Client               { return f.assetBlobs }
+func (*fakeSource) PortalVersionStore() portal.VersionStore         { return nil }
 func (*fakeSource) PortalContentRefStore() assetrefs.Store          { return nil }
 func (f *fakeSource) PortalCollectionStore() portal.CollectionStore { return f.collections }
 func (f *fakeSource) ResourceStore() resource.Store                 { return f.resources }

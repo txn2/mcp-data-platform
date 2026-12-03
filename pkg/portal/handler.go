@@ -430,7 +430,7 @@ func NewHandler(deps Deps, authMiddle func(http.Handler) http.Handler) *Handler 
 	}
 	h.reach = reachapi.New(reachapi.Config{
 		Assets: deps.AssetStore, Collections: deps.CollectionStore, Shares: deps.ShareStore, Access: h.access,
-		Embed: h.embedSearchQuery,
+		Versions: deps.VersionStore, Embed: h.embedSearchQuery,
 	})
 	h.viewerAssets = contentviewer.Handler()
 	h.refLimiter = viewerlimit.New(refRateLimit(deps.RateLimit, deps.MaxRefs), deps.RateLimitResolver, httpobs.LimiterPortalRefs)
@@ -832,7 +832,7 @@ type paginatedResponse struct {
 // listAssets handles GET /api/v1/portal/assets.
 //
 // @Summary      List assets
-// @Description  Returns paginated assets the current user can open in the given scope: mine (owned, the default), shared (shared with them by user, address or persona, directly or through a shared collection) or all. A repeated tag requires every named tag, a repeated owner matches any named owner address, and each metadata.<key>=<value> requires that value in the asset's metadata (the metadata a script output's latest version recorded), all combined with AND. share_summaries covers the rows the caller owns; permissions gives the caller's permission on each row they do not.
+// @Description  Returns paginated assets the current user can open in the given scope: mine (owned, the default), shared (shared with them by user, address or persona, directly or through a shared collection) or all. A repeated tag requires every named tag, a repeated owner matches any named owner address, and each metadata.<key>=<value> requires that value in the asset's metadata (the metadata a script output's latest version recorded), all combined with AND. share_summaries covers the rows the caller owns; permissions gives the caller's permission on each row they do not. A row the caller only reads whose published version is older than its newest is described at the published version (#2510).
 // @Tags         Assets
 // @Produce      json
 // @Param        scope         query  string   false  "mine, shared or all (default: mine)"  Enums(mine, shared, all)
@@ -842,6 +842,14 @@ type paginatedResponse struct {
 // @Param        metadata.key  query  string   false  "Filter by a metadata value, as metadata.<key>=<value>; several are ANDed"
 // @Param        status        query  string   false  "Filter by status, or none for assets without one"  Enums(draft, published, deprecated, none)
 // @Param        verified      query  boolean  false  "Only assets carrying an unexpired verification"
+// @Param        content_types      query  []string false  "Keep assets of any of these content types (#2505)"  collectionFormat(multi)
+// @Param        collection         query  string   false  "Keep assets in this collection; a collection the caller cannot open matches nothing"
+// @Param        created_from       query  string   false  "Created at or after (RFC 3339 or YYYY-MM-DD)"
+// @Param        created_to         query  string   false  "Created before (RFC 3339 or YYYY-MM-DD)"
+// @Param        updated_from       query  string   false  "Updated at or after (RFC 3339 or YYYY-MM-DD)"
+// @Param        updated_to         query  string   false  "Updated before (RFC 3339 or YYYY-MM-DD)"
+// @Param        source_connection  query  string   false  "Keep assets built from this connection"
+// @Param        source_target      query  string   false  "Keep assets built from this table, API operation or path, or GraphQL field"
 // @Param        limit         query  integer  false  "Results per page (default: 20)"
 // @Param        offset        query  integer  false  "Offset for pagination (default: 0)"
 // @Param        sort          query  string   false  "Sort column (default: updated_at)"  Enums(updated_at, created_at, name, size_bytes)
@@ -878,6 +886,7 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request) {
 		ContentType: r.URL.Query().Get("content_type"),
 		Tags:        r.URL.Query()["tag"],
 		Metadata:    metadataFilter(r.URL.Query()),
+		Narrow:      reachapi.Narrow(r),
 		Limit:       intParam(r, paramLimit, defaultLimit),
 		Offset:      intParam(r, paramOffset, 0),
 		SortBy:      sortBy,
@@ -964,11 +973,6 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The captures are bounded here rather than in the store, which every
-	// internal reader shares: a copy and an export adapter carry the asset's
-	// whole provenance forward, and only what goes over the wire is cut (#1623).
-	asset.Provenance = portaldomain.BoundedProvenance(asset.Provenance, portaldomain.ProvenanceCapturesInline)
-
 	resp := assetResponse{Asset: *asset, IsOwner: access.OwnsAsset(asset, user)}
 
 	if !resp.IsOwner {
@@ -987,6 +991,16 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.SharePermission = perm
 	}
+	// A reader of a published version is shown its record (#2510).
+	newest, _ := h.access.VersionReach(r.Context(), asset, user)
+	if err := portaldomain.ShowAt(r.Context(), h.deps.VersionStore, &resp.Asset, newest); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to read the published version")
+		return
+	}
+	// The captures are bounded here rather than in the store, which every
+	// internal reader shares: a copy and an export adapter carry the asset's
+	// whole provenance forward, and only what goes over the wire is cut (#1623).
+	resp.Provenance = portaldomain.BoundedProvenance(resp.Provenance, portaldomain.ProvenanceCapturesInline)
 
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -1037,14 +1051,15 @@ func (h *Handler) getAssetContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, errStorageNotReady)
 		return
 	}
-	// An application's release holds the asset at its pinned version (#2411).
-	if asset, err = portaldomain.Served(r.Context(), h.deps.VersionStore, asset); err != nil {
+	// A release's pin (#2411) is served to everyone, a published version
+	// (#2510) to readers; the owner and editors read the newest.
+	if asset, err = portaldomain.ServedFor(r.Context(), h.deps.VersionStore, asset, h.access.EditsAsset(r.Context(), asset, user)); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to retrieve content")
 		return
 	}
 
 	// A byte range of binary content is read by range: see serveAssetRange.
-	if h.serveAssetRange(w, r, id) {
+	if h.serveRangeOf(w, r, asset) {
 		return
 	}
 
@@ -1610,7 +1625,8 @@ func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
 	if !h.canViewAsset(w, r, id, asset, user) {
 		return
 	}
-	if !h.access.SeesAssetHistory(r.Context(), asset, user) {
+	newest, history := h.access.VersionReach(r.Context(), asset, user)
+	if !history {
 		writeError(w, http.StatusForbidden, access.ErrHistoryNotShared)
 		return
 	}
@@ -1621,7 +1637,7 @@ func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
 
 	limit := intParam(r, paramLimit, defaultLimit)
 	offset := intParam(r, paramOffset, 0)
-	versions, total, err := h.deps.VersionStore.ListByAsset(r.Context(), id, limit, offset)
+	versions, total, err := portaldomain.ListUpTo(r.Context(), h.deps.VersionStore, asset, newest, portaldomain.VersionPage{Limit: limit, Offset: offset})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list versions")
 		return
@@ -1683,7 +1699,7 @@ func (h *Handler) getVersionContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid version number")
 		return
 	}
-	if versionNum != asset.CurrentVersion && versionNum != asset.ServedVersion() && !h.access.SeesAssetHistory(r.Context(), asset, user) {
+	if !h.access.MayReadVersion(r.Context(), asset, user, versionNum) {
 		writeError(w, http.StatusForbidden, access.ErrHistoryNotShared)
 		return
 	}
@@ -2886,6 +2902,11 @@ func (h *Handler) copyAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A reader copies the version they are served, never a newer one (#2510).
+	if asset, err = portaldomain.ServedFor(r.Context(), h.deps.VersionStore, asset, h.access.EditsAsset(r.Context(), asset, user)); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to read source content")
+		return
+	}
 	newAsset, copyErr := h.performAssetCopy(r.Context(), asset, user)
 	if copyErr != nil {
 		writeError(w, copyErr.code, copyErr.msg)

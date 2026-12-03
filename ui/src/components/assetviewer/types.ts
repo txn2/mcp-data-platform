@@ -49,6 +49,11 @@ export interface AssetViewerProps {
    */
   phoneMarkControls?: ReactNode;
   /**
+   * Notes shown under the status banner, above the content: the published
+   * version note the owner and editors read (#2510).
+   */
+  contentNotes?: ReactNode;
+  /**
    * The reader may put this asset into a collection from the viewer (#2260).
    * The portal's own viewer sets it; the admin viewer reads assets it does not
    * file.

@@ -56,7 +56,9 @@ func (h *Handler) mintContentURL(w http.ResponseWriter, r *http.Request) {
 	if !h.canViewAsset(w, r, id, asset, user) {
 		return
 	}
-	version, ttl, err := contenturl.Params(r.URL.Query(), asset.ServedVersion())
+	// A link minted with no version names the version the caller reads: the
+	// newest for the people editing the asset, the published one for readers.
+	version, ttl, err := contenturl.Params(r.URL.Query(), asset.VersionFor(h.access.EditsAsset(r.Context(), asset, user)))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -64,8 +66,9 @@ func (h *Handler) mintContentURL(w http.ResponseWriter, r *http.Request) {
 	// A link outlives the session that minted it, so a viewer's link names
 	// the version served only, as their own reads do (#2226, #2411): an
 	// application release holding the asset at an earlier version keeps
-	// the newest one from a viewer's link too (#2742).
-	if version != asset.ServedVersion() && !h.access.SeesAssetHistory(r.Context(), asset, user) {
+	// the newest one from a viewer's link too (#2742), as does a published
+	// version (#2510).
+	if !h.access.MayReadVersion(r.Context(), asset, user, version) {
 		writeError(w, http.StatusForbidden, access.ErrHistoryNotShared)
 		return
 	}

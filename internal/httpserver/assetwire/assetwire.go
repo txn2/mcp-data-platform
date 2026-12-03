@@ -8,11 +8,13 @@ package assetwire
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetbulk"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetpublish"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetverify"
@@ -31,14 +33,27 @@ func Wire(deps *portal.Deps, p *platform.Platform) {
 	if db == nil || deps.AssetStore == nil {
 		return
 	}
+	status := assetstatus.New(db)
+	publish := Publisher(db)
+	bindPublishTool(p, publish)
+	saved, viewRoutes := viewsMount(deps, p)
 	deps.Mounts = append(deps.Mounts,
-		assetstatus.Mount(assetstatus.New(db), deps.AssetStore),
+		assetstatus.Mount(status, deps.AssetStore),
+		assetpublish.Mount(publish, deps.AssetStore), // the published version readers see (#2510)
 		assetverify.Mount(assetverify.New(db), deps.AssetStore),
 		assetlinks.Mount(assetlinks.New(db), deps.AssetStore),
-		libraryMount(deps, p),                    // favorites, recents, trash, unused, duplicates (#2504, #2509)
+		libraryMount(deps, p, saved),             // favorites, recents, trash, unused, duplicates (#2504, #2509)
 		assetbulk.Mount(deps.AssetStore),         // bulk actions (#2507)
 		assettags.MountPortal(assettags.New(db)), // the tags a person can see (#2508)
+		viewRoutes,                               // saved views (#2505)
 	)
+}
+
+// Publisher is the published-version service the portal routes and
+// manage_asset share (#2510). Publishing a version marks an asset with no
+// status, or a Draft, Published; a Deprecated asset keeps its status.
+func Publisher(db *sql.DB) *assetpublish.Service {
+	return &assetpublish.Service{Store: assetpublish.New(db), Status: assetstatus.New(db), SetsStatus: true}
 }
 
 // StartReminders starts the pass that reminds the person who verified an

@@ -7,7 +7,8 @@ import { apiFetch, apiFetchRaw, ApiError } from "../client";
 // from. Every list is read by the server under the reach rule, so an item the
 // caller can no longer open is simply absent.
 
-export type LibraryKind = "asset" | "collection";
+/** What a library entry is: saved views (#2505) are starred and opened too. */
+export type LibraryKind = "asset" | "collection" | "view";
 
 export interface LibraryItem {
   kind: LibraryKind;

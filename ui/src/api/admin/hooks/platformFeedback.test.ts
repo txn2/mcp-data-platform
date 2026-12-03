@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   usePlatformFeedbackList,
+  usePlatformFeedbackPrompts,
   useResendPlatformFeedback,
   useSetPlatformFeedbackSettings,
   useSetPlatformFeedbackStatus,
@@ -47,9 +48,9 @@ describe("platform feedback hooks (#2820)", () => {
     const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal("fetch", fetchMock);
     const status = renderHook(() => useSetPlatformFeedbackStatus("pfb_1"), { wrapper: wrapper() });
-    await act(() => status.result.current.mutateAsync("planned"));
+    await act(() => status.result.current.mutateAsync({ status: "done", release: "v1.172.0" }));
     expect(fetchMock.mock.calls[0]![0]).toContain("/platform-feedback/pfb_1/status");
-    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({ status: "planned" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({ status: "done", release: "v1.172.0" });
     const resend = renderHook(() => useResendPlatformFeedback("pfb_1"), { wrapper: wrapper() });
     await act(() => resend.result.current.mutateAsync("ops"));
     expect(fetchMock.mock.calls[1]![0]).toContain("/platform-feedback/pfb_1/resend");
@@ -59,6 +60,25 @@ describe("platform feedback hooks (#2820)", () => {
   it("throws the server's refusal", async () => {
     vi.stubGlobal("fetch", vi.fn(() => json({ detail: "status is open, planned, done or declined" }, 400)));
     const { result } = renderHook(() => useSetPlatformFeedbackStatus("pfb_1"), { wrapper: wrapper() });
-    await expect(act(() => result.current.mutateAsync("open"))).rejects.toThrow("status is open, planned, done or declined");
+    await expect(act(() => result.current.mutateAsync({ status: "open" }))).rejects.toThrow("status is open, planned, done or declined");
+  });
+
+  it("asks for improvements ranked by demand (#2885)", async () => {
+    const fetchMock = vi.fn((_url: string) => json({ posts: [], total: 0, stats: {} }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => usePlatformFeedbackList({ kind: "improvement", rank: true }), { wrapper: wrapper() });
+    await vi.waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const url = fetchMock.mock.calls[0]![0];
+    expect(url).toContain("kind=improvement");
+    expect(url).toContain("rank=true");
+  });
+
+  it("reads the prompts per persona for a period (#2885)", async () => {
+    const fetchMock = vi.fn((_url: string) => json({ days: 30, personas: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => usePlatformFeedbackPrompts(30), { wrapper: wrapper() });
+    await vi.waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(fetchMock.mock.calls[0]![0]).toContain("/api/v1/admin/platform-feedback/prompts?days=30");
+    expect(result.current.data?.days).toBe(30);
   });
 });

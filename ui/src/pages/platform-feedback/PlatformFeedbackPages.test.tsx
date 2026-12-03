@@ -1,17 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { PlatformFeedbackDetail, PlatformFeedbackList } from "@/api/admin/hooks";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { PlatformFeedbackDetail, PlatformFeedbackList, PlatformFeedbackPrompts } from "@/api/admin/hooks";
 
 const setStatus = vi.fn();
 const resend = vi.fn();
 let list: PlatformFeedbackList;
+let detail: PlatformFeedbackDetail;
+let prompts: { data?: PlatformFeedbackPrompts; isLoading: boolean; isError: boolean };
+let statusError: Error | null = null;
 let enabled = true;
 let lastFilter: unknown;
+let lastDays: number | undefined;
 const at = new Date().toISOString();
 
 const post: PlatformFeedbackDetail = {
-  id: "pfb_1", trying_to: "List the assets shared with me", blocked_by: "manage_asset has no filter for shared items",
-  tool: "manage_asset", suggestion: "A shared_with_me filter", status: "open", report_count: 7, created_at: at, last_reported_at: at,
+  id: "pfb_1", kind: "blocked", trying_to: "List the assets shared with me", blocked_by: "manage_asset has no filter for shared items",
+  tool: "manage_asset", suggestion: "A shared_with_me filter", status: "open", report_count: 7, personas: 2, sessions: 3,
+  created_at: at, last_reported_at: at,
   reports: [{ persona: "analyst", calls: ["mcp:call:9f3c21"], reported_at: at }],
   deliveries: [
     { channel: "ops-webhook", status: "sent", attempts: 1, sent_at: at },
@@ -19,40 +24,93 @@ const post: PlatformFeedbackDetail = {
   ],
 };
 
-vi.mock("@/api/admin/hooks", async (orig) => ({
-  PLATFORM_FEEDBACK_STATUSES: (await orig<typeof import("@/api/admin/hooks")>()).PLATFORM_FEEDBACK_STATUSES,
-  usePlatformFeedbackList: (f: unknown) => {
-    lastFilter = f;
-    return { data: list, isLoading: false, isError: false };
-  },
-  usePlatformFeedbackSettings: () => ({ data: { enabled, channels: [], personas: [], session_limit: 5, persona_daily_limit: 50 } }),
-  usePlatformFeedbackPost: () => ({ data: post, isLoading: false, error: null }),
-  useSetPlatformFeedbackStatus: () => ({ mutate: setStatus, isPending: false, error: null }),
-  useResendPlatformFeedback: () => ({ mutate: resend, isPending: false, isSuccess: false, error: null }),
-}));
+const improvement: PlatformFeedbackDetail = {
+  id: "pfb_2", kind: "improvement", trying_to: "", blocked_by: "", tool: "trino_query", suggestion: "",
+  observed: "Called trino_query 12 times to page through one table", proposal: "An offset or cursor on trino_query",
+  benefit: "One call in place of twelve", benefit_kind: "fewer_calls",
+  status: "open", report_count: 9, personas: 4, sessions: 7, created_at: at, last_reported_at: at,
+  reports: [{ persona: "finance", calls: [], reported_at: at }], deliveries: [],
+};
+
+const shipped: PlatformFeedbackDetail = {
+  ...improvement, id: "pfb_3", observed: "Fetched eight assets to add the same tag to each",
+  proposal: "A tag action on many assets", benefit: "One call for eight", status: "done",
+  status_release: "v1.172.0", report_count: 3, personas: 3, sessions: 3,
+};
+
+vi.mock("@/api/admin/hooks", async (orig) => {
+  const real = await orig<typeof import("@/api/admin/hooks")>();
+  return {
+    PLATFORM_FEEDBACK_STATUSES: real.PLATFORM_FEEDBACK_STATUSES,
+    PLATFORM_FEEDBACK_PROMPT_PERIODS: real.PLATFORM_FEEDBACK_PROMPT_PERIODS,
+    usePlatformFeedbackList: (f: unknown) => {
+      lastFilter = f;
+      return { data: list, isLoading: false, isError: false };
+    },
+    usePlatformFeedbackSettings: () => ({ data: { enabled, channels: [], personas: [], session_limit: 5, persona_daily_limit: 50 } }),
+    usePlatformFeedbackPost: () => ({ data: detail, isLoading: false, error: null }),
+    usePlatformFeedbackPrompts: (days: number) => {
+      lastDays = days;
+      return prompts;
+    },
+    useSetPlatformFeedbackStatus: () => ({ mutate: setStatus, isPending: false, error: statusError }),
+    useResendPlatformFeedback: () => ({ mutate: resend, isPending: false, isSuccess: false, error: null }),
+  };
+});
 
 import { PlatformFeedbackPage } from "./PlatformFeedbackPage";
 import { PlatformFeedbackDetailPage } from "./PlatformFeedbackDetailPage";
 import { AdminPlatformFeedbackRoutes } from "./AdminPlatformFeedbackRoutes";
+import { statusProblem } from "./PlatformFeedbackStatusDialog";
+import { benefitLabel, closedLabel, postTitle, postsPerPrompt } from "./platformFeedbackFormat";
 
-const stats = { open: 6, reports_this_week: 19, refused_this_week: 2, delivery_failures: 1 };
+const stats = { open: 6, improvements_open: 4, reports_this_week: 19, refused_this_week: 2, delivery_failures: 1, prompts_this_week: 212 };
+const zero = { open: 0, improvements_open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0, prompts_this_week: 0 };
 
-describe("Platform feedback pages (#2820)", () => {
+function openTab(name: RegExp) {
+  // Radix tabs switch on mouse down, as a pointer does.
+  fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+}
+
+describe("Platform feedback pages (#2820, #2885)", () => {
   beforeEach(() => {
     setStatus.mockReset();
     resend.mockReset();
+    statusError = null;
     enabled = true;
+    detail = post;
     list = { posts: [post], total: 1, stats };
+    prompts = {
+      data: {
+        days: 7,
+        personas: [
+          { persona: "analyst", prompts: { refusal: 48, missing: 21, gate: 6, pattern: 37 }, shown: 112, posts: 14 },
+          { persona: "ingest-service", prompts: { refusal: 0, missing: 0, gate: 0, pattern: 0 }, shown: 0, posts: 0 },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    };
+    lastDays = undefined;
   });
 
-  it("lists each post with its count and status, and opens one", () => {
+  it("lists blocked posts with their count and status, and opens one", () => {
     const onNavigate = vi.fn();
     render(<PlatformFeedbackPage onNavigate={onNavigate} />);
+    expect(lastFilter).toMatchObject({ kind: "blocked", rank: false });
     expect(screen.getByText("19")).toBeInTheDocument();
     expect(screen.getByText("7")).toBeInTheDocument();
     expect(screen.getByText("Open", { selector: "[data-slot=badge]" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "List the assets shared with me" }));
     expect(onNavigate).toHaveBeenCalledWith("/admin/platform-feedback/pfb_1");
+  });
+
+  it("shows the improvements and prompts figures and counts each kind on its tab", () => {
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(screen.getByText("Improvements open")).toBeInTheDocument();
+    expect(screen.getByText("212")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Blocked 6" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Improvements 4" })).toBeInTheDocument();
   });
 
   it("filters by status", () => {
@@ -61,25 +119,168 @@ describe("Platform feedback pages (#2820)", () => {
     expect(lastFilter).toMatchObject({ status: "planned" });
   });
 
-  it("says when nothing is posted because the feature is off", () => {
-    enabled = false;
-    list = { posts: [], total: 0, stats: { open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0 } };
-    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
-    expect(screen.getByText(/Platform feedback is off: turn it on in Settings/)).toBeInTheDocument();
+  it("lists improvements ranked by demand, with their benefit, personas and sessions", () => {
+    list = { posts: [improvement, shipped], total: 2, stats };
+    const onNavigate = vi.fn();
+    render(<PlatformFeedbackPage onNavigate={onNavigate} />);
+    openTab(/^Improvements/);
+    expect(lastFilter).toMatchObject({ kind: "improvement", rank: true });
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Observed")).toBeInTheDocument();
+    expect(within(table).getByText("An offset or cursor on trino_query")).toBeInTheDocument();
+    expect(within(table).getAllByText("fewer calls")).toHaveLength(2);
+    expect(within(table).getByText("Shipped in v1.172.0")).toBeInTheDocument();
+    expect(within(table).getByText("4")).toBeInTheDocument();
+    expect(screen.getByText(/Ranked by reports, then personas, then sessions/)).toBeInTheDocument();
+    expect(screen.getByText(/9 reports · 4 personas · 7 sessions · Open/)).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole("button", { name: improvement.observed }));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/platform-feedback/pfb_2");
   });
 
-  it("shows a post's reports and deliveries, saves a status and sends a failed delivery again", () => {
+  it("orders improvements by when they were last reported when asked", () => {
+    list = { posts: [improvement], total: 1, stats };
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    openTab(/^Improvements/);
+    fireEvent.change(screen.getByLabelText("Order"), { target: { value: "recent" } });
+    expect(lastFilter).toMatchObject({ kind: "improvement", rank: false });
+    expect(screen.queryByText(/Ranked by reports/)).toBeNull();
+  });
+
+  it("says when no improvement was proposed yet", () => {
+    list = { posts: [], total: 0, stats: zero };
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    openTab(/^Improvements/);
+    expect(screen.getByText(/No agent has proposed an improvement yet/)).toBeInTheDocument();
+  });
+
+  it("says when nothing is posted because the feature is off", () => {
+    enabled = false;
+    list = { posts: [], total: 0, stats: zero };
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(screen.getByText(/Platform feedback is off: agents are not told about it/)).toBeInTheDocument();
+  });
+
+  it("shows prompts and posts per persona for the period chosen", () => {
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    openTab(/Prompts and posts/);
+    expect(lastDays).toBe(7);
+    expect(screen.queryByLabelText("Search posts")).toBeNull();
+    const table = screen.getByRole("table");
+    const analyst = within(table).getByText("analyst").closest("tr")!;
+    expect(within(analyst).getByText("48")).toBeInTheDocument();
+    expect(within(analyst).getByText("112")).toBeInTheDocument();
+    expect(within(analyst).getByText("13%")).toBeInTheDocument();
+    const ingest = within(table).getByText("ingest-service").closest("tr")!;
+    expect(within(ingest).getByText("-")).toBeInTheDocument();
+    expect(screen.getByText(/112 prompts · 14 posts · 13%/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "30" } });
+    expect(lastDays).toBe(30);
+  });
+
+  it("opens Prompts and posts from its figure", () => {
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Prompts shown this week/ }));
+    expect(screen.getByLabelText("Period")).toBeInTheDocument();
+  });
+
+  it("says when no prompts were shown, when the feature is off, and when counting failed", () => {
+    prompts = { data: { days: 7, personas: [] }, isLoading: false, isError: false };
+    const onNavigate = vi.fn();
+    const { unmount } = render(<PlatformFeedbackPage onNavigate={onNavigate} />);
+    openTab(/Prompts and posts/);
+    expect(screen.getByText("No prompts were shown in the last 7 days.")).toBeInTheDocument();
+    unmount();
+
+    enabled = false;
+    const off = render(<PlatformFeedbackPage onNavigate={onNavigate} />);
+    openTab(/Prompts and posts/);
+    fireEvent.click(screen.getByRole("button", { name: "Turn it on in Settings" }));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/settings/platform-feedback");
+    off.unmount();
+
+    prompts = { isLoading: false, isError: true };
+    render(<PlatformFeedbackPage onNavigate={onNavigate} />);
+    openTab(/Prompts and posts/);
+    expect(screen.getByText("Prompts could not be counted.")).toBeInTheDocument();
+  });
+
+  it("shows a post's reports and deliveries and sends a failed delivery again", () => {
     render(<PlatformFeedbackDetailPage id="pfb_1" onBack={vi.fn()} />);
     expect(screen.getByText("mcp:call:9f3c21")).toBeInTheDocument();
     expect(screen.getByText(/404 channel_not_found/)).toBeInTheDocument();
+    expect(screen.getByText(/from 2 personas in 3 sessions/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Send again" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
     expect(resend).toHaveBeenCalledWith("platform-team");
-    const save = screen.getByRole("button", { name: "Save" });
+  });
+
+  it("shows an improvement's observation, proposal and benefit", () => {
+    detail = improvement;
+    render(<PlatformFeedbackDetailPage id="pfb_2" onBack={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: improvement.observed })).toBeInTheDocument();
+    expect(screen.getByText("Proposal")).toBeInTheDocument();
+    expect(screen.getByText("An offset or cursor on trino_query")).toBeInTheDocument();
+    expect(screen.getByText("fewer calls")).toBeInTheDocument();
+    expect(screen.getByText("One call in place of twelve")).toBeInTheDocument();
+    expect(screen.getByText("Improvement", { selector: "[data-slot=badge]" })).toBeInTheDocument();
+  });
+
+  it("shows what closed a post", () => {
+    detail = shipped;
+    const { unmount } = render(<PlatformFeedbackDetailPage id="pfb_3" onBack={vi.fn()} />);
+    expect(screen.getByText("Shipped in v1.172.0", { selector: "[data-slot=badge]" })).toBeInTheDocument();
+    expect(screen.getByText(/told which release has it/)).toBeInTheDocument();
+    unmount();
+    detail = { ...post, status: "declined", status_reason: "Results past 100,000 rows belong in trino_export." };
+    render(<PlatformFeedbackDetailPage id="pfb_1" onBack={vi.fn()} />);
+    expect(screen.getByText(/Results past 100,000 rows belong in trino_export/)).toBeInTheDocument();
+  });
+
+  it("asks for the release before marking a post shipped", () => {
+    render(<PlatformFeedbackDetailPage id="pfb_1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    const dialog = screen.getByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "Save status" });
     expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "planned" } });
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Shipped/ }));
     fireEvent.click(save);
-    expect(setStatus).toHaveBeenCalledWith("planned");
+    expect(within(dialog).getByText("Shipped needs the release it went out in.")).toBeInTheDocument();
+    expect(setStatus).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Release"), { target: { value: " v1.172.0 " } });
+    fireEvent.click(save);
+    expect(setStatus).toHaveBeenCalledWith({ status: "done", release: "v1.172.0" }, expect.anything());
+  });
+
+  it("asks for a reason before declining a post, and sends a plain status alone", () => {
+    render(<PlatformFeedbackDetailPage id="pfb_1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Declined/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save status" }));
+    expect(within(dialog).getByText("Declined needs a reason.")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "Covered by trino_export." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save status" }));
+    expect(setStatus).toHaveBeenLastCalledWith({ status: "declined", reason: "Covered by trino_export." }, expect.anything());
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Planned/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save status" }));
+    expect(setStatus).toHaveBeenLastCalledWith({ status: "planned" }, expect.anything());
+  });
+
+  it("closes the dialog once saved, and shows the server's refusal", () => {
+    setStatus.mockImplementation((_c, opts: { onSuccess: () => void }) => opts.onSuccess());
+    const { unmount } = render(<PlatformFeedbackDetailPage id="pfb_1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: /Planned/ }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save status" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    unmount();
+
+    statusError = new Error("release: required when a post is marked shipped");
+    render(<PlatformFeedbackDetailPage id="pfb_1" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change status" }));
+    expect(within(screen.getByRole("dialog")).getByText(statusError.message)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("routes the list and one post", () => {
@@ -89,5 +290,30 @@ describe("Platform feedback pages (#2820)", () => {
     expect(screen.getByText("Deliveries")).toBeInTheDocument();
     rerender(<AdminPlatformFeedbackRoutes route="/admin/platform-feedback/a/b" onNavigate={vi.fn()} onBack={vi.fn()} />);
     expect(screen.queryByText("Deliveries")).toBeNull();
+  });
+});
+
+describe("platform feedback wording (#2885)", () => {
+  it("checks a status change as the server does", () => {
+    expect(statusProblem("open", "", "")).toBe("");
+    expect(statusProblem("done", "  ", "")).toMatch(/needs the release/);
+    expect(statusProblem("done", "v".repeat(101), "")).toMatch(/at most 100/);
+    expect(statusProblem("done", "v1.172.0", "")).toBe("");
+    expect(statusProblem("declined", "", "")).toMatch(/needs a reason/);
+    expect(statusProblem("declined", "", "r".repeat(1001))).toMatch(/at most 1000/);
+    expect(statusProblem("declined", "", "covered")).toBe("");
+  });
+
+  it("reads kinds, benefits and closed statuses", () => {
+    expect(benefitLabel("fewer_tokens")).toBe("fewer tokens");
+    expect(benefitLabel("")).toBe("");
+    expect(benefitLabel("other")).toBe("other");
+    expect(closedLabel({ status: "done", status_release: "v1.2.0" })).toBe("Shipped in v1.2.0");
+    expect(closedLabel({ status: "done" })).toBe("Shipped");
+    expect(closedLabel({ status: "declined" })).toBe("Declined");
+    expect(postTitle({ kind: "improvement", observed: "Saw it", trying_to: "" })).toBe("Saw it");
+    expect(postTitle({ kind: "blocked", trying_to: "Do it" })).toBe("Do it");
+    expect(postsPerPrompt(14, 112)).toBe("13%");
+    expect(postsPerPrompt(0, 0)).toBe("");
   });
 });

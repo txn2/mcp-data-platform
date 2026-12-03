@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -216,17 +218,22 @@ func (t *Toolkit) handleDiff(ctx context.Context, input manageAssetInput) (*mcp.
 		return errResult, nil, nil
 	}
 	// A diff reads at least one version before the current one.
-	if !t.seesHistory(ctx, asset) {
+	newest, history, _ := t.versionReach(ctx, asset)
+	if !history {
 		return historyRefusal(), nil, nil
 	}
 
 	to := input.ToVersion
 	if to <= 0 {
-		to = asset.CurrentVersion
+		to = newest
 	}
 	from := input.FromVersion
 	if from <= 0 {
 		from = to - 1
+	}
+	if !readsVersion(asset, newest, to) || !readsVersion(asset, newest, from) {
+		return middleware.UnauthorizedResult(fmt.Sprintf("versions after %d are not published", newest),
+			fmt.Sprintf("Compare versions up to %d, or ask the owner for editor access.", newest)), nil, nil
 	}
 	if from < 1 {
 		return middleware.BuildErrorResult(middleware.ClientInputError(middleware.CodeMissingParameter,
@@ -307,6 +314,14 @@ func (t *Toolkit) readAssetText(ctx context.Context, assetID string) (*portal.As
 	if errResult != nil {
 		return nil, "", errResult
 	}
+	// A reader reads the version the asset serves readers (#2411, #2510);
+	// the owner, an administrator and an editor read the newest.
+	_, _, editor := t.versionReach(ctx, asset)
+	served, err := portaldomain.ServedFor(ctx, t.versionStore, asset, editor)
+	if err != nil {
+		return nil, "", toolkit.ErrorResult("failed to read asset content: " + err.Error())
+	}
+	asset = served
 	if !contenttype.IsTextual(asset.ContentType) {
 		return nil, "", patchmcp.ErrorResult(textpatch.NotTextError(asset.ContentType))
 	}
@@ -343,24 +358,56 @@ func (t *Toolkit) loadReadableAsset(ctx context.Context, assetID string) (*porta
 // direct share or a collection's, always; a viewer only when their persona
 // lets its people read them, as on the asset's page.
 func (t *Toolkit) seesHistory(ctx context.Context, asset *portal.Asset) bool {
+	_, history, _ := t.versionReach(ctx, asset)
+	return history
+}
+
+// versionReach is what the caller may read of the asset's versions, as on its
+// page (access.VersionReach, #2510): the newest version, whether they read
+// history, and whether they edit the asset. A reader's history stops at the
+// published version.
+func (t *Toolkit) versionReach(ctx context.Context, asset *portal.Asset) (newest int, history, editor bool) {
 	if t.isAdmin(ctx) || ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) {
-		return true
+		return asset.CurrentVersion, true, true
 	}
+	newest = asset.CurrentVersion
+	if asset.NewerThanPublished() {
+		newest = asset.PublishedVersion
+	}
+	shared := t.sharedPermission(ctx, asset)
+	if shared == portal.PermissionEditor {
+		return asset.CurrentVersion, true, true
+	}
+	pc := middleware.GetPlatformContext(ctx)
+	return newest, shared != "" && t.historyAllowed != nil && pc != nil && t.historyAllowed(pc.PersonaName), false
+}
+
+// sharedPermission is the highest permission a share grants the caller on the
+// asset, directly or through a collection, "" for none.
+func (t *Toolkit) sharedPermission(ctx context.Context, asset *portal.Asset) portal.SharePermission {
 	if t.shareStore == nil {
-		return false
+		return ""
 	}
 	shareCtx, userID, email := shareIdentity(ctx)
-	share, err := t.shareStore.GetActiveShareForTarget(shareCtx, threadTargetAsset, asset.ID, userID, email)
-	direct := err == nil && share != nil
-	if direct && share.Permission == portal.PermissionEditor {
-		return true
+	var direct portal.SharePermission
+	if share, err := t.shareStore.GetActiveShareForTarget(shareCtx, threadTargetAsset, asset.ID, userID, email); err == nil && share != nil {
+		direct = cmp.Or(share.Permission, portal.PermissionViewer)
+	}
+	if direct == portal.PermissionEditor {
+		return direct
 	}
 	viaCollection, _ := t.shareStore.GetUserAssetPermissionViaCollection(shareCtx, asset.ID, userID, email)
 	if viaCollection == portal.PermissionEditor {
-		return true
+		return viaCollection
 	}
-	pc := middleware.GetPlatformContext(ctx)
-	return (direct || viaCollection != "") && t.historyAllowed != nil && pc != nil && t.historyAllowed(pc.PersonaName)
+	return cmp.Or(direct, viaCollection)
+}
+
+// readsVersion reports whether a caller whose reach is newest may read version
+// v: at or before newest, or anything when newest is the asset's newest (a
+// version past it is answered as missing).
+func readsVersion(asset *portal.Asset, newest, v int) bool {
+	return v <= newest || newest == asset.CurrentVersion
 }
 
 // historyRefusal is what a viewer asking for an asset's history is told.

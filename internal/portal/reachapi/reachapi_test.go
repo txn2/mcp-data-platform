@@ -280,3 +280,35 @@ func TestCollectionPermissions_OneReadPerPage(t *testing.T) {
 	assert.Nil(t, h.CollectionPermissions(context.Background(), colls, caller), "a failed read grants nothing")
 	assert.Nil(t, New(Config{Access: access.New(access.Config{})}).CollectionPermissions(context.Background(), colls, caller))
 }
+
+// versionsAt answers each version with its record.
+type versionsAt struct{}
+
+func (versionsAt) GetByVersion(_ context.Context, id string, v int) (*portaldomain.AssetVersion, error) {
+	return &portaldomain.AssetVersion{AssetID: id, Version: v, SizeBytes: int64(v * 10)}, nil
+}
+
+// A row the caller only reads is listed at its published version; a row they
+// own, edit or administer at its newest (#2510).
+func TestDescribeAssets_ReadRowsAreListedAtThePublishedVersion(t *testing.T) {
+	store := &describeStore{perms: map[string]portaldomain.SharePermission{
+		"read": portaldomain.PermissionViewer, "edited": portaldomain.PermissionEditor,
+	}}
+	row := func(id, owner string) portaldomain.Asset {
+		return portaldomain.Asset{ID: id, OwnerID: owner, CurrentVersion: 5, PublishedVersion: 3, SizeBytes: 50}
+	}
+	assets := []portaldomain.Asset{row("mine", "u1"), row("read", "u2"), row("edited", "u2")}
+	reach := portaldomain.NewReach("u1", "a@example.com", "", portaldomain.ScopeAll)
+	h := New(Config{Assets: store, Shares: &summaryShares{}, Access: access.New(access.Config{}), Versions: versionsAt{}})
+	h.DescribeAssets(context.Background(), assets, reach, caller)
+	assert.Equal(t, 5, assets[0].CurrentVersion)
+	assert.Equal(t, 3, assets[1].CurrentVersion)
+	assert.Equal(t, int64(30), assets[1].SizeBytes)
+	assert.Equal(t, 5, assets[2].CurrentVersion)
+
+	admin := []portaldomain.Asset{row("read", "u2")}
+	New(Config{Assets: store, Shares: &summaryShares{}, Versions: versionsAt{}, Access: access.New(access.Config{
+		AdminRoles: []string{"admin"},
+	})}).DescribeAssets(context.Background(), admin, reach, &access.User{UserID: "u1", Roles: []string{"admin"}})
+	assert.Equal(t, 5, admin[0].CurrentVersion, "an administrator reads the newest")
+}

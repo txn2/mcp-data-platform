@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -518,5 +519,45 @@ func TestBuild_NamesBothSchemaReads(t *testing.T) {
 	}
 	if strings.Contains(Build([]string{"search", "trino_query"}), "`fetch` of its") {
 		t.Error("baseline names fetch for a caller without it")
+	}
+}
+
+// TestComposeForCaller_CallerNote: the note SetCallerNote installs is added
+// last for the caller's persona, an empty note adds nothing, and nil removes
+// it (#2885).
+func TestComposeForCaller_CallerNote(t *testing.T) {
+	t.Cleanup(func() { SetCallerNote(nil) })
+	var asked []string
+	ctx := context.Background()
+	SetCallerNote(func(_ context.Context, name string) string {
+		asked = append(asked, name)
+		if name == "analyst" {
+			return TwoLoopsNote
+		}
+		return ""
+	})
+	analyst := &persona.Persona{Name: "analyst"}
+	got := ComposeForCaller("ACME context.", nil, analyst, nil, "RUNTIME NOTE", CallerNote(ctx, analyst))
+	if !strings.HasSuffix(got, TwoLoopsNote) {
+		t.Errorf("the note is not last: %q", got)
+	}
+	if plain := ComposeForCaller("ACME context.", nil, nil, nil, CallerNote(ctx, &persona.Persona{Name: "viewer"})); strings.Contains(plain, "Two loops") {
+		t.Error("a persona the note is empty for got it")
+	}
+	CallerNote(ctx, nil)
+	if len(asked) != 3 || asked[0] != "analyst" || asked[2] != "" {
+		t.Errorf("asked for %q", asked)
+	}
+	SetCallerNote(nil)
+	if got := CallerNote(ctx, analyst); got != "" {
+		t.Errorf("a removed note still answered %q", got)
+	}
+	if n := len(TwoLoopsNote); n > 900 {
+		t.Errorf("the note is %d bytes", n)
+	}
+	for _, want := range []string{"`memory_capture`", "topic=platform", "kind=blocked", "kind=improvement", "observed, proposal, benefit"} {
+		if !strings.Contains(TwoLoopsNote, want) {
+			t.Errorf("the note does not name %s", want)
+		}
 	}
 }

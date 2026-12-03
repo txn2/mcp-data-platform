@@ -183,8 +183,9 @@ func TestSanitizeParameters_PlatformFeedbackText(t *testing.T) {
 	got := SanitizeParameters(map[string]any{
 		"action": "create", "topic": "platform", "trying_to": "list shared assets",
 		"blocked_by": "it said hunter22", "suggestion": "x", "tool": "manage_asset",
+		"observed": "o", "proposal": "p", "benefit": "b",
 	})
-	for _, k := range []string{"trying_to", "blocked_by", "suggestion"} {
+	for _, k := range []string{"trying_to", "blocked_by", "suggestion", "observed", "proposal", "benefit"} {
 		if got[k] != redactedSentinel {
 			t.Errorf("%s = %v, want redacted", k, got[k])
 		}

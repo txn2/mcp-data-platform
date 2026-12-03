@@ -46,6 +46,9 @@ type Config struct {
 	Collections any
 	Shares      portaldomain.ShareStore
 	Access      *access.Checker
+	// Versions reads a published version's record for a row its caller only
+	// reads (#2510); nil leaves rows as listed.
+	Versions portaldomain.VersionReader
 	// Embed turns a query into a vector, nil when no provider is
 	// configured, which ranks lexically.
 	Embed func(ctx context.Context, query string) []float32
@@ -126,6 +129,10 @@ func (h *Handler) DescribeAssets(ctx context.Context, assets []portaldomain.Asse
 			out.Permissions = h.capForExternal(perms, user)
 		}
 	}
+	admin := h.cfg.Access != nil && h.cfg.Access.IsAdmin(user)
+	portaldomain.ShowPublished(ctx, h.cfg.Versions, assets, func(a *portaldomain.Asset) bool {
+		return admin || access.OwnsAsset(a, user) || out.Permissions[a.ID] == portaldomain.PermissionEditor
+	})
 	return out
 }
 
@@ -247,6 +254,14 @@ func (h *Handler) embed(ctx context.Context, query string) []float32 {
 // @Param        owner         query  []string false  "Filter by owner address; repeat it for several"  collectionFormat(multi)
 // @Param        status        query  string   false  "Filter by status, or none for assets without one"  Enums(draft, published, deprecated, none)
 // @Param        verified      query  boolean  false  "Only assets carrying an unexpired verification"
+// @Param        content_types      query  []string false  "Keep assets of any of these content types (#2505)"  collectionFormat(multi)
+// @Param        collection         query  string   false  "Keep assets in this collection; a collection the caller cannot open matches nothing"
+// @Param        created_from       query  string   false  "Created at or after (RFC 3339 or YYYY-MM-DD)"
+// @Param        created_to         query  string   false  "Created before (RFC 3339 or YYYY-MM-DD)"
+// @Param        updated_from       query  string   false  "Updated at or after (RFC 3339 or YYYY-MM-DD)"
+// @Param        updated_to         query  string   false  "Updated before (RFC 3339 or YYYY-MM-DD)"
+// @Param        source_connection  query  string   false  "Keep assets built from this connection"
+// @Param        source_target      query  string   false  "Keep assets built from this table, API operation or path, or GraphQL field"
 // @Param        limit         query  integer  false  "Results per page (default: 20, max: 100)"
 // @Param        offset        query  integer  false  "Offset into the ranked results (default: 0)"
 // @Success      200  {object}  page
@@ -280,6 +295,7 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 		Owners:      Owners(r),
 		Status:      status,
 		Verified:    verified,
+		Narrow:      Narrow(r),
 		Limit:       limit,
 		Offset:      offset,
 	})
@@ -379,6 +395,14 @@ type assetFacetsResponse struct {
 // @Param        owner         query  []string false  "Filter by owner address; repeat it for several"  collectionFormat(multi)
 // @Param        status        query  string   false  "Filter by status, or none for assets without one"  Enums(draft, published, deprecated, none)
 // @Param        verified      query  boolean  false  "Only assets carrying an unexpired verification"
+// @Param        content_types      query  []string false  "Keep assets of any of these content types (#2505)"  collectionFormat(multi)
+// @Param        collection         query  string   false  "Keep assets in this collection; a collection the caller cannot open matches nothing"
+// @Param        created_from       query  string   false  "Created at or after (RFC 3339 or YYYY-MM-DD)"
+// @Param        created_to         query  string   false  "Created before (RFC 3339 or YYYY-MM-DD)"
+// @Param        updated_from       query  string   false  "Updated at or after (RFC 3339 or YYYY-MM-DD)"
+// @Param        updated_to         query  string   false  "Updated before (RFC 3339 or YYYY-MM-DD)"
+// @Param        source_connection  query  string   false  "Keep assets built from this connection"
+// @Param        source_target      query  string   false  "Keep assets built from this table, API operation or path, or GraphQL field"
 // @Success      200  {object}  assetFacetsResponse
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
@@ -405,6 +429,7 @@ func (h *Handler) assetFacets(w http.ResponseWriter, r *http.Request) {
 		Tags:        r.URL.Query()["tag"],
 		Status:      status,
 		Verified:    verified,
+		Narrow:      Narrow(r),
 	})
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to compute asset facets")

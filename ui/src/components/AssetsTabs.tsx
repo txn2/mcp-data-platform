@@ -1,7 +1,7 @@
-import { LayoutGrid, FolderOpen, EyeOff, Copy, Trash2 } from "lucide-react";
+import { LayoutGrid, FolderOpen, EyeOff, Copy, Trash2, Rows3 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export type AssetsTab = "assets" | "collections" | "unused" | "duplicates" | "trash";
+export type AssetsTab = "assets" | "collections" | "views" | "unused" | "duplicates" | "trash";
 
 interface Props {
   active: AssetsTab;
@@ -19,6 +19,9 @@ const TABS: { id: AssetsTab; label: string; icon: typeof LayoutGrid; path: strin
     path: "/collections",
     adminPath: "/admin/collections",
   },
+  // Saved views (#2505): the reader's own and those shared with them. The
+  // admin face has none.
+  { id: "views", label: "Views", icon: Rows3, path: "/views" },
   // A person's tidying views (#2509). The admin face has none: an
   // administrator reaches everyone's from these with the "Everyone's" switch.
   { id: "unused", label: "Unused", icon: EyeOff, path: "/unused" },

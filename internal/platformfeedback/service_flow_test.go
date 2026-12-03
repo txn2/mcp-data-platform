@@ -21,14 +21,14 @@ const (
 	qSettings     = "FROM platform_settings"
 	qSaveSettings = "INSERT INTO platform_settings"
 	qReportsSince = "COUNT\\(\\*\\) FILTER"
-	qOpen         = "ORDER BY last_reported_at DESC LIMIT \\$1"
+	qOpen         = "WHERE kind = \\$1"
 	qCreate       = "INSERT INTO platform_feedback \\(id"
 	qReport       = "INSERT INTO platform_feedback_reports"
 	qCount        = "UPDATE platform_feedback SET report_count"
 	qRefusal      = "INSERT INTO platform_feedback_refusals"
 	qList         = "COUNT\\(\\*\\) OVER \\(\\)"
 	qStats        = "SELECT \\(SELECT COUNT"
-	qGet          = "FROM platform_feedback WHERE id = \\$1"
+	qGet          = "WHERE f.id = \\$1"
 	qReports      = "SELECT persona, calls, reported_at"
 	qDeliveries   = "FROM notifications"
 	qSetStatus    = "UPDATE platform_feedback SET status"
@@ -104,7 +104,7 @@ func expectSettings(mock sqlmock.Sqlmock, set Settings) {
 }
 
 func openRows() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"id", "text", "embedding"})
+	return sqlmock.NewRows([]string{"id", "text", "status", "status_release", "status_reason", "embedding"})
 }
 
 func met(t *testing.T, mock sqlmock.Sqlmock) {
@@ -121,7 +121,7 @@ func TestSubmit_ANewPostIsStoredAndSentToEachChannel(t *testing.T) {
 	svc, mock, sender := wired(t, []float32{1, 0, 0})
 	expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops", "gone", "broken", "quiet"}})
 	mock.ExpectQuery(qReportsSince).WillReturnRows(sqlmock.NewRows([]string{"s", "p"}).AddRow(1, 4))
-	mock.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_old", "something else\nentirely\ns3_list", pq.Float32Array{0, 1, 0}))
+	mock.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_old", "something else\nentirely\ns3_list", StatusOpen, "", "", pq.Float32Array{0, 1, 0}))
 	mock.ExpectBegin()
 	mock.ExpectExec(qCreate).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec(qReport).WithArgs(sqlmock.AnyArg(), "analyst", "u-1", "dps_1", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(1, 1))
@@ -153,8 +153,8 @@ func TestSubmit_ANewPostIsStoredAndSentToEachChannel(t *testing.T) {
 func TestSubmit_ARepeatIsCountedOnTheOpenPost(t *testing.T) {
 	p := validPost()
 	for name, open := range map[string]*sqlmock.Rows{
-		"same words":     openRows().AddRow("pfb_same", strings.ToUpper(p.text()), nil),
-		"same embedding": openRows().AddRow("pfb_same", "worded quite differently", pq.Float32Array{0.6, 0.8, 0}),
+		"same words":     openRows().AddRow("pfb_same", strings.ToUpper(p.text()), StatusOpen, "", "", nil),
+		"same embedding": openRows().AddRow("pfb_same", "worded quite differently", StatusOpen, "", "", pq.Float32Array{0.6, 0.8, 0}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, mock, sender := wired(t, []float32{0.6, 0.8, 0})
@@ -216,28 +216,28 @@ func TestSubmit_StoreFailuresReachTheCaller(t *testing.T) {
 			m.ExpectCommit().WillReturnError(errDown)
 		},
 		"open row unreadable": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_x", "t", "not an array"))
+			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_x", "t", StatusOpen, "", "", "not an array"))
 			m.ExpectBegin().WillReturnError(errDown)
 		},
 		"repeat begin fails": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), nil))
+			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), StatusOpen, "", "", nil))
 			m.ExpectBegin().WillReturnError(errDown)
 		},
 		"repeat count fails": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), nil))
+			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), StatusOpen, "", "", nil))
 			m.ExpectBegin()
 			m.ExpectQuery(qCount).WillReturnError(errDown)
 			m.ExpectRollback()
 		},
 		"repeat report fails": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), nil))
+			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), StatusOpen, "", "", nil))
 			m.ExpectBegin()
 			m.ExpectQuery(qCount).WillReturnRows(sqlmock.NewRows([]string{"report_count"}).AddRow(2))
 			m.ExpectExec(qReport).WillReturnError(errDown)
 			m.ExpectRollback()
 		},
 		"repeat commit fails": func(m sqlmock.Sqlmock) {
-			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), nil))
+			m.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_same", validPost().text(), StatusOpen, "", "", nil))
 			m.ExpectBegin()
 			m.ExpectQuery(qCount).WillReturnRows(sqlmock.NewRows([]string{"report_count"}).AddRow(2))
 			m.ExpectExec(qReport).WillReturnResult(sqlmock.NewResult(1, 1))

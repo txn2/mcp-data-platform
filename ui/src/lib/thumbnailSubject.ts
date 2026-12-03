@@ -8,6 +8,7 @@ import {
   resourceCaptures,
   resourceThumbnailBehind,
   resourceThumbnailFailure,
+  servedVersion,
   thumbnailBehind,
   type Captures,
   type ResourceThumbnailState,
@@ -82,7 +83,7 @@ export function assetSubject(
     captures: assetCaptures(asset),
     ...drawState(thumbnailBehind(asset), assetThumbnailFailure(asset), () => {
       const light = asset.thumbnail_s3_key ?? "";
-      const current = !!light && asset.thumbnail_version >= asset.current_version && !isLegacyThumbnailKey(light);
+      const current = !!light && asset.thumbnail_version >= servedVersion(asset) && !isLegacyThumbnailKey(light);
       return failedPart(current, !!light, asset.content_type);
     }),
     base,

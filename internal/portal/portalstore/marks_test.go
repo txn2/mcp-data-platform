@@ -103,10 +103,10 @@ func TestGetCarriesTheMarksAndDerivesChangedSinceVerified(t *testing.T) {
 	verification := []byte(`{"verified_by":"c@x","verified_at":"2026-11-18T01:00:00+00:00","verified_version":2,"note":"ok","expires_at":null}`)
 	rows := sqlmock.NewRows([]string{
 		"id", "owner_id", "owner_email", "name", "description", "content_type", "s3_bucket", "s3_key",
-		"thumbnail_s3_key", "thumbnail_dark_s3_key", "thumbnail_version", "thumbnail_dark_version", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_version", "size_bytes", "tags", "provenance", "session_id", "current_version", "created_at", "updated_at", "deleted_at", "idempotency_key", "max_versions", "released_version", "status", "verification",
+		"thumbnail_s3_key", "thumbnail_dark_s3_key", "thumbnail_version", "thumbnail_dark_version", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_version", "size_bytes", "tags", "provenance", "session_id", "current_version", "created_at", "updated_at", "deleted_at", "idempotency_key", "max_versions", "released_version", "published_version", "status", "verification",
 	}).AddRow(
 		"abc123", "user1", "user1@example.com", "Q3", "", "text/html", "portal", "key1",
-		"", "", 0, 0, 0, "", 0, int64(42), []byte("[]"), prov, "", 3, now, now, nil, "", nil, 0, status, verification,
+		"", "", 0, 0, 0, "", 0, int64(42), []byte("[]"), prov, "", 3, now, now, nil, "", nil, 0, 0, status, verification,
 	)
 	// The point read selects the marks, in assetScanDest order.
 	mock.ExpectQuery(regexp.QuoteMeta(assetMarkColumns) + `\s+FROM portal_assets WHERE id`).WithArgs("abc123").WillReturnRows(rows)

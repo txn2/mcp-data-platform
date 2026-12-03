@@ -2,13 +2,15 @@ import { http, HttpResponse } from "msw";
 import type {
   PlatformFeedbackDetail,
   PlatformFeedbackItem,
+  PlatformFeedbackPrompts,
   PlatformFeedbackSettingsView,
-  PlatformFeedbackStatus,
+  PlatformFeedbackStatusChange,
 } from "@/api/admin/hooks";
 
-// Platform feedback admin routes (#2820):
+// Platform feedback admin routes (#2820, #2885):
 //   GET/PUT /settings/platform-feedback
-//   GET     /platform-feedback            (list, with ?status, ?tool, ?q)
+//   GET     /platform-feedback            (list, with ?kind, ?rank, ?status, ?tool, ?q)
+//   GET     /platform-feedback/prompts    (prompts and posts per persona, ?days=7|30|90)
 //   GET     /platform-feedback/:id        (one, with reports and deliveries)
 //   PUT     /platform-feedback/:id/status
 //   POST    /platform-feedback/:id/resend
@@ -30,7 +32,7 @@ let settings: PlatformFeedbackSettingsView = {
 
 const posts: PlatformFeedbackDetail[] = [
   {
-    id: "pfb_shared", trying_to: "List the assets shared with me",
+    id: "pfb_shared", kind: "blocked", personas: 2, sessions: 3, trying_to: "List the assets shared with me",
     blocked_by: "manage_asset has no filter for items others shared. list returns only the caller's own assets.",
     tool: "manage_asset", suggestion: "A shared_with_me filter on list, or a search source for shared items.",
     status: "open", report_count: 7, created_at: ago(3 * 24 * 60), last_reported_at: ago(60),
@@ -45,7 +47,7 @@ const posts: PlatformFeedbackDetail[] = [
     ],
   },
   {
-    id: "pfb_csv", trying_to: "Register a CSV with a header row in Excel format",
+    id: "pfb_csv", kind: "blocked", personas: 1, sessions: 1, trying_to: "Register a CSV with a header row in Excel format",
     blocked_by: "manage_table refused the same file twice: unsupported encoding",
     tool: "manage_table", suggestion: "", status: "open", report_count: 3,
     created_at: ago(26 * 60), last_reported_at: ago(240),
@@ -53,18 +55,79 @@ const posts: PlatformFeedbackDetail[] = [
     deliveries: [{ channel: "ops-webhook", status: "failed", attempts: 3, last_error: "502 Bad Gateway" }],
   },
   {
-    id: "pfb_persona", trying_to: "Assign a persona to a new user", blocked_by: "No tool assigns personas",
+    id: "pfb_persona", kind: "blocked", personas: 1, sessions: 1, trying_to: "Assign a persona to a new user", blocked_by: "No tool assigns personas",
     tool: "", suggestion: "", status: "planned", report_count: 2, created_at: ago(2 * 24 * 60), last_reported_at: ago(24 * 60),
     reports: [{ persona: "admin", calls: [], reported_at: ago(24 * 60) }],
     deliveries: [{ channel: "ops-webhook", status: "sent", attempts: 1, sent_at: ago(2 * 24 * 60) }],
   },
   {
-    id: "pfb_bytes", trying_to: "Read a 40 MB export's bytes", blocked_by: "fetch caps the size it returns",
-    tool: "fetch", suggestion: "", status: "declined", report_count: 1, created_at: ago(4 * 24 * 60), last_reported_at: ago(4 * 24 * 60),
+    id: "pfb_bytes", kind: "blocked", personas: 1, sessions: 1, trying_to: "Read a 40 MB export's bytes", blocked_by: "fetch caps the size it returns",
+    tool: "fetch", suggestion: "", status: "declined", status_reason: "Results past the fetch cap belong in an export.", report_count: 1, created_at: ago(4 * 24 * 60), last_reported_at: ago(4 * 24 * 60),
     reports: [{ persona: "analyst", calls: ["mcp:call:5c11aa"], reported_at: ago(4 * 24 * 60) }],
     deliveries: [],
   },
+  {
+    id: "pfb_page", kind: "improvement", trying_to: "", blocked_by: "", tool: "trino_query", suggestion: "",
+    observed: "Called trino_query 12 times to page through one table",
+    proposal: "An offset or cursor parameter on trino_query, returning a cursor with each page.",
+    benefit: "One call per page in place of re-reading every earlier row.", benefit_kind: "fewer_calls",
+    status: "open", report_count: 9, personas: 4, sessions: 7, created_at: ago(7 * 24 * 60), last_reported_at: ago(30),
+    reports: [
+      { persona: "analyst", calls: ["mcp:call:01je8q4m2w", "mcp:call:01je8q5a7k"], reported_at: ago(30) },
+      { persona: "finance", calls: ["mcp:call:01je8q6c1p"], reported_at: ago(24 * 60) },
+      { persona: "engineer", calls: [], reported_at: ago(5 * 24 * 60) },
+    ],
+    deliveries: [{ channel: "ops-webhook", status: "sent", attempts: 1, sent_at: ago(7 * 24 * 60) }],
+  },
+  {
+    id: "pfb_params", kind: "improvement", trying_to: "", blocked_by: "", tool: "manage_script", suggestion: "",
+    observed: "Patched a script six times to change one constant",
+    proposal: "Script parameters editable when running, without a new version.",
+    benefit: "No save gate for a value change.", benefit_kind: "fewer_steps",
+    status: "planned", report_count: 5, personas: 2, sessions: 5, created_at: ago(5 * 24 * 60), last_reported_at: ago(6 * 60),
+    reports: [{ persona: "engineer", calls: ["mcp:call:01je9a0b11"], reported_at: ago(6 * 60) }],
+    deliveries: [],
+  },
+  {
+    id: "pfb_tags", kind: "improvement", trying_to: "", blocked_by: "", tool: "manage_asset", suggestion: "",
+    observed: "Fetched eight assets to add the same tag to each",
+    proposal: "A tag action on many assets in one manage_asset call.",
+    benefit: "One call for eight.", benefit_kind: "fewer_calls",
+    status: "done", status_release: "v1.172.0", report_count: 3, personas: 3, sessions: 3,
+    created_at: ago(9 * 24 * 60), last_reported_at: ago(2 * 24 * 60),
+    reports: [{ persona: "analyst", calls: [], reported_at: ago(2 * 24 * 60) }],
+    deliveries: [],
+  },
 ];
+
+const BENEFIT_ORDER = ["possible", "fewer_steps", "fewer_calls", "fewer_tokens"];
+
+// ranked orders improvements as the server's rank=true does.
+function ranked(a: PlatformFeedbackDetail, b: PlatformFeedbackDetail): number {
+  const benefit = (p: PlatformFeedbackDetail) => {
+    const i = BENEFIT_ORDER.indexOf(p.benefit_kind ?? "");
+    return i < 0 ? BENEFIT_ORDER.length : i;
+  };
+  return (
+    b.report_count - a.report_count ||
+    b.personas - a.personas ||
+    b.sessions - a.sessions ||
+    benefit(a) - benefit(b) ||
+    b.last_reported_at.localeCompare(a.last_reported_at)
+  );
+}
+
+function prompts(days: number): PlatformFeedbackPrompts {
+  const scale = days / 7;
+  const row = (persona: string, refusal: number, missing: number, gate: number, pattern: number, posts: number) => {
+    const p = { refusal: Math.round(refusal * scale), missing: Math.round(missing * scale), gate: Math.round(gate * scale), pattern: Math.round(pattern * scale) };
+    return { persona, prompts: p, shown: p.refusal + p.missing + p.gate + p.pattern, posts: Math.round(posts * scale) };
+  };
+  return {
+    days,
+    personas: [row("analyst", 12, 5, 2, 9, 4), row("engineer", 6, 4, 5, 2, 3), row("finance", 5, 2, 0, 3, 1)],
+  };
+}
 
 function item(p: PlatformFeedbackDetail): PlatformFeedbackItem {
   const { reports: _r, deliveries: _d, ...rest } = p;
@@ -86,6 +149,7 @@ export const platformFeedbackHandlers = [
   }),
   http.get(`${ADMIN_BASE}/platform-feedback`, ({ request }) => {
     const q = new URL(request.url).searchParams;
+    const kind = q.get("kind") || "blocked";
     const status = q.get("status") ?? "";
     const tool = q.get("tool") ?? "";
     const text = (q.get("q") ?? "").toLowerCase();
@@ -93,17 +157,35 @@ export const platformFeedbackHandlers = [
       ? []
       : posts.filter(
           (p) =>
+            p.kind === kind &&
             (!status || p.status === status) &&
             (!tool || p.tool === tool) &&
-            (!text || `${p.trying_to} ${p.blocked_by} ${p.suggestion}`.toLowerCase().includes(text)),
+            (!text ||
+              `${p.trying_to} ${p.blocked_by} ${p.suggestion} ${p.observed ?? ""} ${p.proposal ?? ""} ${p.benefit ?? ""}`
+                .toLowerCase()
+                .includes(text)),
         );
+    if (q.get("rank") === "true") shown.sort(ranked);
+    else shown.sort((a, b) => b.last_reported_at.localeCompare(a.last_reported_at));
     return HttpResponse.json({
       posts: shown.map(item),
       total: shown.length,
       stats: emptied()
-        ? { open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0 }
-        : { open: posts.filter((p) => p.status === "open").length, reports_this_week: 19, refused_this_week: 2, delivery_failures: 2 },
+        ? { open: 0, improvements_open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0, prompts_this_week: 0 }
+        : {
+            open: posts.filter((p) => p.kind === "blocked" && p.status === "open").length,
+            improvements_open: posts.filter((p) => p.kind === "improvement" && p.status === "open").length,
+            reports_this_week: 19,
+            refused_this_week: 2,
+            delivery_failures: 2,
+            prompts_this_week: 55,
+          },
     });
+  }),
+  http.get(`${ADMIN_BASE}/platform-feedback/prompts`, ({ request }) => {
+    const days = Number(new URL(request.url).searchParams.get("days") || "7");
+    if (![7, 30, 90].includes(days)) return HttpResponse.json({ detail: "days: one of 7, 30, 90" }, { status: 400 });
+    return HttpResponse.json(emptied() ? { days, personas: [] } : prompts(days));
   }),
   http.get(`${ADMIN_BASE}/platform-feedback/:id`, ({ params }) => {
     const p = posts.find((x) => x.id === params.id);
@@ -112,7 +194,14 @@ export const platformFeedbackHandlers = [
   http.put(`${ADMIN_BASE}/platform-feedback/:id/status`, async ({ params, request }) => {
     const p = posts.find((x) => x.id === params.id);
     if (!p) return notFound();
-    p.status = ((await request.json()) as { status: PlatformFeedbackStatus }).status;
+    const ch = (await request.json()) as PlatformFeedbackStatusChange;
+    const release = (ch.release ?? "").trim();
+    const reason = (ch.reason ?? "").trim();
+    if (ch.status === "done" && !release) return HttpResponse.json({ detail: "release: required when a post is marked shipped" }, { status: 400 });
+    if (ch.status === "declined" && !reason) return HttpResponse.json({ detail: "reason: required when a post is declined" }, { status: 400 });
+    p.status = ch.status;
+    p.status_release = ch.status === "done" ? release : undefined;
+    p.status_reason = ch.status === "declined" ? reason : undefined;
     return new HttpResponse(null, { status: 204 });
   }),
   http.post(`${ADMIN_BASE}/platform-feedback/:id/resend`, async ({ params, request }) => {

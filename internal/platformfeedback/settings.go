@@ -103,6 +103,12 @@ const (
 	CodeLimit   = "platform_feedback_limit"
 	CodeSecret  = "platform_feedback_secret"
 	CodeInvalid = "platform_feedback_invalid"
+	// CodeShipped refuses a repeat of a post already shipped, naming the
+	// release (#2885).
+	CodeShipped = "platform_feedback_shipped"
+	// CodeDeclined refuses a repeat of a post already declined, naming the
+	// reason (#2885).
+	CodeDeclined = "platform_feedback_declined"
 )
 
 // RefusedError is a post refused, with the code a caller branches on. Its
@@ -139,19 +145,29 @@ const (
 	fieldCalls      = "calls"
 )
 
-// Post is one report as an agent writes it.
+// Post is one report as an agent writes it: a block (what it was trying to
+// do and what stopped it) or, since #2885, an improvement (what was slow or
+// awkward, the change that would remove it, and what that would buy).
 type Post struct {
+	// Kind is KindBlocked (the default) or KindImprovement.
+	Kind       string   `json:"kind,omitempty"`
 	TryingTo   string   `json:"trying_to"`
 	BlockedBy  string   `json:"blocked_by"`
 	Tool       string   `json:"tool,omitempty"`
 	Suggestion string   `json:"suggestion,omitempty"`
 	Calls      []string `json:"calls,omitempty"`
+	Improvement
 }
 
 // normalized trims every field.
 func (p Post) normalized() Post {
+	p.Kind = strings.ToLower(strings.TrimSpace(p.Kind))
+	if p.Kind == "" {
+		p.Kind = KindBlocked
+	}
 	p.TryingTo, p.BlockedBy = strings.TrimSpace(p.TryingTo), strings.TrimSpace(p.BlockedBy)
 	p.Tool, p.Suggestion = strings.TrimSpace(p.Tool), strings.TrimSpace(p.Suggestion)
+	p.Improvement = p.Improvement.normalized()
 	calls := make([]string, 0, len(p.Calls))
 	for _, c := range p.Calls {
 		if c = strings.TrimSpace(c); c != "" {
@@ -165,14 +181,22 @@ func (p Post) normalized() Post {
 // check refuses a post whose fields are missing, too long, or name calls by
 // anything but their reference.
 func (p Post) check() error {
-	if p.TryingTo == "" || p.BlockedBy == "" {
-		return refused(CodeInvalid, "trying_to and blocked_by are required: what you were trying to do, and what stopped it")
+	if err := p.checkKind(); err != nil {
+		return err
 	}
 	for _, f := range []struct {
 		name  string
 		value string
 		max   int
-	}{{fieldTryingTo, p.TryingTo, maxTryingTo}, {fieldBlockedBy, p.BlockedBy, maxBlockedBy}, {fieldTool, p.Tool, maxTool}, {fieldSuggestion, p.Suggestion, maxSuggestion}} {
+	}{
+		{fieldTryingTo, p.TryingTo, maxTryingTo},
+		{fieldBlockedBy, p.BlockedBy, maxBlockedBy},
+		{fieldTool, p.Tool, maxTool},
+		{fieldSuggestion, p.Suggestion, maxSuggestion},
+		{fieldObserved, p.Observed, maxObserved},
+		{fieldProposal, p.Proposal, maxProposal},
+		{fieldBenefit, p.Benefit, maxBenefit},
+	} {
 		if len(f.value) > f.max {
 			return refused(CodeInvalid, "%s: at most %d bytes", f.name, f.max)
 		}
@@ -188,7 +212,11 @@ func (p Post) check() error {
 	return nil
 }
 
-// text is the post's words, for duplicate folding.
+// text is the post's words, for duplicate folding: a block's what and why,
+// an improvement's observation and proposal.
 func (p Post) text() string {
+	if p.Kind == KindImprovement {
+		return strings.Join([]string{p.Observed, p.Proposal, p.Tool}, "\n")
+	}
 	return strings.Join([]string{p.TryingTo, p.BlockedBy, p.Tool}, "\n")
 }

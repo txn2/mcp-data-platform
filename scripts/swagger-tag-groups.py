@@ -231,6 +231,10 @@ TAG_DESCRIPTIONS = {
         "A person's way back to their work: the assets and collections they opened and "
         "starred, and the trash, unused assets and possible duplicates an owner tidies from."
     ),
+    "Views": (
+        "Saved views: a named set of asset filters, run for the person opening it, shared "
+        "with a person, a persona or everyone signed in as viewer or editor."
+    ),
     "External users": (
         "Accounts for people outside the organization under an external persona, signed in "
         "by an emailed one-time link, and how long their session and links last."
@@ -262,6 +266,7 @@ TAG_GROUPS = [
             "Resources",
             "Shares",
             "Tables",
+            "Views",
         ],
     },
     {

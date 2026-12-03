@@ -38,6 +38,7 @@ type source interface {
 	Config() *platform.Config
 	PortalAssetStore() portal.AssetStore
 	PortalS3Client() portal.S3Client
+	PortalVersionStore() portal.VersionStore
 	PortalContentRefStore() assetrefs.Store
 	PortalCollectionStore() portal.CollectionStore
 	ResourceStore() resource.Store
@@ -160,6 +161,7 @@ func assemble(p source, routes http.Handler, tileEntry string, page thumbworker.
 		Assets:           assets,
 		Refs:             p.PortalContentRefStore(),
 		AssetBlobs:       blobs,
+		Versions:         p.PortalVersionStore(),
 		CollectionBucket: cfg.Portal.S3Bucket,
 		CollectionPrefix: cfg.Portal.S3Prefix,
 		Routes:           routes,

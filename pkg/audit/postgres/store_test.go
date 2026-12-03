@@ -140,7 +140,7 @@ func TestLog_Success(t *testing.T) {
 		event.Authorized,
 		string(event.EventKind),
 		pq.Array(event.CallSite),
-		nil, nil, "", "", "",
+		nil, nil, "", "", "", "",
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = store.Log(context.Background(), event)
@@ -173,7 +173,7 @@ func TestLog_NilParameters(t *testing.T) {
 		event.EnrichmentMode, event.EnrichmentMatchKind, event.Authorized,
 		string(event.EventKind),
 		pq.Array(event.CallSite),
-		nil, nil, "", "", "",
+		nil, nil, "", "", "", "",
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = store.Log(context.Background(), event)
@@ -1446,7 +1446,7 @@ func TestLogAndQuery_PersonasAndAlias(t *testing.T) {
 		sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 		sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 		sqlmock.AnyArg(), sqlmock.AnyArg(),
-		pq.Array([]string{"sales", "csr"}), "csr", "dana.reyes@example.com", "sub-alias",
+		pq.Array([]string{"sales", "csr"}), "csr", "dana.reyes@example.com", "sub-alias", "",
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, store.Log(context.Background(), event))
 

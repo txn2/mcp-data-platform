@@ -10,7 +10,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprefusal"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epstore"
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/platform/assetbucket"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetsources"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalpurge"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
 )
@@ -40,6 +42,7 @@ func Assemble(cfg Config) *Loop {
 		// Ahead of the purge, so an asset it names the bucket on is purged
 		// from that bucket in the same pass.
 		sweeps = append(sweeps, AssetBucket(cfg.DB, cfg.Bucket)...)
+		sweeps = append(sweeps, AssetSources(cfg.DB)...)
 		sweeps = append(sweeps, PortalDeleted(portalpurge.NewPurger(cfg.DB, cfg.Objects, cfg.Bucket), cfg.DeletedDays)...)
 	}
 	sweeps = append(sweeps, MemoryArchived(cfg.DB, cfg.ArchivedDays)...)
@@ -50,6 +53,7 @@ func Assemble(cfg Config) *Loop {
 	sweeps = append(sweeps, EndpointRefusals(cfg.DB)...)
 	sweeps = append(sweeps, BotCheckAnswers(cfg.DB)...)
 	sweeps = append(sweeps, ScriptTokenUses(cfg.DB)...)
+	sweeps = append(sweeps, FeedbackPrompts(cfg.DB)...)
 	return New(cfg.DB, cfg.Every, sweeps...)
 }
 
@@ -67,7 +71,29 @@ const (
 	lockScriptTokenUses   int64 = 4713210109
 	lockEndpointRefusals  int64 = 4713210110
 	lockCollectionItems   int64 = 4713210111
+	lockAssetSources      int64 = 4713210112
+	lockFeedbackPrompts   int64 = 4713210113
 )
+
+// FeedbackPrompts is the sweep that deletes the feedback prompt records
+// (#2885) older than feedbackprompt.RecordRetention: a session's recent calls
+// and the prompts it was given.
+func FeedbackPrompts(db *sql.DB) []Sweep {
+	store := feedbackprompt.NewPostgres(db)
+	return []Sweep{{Name: "feedback_prompts", LockKey: lockFeedbackPrompts, Run: func(ctx context.Context) (int64, error) {
+		return store.Sweep(ctx, time.Now().Add(-feedbackprompt.RecordRetention)) //nolint:wrapcheck // the store names the delete
+	}}}
+}
+
+// AssetSources is the pass that derives the sources of every asset whose
+// sources were derived from fewer captures than it holds (#2505): the assets
+// saved before views existed, and any write whose note failed. It removes
+// nothing; it reports how many assets it read.
+func AssetSources(db *sql.DB) []Sweep {
+	return []Sweep{{Name: "asset_sources", LockKey: lockAssetSources, Run: func(ctx context.Context) (int64, error) {
+		return assetsources.Backfill(ctx, db) //nolint:wrapcheck // the loop logs the sweep's error with its name
+	}}}
+}
 
 // CollectionItems is the sweep that removes from each collection the items
 // its owner cannot open (#2752), run by remove. Nothing without one.

@@ -49,7 +49,7 @@ func (s *postgresAssetStore) SearchReach(ctx context.Context, q portaldomain.Ran
 	}
 	filter := portaldomain.AssetFilter{
 		Reach: q.Reach, ContentType: q.ContentType, Tags: q.Tags, Owners: q.Owners,
-		Status: q.Status, Verified: q.Verified,
+		Status: q.Status, Verified: q.Verified, Narrow: q.Narrow,
 	}
 	return s.rank(ctx, filter, rankQuery{text: q.QueryText, emb: q.Embedding, limit: q.Limit, offset: q.Offset})
 }
@@ -178,6 +178,33 @@ func (s *postgresAssetStore) AssetFacets(ctx context.Context, filter portaldomai
 	}
 	if out.Authors, err = reachstore.Facet(ctx, s.db, st.authors, st.authorArgs); err != nil {
 		return out, fmt.Errorf("author facet: %w", err)
+	}
+	return out, nil
+}
+
+// AssetGroupCounts counts the assets a filter covers by status and by tag,
+// every filter kept (#2505). A filter with no reach counts nothing.
+func (s *postgresAssetStore) AssetGroupCounts(ctx context.Context, filter portaldomain.AssetFilter) (portaldomain.AssetGroups, error) { //nolint:revive // interface impl
+	out := portaldomain.AssetGroups{Statuses: []portaldomain.FacetCount{}, Tags: []portaldomain.FacetCount{}}
+	if !filter.Reach.Identified() {
+		return out, nil
+	}
+	filter.Limit, filter.Offset = 0, 0
+	idInner, idArgs, err := applyAssetFilter(psq.Select("portal_assets.id").From("portal_assets"), filter).
+		Where("deleted_at IS NULL").ToSql()
+	if err != nil {
+		return out, fmt.Errorf("building status counts: %w", err)
+	}
+	if out.Statuses, err = reachstore.Facet(ctx, s.db, reachstore.BuildStatusFacet(idInner), idArgs); err != nil {
+		return out, fmt.Errorf("status counts: %w", err)
+	}
+	tagInner, tagArgs, err := applyAssetFilter(psq.Select("tags").From("portal_assets"), filter).
+		Where("deleted_at IS NULL").Where("jsonb_typeof(tags) = 'array'").ToSql()
+	if err != nil {
+		return out, fmt.Errorf("building tag counts: %w", err)
+	}
+	if out.Tags, err = reachstore.Facet(ctx, s.db, reachstore.BuildTagFacet(tagInner), tagArgs); err != nil {
+		return out, fmt.Errorf("tag counts: %w", err)
 	}
 	return out, nil
 }

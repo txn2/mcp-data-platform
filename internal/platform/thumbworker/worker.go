@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -160,9 +161,12 @@ func (c Tuning) backoff(attempts int) time.Duration {
 type Deps struct {
 	Drawer Drawer
 
-	Assets      AssetWork
-	Refs        RefLister
-	AssetBlobs  Blobs
+	Assets     AssetWork
+	Refs       RefLister
+	AssetBlobs Blobs
+	// Versions reads the version an asset serves its readers when that is
+	// not its newest (#2411, #2510), so its tile shows what a reader opens.
+	Versions    portaldomain.VersionReader
 	Collections CollectionWork
 	// CollectionBucket is where a collection's mosaic is stored, and
 	// CollectionPrefix the portal key prefix it is stored under (#1903).

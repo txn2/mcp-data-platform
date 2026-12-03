@@ -23,18 +23,22 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
+	"github.com/txn2/mcp-data-platform/internal/portal/views"
 )
 
-// Kind is what a library entry names: an asset or a collection.
+// Kind is what a library entry names: an asset, a collection or a saved view.
 type Kind string
 
-// The kinds a favorite, an open and a trash entry name.
+// The kinds a favorite and an open name. A trash entry names an asset or a
+// collection; a deleted view is gone.
 const (
 	KindAsset      Kind = "asset"
 	KindCollection Kind = "collection"
+	KindView       Kind = "view"
 )
 
-// ParseKind reads a kind from a request, reporting whether it is one.
+// ParseKind reads the kind of a trash entry from a request, reporting whether
+// it is one: an asset or a collection.
 func ParseKind(s string) (Kind, bool) {
 	switch Kind(s) {
 	case KindAsset, KindCollection:
@@ -42,6 +46,15 @@ func ParseKind(s string) (Kind, bool) {
 	default:
 		return "", false
 	}
+}
+
+// ParseEntryKind reads the kind of a favorite or an open from a request,
+// reporting whether it is one: an asset, a collection or a view (#2505).
+func ParseEntryKind(s string) (Kind, bool) {
+	if Kind(s) == KindView {
+		return KindView, true
+	}
+	return ParseKind(s)
 }
 
 // Limits on the lists a person reads.
@@ -222,7 +235,14 @@ func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) 
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindCollection)}).
 		Where("portal_collections.deleted_at IS NULL").
 		Where(reachstore.CollectionPredicate(reach))
-	return union("ORDER BY at DESC LIMIT ?", []any{limit}, assets, colls)
+	// A view is listed while it is shared with the person (#2505).
+	saved := sq.Select("'view'", "portal_views.id", "portal_views.name",
+		"''", "portal_views.owner_email", "e."+at+" AS at", "portal_views.updated_at").
+		From(table + " e").
+		Join("portal_views ON portal_views.id = e.target_id").
+		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindView)}).
+		Where(views.VisiblePredicate(reach))
+	return union("ORDER BY at DESC LIMIT ?", []any{limit}, assets, colls, saved)
 }
 
 // union renders parts as one UNION ALL followed by tail, numbered for

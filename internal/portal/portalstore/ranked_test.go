@@ -3,6 +3,7 @@ package portalstore
 import (
 	"context"
 	"database/sql/driver"
+	"errors"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 var assetSearchCols = []string{
 	"id", "owner_id", "owner_email", "name", "description", "content_type",
 	"s3_bucket", "s3_key", "thumbnail_s3_key", "thumbnail_dark_s3_key", "thumbnail_version", "thumbnail_dark_version", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_version", "size_bytes", "tags", "provenance",
-	"session_id", "current_version", "created_at", "updated_at", "deleted_at", "idempotency_key", "max_versions", "released_version", "status", "verification",
+	"session_id", "current_version", "created_at", "updated_at", "deleted_at", "idempotency_key", "max_versions", "released_version", "published_version", "status", "verification",
 }
 
 func addAssetRow(rows *sqlmock.Rows, id, name string, extra ...driverValueList) {
@@ -26,7 +27,7 @@ func addAssetRow(rows *sqlmock.Rows, id, name string, extra ...driverValueList) 
 	base := []driver.Value{
 		id, "u1", "alice@example.com", name, "desc", "text/html",
 		"bucket", "key", "", "", 0, 0, 0, "", 0, int64(10), []byte(`["t"]`), []byte(`{}`),
-		"", 1, now, now, nil, "", nil, 0, nil, nil,
+		"", 1, now, now, nil, "", nil, 0, 0, nil, nil,
 	}
 	for _, e := range extra {
 		base = append(base, e...)
@@ -227,4 +228,40 @@ func TestCollectionListAuthorAndIDFilters(t *testing.T) {
 		assert.Contains(t, q, "portal_collections.id = ANY")
 		assert.Contains(t, q, "portal_shares ps")
 	}
+}
+
+// A board's columns count the filtered set the listing pages through, the
+// view's further filters included, under the reach (#2505).
+func TestAssetGroupCounts_CountsTheFilteredSetUnderTheReach(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close() //nolint:errcheck // test cleanup
+	store := &postgresAssetStore{db: db}
+
+	mock.ExpectQuery("COALESCE\\(st.status, 'none'\\).*portal_asset_sources s").
+		WillReturnRows(sqlmock.NewRows([]string{"status", "count"}).AddRow("deprecated", 2).AddRow("none", 1))
+	mock.ExpectQuery("portal_asset_sources s.*jsonb_array_elements_text").
+		WillReturnRows(sqlmock.NewRows([]string{"tag", "count"}).AddRow("q4", 3))
+	groups, err := store.AssetGroupCounts(context.Background(), portaldomain.AssetFilter{
+		Reach: portaldomain.NewReach("u1", "alice@example.com", "finance", portaldomain.ScopeAll),
+		Tags:  []string{"q4"}, Limit: 5, Offset: 10,
+		Narrow: portaldomain.AssetNarrow{SourceTarget: "sales.orders"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []portaldomain.FacetCount{{Value: "deprecated", Count: 2}, {Value: "none", Count: 1}}, groups.Statuses)
+	assert.Equal(t, []portaldomain.FacetCount{{Value: "q4", Count: 3}}, groups.Tags)
+
+	mock.ExpectQuery("COALESCE").WillReturnError(errors.New("boom"))
+	_, err = store.AssetGroupCounts(context.Background(), portaldomain.AssetFilter{Reach: portaldomain.NewReach("u1", "", "", portaldomain.ScopeAll)})
+	require.Error(t, err)
+	mock.ExpectQuery("COALESCE").WillReturnRows(sqlmock.NewRows([]string{"status", "count"}))
+	mock.ExpectQuery("jsonb_array_elements_text").WillReturnError(errors.New("boom"))
+	_, err = store.AssetGroupCounts(context.Background(), portaldomain.AssetFilter{Reach: portaldomain.NewReach("u1", "", "", portaldomain.ScopeAll)})
+	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	none, err := store.AssetGroupCounts(context.Background(), portaldomain.AssetFilter{})
+	require.NoError(t, err)
+	assert.NotNil(t, none.Statuses, "a listing naming nobody counts nothing")
+	assert.Empty(t, none.Tags)
 }

@@ -1,6 +1,7 @@
 package platformfeedback
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -40,6 +42,8 @@ const (
 	reasonInvalid = "invalid"
 	reasonSecret  = "secret"
 	reasonLimit   = "limit"
+	// reasonClosed is a repeat of a post already shipped or declined.
+	reasonClosed = "closed"
 )
 
 // ChannelSender queues a document for one channel; notification.Enqueuer is
@@ -88,7 +92,16 @@ const DefaultEmbedTimeout = 5 * time.Second
 type Service struct {
 	d     Deps
 	store pgStore
+	// cached is the settings MayPost answers from, read again once
+	// settingsTTL has passed: MayPost runs on refusals and at session start,
+	// and a save on another replica takes effect within it.
+	mu       sync.Mutex
+	cached   Settings
+	cachedAt time.Time
 }
+
+// settingsTTL is how long MayPost answers from the settings it last read.
+const settingsTTL = 15 * time.Second
 
 // New builds the service.
 func New(d Deps) *Service {
@@ -132,6 +145,9 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings, author string) 
 	if err := s.d.Section.Set(ctx, in.withDefaults(), author); err != nil {
 		return settingsjson.Stored[Settings]{}, err //nolint:wrapcheck // names the section
 	}
+	s.mu.Lock()
+	s.cachedAt = time.Time{}
+	s.mu.Unlock()
 	return s.Settings(ctx), nil
 }
 
@@ -177,14 +193,19 @@ func (s *Service) admit(ctx context.Context, set Settings, c Caller, p Post) (Po
 func (s *Service) post(ctx context.Context, set Settings, c Caller, p Post) (Result, error) {
 	report := Report{Persona: c.Persona, UserID: c.UserID, SessionID: c.SessionID, Calls: p.Calls}
 	emb := s.embed(ctx, p.text())
-	if id, ok := s.repeatOf(ctx, p, emb); ok {
+	id, closed, ok := s.repeatOf(ctx, p, emb)
+	if closed != nil {
+		s.recordRefusal(ctx, reasonClosed, c.Persona)
+		return Result{}, closedRefusal(*closed)
+	}
+	if ok {
 		count, err := s.store.addReport(ctx, id, report)
 		if err != nil {
 			return Result{}, err
 		}
 		return Result{
 			ID: id, ReportCount: count, Folded: true,
-			Message: "This repeats an open post, so it was counted on it and not sent again.",
+			Message: "This repeats a post the operator has not closed, so it was counted on it and not sent again.",
 		}, nil
 	}
 	id, err := newID()
@@ -199,6 +220,21 @@ func (s *Service) post(ctx context.Context, set Settings, c Caller, p Post) (Res
 		ID: id, ReportCount: 1, Channels: sent,
 		Message: fmt.Sprintf("Posted to the platform's operator; queued for %d channel(s).", sent),
 	}, nil
+}
+
+// MayPost reports whether a persona may post platform feedback now: the
+// topic is on and the settings let the persona post. Prompts to post are
+// given only when it does (#2885).
+func (s *Service) MayPost(ctx context.Context, persona string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now := s.d.Now(); s.cachedAt.IsZero() || now.Sub(s.cachedAt) >= settingsTTL {
+		s.cached, s.cachedAt = s.Settings(ctx).Value, now
+	}
+	return s.cached.Enabled && s.mayPost(s.cached, persona)
 }
 
 // mayPost reports a persona the settings let post.
@@ -217,6 +253,9 @@ func (s *Service) scan(ctx context.Context, p Post) error {
 		{Name: fieldBlockedBy, Value: p.BlockedBy},
 		{Name: fieldTool, Value: p.Tool},
 		{Name: fieldSuggestion, Value: p.Suggestion},
+		{Name: fieldObserved, Value: p.Observed},
+		{Name: fieldProposal, Value: p.Proposal},
+		{Name: fieldBenefit, Value: p.Benefit},
 		{Name: fieldCalls, Value: strings.Join(p.Calls, " ")},
 	})
 	if err != nil {
@@ -265,30 +304,47 @@ func (s *Service) embed(ctx context.Context, text string) []float32 {
 	return v
 }
 
-// repeatOf is the open post this one repeats: the closest by embedding at the
-// near-duplicate threshold the asset similarity check uses, or one with the
-// same words.
-func (s *Service) repeatOf(ctx context.Context, p Post, emb []float32) (string, bool) {
-	open, err := s.store.open(ctx)
+// repeatOf is the post of the same kind this one repeats: the closest by
+// embedding at the near-duplicate threshold the asset similarity check uses,
+// or one with the same words. A repeat of an open or planned post is folded
+// onto it; a repeat of a shipped or declined one is answered with what the
+// operator said (closed), so an agent is told rather than posting it again.
+func (s *Service) repeatOf(ctx context.Context, p Post, emb []float32) (string, *closedPost, bool) {
+	posts, err := s.store.candidates(ctx, p.Kind)
 	if err != nil {
-		return "", false
+		return "", nil, false
 	}
-	want := p.text()
+	best := closest(posts, p.text(), emb)
+	switch {
+	case best == nil:
+		return "", nil, false
+	case best.status == StatusDone || best.status == StatusDeclined:
+		return "", &closedPost{id: best.id, status: best.status, release: best.release, reason: best.reason}, false
+	default:
+		return best.id, nil, true
+	}
+}
+
+// closest is the candidate holding the same words as want, else the one
+// nearest emb at the near-duplicate threshold, nil for none.
+func closest(posts []candidate, want string, emb []float32) *candidate {
 	var (
-		best      string
+		best      *candidate
 		bestScore float64
 	)
-	for _, o := range open {
+	for i := range posts {
+		o := &posts[i]
 		if sameWords(o.text, want) {
-			return o.id, true
+			return o
 		}
-		if len(emb) > 0 && len(o.embedding) == len(emb) {
-			if score := opranking.Cosine(emb, o.embedding); score >= assetsimilar.NearDuplicate && score > bestScore {
-				best, bestScore = o.id, score
-			}
+		if len(emb) == 0 || len(o.embedding) != len(emb) {
+			continue
+		}
+		if score := opranking.Cosine(emb, o.embedding); score >= assetsimilar.NearDuplicate && score > bestScore {
+			best, bestScore = o, score
 		}
 	}
-	return best, best != ""
+	return best
 }
 
 // sameWords reports two texts holding the same words in the same order,
@@ -342,7 +398,11 @@ func (s *Service) send(ctx context.Context, sn sending) int {
 // JSON webhook delivers verbatim.
 func (s *Service) document(id string, p Post, c Caller) notification.Document {
 	var b strings.Builder
-	fmt.Fprintf(&b, "**Trying to:** %s\n\n**Blocked by:** %s\n", p.TryingTo, p.BlockedBy)
+	if p.Kind == KindImprovement {
+		fmt.Fprintf(&b, "**Observed:** %s\n\n**Proposal:** %s\n\n**Benefit:** %s\n", p.Observed, p.Proposal, p.Benefit)
+	} else {
+		fmt.Fprintf(&b, "**Trying to:** %s\n\n**Blocked by:** %s\n", p.TryingTo, p.BlockedBy)
+	}
 	if p.Tool != "" {
 		fmt.Fprintf(&b, "\n**Tool:** %s\n", p.Tool)
 	}
@@ -352,11 +412,11 @@ func (s *Service) document(id string, p Post, c Caller) notification.Document {
 	if len(p.Calls) > 0 {
 		fmt.Fprintf(&b, "\n**Calls:** %s\n", strings.Join(p.Calls, ", "))
 	}
-	data, _ := json.Marshal(map[string]any{
-		"id": id, fieldTryingTo: p.TryingTo, fieldBlockedBy: p.BlockedBy, fieldTool: p.Tool,
-		fieldSuggestion: p.Suggestion, fieldCalls: p.Calls, "persona": c.Persona,
-	})
-	title := p.TryingTo
+	data, _ := json.Marshal(documentData(id, c, p))
+	title, prefix := p.TryingTo, "Platform feedback: "
+	if p.Kind == KindImprovement {
+		title, prefix = p.Proposal, "Platform improvement: "
+	}
 	if r := []rune(title); len(r) > maxTitleRunes {
 		title = string(r[:maxTitleRunes]) + "..."
 	}
@@ -365,9 +425,25 @@ func (s *Service) document(id string, p Post, c Caller) notification.Document {
 		link = strings.TrimRight(s.d.PortalURL, "/") + "/portal/admin/platform-feedback/" + id
 	}
 	return notification.Document{
-		Title: "Platform feedback: " + title, Body: b.String(), Link: link, Key: keyPrefix + id,
+		Title: prefix + title, Body: b.String(), Link: link, Key: keyPrefix + id,
 		Type: notification.DocumentPlatformFeedback, Data: data,
 	}
+}
+
+// documentData is what a delivery carries of a post: its kind's own fields
+// and the ones every post has, never an empty field of the other kind.
+func documentData(id string, c Caller, p Post) map[string]any {
+	data := map[string]any{
+		"id": id, "kind": cmp.Or(p.Kind, KindBlocked), fieldTool: p.Tool, fieldSuggestion: p.Suggestion,
+		fieldCalls: p.Calls, "persona": c.Persona,
+	}
+	if p.Kind == KindImprovement {
+		data[fieldObserved], data[fieldProposal], data[fieldBenefit] = p.Observed, p.Proposal, p.Benefit
+		data[fieldBenefitKind] = p.BenefitKind
+		return data
+	}
+	data[fieldTryingTo], data[fieldBlockedBy] = p.TryingTo, p.BlockedBy
+	return data
 }
 
 // recordRefusal keeps why a post was refused, never what it said.
@@ -416,12 +492,43 @@ func (s *Service) Get(ctx context.Context, id string) (Detail, error) {
 	return Detail{Item: it, Reports: reports, Deliveries: deliveries}, nil
 }
 
+// StatusChange moves a post to a status. A post marked done (shipped) names
+// the release it went out in, and a declined one the reason; an agent that
+// posts it again is told either (#2885).
+type StatusChange struct {
+	Status  string `json:"status" example:"done"`
+	Release string `json:"release,omitempty" example:"v1.172.0"`
+	Reason  string `json:"reason,omitempty" example:"Covered by trino_export's columns parameter"`
+}
+
+// Limits of what closing a post says.
+const (
+	maxRelease = 100
+	maxReason  = 1000
+)
+
 // SetStatus moves a post to a status.
-func (s *Service) SetStatus(ctx context.Context, id, status, by string) error {
-	if !validStatus(status) {
+func (s *Service) SetStatus(ctx context.Context, id string, ch StatusChange, by string) error {
+	ch.Release, ch.Reason = strings.TrimSpace(ch.Release), strings.TrimSpace(ch.Reason)
+	switch {
+	case !validStatus(ch.Status):
 		return &InvalidError{Msg: "status: one of open, planned, done, declined"}
+	case ch.Status == StatusDone && ch.Release == "":
+		return &InvalidError{Msg: "release: required when a post is marked shipped"}
+	case ch.Status == StatusDeclined && ch.Reason == "":
+		return &InvalidError{Msg: "reason: required when a post is declined"}
+	case len(ch.Release) > maxRelease:
+		return &InvalidError{Msg: fmt.Sprintf("release: at most %d bytes", maxRelease)}
+	case len(ch.Reason) > maxReason:
+		return &InvalidError{Msg: fmt.Sprintf("reason: at most %d bytes", maxReason)}
 	}
-	return s.store.setStatus(ctx, id, status, by)
+	if ch.Status != StatusDone {
+		ch.Release = ""
+	}
+	if ch.Status != StatusDeclined {
+		ch.Reason = ""
+	}
+	return s.store.setStatus(ctx, id, ch, by)
 }
 
 // Resend queues a post again for one channel the settings name, as a
@@ -438,7 +545,7 @@ func (s *Service) Resend(ctx context.Context, id, channel string) error {
 	// A resend carries a key of its own, so the channel's repeat window does
 	// not absorb it as the same send again.
 	key := fmt.Sprintf("%s%s:resend:%d", keyPrefix, id, s.d.Now().UnixNano())
-	post := Post{TryingTo: it.TryingTo, BlockedBy: it.BlockedBy, Tool: it.Tool, Suggestion: it.Suggestion}
+	post := Post{Kind: it.Kind, TryingTo: it.TryingTo, BlockedBy: it.BlockedBy, Tool: it.Tool, Suggestion: it.Suggestion, Improvement: it.Improvement}
 	if s.send(ctx, sending{channels: []string{channel}, key: key, id: id, post: post}) == 0 {
 		return fmt.Errorf("channel %q did not take the send", channel)
 	}

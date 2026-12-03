@@ -487,9 +487,11 @@ func serveShared(w http.ResponseWriter, r *http.Request, asset *Asset, data []by
 // type is served the old way, which takes the type stored with the object.
 func (h *Handler) serveAssetRange(w http.ResponseWriter, r *http.Request, assetID string) bool {
 	a, err := h.servedAsset(r, assetID)
-	if err != nil {
-		return false
-	}
+	return err == nil && h.serveRangeOf(w, r, a)
+}
+
+// serveRangeOf is serveAssetRange for an asset already read as served.
+func (h *Handler) serveRangeOf(w http.ResponseWriter, r *http.Request, a *Asset) bool {
 	return h.serveRanged(w, r, blobserve.Options{Name: a.Name, ContentType: a.ContentType, ModTime: a.UpdatedAt}, blobserve.Object{Bucket: a.S3Bucket, Key: a.S3Key})
 }
 

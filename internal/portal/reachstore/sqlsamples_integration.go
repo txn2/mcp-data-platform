@@ -4,6 +4,7 @@ package reachstore
 
 import (
 	"fmt"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 
@@ -17,10 +18,22 @@ func SQLSamples() map[string]string {
 	tags, _, _ := psqlSelect("SELECT tags FROM portal_assets WHERE ", AssetPredicate(sampleReach()))
 	authors, _, _ := psqlSelect("SELECT owner_email FROM portal_collections WHERE ", CollectionPredicate(sampleReach()))
 	perms, _, _ := BuildPermissions([]string{"a1"}, sampleReach())
+	ids, _, _ := psqlSelect("SELECT portal_assets.id FROM portal_assets WHERE ", sq.And(append(
+		[]sq.Sqlizer{AssetPredicate(sampleReach())}, NarrowPredicates(sampleReach(), sampleNarrow())...)))
 	return map[string]string{
+		"BuildStatusFacet": BuildStatusFacet(ids),
 		"BuildTagFacet":    BuildTagFacet(tags),
 		"BuildAuthorFacet": BuildAuthorFacet(authors),
 		"BuildPermissions": perms,
+	}
+}
+
+// sampleNarrow sets every filter a view adds (#2505).
+func sampleNarrow() portaldomain.AssetNarrow {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	return portaldomain.AssetNarrow{
+		ContentTypes: []string{"text/csv"}, CollectionID: "c1", CreatedFrom: &at, CreatedTo: &at,
+		UpdatedFrom: &at, UpdatedTo: &at, SourceConnection: "warehouse", SourceTarget: "sales.orders",
 	}
 }
 

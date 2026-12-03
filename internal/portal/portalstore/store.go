@@ -18,6 +18,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/assetsources"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -127,6 +128,7 @@ func (s *postgresAssetStore) Insert(ctx context.Context, asset portaldomain.Asse
 	// After the write, never before: a job claimed while the row still holds its
 	// pre-write text would have the worker stamp that snapshot as current.
 	s.index.NotifyWrite(ctx, asset.ID)
+	assetsources.Note(ctx, s.db, asset.ID, asset.Provenance.Captures, true) // what a view filters by (#2505)
 	// The create, recorded against whatever produced it. The first version's
 	// content is written straight after this by CreateVersion, which does not
 	// count that version again: one save is one write, not two.
@@ -145,7 +147,7 @@ func (s *postgresAssetStore) Get(ctx context.Context, id string) (*portaldomain.
 		       thumbnail_s3_key, thumbnail_dark_s3_key, thumbnail_version, thumbnail_dark_version,
 		       thumbnail_renderer, thumbnail_failure, thumbnail_failed_version,
 		       size_bytes, tags, provenance, session_id, current_version,
-		       created_at, updated_at, deleted_at, COALESCE(idempotency_key, ''), max_versions, COALESCE(released_version, 0),
+		       created_at, updated_at, deleted_at, COALESCE(idempotency_key, ''), max_versions, COALESCE(released_version, 0), COALESCE(published_version, 0),
 		       ` + assetMarkColumns + `
 		FROM portal_assets WHERE id = $1
 	`
@@ -174,7 +176,7 @@ func (s *postgresAssetStore) GetByIdempotencyKey(ctx context.Context, ownerID, k
 		       thumbnail_s3_key, thumbnail_dark_s3_key, thumbnail_version, thumbnail_dark_version,
 		       thumbnail_renderer, thumbnail_failure, thumbnail_failed_version,
 		       size_bytes, tags, provenance, session_id, current_version,
-		       created_at, updated_at, deleted_at, COALESCE(idempotency_key, ''), max_versions, COALESCE(released_version, 0),
+		       created_at, updated_at, deleted_at, COALESCE(idempotency_key, ''), max_versions, COALESCE(released_version, 0), COALESCE(published_version, 0),
 		       ` + assetMarkColumns + `
 		FROM portal_assets
 		WHERE owner_id = $1 AND idempotency_key = $2 AND deleted_at IS NULL
@@ -208,7 +210,7 @@ func (s *postgresAssetStore) GetByIDs(ctx context.Context, ids []string) (map[st
 		       thumbnail_s3_key, thumbnail_dark_s3_key, thumbnail_version, thumbnail_dark_version,
 		       thumbnail_renderer, thumbnail_failure, thumbnail_failed_version,
 		       size_bytes, tags, provenance, session_id, current_version,
-		       created_at, updated_at, deleted_at, COALESCE(idempotency_key, ''), max_versions, COALESCE(released_version, 0),
+		       created_at, updated_at, deleted_at, COALESCE(idempotency_key, ''), max_versions, COALESCE(released_version, 0), COALESCE(published_version, 0),
 		       ` + assetMarkColumns + `
 		FROM portal_assets WHERE id = ANY($1) AND deleted_at IS NULL
 	`
@@ -284,7 +286,7 @@ func assetListColumns() []string {
 		"thumbnail_s3_key", "thumbnail_dark_s3_key", "thumbnail_version", "thumbnail_dark_version",
 		"thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_version",
 		"size_bytes", "tags", provenanceSummaryExpr("provenance"), "session_id", "current_version",
-		"created_at", "updated_at", "deleted_at", "COALESCE(idempotency_key, '')", "max_versions", "COALESCE(released_version, 0)",
+		"created_at", "updated_at", "deleted_at", "COALESCE(idempotency_key, '')", "max_versions", "COALESCE(released_version, 0)", "COALESCE(published_version, 0)",
 		assetStatusColumn, assetVerificationColumn,
 	}
 }
@@ -486,6 +488,7 @@ func (s *postgresAssetStore) AppendProvenanceCapture(ctx context.Context, id str
 	if affected == 0 {
 		return fmt.Errorf("asset not found or deleted: %s", id)
 	}
+	assetsources.Note(ctx, s.db, id, []portaldomain.ProvenanceCapture{capture}, false)
 	return nil
 }
 
@@ -1571,6 +1574,9 @@ func applyAssetFilter(qb sq.SelectBuilder, filter portaldomain.AssetFilter) sq.S
 		qb = qb.Where(sq.Expr("portal_assets.metadata @> ?::jsonb", string(metaJSON)))
 	}
 	qb = applyMarkFilter(qb, filter)
+	for _, cond := range reachstore.NarrowPredicates(filter.Reach, filter.Narrow) {
+		qb = qb.Where(cond)
+	}
 	if filter.Search != "" {
 		like := "%" + filter.Search + "%"
 		qb = qb.Where(sq.Or{
@@ -1639,8 +1645,16 @@ func thumbnailOwedPredicate(renderer int) sq.Sqlizer {
 	}
 }
 
+// ServedVersionExpr is portaldomain.Asset.ServedVersion in SQL over a
+// portal_assets row: a release's pin, else a published version older than the
+// newest, else the newest (#2411, #2510). A tile is drawn from the version
+// readers are served, so a tile recorded from any other version is owed.
+const ServedVersionExpr = `(CASE WHEN COALESCE(released_version, 0) > 0 THEN released_version` +
+	` WHEN COALESCE(published_version, 0) > 0 AND published_version < current_version THEN published_version` +
+	` ELSE current_version END)`
+
 // variantPendingPredicate is the per-variant half of the condition above: no
-// key recorded, a key recorded from an older version, or a key under the
+// key recorded, a key recorded from another version than the one served, or a key under the
 // superseded filename.
 //
 // The filename test extracts the basename with the same rule
@@ -1655,7 +1669,7 @@ func variantPendingPredicate(variant string) sq.Sqlizer {
 	}
 	return sq.Or{
 		sq.Eq{keyCol: ""},
-		sq.Expr(versionCol + " < current_version"),
+		sq.Expr(versionCol + " <> " + ServedVersionExpr),
 		sq.Expr("substring("+keyCol+" from '[^/]*$') = ?", portaldomain.LegacyThumbnailFilenameFor(variant)),
 	}
 }
@@ -1676,7 +1690,7 @@ func assetScanDest(a *portaldomain.Asset, tags, prov *[]byte, deletedAt *sql.Nul
 		&a.ThumbnailVersion, &a.ThumbnailDarkVersion,
 		&a.ThumbnailRenderer, &a.ThumbnailFailure, &a.ThumbnailFailedVersion, &a.SizeBytes,
 		tags, prov, &a.SessionID, &a.CurrentVersion, &a.CreatedAt, &a.UpdatedAt, deletedAt,
-		&a.IdempotencyKey, maxVersions, &a.ReleasedVersion,
+		&a.IdempotencyKey, maxVersions, &a.ReleasedVersion, &a.PublishedVersion,
 		jsonInto{&a.Status},
 		jsonInto{&a.Verification},
 	}

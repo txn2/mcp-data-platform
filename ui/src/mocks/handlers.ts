@@ -50,6 +50,7 @@ import { secretHandlers } from "./handlers/secrets";
 import { platformFeedbackHandlers } from "./handlers/platformFeedback";
 import { personaAccessHandlers } from "./handlers/personaAccess";
 import { libraryHandlers } from "./handlers/library";
+import { viewHandlers } from "./handlers/views";
 import { bulkHandlers } from "./handlers/bulk";
 import { webhookHandlers } from "./handlers/webhooks";
 import { endpointHandlers } from "./handlers/endpoints";
@@ -58,6 +59,7 @@ import { tableReconcileHandlers } from "./handlers/tableReconcile";
 import { catalogScanHandlers } from "./handlers/catalogScan";
 import { platformCatalogHandlers } from "./handlers/catalog";
 import { assetMarkHandlers, filterByMarks, lockedAssetHandlers } from "./handlers/assetMarks";
+import { publishedVersionHandlers } from "./handlers/publishedVersion";
 import {
   mockKnowledgePages,
   pageRefs,
@@ -1376,6 +1378,8 @@ export const handlers = [
   ...lockedAssetHandlers,
   // A person's library (#2504, #2509).
   ...libraryHandlers,
+  // Saved views (#2505).
+  ...viewHandlers,
   // Bulk actions and the tag list (#2507, #2508), ahead of /assets/:id.
   ...bulkHandlers,
 
@@ -4986,4 +4990,6 @@ export const handlers = [
   ...platformCatalogHandlers,
   // Status, Verified and links between assets (#2502, #2503, #2432).
   ...assetMarkHandlers({ assets: portalAssets, content: mockContent, permissions: sharedPermissions }),
+  // The published version readers are served (#2510).
+  ...publishedVersionHandlers({ assets: portalAssets, permissions: sharedPermissions }),
 ];

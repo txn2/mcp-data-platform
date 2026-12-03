@@ -5,7 +5,7 @@ import type { PlatformFeedbackStatus } from "@/api/admin/hooks";
 export const STATUS_LABELS: Record<PlatformFeedbackStatus, string> = {
   open: "Open",
   planned: "Planned",
-  done: "Done",
+  done: "Shipped",
   declined: "Declined",
 };
 
@@ -31,4 +31,36 @@ export function deliveryLabel(status: string): { label: string; variant: "succes
   if (status === "sent") return { label: "Sent", variant: "success" };
   if (status === "failed") return { label: "Failed", variant: "danger" };
   return { label: "Waiting", variant: "muted" };
+}
+
+/** How an improvement's benefit kind reads (#2885). */
+export const BENEFIT_LABELS: Record<string, string> = {
+  possible: "possible",
+  fewer_steps: "fewer steps",
+  fewer_calls: "fewer calls",
+  fewer_tokens: "fewer tokens",
+};
+
+export function benefitLabel(kind: string | undefined): string {
+  return kind ? (BENEFIT_LABELS[kind] ?? kind) : "";
+}
+
+/**
+ * closedLabel is how a post's status reads with what closed it: "Shipped in
+ * v1.172.0" for a done post with a release, the plain status otherwise.
+ */
+export function closedLabel(post: { status: string; status_release?: string }): string {
+  if (post.status === "done" && post.status_release) return `Shipped in ${post.status_release}`;
+  return statusLabel(post.status);
+}
+
+/** The headline of a post: an improvement's observation, a block's goal. */
+export function postTitle(post: { kind?: string; observed?: string; trying_to: string }): string {
+  return post.kind === "improvement" ? (post.observed ?? "") : post.trying_to;
+}
+
+/** postsPerPrompt is posts as a share of prompts shown, "" when none were shown. */
+export function postsPerPrompt(posts: number, shown: number): string {
+  if (shown <= 0) return "";
+  return `${Math.round((posts / shown) * 100)}%`;
 }

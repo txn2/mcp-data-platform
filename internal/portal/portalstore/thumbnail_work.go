@@ -63,7 +63,7 @@ func assetOwed(renderer int) sq.Sqlizer {
 	return sq.And{
 		sq.Expr("deleted_at IS NULL"),
 		thumbnailOwedPredicate(renderer),
-		sq.Expr("thumbnail_failed_version < current_version"),
+		sq.Expr("thumbnail_failed_version <> " + ServedVersionExpr),
 	}
 }
 

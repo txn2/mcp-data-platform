@@ -184,6 +184,7 @@ nav:
       - Extensibility: library/extensibility.md
       - API Stability: library/stability.md
     - Evaluation:
+      - Evaluating This Project: reference/evaluating.md
       - Knowledge-Layer Benchmark: reference/benchmarks.md
       - "Benchmark Report: Knowledge Layer": reference/benchmark-report.md
       - "Benchmark Report: Knowledge Use": reference/benchmark-report-knowledge-use.md
@@ -201,6 +202,7 @@ nav:
       - Home: portal/home.md
       - Assets: portal/assets.md
       - Collections: portal/collections.md
+      - Views: portal/views.md
       - Shared With Me: portal/shared.md
       - Resources: portal/resources.md
       - Activity: portal/activity.md

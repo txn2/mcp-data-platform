@@ -21,6 +21,7 @@ import { AssetTable } from "./browse/AssetTable";
 import { useAssetBrowse } from "./browse/useAssetBrowse";
 import { AssetBulk, rowSelection, type RowSelection } from "./browse/bulk/AssetBulk";
 import { useAssetSelection } from "./browse/bulk/selection";
+import { SaveAsView } from "@/pages/views/SaveAsView";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -83,6 +84,10 @@ export function MyAssetsPage({ onNavigate }: Props) {
         onViewModeChange={changeViewMode}
         resultCount={browse.total}
       />
+
+      <div className="flex justify-end empty:hidden">
+        <SaveAsView filters={{ scope, search, contentType, tag, owners, status, verified, sort }} onNavigate={onNavigate} />
+      </div>
 
       <AssetBulk
         selection={selection}

@@ -161,3 +161,30 @@ func TestContentURL_AViewersLinkNamesTheServedVersion(t *testing.T) {
 		assert.Equal(t, http.StatusOK, historyGet(h, "/api/v1/portal/assets/a1/content-url?version=3"), name)
 	}
 }
+
+// TestContentURL_ALinkWithNoVersionNamesTheCallersVersion holds #2510: on an
+// asset at version 5 whose version 3 is published, a link minted with no
+// version names 3 for a viewer and 5 for the owner and an editor.
+func TestContentURL_ALinkWithNoVersionNamesTheCallersVersion(t *testing.T) {
+	published := func(perm SharePermission, user *User) *Handler {
+		h := historyHandler(perm, user, false)
+		h.deps.AssetStore = &mockAssetStore{getAsset: &Asset{
+			ID: "a1", OwnerID: "owner", OwnerEmail: "owner@example.com", Name: "r.md", CurrentVersion: 5, PublishedVersion: 3,
+		}}
+		return h
+	}
+	reader := &User{UserID: "reader", Email: "reader@example.com"}
+	for name, tc := range map[string]struct {
+		h    *Handler
+		want string
+	}{
+		"viewer": {published(PermissionViewer, reader), `"version":3`},
+		"owner":  {published(PermissionViewer, &User{UserID: "owner", Email: "owner@example.com"}), `"version":5`},
+		"editor": {published(PermissionEditor, reader), `"version":5`},
+	} {
+		w := httptest.NewRecorder()
+		tc.h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/portal/assets/a1/content-url", http.NoBody))
+		assert.Equal(t, http.StatusOK, w.Code, name)
+		assert.Contains(t, w.Body.String(), tc.want, name)
+	}
+}

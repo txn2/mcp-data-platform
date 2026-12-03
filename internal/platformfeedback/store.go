@@ -38,50 +38,66 @@ type Report struct {
 
 // Item is one post as the list shows it.
 type Item struct {
-	ID             string    `json:"id"`
-	TryingTo       string    `json:"trying_to"`
-	BlockedBy      string    `json:"blocked_by"`
-	Tool           string    `json:"tool"`
-	Suggestion     string    `json:"suggestion"`
-	Status         string    `json:"status"`
-	ReportCount    int       `json:"report_count"`
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	TryingTo   string `json:"trying_to"`
+	BlockedBy  string `json:"blocked_by"`
+	Tool       string `json:"tool"`
+	Suggestion string `json:"suggestion"`
+	Improvement
+	Status string `json:"status"`
+	// StatusRelease is the release a post marked done shipped in, and
+	// StatusReason why a declined one was declined.
+	StatusRelease string `json:"status_release,omitempty"`
+	StatusReason  string `json:"status_reason,omitempty"`
+	ReportCount   int    `json:"report_count"`
+	// Personas and Sessions are how many distinct personas and sessions
+	// reported the post (#2885): how widely it is wanted.
+	Personas       int       `json:"personas"`
+	Sessions       int       `json:"sessions"`
 	CreatedAt      time.Time `json:"created_at"`
 	LastReportedAt time.Time `json:"last_reported_at"`
 }
 
-// openPost is an open post's words and embedding, for folding a repeat.
-type openPost struct {
-	id        string
-	text      string
-	embedding []float32
+// candidate is a post a new one of its kind may repeat: its words, embedding,
+// status and what closing it said.
+type candidate struct {
+	id, text, status, release, reason string
+	embedding                         []float32
 }
 
 // pgStore is the Postgres store.
 type pgStore struct{ db *sql.DB }
 
-// openPostsLimit bounds how many open posts a new one is compared against.
-const openPostsLimit = 500
+// candidatesLimit bounds how many posts a new one is compared against.
+const candidatesLimit = 500
 
-func (s pgStore) open(ctx context.Context) ([]openPost, error) {
+// candidates is the posts of a kind a new post may repeat, newest report
+// first: open and planned ones it is folded onto, done and declined ones it
+// is refused with.
+func (s pgStore) candidates(ctx context.Context, kind string) ([]candidate, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, trying_to || E'\n' || blocked_by || E'\n' || tool, embedding
-		  FROM platform_feedback WHERE status = 'open'
-		 ORDER BY last_reported_at DESC LIMIT $1`, openPostsLimit)
+		SELECT id,
+		       CASE WHEN kind = 'improvement' THEN observed || E'\n' || proposal || E'\n' || tool
+		            ELSE trying_to || E'\n' || blocked_by || E'\n' || tool END,
+		       status, status_release, status_reason, embedding
+		  FROM platform_feedback WHERE kind = $1
+		 ORDER BY last_reported_at DESC LIMIT $2`, kind, candidatesLimit)
 	if err != nil {
-		return nil, fmt.Errorf("reading open platform feedback: %w", err)
+		return nil, fmt.Errorf("reading platform feedback: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []openPost
+	var out []candidate
 	for rows.Next() {
 		var (
-			p   openPost
+			c   candidate
 			emb pq.Float32Array
 		)
-		if err := rows.Scan(&p.id, &p.text, &emb); err != nil {
-			return nil, fmt.Errorf("scanning open platform feedback: %w", err)
+		if err := rows.Scan(&c.id, &c.text, &c.status, &c.release, &c.reason, &emb); err != nil {
+			return nil, fmt.Errorf("scanning platform feedback: %w", err)
 		}
-		p.embedding = emb
-		out = append(out, p)
+		c.embedding = emb
+		out = append(out, c)
 	}
 	return out, rows.Err() //nolint:wrapcheck // iteration error of the read above
 }
@@ -97,8 +113,10 @@ func (s pgStore) create(ctx context.Context, id string, p Post, emb []float32, r
 		embArg = pq.Float32Array(emb)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO platform_feedback (id, trying_to, blocked_by, tool, suggestion, embedding)
-		VALUES ($1, $2, $3, $4, $5, $6)`, id, p.TryingTo, p.BlockedBy, p.Tool, p.Suggestion, embArg); err != nil {
+		INSERT INTO platform_feedback (id, trying_to, blocked_by, tool, suggestion, embedding,
+		                               kind, observed, proposal, benefit, benefit_kind)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, id, p.TryingTo, p.BlockedBy, p.Tool, p.Suggestion, embArg,
+		p.Kind, p.Observed, p.Proposal, p.Benefit, p.BenefitKind); err != nil {
 		return fmt.Errorf("storing platform feedback: %w", err)
 	}
 	if err := insertReport(ctx, tx, id, r); err != nil {
@@ -174,11 +192,64 @@ const (
 
 // ListFilter narrows the list.
 type ListFilter struct {
+	// Kind is blocked or improvement; empty is both.
+	Kind   string
 	Status string
 	Tool   string
 	Query  string
+	// Rank orders by how wanted a post is (reports, then distinct personas,
+	// then sessions, then the benefit it claims) instead of by its newest
+	// report (#2885).
+	Rank   bool
 	Limit  int
 	Offset int
+}
+
+// itemColumns is what a list row and a single read select, over
+// platform_feedback f with its per-post report counts r.
+const itemColumns = `f.id, f.kind, f.trying_to, f.blocked_by, f.tool, f.suggestion, f.observed, f.proposal, f.benefit,
+		       f.benefit_kind, f.status, f.status_release, f.status_reason, f.report_count,
+		       COALESCE(r.personas, 0), COALESCE(r.sessions, 0), f.created_at, f.last_reported_at`
+
+// reportCounts joins each post's distinct personas and sessions.
+const reportCounts = `LEFT JOIN (SELECT feedback_id, COUNT(DISTINCT persona) AS personas,
+		                         COUNT(DISTINCT NULLIF(session_id, '')) AS sessions
+		                    FROM platform_feedback_reports GROUP BY feedback_id) r ON r.feedback_id = f.id`
+
+// rowScanner is a *sql.Row or *sql.Rows.
+type rowScanner interface{ Scan(dest ...any) error }
+
+// scanItem reads itemColumns, then any extra destinations.
+func scanItem(row rowScanner, it *Item, extra ...any) error {
+	dest := append([]any{
+		&it.ID, &it.Kind, &it.TryingTo, &it.BlockedBy, &it.Tool, &it.Suggestion, &it.Observed,
+		&it.Proposal, &it.Benefit, &it.BenefitKind, &it.Status, &it.StatusRelease, &it.StatusReason, &it.ReportCount,
+		&it.Personas, &it.Sessions, &it.CreatedAt, &it.LastReportedAt,
+	}, extra...)
+	return row.Scan(dest...) //nolint:wrapcheck // callers name the read
+}
+
+// listOrder is the list's order: the newest report first, or by how wanted a
+// post is, the benefit kind ranked as benefitKinds lists them.
+func listOrder(rank bool) string {
+	if !rank {
+		return "f.last_reported_at DESC"
+	}
+	return `f.report_count DESC, COALESCE(r.personas, 0) DESC, COALESCE(r.sessions, 0) DESC,
+		 CASE f.benefit_kind WHEN 'possible' THEN 0 WHEN 'fewer_steps' THEN 1 WHEN 'fewer_calls' THEN 2
+		      WHEN 'fewer_tokens' THEN 3 ELSE 4 END, f.last_reported_at DESC`
+}
+
+// listQuery is the list statement in one of its two orders.
+func listQuery(rank bool) string {
+	return `
+		SELECT ` + itemColumns + `, COUNT(*) OVER ()
+		  FROM platform_feedback f ` + reportCounts + `
+		 WHERE ($1 = '' OR f.status = $1) AND ($2 = '' OR f.tool = $2) AND ($6 = '' OR f.kind = $6)
+		   AND ($3 = '' OR f.trying_to ILIKE $3 OR f.blocked_by ILIKE $3 OR f.suggestion ILIKE $3
+		        OR f.observed ILIKE $3 OR f.proposal ILIKE $3 OR f.benefit ILIKE $3)
+		 ORDER BY ` + listOrder(rank) + `
+		 LIMIT $4 OFFSET $5`
 }
 
 func (s pgStore) list(ctx context.Context, f ListFilter) ([]Item, int, error) {
@@ -190,14 +261,7 @@ func (s pgStore) list(ctx context.Context, f ListFilter) ([]Item, int, error) {
 	if f.Query != "" {
 		like = "%" + f.Query + "%"
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, trying_to, blocked_by, tool, suggestion, status, report_count, created_at, last_reported_at,
-		       COUNT(*) OVER ()
-		  FROM platform_feedback
-		 WHERE ($1 = '' OR status = $1) AND ($2 = '' OR tool = $2)
-		   AND ($3 = '' OR trying_to ILIKE $3 OR blocked_by ILIKE $3 OR suggestion ILIKE $3)
-		 ORDER BY last_reported_at DESC
-		 LIMIT $4 OFFSET $5`, f.Status, f.Tool, like, limit, max(f.Offset, 0))
+	rows, err := s.db.QueryContext(ctx, listQuery(f.Rank), f.Status, f.Tool, like, limit, max(f.Offset, 0), f.Kind)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing platform feedback: %w", err)
 	}
@@ -205,8 +269,7 @@ func (s pgStore) list(ctx context.Context, f ListFilter) ([]Item, int, error) {
 	out, total := []Item{}, 0
 	for rows.Next() {
 		var it Item
-		if err := rows.Scan(&it.ID, &it.TryingTo, &it.BlockedBy, &it.Tool, &it.Suggestion, &it.Status,
-			&it.ReportCount, &it.CreatedAt, &it.LastReportedAt, &total); err != nil {
+		if err := scanItem(rows, &it, &total); err != nil {
 			return nil, 0, fmt.Errorf("scanning platform feedback: %w", err)
 		}
 		out = append(out, it)
@@ -216,10 +279,8 @@ func (s pgStore) list(ctx context.Context, f ListFilter) ([]Item, int, error) {
 
 func (s pgStore) get(ctx context.Context, id string) (Item, error) {
 	var it Item
-	err := s.db.QueryRowContext(ctx, `
-		SELECT id, trying_to, blocked_by, tool, suggestion, status, report_count, created_at, last_reported_at
-		  FROM platform_feedback WHERE id = $1`, id).Scan(&it.ID, &it.TryingTo, &it.BlockedBy, &it.Tool,
-		&it.Suggestion, &it.Status, &it.ReportCount, &it.CreatedAt, &it.LastReportedAt)
+	err := scanItem(s.db.QueryRowContext(ctx, `
+		SELECT `+itemColumns+` FROM platform_feedback f `+reportCounts+` WHERE f.id = $1`, id), &it)
 	if errors.Is(err, sql.ErrNoRows) {
 		return it, ErrNotFound
 	}
@@ -258,10 +319,11 @@ func (s pgStore) reports(ctx context.Context, id string) ([]Report, error) {
 	return out, rows.Err() //nolint:wrapcheck // iteration error of the read above
 }
 
-func (s pgStore) setStatus(ctx context.Context, id, status, by string) error {
+func (s pgStore) setStatus(ctx context.Context, id string, ch StatusChange, by string) error {
 	res, err := s.db.ExecContext(ctx, `
-		UPDATE platform_feedback SET status = $2, status_changed_by = $3, status_changed_at = NOW()
-		 WHERE id = $1`, id, status, by)
+		UPDATE platform_feedback SET status = $2, status_changed_by = $3, status_changed_at = NOW(),
+		       status_release = $4, status_reason = $5
+		 WHERE id = $1`, id, ch.Status, by, ch.Release, ch.Reason)
 	if err != nil {
 		return fmt.Errorf("setting a platform feedback status: %w", err)
 	}
@@ -305,20 +367,28 @@ func (s pgStore) deliveries(ctx context.Context, key string) ([]Delivery, error)
 // Stats are the list page's counts.
 type Stats struct {
 	Open             int `json:"open"`
+	ImprovementsOpen int `json:"improvements_open"`
 	ReportsThisWeek  int `json:"reports_this_week"`
 	RefusedThisWeek  int `json:"refused_this_week"`
 	DeliveryFailures int `json:"delivery_failures"`
+	// PromptsThisWeek is how many tool results told an agent to post platform
+	// feedback this week (#2885).
+	PromptsThisWeek int `json:"prompts_this_week"`
 }
 
 func (s pgStore) stats(ctx context.Context, since time.Time) (Stats, error) {
 	var st Stats
 	err := s.db.QueryRowContext(ctx, `
-		SELECT (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open'),
+		SELECT (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open' AND kind = 'blocked'),
+		       (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open' AND kind = 'improvement'),
 		       (SELECT COUNT(*) FROM platform_feedback_reports WHERE reported_at >= $1),
 		       (SELECT COUNT(*) FROM platform_feedback_refusals WHERE refused_at >= $1),
 		       (SELECT COUNT(*) FROM notifications
-		         WHERE status = 'failed' AND payload -> 'document' ->> 'key' LIKE 'platform_feedback:%')`,
-		since).Scan(&st.Open, &st.ReportsThisWeek, &st.RefusedThisWeek, &st.DeliveryFailures)
+		         WHERE status = 'failed' AND payload -> 'document' ->> 'key' LIKE 'platform_feedback:%'),
+		       (SELECT COUNT(*) FROM audit_logs
+		         WHERE timestamp >= $1 AND feedback_prompt IS NOT NULL AND feedback_prompt <> $2)`,
+		since, promptQueryCorrected).Scan(&st.Open, &st.ImprovementsOpen, &st.ReportsThisWeek, &st.RefusedThisWeek,
+		&st.DeliveryFailures, &st.PromptsThisWeek)
 	if err != nil {
 		return st, fmt.Errorf("counting platform feedback: %w", err)
 	}

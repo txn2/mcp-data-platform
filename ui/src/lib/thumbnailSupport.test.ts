@@ -10,7 +10,9 @@ import {
   isThumbnailSupported,
   resourceThumbnailBehind,
   resourceThumbnailSrc,
+  servedVersion,
   thumbnailBehind,
+  assetThumbnailFailure,
 } from "./thumbnailSupport";
 
 // thumbnailBehind is what the asset viewer asks of the asset it is showing.
@@ -514,5 +516,26 @@ describe("collectionMosaicSrc", () => {
 
   it("is undefined for a collection with no mosaic, which shows the folder icon", () => {
     expect(collectionMosaicSrc({ id: "c1" }, true)).toBeUndefined();
+  });
+});
+
+// A tile is drawn from the version readers are served (#2510): with version 3
+// published and 5 newest, a tile of 3 is current for the owner too, and a tile
+// of 5 is the one owed. A release's pin (#2411) takes precedence.
+describe("servedVersion", () => {
+  it("is the published version while a newer one exists, else the newest", () => {
+    expect(servedVersion({ current_version: 5, published_version: 3 })).toBe(3);
+    expect(servedVersion({ current_version: 3, published_version: 3 })).toBe(3);
+    expect(servedVersion({ current_version: 5 })).toBe(5);
+    expect(servedVersion({ current_version: 5, published_version: 3, released_version: 2 })).toBe(2);
+  });
+
+  it("decides whether a tile is behind and whether a failure stands", () => {
+    const published = { current_version: 5, published_version: 3 };
+    expect(thumbnailBehind(state({ ...published, thumbnail_version: 3, thumbnail_dark_version: 3 }))).toBe(false);
+    expect(thumbnailBehind(state({ ...published, thumbnail_version: 5, thumbnail_dark_version: 5 }))).toBe(true);
+    const failed = { ...state(published), thumbnail_failure: "did not finish drawing" };
+    expect(assetThumbnailFailure({ ...failed, thumbnail_failed_version: 3 })).toBe("did not finish drawing");
+    expect(assetThumbnailFailure({ ...failed, thumbnail_failed_version: 5 })).toBeUndefined();
   });
 });

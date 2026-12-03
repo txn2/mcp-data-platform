@@ -1152,6 +1152,7 @@ verify:
 	@python3 scripts/verify-step.py --keep-going $(MAKE) security-diff
 	@python3 scripts/verify-step.py --keep-going $(MAKE) route-conformance-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) route-manifest-check
+	@python3 scripts/verify-step.py --keep-going $(MAKE) posture-check
 	@python3 scripts/verify-step.py --keep-going $(MAKE) semgrep-diff
 	@python3 scripts/verify-step.py --keep-going $(MAKE) dead-code
 	@python3 scripts/verify-step.py --keep-going $(MAKE) docs-build

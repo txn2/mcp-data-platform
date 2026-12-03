@@ -371,6 +371,10 @@ function thumbnailQuery(c: Captures, isDark: boolean): string | undefined {
 export interface ThumbnailState {
   content_type: string;
   current_version: number;
+  /** The version an application's current release pins (#2411), 0 or absent for none. */
+  released_version?: number;
+  /** The version the owner or an editor published (#2510), 0 or absent for none. */
+  published_version?: number;
   thumbnail_s3_key?: string;
   thumbnail_dark_s3_key?: string;
   thumbnail_version: number;
@@ -524,11 +528,25 @@ export function collectionMosaicSrc(
 export function thumbnailBehind(a: ThumbnailState): boolean {
   const light = a.thumbnail_s3_key ?? "";
   const dark = a.thumbnail_dark_s3_key ?? "";
-  const lightBehind = !light || a.thumbnail_version < a.current_version || isLegacyThumbnailKey(light);
+  const served = servedVersion(a);
+  const lightBehind = !light || a.thumbnail_version !== served || isLegacyThumbnailKey(light);
   const darkBehind =
     isThemeable(a.content_type) &&
-    (!dark || a.thumbnail_dark_version < a.current_version || isLegacyThumbnailKey(dark));
+    (!dark || a.thumbnail_dark_version !== served || isLegacyThumbnailKey(dark));
   return lightBehind || darkBehind;
+}
+
+/**
+ * The version a tile is drawn from: the version readers are served. A
+ * release's pin (#2411), else a published version older than the newest
+ * (#2510), else the newest. The renderer's claim reads the same in SQL
+ * (portalstore.ServedVersionExpr), so a tile of the published version is
+ * current for the owner, who sees a newer version, as well as for readers.
+ */
+export function servedVersion(a: Pick<ThumbnailState, "current_version" | "released_version" | "published_version">): number {
+  if ((a.released_version ?? 0) > 0) return a.released_version as number;
+  const published = a.published_version ?? 0;
+  return published > 0 && published < a.current_version ? published : a.current_version;
 }
 
 /**
@@ -559,7 +577,7 @@ export function resourceThumbnailBehind(r: ResourceThumbnailState): boolean {
  */
 export function assetThumbnailFailure(a: ThumbnailState): string | undefined {
   if (!a.thumbnail_failure) return undefined;
-  return (a.thumbnail_failed_version ?? 0) >= a.current_version ? a.thumbnail_failure : undefined;
+  return (a.thumbnail_failed_version ?? 0) === servedVersion(a) ? a.thumbnail_failure : undefined;
 }
 
 /** The same of a managed resource, whose failure is dated to the file it tried. */

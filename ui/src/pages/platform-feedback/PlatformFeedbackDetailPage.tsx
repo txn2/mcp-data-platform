@@ -1,13 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { MessageSquareWarning } from "lucide-react";
 import {
-  PLATFORM_FEEDBACK_STATUSES,
   usePlatformFeedbackPost,
   useResendPlatformFeedback,
-  useSetPlatformFeedbackStatus,
   type PlatformFeedbackDelivery,
   type PlatformFeedbackDetail,
-  type PlatformFeedbackStatus,
 } from "@/api/admin/hooks";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -23,15 +20,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { PlatformFeedbackStatusDialog } from "./PlatformFeedbackStatusDialog";
 import {
-  STATUS_LABELS,
+  benefitLabel,
+  closedLabel,
   deliveryLabel,
-  statusLabel,
+  postTitle,
   statusVariant,
 } from "./platformFeedbackFormat";
 
-// PlatformFeedbackDetailPage is one post (#2820): what the agent was trying to
-// do and what blocked it, each report counted on it, and where it was sent.
+// PlatformFeedbackDetailPage is one post (#2820, #2885): what the agent was
+// trying to do and what blocked it, or what it observed, proposes and expects
+// to gain; each report counted on it, and where it was sent.
 export function PlatformFeedbackDetailPage({
   id,
   onBack,
@@ -40,11 +40,7 @@ export function PlatformFeedbackDetailPage({
   onBack: () => void;
 }) {
   const { data, isLoading, error } = usePlatformFeedbackPost(id);
-  const setStatus = useSetPlatformFeedbackStatus(id);
-  const [status, setDraft] = useState<PlatformFeedbackStatus>("open");
-  useEffect(() => {
-    if (data) setDraft(data.status);
-  }, [data]);
+  const [changing, setChanging] = useState(false);
 
   if (isLoading)
     return <p className="text-sm text-muted-foreground">Loading...</p>;
@@ -70,65 +66,30 @@ export function PlatformFeedbackDetailPage({
         backLabel="Platform feedback"
         onBack={onBack}
         icon={MessageSquareWarning}
-        title={data.trying_to}
+        title={postTitle(data)}
         subtitle={<Subtitle post={data} />}
         actions={
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="platform-feedback-status"
-              className="text-xs text-muted-foreground"
-            >
-              Status
-            </label>
-            <select
-              id="platform-feedback-status"
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              value={status}
-              onChange={(e) =>
-                setDraft(e.target.value as PlatformFeedbackStatus)
-              }
-            >
-              {PLATFORM_FEEDBACK_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-            <Button
-              size="sm"
-              disabled={status === data.status || setStatus.isPending}
-              onClick={() => setStatus.mutate(status)}
-            >
-              Save
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={() => setChanging(true)}>
+            Change status
+          </Button>
         }
       />
-      {setStatus.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{setStatus.error.message}</AlertDescription>
-        </Alert>
+      {changing && (
+        <PlatformFeedbackStatusDialog
+          post={data}
+          onClose={() => setChanging(false)}
+        />
       )}
+      <Closed post={data} />
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-        <SectionCard title="Post">
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <Field label="Trying to">{data.trying_to}</Field>
-            <Field label="Tool">
-              {data.tool ? (
-                <span className="font-mono text-sm">{data.tool}</span>
-              ) : (
-                "None"
-              )}
-            </Field>
-            <Field label="Blocked by" wide>
-              {data.blocked_by}
-            </Field>
-            {data.suggestion && (
-              <Field label="Suggestion" wide>
-                {data.suggestion}
-              </Field>
-            )}
-          </dl>
+        <SectionCard
+          title={data.kind === "improvement" ? "Improvement" : "Post"}
+        >
+          {data.kind === "improvement" ? (
+            <ImprovementFields post={data} />
+          ) : (
+            <BlockedFields post={data} />
+          )}
           <Reports post={data} />
         </SectionCard>
         <SectionCard title="Deliveries">
@@ -139,6 +100,78 @@ export function PlatformFeedbackDetailPage({
   );
 }
 
+// Closed says what an agent posting this again is told: the release a done
+// item shipped in, or why a declined item was declined.
+function Closed({ post }: { post: PlatformFeedbackDetail }) {
+  if (post.status === "done" && post.status_release) {
+    return (
+      <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+        Shipped in <span className="font-mono">{post.status_release}</span>. An
+        agent that posts this again is told which release has it.
+      </p>
+    );
+  }
+  if (post.status === "declined" && post.status_reason) {
+    return (
+      <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+        Declined, for this reason: &ldquo;{post.status_reason}&rdquo;. An agent
+        that posts this again is told the reason.
+      </p>
+    );
+  }
+  return null;
+}
+
+function ToolField({ tool }: { tool: string }) {
+  return (
+    <Field label="Tool">
+      {tool ? <span className="font-mono text-sm">{tool}</span> : "None"}
+    </Field>
+  );
+}
+
+function BlockedFields({ post: data }: { post: PlatformFeedbackDetail }) {
+  return (
+    <dl className="grid gap-4 sm:grid-cols-2">
+      <Field label="Trying to">{data.trying_to}</Field>
+      <ToolField tool={data.tool} />
+      <Field label="Blocked by" wide>
+        {data.blocked_by}
+      </Field>
+      {data.suggestion && (
+        <Field label="Suggestion" wide>
+          {data.suggestion}
+        </Field>
+      )}
+    </dl>
+  );
+}
+
+function ImprovementFields({ post: data }: { post: PlatformFeedbackDetail }) {
+  const kind = benefitLabel(data.benefit_kind);
+  return (
+    <dl className="grid gap-4 sm:grid-cols-2">
+      <Field label="Observed" wide>
+        {data.observed}
+      </Field>
+      <Field label="Proposal" wide>
+        {data.proposal}
+      </Field>
+      <Field label="Benefit" wide>
+        <span className="flex flex-wrap items-baseline gap-2">
+          {kind && (
+            <Badge variant="outline" className="font-normal">
+              {kind}
+            </Badge>
+          )}
+          <span>{data.benefit}</span>
+        </span>
+      </Field>
+      <ToolField tool={data.tool} />
+    </dl>
+  );
+}
+
 function Subtitle({ post }: { post: PlatformFeedbackDetail }) {
   const first =
     post.reports.length > 0
@@ -146,12 +179,15 @@ function Subtitle({ post }: { post: PlatformFeedbackDetail }) {
       : post.created_at;
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Badge variant={statusVariant(post.status)}>
-        {statusLabel(post.status)}
-      </Badge>
+      {post.kind === "improvement" && (
+        <Badge variant="outline">Improvement</Badge>
+      )}
+      <Badge variant={statusVariant(post.status)}>{closedLabel(post)}</Badge>
       <span>
-        Reported {post.report_count} time{post.report_count === 1 ? "" : "s"},
-        first {relativeTime(first)}
+        Reported {post.report_count} time{post.report_count === 1 ? "" : "s"}{" "}
+        from {post.personas} persona{post.personas === 1 ? "" : "s"} in{" "}
+        {post.sessions} session{post.sessions === 1 ? "" : "s"}, first{" "}
+        {relativeTime(first)}
       </span>
     </span>
   );

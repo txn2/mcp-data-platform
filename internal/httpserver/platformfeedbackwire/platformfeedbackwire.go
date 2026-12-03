@@ -9,14 +9,17 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/platformfeedback"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
+	"github.com/txn2/mcp-data-platform/pkg/platform/instructions"
 	portaltoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
 
@@ -122,9 +125,25 @@ func nestedValues(v any) []string {
 }
 
 // Bind hands the service to every portal toolkit, so manage_feedback's
-// topic=platform posts to it.
+// topic=platform posts to it, and installs the check every prompt to post is
+// given under (#2885): the refusal sentences and pattern lines
+// (internal/feedbackprompt) and the two-loops note a session starts with
+// (pkg/platform/instructions), each only for a persona that may post now.
 func Bind(p *platform.Platform, svc *platformfeedback.Service) {
-	if svc == nil || p.ToolkitRegistry() == nil {
+	if svc == nil {
+		return
+	}
+	told := func(ctx context.Context, name string) bool {
+		return reachesFeedback(p.PersonaRegistry(), name) && svc.MayPost(ctx, name)
+	}
+	feedbackprompt.SetGate(told)
+	instructions.SetCallerNote(func(ctx context.Context, name string) string {
+		if told(ctx, name) {
+			return instructions.TwoLoopsNote
+		}
+		return ""
+	})
+	if p.ToolkitRegistry() == nil {
 		return
 	}
 	for _, tk := range p.ToolkitRegistry().GetByKind(portalKind) {
@@ -135,6 +154,24 @@ func Bind(p *platform.Platform, svc *platformfeedback.Service) {
 		}
 	}
 }
+
+// reachesFeedback reports whether the persona's tool rules let it call
+// manage_feedback, which every prompt to post names. With no registry no
+// persona filtering is in effect; a name the registry does not know reaches
+// nothing, as the tool filter fails closed.
+func reachesFeedback(reg *persona.Registry, name string) bool {
+	if reg == nil {
+		return true
+	}
+	p, ok := reg.Get(name)
+	if !ok {
+		return false
+	}
+	return len(persona.NewToolFilter(reg).FilterTools(p, []string{feedbackTool})) == 1
+}
+
+// feedbackTool is the tool every prompt to post names.
+const feedbackTool = "manage_feedback"
 
 // Mount registers the admin routes behind adminWrap, when the admin API is on.
 func Mount(mux *http.ServeMux, svc *platformfeedback.Service, adminWrap func(http.Handler) http.Handler, author func(*http.Request) string) {

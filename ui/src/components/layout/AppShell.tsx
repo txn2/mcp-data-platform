@@ -31,6 +31,7 @@ const HomePage = lazy(() => import("@/pages/library/HomePage").then((m) => ({ de
 const TrashPage = lazy(() => import("@/pages/library/TrashPage").then((m) => ({ default: m.TrashPage })));
 const UnusedPage = lazy(() => import("@/pages/library/UnusedPage").then((m) => ({ default: m.UnusedPage })));
 const DuplicatesPage = lazy(() => import("@/pages/library/DuplicatesPage").then((m) => ({ default: m.DuplicatesPage })));
+const ViewRoutes = lazy(() => import("@/pages/views/ViewRoutes").then((m) => ({ default: m.ViewRoutes })));
 const KnowledgeHub = lazy(() =>
   import("@/pages/knowledge/KnowledgeHub").then((m) => ({ default: m.KnowledgeHub })),
 );
@@ -113,6 +114,7 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   // One application (#2411).
   { prefix: "/applications/", title: "Application" },
   { prefix: "/sites/", title: "Site" },
+  { prefix: "/views/", title: "View" },
   { prefix: "/admin/automations/endpoints/", title: "Endpoint" },
   { prefix: "/admin/automations/", title: "Automation" },
   { prefix: "/admin/collections/", title: "Collection" },
@@ -488,6 +490,7 @@ export function AppShell() {
           {!adminRoute && route === "/unused" && <UnusedPage onNavigate={navigate} />}
           {!adminRoute && route === "/duplicates" && <DuplicatesPage onNavigate={navigate} />}
           {!adminRoute && route === "/trash" && <TrashPage onNavigate={navigate} />}
+          {!adminRoute && isInSection(route, "/views") && <ViewRoutes route={route} onNavigate={navigate} />}
           {!adminRoute && route === "/collections" && (
             <CollectionsPage onNavigate={navigate} />
           )}

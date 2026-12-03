@@ -1,4 +1,4 @@
-import type { AssetStatus, AssetVerification } from "./marks";
+import type { AssetPublication, AssetStatus, AssetVerification } from "./marks";
 
 export type {
   AssetLinks,
@@ -14,7 +14,7 @@ export interface AssetCollectionRef {
   name: string;
 }
 
-export interface Asset {
+export interface Asset extends AssetPublication {
   id: string;
   owner_id: string;
   owner_email: string;

@@ -107,40 +107,172 @@ type VersionReader interface {
 	GetByVersion(ctx context.Context, assetID string, version int) (*AssetVersion, error)
 }
 
-// ServedVersion is the version the asset's content routes serve: the version
-// its application's current release pins (#2411), else the newest.
+// ServedVersion is the version the asset's content routes serve a reader:
+// the version its application's current release pins (#2411), else the
+// version its owner or an editor published (#2510), else the newest.
 func (a *Asset) ServedVersion() int {
-	if a.ReleasedVersion > 0 {
-		return a.ReleasedVersion
-	}
-	return a.CurrentVersion
+	return a.VersionFor(false)
 }
 
-// Served is the asset as its content routes serve it. An asset an
-// application's release holds at an earlier version than its newest is
-// answered with that version's content, type and size, and with
-// CurrentVersion reading the version served; any other asset is returned as
-// it is. A held version that cannot be read is an error rather than the newest
-// content: what a release holds back is never served in its place.
+// VersionFor is the version served to a caller who edits the asset (the
+// owner, an administrator, an editor) or to a reader. A release's pin is
+// served to everyone; a published version only to readers, so the people
+// editing the asset keep seeing the newest.
+func (a *Asset) VersionFor(editor bool) int {
+	switch {
+	case a.ReleasedVersion > 0:
+		return a.ReleasedVersion
+	case !editor && a.PublishedVersion > 0 && a.PublishedVersion < a.CurrentVersion:
+		return a.PublishedVersion
+	default:
+		return a.CurrentVersion
+	}
+}
+
+// NewerThanPublished reports an asset with a published version and a newer
+// version saved since (#2510).
+func (a *Asset) NewerThanPublished() bool {
+	return a.PublishedVersion > 0 && a.PublishedVersion < a.CurrentVersion
+}
+
+// ShowVersion makes the record describe v, the version a reader is served
+// (#2510): its number, content type, size, object and when it was written,
+// and only the provenance captures up to it. A reader of a published version
+// learns nothing of the versions saved after it from the record. Called on
+// the whole provenance, before BoundedProvenance counts it. A reader shown the
+// published version is not told it is pinned either: published_version is
+// for the people who publish.
+func (a *Asset) ShowVersion(v *AssetVersion) {
+	if a.PublishedVersion == v.Version {
+		a.PublishedVersion = 0
+	}
+	a.CurrentVersion, a.SizeBytes, a.S3Key = v.Version, v.SizeBytes, v.S3Key
+	a.ContentType, a.S3Bucket = cmp.Or(v.ContentType, a.ContentType), cmp.Or(v.S3Bucket, a.S3Bucket)
+	if !v.CreatedAt.IsZero() {
+		a.UpdatedAt = v.CreatedAt
+	}
+	a.Provenance.Captures = CapturesUpTo(a.Provenance.Captures, v.Version)
+}
+
+// ShowPublished shows each listed row whose published version is older than
+// its newest at that version, for a caller who reads but does not edit it
+// (#2510): a listing tells a reader no more about later versions than a get
+// does. edits reports a row the caller edits; it is asked only of rows with a
+// newer version than the published one. A row whose version cannot be read
+// keeps its record: a listing row carries metadata, never content.
+func ShowPublished(ctx context.Context, versions VersionReader, assets []Asset, edits func(*Asset) bool) {
+	if versions == nil {
+		return
+	}
+	for i := range assets {
+		if a := &assets[i]; a.NewerThanPublished() && !edits(a) {
+			_ = ShowAt(ctx, versions, a, a.PublishedVersion) //nolint:errcheck // a row's record stays as read, see above
+		}
+	}
+}
+
+// CapturesUpTo is the captures produced at or before version, and those
+// whose version is not known.
+func CapturesUpTo(captures []ProvenanceCapture, version int) []ProvenanceCapture {
+	kept := make([]ProvenanceCapture, 0, len(captures))
+	for _, c := range captures {
+		if c.Version <= version {
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}
+
+// VersionLister lists an asset's recorded versions, newest first.
+type VersionLister interface {
+	ListByAsset(ctx context.Context, assetID string, limit, offset int) ([]AssetVersion, int, error)
+}
+
+// VersionPage is one page of a version list: how many and from where.
+type VersionPage struct{ Limit, Offset int }
+
+// ListUpTo is one page of an asset's versions, newest first, leaving out every
+// version after newest (#2510): a reader is never shown a version saved after
+// the one they are served. The versions left out are counted from the first
+// MaxLimit rows, which is every version a deployment's retention keeps above a
+// published version in practice; the total reports the rest.
+func ListUpTo(ctx context.Context, store VersionLister, a *Asset, newest int, page VersionPage) ([]AssetVersion, int, error) {
+	assetID, limit, offset := a.ID, page.Limit, page.Offset
+	if newest >= a.CurrentVersion {
+		return store.ListByAsset(ctx, assetID, limit, offset) //nolint:wrapcheck // the store's error names the read
+	}
+	head, total, err := store.ListByAsset(ctx, assetID, MaxLimit, 0)
+	if err != nil {
+		return nil, 0, err //nolint:wrapcheck // the store's error names the read
+	}
+	hidden := 0
+	for _, v := range head {
+		if v.Version > newest {
+			hidden++
+		}
+	}
+	if hidden == 0 {
+		return store.ListByAsset(ctx, assetID, limit, offset) //nolint:wrapcheck // as above
+	}
+	rows, _, err := store.ListByAsset(ctx, assetID, limit, offset+hidden)
+	if err != nil {
+		return nil, 0, err //nolint:wrapcheck // as above
+	}
+	kept := rows[:0]
+	for _, v := range rows {
+		if v.Version <= newest {
+			kept = append(kept, v)
+		}
+	}
+	return kept, total - hidden, nil
+}
+
+// Served is the asset as its content routes serve a reader: an asset an
+// application's release holds, or whose published version is earlier than
+// its newest, is answered with that version's content, type and size, and with
+// CurrentVersion reading the version served; any other asset is returned as it
+// is. A pinned version that cannot be read is an error rather than the newest
+// content: what a pin holds back is never served in its place.
 func Served(ctx context.Context, versions VersionReader, a *Asset) (*Asset, error) {
-	if a == nil || a.ReleasedVersion <= 0 || a.ReleasedVersion == a.CurrentVersion {
+	return ServedFor(ctx, versions, a, false)
+}
+
+// ServedFor is Served for a caller who edits the asset or a reader: an editor
+// is served the newest unless a release pins the asset.
+func ServedFor(ctx context.Context, versions VersionReader, a *Asset, editor bool) (*Asset, error) {
+	if a == nil {
 		return a, nil
 	}
-	if versions == nil {
-		return nil, fmt.Errorf("asset %s is held at version %d and no version store can read it", a.ID, a.ReleasedVersion)
-	}
-	v, err := versions.GetByVersion(ctx, a.ID, a.ReleasedVersion)
-	if err != nil {
-		return nil, fmt.Errorf("reading the released version of asset %s: %w", a.ID, err)
-	}
-	if v == nil {
-		return nil, fmt.Errorf("asset %s: released version %d is missing", a.ID, a.ReleasedVersion)
+	want := a.VersionFor(editor)
+	if want <= 0 || want == a.CurrentVersion {
+		return a, nil
 	}
 	out := *a
-	out.S3Bucket = cmp.Or(v.S3Bucket, a.S3Bucket)
-	out.S3Key = v.S3Key
-	out.ContentType = cmp.Or(v.ContentType, a.ContentType)
-	out.SizeBytes = v.SizeBytes
-	out.CurrentVersion = v.Version
+	if err := ShowAt(ctx, versions, &out, want); err != nil {
+		return nil, err
+	}
 	return &out, nil
+}
+
+// ShowAt makes a the record of version, the newest a caller may read (#2510):
+// a reader of a published version is shown that version's record wherever the
+// asset itself is read (its get, its provenance). The newest version changes
+// nothing. A version that cannot be read is an error rather than the newest
+// record.
+func ShowAt(ctx context.Context, versions VersionReader, a *Asset, version int) error {
+	if version <= 0 || version == a.CurrentVersion {
+		return nil
+	}
+	if versions == nil {
+		return fmt.Errorf("asset %s is pinned at version %d and no version store can read it", a.ID, version)
+	}
+	v, err := versions.GetByVersion(ctx, a.ID, version)
+	if err != nil {
+		return fmt.Errorf("reading the pinned version of asset %s: %w", a.ID, err)
+	}
+	if v == nil {
+		return fmt.Errorf("asset %s: pinned version %d is missing", a.ID, version)
+	}
+	a.ShowVersion(v)
+	return nil
 }

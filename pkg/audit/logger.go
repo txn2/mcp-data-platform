@@ -96,6 +96,10 @@ type Event struct {
 	// UserID name (#2883).
 	SignedInEmail   string `json:"signed_in_email,omitempty"`
 	SignedInSubject string `json:"signed_in_subject,omitempty"`
+	// FeedbackPrompt is the prompt the call's result carried to post platform
+	// feedback or capture knowledge (#2885): refusal, missing, gate or
+	// pattern:<name>. A fixed label, never caller text; "" for none.
+	FeedbackPrompt string `json:"feedback_prompt,omitempty"`
 }
 
 // Error categories of calls that ran nothing because a person was asked

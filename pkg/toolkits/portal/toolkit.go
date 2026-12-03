@@ -148,6 +148,8 @@ const (
 	fieldAssetID = "asset_id"
 	fieldMessage = "message"
 	fieldTotal   = "total"
+	fieldLimit   = "limit"
+	fieldOffset  = "offset"
 
 	// defaultChangeSummary labels a content version whose author supplied no
 	// change_summary.
@@ -212,6 +214,7 @@ type manageAssetInput struct {
 	Limit        int                  `json:"limit,omitempty"`
 	Version      int                  `json:"version,omitempty"`
 	CollectionID string               `json:"collection_id,omitempty"`
+	ViewID       string               `json:"view_id,omitempty"`
 	Sections     []sectionInput       `json:"sections,omitempty"`
 	Search       string               `json:"search,omitempty"`
 	Offset       int                  `json:"offset,omitempty"`
@@ -310,6 +313,11 @@ type manageFeedbackInput struct {
 	Tool       string   `json:"tool,omitempty"`
 	Suggestion string   `json:"suggestion,omitempty"`
 	Calls      []string `json:"calls,omitempty"`
+	// kind=improvement with topic=platform (#2885).
+	Observed    string `json:"observed,omitempty"`
+	Proposal    string `json:"proposal,omitempty"`
+	Benefit     string `json:"benefit,omitempty"`
+	BenefitKind string `json:"benefit_kind,omitempty"`
 }
 
 // sectionInput defines a collection section in MCP tool input.
@@ -430,6 +438,12 @@ type Toolkit struct {
 	// library is a person's recents, favorites and trash (#2504, #2509);
 	// nil until SetLibrary, which leaves those actions unknown.
 	library *libraryAccess
+	// views lists and runs saved views (#2505); nil until SetViews, which
+	// leaves list_views and run_view unknown.
+	views Views
+	// publisher publishes an asset's versions to its readers (#2510); nil
+	// leaves publish_version and unpublish unregistered.
+	publisher Publisher
 	// marks writes an asset's status and Verified badge (#2502, #2503).
 	marks Marks
 
@@ -566,6 +580,9 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	"Library actions: list_recents (what you opened in the portal, newest first), " +
 	"list_favorites (what you starred), list_trash (what you deleted, with the day each is purged) " +
 	"and restore (asset_id or collection_id back out of the trash with its shares and collection places). " +
+	"Views: list_views (your saved views and the ones shared with you) and run_view (view_id, limit, offset) " +
+	"return the assets a view's filters match that you can open, with counts per status and per tag, " +
+	"the same rows the portal shows you for it. " +
 	"Bulk: update, delete and share take asset_ids (up to 500) in place of asset_id, each asset checked as " +
 	"its own call would be; the result lists applied and skipped with why. add_tags and remove_tags change " +
 	"tags on update without replacing them. " +
@@ -575,6 +592,12 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	"at its current version, and needs the Can verify assets permission (verify_assets) or an administrator; " +
 	"unverify removes it. A verified asset ranks above an unverified one in search, a newer version reads " +
 	"changed_since_verified, and the badge grants nothing. " +
+	"Published version: publish_version (asset_id, optional version, the newest when omitted) makes that " +
+	"version the one readers (viewer shares, persona shares, share links) are served from every content " +
+	"action and portal route, while the owner and editors keep reading and saving newer versions; get " +
+	"reports published_version and newer_than_published, and unpublish serves the newest to everyone " +
+	"again. Publishing an asset with no status, or a draft, marks it published. An asset in a released " +
+	"application is served its release's version and cannot be published. " +
 	"Use 'share' to give a person access to an asset you own — name them with " +
 	"'recipient' (their email, or a name resolved against the user directory) " +
 	"and they get an email with the link; omit 'recipient' for a link instead, " +
@@ -723,7 +746,10 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 	toolkit.AddTool(s, &mcp.Tool{
 		Name:  feedbackToolName,
 		Title: "Manage Feedback",
-		Description: "Reviews and responds to human feedback on your work. " +
+		Description: "Reviews and responds to human feedback on your work, and reports to the platform's operator what the " +
+			"platform could not do for you or could do better: action=create target_type=standalone topic=platform, " +
+			"kind=blocked (the first time a refusal you cannot fix, a missing tool or parameter, or a gate forces a " +
+			"workaround) or kind=improvement (a specific change that would have saved you calls, tokens or a workaround). " +
 			"Call action=list with NO target to get all pending feedback across the assets and collections you own " +
 			"or can edit AND the shared general channel (newest first, excluding your own threads, plus any " +
 			"awaiting your validation) — use this to 'review and act on any pending feedback'. " +
@@ -1059,7 +1085,8 @@ func (t *Toolkit) handleManageAsset(ctx context.Context, _ *mcp.CallToolRequest,
 				"patch, locate, get_content, outline, stats, diff, "+
 				"share, list_shares, revoke_share, "+
 				"create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections, "+
-				"list_recents, list_favorites, list_trash, restore, verify, unverify",
+				"list_recents, list_favorites, list_trash, restore, verify, unverify, publish_version, unpublish, "+
+				"list_views, run_view",
 			input.Action)), nil, nil
 	}
 	return handler(ctx, input)
@@ -1096,6 +1123,7 @@ func (t *Toolkit) handleList(ctx context.Context, input manageAssetInput) (*mcp.
 	if err != nil {
 		return toolkit.ErrorResult("failed to list assets: " + err.Error()), nil, nil
 	}
+	t.showPublished(ctx, assets)
 
 	if assets == nil {
 		assets = []portal.Asset{}
@@ -1120,6 +1148,14 @@ func (t *Toolkit) handleGet(ctx context.Context, input manageAssetInput) (*mcp.C
 		return refused, nil, nil
 	}
 
+	// The owner and editors are told their newest version is not yet what
+	// readers see; a reader is shown the published version's record (#2510).
+	newest, _, editor := t.versionReach(ctx, asset)
+	if editor {
+		asset.NewerUnpublished = asset.NewerThanPublished()
+	} else if err := portaldomain.ShowAt(ctx, t.versionStore, asset, newest); err != nil {
+		return toolkit.ErrorResult("reading the published version: " + err.Error()), nil, nil
+	}
 	// A capture is appended per content write and nothing caps them, so an
 	// asset a scheduled script refreshes is mostly its own history: the get
 	// carries the newest of them and says how many there are, and
@@ -1136,7 +1172,8 @@ func (t *Toolkit) handleProvenance(ctx context.Context, input manageAssetInput) 
 		return toolkit.ErrorResult("asset_id is required for provenance action"), nil, nil
 	}
 
-	if _, refused := t.loadReadableAsset(ctx, input.AssetID); refused != nil {
+	asset, refused := t.loadReadableAsset(ctx, input.AssetID)
+	if refused != nil {
 		return refused, nil, nil
 	}
 
@@ -1144,6 +1181,11 @@ func (t *Toolkit) handleProvenance(ctx context.Context, input manageAssetInput) 
 	captures, total, err := t.assetStore.ListProvenanceCaptures(ctx, input.AssetID, offset, limit)
 	if err != nil {
 		return toolkit.ErrorResult("failed to read provenance: " + err.Error()), nil, nil
+	}
+	// A reader of a published version is not shown what produced the
+	// versions saved after it (#2510).
+	if newest, _, _ := t.versionReach(ctx, asset); newest != asset.CurrentVersion {
+		captures = portaldomain.CapturesUpTo(captures, newest)
 	}
 	if captures == nil {
 		captures = []portal.ProvenanceCapture{}
@@ -1153,8 +1195,8 @@ func (t *Toolkit) handleProvenance(ctx context.Context, input manageAssetInput) 
 		fieldAssetID: input.AssetID,
 		"captures":   captures,
 		fieldTotal:   total,
-		"offset":     offset,
-		"limit":      limit,
+		fieldOffset:  offset,
+		fieldLimit:   limit,
 	})
 }
 
@@ -1451,7 +1493,8 @@ func (t *Toolkit) handleListVersions(ctx context.Context, input manageAssetInput
 	if denial != nil {
 		return denial, nil, nil
 	}
-	if !t.seesHistory(ctx, asset) {
+	newest, history, _ := t.versionReach(ctx, asset)
+	if !history {
 		return historyRefusal(), nil, nil
 	}
 
@@ -1459,7 +1502,7 @@ func (t *Toolkit) handleListVersions(ctx context.Context, input manageAssetInput
 	if limit <= 0 {
 		limit = defaultVersionListLimit
 	}
-	versions, total, err := t.versionStore.ListByAsset(ctx, input.AssetID, limit, 0)
+	versions, total, err := portaldomain.ListUpTo(ctx, t.versionStore, asset, newest, portaldomain.VersionPage{Limit: limit})
 	if err != nil {
 		return toolkit.ErrorResult("failed to list versions: " + err.Error()), nil, nil
 	}

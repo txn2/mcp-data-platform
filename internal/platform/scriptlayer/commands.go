@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/libraryuse"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
@@ -48,7 +49,7 @@ func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mc
 		OwnerEmail: resolveEmail(ctx), Enabled: true, Status: script.StatusActive,
 	}
 	if err := sc.Validate(); err != nil {
-		return errorResult(err.Error()), nil, nil
+		return errorResult(withGateNote(ctx, sc.Source, err.Error())), nil, nil
 	}
 	if report := scriptrun.Validate(sc.Source); !report.OK {
 		return jsonResult(h.keepPending(ctx, input, sc.Source, refusedReport("the source does not parse, so it was not saved", report)))
@@ -56,7 +57,7 @@ func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mc
 	sent := sc.Source
 	gated := h.gate.Check(ctx, h.saveRequest(ctx, nil, sc.Name, sent, input))
 	if gated.Refused() {
-		return jsonResult(h.keepPending(ctx, input, cmp.Or(gated.Lint.Source, sent), saveRefusal(gated, input.Verbose)))
+		return jsonResult(h.keepPending(ctx, input, cmp.Or(gated.Lint.Source, sent), saveRefusal(ctx, gated, input.Verbose)))
 	}
 	gated.Apply(sc)
 	author := callerAuthor(ctx)
@@ -186,7 +187,7 @@ func (h *Handle) applyUpdates(ctx context.Context, sc *script.Script, input mana
 		return nil, errResult
 	}
 	if err := sc.Validate(); err != nil {
-		return nil, errorResult(err.Error())
+		return nil, errorResult(withGateNote(ctx, sc.Source, err.Error()))
 	}
 	return gated, nil
 }
@@ -206,7 +207,7 @@ func (h *Handle) gateSource(ctx context.Context, sc *script.Script, source, what
 	}
 	gated := h.gate.Check(ctx, h.saveRequest(ctx, sc, sc.Name, source, input))
 	if gated.Refused() {
-		result, _, _ := jsonResult(saveRefusal(gated, input.Verbose))
+		result, _, _ := jsonResult(saveRefusal(ctx, gated, input.Verbose))
 		return nil, result
 	}
 	gated.Apply(sc)
@@ -477,7 +478,11 @@ func (h *Handle) validateTarget(ctx context.Context, input manageScriptInput) *s
 // behavior comparison when the gate got that far. The formatted source the
 // findings' lines refer to is echoed only when asked for (#2114): it is the
 // whole script again, and the line numbers say where to look.
-func saveRefusal(res scriptsave.Result, verbose bool) map[string]any {
+//
+// A gate that refuses a save makes the author change what they build, so the
+// first refusal in a session also says how to report a gate that forces a
+// workaround (#2885), for a persona that may post platform feedback.
+func saveRefusal(ctx context.Context, res scriptsave.Result, verbose bool) map[string]any {
 	out := map[string]any{
 		fieldStatus:  "invalid",
 		fieldMessage: res.Refusal,
@@ -488,8 +493,24 @@ func saveRefusal(res scriptsave.Result, verbose bool) map[string]any {
 	if verbose {
 		out["formatted_source"] = res.Lint.Source
 	}
+	if note := feedbackprompt.Gate(ctx); note != "" {
+		out["platform_feedback"] = note
+	}
 	addTestNotes(out, res)
 	return out
+}
+
+// withGateNote adds to a refusal of source over the size limit how to report
+// a limit that forces a workaround, the first time in a session (#2885). Any
+// other refusal is returned as it is.
+func withGateNote(ctx context.Context, source, refusal string) string {
+	if len(source) <= script.MaxSourceBytes {
+		return refusal
+	}
+	if note := feedbackprompt.Gate(ctx); note != "" {
+		return refusal + " " + note
+	}
+	return refusal
 }
 
 // addTestNotes carries the tests' report and the behavior comparison into a
