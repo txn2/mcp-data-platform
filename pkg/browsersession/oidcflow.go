@@ -90,9 +90,10 @@ type FlowConfig struct {
 	// against a person's account authenticates as that subject and carries
 	// those roles (#1759). Somebody who only ever signs in here is as much a
 	// person as somebody who presents a token, so this path records the same
-	// pair the token path does. It must be non-blocking and best-effort —
-	// login must never depend on it.
-	OnLogin func(email, firstName, lastName, subject string, roles []string)
+	// pair the token path does. emailVerified is the identity provider's
+	// email_verified stated exactly true. It must be non-blocking and
+	// best-effort — login must never depend on it.
+	OnLogin func(email, firstName, lastName, subject string, roles []string, emailVerified bool)
 }
 
 // oidcEndpoints holds discovered OIDC provider endpoints.
@@ -401,7 +402,8 @@ func (f *Flow) completeLogin(ctx context.Context, w http.ResponseWriter, code, v
 	// token authenticator. Best-effort: the observer is non-blocking and must
 	// not affect login.
 	if f.cfg.OnLogin != nil {
-		f.cfg.OnLogin(claims.Email, claims.FirstName, claims.LastName, claims.UserID, claims.Roles)
+		f.cfg.OnLogin(claims.Email, claims.FirstName, claims.LastName, claims.UserID, claims.Roles,
+			claims.EmailVerified != nil && *claims.EmailVerified)
 	}
 	f.signedInMu.RLock()
 	hooks := slices.Clone(f.signedIn)

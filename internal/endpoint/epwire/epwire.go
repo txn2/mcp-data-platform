@@ -101,6 +101,10 @@ type Deps struct {
 	Subjects interface {
 		ForRun(ctx context.Context, address, saved string) string
 	}
+	// Access refuses a request acting for a person set to No access.
+	Access interface {
+		RunRefusal(address string) string
+	}
 	Limits       scriptrun.PlatformLimits
 	Destinations []script.Destination
 	// Sources reads the managed-resource text a version loads.
@@ -137,7 +141,7 @@ func Build(deps Deps) *Endpoints {
 	}
 	runner := &eprun.Runner{
 		Bindings: bindings, Scripts: scripts, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics,
-		Subjects: deps.Subjects, Limits: deps.Limits, Destinations: deps.Destinations,
+		Subjects: deps.Subjects, Access: deps.Access, Limits: deps.Limits, Destinations: deps.Destinations,
 		Libraries: libraries(scripts, deps.Sources), Tokens: tokens, FormKey: epform.Key(deps.Key),
 		// An application endpoint runs in an environment and reads its
 		// variables (#2696).

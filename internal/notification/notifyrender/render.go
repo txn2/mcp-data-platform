@@ -361,6 +361,13 @@ func buildItem(n notification.Notification) emailItem {
 		if item.Link != "" {
 			item.LinkText = "Open the asset"
 		}
+	case notification.KindAddressAdded:
+		item.Body, item.Message = addressAddedBody(n.Payload), ""
+	case notification.KindVendorLibraryUntrusted:
+		item.Body, item.Message = vendorUntrustedBody(n.Payload), ""
+		if item.Link != "" {
+			item.LinkText = "Open the automation"
+		}
 	case notification.KindFeedbackReceived:
 		item.Body = feedbackReceivedBody
 		item.Message = ""
@@ -382,6 +389,15 @@ func buildItem(n notification.Notification) emailItem {
 // It never names who was told.
 const feedbackReceivedBody = "Your post to the General channel was sent to the people who handle feedback. " +
 	"You'll get an email when someone replies."
+
+// addressAddedBody is what a person is told when an administrator adds an
+// address to their account (#2883).
+func addressAddedBody(p notification.Payload) string {
+	return fmt.Sprintf("%s, an administrator, added %s to your account on %s.\n\n"+
+		"Signing in through that address now opens your account: everything you own, everything shared with you, and your personas.\n\n"+
+		"If you don't recognize this address, tell your administrator. They can remove it from Admin > Users.",
+		p.Actor, p.ItemTitle, p.Message)
+}
 
 // Subject returns the one-line summary of a single notification: the subject
 // its email carries, and the same line the admin monitoring tab and a user's
@@ -429,9 +445,21 @@ func subjectFor(n notification.Notification) string {
 		return fmt.Sprintf("Your feedback was received: %q", n.Payload.ItemTitle)
 	case notification.KindVerificationExpiring:
 		return fmt.Sprintf("The verification of %q expires soon", n.Payload.ItemTitle)
+	case notification.KindAddressAdded:
+		return "An address was added to your account"
+	case notification.KindVendorLibraryUntrusted:
+		return fmt.Sprintf("The %s catalog is no longer trusted", n.Payload.ItemTitle)
 	default:
 		return neutralSubject(n.Payload)
 	}
+}
+
+// vendorUntrustedBody tells an owner what an untrusted catalog means for the
+// automations of theirs that load its libraries.
+func vendorUntrustedBody(p notification.Payload) string {
+	return fmt.Sprintf("No connection of the %s catalog is trusted now. These automations of yours load its "+
+		"libraries: %s. They keep running the versions they load, and none can load a newer version until a "+
+		"connection is trusted again.", p.ItemTitle, p.Message)
 }
 
 // neutralSubject is the line a kind with no sentence of its own is given

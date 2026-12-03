@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 export type SectionID =
   | "identity"
   | "summary"
+  | "people"
   | "tools"
   | "connections"
   | "api"
@@ -25,6 +26,7 @@ export const SECTION_GROUPS: { label: string | null; sections: SectionDef[] }[] 
     sections: [
       { id: "identity", label: "Identity" },
       { id: "summary", label: "Access summary" },
+      { id: "people", label: "People" },
     ],
   },
   {

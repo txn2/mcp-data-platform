@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/runstate"
@@ -82,6 +83,10 @@ func ValidateName(name string) error {
 	}
 	if len(name) > maxNameLength {
 		return fmt.Errorf("name must be at most %d characters", maxNameLength)
+	}
+	if strings.Contains(strings.TrimPrefix(name, "lib:"), "/") {
+		// lib:<catalog>/<name> is an API catalog vendor's library (#2880).
+		return fmt.Errorf("name %s names a vendor's library (lib:<catalog>/<name>); choose another name", name)
 	}
 	if !validNamePattern.MatchString(name) {
 		return errors.New("name must contain only lowercase letters, digits, hyphens, and underscores")

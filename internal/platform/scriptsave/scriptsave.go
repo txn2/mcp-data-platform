@@ -344,7 +344,11 @@ func (g *Gate) checkLibraries(ctx context.Context, req Request, source string) s
 			return refusal
 		}
 	}
-	problems := scriptlib.Check(ctx, g.Libraries, source, self)
+	previous := ""
+	if req.Existing != nil {
+		previous = req.Existing.Source
+	}
+	problems := scriptlib.CheckEdit(ctx, g.Libraries, source, previous, self)
 	if len(problems) == 0 {
 		return ""
 	}

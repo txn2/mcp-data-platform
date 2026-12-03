@@ -1446,6 +1446,7 @@ personas:
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
+| `combine` | string | `priority` | How a person whose roles grant several personas is resolved: `priority` gives them the one with the highest priority, `all` gives them every one. Seeds Admin > Settings > Personas, which wins once saved. Not a persona name. See [People](../personas/people.md) (#2882) |
 | `<name>` | map | - | Named persona configuration, keyed directly under `personas:` |
 | `<name>.display_name` | string | - | Human-readable name |
 | `<name>.roles` | array | - | Roles that map to this persona |
@@ -1589,6 +1590,11 @@ apigateway:
 | `embed_jobs.retention_days` | int | `14` | Age past which finished `index_jobs` history is purged by the background retainer: succeeded rows and failed rows that were resolved (superseded by a later success or operator-dismissed). The reconciler records one row per unit per sweep, so this keeps the table bounded while preserving a recent window for the admin Indexing dashboard's throughput, latency, and job-log views. Open failures (`failed` with no `resolved_at`) and in-flight jobs (`pending` / `running`) are never purged regardless of age. `0` uses the default (14); a negative value disables retention (history grows unbounded, for externally-managed cleanup). |
 | `embed_jobs.failed_retention_days` | int | `90` | Age past which a failed job nobody resolved is purged. `retention_days` leaves those for the failure-triage surface; past this age one has been superseded by a newer job for its unit, or belongs to a source that no longer exists. `0` uses the default; a negative value keeps them until they are resolved. |
 | `catalog_fetch.allow_private_cidrs` | list | `[]` | Private address prefixes a spec fetched for an API catalog may reach (#2483): adding a spec by URL, refresh and the scheduled check. A host whose every address is inside one may also be fetched over http. Read from the configuration file only; an entry that does not parse is logged and the list ignored. |
+| `catalog_fetch.knowledge.max_archive_bytes` | int | `20971520` (20 MiB) | The most a catalog's vendor knowledge archive may be (#2880). An archive over a limit is refused whole and the copy imported last keeps serving. See [Vendor knowledge](api-knowledge.md#limits). |
+| `catalog_fetch.knowledge.max_pages` | int | `200` | Pages in one vendor knowledge archive. |
+| `catalog_fetch.knowledge.max_page_bytes` | int | `262144` (256 KiB) | One vendor page. |
+| `catalog_fetch.knowledge.max_automations` | int | `100` | Automations in one vendor knowledge archive, and four recordings each. |
+| `catalog_fetch.knowledge.max_automation_bytes` | int | `262144` (256 KiB) | One vendor automation's source. |
 
 ## MCP Apps Configuration
 

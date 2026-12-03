@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -83,7 +84,7 @@ func (n *ChannelNotifier) Changed(ctx context.Context, c Change) {
 		return
 	}
 	title := changeTitle(c.Status) + c.CatalogID + "/" + c.SpecName
-	link := strings.TrimRight(n.PortalBase, "/") + "/portal/admin/api-catalogs"
+	link := n.portalLink("/portal/admin/api-catalogs")
 	n.Sender.Send(ctx, names, "api_change:"+c.ID, document(title, ChangeBody(c), link, notification.DocumentAPIChange))
 }
 
@@ -99,8 +100,24 @@ func (n *ChannelNotifier) Warned(ctx context.Context, w Warning) {
 		paragraphs = append(paragraphs, code(w.Detail))
 	}
 	body := strings.Join(paragraphs, "\n\n")
-	link := strings.TrimRight(n.PortalBase, "/") + "/portal/admin/connections"
+	link := n.portalLink("/portal/admin/connections")
 	n.Sender.Send(ctx, names, "api_warning:"+w.Connection+":"+w.Operation+":"+w.Kind, document(title, body, link, notification.DocumentAPIWarning))
+}
+
+// Knowledge sends what a catalog's vendor knowledge check did (#2880): an
+// update applied or waiting for review, or the catalog no longer trusted.
+func (n *ChannelNotifier) Knowledge(ctx context.Context, key, catalogID, title, body string) {
+	names := n.channels(ctx)
+	if len(names) == 0 {
+		return
+	}
+	link := n.portalLink("/portal/admin/api-catalogs?catalog=" + url.QueryEscape(catalogID))
+	n.Sender.Send(ctx, names, key, document(title, body, link, notification.DocumentAPIChange))
+}
+
+// portalLink is the portal page at path on this deployment.
+func (n *ChannelNotifier) portalLink(path string) string {
+	return strings.TrimRight(n.PortalBase, "/") + path
 }
 
 func document(title, body, link, typ string) notification.Payload {

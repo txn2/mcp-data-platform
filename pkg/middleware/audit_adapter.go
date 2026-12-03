@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
@@ -60,7 +62,7 @@ func (a *auditStoreAdapter) Log(ctx context.Context, event AuditEvent) error {
 		WithRequestID(event.RequestID).
 		WithSessionID(event.SessionID).
 		WithUser(event.UserID, event.UserEmail).
-		WithPersona(event.Persona).
+		WithPersona(personaname.Primary(event.Persona)).
 		WithToolkit(event.ToolkitKind, event.ToolkitName).
 		WithConnection(event.Connection).
 		WithPurpose(event.Purpose).
@@ -81,6 +83,10 @@ func (a *auditStoreAdapter) Log(ctx context.Context, event AuditEvent) error {
 	auditEvent.Timestamp = event.Timestamp
 	auditEvent.CallSite = event.CallSite
 	auditEvent.Handlers = event.Handlers
+	// The persona column keeps one name; every persona held is beside it.
+	auditEvent.Personas = personaname.Names(event.Persona)
+	auditEvent.AllowedBy = event.AllowedBy
+	auditEvent.SignedInEmail, auditEvent.SignedInSubject = event.SignedInEmail, event.SignedInSubject
 
 	// Keep the id the tool-call middleware minted, so the id the call already
 	// handed to its own caller (and to any asset that cited it as a source) is

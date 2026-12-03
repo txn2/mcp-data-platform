@@ -845,7 +845,7 @@ func (s *postgresShareStore) ListSharedPromptsWithUser(ctx context.Context, user
 		WHERE prompt_id IS NOT NULL AND revoked = FALSE
 		  AND (expires_at IS NULL OR expires_at > NOW())
 		  AND ( ($1 <> '' AND shared_with_user_id = $1) OR ($2 <> '' AND LOWER(shared_with_email) = LOWER($2))
-		     OR ($3 <> '' AND shared_with_persona = $3) )
+		     OR ($3 <> '' AND shared_with_persona = ANY(string_to_array($3, '+'))) )
 		ORDER BY created_at DESC
 	`
 	rows, err := s.db.QueryContext(ctx, query, userID, email, portaldomain.CallerPersona(ctx))
@@ -903,7 +903,7 @@ func (s *postgresShareStore) ListSharedWithUserSince(ctx context.Context, userID
 		LEFT JOIN prompts pr            ON ps.prompt_id = pr.id
 		WHERE ( ($1 <> '' AND ps.shared_with_user_id = $1)
 		     OR ($2 <> '' AND LOWER(ps.shared_with_email) = LOWER($2))
-		     OR ($5 <> '' AND ps.shared_with_persona = $5) )
+		     OR ($5 <> '' AND ps.shared_with_persona = ANY(string_to_array($5, '+'))) )
 		  AND ps.revoked = FALSE
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 		  AND ps.created_at > $3
@@ -939,7 +939,7 @@ func (s *postgresShareStore) GetUserCollectionPermission(ctx context.Context, co
 		  AND revoked = FALSE
 		  AND (expires_at IS NULL OR expires_at > NOW())
 		  AND (shared_with_user_id = $2 OR ($3 != '' AND LOWER(shared_with_email) = LOWER($3))
-		       OR ($4 <> '' AND shared_with_persona = $4))
+		       OR ($4 <> '' AND shared_with_persona = ANY(string_to_array($4, '+'))))
 		ORDER BY CASE permission WHEN 'editor' THEN 0 ELSE 1 END
 		LIMIT 1
 	`
@@ -967,7 +967,7 @@ func (s *postgresShareStore) GetUserCollectionPermissions(ctx context.Context, c
 		  AND revoked = FALSE
 		  AND (expires_at IS NULL OR expires_at > NOW())
 		  AND (($2 <> '' AND shared_with_user_id = $2) OR ($3 <> '' AND LOWER(shared_with_email) = LOWER($3))
-		       OR ($4 <> '' AND shared_with_persona = $4))
+		       OR ($4 <> '' AND shared_with_persona = ANY(string_to_array($4, '+'))))
 		ORDER BY collection_id, CASE permission WHEN 'editor' THEN 0 ELSE 1 END`,
 		pq.Array(collectionIDs), userID, email, portaldomain.CallerPersona(ctx))
 	if err != nil {
@@ -1001,7 +1001,7 @@ func buildActiveShareForTarget(column string) string {
 		  AND revoked = FALSE
 		  AND (expires_at IS NULL OR expires_at > NOW())
 		  AND (($2 <> '' AND shared_with_user_id = $2) OR ($3 <> '' AND LOWER(shared_with_email) = LOWER($3))
-		       OR ($4 <> '' AND shared_with_persona = $4))
+		       OR ($4 <> '' AND shared_with_persona = ANY(string_to_array($4, '+'))))
 		ORDER BY CASE permission WHEN 'editor' THEN 0 ELSE 1 END, created_at DESC
 		LIMIT 1
 	`, column)
@@ -1074,7 +1074,7 @@ func buildSharedWithUserSelect() string {
 		FROM portal_shares ps
 		JOIN portal_assets pa ON ps.asset_id = pa.id
 		WHERE (ps.shared_with_user_id = $1 OR ($2 != '' AND LOWER(ps.shared_with_email) = LOWER($2))
-		       OR ($5 <> '' AND ps.shared_with_persona = $5))
+		       OR ($5 <> '' AND ps.shared_with_persona = ANY(string_to_array($5, '+'))))
 		  AND ps.revoked = FALSE AND pa.deleted_at IS NULL
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 		ORDER BY ps.created_at DESC
@@ -1088,7 +1088,7 @@ func (s *postgresShareStore) ListSharedWithUser(ctx context.Context, userID, ema
 		FROM portal_shares ps
 		JOIN portal_assets pa ON ps.asset_id = pa.id
 		WHERE (ps.shared_with_user_id = $1 OR ($2 != '' AND LOWER(ps.shared_with_email) = LOWER($2))
-		       OR ($3 <> '' AND ps.shared_with_persona = $3))
+		       OR ($3 <> '' AND ps.shared_with_persona = ANY(string_to_array($3, '+'))))
 		  AND ps.revoked = FALSE AND pa.deleted_at IS NULL
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 	`
@@ -1154,7 +1154,7 @@ func (s *postgresShareStore) ListSharedCollectionsWithUser(ctx context.Context, 
 		FROM portal_shares ps
 		JOIN portal_collections pc ON ps.collection_id = pc.id
 		WHERE (ps.shared_with_user_id = $1 OR ($2 != '' AND LOWER(ps.shared_with_email) = LOWER($2))
-		       OR ($3 <> '' AND ps.shared_with_persona = $3))
+		       OR ($3 <> '' AND ps.shared_with_persona = ANY(string_to_array($3, '+'))))
 		  AND ps.revoked = FALSE AND pc.deleted_at IS NULL
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 	`
@@ -1177,7 +1177,7 @@ func (s *postgresShareStore) ListSharedCollectionsWithUser(ctx context.Context, 
 		FROM portal_shares ps
 		JOIN portal_collections pc ON ps.collection_id = pc.id
 		WHERE (ps.shared_with_user_id = $1 OR ($2 != '' AND LOWER(ps.shared_with_email) = LOWER($2))
-		       OR ($5 <> '' AND ps.shared_with_persona = $5))
+		       OR ($5 <> '' AND ps.shared_with_persona = ANY(string_to_array($5, '+'))))
 		  AND ps.revoked = FALSE AND pc.deleted_at IS NULL
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 		ORDER BY ps.created_at DESC
@@ -1294,7 +1294,7 @@ const collectionSharesHolding = `
 		  AND ps.revoked = FALSE
 		  AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 		  AND (ps.shared_with_user_id = $2 OR ($3 != '' AND LOWER(ps.shared_with_email) = LOWER($3))
-		       OR ($4 <> '' AND ps.shared_with_persona = $4))`
+		       OR ($4 <> '' AND ps.shared_with_persona = ANY(string_to_array($4, '+'))))`
 
 // CollectionsGrantingAsset returns the collections whose share opens the asset
 // to the person: the collections GetUserAssetPermissionViaCollection grants

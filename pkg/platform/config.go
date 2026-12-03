@@ -2168,6 +2168,9 @@ func (c *Config) validatePersonas(errs []string) []string {
 	if c.Personas.DefaultPersona != "" {
 		errs = append(errs, errDefaultPersonaRemovedMsg)
 	}
+	if m := c.Personas.Combine; m != "" && m != "priority" && m != "all" {
+		errs = append(errs, "personas.combine must be priority or all") // #2882
+	}
 	return errs
 }
 

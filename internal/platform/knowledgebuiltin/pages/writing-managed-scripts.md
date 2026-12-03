@@ -73,6 +73,17 @@ functions, a policy's `decide(call)`, a transform's `transform(call, result)`),
 and a script loads it at a pinned version:
 `load("lib:date-windows@3", "last_week")`.
 
+The vendor of an API whose catalog has a trusted connection you reach may
+publish libraries and templates for it. A vendor library loads as
+`lib:<catalog>/<name>@<version>` (`load("lib:stripe-api-2025-01/pagination@3",
+"each_page")`), and a version never changes once published. A script keeps
+loading the version it loads if the catalog stops being trusted, but no script
+can start loading one while it is. `manage_script command=help` lists the
+vendor templates you may read (`vendor_templates`), and `command=get` with a
+template's name reads one; a template is not run itself: a person copies one
+with Use this in the portal, or you copy its source into `command=create`. A
+script of your own cannot be named `lib:<catalog>/<name>`.
+
 A save that goes through answers `shared_code`: each function in the source
 that a library or another script already defines, with comments, layout and
 local names set aside. `[]` means none. For a library match it names the
@@ -104,8 +115,9 @@ again by the host up to three times; a statement is never issued twice,
 because the host cannot know it is safe to repeat.
 
 A run the platform did not execute, because the script was disabled,
-deprecated, superseded or made a library after the run was queued, fails with
-cause `refused`: nothing in the script failed, and its error names which.
+deprecated, superseded or made a library after the run was queued, or because
+its owner or author is set to No access, fails with cause `refused`: nothing in
+the script failed, and its error names which.
 
 A script that wants to decide for itself passes `on_error = "return"` to
 `platform.query`, `platform.execute` or `platform.call` and gets the failure

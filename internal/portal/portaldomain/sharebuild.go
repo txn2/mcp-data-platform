@@ -6,12 +6,37 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
 )
+
+// recordAddress maps an address to the address of the person it belongs to
+// (#2883): an alias becomes the person's own address, any other address is
+// returned as it is. Nil maps nothing.
+var recordAddress atomic.Pointer[func(string) string]
+
+// SetRecordAddress installs the mapping every share addressed to a person
+// passes through, so a share to an alias is the person's share under either
+// address and every reader compares one address. Nil removes it.
+func SetRecordAddress(fn func(string) string) {
+	if fn == nil {
+		recordAddress.Store(nil)
+		return
+	}
+	recordAddress.Store(&fn)
+}
+
+// RecordAddress is the address a share to addr is stored under.
+func RecordAddress(addr string) string {
+	if fn := recordAddress.Load(); fn != nil {
+		return (*fn)(addr)
+	}
+	return addr
+}
 
 // tokenBytes is the number of random bytes used for the portal's capability
 // tokens (256 bits).
@@ -113,7 +138,7 @@ func BuildShare(target ShareTarget, createdBy string, spec ShareSpec) (Share, er
 		if emailErr != nil {
 			return Share{}, emailErr
 		}
-		spec.RecipientEmail = addr
+		spec.RecipientEmail = RecordAddress(addr)
 	}
 
 	noticeText := DefaultNoticeText

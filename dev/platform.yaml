@@ -824,6 +824,11 @@ apigateway:
     allow_private_cidrs:
       - 127.0.0.0/8
       - ::1/128
+    # A vendor knowledge archive past this is refused (#2880). The default is
+    # 20 MiB, more than a platform endpoint answers with, so the dev stack
+    # lowers it for the acceptance criterion that serves one too large.
+    knowledge:
+      max_archive_bytes: 2097152
   util_connection:
     allow_private_cidrs:
       - 127.0.0.0/8

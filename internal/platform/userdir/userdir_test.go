@@ -18,7 +18,7 @@ import (
 
 func TestNew(t *testing.T) {
 	t.Run("nil database returns a nil handle", func(t *testing.T) {
-		h := New(nil)
+		h := New(nil, "")
 		if h != nil {
 			t.Fatalf("New(nil) = %v, want nil", h)
 		}
@@ -30,7 +30,7 @@ func TestNew(t *testing.T) {
 			t.Error("nil handle Directory() should be nil")
 		}
 		h.ObserveAuthenticated(&middleware.UserInfo{AuthType: "oidc", Email: "a@b.io"}) // no panic
-		h.ObserveBrowserLogin("a@b.io", "A", "B", "sub-a", nil)                         // no panic
+		h.ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, true)                 // no panic
 	})
 
 	t.Run("database builds store and directory", func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestNew(t *testing.T) {
 		}
 		defer func() { _ = db.Close() }()
 
-		h := New(db)
+		h := New(db, "")
 		if h == nil {
 			t.Fatal("New(db) = nil, want a handle")
 		}
@@ -155,7 +155,7 @@ func TestObserveBrowserLogin(t *testing.T) {
 		fake := newFakeUserStore()
 		h := handleWith(fake)
 
-		h.ObserveBrowserLogin("Dana@Example.com", "Dana", "Lee", "sub-dana", []string{"analyst"})
+		h.ObserveBrowserLogin()("Dana@Example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, true)
 
 		select {
 		case <-fake.signal:
@@ -170,7 +170,7 @@ func TestObserveBrowserLogin(t *testing.T) {
 	})
 
 	t.Run("nil directory is safe", func(_ *testing.T) {
-		(&Handle{}).ObserveBrowserLogin("a@b.io", "A", "B", "sub-a", nil)
+		(&Handle{}).ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, true)
 	})
 }
 
@@ -256,7 +256,7 @@ func TestSubjects_NilSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	if New(db).Subjects() == nil {
+	if New(db, "").Subjects() == nil {
 		t.Error("Subjects() should be non-nil with a database")
 	}
 }

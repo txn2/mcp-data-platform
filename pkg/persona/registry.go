@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -21,6 +22,14 @@ type Registry struct {
 	// roleMapping is personas.role_mapping.oidc_to_persona: a role that
 	// names its persona outright, consulted before role matching (#2228).
 	roleMapping map[string]string
+	// combine is personas.combine (#2882): CombinePriority or CombineAll.
+	combine string
+
+	// cacheMu guards combined, the personas built for people who hold
+	// several, keyed by the joined names. It is reset whenever a persona or
+	// the mode changes.
+	cacheMu  sync.Mutex
+	combined map[string]*Persona
 }
 
 // SetRoleMapping installs the role-to-persona mapping GetForRoles consults
@@ -34,6 +43,7 @@ func (r *Registry) SetRoleMapping(mapping map[string]string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.roleMapping = maps.Clone(mapping)
+	r.resetCombinedLocked()
 }
 
 // NewRegistry creates a new persona registry.
@@ -48,8 +58,8 @@ func (r *Registry) Register(p *Persona) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if p.Name == "" {
-		return errors.New("persona name is required")
+	if err := ValidateName(p.Name); err != nil {
+		return err
 	}
 	if err := ValidateAPIRoutes(p.APIRoutes); err != nil {
 		return fmt.Errorf("persona %q: %w", p.Name, err)
@@ -59,6 +69,20 @@ func (r *Registry) Register(p *Persona) error {
 	}
 
 	r.personas[p.Name] = p
+	r.resetCombinedLocked()
+	return nil
+}
+
+// ValidateName refuses a persona name the platform cannot tell apart from
+// the name of a persona built from several (#2882): empty, or holding
+// NameSeparator.
+func ValidateName(name string) error {
+	switch {
+	case name == "":
+		return errors.New("persona name is required")
+	case strings.Contains(name, NameSeparator):
+		return fmt.Errorf("persona name %q: %q is reserved for a person holding several personas", name, NameSeparator)
+	}
 	return nil
 }
 
@@ -117,13 +141,20 @@ func validateGlobList(i int, field string, patterns []string) error {
 	return nil
 }
 
-// Get retrieves a persona by name.
+// Get retrieves a persona by name. A combined name (NameSeparator between
+// registered personas' names) returns the persona built from them, so a
+// caller that recorded a resolved persona's name reads the same persona back.
 func (r *Registry) Get(name string) (*Persona, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	p, ok := r.personas[name]
-	return p, ok
+	if p, ok := r.personas[name]; ok {
+		return p, true
+	}
+	if !strings.Contains(name, NameSeparator) {
+		return nil, false
+	}
+	return r.getCombinedLocked(name)
 }
 
 // All returns all registered personas.
@@ -160,10 +191,7 @@ func (r *Registry) IsServiceAccount(name string) bool {
 	if r == nil {
 		return false
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	p, ok := r.personas[name]
+	p, ok := r.Get(name)
 	return ok && p.ServiceAccount
 }
 
@@ -175,10 +203,7 @@ func (r *Registry) SharingAllowed(name string) bool {
 	if r == nil {
 		return false
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	p, ok := r.personas[name]
+	p, ok := r.Get(name)
 	return ok && p.SharingAllowed()
 }
 
@@ -201,10 +226,7 @@ func (r *Registry) HistoryAllowed(name string) bool {
 	if r == nil {
 		return false
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	p, ok := r.personas[name]
+	p, ok := r.Get(name)
 	return ok && On(p.PortalPermissions(nil).History)
 }
 
@@ -215,10 +237,7 @@ func (r *Registry) VerifyAllowed(name string) bool {
 	if r == nil {
 		return false
 	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	p, ok := r.personas[name]
+	p, ok := r.Get(name)
 	if !ok {
 		return false
 	}
@@ -269,30 +288,11 @@ func (r *Registry) GetForRoles(roles []string) (*Persona, bool) {
 	defer r.mu.RUnlock()
 
 	// A mapped role names its persona outright, in the order the roles are
-	// held, as the MCP path's mapper always has.
-	for _, role := range roles {
-		if name, ok := r.roleMapping[role]; ok {
-			if p, ok := r.personas[name]; ok {
-				return p, true
-			}
-		}
-	}
-
-	var bestMatch *Persona
-	for _, p := range r.personas {
-		if !matchesAnyRole(p.Roles, roles) {
-			continue
-		}
-		// The highest priority wins; a tie goes to the name that sorts
-		// first, so two equal personas resolve the same way on every
-		// request rather than in map order (#2228).
-		if bestMatch == nil || p.Priority > bestMatch.Priority ||
-			(p.Priority == bestMatch.Priority && p.Name < bestMatch.Name) {
-			bestMatch = p
-		}
-	}
-
-	return bestMatch, bestMatch != nil
+	// held, as the MCP path's mapper always has. Without personas.combine:
+	// all the first mapped persona, else the highest priority match (a tie
+	// to the name that sorts first, #2228), is the person's one persona; with
+	// it, every persona they hold combines (#2882).
+	return r.composeLocked(r.heldLocked(roles, r.combine))
 }
 
 // AdminRule is the one rule for who administers the platform (#2228): the
@@ -306,8 +306,18 @@ func (r *Registry) AdminRule(adminPersona string) func(roles []string) bool {
 			return false
 		}
 		p, ok := r.GetForRoles(roles)
-		// An external persona administers nothing, whatever it is named (#2092).
-		return ok && p.Name == adminPersona && !p.External
+		if !ok {
+			return false
+		}
+		// An external persona administers nothing, whatever it is named
+		// (#2092); a person holding several personas administers when one
+		// of them is the admin persona (#2882).
+		for _, held := range p.Held() {
+			if held.Name == adminPersona && !held.External {
+				return true
+			}
+		}
+		return false
 	}
 }
 
@@ -317,10 +327,10 @@ func (r *Registry) AdminRule(adminPersona string) func(roles []string) bool {
 // roles, so no surface treats an external persona that carries the
 // administrator's name as one.
 func (r *Registry) IsAdminName(name, adminPersona string) bool {
-	if r == nil || adminPersona == "" || name != adminPersona {
+	if r == nil || adminPersona == "" || !Holds(name, adminPersona) {
 		return false
 	}
-	p, ok := r.Get(name)
+	p, ok := r.Get(adminPersona)
 	return ok && !p.External
 }
 
@@ -333,6 +343,7 @@ func (r *Registry) Unregister(name string) error {
 		return fmt.Errorf("persona %q not found", name)
 	}
 	delete(r.personas, name)
+	r.resetCombinedLocked()
 	return nil
 }
 

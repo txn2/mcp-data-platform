@@ -30,8 +30,10 @@ import type { AccessRequest } from "@/api/portal/hooks";
 import { fixtureTile, resourceTileSVG } from "./data/resourceTile";
 import { catalogHandlers } from "./handlers/catalogs";
 import { apiChangeHandlers } from "./handlers/apiChanges";
+import { apiKnowledgeHandlers } from "./handlers/apiKnowledge";
 import { apiBrowseHandlers } from "./handlers/apis";
 import { userHandlers } from "./handlers/users";
+import { peopleHandlers } from "./handlers/people";
 import { connectionInstanceHandlers } from "./handlers/connections";
 import { appdbHandlers } from "./handlers/appdb";
 import { applicationHandlers } from "./handlers/applications";
@@ -4958,8 +4960,10 @@ export const handlers = [
   // that were previously unhandled (and rendered empty in demos/docs).
   ...catalogHandlers,
   ...apiChangeHandlers,
+  ...apiKnowledgeHandlers,
   ...apiBrowseHandlers,
   ...userHandlers,
+  ...peopleHandlers,
   ...connectionInstanceHandlers,
   ...appdbHandlers,
   ...applicationIdentityHandlers,

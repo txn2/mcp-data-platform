@@ -14,6 +14,12 @@ export interface AuditEvent {
   user_id: string;
   user_email?: string;
   persona?: string;
+  /** Every persona the caller held, the first being persona (#2882). */
+  personas?: string[];
+  /** The held persona that allowed the call, when it was allowed (#2882). */
+  allowed_by?: string;
+  /** The address the caller signed in through, when it was an alias (#2883). */
+  signed_in_email?: string;
   tool_name: string;
   toolkit_kind?: string;
   toolkit_name?: string;

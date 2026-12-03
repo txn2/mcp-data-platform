@@ -660,3 +660,21 @@ func TestCallerValue_AnApplicationCaller(t *testing.T) {
 	assert.Equal(t, "https://idp.example", e.Parameters["caller_issuer"])
 	assert.Equal(t, "u-1", e.Parameters["caller_subject"])
 }
+
+type refusals map[string]string
+
+func (r refusals) RunRefusal(address string) string { return r[address] }
+
+// An endpoint whose owner is set to No access answers nothing it computes
+// (#2269), and runs nothing.
+func TestServe_AnOwnerWithNoAccessIs503(t *testing.T) {
+	f := newFixture(t, lookupSource)
+	f.runner.Access = refusals{"jane@example.com": "jane@example.com is set to No access"}
+	resp := f.serve(t, Request{Method: "GET", Params: map[string]string{"id": "42"}})
+	assert.Equal(t, http.StatusServiceUnavailable, resp.Status)
+	assert.Equal(t, "this endpoint is not available", decode(t, resp.Body)["error"])
+	assert.NotContains(t, string(resp.Body), "jane@example.com", "the caller is not told who")
+
+	f.runner.Access = refusals{}
+	assert.Equal(t, http.StatusOK, f.serve(t, Request{Method: "GET", Params: map[string]string{"id": "42"}}).Status)
+}

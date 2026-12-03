@@ -147,6 +147,10 @@ apigateway:
 
 A host whose every address is inside a listed prefix may also be fetched over http; any other host is held to the usual rules. The list applies to adding a spec by URL, refresh and the scheduled check alike, and is read from the configuration file only. An entry that does not parse is logged and the whole list ignored.
 
+## Vendor knowledge
+
+A catalog can also import the knowledge pages and automations its API's vendor publishes, while one of its connections is trusted. See [Vendor knowledge for API catalogs](api-knowledge.md).
+
 ## REST API
 
 The admin REST API matches the portal one-to-one. All routes require admin auth.

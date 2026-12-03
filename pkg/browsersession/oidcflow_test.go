@@ -294,7 +294,7 @@ func TestCallbackHandlerObservesLogin(t *testing.T) {
 
 	var gotEmail, gotFirst, gotLast, gotSubject string
 	var gotRoles []string
-	cfg.OnLogin = func(email, first, last, subject string, roles []string) {
+	cfg.OnLogin = func(email, first, last, subject string, roles []string, _ bool) {
 		gotEmail, gotFirst, gotLast, gotSubject, gotRoles = email, first, last, subject, roles
 	}
 

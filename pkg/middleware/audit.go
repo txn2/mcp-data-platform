@@ -19,13 +19,19 @@ type AuditEvent struct {
 	// the handler ran, so the call could be cited by the result it produced and
 	// by an asset built from it (issue #1320). Empty on an event assembled
 	// outside that path; the store adapter then mints one.
-	ID                    string         `json:"id,omitempty"`
-	Timestamp             time.Time      `json:"timestamp"`
-	RequestID             string         `json:"request_id"`
-	SessionID             string         `json:"session_id"`
-	UserID                string         `json:"user_id"`
-	UserEmail             string         `json:"user_email"`
-	Persona               string         `json:"persona"`
+	ID        string    `json:"id,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
+	RequestID string    `json:"request_id"`
+	SessionID string    `json:"session_id"`
+	UserID    string    `json:"user_id"`
+	UserEmail string    `json:"user_email"`
+	Persona   string    `json:"persona"`
+	// AllowedBy is the persona that allowed the call for a caller holding
+	// several (#2882); SignedInEmail and SignedInSubject what actually signed
+	// in when it was an alias of the person (#2883).
+	AllowedBy             string         `json:"allowed_by,omitempty"`
+	SignedInEmail         string         `json:"signed_in_email,omitempty"`
+	SignedInSubject       string         `json:"signed_in_subject,omitempty"`
 	ToolName              string         `json:"tool_name"`
 	ToolkitKind           string         `json:"toolkit_kind"`
 	ToolkitName           string         `json:"toolkit_name"`

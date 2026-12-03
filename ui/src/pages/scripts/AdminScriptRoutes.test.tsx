@@ -5,6 +5,15 @@ import { AdminScriptRoutes } from "./AdminScriptRoutes";
 // The section's own route matching, driven by the addresses the shell hands it.
 // Both pages are stubbed: what is under test is which page an address opens and
 // what it is told, not what either page renders.
+// Vendor templates and library notices (#2880) answer empty here; their own
+// tests cover them.
+vi.mock("@/api/portal/hooks/vendorTemplates", () => ({
+  useVendorTemplates: () => ({ data: [] }),
+  useVendorTemplate: () => ({ data: undefined, isLoading: true, isError: false }),
+  useUseVendorTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useVendorLibraries: () => ({ data: [] }),
+}));
+
 vi.mock("./AdminScriptsPage", () => ({
   AdminScriptsPage: ({ tab }: { tab?: string }) => <div data-testid="listing" data-tab={tab ?? ""} />,
 }));

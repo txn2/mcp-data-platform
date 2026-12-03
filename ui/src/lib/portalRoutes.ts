@@ -126,6 +126,8 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   // under a script that names no page gets the not-found page instead of a
   // blank one.
   /^\/automations\/[^/]+\/runs\/[^/]+$/,
+  // One vendor template (#2880).
+  /^\/automations\/templates\/[^/]+\/[^/]+$/,
   // A tag, operation or section of the API reference: ReDoc 3 gives each an
   // address under the page (#2769).
   /^\/admin\/api-reference\/.+$/,
@@ -147,6 +149,8 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   /^\/admin\/automations\/endpoints\/[^/]+$/,
   // One platform feedback post (#2820).
   /^\/admin\/platform-feedback\/[^/]+$/,
+  // One person under Users (#2269).
+  /^\/admin\/users\/[^/]+$/,
   // One secret's editor; /admin/secrets/new is the same shape (#2051).
   /^\/admin\/secrets\/[^/]+$/,
   // One webhook source, and its editor; /admin/webhooks/new is the first

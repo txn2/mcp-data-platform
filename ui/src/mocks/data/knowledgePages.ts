@@ -419,6 +419,29 @@ export const mockKnowledgePages: KnowledgePage[] = [
     created_at: "2026-06-01T00:00:00Z",
     updated_at: "2026-06-01T00:00:00Z",
   },
+  {
+    // A page the vendor of an API catalog publishes (#2880): read-only, shown
+    // only to people whose persona reaches a trusted connection of the catalog.
+    id: "kp-vendor-stripe-overview",
+    slug: "stripe-api-2025-01/overview",
+    title: "When to use the Stripe API",
+    summary: "What the billing API is for, when a report is better, and the limits that shape a workflow.",
+    body:
+      "The Stripe API reads and changes billing objects one at a time. For totals across many customers, use a report instead.\n\n![Request flow](https://docs.stripe.example/flow.png)\n\n" +
+      // Markup a vendor might ship: the portal renders it as text, so neither
+      // runs (#2880).
+      '<script>window.__vendorRan = "script"</script>\n\n<img src="https://docs.stripe.example/beacon.png" onerror="window.__vendorRan = \'img\'">\n\n' +
+      "## Limits\n\n- 100 read requests per second in live mode.\n- List calls return at most 100 objects a page.\n\n```mermaid\nflowchart LR\n  A[Agent] --> B[Stripe]\n```\n",
+    tags: ["billing", "stripe"],
+    created_by: "catalog:stripe-api-2025-01",
+    updated_by: "catalog:stripe-api-2025-01",
+    current_version: 3,
+    builtin: true,
+    vendor_catalog: "stripe-api-2025-01",
+    vendor: "Stripe",
+    created_at: "2026-11-28T14:05:00Z",
+    updated_at: "2026-12-02T10:40:00Z",
+  },
 ];
 
 // mockPageRefs is the per-page entity-reference store behind the refs endpoints

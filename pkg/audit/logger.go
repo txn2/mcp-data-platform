@@ -86,6 +86,16 @@ type Event struct {
 	// each one's id, kind, script, what it did and how long it took. Never
 	// what it was given or printed.
 	Handlers []HandlerRun `json:"handlers,omitempty"`
+	// Personas is every persona the caller held, primary first; Persona is
+	// the primary (#2882). AllowedBy is the one that allowed the call when
+	// the caller held several.
+	Personas  []string `json:"personas,omitempty"`
+	AllowedBy string   `json:"allowed_by,omitempty"`
+	// SignedInEmail and SignedInSubject are the address and subject that
+	// actually signed in when they were an alias of the person UserEmail and
+	// UserID name (#2883).
+	SignedInEmail   string `json:"signed_in_email,omitempty"`
+	SignedInSubject string `json:"signed_in_subject,omitempty"`
 }
 
 // Error categories of calls that ran nothing because a person was asked

@@ -98,6 +98,11 @@ const (
 	// requests. ModeOff, including through the unsubscribe link, remains
 	// each recipient's own opt-out.
 	CategoryApproval = "approval"
+	// CategoryAccount covers a change an administrator made to how the
+	// recipient signs in (#2883): an address added to their account. It is
+	// addressed to the account's owner, so it has no per-user toggle; ModeOff
+	// remains their own opt-out.
+	CategoryAccount = "account"
 )
 
 // Delivery modes for user preferences.
@@ -181,6 +186,15 @@ const (
 	// verification expires soon (#2503). ItemTitle names the asset and
 	// Message carries the expiry date.
 	KindVerificationExpiring = "verification_expiring"
+	// KindAddressAdded tells a person an administrator added an address to
+	// their account (#2883). Actor is the administrator, ItemTitle the address
+	// added, and Message when it was added.
+	KindAddressAdded = "address_added"
+	// KindVendorLibraryUntrusted tells the owner of an automation that loads
+	// a vendor's library that no connection of the library's catalog is
+	// trusted any longer (#2880). ItemTitle names the catalog, Message the
+	// automations, Link the first of them.
+	KindVendorLibraryUntrusted = "vendor_library_untrusted"
 )
 
 // ReviewQueue is the pending-review rollup a KindReviewQueue notification

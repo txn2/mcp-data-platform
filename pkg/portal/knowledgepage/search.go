@@ -103,6 +103,8 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 	limit := q.EffectiveLimit()
 	// nosemgrep: semgrep.unbounded-make-slice-capacity -- fixed 2-element query-arg slice, not a make() with user-controlled capacity
 	args := []any{pgvector.NewVector(q.Embedding), q.QueryText}
+	scope, scopeArgs := vendorPredicate(ctx, len(args)+1)
+	args = append(args, scopeArgs...)
 
 	// #nosec G201 -- column list, chunk table and FTS expr are constants; the
 	// predicate uses only parameterized placeholders ($1 vector, $2 text); limit
@@ -110,14 +112,14 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 	tsq := ftsquery.AllWords("$2")
 	vecArm := fmt.Sprintf(
 		"SELECT %s, %s AS vec_score, (%s @@ %s) AS lex_match "+
-			"FROM portal_knowledge_pages WHERE deleted_at IS NULL AND id IN (%s) "+
+			"FROM portal_knowledge_pages WHERE deleted_at IS NULL%s AND id IN (%s) "+
 			"ORDER BY vec_score DESC LIMIT %d",
-		pageColumns, bestChunkScore, ftsExpr, tsq, nearestChunkPages(limit), limit)
+		pageColumns, bestChunkScore, ftsExpr, tsq, scope, nearestChunkPages(limit), limit)
 	lexArm := fmt.Sprintf(
 		"SELECT %s, %s AS vec_score, TRUE AS lex_match "+
-			"FROM portal_knowledge_pages WHERE deleted_at IS NULL AND %s @@ %s "+
+			"FROM portal_knowledge_pages WHERE deleted_at IS NULL%s AND %s @@ %s "+
 			"ORDER BY ts_rank_cd(%s, %s) DESC LIMIT %d",
-		pageColumns, bestChunkScore, ftsExpr, tsq, ftsExpr, tsq, limit)
+		pageColumns, bestChunkScore, scope, ftsExpr, tsq, ftsExpr, tsq, limit)
 	// #nosec G202 -- both arms are assembled from constant column/expression
 	// strings with parameterized placeholders; no user input is concatenated.
 	sqlStr := "(" + vecArm + ") UNION ALL (" + lexArm + ")"
@@ -191,16 +193,17 @@ func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32,
 		return nil, nil
 	}
 	effective := clampSearchLimit(limit)
+	scope, scopeArgs := vendorPredicate(ctx, 2)
 	// #nosec G201 -- column list and chunk table are constants; the vector is a
-	// parameterized placeholder ($1); limit is a sanitized int. No user input is
-	// concatenated.
+	// parameterized placeholder ($1) and the vendor scope binds only $2; limit is
+	// a sanitized int. No user input is concatenated.
 	query := fmt.Sprintf(
 		"SELECT %s, %s AS cos "+
-			"FROM portal_knowledge_pages WHERE deleted_at IS NULL AND id IN (%s) "+
+			"FROM portal_knowledge_pages WHERE deleted_at IS NULL%s AND id IN (%s) "+
 			"ORDER BY cos DESC LIMIT %d",
-		pageColumns, bestChunkScore, nearestChunkPages(effective), effective)
+		pageColumns, bestChunkScore, scope, nearestChunkPages(effective), effective)
 
-	rows, err := s.db.QueryContext(ctx, query, pgvector.NewVector(embedding))
+	rows, err := s.db.QueryContext(ctx, query, append([]any{pgvector.NewVector(embedding)}, scopeArgs...)...)
 	if err != nil {
 		return nil, fmt.Errorf("semantic search knowledge pages: %w", err)
 	}
@@ -233,17 +236,18 @@ func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32,
 // no-embedding-provider fallback), ordered by a length-normalized ts_rank_cd
 // score (lexRankNormalization) so single-match pages do not collapse to a flat 0.1.
 func (s *postgresStore) searchPagesLexical(ctx context.Context, q SearchQuery) ([]ScoredPage, error) {
+	scope, scopeArgs := vendorPredicate(ctx, 2)
 	// #nosec G201 -- column list and FTS expr are constants; the query text is a
-	// parameterized placeholder ($1); limit and the normalization bitmask are
-	// sanitized ints.
+	// parameterized placeholder ($1) and the vendor scope binds only $2; limit
+	// and the normalization bitmask are sanitized ints.
 	query := fmt.Sprintf(
 		"SELECT %s, ts_rank_cd(%s, %s, %d) AS lex_rank "+
-			"FROM portal_knowledge_pages WHERE deleted_at IS NULL AND %s @@ %s "+
+			"FROM portal_knowledge_pages WHERE deleted_at IS NULL%s AND %s @@ %s "+
 			"ORDER BY lex_rank DESC LIMIT %d",
 		pageColumns, ftsExpr, ftsQueryLexical, lexRankNormalization,
-		ftsExpr, ftsQueryLexical, q.EffectiveLimit())
+		scope, ftsExpr, ftsQueryLexical, q.EffectiveLimit())
 
-	rows, err := s.db.QueryContext(ctx, query, q.QueryText)
+	rows, err := s.db.QueryContext(ctx, query, append([]any{q.QueryText}, scopeArgs...)...)
 	if err != nil {
 		return nil, fmt.Errorf("search knowledge pages (lexical): %w", err)
 	}

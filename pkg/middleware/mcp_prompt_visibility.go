@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
 // PromptVisibilityConfig configures the database-prompt serving middleware.
@@ -77,7 +78,7 @@ func resolvePromptCaller(ctx context.Context, cfg PromptVisibilityConfig, req mc
 	if cfg.PersonasForRoles != nil {
 		personas = cfg.PersonasForRoles(pc.Roles)
 	} else if pc.PersonaName != "" {
-		personas = []string{pc.PersonaName}
+		personas = personaname.Names(pc.PersonaName)
 	}
 	return WithPlatformContext(ctx, pc), pc.UserEmail, personas
 }

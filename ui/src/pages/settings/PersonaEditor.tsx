@@ -10,6 +10,7 @@ import { AccessSummary } from "./persona/AccessSummary";
 import { ToolsSection, ConnectionsSection, ApiEndpointsSection } from "./persona/RuleSections";
 import { InstructionsSection } from "./persona/InstructionsSection";
 import { PortalAccessSection } from "./persona/PortalAccessSection";
+import { PeopleSection } from "./persona/PeopleSection";
 import { usePersonaEditor } from "./persona/usePersonaEditor";
 
 // Public re-exports keep the import surface stable for existing consumers:
@@ -98,6 +99,7 @@ export function PersonaEditor({
         <div className="min-w-0 lg:overflow-y-auto">
           <IdentitySection draft={draft} onUpdate={onUpdate} isCreate={isCreate} isReadOnly={isReadOnly} report={report} />
           <AccessSummary draft={draft} report={report} isLoading={editor.reportLoading} />
+          {!isCreate && <PeopleSection name={draft.name} />}
           <ToolsSection draft={draft} onUpdate={onUpdate} report={report} isReadOnly={isReadOnly} />
           <ConnectionsSection draft={draft} onUpdate={onUpdate} report={report} isReadOnly={isReadOnly} />
           <ApiEndpointsSection draft={draft} onUpdate={onUpdate} report={report} isReadOnly={isReadOnly} />

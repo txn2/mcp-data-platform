@@ -26,7 +26,7 @@ export function PageCard({
     >
       <span className="flex items-start justify-between gap-2">
         <span className="font-medium">{page.title}</span>
-        {page.builtin && <BuiltinBadge />}
+        {page.builtin && <BuiltinBadge vendor={page.vendor_catalog ? page.vendor : undefined} />}
         {openThreads > 0 && (
           <Badge
             variant="muted"

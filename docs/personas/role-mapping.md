@@ -58,6 +58,10 @@ User with roles `["viewer", "analyst"]`:
 User with roles `["analyst", "admin"]`:
 - Gets `admin` (priority 100 > priority 10)
 
+With `personas.combine: all`, the user holds every persona their roles grant
+instead, and an administrator can assign a person's personas in the platform.
+See [People](people.md).
+
 ## OIDC Role Mapping
 
 Map OIDC roles to personas explicitly:

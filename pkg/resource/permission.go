@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
 // Claims represents the identity information needed for resource permission checks.
@@ -89,7 +91,8 @@ func BuildClaims(sub, email, persona string, roles []string, isAdmin bool) Claim
 		AdminOfPersonas: PersonaAdminRoles(roles),
 	}
 	if persona != "" {
-		c.Personas = []string{persona}
+		// Every persona the caller holds (#2882).
+		c.Personas = personaname.Names(persona)
 	}
 	return c
 }

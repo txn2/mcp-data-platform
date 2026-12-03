@@ -12,6 +12,15 @@ import { formatWhen } from "./runFormat";
 // The page composes four hooks over real child components, so every assertion
 // here is what an owner actually reads on the page.
 // The Flow tab (#1906) has its own tests; here it only has to mount.
+// Vendor templates and library notices (#2880) answer empty here; their own
+// tests cover them.
+vi.mock("@/api/portal/hooks/vendorTemplates", () => ({
+  useVendorTemplates: () => ({ data: [] }),
+  useVendorTemplate: () => ({ data: undefined, isLoading: true, isError: false }),
+  useUseVendorTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useVendorLibraries: () => ({ data: [] }),
+}));
+
 vi.mock("@/api/portal/hooks/scriptRuns", async (orig) => ({
   ...(await orig<typeof import("@/api/portal/hooks/scriptRuns")>()),
   useScriptRuns: () => ({ data: undefined }),

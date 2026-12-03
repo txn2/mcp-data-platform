@@ -32,7 +32,7 @@ func Service(p *platform.Platform, notify *notifydelivery.Handle) *platformfeedb
 	d := platformfeedback.Deps{
 		DB:       p.DB(),
 		Section:  settingsjson.New[platformfeedback.Settings](p.DB(), platformfeedback.SectionName),
-		Detector: secretscan.Detector{Known: knownValues(p)},
+		Detector: secretscan.Detector{Known: KnownValues(p)},
 		ServiceAccount: func(name string) bool {
 			if reg := p.PersonaRegistry(); reg != nil {
 				if per, ok := reg.Get(name); ok {
@@ -60,11 +60,11 @@ func Service(p *platform.Platform, notify *notifydelivery.Handle) *platformfeedb
 	return platformfeedback.New(d)
 }
 
-// knownValues is the deployment's own secret values for one scan: every
+// KnownValues is the deployment's own secret values for one scan: every
 // stored secret, and every connection configuration value the encryption
 // layer seals at rest (fieldcrypt's key sets, the one list of what is a
 // secret in a connection's configuration).
-func knownValues(p *platform.Platform) secretscan.Known {
+func KnownValues(p *platform.Platform) secretscan.Known {
 	return func(ctx context.Context) ([]string, error) {
 		values, err := secretstore.NewStore(p.DB(), p.RestEncryptor()).Values(ctx)
 		if err != nil {

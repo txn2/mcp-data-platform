@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 func TestAuthenticatorValidCookie(t *testing.T) {
@@ -212,18 +214,23 @@ func TestAuthenticateHTTP_AdmitJudgesTheSession(t *testing.T) {
 	if info, _ := a.AuthenticateHTTP(req()); info == nil || info.Roles[0] != "old" {
 		t.Fatalf("without a judge: %+v", info)
 	}
-	a.SetAdmit(func(_ context.Context, _ string, _ []string) ([]string, bool) { return []string{"now"}, true })
+	a.SetResolve(func(_ context.Context, in *middleware.UserInfo) *middleware.UserInfo {
+		out := *in
+		out.Roles = []string{"now"}
+		return &out
+	})
 	if info, _ := a.AuthenticateHTTP(req()); info == nil || info.Roles[0] != "now" {
 		t.Fatalf("admitted: %+v, want the judge's roles", info)
 	}
-	a.SetAdmit(func(context.Context, string, []string) ([]string, bool) { return nil, false })
+	a.SetResolve(func(context.Context, *middleware.UserInfo) *middleware.UserInfo { return nil })
 	if info, err := a.AuthenticateHTTP(req()); info != nil || err != nil {
 		t.Fatalf("refused: %+v %v, want unauthenticated", info, err)
 	}
 }
 
-// A session whose provider sent no claim, or a yes, carries nothing: a reader
-// sees absence and a yes as the same.
+// A session carries the claim exactly as its provider stated it, and nothing
+// when the provider sent none: an alias and an assigned persona are matched
+// only on a stated yes (#2269, #2883).
 func TestAuthenticator_EmailVerifiedClaim(t *testing.T) {
 	yes, no := true, false
 	cases := []struct {
@@ -232,7 +239,7 @@ func TestAuthenticator_EmailVerifiedClaim(t *testing.T) {
 		present bool
 	}{
 		{"not sent", nil, false},
-		{"verified", &yes, false},
+		{"verified", &yes, true},
 		{"said not verified", &no, true},
 	}
 	for _, tc := range cases {
@@ -252,8 +259,8 @@ func TestAuthenticator_EmailVerifiedClaim(t *testing.T) {
 			if ok != tc.present {
 				t.Fatalf("claim present = %v, want %v (%v)", ok, tc.present, info.Claims)
 			}
-			if verified, _ := got.(bool); tc.present && verified {
-				t.Errorf("claim = %v, want false", got)
+			if verified, _ := got.(bool); tc.present && verified != *tc.claim {
+				t.Errorf("claim = %v, want %v", got, *tc.claim)
 			}
 		})
 	}

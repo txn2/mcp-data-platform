@@ -25,13 +25,12 @@ const (
 	// this in the admin UI's connection picker.
 	Kind = "api"
 
-	// TrustLevelUntrusted is the default. Advisory only in v1: the
-	// field is parsed and validated but no platform code reads it.
-	// Reserved for future response-shaping enforcement (see issue
-	// #373) — operators setting this today get the same behavior as
-	// not setting it.
+	// TrustLevelUntrusted is the default: the connection's catalog imports
+	// nothing from its vendor.
 	TrustLevelUntrusted = "untrusted"
-	// TrustLevelTrusted is advisory only in v1; see TrustLevelUntrusted.
+	// TrustLevelTrusted lets the connection's API catalog import its
+	// vendor's knowledge pages and automations, for callers whose persona
+	// reaches the connection (#2880).
 	TrustLevelTrusted = "trusted"
 
 	// DefaultConnectTimeout caps the time spent establishing the

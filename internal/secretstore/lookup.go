@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
@@ -84,7 +86,7 @@ func Allowed(sec Secret, connection, persona string) error {
 	if !slices.Contains(sec.AllowConnections, connection) {
 		return fmt.Errorf("secret %q may not be sent through connection %q; it is allowed on %s", sec.Name, connection, strings.Join(sec.AllowConnections, listSep))
 	}
-	if len(sec.AllowPersonas) > 0 && !slices.Contains(sec.AllowPersonas, persona) {
+	if len(sec.AllowPersonas) > 0 && !personaname.HoldsAny(persona, sec.AllowPersonas) {
 		who := persona
 		if who == "" {
 			who = "(none)"

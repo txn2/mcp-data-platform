@@ -1,10 +1,15 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { useAuthStore } from "@/stores/auth";
+
+const account = vi.hoisted(() => ({ data: undefined as unknown }));
+vi.mock("@/api/admin/hooks", () => ({ useAccount: () => account }));
+
 import { ProfilePage } from "./ProfilePage";
 
 afterEach(() => {
   cleanup();
+  account.data = undefined;
   useAuthStore.setState({ user: null, authMethod: null });
 });
 
@@ -35,5 +40,23 @@ describe("ProfilePage (#2215)", () => {
     expect(screen.getByText("API key")).toBeInTheDocument();
     expect(screen.getByText("Yes")).toBeInTheDocument();
     expect(screen.getAllByText("None").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("lists every persona held and where they come from (#2882)", () => {
+    useAuthStore.setState({
+      user: { user_id: "u-1", email: "ada@example.com", roles: [], is_admin: false, persona: "analyst+finance", csrf_token: "t" },
+      authMethod: "cookie",
+    });
+    account.data = {
+      personas: [
+        { name: "analyst", display_name: "Analyst" },
+        { name: "finance", display_name: "Finance" },
+      ],
+      source: "assigned",
+    };
+    render(<ProfilePage />);
+    expect(screen.getByText("Analyst")).toBeInTheDocument();
+    expect(screen.getByText("Finance")).toBeInTheDocument();
+    expect(screen.getByText("Assigned by an administrator")).toBeInTheDocument();
   });
 });

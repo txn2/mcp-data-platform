@@ -185,6 +185,10 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "user already exists")
 		return
 	}
+	if errors.Is(err, user.ErrAddressIsAlias) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		slog.Warn("failed to insert directory user", logKeyError, err)
 		writeError(w, http.StatusInternalServerError, "failed to add user")

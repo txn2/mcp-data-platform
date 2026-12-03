@@ -528,7 +528,7 @@ manage_site command=revoke site=intranet persona=management-team
 environment) and changes nothing, so a client
 on an external persona can have it, and anyone who manages the site can give it. A
 **persona** is always given view and is matched on every request against the
-viewer's persona, so moving someone out of it applies on their next request.
+personas the viewer holds, so moving someone out of it applies on their next request.
 `manage` is for a person, site-wide: it publishes and edits `dev`, promotes, rolls
 back, adds domains and shares; it is for internal people, and only the owner or an
 administrator adds it. `set_environment ... internal_view=true` opens one private

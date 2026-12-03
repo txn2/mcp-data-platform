@@ -71,6 +71,19 @@ type FetchConfig struct {
 	// guard, for a spec an internal service publishes; a host inside one
 	// may also be fetched over http. Empty by default.
 	AllowPrivateCIDRs []string `yaml:"allow_private_cidrs"`
+	// Knowledge bounds the vendor knowledge archive a catalog's knowledge
+	// URL serves (#2880). A zero field takes its default.
+	Knowledge KnowledgeLimits `yaml:"knowledge"`
+}
+
+// KnowledgeLimits bounds one vendor knowledge archive: its size, how many
+// pages and automations it holds, and how large each may be.
+type KnowledgeLimits struct {
+	MaxArchiveBytes    int64 `yaml:"max_archive_bytes"`
+	MaxPages           int   `yaml:"max_pages"`
+	MaxPageBytes       int64 `yaml:"max_page_bytes"`
+	MaxAutomations     int   `yaml:"max_automations"`
+	MaxAutomationBytes int64 `yaml:"max_automation_bytes"`
 }
 
 // ParseCIDRs reads the operator's allow-list of private prefixes. An

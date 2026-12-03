@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
@@ -276,7 +278,7 @@ func (c *Checker) capExternal(perm portaldomain.SharePermission, user *User) por
 func shareAddresses(ctx context.Context, s *portaldomain.Share, user *User) bool {
 	return s.SharedWithUserID == user.UserID ||
 		(user.Email != "" && strings.EqualFold(s.SharedWithEmail, user.Email)) ||
-		(s.SharedWithPersona != "" && s.SharedWithPersona == portaldomain.CallerPersona(ctx))
+		personaname.Holds(portaldomain.CallerPersona(ctx), s.SharedWithPersona)
 }
 
 // directSharePermission is the highest permission a share addressed to the

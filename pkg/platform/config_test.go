@@ -2420,3 +2420,21 @@ func TestConfig_Validate_RefusesThumbnailPacingThatCannotWork(t *testing.T) {
 		t.Errorf("Validate() = %v, want a section that tunes accepted", err)
 	}
 }
+
+func TestConfig_Validate_PersonasCombine(t *testing.T) {
+	for mode, ok := range map[string]bool{"": true, "priority": true, "all": true, "most": false} {
+		cfg := &Config{Personas: PersonasConfig{Combine: mode}}
+		err := cfg.Validate()
+		if got := err == nil || !strings.Contains(err.Error(), "personas.combine"); got != ok {
+			t.Errorf("combine %q: err %v", mode, err)
+		}
+	}
+	var cfg Config
+	unknown, err := strictDecode([]byte("personas:\n  combine: all\n"), &cfg)
+	if err != nil || len(unknown) != 0 {
+		t.Fatalf("decoding: %v, unknown keys %v", err, unknown)
+	}
+	if cfg.Personas.Combine != "all" || len(cfg.Personas.Definitions) != 0 {
+		t.Errorf("combine parsed as %q with definitions %v; want its own field, not a persona", cfg.Personas.Combine, cfg.Personas.Definitions)
+	}
+}

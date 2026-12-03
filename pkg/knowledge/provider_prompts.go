@@ -3,8 +3,9 @@ package knowledge
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -127,7 +128,7 @@ func PromptVisibleTo(pr *prompt.Prompt, caller Caller) bool {
 	case prompt.ScopeGlobal:
 		return true
 	case prompt.ScopePersona:
-		return caller.Persona != "" && slices.Contains(pr.Personas, caller.Persona)
+		return personaname.HoldsAny(caller.Persona, pr.Personas)
 	case prompt.ScopePersonal:
 		return caller.Email != "" && pr.OwnerEmail == caller.Email
 	default:

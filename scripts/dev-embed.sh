@@ -13,12 +13,33 @@ set -euo pipefail
 ui=internal/ui/dist/index.html
 viewer=internal/contentviewer/dist/.vite/manifest.json
 missing=()
-[ -f "$ui" ] || missing+=("$ui")
-[ -f "$viewer" ] || missing+=("$viewer")
+check() {
+  missing=()
+  [ -f "$ui" ] || missing+=("$ui")
+  [ -f "$viewer" ] || missing+=("$viewer")
+}
+check
+[ ${#missing[@]} -eq 0 ] && exit 0
+
+# Both replicas' air rebuild at once after one edit, and frontend-build starts
+# with npm ci: two at a time delete each other's ui/node_modules (and anything
+# reading it). One builds; the other waits, then finds the embed built.
+mkdir -p build
+lock=build/dev-embed.lock
+waited=0
+until mkdir "$lock" 2>/dev/null; do
+  if [ "$waited" -ge "${DEV_EMBED_LOCK_WAIT:-900}" ]; then
+    echo "dev-embed: another build has held $lock for ${waited}s; remove it if no build is running" >&2
+    exit 1
+  fi
+  sleep 1
+  waited=$((waited + 1))
+done
+trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+check
 [ ${#missing[@]} -eq 0 ] && exit 0
 
 log=build/dev-embed.log
-mkdir -p build
 echo "dev-embed: ${missing[*]} missing (make verify's embed-clean empties them); building the portal and the tile page (make frontend-build, log: $log)..."
 if ! "${MAKE:-make}" --no-print-directory frontend-build > "$log" 2>&1; then
   echo "dev-embed: make frontend-build failed; the last lines of $log:" >&2

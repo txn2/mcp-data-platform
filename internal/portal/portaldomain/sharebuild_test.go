@@ -40,6 +40,26 @@ func TestBuildSharePersonDefaults(t *testing.T) {
 	assert.NotEmpty(t, share.Token)
 }
 
+// A share to an alias is stored under the person's own address (#2883).
+func TestBuildShareToAnAliasIsThePersons(t *testing.T) {
+	SetRecordAddress(func(addr string) string {
+		if addr == "ada.lovelace@example.com" {
+			return "ada@example.com"
+		}
+		return addr
+	})
+	t.Cleanup(func() { SetRecordAddress(nil) })
+	share, err := BuildShare(ShareTarget{AssetID: "a1"}, "owner@example.com", ShareSpec{RecipientEmail: "Ada.Lovelace@example.com"})
+	require.NoError(t, err)
+	assert.Equal(t, "ada@example.com", share.SharedWithEmail)
+	share, err = BuildShare(ShareTarget{AssetID: "a1"}, "owner@example.com", ShareSpec{RecipientEmail: "bob@example.com"})
+	require.NoError(t, err)
+	assert.Equal(t, "bob@example.com", share.SharedWithEmail)
+
+	SetRecordAddress(nil)
+	assert.Equal(t, "ada.lovelace@example.com", RecordAddress("ada.lovelace@example.com"))
+}
+
 // A share naming nobody admits an audience the creator never enumerated, so it
 // is viewer whatever it asked for.
 func TestBuildShareLinkForcedToViewer(t *testing.T) {

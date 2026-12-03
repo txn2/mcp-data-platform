@@ -215,7 +215,7 @@ literal.
 Tables are created and changed through versioned migrations, never ad hoc DDL:
 `manage_schema` `add` a migration (version, name, up SQL, optional down SQL),
 `plan` it to see what it changes and the locks it takes, and `apply` it (an
-administrator, or a persona the connection's `schema_apply_personas` names).
+administrator, or a caller holding a persona the connection's `schema_apply_personas` names).
 `describe` returns the server's major and version, the extensions installed
 and available, and every object the applied migrations produced: tables with
 their columns, constraints, indexes, row-level security, policies, triggers

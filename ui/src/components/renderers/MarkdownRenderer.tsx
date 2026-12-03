@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useContext } from "react";
+import { lazy, Suspense, useCallback, useContext, useState } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -59,16 +59,56 @@ function remarkEntityRefs() {
 const MermaidBlock = lazy(() => import("./MermaidBlock"));
 
 
+/** imageAddress is where an image would load from, shown in its place. */
+export function imageAddress(src: unknown): string {
+  if (typeof src !== "string" || src === "") return "no address";
+  try {
+    const u = new URL(src, window.location.href);
+    return `${u.host}${u.pathname}`;
+  } catch {
+    return src;
+  }
+}
+
+/** UnloadedImage stands where a vendor page's image would be: nothing is fetched. */
+function UnloadedImage({ src }: { src: unknown }) {
+  return (
+    <span className="not-prose my-2 block rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+      Image not shown: <code>{imageAddress(src)}</code>
+    </span>
+  );
+}
+
+/** UndrawnDiagram stands where a vendor page's diagram would be drawn. */
+function UndrawnDiagram({ source }: { source: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="not-prose my-2 block rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+      Diagram not drawn on vendor pages.{" "}
+      <button type="button" className="underline" onClick={() => setOpen((v) => !v)}>
+        {open ? "Hide its source" : "Show its source"}
+      </button>
+      {open && <pre className="mt-2 whitespace-pre-wrap font-mono">{source}</pre>}
+    </span>
+  );
+}
+
 export function MarkdownRenderer({
   content,
   bare,
   refs,
   onNavigate,
+  vendor,
 }: {
   content: string | null | undefined;
   bare?: boolean;
   refs?: Map<string, ResolvedRef>;
   onNavigate?: (path: string) => void;
+  /**
+   * vendor renders a page an API vendor wrote (#2880): no image is loaded,
+   * since its address is the vendor's to choose, and no diagram is drawn.
+   */
+  vendor?: boolean;
 }) {
   const follower = useContext(AssetLinkContext);
   const components: Components = {
@@ -124,6 +164,9 @@ export function MarkdownRenderer({
         const lang = match?.[1];
         const text = String(children).replace(/\n$/, "");
 
+        if (lang === "mermaid" && vendor) {
+          return <UndrawnDiagram source={text} />;
+        }
         if (lang === "mermaid") {
           return (
             <Suspense fallback={<div className="my-4 h-24 rounded-lg border border-border bg-muted/30" />}>
@@ -138,7 +181,7 @@ export function MarkdownRenderer({
           </code>
         );
       },
-      [],
+      [vendor],
     ),
     // Strip the `node` prop from <pre> as well to prevent DOM warnings.
     pre: useCallback(
@@ -148,6 +191,10 @@ export function MarkdownRenderer({
       [],
     ),
   };
+
+  if (vendor) {
+    components.img = ({ src }: React.ComponentProps<"img"> & { node?: unknown }) => <UnloadedImage src={src} />;
+  }
 
   if (!content) return null;
 

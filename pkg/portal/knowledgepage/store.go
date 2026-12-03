@@ -42,7 +42,12 @@ type Page struct {
 	// the next release would overwrite them; SoftDelete stays available and is
 	// the operator's way to hide the page — the reconcile respects the
 	// tombstone instead of resurrecting it.
-	Builtin   bool       `json:"builtin,omitempty"`
+	Builtin bool `json:"builtin,omitempty"`
+	// VendorCatalog names the API catalog whose vendor wrote the page (#2880).
+	// Such a page is also Builtin: read-only, hidden rather than deleted.
+	VendorCatalog string `json:"vendor_catalog,omitempty" example:"vectorline"`
+	// Vendor is the vendor's name its archive gives, else the catalog's id.
+	Vendor    string     `json:"vendor,omitempty" example:"Vectorline"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
@@ -147,7 +152,9 @@ func IndexText(title, body string, tags []string) string {
 // pageColumns is the projection every page read uses, in
 // scanPage order so the scan cannot drift from the query.
 const pageColumns = `id, COALESCE(slug, ''), title, summary, body, tags, ` +
-	`created_by, created_email, updated_by, current_version, builtin, created_at, updated_at, deleted_at`
+	`created_by, created_email, updated_by, current_version, builtin, COALESCE(vendor_catalog, ''), ` +
+	`COALESCE((SELECT NULLIF(k.vendor_name, '') FROM api_catalog_knowledge k WHERE k.catalog_id = vendor_catalog), vendor_catalog, ''), ` +
+	`created_at, updated_at, deleted_at`
 
 type postgresStore struct {
 	db *sql.DB
@@ -250,8 +257,8 @@ func (s *postgresStore) Insert(ctx context.Context, page Page) error { //nolint:
 // it); use the DeletedAt field to tell. Returns ErrNotFound when no
 // row exists.
 func (s *postgresStore) Get(ctx context.Context, id string) (*Page, error) { //nolint:revive // interface impl
-	query, args, err := psq.Select(pageColumns).
-		From("portal_knowledge_pages").Where(sq.Eq{"id": id}).ToSql()
+	query, args, err := vendorFilter(ctx, psq.Select(pageColumns).
+		From("portal_knowledge_pages").Where(sq.Eq{"id": id})).ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("building get query: %w", err)
 	}
@@ -268,9 +275,9 @@ func (s *postgresStore) Get(ctx context.Context, id string) (*Page, error) { //n
 // GetBySlug returns the live page for a slug, or ErrNotFound. Used
 // by apply_knowledge promotion to find-or-create by topic.
 func (s *postgresStore) GetBySlug(ctx context.Context, slug string) (*Page, error) { //nolint:revive // interface impl
-	query, args, err := psq.Select(pageColumns).
+	query, args, err := vendorFilter(ctx, psq.Select(pageColumns).
 		From("portal_knowledge_pages").
-		Where(sq.Eq{"slug": slug}).Where("deleted_at IS NULL").ToSql()
+		Where(sq.Eq{"slug": slug}).Where("deleted_at IS NULL")).ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("building get-by-slug query: %w", err)
 	}
@@ -296,7 +303,7 @@ func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Page, int, e
 		return nil, 0, err
 	}
 
-	qb := applyFilter(psq.Select(pageColumns).From("portal_knowledge_pages"), filter).
+	qb := vendorFilter(ctx, applyFilter(psq.Select(pageColumns).From("portal_knowledge_pages"), filter)).
 		Where("deleted_at IS NULL").
 		OrderBy("updated_at DESC", "id ASC").
 		Limit(uint64(clampSearchLimit(filter.Limit))) // #nosec G115 -- clampSearchLimit bounds to [1, MaxHonoredLimit]
@@ -328,7 +335,7 @@ func (s *postgresStore) List(ctx context.Context, filter Filter) ([]Page, int, e
 }
 
 func (s *postgresStore) countPages(ctx context.Context, filter Filter) (int, error) {
-	qb := applyFilter(psq.Select("COUNT(*)").From("portal_knowledge_pages"), filter).
+	qb := vendorFilter(ctx, applyFilter(psq.Select("COUNT(*)").From("portal_knowledge_pages"), filter)).
 		Where("deleted_at IS NULL")
 	query, args, err := qb.ToSql()
 	if err != nil {
@@ -623,7 +630,7 @@ func scanDest(page *Page, tagsJSON *[]byte, deletedAt *sql.NullTime) []any {
 	return []any{
 		&page.ID, &page.Slug, &page.Title, &page.Summary, &page.Body, tagsJSON,
 		&page.CreatedBy, &page.CreatedEmail, &page.UpdatedBy, &page.CurrentVersion,
-		&page.Builtin, &page.CreatedAt, &page.UpdatedAt, deletedAt,
+		&page.Builtin, &page.VendorCatalog, &page.Vendor, &page.CreatedAt, &page.UpdatedAt, deletedAt,
 	}
 }
 

@@ -64,7 +64,8 @@ const (
 	CauseStateConflict = "state_conflict"
 	// CauseRefused is a run the platform did not execute because the script
 	// changed after the run was queued: disabled, deprecated, superseded or
-	// made a library (#2876). Nothing in the script failed.
+	// made a library (#2876), or the person it acts for was set to No access
+	// (#2269). Nothing in the script failed.
 	CauseRefused = "refused"
 )
 

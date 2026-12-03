@@ -308,3 +308,17 @@ func TestBuildUserWhere(t *testing.T) {
 		t.Fatalf("expected 1 arg, got %d", len(args))
 	}
 }
+
+func TestPostgresStore_Insert_RefusesAnAlias(t *testing.T) {
+	store, mock, done := newMockStore(t)
+	defer done()
+
+	mock.ExpectExec("INSERT INTO users").
+		WithArgs("dana.reyes@b.io", "", "", SourceAdmin, false, "admin@b.io").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+
+	err := store.Insert(context.Background(), User{Email: "dana.reyes@b.io", AddedBy: "admin@b.io"})
+	if !errors.Is(err, ErrAddressIsAlias) {
+		t.Fatalf("Insert of an alias = %v; want ErrAddressIsAlias", err)
+	}
+}

@@ -125,9 +125,9 @@ const AdminTagsPage = lazy(() =>
 const KeysPage = lazy(() =>
   import("@/pages/settings/KeysPage").then((m) => ({ default: m.KeysPage })),
 );
-const UsersPanel = lazy(() =>
-  import("@/pages/settings/UsersPanel").then((m) => ({
-    default: m.UsersPanel,
+const AdminUserRoutes = lazy(() =>
+  import("@/pages/people/AdminUserRoutes").then((m) => ({
+    default: m.AdminUserRoutes,
   })),
 );
 const ChangelogPage = lazy(() =>
@@ -223,7 +223,6 @@ const EXACT_PAGES: ReadonlyMap<string, (p: PageContext) => ReactNode> = new Map(
       (p: PageContext) => <AdminPromptsPage onNavigate={p.navigate} />,
     ],
     ["/admin/keys", () => <KeysPage />],
-    ["/admin/users", () => <UsersPanel />],
     ["/admin/changelog", () => <ChangelogPage />],
     [
       "/admin/storage",
@@ -307,6 +306,9 @@ export function AdminPages({
         />
       )}
       <SubtreeSections route={route} navigate={navigate} onBack={onBack} />
+      {isInSection(route, "/admin/users") && (
+        <AdminUserRoutes route={route} onNavigate={navigate} onBack={onBack} />
+      )}
     </>
   );
 }

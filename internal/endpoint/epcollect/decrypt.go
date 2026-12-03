@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
@@ -36,7 +37,7 @@ func (d *Decrypter) Decrypt(ctx context.Context, req scripttoken.DecryptRequest)
 		return nil, nil, findErr
 	}
 	personas := src.Config.Form.DecryptPersonas
-	if !req.Admin && (req.Persona == "" || !slices.Contains(personas, req.Persona)) {
+	if !req.Admin && !personaname.HoldsAny(req.Persona, personas) {
 		d.audit(ctx, req, src, nil, "refused: persona not among decrypt_personas")
 		return nil, nil, fmt.Errorf("form %s does not let persona %q decrypt its sensitive fields; its decrypt_personas are [%s], "+
 			"set with manage_script handler_set kind=endpoint", req.Form, req.Persona, strings.Join(personas, ", "))

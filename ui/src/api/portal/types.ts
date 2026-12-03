@@ -485,6 +485,10 @@ export interface KnowledgePage {
   current_version: number;
   /** Shipped with the platform and reconciled at startup; read-only (deleting hides it). */
   builtin?: boolean;
+  /** The API catalog whose vendor wrote the page (#2880); also builtin. */
+  vendor_catalog?: string;
+  /** The vendor's name, else the catalog's id. */
+  vendor?: string;
   created_at: string;
   updated_at: string;
   deleted_at?: string;

@@ -67,6 +67,15 @@ type UserInfo struct {
 	// leaves the address keying the run's library, and it is read only
 	// alongside OnBehalfOf.
 	OnBehalfOfSub string
+	// SignedInEmail and SignedInSubject are the address and subject that
+	// actually signed in when they were an alias of the person (#2883). Email
+	// and UserID then hold the person's own; the audit row records both.
+	SignedInEmail   string
+	SignedInSubject string
+	// RolesFromKey marks roles an administrator put on a key bound to a
+	// person: the key keeps them rather than following the personas
+	// assigned to the person (#2269).
+	RolesFromKey bool
 }
 
 // AuthType values set by the authenticators, identifying HOW a caller was

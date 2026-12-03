@@ -38,11 +38,14 @@ const (
 	NameAppDBHealth = "appdb_health"
 
 	// Queue workers and their sub-loops.
-	NameIndexJobWorker      = "indexjob_worker"
-	NameIndexJobHeartbeat   = "indexjob_heartbeat"
-	NameIndexJobReaper      = "indexjob_reaper"
-	NameIndexJobReconciler  = "indexjob_reconciler"
-	NameIndexJob            = "indexjob"
+	NameIndexJobWorker     = "indexjob_worker"
+	NameIndexJobHeartbeat  = "indexjob_heartbeat"
+	NameIndexJobReaper     = "indexjob_reaper"
+	NameIndexJobReconciler = "indexjob_reconciler"
+	NameIndexJob           = "indexjob"
+	// NamePeopleReload reloads who is managed, aliased or refused
+	// (internal/platform/people), on a notification and on a poll.
+	NamePeopleReload        = "people_reload"
 	NameNotifyWorker        = "notification_worker"
 	NameNotifyDelivery      = "notification_delivery"
 	NameScriptScheduler     = "script_scheduler"
@@ -61,11 +64,14 @@ const (
 	NameWebhookRefresh      = "webhook_source_refresh"
 	// NameAPISpecRefresh checks the API catalog specs whose scheduled check
 	// has come (#2483).
-	NameAPISpecRefresh    = "api_spec_refresh"
-	NameWebhookStats      = "webhook_stats_flush"
-	NameWebhookRawWindows = "webhook_raw_windows"
-	NameWebhookSpoolDrain = "webhook_spool_drain"
-	NameWebhookIMAPPoll   = "webhook_imap_poll"
+	NameAPISpecRefresh = "api_spec_refresh"
+	// NameAPIKnowledgeRefresh checks the API catalogs' vendor knowledge
+	// whose scheduled check has come (#2880).
+	NameAPIKnowledgeRefresh = "api_knowledge_refresh"
+	NameWebhookStats        = "webhook_stats_flush"
+	NameWebhookRawWindows   = "webhook_raw_windows"
+	NameWebhookSpoolDrain   = "webhook_spool_drain"
+	NameWebhookIMAPPoll     = "webhook_imap_poll"
 	// NameWebhookPGListen starts and stops the listeners of the postgres
 	// webhook sources this replica holds (#2408); NameWebhookPGDeliver is one
 	// listener's filing of what it read.

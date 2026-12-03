@@ -15,6 +15,9 @@ import (
 // persisted. It also refuses the account types the platform cannot honor
 // (#2257): adminPersona is the configured administrator persona's name.
 func Validate(p *persona.Persona, adminPersona string) error {
+	if err := persona.ValidateName(p.Name); err != nil {
+		return err //nolint:wrapcheck // the rule's own message is the 400 detail
+	}
 	if err := persona.ValidateAPIRoutes(p.APIRoutes); err != nil {
 		return err //nolint:wrapcheck // the rule's own message is the 400 detail
 	}

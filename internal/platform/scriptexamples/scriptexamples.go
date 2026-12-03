@@ -5,9 +5,15 @@
 // format; a test in internal/platform/scriptlayer holds them to it.
 package scriptexamples
 
-import "github.com/txn2/mcp-data-platform/pkg/script"
+import (
+	"context"
+	"sync/atomic"
 
-// Example is one built-in worked script.
+	"github.com/txn2/mcp-data-platform/pkg/script"
+)
+
+// Example is one built-in worked script, or a template an API catalog's
+// vendor publishes (#2880).
 type Example struct {
 	Name        string
 	Description string
@@ -15,16 +21,57 @@ type Example struct {
 	// Params are the parameters the script declares, which create takes
 	// with the source; a handler's args bind to them.
 	Params []script.Param
+	// Vendor names the vendor whose template this is, "" for a built-in.
+	Vendor string
 }
 
 // Fields renders the example as manage_script get answers it. It is marked
-// builtin so nobody mistakes it for a stored script and tries to patch it.
+// builtin, or template, so nobody mistakes it for a stored script and tries
+// to patch or run it.
 func (e Example) Fields() map[string]any {
-	return map[string]any{
+	f := map[string]any{
 		"name": e.Name, "description": e.Description, "source": e.Source, "params": nonNilParams(e.Params),
 		"builtin": true,
 		"message": "This is a built-in worked example, not a stored script. Copy it into create and edit from there.",
 	}
+	if e.Vendor != "" {
+		delete(f, "builtin")
+		f["template"], f["vendor"] = true, e.Vendor
+		f["message"] = "This is a template " + e.Vendor + " publishes, not a stored script, and it cannot be run. " +
+			"Copy it into create under a name of your own (the copy is checked like any script you save and runs as you), " +
+			"or use it from Automations > Templates in the portal."
+	}
+	return f
+}
+
+// Vendors is where vendor templates come from: the ones the caller under ctx
+// may copy.
+type Vendors interface {
+	Templates(ctx context.Context) []Example
+	Template(ctx context.Context, name string) (Example, bool)
+}
+
+//nolint:gochecknoglobals // one process-wide source, installed at startup like the outbound recorder
+var vendors atomic.Pointer[Vendors]
+
+// SetVendors installs where vendor templates come from.
+func SetVendors(v Vendors) { vendors.Store(&v) }
+
+// VendorTemplates is the vendor templates the caller may copy.
+func VendorTemplates(ctx context.Context) []Example {
+	if v := vendors.Load(); v != nil && *v != nil {
+		return (*v).Templates(ctx)
+	}
+	return nil
+}
+
+// LookupVendor returns the vendor template with the given name
+// ("<catalog>/<name>") when the caller may copy it.
+func LookupVendor(ctx context.Context, name string) (Example, bool) {
+	if v := vendors.Load(); v != nil && *v != nil {
+		return (*v).Template(ctx, name)
+	}
+	return Example{}, false
 }
 
 func nonNilParams(p []script.Param) []script.Param {

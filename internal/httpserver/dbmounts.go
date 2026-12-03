@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
+
 	"github.com/txn2/mcp-data-platform/internal/httpserver/collectionsweepwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/siteportalwire"
 
@@ -38,6 +40,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/integrationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mentionhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personashare"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelevel"
@@ -182,6 +185,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	personashare.Wire(&deps, p.PersonaRegistry(), p.UserStore())
 
 	userkeywire.Wire(&deps, p)
+	peoplewire.MountSelf(&deps, p) // #2883: your addresses, where notifications go
 	assetwire.Wire(&deps, p)
 
 	// Signed content URLs (#1848) are keyed off the browser-session signing
@@ -346,6 +350,8 @@ func mountScriptPortalAPI(mux *http.ServeMux, p *platform.Platform, portalWrap f
 	eventshttp.ForPortal(scripts, eventshttp.ConfigFor(p.DB(), p.Config().Scripts.Events.MaxQueued)).Register(mux, wrap)
 	// Renaming it (#2875), the owner's and an administrator's.
 	renamehttp.ForPortal(scriptwiring.ScriptRenamer(p.DB(), p.Endpoints(), p.Audit().Logger(), nil), deps.PortalUser).Register(mux, wrap)
+	// The templates an API catalog's vendor publishes, and a script's vendor libraries (#2880).
+	apiknowledgewire.For(p, nil).MountPortal(mux, wrap)
 }
 
 // scriptDeps assembles the surface-independent script handler dependencies,

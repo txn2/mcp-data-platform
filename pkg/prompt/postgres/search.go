@@ -258,7 +258,8 @@ func promptVisibilityClause(q prompt.SearchQuery, startIdx int) (clause string, 
 		args = append(args, q.OwnerEmail)
 		idx++
 		if q.Persona != "" {
-			or = append(or, fmt.Sprintf("(scope = 'persona' AND $%d = ANY(personas))", idx))
+			// Any persona the caller holds (#2882).
+			or = append(or, fmt.Sprintf("(scope = 'persona' AND personas && string_to_array($%d, '+'))", idx))
 			args = append(args, q.Persona)
 			idx++
 		}

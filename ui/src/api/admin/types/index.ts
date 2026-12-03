@@ -21,3 +21,4 @@ export * from "./accessRequests";
 export * from "./embedHosts";
 export * from "./generalFeedback";
 export * from "./integrations";
+export * from "./people";

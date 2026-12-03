@@ -133,6 +133,7 @@ nav:
         - Overview: personas/overview.md
         - Tool Filtering: personas/tool-filtering.md
         - Role Mapping: personas/role-mapping.md
+        - People: personas/people.md
       - Connections: server/multi-provider.md
       - Signed JWT Upstreams: server/signed-jwt-auth.md
       - Admin API: server/admin-api.md
@@ -148,6 +149,7 @@ nav:
         - Gateway Toolkit: server/gateway.md
         - API Gateway Toolkit: server/api-gateway.md
         - API Catalogs: server/api-catalogs.md
+        - Vendor Knowledge: server/api-knowledge.md
         - GraphQL Toolkit: server/graphql-gateway.md
       - Application Databases: server/appdb.md
       - Applications: server/applications.md

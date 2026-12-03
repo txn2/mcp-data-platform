@@ -108,6 +108,7 @@ import { pageTitles } from "./pageTitles";
 // that gains a detail view.
 const detailTitles: readonly { prefix: string; title: string }[] = [
   // An automation's page, named as the section is (#1912, #1933).
+  { prefix: "/automations/templates/", title: "Template" },
   { prefix: "/automations/", title: "Automation" },
   // One application (#2411).
   { prefix: "/applications/", title: "Application" },

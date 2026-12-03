@@ -14,6 +14,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LabeledInput, LabeledTextarea } from "./forms";
+import { CatalogKnowledge } from "./CatalogKnowledge";
 import { SpecsManager } from "./SpecsManager";
 
 // ---------------------------------------------------------------------------
@@ -214,6 +215,8 @@ export function CatalogEditor({
       )}
 
       <SpecsManager catalogID={catalogID} isReadOnly={isReadOnly} />
+
+      <CatalogKnowledge catalogID={catalogID} isReadOnly={isReadOnly} />
 
       <ConfirmDialog
         open={confirmDeleteOpen}

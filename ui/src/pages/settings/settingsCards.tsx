@@ -15,6 +15,7 @@ import { StorageSettingsCard } from "./StorageSettingsCard";
 import { WebhookAlertCard } from "./WebhookAlertCard";
 import { IntegrationsCard } from "./IntegrationsCard";
 import { ReferencesCard } from "./ReferencesCard";
+import { PersonasSettingsCard } from "./PersonasSettingsCard";
 import type { SettingsSectionId } from "./settingsSections";
 
 // OTHER_SECTION_CARDS is the card every settings section but Email shows
@@ -48,6 +49,7 @@ export const OTHER_SECTION_CARDS: Record<Exclude<SettingsSectionId, "email">, (i
   "run-failures": (ro) => <ScriptRunAlertCard isReadOnly={ro} />,
   webhooks: (ro) => <WebhookAlertCard isReadOnly={ro} />,
   storage: (ro) => <StorageSettingsCard isReadOnly={ro} />,
+  personas: (ro) => <PersonasSettingsCard isReadOnly={ro} />,
   "application-databases": (ro) => <AppDBAlertCard isReadOnly={ro} />,
   maps: () => <MapsCard />,
   sites: () => <SitesSettingsCard />,

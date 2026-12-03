@@ -1,0 +1,413 @@
+// Package people is who a signed-in caller is (#2269, #2883): the addresses
+// that sign in as one person, the personas an administrator assigned them, and
+// whether they have been set to No access.
+//
+// Every sign-in passes through Resolver, at the one place each authentication
+// path produces an identity: the token chain (wrapped inside the user
+// directory's observer), the browser session's resolve hook, and the browser
+// login callback. It runs in two steps around the directory's observer:
+//
+//  1. Canonical: a verified alias address becomes the person's own address and
+//     subject, with what actually signed in kept for the audit row. The
+//     directory then records the person, never the alias.
+//  2. Assign: a managed person's roles become the reserved roles naming their
+//     assigned personas (persona.AssignedRole); a person set to No access, or a
+//     managed person or alias reached by an unverified address, presents no
+//     roles at all, which every surface treats as no access.
+//
+// The three tables are small and read on every request, so each replica holds
+// them in memory: loaded at start, reloaded when PostgreSQL notifies that one
+// changed (a trigger on each table), and on a poll as a backstop. Until the
+// first load succeeds every caller resolves with no roles: a deployment that
+// cannot read who is managed or refused does not guess.
+package people
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/txn2/mcp-data-platform/pkg/auth"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
+	"github.com/txn2/mcp-data-platform/pkg/user"
+)
+
+// claimEmailVerified is the OIDC claim an identity provider states an address
+// verified in; the browser session carries the same name.
+const claimEmailVerified = "email_verified"
+
+// Snapshot is the state the resolver reads, keyed by the users directory's
+// record address, normalized.
+type Snapshot struct {
+	// Aliases maps an alias address to the record address it signs in as.
+	Aliases map[string]string
+	// Subjects maps a record address that has aliases to the subject the
+	// person's own sign-ins present, when the platform has seen one.
+	Subjects map[string]string
+	// Primary maps a record address to the address an administrator made
+	// primary, when it is not the record address itself.
+	Primary map[string]string
+	// Assigned maps a record address to the personas assigned to it.
+	Assigned map[string][]string
+	// NoAccess holds the record addresses set to No access.
+	NoAccess map[string]bool
+	// Combine is personas.combine as Admin > Settings > Personas saved it;
+	// empty when it was never saved, and the config file's value applies.
+	Combine string
+}
+
+// Loader reads the snapshot. The Postgres store implements it.
+type Loader interface {
+	Load(ctx context.Context) (Snapshot, error)
+}
+
+// Resolver resolves a signed-in identity to the person it is.
+type Resolver struct {
+	loader Loader
+	// onLoad is told of every snapshot loaded.
+	onLoad func(Snapshot)
+
+	mu     sync.RWMutex
+	snap   Snapshot
+	loaded bool
+}
+
+// NewResolver returns a resolver over loader. Call Reload before serving.
+func NewResolver(loader Loader) *Resolver {
+	return &Resolver{loader: loader}
+}
+
+// Reload reads the snapshot again. A failed read keeps the last good one.
+func (r *Resolver) Reload(ctx context.Context) error {
+	if r == nil {
+		return nil
+	}
+	snap, err := r.loader.Load(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names its own failure
+	}
+	r.Set(snap)
+	return nil
+}
+
+// OnLoad installs a hook told of every snapshot loaded, and of the one held
+// now if there is one. It is how the persona registry follows the saved
+// personas.combine.
+func (r *Resolver) OnLoad(fn func(Snapshot)) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.onLoad = fn
+	snap, loaded := r.snap, r.loaded
+	r.mu.Unlock()
+	if loaded && fn != nil {
+		fn(snap)
+	}
+}
+
+// Set installs a snapshot directly, for a caller that already holds one.
+func (r *Resolver) Set(snap Snapshot) {
+	r.mu.Lock()
+	r.snap = snap
+	r.loaded = true
+	fn := r.onLoad
+	r.mu.Unlock()
+	if fn != nil {
+		fn(snap)
+	}
+}
+
+// Canonical is step one: a verified alias becomes the person's own address and
+// subject. Roles carrying the reserved prefix are removed, whoever presented
+// them. An alias presented by an unverified address resolves with no roles: it
+// is not the person, and it must never become a person of its own.
+//
+// record reports whether the user directory may record the result: not an
+// alias refused, and not before the first load, when the resolver cannot tell
+// an alias from a person.
+func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInfo, record bool) {
+	if r == nil || info == nil {
+		return info, true
+	}
+	c := *info
+	c.Roles = withoutAssigned(info.Roles)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if !r.loaded {
+		return &c, false
+	}
+	person, isAlias := r.snap.Aliases[normalize(info.Email)]
+	if !isAlias {
+		return &c, true
+	}
+	if !verified(info) {
+		c.Roles = nil
+		return &c, false
+	}
+	c.SignedInEmail = info.Email
+	c.SignedInSubject = info.UserID
+	c.Email = person
+	if sub := r.snap.Subjects[person]; sub != "" {
+		c.UserID = sub
+	}
+	return &c, true
+}
+
+// Assign is step two: a person set to No access presents no roles; a managed
+// person presents the reserved roles of the personas assigned to them, unless
+// the identity is a key whose own roles an administrator set, which keeps
+// them. A managed address reached unverified presents no roles.
+func (r *Resolver) Assign(info *middleware.UserInfo) *middleware.UserInfo {
+	if r == nil || info == nil {
+		return info
+	}
+	out := *info
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out.Roles = r.rolesLocked(info)
+	return &out
+}
+
+// rolesLocked is the roles Assign gives info; r.mu is held. An identity no
+// person's settings apply to keeps its own roles; before the first load no
+// person has any.
+func (r *Resolver) rolesLocked(info *middleware.UserInfo) []string {
+	own := withoutAssigned(info.Roles)
+	if unmanaged(info) {
+		return own
+	}
+	if !r.loaded {
+		return nil
+	}
+	address := normalize(info.Email)
+	if r.snap.NoAccess[address] {
+		return nil
+	}
+	assigned := r.snap.Assigned[address]
+	switch {
+	case len(assigned) == 0 || info.RolesFromKey:
+		return own
+	case !verified(info):
+		return nil
+	}
+	roles := make([]string, 0, len(assigned))
+	for _, name := range assigned {
+		roles = append(roles, persona.AssignedRole(name))
+	}
+	return roles
+}
+
+// unmanaged reports an identity no person's settings apply to: a service
+// key, an anonymous caller or the noop authenticator's.
+func unmanaged(info *middleware.UserInfo) bool {
+	return serviceKey(info) || info.AuthType == middleware.AuthTypeAnonymous || info.AuthType == middleware.AuthTypeNoop
+}
+
+// Resolve is both steps, for a path with no directory observer between them.
+func (r *Resolver) Resolve(info *middleware.UserInfo) *middleware.UserInfo {
+	c, _ := r.Canonical(info)
+	return r.Assign(c)
+}
+
+// NoAccess reports whether the record address is set to No access. Before the
+// first load every address is.
+func (r *Resolver) NoAccess(email string) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return !r.loaded || r.snap.NoAccess[normalize(email)]
+}
+
+// RunRefusal is why work acting for address, an automation's run, may not
+// run: the person it belongs to is set to No access, or who is has not been
+// read yet. Empty when it may.
+func (r *Resolver) RunRefusal(address string) string {
+	if r == nil {
+		return ""
+	}
+	record := r.RecordOf(address)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	switch {
+	case !r.loaded:
+		return "who is set to No access could not be read yet; the next run will be checked again"
+	case r.snap.NoAccess[record]:
+		return record + " is set to No access"
+	}
+	return ""
+}
+
+// Assigned returns the personas assigned to the record address, sorted.
+func (r *Resolver) Assigned(email string) []string {
+	if r == nil {
+		return []string{}
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := slices.Clone(r.snap.Assigned[normalize(email)])
+	slices.Sort(out)
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+// RecordOf returns the record address an address signs in as: itself, or the
+// person an alias belongs to.
+func (r *Resolver) RecordOf(email string) string {
+	address := normalize(email)
+	if r == nil {
+		return address
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if record, ok := r.snap.Aliases[address]; ok {
+		return record
+	}
+	return address
+}
+
+// PrimaryOf returns the address the platform shows and emails for a record
+// address.
+func (r *Resolver) PrimaryOf(email string) string {
+	address := normalize(email)
+	if r == nil {
+		return address
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if p := r.snap.Primary[address]; p != "" {
+		return p
+	}
+	return address
+}
+
+// AliasesOf returns every address other than the primary that signs in as
+// the record address, sorted: its aliases, and the record address itself once
+// another address was made primary.
+func (r *Resolver) AliasesOf(email string) []string {
+	address := normalize(email)
+	out := []string{}
+	if r == nil {
+		return out
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	primary := address
+	if p := r.snap.Primary[address]; p != "" {
+		primary = p
+		out = append(out, address)
+	}
+	for alias, record := range r.snap.Aliases {
+		if record == address && alias != primary {
+			out = append(out, alias)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Snapshot returns a copy of the state the resolver holds.
+func (r *Resolver) Snapshot() Snapshot {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return Snapshot{
+		Aliases: maps.Clone(r.snap.Aliases), Subjects: maps.Clone(r.snap.Subjects),
+		Primary: maps.Clone(r.snap.Primary), Assigned: maps.Clone(r.snap.Assigned),
+		NoAccess: maps.Clone(r.snap.NoAccess), Combine: r.snap.Combine,
+	}
+}
+
+// Authenticator wraps a token chain: step one, then observe (the user
+// directory records the person, with the roles their identity provider gave
+// them), then step two.
+func (r *Resolver) Authenticator(inner middleware.Authenticator, observe auth.UserObserver) middleware.Authenticator {
+	return &resolving{inner: inner, observe: observe, r: r}
+}
+
+type resolving struct {
+	inner   middleware.Authenticator
+	observe auth.UserObserver
+	r       *Resolver
+}
+
+// Authenticate authenticates through the inner authenticator, then makes an
+// alias its person and gives an assigned person their personas.
+func (a *resolving) Authenticate(ctx context.Context) (*middleware.UserInfo, error) {
+	info, err := a.inner.Authenticate(ctx)
+	if err != nil || info == nil {
+		return info, err //nolint:wrapcheck // transparent decorator: preserve the inner error verbatim
+	}
+	info, record := a.r.Canonical(info)
+	if record && a.observe != nil {
+		a.observe(info)
+	}
+	return a.r.Assign(info), nil
+}
+
+// ObserveLogin wraps the browser login callback: a verified alias is recorded
+// as the person it belongs to, and an alias refused is not recorded at all.
+func (r *Resolver) ObserveLogin(observe func(email, first, last, subject string, roles []string)) func(email, first, last, subject string, roles []string, verifiedEmail bool) {
+	return func(email, first, last, subject string, roles []string, verifiedEmail bool) {
+		info := &middleware.UserInfo{
+			UserID: subject, Email: email, Roles: roles, AuthType: middleware.AuthTypeOIDC,
+			Claims: map[string]any{claimEmailVerified: verifiedEmail},
+		}
+		info, record := r.Canonical(info)
+		if record && observe != nil {
+			observe(info.Email, first, last, info.UserID, info.Roles)
+		}
+	}
+}
+
+// verified reports whether the identity's address can be matched: a key bound
+// to a person carries the address the directory holds, and every other path
+// must carry email_verified exactly true. An identity provider that omits the
+// claim gets neither aliases nor assigned personas.
+func verified(info *middleware.UserInfo) bool {
+	if info.AuthType == middleware.AuthTypeAPIKey {
+		return !serviceKey(info)
+	}
+	switch v := info.Claims[claimEmailVerified].(type) {
+	case bool:
+		return v
+	case string:
+		return strings.EqualFold(v, "true")
+	default:
+		return false
+	}
+}
+
+// serviceKey reports whether the identity is a key bound to no person.
+func serviceKey(info *middleware.UserInfo) bool {
+	return info.AuthType == middleware.AuthTypeAPIKey && strings.HasPrefix(info.UserID, auth.APIKeySubjectPrefix)
+}
+
+func withoutAssigned(roles []string) []string {
+	if !slices.ContainsFunc(roles, persona.IsAssignedRole) {
+		return roles
+	}
+	out := make([]string, 0, len(roles))
+	for _, role := range roles {
+		if persona.IsAssignedRole(role) {
+			slog.Warn("removed a role carrying the platform's reserved persona prefix from a sign-in")
+			continue
+		}
+		out = append(out, role)
+	}
+	return out
+}
+
+func normalize(email string) string {
+	if n, err := user.NormalizeEmail(email); err == nil {
+		return n
+	}
+	return strings.ToLower(strings.TrimSpace(email))
+}

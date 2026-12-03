@@ -83,7 +83,7 @@ func (s *Store) RemoveGrant(ctx context.Context, siteID, email, persona string) 
 func (s *Store) GrantedSiteIDs(ctx context.Context, email, persona string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT site_id FROM site_grants
-		 WHERE (email = $1 AND $1 <> '') OR (persona = $2 AND $2 <> '')
+		 WHERE (email = $1 AND $1 <> '') OR (persona = ANY(string_to_array($2, '+')) AND $2 <> '')
 		 ORDER BY site_id`, site.NormalizeEmail(email), persona)
 	if err != nil {
 		return nil, fmt.Errorf("list granted sites: %w", err)
@@ -116,7 +116,7 @@ func (s *Store) SiteAccess(ctx context.Context, siteID, env, email, persona stri
 		                WHERE g.site_id = s.id AND g.email = $3 AND $3 <> ''
 		                  AND (g.level = 'manage' OR cardinality(g.environments) = 0 OR $2 = ANY(g.environments))),
 		       EXISTS (SELECT 1 FROM site_grants g
-		                WHERE g.site_id = s.id AND g.persona = $4 AND $4 <> ''
+		                WHERE g.site_id = s.id AND g.persona = ANY(string_to_array($4, '+')) AND $4 <> ''
 		                  AND (cardinality(g.environments) = 0 OR $2 = ANY(g.environments)))
 		  FROM sites s
 		  LEFT JOIN site_environments e ON e.site_id = s.id AND e.name = $2
