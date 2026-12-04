@@ -191,3 +191,86 @@ func explainAnalyze(t *testing.T, db *sql.DB, stmt string, args []any) (string, 
 	require.NoError(t, rows.Err())
 	return strings.Join(lines, "\n"), elapsed
 }
+
+// pausedClear is the clear statement with a pause between its snapshot and
+// its row lock, the window a concurrent member write can commit in.
+func pausedClear(t *testing.T) string {
+	t.Helper()
+	stmt := buildCollectionThumbnailClear()
+	paused := strings.Replace(stmt, "AND NOT COALESCE((", "AND (SELECT pg_sleep(1)::text) = '' AND NOT COALESCE((", 1)
+	require.NotEqual(t, stmt, paused, "the clear names the owed condition where the pause goes")
+	return paused
+}
+
+// awaitSleeping waits until a backend is inside pg_sleep: the paused clear
+// has taken its snapshot.
+func awaitSleeping(t *testing.T, db *sql.DB) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var n int
+		err := db.QueryRowContext(context.Background(),
+			`SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND datname = current_database()`).Scan(&n)
+		return err == nil && n > 0
+	}, 10*time.Second, 10*time.Millisecond)
+}
+
+// TestCollectionThumbnailDue_RealDB_AClearRacingAMemberWriteLeavesItDue: a
+// member written while the clear runs is never cleared away. The clear's
+// snapshot predates the write and the write commits before the clear locks
+// the row, so the clear's reading of the members is stale; the collection
+// stays due and is drawn on the next pass. One write also updates the
+// collection row, as create_collection's sections do; the other adds an item
+// and nothing else.
+func TestCollectionThumbnailDue_RealDB_AClearRacingAMemberWriteLeavesItDue(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write []string
+	}{
+		{"sections written with the collection's text", []string{
+			`INSERT INTO portal_collection_sections (id, collection_id, title, description, position) VALUES ('s_race', 'c_race', '', '', 0)`,
+			`INSERT INTO portal_collection_items (id, section_id, asset_id, position) VALUES ('i_race', 's_race', 'a_race', 0)`,
+			`UPDATE portal_collections SET sections_text = 'members', updated_at = now() WHERE id = 'c_race'`,
+		}},
+		{"an item added to a section", []string{
+			`INSERT INTO portal_collection_items (id, section_id, asset_id, position) VALUES ('i_race', 's_race', 'a_race', 0)`,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testdb.New(t)
+			assets := &postgresAssetStore{db: db}
+			colls, ok := NewPostgresCollectionStore(db, nil).(*postgresCollectionStore)
+			require.True(t, ok)
+			ctx := context.Background()
+
+			seedPendingAsset(t, db, assets, "a_race", "text/html", 100, 1, current(1))
+			require.NoError(t, colls.Insert(ctx, portaldomain.Collection{ID: "c_race", OwnerID: pendingOwner, OwnerEmail: "u@example.com", Name: "c"}))
+			if len(tc.write) == 1 {
+				require.NoError(t, colls.SetSections(ctx, "c_race", []portaldomain.CollectionSection{{ID: "s_race"}}))
+			}
+			require.True(t, collectionDue(t, db, "c_race"), "the collection is due before the write")
+
+			tx, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			defer tx.Rollback() //nolint:errcheck // committed below
+			for _, stmt := range tc.write {
+				_, err := tx.ExecContext(ctx, stmt)
+				require.NoError(t, err)
+			}
+
+			cleared := make(chan error, 1)
+			go func() {
+				_, err := db.ExecContext(ctx, pausedClear(t), 100)
+				cleared <- err
+			}()
+			awaitSleeping(t, db)
+			require.NoError(t, tx.Commit())
+			require.NoError(t, <-cleared)
+
+			assert.True(t, collectionDue(t, db, "c_race"), "a member committed during the clear leaves the collection due")
+			work, err := colls.ClaimCollectionThumbnailWork(ctx, time.Minute, 100)
+			require.NoError(t, err)
+			require.Len(t, work, 1, "the next pass claims the collection")
+			assert.Contains(t, work[0].Source, "a_race:")
+		})
+	}
+}
