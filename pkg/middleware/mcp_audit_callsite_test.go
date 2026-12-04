@@ -109,7 +109,7 @@ func TestMiddlewareChain_TheFeedbackPromptReachesTheAuditRow(t *testing.T) {
 			}
 		}
 		text := b.String()
-		assert.Equal(t, tc.told, strings.Contains(text, "topic=platform"), "%s: %q", tc.persona, text)
+		assert.Equal(t, tc.told, strings.Contains(text, "action=report"), "%s: %q", tc.persona, text)
 		assert.Equal(t, tc.label, waitForAuditEvents(t, store)[0].FeedbackPrompt, tc.persona)
 	}
 }

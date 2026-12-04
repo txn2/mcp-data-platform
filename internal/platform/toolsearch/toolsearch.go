@@ -172,8 +172,11 @@ func lexicalScore(words []string, name, description string) float64 {
 	return score
 }
 
+// allowed asks the persona check about every caller, whatever roles they
+// hold: no roles reaches no persona, as tools/list and a tool call read it
+// (#2888).
 func (r *Ranker) allowed(ctx context.Context, roles []string, name string) bool {
-	if r.Allowed == nil || len(roles) == 0 {
+	if r.Allowed == nil {
 		return true
 	}
 	return r.Allowed(ctx, roles, name)

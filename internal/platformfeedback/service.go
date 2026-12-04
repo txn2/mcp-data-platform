@@ -223,7 +223,7 @@ func (s *Service) post(ctx context.Context, set Settings, c Caller, p Post) (Res
 }
 
 // MayPost reports whether a persona may post platform feedback now: the
-// topic is on and the settings let the persona post. Prompts to post are
+// feature is on and the settings let the persona post. Prompts to post are
 // given only when it does (#2885).
 func (s *Service) MayPost(ctx context.Context, persona string) bool {
 	if s == nil {

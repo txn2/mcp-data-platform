@@ -321,8 +321,8 @@ var manageFeedbackSchema = json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["list", "create", "get", "reply", "resolve", "request_validation", "respond_validation", "edit", "delete"],
-      "description": "Action to perform. list (with NO target = your pending feedback across the assets and collections you own or can edit AND the general channel, newest first, excluding your own threads, plus threads awaiting your validation; with a target = threads on that one asset/collection/prompt or the standalone channel). create (open a new thread with body as its first comment, on exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone; anyone who can view the target may, and you are the author). get (one thread + its timeline). reply (post a comment). resolve (mark resolved). request_validation (route a validation request to the thread author). respond_validation (the thread author records validated/disputed via validation_result). edit (replace the text of a message you wrote; thread_id, event_id and body). delete (remove a message you wrote, or any message on a target you own or edit; thread_id and event_id). Only comments and replies can be edited or deleted; an approval, rejection, rating, status change or validation result cannot."
+      "enum": ["list", "create", "get", "reply", "resolve", "request_validation", "respond_validation", "edit", "delete", "report"],
+      "description": "Action to perform. report (to the platform's operator, never a thread: kind=blocked, the default, is what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error stops you, and takes trying_to and blocked_by (required), tool, suggestion; kind=improvement is what would have made you faster or more capable, and takes observed, proposal and benefit (required), benefit_kind, tool; both take calls, and no body or target. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in a report: one holding either is refused). list (with NO target = your pending feedback across the assets and collections you own or can edit AND the general channel, newest first, excluding your own threads, plus threads awaiting your validation; with a target = threads on that one asset/collection/prompt or the standalone channel). create (open a new thread with body as its first comment, on exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone; anyone who can view the target may, and you are the author). get (one thread + its timeline). reply (post a comment). resolve (mark resolved). request_validation (route a validation request to the thread author). respond_validation (the thread author records validated/disputed via validation_result). edit (replace the text of a message you wrote; thread_id, event_id and body). delete (remove a message you wrote, or any message on a target you own or edit; thread_id and event_id). Only comments and replies can be edited or deleted; an approval, rejection, rating, status change or validation result cannot."
     },
     "asset_id": {
       "type": "string",
@@ -344,48 +344,43 @@ var manageFeedbackSchema = json.RawMessage(`{
       "type": "string",
       "description": "Use 'standalone' to scope list to, or create a thread on, the general channel (feedback not tied to an asset, collection, prompt or knowledge page)"
     },
-    "topic": {
-      "type": "string",
-      "enum": ["platform"],
-      "description": "For create with target_type=standalone: platform reports to the platform's operator, instead of opening a General thread. kind=blocked (the default): what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error; takes trying_to and blocked_by (required), tool, suggestion. kind=improvement: what would have made you faster or more capable; takes observed, proposal and benefit (required), benefit_kind, tool. Both take calls, and no body. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in it: a post holding one is refused."
-    },
     "trying_to": {
       "type": "string",
-      "description": "For topic=platform: the task you were trying to do, in a sentence"
+      "description": "For action=report: the task you were trying to do, in a sentence"
     },
     "blocked_by": {
       "type": "string",
-      "description": "For topic=platform: what stopped you: the refusal, the missing parameter or tool"
+      "description": "For action=report: what stopped you: the refusal, the missing parameter or tool"
     },
     "tool": {
       "type": "string",
-      "description": "For topic=platform: the tool involved, if one was"
+      "description": "For action=report: the tool involved, if one was"
     },
     "suggestion": {
       "type": "string",
-      "description": "For topic=platform: what would have let you finish"
+      "description": "For action=report: what would have let you finish"
     },
     "calls": {
       "type": "array",
       "items": {"type": "string"},
-      "description": "For topic=platform: the calls involved, as mcp:call:<id> references (a result's call_id), never their results"
+      "description": "For action=report: the calls involved, as mcp:call:<id> references (a result's call_id), never their results"
     },
     "observed": {
       "type": "string",
-      "description": "For topic=platform kind=improvement: what was slow, repetitive or awkward, stated as what you did (twelve calls to fetch and edit each asset)"
+      "description": "For action=report kind=improvement: what was slow, repetitive or awkward, stated as what you did (twelve calls to fetch and edit each asset)"
     },
     "proposal": {
       "type": "string",
-      "description": "For topic=platform kind=improvement: the specific tool, parameter, action, page or behavior that would remove it. 'Better docs' or 'faster queries' is not one"
+      "description": "For action=report kind=improvement: the specific tool, parameter, action, page or behavior that would remove it. 'Better docs' or 'faster queries' is not one"
     },
     "benefit": {
       "type": "string",
-      "description": "For topic=platform kind=improvement: what changes: fewer calls or tokens, one step instead of a workaround, a task that becomes possible"
+      "description": "For action=report kind=improvement: what changes: fewer calls or tokens, one step instead of a workaround, a task that becomes possible"
     },
     "benefit_kind": {
       "type": "string",
       "enum": ["possible", "fewer_steps", "fewer_calls", "fewer_tokens"],
-      "description": "For topic=platform kind=improvement: the benefit as one kind, optional"
+      "description": "For action=report kind=improvement: the benefit as one kind, optional"
     },
     "thread_id": {
       "type": "string",
@@ -402,7 +397,7 @@ var manageFeedbackSchema = json.RawMessage(`{
     "kind": {
       "type": "string",
       "enum": ["comment", "question", "correction", "rating", "approval", "rejection", "suggestion", "blocked", "improvement"],
-      "description": "For create: what the thread is (default comment). With topic=platform: blocked (default) or improvement"
+      "description": "For create: what the thread is (default comment). For report: blocked (default) or improvement"
     },
     "visibility": {
       "type": "string",

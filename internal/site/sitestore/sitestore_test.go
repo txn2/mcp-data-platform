@@ -28,7 +28,7 @@ var (
 var (
 	siteCols    = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at"}
 	envCols     = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "agents_may_promote", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access"}
-	releaseCols = []string{"id", "site_id", "number", "source", "note", "file_count", "total_bytes", "manifest_sha256", "redirects", "created_by", "created_at", "base_number", "manifest_parent", "manifest_depth", "rendered", "pruned_at", "headers", "contract", "private_maps"}
+	releaseCols = []string{"id", "site_id", "number", "source", "note", "file_count", "total_bytes", "manifest_sha256", "redirects", "created_by", "created_at", "base_number", "manifest_parent", "manifest_depth", "rendered", "pruned_at", "headers", "contract", "private_maps", "changes_added", "changes_changed", "changes_removed", "bytes_change"}
 	fileCols    = []string{"path", "sha256", "content_type", "size", "gzip_size", "brotli_size", "stored_in"}
 	deployCols  = []string{"environment", "action", "from_release", "to_release", "actor", "detail", "decided_by", "removed", "created_at"}
 	domainCols  = []string{"hostname", "site_id", "name", "environment", "application_id", "application", "created_by", "created_at", "public", "access_changed_at", "is_primary", "mode", "redirects_to", "primary_public"}
@@ -53,7 +53,7 @@ func siteRows(name string) *sqlmock.Rows {
 }
 
 func releaseRow(n int, redirects string) []driver.Value {
-	return []driver.Value{"srel_1", "site_1", n, "ci", "note", 2, int64(30), "digest", []byte(redirects), "jane@example.com", rowTime, 0, "", 0, false, nil, []byte(`[]`), "", false}
+	return []driver.Value{"srel_1", "site_1", n, "ci", "note", 2, int64(30), "digest", []byte(redirects), "jane@example.com", rowTime, 0, "", 0, false, nil, []byte(`[]`), "", false, nil, nil, nil, nil}
 }
 
 func domainRow(host string) []driver.Value {
@@ -409,10 +409,37 @@ func TestRecordRelease(t *testing.T) {
 			WithArgs("srel_1", "site_1", 2, "ci", "n", 2, int64(30), "digest", []byte(`[{"from":"/a","to":"/b","status":301}]`), "jane@example.com", 0, "", 0, false, []byte(`[]`), "", false).
 			WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
 		mock.ExpectExec(q("INSERT INTO site_release_files")).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WithArgs("srel_1").
+			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(1, 4, 0, int64(-20)))
 		mock.ExpectCommit()
 		r := newRelease()
 		require.NoError(t, s.RecordRelease(ctx, r, nil))
 		assert.Equal(t, rowTime, r.CreatedAt)
+		assert.Equal(t, &site.ReleaseChanges{Added: 1, Changed: 4, SizeChange: -20}, r.Changes,
+			"what the release changed is counted in the transaction that wrote it (#2895)")
+	})
+	t.Run("the changes cannot be counted", func(t *testing.T) {
+		s, mock := newMock(t)
+		lock(mock)
+		mock.ExpectQuery(q("SELECT COALESCE(MAX(number), 0) + 1")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
+		mock.ExpectQuery(q("INSERT INTO site_releases")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
+		mock.ExpectExec(q("INSERT INTO site_release_files")).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WillReturnError(errDown)
+		mock.ExpectRollback()
+		require.ErrorContains(t, s.RecordRelease(ctx, newRelease(), nil), "record release changes")
+	})
+	t.Run("nothing to compare against stores no counts", func(t *testing.T) {
+		s, mock := newMock(t)
+		lock(mock)
+		mock.ExpectQuery(q("SELECT COALESCE(MAX(number), 0) + 1")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
+		mock.ExpectQuery(q("INSERT INTO site_releases")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
+		mock.ExpectExec(q("INSERT INTO site_release_files")).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).
+			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(nil, nil, nil, nil))
+		mock.ExpectCommit()
+		r := newRelease()
+		require.NoError(t, s.RecordRelease(ctx, r, nil))
+		assert.Nil(t, r.Changes)
 	})
 	t.Run("no such site", func(t *testing.T) {
 		s, mock := newMock(t)
@@ -458,6 +485,8 @@ func TestRecordRelease(t *testing.T) {
 		lock(mock)
 		mock.ExpectQuery(q("SELECT COALESCE(MAX(number), 0) + 1")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
 		mock.ExpectQuery(q("INSERT INTO site_releases")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WithArgs("srel_1").
+			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(1, 4, 0, int64(-20)))
 		mock.ExpectCommit()
 		r := newRelease()
 		r.Files = nil
@@ -469,6 +498,8 @@ func TestRecordRelease(t *testing.T) {
 		mock.ExpectQuery(q("SELECT COALESCE(MAX(number), 0) + 1")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(7))
 		mock.ExpectQuery(q("INSERT INTO site_releases")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
 		mock.ExpectExec(q("INSERT INTO site_release_files")).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WithArgs("srel_1").
+			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(1, 4, 0, int64(-20)))
 		mock.ExpectQuery(q("FOR SHARE")).WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
 		mock.ExpectQuery(q("FOR UPDATE OF e")).WillReturnRows(sqlmock.NewRows([]string{"n", "pruned"}).AddRow(6, false))
 		mock.ExpectExec(q("UPDATE site_environments")).WithArgs("site_1", "default", 7, "a@b").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -492,6 +523,8 @@ func TestRecordRelease(t *testing.T) {
 		mock.ExpectQuery(q("SELECT COALESCE(MAX(number), 0) + 1")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(7))
 		mock.ExpectQuery(q("INSERT INTO site_releases")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
 		mock.ExpectExec(q("INSERT INTO site_release_files")).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WithArgs("srel_1").
+			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(1, 4, 0, int64(-20)))
 		mock.ExpectQuery(q("FOR SHARE")).WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
 		mock.ExpectQuery(q("FOR UPDATE OF e")).WillReturnRows(sqlmock.NewRows([]string{"n", "pruned"}).AddRow(9, false))
 		mock.ExpectRollback()
@@ -729,6 +762,67 @@ func TestDeployments(t *testing.T) {
 	mock.ExpectQuery(q("FROM site_deployments")).WillReturnRows(sqlmock.NewRows(deployCols).AddRow("p", "a", 1, 2, "x", "", "", false, rowTime).RowError(0, errDown))
 	_, err = s.Deployments(ctx, "site_1", "", 5)
 	require.ErrorContains(t, err, "list deployments")
+}
+
+func TestReleaseDeployments(t *testing.T) {
+	ctx := context.Background()
+	s, mock := newMock(t)
+	mock.ExpectQuery(q("(from_release = $2 OR to_release = $2)")).WithArgs("site_1", 2, releaseMovesLimit).
+		WillReturnRows(sqlmock.NewRows(deployCols).
+			AddRow("dev", site.ActionPublish, 2, 3, "a", "", "", false, rowTime).
+			AddRow("prod", site.ActionPromote, 0, 2, "b", "", "elicitation", false, rowTime))
+	got, err := s.ReleaseDeployments(ctx, "site_1", 2)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, 3, got[0].To, "the move that replaced it")
+	assert.Equal(t, "elicitation", got[1].DecidedBy)
+
+	mock.ExpectQuery(q("FROM site_deployments")).WillReturnError(errDown)
+	_, err = s.ReleaseDeployments(ctx, "site_1", 2)
+	require.ErrorContains(t, err, "list release deployments")
+}
+
+func TestFindReleases(t *testing.T) {
+	ctx := context.Background()
+	s, mock := newMock(t)
+	mock.ExpectQuery(q("strpos(lower(f.path), lower($2))")).WithArgs("site_1", "app.js").
+		WillReturnRows(sqlmock.NewRows([]string{"number"}).AddRow(3).AddRow(1))
+	got, err := s.FindReleases(ctx, "site_1", "app.js")
+	require.NoError(t, err)
+	assert.Equal(t, []int{3, 1}, got)
+
+	mock.ExpectQuery(q("FROM site_releases r")).WillReturnRows(sqlmock.NewRows([]string{"number"}))
+	got, err = s.FindReleases(ctx, "site_1", "x")
+	require.NoError(t, err)
+	assert.Equal(t, []int{}, got)
+
+	mock.ExpectQuery(q("FROM site_releases r")).WillReturnError(errDown)
+	_, err = s.FindReleases(ctx, "site_1", "x")
+	require.ErrorContains(t, err, "find releases")
+
+	mock.ExpectQuery(q("FROM site_releases r")).WillReturnRows(sqlmock.NewRows([]string{"number"}).AddRow("x"))
+	_, err = s.FindReleases(ctx, "site_1", "x")
+	require.ErrorContains(t, err, "find releases")
+
+	mock.ExpectQuery(q("FROM site_releases r")).WillReturnRows(sqlmock.NewRows([]string{"number"}).AddRow(1).RowError(0, errDown))
+	_, err = s.FindReleases(ctx, "site_1", "x")
+	require.ErrorContains(t, err, "find releases")
+}
+
+func TestReleaseReadsItsChanges(t *testing.T) {
+	ctx := context.Background()
+	s, mock := newMock(t)
+	row := releaseRow(3, `[]`)
+	row[len(row)-4], row[len(row)-3], row[len(row)-2], row[len(row)-1] = int64(1), int64(4), int64(0), int64(-2048)
+	mock.ExpectQuery(q("WHERE site_id = $1 AND number = $2")).WillReturnRows(sqlmock.NewRows(releaseCols).AddRow(row...))
+	got, err := s.Release(ctx, "site_1", 3)
+	require.NoError(t, err)
+	assert.Equal(t, &site.ReleaseChanges{Added: 1, Changed: 4, SizeChange: -2048}, got.Changes)
+
+	mock.ExpectQuery(q("WHERE site_id = $1 AND number = $2")).WillReturnRows(sqlmock.NewRows(releaseCols).AddRow(releaseRow(1, `[]`)...))
+	got, err = s.Release(ctx, "site_1", 1)
+	require.NoError(t, err)
+	assert.Nil(t, got.Changes, "no counts read as none")
 }
 
 func TestAddDomain(t *testing.T) {

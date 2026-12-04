@@ -9,6 +9,7 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/subjects"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -320,6 +321,22 @@ func TestBoundPrincipal(t *testing.T) {
 		}
 		if len(person.Roles) != 1 || person.Roles[0] != "dp_analyst" {
 			t.Errorf("Roles = %v, want [dp_analyst]", person.Roles)
+		}
+	})
+
+	t.Run("an alias is bound to the person it belongs to (#2894)", func(t *testing.T) {
+		h := newHandle(known, seen)
+		h.people = people.NewResolver(nil)
+		h.people.Set(people.Snapshot{Aliases: map[string]string{"dana.r@example.com": "dana@example.com"}})
+		person, err := h.BoundPrincipal(context.Background(), "Dana.R@example.com")
+		if err != nil {
+			t.Fatalf("BoundPrincipal: %v", err)
+		}
+		if person.Email != "dana@example.com" || person.Subject != "sub-dana" {
+			t.Errorf("the alias is bound to %+v, want dana@example.com and sub-dana", person)
+		}
+		if _, err := h.BoundPrincipal(context.Background(), "someone.else@example.com"); !errors.Is(err, auth.ErrNoBoundPrincipal) {
+			t.Errorf("an address that is nobody's alias resolved: %v", err)
 		}
 	})
 

@@ -90,9 +90,23 @@ An administrator can add addresses that sign in as a person
 person's account: everything they own, everything shared with them, and their
 personas. The audit log keeps the address that signed in (`signed_in_email`).
 
-- Only an address the platform has never seen can be added. An address that
-  signed in, has a key bound to it, receives a share, or already signs in as
-  someone is refused, with what was found.
+- An alias is an address the person already receives things at. What is
+  addressed to it follows the person in the same transaction: its active
+  shares (assets, collections, prompts, resources, folders), the saved views
+  shared to it, and the sites shared to it, a site grant the person already
+  holds keeping the stronger level and every environment either opened. A
+  directory entry an administrator added for the address that never signed in
+  is removed, with the personas assigned to it; the person keeps their own. A
+  key issued to an alias is bound to the person and authenticates as them.
+- Anything shared to the address after it is an alias is stored under the
+  person's address.
+- An address is refused only when someone has signed in with it, since it is a
+  person of its own and two people who signed in are never combined, or when
+  it is already another person's primary address or alias.
+- **Check** (`GET .../addresses/check?address=`) answers what adding an address
+  would move, or the refusal it would meet, and changes nothing. The Add
+  address dialog shows it before the administrator confirms, and the audit row
+  of the add records what moved.
 - The person is emailed at their primary address when an address is added.
 - **Make primary** (`PUT .../primary`) chooses the address the platform shows and
   emails. Records stay under the address the person started with, so nothing is

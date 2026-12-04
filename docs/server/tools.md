@@ -1183,15 +1183,15 @@ Review, open and respond to feedback. Feedback is its own tool (rather than acti
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `action` | string | Yes | - | list, create, get, reply, resolve, request_validation, respond_validation, edit, delete |
+| `action` | string | Yes | - | list, create, get, reply, resolve, request_validation, respond_validation, edit, delete, report |
 | `asset_id` / `collection_id` / `prompt_id` | string | No | - | Scope a `list` to one target, or the target `create` opens a thread on |
 | `knowledge_page_id` | string | No | - | The knowledge page `create` opens a thread on |
 | `target_type` | string | No | - | `standalone` scopes a `list` to, or opens a `create` on, the general channel |
-| `topic` | string | No | - | For create with `target_type=standalone`: `platform` posts [platform feedback](#platform-feedback) instead of opening a thread: `kind=blocked` with `trying_to`, `blocked_by`, `tool`, `suggestion`, or `kind=improvement` with `observed`, `proposal`, `benefit`, `benefit_kind`, `tool`, each with `calls`, in place of `body` |
+| `trying_to`, `blocked_by`, `suggestion`, `observed`, `proposal`, `benefit`, `benefit_kind`, `tool`, `calls` | - | For report | The fields of a [platform report](#platform-feedback); a `create` that sends one is refused, naming `action=report` |
 | `thread_id` | string | Conditional | - | Required for get, reply, resolve, request_validation, respond_validation, edit, delete |
 | `event_id` | string | Conditional | - | Required for edit and delete: the message, an event id from `get` |
 | `body` | string | Conditional | - | Comment text (required for reply, for create, where it is the first comment, and for edit, where it replaces the message's text) |
-| `kind` | string | No | `comment` | For create: comment, question, correction, rating, approval, rejection, suggestion. With `topic=platform`: `blocked` (default) or `improvement` |
+| `kind` | string | No | `comment` | For create: comment, question, correction, rating, approval, rejection, suggestion. For report: `blocked` (default) or `improvement` |
 | `visibility` | string | No | `internal` | For create: `internal` (the organization's own people) or `shared` (everyone who can open the target, external people included) |
 | `anchor` | object or string | No | - | For create: where in the target the thread points, a JSON object or a string holding one |
 | `target_version` | integer | No | - | For create: the target version the thread was written against |
@@ -1206,6 +1206,7 @@ Review, open and respond to feedback. Feedback is its own tool (rather than acti
 - **list (with a target)**: Threads on one asset/collection/prompt or the standalone channel, filterable by status / validation_state / requires_resolution.
 - **create**: Open a new thread, with `body` as its first comment, on exactly one of `asset_id`, `collection_id`, `prompt_id`, `knowledge_page_id`, or `target_type=standalone` (#2371). It is opened through the portal's own route, `POST /api/v1/portal/threads`, served inside the process as the caller, so the portal's terms apply unchanged: anyone who can view the target may comment on it, the standalone channel and knowledge pages are open to every signed-in person, a persona whose portal Feedback area is off is refused, the caller is the author, a thread a person of an external persona opens is shared, and the mentions and notifications are the portal's. A refusal is the portal's own words and status. It needs the HTTP server, which serves the portal; under stdio it answers that the HTTP API is not served. A thread takes no title (#2513): it is listed by the first line of its first message, its author and its target, and a call that still sends `title` is refused as an unknown argument.
 - **list** rows carry `first_message`, the first line of the thread's first message (a deleted message is skipped); a thread opened before #2513 also keeps the `title` it was stored with.
+- **report**: File a [platform report](#platform-feedback) to whoever runs the platform. It is never a thread.
 - **get**: One thread plus its full event timeline.
 - **reply**: Append a comment to a thread. Without a `thread_id` the error names `action=create`.
 - **resolve**: Mark a thread resolved.
@@ -1220,17 +1221,18 @@ Edit and delete are served by the portal's own routes, `PATCH` and `DELETE /api/
 
 ### Platform feedback
 
-`manage_feedback action=create target_type=standalone topic=platform` reports to whoever runs the platform what the platform could not do for the agent (#2820), or what would have made it faster or more capable (#2885), instead of opening a General thread. The audit records that a call failed, not what the agent wanted; a post keeps that.
+`manage_feedback action=report` reports to whoever runs the platform what the platform could not do for the agent (#2820), or what would have made it faster or more capable (#2885). The audit records that a call failed, not what the agent wanted; a post keeps that.
+
+A report has its own action so it cannot be filed anywhere else (#2891). `create` opens a thread, and refuses a call carrying a field only a report takes (`trying_to`, `blocked_by`, `suggestion`, `observed`, `proposal`, `benefit`, `benefit_kind`, `tool`, `calls`) with code `wrong_action`, naming `action=report`, rather than opening a thread with those fields dropped. `report` refuses a `body` or a target the same way. The `topic` parameter that filed a report before this release is gone: a call that sends it is refused as an unknown argument naming `action=report`. A deployment whose `server.agent_instructions` names `topic=platform` should change it to `action=report`, or remove it, since the session-start note below covers it.
 
 The platform improves through two loops. What an agent learns about the data (a meaning, a unit, a join, a convention) goes to `memory_capture` and the knowledge review queue; what it learns about the platform goes here. When platform feedback is on and the session's persona may post (and its tool rules let it call `manage_feedback`), the platform says so at three points:
 
-- **At session start.** `platform_info`'s agent instructions end with one note naming both loops: post `kind=blocked` the first time a refusal the agent cannot fix by correcting its own arguments, a missing tool, parameter or capability, a limit or gate that forces a workaround, or a wrong or unclear error stops it, then keep working and tell the user; and before substantial work ends, post at least one `kind=improvement` naming a specific change and what it would buy. With the topic off, or the persona excluded, the note is left out. A deployment that added its own section on this to `server.agent_instructions` should remove it once it runs this release, or the guidance appears twice.
+- **At session start.** `platform_info`'s agent instructions end with one note naming both loops: post `kind=blocked` the first time a refusal the agent cannot fix by correcting its own arguments, a missing tool, parameter or capability, a limit or gate that forces a workaround, or a wrong or unclear error stops it, then keep working and tell the user; and before substantial work ends, post at least one `kind=improvement` naming a specific change and what it would buy. With platform feedback off, or the persona excluded, the note is left out. A deployment that added its own section on this to `server.agent_instructions` should remove it once it runs this release, or the guidance appears twice.
 - **On a refusal.** See [When a refusal says to report it](../reference/tools-api.md#when-a-refusal-says-to-report-it).
 - **On a pattern in the session's calls.** See [Notes on a session's calls](../reference/tools-api.md#notes-on-a-sessions-calls).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `topic` | string | Yes | `platform`; any other value is refused, and without it `create` opens a thread as before |
 | `kind` | string | No | `blocked` (the default) or `improvement`. A thread's kinds (`comment`, `question`, ...) are refused on a platform post, and `blocked` and `improvement` on a thread |
 | `trying_to` | string | For `blocked` | The task the agent was trying to do, in a sentence (at most 500 bytes) |
 | `blocked_by` | string | For `blocked` | What stopped it: the refusal, the missing parameter or tool (at most 2,000 bytes) |
@@ -1242,7 +1244,7 @@ The platform improves through two loops. What an agent learns about the data (a 
 | `tool` | string | No | The tool involved (at most 100 bytes) |
 | `calls` | string[] | No | The calls involved, as `mcp:call:<id>` references and never their results (at most 20) |
 
-A post takes no `body`, and `target_type` must be `standalone`. The answer is `{id, report_count, folded, channels, message}`. A post waits at most 5 seconds for its embedding, which only folds a near-duplicate onto an open post; past that, as when the embedding service is busy re-embedding after an upgrade, it is stored and sent, folded only onto an open post with the same words, and the platform logs a warning (#2829).
+A report takes no `body` and no target. The answer is `{id, report_count, folded, channels, message}`. A post waits at most 5 seconds for its embedding, which only folds a near-duplicate onto an open post; past that, as when the embedding service is busy re-embedding after an upgrade, it is stored and sent, folded only onto an open post with the same words, and the platform logs a warning (#2829).
 
 **What is checked, in order.** Each refusal carries its own code (category `client_input`) and a message that names a field, never its content:
 

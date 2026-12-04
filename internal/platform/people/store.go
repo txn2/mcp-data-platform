@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -199,29 +200,100 @@ func scanSeen(row *sql.Row) (Seen, error) {
 	return s, nil
 }
 
-// AddAlias adds alias to the person at email when the platform has never
-// seen alias, in one transaction holding a lock that serializes alias
-// additions. It returns what was found when it refused.
-func (s *Store) AddAlias(ctx context.Context, alias, email, by string) (Seen, error) {
-	var seen Seen
+// AliasCheck is what adding an address as a person's alias would find: why it
+// is refused, or what moves to the person with it.
+type AliasCheck struct {
+	// SignedIn is set when someone signed in with the address, LastSeenAt to
+	// when: it is a person of its own, never combined with another (#2883).
+	SignedIn   bool       `json:"signed_in"`
+	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+	// HeldBy is the person whose primary address or alias it already is.
+	HeldBy string `json:"held_by,omitempty"`
+	// Moves is what is addressed to it and follows the person.
+	Moves AliasMoves `json:"moves"`
+}
+
+// AliasMoves counts what follows a person when an address becomes their
+// alias (#2894).
+type AliasMoves struct {
+	// Shares are active asset, collection, prompt, resource and folder shares.
+	Shares int `json:"shares"`
+	// ViewShares are saved views shared to the address.
+	ViewShares int `json:"view_shares"`
+	// SiteGrants are sites shared to the address.
+	SiteGrants int `json:"site_grants"`
+	// Addresses are aliases the directory entry for the address held.
+	Addresses int `json:"addresses"`
+	// DirectoryEntry is set when an entry an administrator added for the
+	// address, never signed in, is removed: the person stands for it now.
+	DirectoryEntry bool `json:"directory_entry"`
+}
+
+// Refused reports whether the address cannot become an alias.
+func (c AliasCheck) Refused() bool { return c.SignedIn || c.HeldBy != "" }
+
+// aliasRefusalQuery reads why an address cannot become an alias: when it was
+// signed in with (a sign-in of the person themselves, never a key's use), and
+// whose address it already is.
+const aliasRefusalQuery = `
+SELECT (SELECT last_seen_at FROM users WHERE email = $1),
+       EXISTS (SELECT 1 FROM identity_subjects WHERE address = $1 AND from_person),
+       COALESCE((SELECT email FROM user_aliases WHERE alias = $1),
+                (SELECT email FROM users WHERE lower(primary_email) = $1 LIMIT 1), '')`
+
+// AddAlias adds alias to the person at email and moves what is addressed to
+// it to them, in one transaction holding a lock that serializes alias
+// additions. It refuses an address someone signed in with and one that is
+// another person's, and then changes nothing.
+func (s *Store) AddAlias(ctx context.Context, alias, email, by string) (AliasCheck, error) {
+	return s.alias(ctx, alias, email, by, true)
+}
+
+// CheckAlias is what AddAlias would find and move, changing nothing.
+func (s *Store) CheckAlias(ctx context.Context, alias, email string) (AliasCheck, error) {
+	return s.alias(ctx, alias, email, "", false)
+}
+
+// errCheckOnly rolls back the transaction a check made its moves in.
+var errCheckOnly = errors.New("check only")
+
+// alias adds alias to the person at email, and keeps it when keep is set.
+// A check makes the same moves and rolls them back, so what it reports is
+// what an add would move, counted by the one statement that moves it.
+func (s *Store) alias(ctx context.Context, alias, email, by string, keep bool) (AliasCheck, error) {
+	var check AliasCheck
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('user_aliases'))`); err != nil {
 			return fmt.Errorf("adding an address: %w", err)
 		}
-		found, err := scanSeen(tx.QueryRowContext(ctx, seenQuery, alias))
-		if err != nil {
-			return err
+		var last sql.NullTime
+		if err := tx.QueryRowContext(ctx, aliasRefusalQuery, alias).Scan(&last, &check.SignedIn, &check.HeldBy); err != nil {
+			return fmt.Errorf("reading what the platform knows of an address: %w", err)
 		}
-		if seen = found; seen.Any() {
+		if last.Valid {
+			check.SignedIn, check.LastSeenAt = true, &last.Time
+		}
+		if check.Refused() {
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO user_aliases (alias, email, added_by) VALUES ($1, $2, $3)`, alias, email, by); err != nil {
 			return fmt.Errorf("adding an address: %w", err)
 		}
+		m := &check.Moves
+		if err := tx.QueryRowContext(ctx, `SELECT shares, view_shares, site_grants, addresses, directory_entry FROM people_move_address($1, $2)`,
+			alias, email).Scan(&m.Shares, &m.ViewShares, &m.SiteGrants, &m.Addresses, &m.DirectoryEntry); err != nil {
+			return fmt.Errorf("moving what was addressed to an address: %w", err)
+		}
+		if !keep {
+			return errCheckOnly
+		}
 		return nil
 	})
-	return seen, err
+	if errors.Is(err, errCheckOnly) {
+		err = nil
+	}
+	return check, err
 }
 
 // RemoveAlias removes alias from the person at email. It reports false when

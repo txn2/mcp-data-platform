@@ -82,7 +82,8 @@ func TestCanonical_StripsReservedRolesAndWaitsForLoad(t *testing.T) {
 	got, record = cold.Canonical(oidc("pat@example.com", "s", true, "dp_sales"))
 	assert.False(t, record, "nothing is recorded before the first load")
 	assert.Equal(t, []string{"dp_sales"}, got.Roles)
-	assert.Nil(t, cold.Assign(got).Roles, "nobody reaches anything before the first load")
+	assert.Equal(t, []string{}, cold.Assign(got).Roles, "nobody reaches anything before the first load, and no roles is never nil (#2888)")
+	assert.False(t, cold.Assign(got).NoAccess, "before the first load nobody is marked No access: the gate does not refuse a starting replica's callers")
 	key := &middleware.UserInfo{UserID: auth.APIKeySubjectPrefix + "admin", AuthType: middleware.AuthTypeAPIKey, Roles: []string{"admin"}}
 	assert.Equal(t, []string{"admin"}, cold.Assign(key).Roles, "a key bound to nobody depends on no person's settings, loaded or not")
 	assert.True(t, cold.NoAccess("pat@example.com"))
@@ -104,10 +105,12 @@ func TestAssign(t *testing.T) {
 		"a managed person's identity provider roles stop applying")
 
 	got = r.Assign(oidc("dana@example.com", "sub-dana", nil, "dp_admin"))
-	assert.Nil(t, got.Roles, "a managed address reached unverified presents nothing")
+	assert.Equal(t, []string{}, got.Roles, "a managed address reached unverified presents nothing")
+	assert.False(t, got.NoAccess)
 
 	got = r.Assign(oidc("lee@example.com", "sub-lee", true, "dp_admin"))
-	assert.Nil(t, got.Roles, "No access refuses everything")
+	assert.Equal(t, []string{}, got.Roles, "No access refuses everything")
+	assert.True(t, got.NoAccess, "No access marks the identity so the MCP gate refuses it (#2888)")
 
 	got = r.Assign(oidc("pat@example.com", "sub-pat", nil, "dp_sales"))
 	assert.Equal(t, []string{"dp_sales"}, got.Roles, "a person nobody manages keeps their roles, verified or not")
@@ -124,13 +127,15 @@ func TestAssign(t *testing.T) {
 		UserID: "sub-lee", Email: "lee@example.com", AuthType: middleware.AuthTypeAPIKey,
 		Roles: []string{"dp_admin"}, RolesFromKey: true,
 	}
-	assert.Nil(t, r.Assign(noAccessKey).Roles, "No access stops keys bound to the person")
+	assert.Equal(t, []string{}, r.Assign(noAccessKey).Roles, "No access stops keys bound to the person")
+	assert.True(t, r.Assign(noAccessKey).NoAccess)
 
 	service := &middleware.UserInfo{
 		UserID: "apikey:ingest", Email: "lee@example.com", AuthType: middleware.AuthTypeAPIKey,
 		Roles: []string{"dp_ingest"},
 	}
 	assert.Equal(t, []string{"dp_ingest"}, r.Assign(service).Roles, "a key bound to nobody is nobody's")
+	assert.False(t, r.Assign(service).NoAccess, "a service key carrying a No-access person's address is not that person")
 	anon := &middleware.UserInfo{UserID: "anonymous", AuthType: middleware.AuthTypeAnonymous, Roles: []string{"guest"}}
 	assert.Equal(t, []string{"guest"}, r.Assign(anon).Roles)
 }

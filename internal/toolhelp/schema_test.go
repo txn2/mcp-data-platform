@@ -229,3 +229,26 @@ func TestMessageOverKeepsANestedFault(t *testing.T) {
 		t.Error("a top-level fault the report describes kept the validator's words")
 	}
 }
+
+func TestDescribeArguments_RetiredParameterNamesItsReplacement(t *testing.T) {
+	RetireParameter("search", "topic", "a report is filed with command=report")
+	t.Cleanup(func() { retired.Delete(retiredKey("search", "topic")) })
+
+	r, ok := describeArguments("search", searchSchema(), json.RawMessage(`{"intent":"x","topic":"platform","tpoic":1}`))
+	if !ok {
+		t.Fatal("schema has properties")
+	}
+	msg := r.message()
+	if !strings.Contains(msg, `search no longer takes "topic": a report is filed with command=report.`) {
+		t.Errorf("a retired parameter names what replaced it: %q", msg)
+	}
+	if strings.Contains(msg, `does not take "topic"`) {
+		t.Errorf("a retired parameter is not offered a closest name: %q", msg)
+	}
+	if !strings.Contains(msg, `search does not take "tpoic"`) {
+		t.Errorf("another unknown parameter is still reported: %q", msg)
+	}
+	if retiredInstead("search", "intent") != "" || retiredInstead("other", "topic") != "" {
+		t.Error("a retirement is one tool's parameter")
+	}
+}

@@ -335,6 +335,13 @@ type Store interface {
 	// got there first, and records the deployment.
 	Point(ctx context.Context, p Pointer) error
 	Deployments(ctx context.Context, siteID, environment string, limit int) ([]Deployment, error)
+	// ReleaseDeployments is every move that put a release into an
+	// environment or took it out, newest first (#2895).
+	ReleaseDeployments(ctx context.Context, siteID string, number int) ([]Deployment, error)
+	// FindReleases is the numbers of a site's releases whose note, or a path
+	// of the output files the release itself wrote, holds text, ignoring
+	// case (#2895).
+	FindReleases(ctx context.Context, siteID, text string) ([]int, error)
 	AddDomain(ctx context.Context, d *Domain) error
 	Domain(ctx context.Context, hostname string) (*Domain, error)
 	Domains(ctx context.Context) ([]Domain, error)

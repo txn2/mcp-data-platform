@@ -69,7 +69,7 @@ func filterToolVisibility(ctx context.Context, cfg ToolVisibilityConfig, method 
 		return result, nil
 	}
 
-	roles := resolveRolesIfNeeded(ctx, cfg)
+	caller := resolveCallerIfNeeded(ctx, cfg)
 	// Resolved once per tools/list rather than once per tool: the deny list
 	// is one lookup, and every tool in the response must be judged against
 	// the same snapshot of it.
@@ -77,42 +77,45 @@ func filterToolVisibility(ctx context.Context, cfg ToolVisibilityConfig, method 
 	if cfg.ResolveGlobalDeny != nil {
 		deny = cfg.ResolveGlobalDeny(ctx)
 	}
-	listResult.Tools = filterTools(ctx, listResult.Tools, cfg, roles, deny)
+	listResult.Tools = filterTools(ctx, listResult.Tools, cfg, caller, deny)
 
 	return listResult, nil
 }
 
 // filterTools applies global and persona-based filtering to a tool list.
-// deny is the caller-resolved global deny list for this request.
-func filterTools(ctx context.Context, tools []*mcp.Tool, cfg ToolVisibilityConfig, roles, deny []string) []*mcp.Tool {
+// deny is the caller-resolved global deny list for this request. An
+// authenticated caller is always judged by the persona check, with whatever
+// roles they hold: no roles reaches no persona, as a tool call reads it,
+// never "no filtering" (#2888).
+func filterTools(ctx context.Context, tools []*mcp.Tool, cfg ToolVisibilityConfig, caller *UserInfo, deny []string) []*mcp.Tool {
 	filtered := make([]*mcp.Tool, 0, len(tools))
 	for _, tool := range tools {
 		if !IsToolVisible(tool.Name, cfg.GlobalAllow, deny) {
 			continue
 		}
-		if roles != nil && cfg.IsToolAllowedForPersona != nil {
-			if !cfg.IsToolAllowedForPersona(ctx, roles, tool.Name) {
-				continue
-			}
+		if caller != nil && !cfg.IsToolAllowedForPersona(ctx, caller.Roles, tool.Name) {
+			continue
 		}
 		filtered = append(filtered, tool)
 	}
 	return filtered
 }
 
-// resolveRolesIfNeeded resolves the caller's roles when persona filtering is configured.
-func resolveRolesIfNeeded(ctx context.Context, cfg ToolVisibilityConfig) []string {
+// resolveCallerIfNeeded resolves the caller when persona filtering is
+// configured, nil when it is not or no caller authenticated.
+func resolveCallerIfNeeded(ctx context.Context, cfg ToolVisibilityConfig) *UserInfo {
 	if cfg.Authenticator == nil || cfg.IsToolAllowedForPersona == nil {
 		return nil
 	}
-	return resolveCallerRoles(ctx, cfg.Authenticator)
+	return resolveCaller(ctx, cfg.Authenticator)
 }
 
-// resolveCallerRoles extracts the caller's roles from the request context.
-func resolveCallerRoles(ctx context.Context, authenticator Authenticator) []string {
+// resolveCaller is the caller on the request context, nil when none
+// authenticated.
+func resolveCaller(ctx context.Context, authenticator Authenticator) *UserInfo {
 	// Try pre-authenticated user first (set by HTTP-level auth middleware).
 	if userInfo := GetPreAuthenticatedUser(ctx); userInfo != nil {
-		return userInfo.Roles
+		return userInfo
 	}
 
 	// Fall back to authenticating from the context (e.g. token in headers).
@@ -121,7 +124,7 @@ func resolveCallerRoles(ctx context.Context, authenticator Authenticator) []stri
 		slog.DebugContext(ctx, "visibility: no authenticated user for tools/list filtering")
 		return nil
 	}
-	return userInfo.Roles
+	return userInfo
 }
 
 // IsToolVisible determines whether a tool should appear in tools/list based on

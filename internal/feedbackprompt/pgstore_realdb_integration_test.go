@@ -45,7 +45,7 @@ func TestSessionRecordIsSharedByReplicas_RealDB(t *testing.T) {
 	}
 
 	a.session, b.session = "dps_refuse", "dps_refuse"
-	if first := a.text(a.run(ctx, "manage_asset", `{}`, refuse("not_found"))); strings.Contains(first, "topic=platform") {
+	if first := a.text(a.run(ctx, "manage_asset", `{}`, refuse("not_found"))); strings.Contains(first, "action=report") {
 		t.Errorf("the first refusal carried the sentence: %s", first)
 	}
 	if second := b.text(b.run(ctx, "manage_table", `{}`, refuse("no_filter"))); !strings.Contains(second, "report it the first time") {

@@ -15,9 +15,9 @@ import (
 )
 
 // Issue #2885: agents hear about platform feedback where it matters. With the
-// topic on and the persona allowed, a session starts with one note naming both
+// feature on and the persona allowed, a session starts with one note naming both
 // learning loops (data lessons to memory_capture, platform lessons to
-// manage_feedback topic=platform); a missing capability is reported the first
+// manage_feedback action=report, #2891); a missing capability is reported the first
 // time it is refused, any other refusal once the session was refused before
 // by any tool, and a script save a gate refused once per session; a session's
 // own calls showing a pattern add one line citing them; which prompt a result
@@ -26,7 +26,7 @@ import (
 // delivered; repeats fold and rank; a repeat of a shipped or declined item is
 // answered with its release or reason.
 //
-// Wire forms: manage_feedback's action, topic, target_type, kind, trying_to,
+// Wire forms: manage_feedback's action, kind, trying_to,
 // blocked_by, tool, observed, proposal, benefit and benefit_kind are strings
 // and calls a list of strings, each sent in that one form; the settings route
 // takes a JSON object (enabled a boolean, channels and personas lists of
@@ -95,7 +95,7 @@ func TestIssue2885_TheSessionStartNoteFollowsTheSetting(t *testing.T) {
 	issue2885AwaitInstructions(t, "the administrator", devAPIKey(), true)
 
 	issue2820Configure(t, c, map[string]any{"enabled": false, "channels": []string{}})
-	issue2885AwaitInstructions(t, "the administrator with the topic off", devAPIKey(), false)
+	issue2885AwaitInstructions(t, "the administrator with platform feedback off", devAPIKey(), false)
 	if text := issue2885Instructions(t, devAPIKey()); !strings.Contains(text, issue2885Capture) {
 		t.Error("the knowledge-capture guidance left with the note")
 	}
@@ -170,7 +170,7 @@ func TestIssue2885_AMissingCapabilityIsReportedTheFirstTime(t *testing.T) {
 	issue2885AwaitInstructions(t, "the administrator", devAPIKey(), true)
 	s := connect(t)
 	text := issue2885Refuse(t, s, "manage_asset", map[string]any{"action": "list", "bogus_2885": "x"})
-	if !strings.Contains(text, issue2885Missing) || !strings.Contains(text, "topic=platform") {
+	if !strings.Contains(text, issue2885Missing) || !strings.Contains(text, "action=report") {
 		t.Errorf("an unknown parameter's first refusal: %s", text)
 	}
 	if text := issue2885Refuse(t, connect(t), "no_such_tool_2885", map[string]any{}); !strings.Contains(text, issue2885Missing) {
@@ -289,7 +289,7 @@ func TestIssue2885_AScriptRunHearsNothing(t *testing.T) {
 
 // TestIssue2885_EachLessonIsPointedAtItsLoop: a query corrected after a
 // failure is pointed at memory_capture; a refusal worked around with another
-// tool is pointed at manage_feedback topic=platform.
+// tool is pointed at manage_feedback action=report.
 func TestIssue2885_EachLessonIsPointedAtItsLoop(t *testing.T) {
 	c := connect(t)
 	issue2820On(t, c)
@@ -311,7 +311,7 @@ func TestIssue2885_EachLessonIsPointedAtItsLoop(t *testing.T) {
 		t.Fatalf("manage_asset list: %s", text)
 	}
 	if !strings.Contains(text, "Platform note: manage_script was refused and you then used manage_asset") ||
-		!strings.Contains(text, "topic=platform kind=improvement") {
+		!strings.Contains(text, "action=report kind=improvement") {
 		t.Errorf("a workaround was not pointed at platform feedback: %s", text)
 	}
 }
@@ -321,7 +321,7 @@ func issue2885Improve(t *testing.T, observed, proposal, benefit string) (bool, s
 	t.Helper()
 	s := connect(t)
 	res, text, err := s.callRaw("manage_feedback", map[string]any{
-		"action": "create", "topic": "platform", "target_type": "standalone", "kind": "improvement",
+		"action": "report", "kind": "improvement",
 		"tool": "manage_asset", "observed": observed, "proposal": proposal, "benefit": benefit,
 		"benefit_kind": "fewer_calls", "calls": []string{"mcp:call:acc2885"},
 	})

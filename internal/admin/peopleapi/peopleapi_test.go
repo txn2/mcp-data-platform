@@ -97,14 +97,28 @@ func (b *backend) SetNoAccess(_ context.Context, email string, on bool, by strin
 	return ok, b.fail
 }
 
-func (b *backend) AddAlias(_ context.Context, alias, email, _ string) (people.Seen, error) {
+func (b *backend) AddAlias(ctx context.Context, alias, email, _ string) (people.AliasCheck, error) {
+	c, err := b.CheckAlias(ctx, alias, email)
+	if c.Refused() || err != nil {
+		return c, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if _, ok := b.people[alias]; ok {
-		return people.Seen{Person: true}, nil
-	}
 	b.aliases[alias] = email
-	return people.Seen{}, b.fail
+	return c, b.fail
+}
+
+func (b *backend) CheckAlias(_ context.Context, alias, _ string) (people.AliasCheck, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if holder, ok := b.aliases[alias]; ok {
+		return people.AliasCheck{HeldBy: holder}, nil
+	}
+	if _, ok := b.people[alias]; ok {
+		at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+		return people.AliasCheck{SignedIn: true, LastSeenAt: &at}, nil
+	}
+	return people.AliasCheck{Moves: people.AliasMoves{Shares: 2, SiteGrants: 1}}, b.fail
 }
 
 func (b *backend) RemoveAlias(_ context.Context, alias, email string) (bool, error) {
@@ -362,12 +376,29 @@ func TestAddressRoutes(t *testing.T) {
 	assert.Equal(t, []string{"dr@example.com"}, got.Aliases)
 	assert.Equal(t, []string{"dana@example.com<dr@example.com<ana@example.com"}, f.notified, "the primary is told")
 
+	added := f.audit.events[len(f.audit.events)-1]
+	assert.Equal(t, "people.add_address", added.ToolName)
+	assert.Equal(t, people.AliasMoves{Shares: 2, SiteGrants: 1}, added.Parameters["moved"], "the audit row records what moved")
+
 	var refused Refused
 	assert.Equal(t, http.StatusConflict, f.do(t, http.MethodPost, peoplePath+"/dana@example.com/addresses", `{"address":"lee@example.com"}`, &refused))
-	assert.Equal(t, people.RefusedAddressSeen, refused.Code)
-	require.NotNil(t, refused.Seen)
-	assert.True(t, refused.Seen.Person)
+	assert.Equal(t, people.RefusedAddressSignedIn, refused.Code)
+	require.NotNil(t, refused.Alias)
+	assert.True(t, refused.Alias.SignedIn)
 	assert.Len(t, f.notified, 1, "a refused address tells nobody")
+
+	// The check says what an add would do and changes nothing (#2894).
+	var check AddressCheck
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, peoplePath+"/ana@example.com/addresses/check?address=Shared@Example.com", "", &check))
+	assert.Equal(t, "shared@example.com", check.Address)
+	assert.Equal(t, people.AliasMoves{Shares: 2, SiteGrants: 1}, check.Moves)
+	assert.Nil(t, check.Refused)
+	check = AddressCheck{}
+	require.Equal(t, http.StatusOK, f.do(t, http.MethodGet, peoplePath+"/ana@example.com/addresses/check?address=dr@example.com", "", &check))
+	require.NotNil(t, check.Refused, "the check carries the refusal an add would meet")
+	assert.Equal(t, people.RefusedAddressHeld, check.Refused.Code)
+	assert.Contains(t, check.Refused.Detail, "dana@example.com")
+	assert.Equal(t, http.StatusNotFound, f.do(t, http.MethodGet, peoplePath+"/who@example.com/addresses/check?address=x@example.com", "", nil))
 
 	require.Equal(t, http.StatusOK, f.do(t, http.MethodPut, peoplePath+"/dana@example.com/primary", `{"address":"dr@example.com"}`, &got))
 	assert.Equal(t, "dr@example.com", got.Primary)

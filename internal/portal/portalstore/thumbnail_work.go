@@ -220,10 +220,21 @@ func buildCollectionThumbnailClaim() string {
 
 // buildCollectionThumbnailClear renders the statement that takes up to $1 due
 // collections whose mosaic is current out of the due set (#2084).
+//
+// The sources are read from the statement's snapshot, and a member write that
+// commits after it but before the row lock is taken is not in them. Every
+// member write writes the collection row (thumbnail_mark_collections_due), so
+// a row whose version is not the one the snapshot saw is left due: the lock
+// re-checks the row against seen, and the next pass reads the new members
+// (#2900).
 func buildCollectionThumbnailClear() string {
 	return collectionMosaicSources(dueNow) + `,
+		seen AS (
+			SELECT id, xmin AS row_version FROM portal_collections WHERE ` + dueNow + `
+		),
 		current AS (
 			SELECT c.id FROM portal_collections c
+			JOIN seen ON seen.id = c.id AND seen.row_version = c.xmin
 			LEFT JOIN sources g ON g.collection_id = c.id
 			WHERE c.thumbnail_due_at <= now()
 			  AND NOT COALESCE((` + collectionMosaicOwed + `), FALSE)

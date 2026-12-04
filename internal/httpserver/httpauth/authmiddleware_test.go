@@ -505,3 +505,54 @@ func TestMCPGateways_FailOpenOnTransient(t *testing.T) {
 		}
 	}
 }
+
+// fixedUser authenticates every request as info.
+type fixedUser struct{ info *middleware.UserInfo }
+
+func (f fixedUser) Authenticate(context.Context) (*middleware.UserInfo, error) { return f.info, nil }
+
+// TestMCPGateways_RefuseNoAccess pins #2888: a person an administrator set to
+// No access is refused at the MCP gate, initialize included, with 403 and no
+// OAuth challenge, on both transports; anyone else passes.
+func TestMCPGateways_RefuseNoAccess(t *testing.T) {
+	rmURL := "https://mcp.example.com/.well-known/oauth-protected-resource"
+	for _, gw := range []struct {
+		name string
+		ctor func(middleware.Authenticator, string) func(http.Handler) http.Handler
+	}{{"streamable", MCPAuthGateway}, {"sse", RequireAuthWithOAuth}} {
+		for _, tc := range []struct {
+			name       string
+			info       *middleware.UserInfo
+			wantStatus int
+		}{
+			{"no access refused", &middleware.UserInfo{UserID: "u", Email: "p@example.com", Roles: []string{}, NoAccess: true}, http.StatusForbidden},
+			{"no roles passes to the protocol layer", &middleware.UserInfo{UserID: "u", Roles: []string{}}, http.StatusOK},
+		} {
+			t.Run(gw.name+"/"+tc.name, func(t *testing.T) {
+				reached := false
+				inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					reached = true
+					w.WriteHeader(http.StatusOK)
+				})
+				req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+				req.Header.Set("Authorization", "Bearer key")
+				rr := httptest.NewRecorder()
+				gw.ctor(fixedUser{tc.info}, rmURL)(inner).ServeHTTP(rr, req)
+				if rr.Code != tc.wantStatus {
+					t.Fatalf("status = %d, want %d", rr.Code, tc.wantStatus)
+				}
+				if reached != (tc.wantStatus == http.StatusOK) {
+					t.Errorf("inner handler reached = %v", reached)
+				}
+				if tc.wantStatus == http.StatusForbidden {
+					if www := rr.Header().Get("WWW-Authenticate"); www != "" {
+						t.Errorf("a refused person was sent a challenge: %q", www)
+					}
+					if !strings.Contains(rr.Body.String(), "No access") {
+						t.Errorf("body = %q, want it to name No access", rr.Body.String())
+					}
+				}
+			})
+		}
+	}
+}

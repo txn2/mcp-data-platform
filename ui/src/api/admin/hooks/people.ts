@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw } from "../client";
 import { apiFetch as portalFetch } from "@/api/portal/client";
 import type {
+  AddressCheck,
   AccessReport,
   Account,
   AddPersonInput,
@@ -122,6 +123,16 @@ export const useAddAddress = () =>
   usePeopleChange(({ email, address }: { email: string; address: string }) =>
     change(`${person(email)}/addresses`, "POST", { address }),
   );
+
+/** useAddressCheck is what adding address to the person would move, or the refusal it would meet (#2894). */
+export function useAddressCheck(email: string, address: string) {
+  return useQuery({
+    queryKey: [...KEY, "address-check", email, address],
+    queryFn: () => apiFetch<AddressCheck>(`${person(email)}/addresses/check?address=${encodeURIComponent(address)}`),
+    enabled: address !== "",
+    staleTime: 0,
+  });
+}
 
 export const useRemoveAddress = () =>
   usePeopleChange(({ email, address }: { email: string; address: string }) =>

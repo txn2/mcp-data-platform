@@ -44,6 +44,8 @@ A held item is listed with its reason and not imported. An automation must also 
 
 Vendor pages are knowledge pages marked with the vendor's name. They are read-only, and their slug is the catalog id, a slash and the vendor's slug (`stripe-api-2025-01/overview`), so a vendor page can never take a platform or deployment page's slug. Each import that changes a page records a new version authored by the catalog. A page the archive no longer holds leaves search and fetch with its history kept.
 
+Deleting the catalog retires its vendor pages the same way: they leave search, fetch and the portal with their history kept, and their slugs are free again. A catalog created later under the same id serves none of them, trusted connection or not; importing into it makes its own pages. Removing only the knowledge URL keeps the catalog, and what it imported keeps serving (#2889).
+
 A vendor page's images are not loaded and its Mermaid diagrams are not drawn: the portal shows where each image would come from, and a diagram's source on request.
 
 **Hide** on a page (on the page itself, or under the catalog's Knowledge section) removes it from search and fetch on this deployment, and later imports leave it hidden. **Restore** in the Knowledge section brings it back.

@@ -120,7 +120,7 @@ var ActionEnums = map[string][]string{
 		// Saved views (#2505).
 		"list_views", "run_view",
 	},
-	"manage_feedback": {"create", verbList, verbGet, "reply", "resolve", "request_validation", "respond_validation", "edit", verbDelete},
+	"manage_feedback": {"create", verbList, verbGet, "reply", "resolve", "request_validation", "respond_validation", "edit", verbDelete, "report"},
 	toolMemoryManage:  {"update", "forget", verbList, "review_stale", "review_duplicates", "consolidate"},
 	"s3_object":       {verbGet, "metadata", "put", "copy", verbDelete, "presign"},
 	"notify":          {verbList, "send", "publish"},

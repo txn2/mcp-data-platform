@@ -205,6 +205,8 @@ func TestRecordRelease_ChecksThePublishsHold(t *testing.T) {
 		mock.ExpectQuery(q("FROM site_object_holds WHERE id = $1 AND expires_at > clock_timestamp()")).WithArgs("shold_1").
 			WillReturnRows(sqlmock.NewRows([]string{"live"}).AddRow(true))
 		mock.ExpectExec(q("INSERT INTO site_release_files")).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).
+			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(nil, nil, nil, nil))
 		mock.ExpectCommit()
 		require.NoError(t, s.RecordRelease(held, newRelease(), nil))
 	})

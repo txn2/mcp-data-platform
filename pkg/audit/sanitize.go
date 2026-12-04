@@ -66,10 +66,32 @@ func SanitizeParameters(params map[string]any) map[string]any {
 	if params == nil {
 		return nil
 	}
-	topic, _ := params["topic"].(string)
-	s := sanitizer{secretValue: callSetsSecret(params), platformFeedback: topic == "platform"}
+	s := sanitizer{secretValue: callSetsSecret(params), platformFeedback: isPlatformReport(params)}
 	out, _ := s.value(params).(map[string]any)
 	return withoutCopiedURLSecrets(out)
+}
+
+// platformReportKeys are the free-text fields only a platform report takes.
+// suggestion is left out: a thread's kind has that name too.
+var platformReportKeys = []string{"trying_to", "blocked_by", "observed", "proposal", "benefit"}
+
+// isPlatformReport reports whether a call is, or was meant as, a platform
+// report (#2820, #2891): action=report, the retired topic=platform, or a call
+// carrying a field only a report takes, which manage_feedback refuses on a
+// create and the audit row records all the same. Its free text is never kept.
+func isPlatformReport(params map[string]any) bool {
+	if action, _ := params["action"].(string); action == "report" {
+		return true
+	}
+	if topic, _ := params["topic"].(string); topic == "platform" {
+		return true
+	}
+	for _, k := range platformReportKeys {
+		if _, ok := params[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // withoutCopiedURLSecrets keeps a site copy's address to its scheme, host and

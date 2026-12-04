@@ -289,7 +289,21 @@ func TestIssue2269_NoAccessRefusesThePersonUntilCleared(t *testing.T) {
 		t.Fatalf("clearing No access: %d %v", status, out)
 	}
 	awaitPersona2269(t, s, o.sales)
-	o.reaches2269(c, true, false)
+	// No access is refused at the MCP endpoint (#2888), which ends the session
+	// that met it; once it is cleared the person connects again. Three
+	// answered initializes in a row: the proxy alternates replicas, and each
+	// must have read the clear.
+	answered := 0
+	waitFor(t, "the person's initialize answered on every replica once No access is cleared", func() (bool, string) {
+		code, _, body := initialize2888(t, s.idToken)
+		if code != http.StatusOK {
+			answered = 0
+			return false, fmt.Sprintf("%d %s", code, firstRunes(body, 200))
+		}
+		answered++
+		return answered >= 3, fmt.Sprintf("%d answered", answered)
+	})
+	o.reaches2269(connectAs(t, s.idToken), true, false)
 	awaitAudit2269(t, start, "people.clear_no_access", p.email)
 }
 

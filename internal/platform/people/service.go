@@ -18,6 +18,8 @@ const (
 	RefusedUnknownPersona  = "unknown_persona"
 	RefusedNoPersonas      = "no_personas"
 	RefusedAddressSeen     = "address_seen"
+	RefusedAddressSignedIn = "address_signed_in"
+	RefusedAddressHeld     = "address_held"
 	RefusedOwnAddress      = "own_address"
 	RefusedRemovePrimary   = "remove_primary"
 	RefusedNotAnAddress    = "not_an_address"
@@ -30,8 +32,10 @@ var ErrNoPerson = errors.New("no such person")
 type RefusalError struct {
 	Code    string
 	Message string
-	// Seen is what the platform knows of an address refused as an alias.
+	// Seen is what the platform knows of an address refused as a new person.
 	Seen *Seen
+	// Alias is what the platform found for an address refused as an alias.
+	Alias *AliasCheck
 }
 
 func (r *RefusalError) Error() string { return r.Message }
@@ -44,7 +48,8 @@ type Backend interface {
 	SetPersonas(ctx context.Context, email string, personas []string, by string) error
 	ClearPersonas(ctx context.Context, email string) error
 	SetNoAccess(ctx context.Context, email string, on bool, by string) (bool, error)
-	AddAlias(ctx context.Context, alias, email, by string) (Seen, error)
+	AddAlias(ctx context.Context, alias, email, by string) (AliasCheck, error)
+	CheckAlias(ctx context.Context, alias, email string) (AliasCheck, error)
 	RemoveAlias(ctx context.Context, alias, email string) (bool, error)
 	SetPrimary(ctx context.Context, email, address string) error
 	AddPerson(ctx context.Context, p NewPerson) (Seen, error)
@@ -173,31 +178,77 @@ func (s *Service) SetNoAccess(ctx context.Context, email string, on bool, by str
 	return s.reload(ctx)
 }
 
-// AddAlias adds an address that signs in as the person at email. Only an
-// address the platform has never seen can be added.
-func (s *Service) AddAlias(ctx context.Context, email, alias, by string) error {
+// AddAlias adds an address to the person at email, and what is addressed to
+// it follows them: its shares, view shares and site grants, and a directory
+// entry an administrator made for it that never signed in (#2894). It is
+// refused only for an address someone signed in with, which is a person of
+// its own, and for one that is already another person's.
+func (s *Service) AddAlias(ctx context.Context, email, alias, by string) (AliasMoves, error) {
+	email, address, err := s.aliasArgs(ctx, email, alias)
+	if err != nil {
+		return AliasMoves{}, err
+	}
+	check, err := s.Store.AddAlias(ctx, address, email, by)
+	if err != nil {
+		return AliasMoves{}, err //nolint:wrapcheck // the store's error names what it was reading
+	}
+	if refusal := aliasRefusal(check, email); refusal != nil {
+		return AliasMoves{}, refusal
+	}
+	return check.Moves, s.reload(ctx)
+}
+
+// CheckAlias is what adding alias to the person at email would do: the
+// refusal it would meet, or what would move. It changes nothing.
+func (s *Service) CheckAlias(ctx context.Context, email, alias string) (AliasMoves, error) {
+	email, address, err := s.aliasArgs(ctx, email, alias)
+	if err != nil {
+		return AliasMoves{}, err
+	}
+	check, err := s.Store.CheckAlias(ctx, address, email)
+	if err != nil {
+		return AliasMoves{}, err //nolint:wrapcheck // the store's error names what it was reading
+	}
+	if refusal := aliasRefusal(check, email); refusal != nil {
+		return AliasMoves{}, refusal
+	}
+	return check.Moves, nil
+}
+
+// aliasArgs normalizes an alias request and refuses one that is not an
+// address, is the person's own, or names nobody.
+func (s *Service) aliasArgs(ctx context.Context, email, alias string) (person, address string, err error) {
 	email = normalize(email)
 	address, ok := validAddress(alias)
 	if !ok {
-		return &RefusalError{Code: RefusedNotAnAddress, Message: "enter an email address"}
+		return "", "", &RefusalError{Code: RefusedNotAnAddress, Message: "enter an email address"}
 	}
 	if address == email {
-		return &RefusalError{Code: RefusedOwnAddress, Message: "this is already the person's own address"}
+		return "", "", &RefusalError{Code: RefusedOwnAddress, Message: "this is already the person's own address"}
 	}
 	if !s.exists(ctx, email) {
-		return ErrNoPerson
+		return "", "", ErrNoPerson
 	}
-	seen, err := s.Store.AddAlias(ctx, address, email, by)
-	if err != nil {
-		return err //nolint:wrapcheck // the store's error names what it was reading
-	}
-	if seen.Any() {
+	return email, address, nil
+}
+
+// aliasRefusal is the refusal check meets, nil when it meets none.
+func aliasRefusal(check AliasCheck, email string) *RefusalError {
+	switch {
+	case check.HeldBy == email:
+		return &RefusalError{Code: RefusedOwnAddress, Alias: &check, Message: "this is already one of the person's addresses"}
+	case check.HeldBy != "":
 		return &RefusalError{
-			Code: RefusedAddressSeen, Seen: &seen,
-			Message: "this address is already known to the platform, so it can't be added",
+			Code: RefusedAddressHeld, Alias: &check,
+			Message: "this address belongs to " + check.HeldBy + "; remove it from them first",
+		}
+	case check.SignedIn:
+		return &RefusalError{
+			Code: RefusedAddressSignedIn, Alias: &check,
+			Message: "someone has signed in with this address, so it is a person of its own and can't become another person's address",
 		}
 	}
-	return s.reload(ctx)
+	return nil
 }
 
 // RemoveAlias removes an address from the person at email. The address shown

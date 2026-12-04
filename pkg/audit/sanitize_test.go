@@ -196,4 +196,24 @@ func TestSanitizeParameters_PlatformFeedbackText(t *testing.T) {
 	if other := SanitizeParameters(map[string]any{"suggestion": "keep"}); other["suggestion"] != "keep" {
 		t.Errorf("suggestion redacted outside a platform post: %v", other)
 	}
+	// action=report, and a create refused for carrying a report's field,
+	// keep no free text either (#2891).
+	for _, call := range []map[string]any{
+		{"action": "report", "trying_to": "t", "suggestion": "s", "calls": []any{"mcp:call:a"}},
+		{"action": "create", "target_type": "standalone", "body": "gap", "blocked_by": "it said hunter22", "suggestion": "s"},
+		{"action": "create", "proposal": "p"},
+	} {
+		got := SanitizeParameters(call)
+		for _, k := range []string{"trying_to", "blocked_by", "suggestion", "proposal"} {
+			if _, sent := call[k]; sent && got[k] != redactedSentinel {
+				t.Errorf("%v: %s = %v, want redacted", call, k, got[k])
+			}
+		}
+		if got["action"] != call["action"] {
+			t.Errorf("action redacted: %v", got)
+		}
+	}
+	if other := SanitizeParameters(map[string]any{"action": "create", "kind": "suggestion", "body": "keep", "suggestion": "keep"}); other["suggestion"] != "keep" {
+		t.Errorf("a thread's fields are not a report's: %v", other)
+	}
 }

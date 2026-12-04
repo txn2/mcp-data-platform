@@ -10,9 +10,8 @@ package acceptance
 //
 // Wire forms: the admin REST bodies are JSON objects: a person with email,
 // first_name, last_name and personas; an address with address; Make primary
-// with address; an API key with name and user_email; a share with
-// shared_with_email and permission; a persona with roles, allow_tools,
-// allow_connections and external. The person's own REST body is a JSON
+// with address; a share with shared_with_email and permission; a persona
+// with roles, allow_tools, allow_connections and external. The person's own REST body is a JSON
 // object with address (PUT /api/v1/portal/me/notify-to). save_asset takes
 // name, content_type, content and description strings; manage_script takes
 // command and name strings; platform_info takes no arguments. Each person
@@ -296,23 +295,15 @@ func TestIssue2883_AnUnverifiedOrRemovedAliasIsNotThePerson(t *testing.T) {
 	})
 }
 
-// An address the platform already knows is refused as an alias, naming what
-// it found: a person who signed in and holds a bound key, an address with an
-// active share, an external account, another person's own address and
-// another person's alias. Only an administrator may add one.
+// An address is refused as an alias only when it is a person of its own or
+// already another person's (#2894): a person who signed in, another person's
+// alias, and an external account that signed in are each refused saying why;
+// an address that only has shares is not refused (its shares follow the
+// person, TestIssue2894_*). Only an administrator may add one.
 func TestIssue2883_AKnownAddressIsRefusedSayingWhy(t *testing.T) {
 	p := newPerson2883(t, "refuse")
 	other := newPerson2883(t, "other")
 	other.addAlias()
-
-	keyName := "acc2883-bound-" + other.stamp
-	if status, out := p.admin.rest(http.MethodPost, "/api/v1/admin/auth/keys", jsonBody(t, map[string]any{"name": keyName, "user_email": other.primary})); status != http.StatusCreated {
-		t.Fatalf("issuing a key for %s: %d %v", other.primary, status, out)
-	}
-	t.Cleanup(func() { p.admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+keyName, http.NoBody) })
-
-	shared := fmt.Sprintf("acc-2883-shared-%s@example.org", p.stamp)
-	p.share(p.asset(p.admin, "shared"), shared)
 
 	ext := newPersona2290(t, p.admin, "ext2883", map[string]any{"external": true})
 	external := newPerson2290(t, p.admin, ext, "ext2883")
@@ -321,10 +312,9 @@ func TestIssue2883_AKnownAddressIsRefusedSayingWhy(t *testing.T) {
 		label, address string
 		want           []string
 	}{
-		{"a person who signed in and holds a bound key", other.primary, []string{`"person":true`, `"signed_in":true`, `"bound_keys":1`}},
-		{"another person's alias", other.alias, []string{`"alias":true`}},
-		{"an address with an active share", shared, []string{`"shares":1`}},
-		{"an external account", external.email, []string{`"person":true`}},
+		{"a person who signed in", other.primary, []string{`"signed_in":true`}},
+		{"another person's alias", other.alias, []string{`"code":"address_held"`, other.primary}},
+		{"an external account that signed in", external.email, []string{`"signed_in":true`}},
 	} {
 		status, out := p.admin.rest(http.MethodPost, p.path("/addresses"), jsonBody(t, map[string]any{"address": tc.address}))
 		raw := asJSON(out)

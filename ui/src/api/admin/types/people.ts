@@ -87,6 +87,30 @@ export interface AddressSeen {
   shares: number;
 }
 
+/** AliasMoves is what follows a person when an address becomes theirs (#2894). */
+export interface AliasMoves {
+  shares: number;
+  view_shares: number;
+  site_grants: number;
+  addresses: number;
+  directory_entry: boolean;
+}
+
+/** AliasFound is what the platform found for an address refused as an alias. */
+export interface AliasFound {
+  signed_in: boolean;
+  last_seen_at?: string;
+  held_by?: string;
+  moves: AliasMoves;
+}
+
+/** AddressCheck is what adding an address would do, changing nothing. */
+export interface AddressCheck {
+  address: string;
+  moves: AliasMoves;
+  refused?: { code: string; detail: string; alias?: AliasFound };
+}
+
 export interface NotGranted {
   persona: string;
   why: "denies" | "not_allowed";

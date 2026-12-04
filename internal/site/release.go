@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 )
@@ -103,6 +104,19 @@ type Release struct {
 	// record stays so the deployments and approvals naming it read as before.
 	Pruned   bool       `json:"pruned,omitempty"`
 	PrunedAt *time.Time `json:"pruned_at,omitempty"`
+	// Changes is what the release changed from the release numbered before
+	// it, recorded when it was written (#2895); nil when there was nothing
+	// to compare against.
+	Changes *ReleaseChanges `json:"changes,omitempty"`
+}
+
+// ReleaseChanges counts what a release changed from the one before it, by
+// site.DiffFiles' rule, and the change in the bytes it serves.
+type ReleaseChanges struct {
+	Added      int   `json:"added" example:"1"`
+	Changed    int   `json:"changed" example:"4"`
+	Removed    int   `json:"removed" example:"0"`
+	SizeChange int64 `json:"size_change" example:"-2048"`
 }
 
 // Deployment is one recorded move of an environment's pointer.
@@ -543,4 +557,28 @@ func MissingRedirects(a, b []Redirect) []Redirect {
 		}
 	}
 	return out
+}
+
+// MaxFind bounds the text a site's releases are narrowed by (#2895).
+const MaxFind = 200
+
+// ErrFindTooLong refuses a find text past MaxFind characters.
+var ErrFindTooLong = fmt.Errorf("find: at most %d characters", MaxFind)
+
+// FindReleases narrows rels, newest first as listed, to those Store.FindReleases
+// matches for text: a note, or a path of a file the release wrote, holding it,
+// ignoring case (#2895). An empty text keeps every release.
+func FindReleases(ctx context.Context, store Store, siteID, text string, rels []Release) ([]Release, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return rels, nil
+	}
+	if utf8.RuneCountInString(text) > MaxFind {
+		return nil, ErrFindTooLong
+	}
+	numbers, err := store.FindReleases(ctx, siteID, text)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store's own sentence
+	}
+	return slices.DeleteFunc(rels, func(rel Release) bool { return !slices.Contains(numbers, rel.Number) }), nil
 }

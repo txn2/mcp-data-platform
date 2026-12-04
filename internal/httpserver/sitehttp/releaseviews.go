@@ -25,6 +25,10 @@ type ReleaseView struct {
 type ReleaseDetail struct {
 	ReleaseView
 	Files []site.File `json:"files"`
+	// Deployments is every move that put the release into an environment or
+	// took it out, newest first, in the environments the caller can open
+	// (#2895).
+	Deployments []site.Deployment `json:"deployments"`
 }
 
 // ApplicationAddresses is where an application answers.

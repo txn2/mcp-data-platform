@@ -224,7 +224,7 @@ func (f finding) line(withPlatform bool) string {
 	refs := f.cited()
 	if f.platform {
 		return "Platform note: " + f.desc + refs + ". If a tool, parameter, action or page would have saved you these steps, " +
-			"post an improvement: manage_feedback action=create target_type=standalone topic=platform kind=improvement " +
+			"post an improvement: manage_feedback action=report kind=improvement " +
 			"with observed, proposal, benefit and these calls. A lesson about the data goes to memory_capture instead."
 	}
 	out := "Knowledge note: " + f.desc + refs + ". If the fix taught you something about the data (a convention, unit, " +

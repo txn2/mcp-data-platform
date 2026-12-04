@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AccessReportView } from "./AccessReportView";
-import { AddAddressDialog, ManagePersonasDialog, sentence } from "./PersonDialogs";
+import { AddAddressDialog } from "./AddAddressDialog";
+import { ManagePersonasDialog, sentence } from "./PersonDialogs";
 import { PersonaChips } from "./PersonaChips";
 import { day, displayName, lastSignIn, shortName } from "./peopleText";
 

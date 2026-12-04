@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
   PeopleRefusal,
-  useAddAddress,
   useAddPerson,
   useAssignPersonas,
   usePersonas,
@@ -78,7 +77,7 @@ function toggle(list: string[], name: string): string[] {
   return list.includes(name) ? list.filter((n) => n !== name) : [...list, name];
 }
 
-function Shell({
+export function Shell({
   title,
   description,
   children,
@@ -270,96 +269,6 @@ export function AddPersonDialog({
                 ))}
               </ul>
             )}
-          </AlertDescription>
-        </Alert>
-      )}
-    </Shell>
-  );
-}
-
-export function AddAddressDialog({
-  person,
-  onClose,
-}: {
-  person: PersonDetail;
-  onClose: () => void;
-}) {
-  const [address, setAddress] = useState("");
-  const [refusedFor, setRefusedFor] = useState<string | null>(null);
-  const add = useAddAddress();
-  const name = shortName(person);
-  const refused = add.error && refusedFor === address ? add.error : null;
-
-  return (
-    <Shell
-      title={`Add an address for ${displayName(person)}`}
-      onClose={onClose}
-      footer={
-        <>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={!address.trim() || add.isPending || !!refused}
-            onClick={() =>
-              add.mutate(
-                { email: person.email, address: address.trim() },
-                { onSuccess: onClose, onError: () => setRefusedFor(address) },
-              )
-            }
-          >
-            {add.isPending ? "Adding..." : "Add address"}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="add-address">Address</Label>
-        <Input
-          id="add-address"
-          type="email"
-          value={address}
-          aria-invalid={!!refused}
-          aria-describedby={refused ? "add-address-error" : undefined}
-          onChange={(e) => setAddress(e.target.value)}
-        />
-        {refused && (
-          <p id="add-address-error" className="text-sm text-destructive">
-            {refusalText(refused)}
-          </p>
-        )}
-      </div>
-      {refused?.seen ? (
-        <>
-          <Alert variant="destructive">
-            <AlertTitle>Found</AlertTitle>
-            <AlertDescription>
-              <ul className="list-disc pl-4">
-                {seenLines(refused.seen).map((l) => (
-                  <li key={l}>{l}</li>
-                ))}
-              </ul>
-            </AlertDescription>
-          </Alert>
-          <p className="text-sm text-muted-foreground">
-            Only an address the platform has never seen can sign in as another person.
-          </p>
-        </>
-      ) : (
-        <Alert variant="warning">
-          <AlertTitle>This address signs in as {name}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc space-y-1 pl-4">
-              <li>
-                Whoever controls this address reaches {name}'s whole account: what {name} owns, what
-                is shared with them and every persona they hold.
-              </li>
-              <li>It is matched only when the identity provider says it is verified.</li>
-              <li>
-                {name} is emailed at {person.primary_email}, their primary address, when it is added.
-              </li>
-            </ul>
           </AlertDescription>
         </Alert>
       )}

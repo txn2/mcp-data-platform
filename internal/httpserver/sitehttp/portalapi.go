@@ -188,6 +188,7 @@ var errorStatuses = []struct {
 	msg    string
 }{
 	{site.ErrNotAllowed, http.StatusForbidden, "you do not have permission to do this on this site"},
+	{site.ErrFindTooLong, http.StatusBadRequest, site.ErrFindTooLong.Error()},
 	{site.ErrNotFound, http.StatusNotFound, "no such site"},
 	{site.ErrNoEnvironment, http.StatusNotFound, "the site has no such environment"},
 	{site.ErrNoRelease, http.StatusNotFound, "the site has no such release"},
@@ -725,8 +726,10 @@ func (a *portalAPI) remove(w http.ResponseWriter, r *http.Request) {
 // @Description  Newest first, each with the environments serving it and what keeps it from the next cleanup. Someone who does not manage the site sees only the environments they can open, and no release's source.
 // @Tags         Sites
 // @Produce      json
-// @Param        site  path      string  true  "Site name or id"
+// @Param        site  path      string  true   "Site name or id"
+// @Param        find  query     string  false  "Only the releases whose note, or a path of a file the release wrote, holds this text, ignoring case (at most 200 characters)"
 // @Success      200   {object}  ReleaseList
+// @Failure      400   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -738,6 +741,10 @@ func (a *portalAPI) releases(w http.ResponseWriter, r *http.Request) {
 	}
 	rels, err := a.svc().Store.Releases(r.Context(), ss.ID)
 	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if rels, err = site.FindReleases(r.Context(), a.svc().Store, ss.ID, r.URL.Query().Get("find"), rels); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -775,7 +782,7 @@ func servedIn(st *site.Site, number int) []string {
 // release handles GET /api/v1/portal/sites/{site}/releases/{number}.
 //
 // @Summary      Read a release
-// @Description  The release's file list and redirect map. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and not its source.
+// @Description  The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source.
 // @Tags         Sites
 // @Produce      json
 // @Param        site    path      string  true  "Site name or id"
@@ -814,7 +821,18 @@ func (a *portalAPI) release(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ReleaseDetail{ReleaseView: ss.scope.releaseView(ss.Site, *rel, kept[number]), Files: files})
+	moves, err := a.svc().Store.ReleaseDeployments(r.Context(), ss.ID, number)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	moves = slices.DeleteFunc(moves, func(d site.Deployment) bool { return !ss.scope.sees(d.Environment) })
+	if moves == nil {
+		moves = []site.Deployment{}
+	}
+	writeJSON(w, http.StatusOK, ReleaseDetail{
+		ReleaseView: ss.scope.releaseView(ss.Site, *rel, kept[number]), Files: files, Deployments: moves,
+	})
 }
 
 // compare handles GET /api/v1/portal/sites/{site}/compare.

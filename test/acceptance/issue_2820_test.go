@@ -17,7 +17,7 @@ import (
 )
 
 // Issue #2820: an agent reports a problem with the platform itself to its
-// operator. manage_feedback action=create topic=platform posts what it was
+// operator. manage_feedback action=report (#2891) posts what it was
 // trying to do, what blocked it, the tool, a suggestion and the calls it made;
 // an administrator turns it on and names the channels a post is sent to in
 // Admin > Settings > Platform feedback. A post naming a credential (a known
@@ -25,7 +25,7 @@ import (
 // the field, and the value lands nowhere. A repeat is counted on the open post
 // it repeats. A session and a persona have limits.
 //
-// Wire forms: manage_feedback's action, topic, target_type, trying_to,
+// Wire forms: manage_feedback's action, trying_to,
 // blocked_by, tool and suggestion are strings and calls a list of strings,
 // each sent in that one form; the settings route takes a JSON object whose
 // enabled is a boolean, channels and personas lists of strings and the limits
@@ -65,7 +65,7 @@ func issue2820On(t *testing.T, c *client, channels ...string) {
 func issue2820Post(t *testing.T, c *client, tryingTo, blockedBy string) (bool, string, map[string]any) {
 	t.Helper()
 	res, text, err := c.callRaw("manage_feedback", map[string]any{
-		"action": "create", "topic": "platform", "target_type": "standalone",
+		"action":    "report",
 		"trying_to": tryingTo, "blocked_by": blockedBy, "tool": "trino_query",
 		"suggestion": "Name the catalog the connection reads.", "calls": []string{"mcp:call:acc2820"},
 	})

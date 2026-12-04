@@ -83,10 +83,14 @@ func TestRankTools_ExcludesSearchAndFiltersByPersona(t *testing.T) {
 			t.Errorf("returned %s", m.Name)
 		}
 	}
-	// With no roles every tool is allowed, as tools/list does.
-	got := r.RankTools(context.Background(), "publish a static site", nil, 10)
-	if len(got) == 0 || got[0].Name != "manage_site" {
-		t.Errorf("no-role caller lost manage_site: %+v", got)
+	// A caller with no roles is asked about like any other: no roles reaches
+	// no persona, as tools/list and a tool call read it (#2888).
+	r.Allowed = func(_ context.Context, roles []string, _ string) bool { return len(roles) > 0 }
+	if got := r.RankTools(context.Background(), "publish a static site", nil, 10); len(got) != 0 {
+		t.Errorf("a caller with no roles was shown %+v", got)
+	}
+	if got := r.RankTools(context.Background(), "publish a static site", []string{}, 10); len(got) != 0 {
+		t.Errorf("a caller with an empty role list was shown %+v", got)
 	}
 }
 

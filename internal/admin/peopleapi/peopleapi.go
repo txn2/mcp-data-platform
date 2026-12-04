@@ -180,6 +180,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 		methodPut + personPath + "/no-access":              h.setNoAccess,
 		"DELETE " + personPath + "/no-access":              h.clearNoAccess,
 		"POST " + personPath + "/addresses":                h.addAddress,
+		methodGet + personPath + "/addresses/check":        h.checkAddress,
 		"DELETE " + personPath + "/addresses/{address}":    h.removeAddress,
 		methodPut + personPath + "/primary":                h.makePrimary,
 		methodGet + personPath + "/access":                 h.access,
@@ -366,7 +367,7 @@ func (h *handler) clearNoAccess(w http.ResponseWriter, r *http.Request) {
 // addAddress handles POST /api/v1/admin/people/{email}/addresses.
 //
 // @Summary      Add an address
-// @Description  Adds an address that signs in as the person, matched only when the identity provider says it is verified. Only an address the platform has never seen can be added: one that signed in, has a key bound to it, receives a share or already signs in as someone is refused with what was found. The person is emailed at their primary address.
+// @Description  Adds an address that signs in as the person, matched only when the identity provider says it is verified. What is addressed to it follows the person in the same transaction: its active shares, view shares and site grants, and a directory entry an administrator added for it that never signed in, whose assigned personas are dropped. It is refused only for an address someone signed in with, which is a person of its own, and for one that is already another person's. The person is emailed at their primary address.
 // @Tags         People
 // @Accept       json
 // @Produce      json
@@ -385,12 +386,50 @@ func (h *handler) addAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := r.PathValue(pathEmail)
-	err := h.cfg.Service.AddAlias(r.Context(), email, in.Address, h.author(r))
-	h.record(r, "people.add_address", email, map[string]any{keyAddress: in.Address}, err)
+	moves, err := h.cfg.Service.AddAlias(r.Context(), email, in.Address, h.author(r))
+	h.record(r, "people.add_address", email, map[string]any{keyAddress: in.Address, "moved": moves}, err)
 	if err == nil && h.cfg.Notify != nil {
 		h.cfg.Notify(r, h.cfg.Service.Resolver.PrimaryOf(email), in.Address, h.author(r))
 	}
 	h.answer(w, r, email, http.StatusOK, err)
+}
+
+// AddressCheck is what adding an address would do: what moves to the person,
+// or the refusal it meets.
+type AddressCheck struct {
+	Address string            `json:"address"`
+	Moves   people.AliasMoves `json:"moves"`
+	// Refused is the refusal an add would meet, absent when it would be added.
+	Refused *Refused `json:"refused,omitempty"`
+}
+
+// checkAddress handles GET /api/v1/admin/people/{email}/addresses/check.
+//
+// @Summary      Check an address before adding it
+// @Description  What adding the address would do, changing nothing: what is addressed to it and would follow the person (shares, view shares, site grants, the addresses and directory entry it brings), or the refusal the add would meet.
+// @Tags         People
+// @Produce      json
+// @Param        email    path   string  true  "The person's address"
+// @Param        address  query  string  true  "The address to add"
+// @Success      200  {object}  AddressCheck
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/people/{email}/addresses/check [get]
+func (h *handler) checkAddress(w http.ResponseWriter, r *http.Request) {
+	address := r.URL.Query().Get(keyAddress)
+	moves, err := h.cfg.Service.CheckAlias(r.Context(), r.PathValue(pathEmail), address)
+	out := AddressCheck{Address: strings.ToLower(strings.TrimSpace(address)), Moves: moves}
+	var refusal *people.RefusalError
+	switch {
+	case errors.As(err, &refusal):
+		body := refusedBody(refusal)
+		out.Refused = &body
+	case err != nil:
+		h.fail(w, r, err)
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // removeAddress handles DELETE /api/v1/admin/people/{email}/addresses/{address}.
@@ -588,22 +627,29 @@ type Refused struct {
 	httpjson.ProblemDetail
 	Code string       `json:"code"`
 	Seen *people.Seen `json:"seen,omitempty"`
+	// Alias is what was found for an address refused as an alias.
+	Alias *people.AliasCheck `json:"alias,omitempty"`
+}
+
+// refusedBody is the body a refusal is answered with.
+func refusedBody(refusal *people.RefusalError) Refused {
+	status := http.StatusConflict
+	if refusal.Code == people.RefusedNotAnAddress || refusal.Code == people.RefusedUnknownPersona ||
+		refusal.Code == people.RefusedNoPersonas || refusal.Code == people.RefusedExternalPersona {
+		status = http.StatusBadRequest
+	}
+	return Refused{
+		Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: refusal.Message,
+		Code: refusal.Code, Seen: refusal.Seen, Alias: refusal.Alias,
+	}
 }
 
 func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var refusal *people.RefusalError
 	switch {
 	case errors.As(err, &refusal):
-		status := http.StatusConflict
-		if refusal.Code == people.RefusedNotAnAddress || refusal.Code == people.RefusedUnknownPersona ||
-			refusal.Code == people.RefusedNoPersonas || refusal.Code == people.RefusedExternalPersona {
-			status = http.StatusBadRequest
-		}
-		body := Refused{
-			Type: "about:blank", Title: http.StatusText(status),
-			Status: status, Detail: refusal.Message, Code: refusal.Code, Seen: refusal.Seen,
-		}
-		httpjson.WriteJSON(w, status, body)
+		body := refusedBody(refusal)
+		httpjson.WriteJSON(w, body.Status, body)
 	case errors.Is(err, people.ErrNoPerson):
 		httpjson.WriteError(w, http.StatusNotFound, "no such person")
 	default:

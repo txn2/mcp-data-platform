@@ -76,6 +76,10 @@ type UserInfo struct {
 	// person: the key keeps them rather than following the personas
 	// assigned to the person (#2269).
 	RolesFromKey bool
+	// NoAccess marks a person an administrator set to No access: they
+	// present no roles, and the MCP endpoint refuses their requests,
+	// initialize included (#2888).
+	NoAccess bool
 }
 
 // AuthType values set by the authenticators, identifying HOW a caller was

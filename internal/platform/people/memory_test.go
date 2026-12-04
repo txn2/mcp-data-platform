@@ -16,11 +16,14 @@ type memory struct {
 	aliases  map[string]string
 	assigned map[string][]string
 	seen     map[string]Seen
-	fail     error
+	// moves is what is addressed to an address, moved when it becomes an
+	// alias.
+	moves map[string]AliasMoves
+	fail  error
 }
 
 func newMemory(people ...Entry) *memory {
-	m := &memory{people: map[string]*Entry{}, aliases: map[string]string{}, assigned: map[string][]string{}, seen: map[string]Seen{}}
+	m := &memory{people: map[string]*Entry{}, aliases: map[string]string{}, assigned: map[string][]string{}, seen: map[string]Seen{}, moves: map[string]AliasMoves{}}
 	for i := range people {
 		e := people[i]
 		m.people[e.Email] = &e
@@ -99,14 +102,51 @@ func (m *memory) SetNoAccess(_ context.Context, email string, on bool, by string
 	return true, m.fail
 }
 
-func (m *memory) AddAlias(_ context.Context, alias, email, _ string) (Seen, error) {
+func (m *memory) AddAlias(_ context.Context, alias, email, _ string) (AliasCheck, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s := m.seenLocked(alias); s.Any() {
-		return s, nil
+	c := m.checkLocked(alias)
+	if c.Refused() {
+		return c, nil
 	}
 	m.aliases[alias] = email
-	return Seen{}, m.fail
+	for a, holder := range m.aliases {
+		if holder == alias {
+			m.aliases[a] = email
+		}
+	}
+	if c.Moves.DirectoryEntry {
+		delete(m.people, alias)
+		delete(m.assigned, alias)
+	}
+	delete(m.moves, alias)
+	return c, m.fail
+}
+
+func (m *memory) CheckAlias(_ context.Context, alias, _ string) (AliasCheck, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.checkLocked(alias), m.fail
+}
+
+// checkLocked is the store's alias check over the maps.
+func (m *memory) checkLocked(alias string) AliasCheck {
+	c := AliasCheck{HeldBy: m.aliases[alias], Moves: m.moves[alias]}
+	for _, p := range m.people {
+		if p.Primary == alias {
+			c.HeldBy = p.Email
+		}
+	}
+	if p, ok := m.people[alias]; ok {
+		c.SignedIn, c.LastSeenAt = p.LastSeenAt != nil, p.LastSeenAt
+		c.Moves.DirectoryEntry = p.LastSeenAt == nil
+	}
+	for _, holder := range m.aliases {
+		if holder == alias {
+			c.Moves.Addresses++
+		}
+	}
+	return c
 }
 
 func (m *memory) seenLocked(address string) Seen {

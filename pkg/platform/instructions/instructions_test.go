@@ -555,7 +555,7 @@ func TestComposeForCaller_CallerNote(t *testing.T) {
 	if n := len(TwoLoopsNote); n > 900 {
 		t.Errorf("the note is %d bytes", n)
 	}
-	for _, want := range []string{"`memory_capture`", "topic=platform", "kind=blocked", "kind=improvement", "observed, proposal, benefit"} {
+	for _, want := range []string{"`memory_capture`", "action=report", "kind=blocked", "kind=improvement", "observed, proposal, benefit"} {
 		if !strings.Contains(TwoLoopsNote, want) {
 			t.Errorf("the note does not name %s", want)
 		}

@@ -2,7 +2,7 @@
 // platform: the settings section, the content secret check over the
 // deployment's own secret values, the embedder that folds a repeat, and the
 // notification channels a post is sent to. It binds the service to
-// manage_feedback's topic=platform and mounts the admin routes.
+// manage_feedback's action=report and mounts the admin routes.
 package platformfeedbackwire
 
 import (
@@ -125,7 +125,7 @@ func nestedValues(v any) []string {
 }
 
 // Bind hands the service to every portal toolkit, so manage_feedback's
-// topic=platform posts to it, and installs the check every prompt to post is
+// action=report posts to it, and installs the check every prompt to post is
 // given under (#2885): the refusal sentences and pattern lines
 // (internal/feedbackprompt) and the two-loops note a session starts with
 // (pkg/platform/instructions), each only for a persona that may post now.
