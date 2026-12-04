@@ -276,6 +276,9 @@ func (h *Handle) Record(ctx context.Context, subject, email, authType string, ro
 // is refused rather than resolved against a directory that could not answer,
 // and a caller can tell "there is nobody" from "I could not look".
 //
+// An alias is read as the person it belongs to, as a sign-in through it is
+// (#2894): a key bound to it is bound to them.
+//
 // The two reads are independent and are made together, so a bound key costs one
 // round trip's worth of latency rather than two.
 func (h *Handle) BoundPrincipal(ctx context.Context, email string) (*auth.BoundPrincipal, error) {
@@ -287,6 +290,7 @@ func (h *Handle) BoundPrincipal(ctx context.Context, email string) (*auth.BoundP
 		// Not an address the directory could hold, so nobody is bound.
 		return nil, auth.ErrNoBoundPrincipal
 	}
+	address = h.people.RecordOf(address)
 
 	var person *user.User
 	var subject string

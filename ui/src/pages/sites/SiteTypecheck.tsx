@@ -187,7 +187,7 @@ function Diagnostics({ check, onOpenFile }: { check: TypecheckCheck; onOpenFile?
         <TableBody>
           {diags.map((d, i) => (
             <TableRow key={`${d.file}:${d.line}:${d.column}:${i}`}>
-              <TableCell className="break-all font-mono text-xs">
+              <TableCell className="min-w-[10rem] whitespace-normal break-all font-mono text-xs">
                 {onOpenFile && d.file ? (
                   <button type="button" className="text-left text-primary hover:underline" onClick={() => onOpenFile(d.file)}>
                     {d.file}
@@ -199,7 +199,9 @@ function Diagnostics({ check, onOpenFile }: { check: TypecheckCheck; onOpenFile?
               <TableCell>{d.line || ""}</TableCell>
               <TableCell>{d.column || ""}</TableCell>
               <TableCell className="font-mono text-xs">{d.code}</TableCell>
-              <TableCell>{d.message}</TableCell>
+              <TableCell className="min-w-[16rem] whitespace-normal break-words" data-testid="typecheck-message">
+                {d.message}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

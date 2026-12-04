@@ -165,7 +165,15 @@ func oauthGate(authenticator middleware.Authenticator, resourceMetadataURL, abse
 			ctx := auth.WithToken(r.Context(), token)
 
 			if authenticator != nil {
-				_, err := authenticator.Authenticate(ctx)
+				info, err := authenticator.Authenticate(ctx)
+				if refusedPerson(info, err) {
+					// A person an administrator set to No access is refused
+					// every request, initialize included (#2888). 403 with no
+					// challenge: the credential is good, so a client must not
+					// be sent into a re-auth flow that would end here again.
+					http.Error(w, noAccessMsg, http.StatusForbidden)
+					return
+				}
 				if errors.Is(err, middleware.ErrValidationUnavailable) {
 					// The fail-open half of the pair described below: counted
 					// and logged, since it is otherwise silent (#1898).
@@ -204,6 +212,14 @@ func oauthGate(authenticator middleware.Authenticator, resourceMetadataURL, abse
 		})
 	}
 }
+
+// refusedPerson reports an authenticated person set to No access.
+func refusedPerson(info *middleware.UserInfo, err error) bool {
+	return err == nil && info != nil && info.NoAccess
+}
+
+// noAccessMsg is the body the MCP gate refuses a person set to No access with.
+const noAccessMsg = "Forbidden: an administrator set this person to No access"
 
 // OptionalAuth returns middleware that allows anonymous requests.
 func OptionalAuth() func(http.Handler) http.Handler {

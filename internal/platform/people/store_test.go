@@ -107,36 +107,82 @@ func TestStoreNoAccess(t *testing.T) {
 
 var seenCols = []string{"person", "last_seen", "signed_in", "alias", "primary", "keys", "shares"}
 
+var aliasRefusalCols = []string{"last_seen", "signed_in", "held_by"}
+
+var moveCols = []string{"shares", "view_shares", "site_grants", "addresses", "directory_entry"}
+
 func TestStoreAddAlias(t *testing.T) {
 	s, mock := mockStore(t)
 	mock.ExpectBegin()
 	mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT EXISTS").WithArgs("dr@example.com").
-		WillReturnRows(sqlmock.NewRows(seenCols).AddRow(false, nil, false, false, false, 0, 0))
+	mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WithArgs("dr@example.com").
+		WillReturnRows(sqlmock.NewRows(aliasRefusalCols).AddRow(nil, false, ""))
 	mock.ExpectExec("INSERT INTO user_aliases").WithArgs("dr@example.com", "dana@example.com", "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("FROM people_move_address").WithArgs("dr@example.com", "dana@example.com").
+		WillReturnRows(sqlmock.NewRows(moveCols).AddRow(2, 1, 1, 0, true))
 	mock.ExpectCommit()
-	seen, err := s.AddAlias(context.Background(), "dr@example.com", "dana@example.com", "ana@example.com")
+	c, err := s.AddAlias(context.Background(), "dr@example.com", "dana@example.com", "ana@example.com")
 	require.NoError(t, err)
-	assert.False(t, seen.Any())
+	assert.False(t, c.Refused())
+	assert.Equal(t, AliasMoves{Shares: 2, ViewShares: 1, SiteGrants: 1, DirectoryEntry: true}, c.Moves)
+
+	// A check makes the same moves and rolls them back.
+	mock.ExpectBegin()
+	mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WillReturnRows(sqlmock.NewRows(aliasRefusalCols).AddRow(nil, false, ""))
+	mock.ExpectExec("INSERT INTO user_aliases").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("FROM people_move_address").WillReturnRows(sqlmock.NewRows(moveCols).AddRow(3, 0, 0, 0, false))
+	mock.ExpectRollback()
+	c, err = s.CheckAlias(context.Background(), "dr@example.com", "dana@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, 3, c.Moves.Shares)
 
 	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
 	mock.ExpectBegin()
 	mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectQuery("SELECT EXISTS").WillReturnRows(sqlmock.NewRows(seenCols).AddRow(true, at, true, false, false, 1, 3))
+	mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WillReturnRows(sqlmock.NewRows(aliasRefusalCols).AddRow(at, false, ""))
 	mock.ExpectCommit()
-	seen, err = s.AddAlias(context.Background(), "kim@example.com", "dana@example.com", "")
+	c, err = s.AddAlias(context.Background(), "kim@example.com", "dana@example.com", "")
 	require.NoError(t, err)
-	assert.Equal(t, Seen{Person: true, LastSeenAt: &at, SignedIn: true, BoundKeys: 1, Shares: 3}, seen)
+	assert.Equal(t, AliasCheck{SignedIn: true, LastSeenAt: &at}, c, "an address signed in with is refused and nothing moves")
 
 	mock.ExpectBegin()
-	mock.ExpectExec("pg_advisory_xact_lock").WillReturnError(errDown)
-	mock.ExpectRollback()
-	_, err = s.AddAlias(context.Background(), "x@example.com", "dana@example.com", "")
-	assert.ErrorIs(t, err, errDown)
+	mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WillReturnRows(sqlmock.NewRows(aliasRefusalCols).AddRow(nil, false, "lee@example.com"))
+	mock.ExpectCommit()
+	c, err = s.AddAlias(context.Background(), "lee.k@example.com", "dana@example.com", "")
+	require.NoError(t, err)
+	assert.Equal(t, "lee@example.com", c.HeldBy)
+
+	for _, step := range []func(){
+		func() { mock.ExpectExec("pg_advisory_xact_lock").WillReturnError(errDown) },
+		func() {
+			mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WillReturnError(errDown)
+		},
+		func() {
+			mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WillReturnRows(sqlmock.NewRows(aliasRefusalCols).AddRow(nil, false, ""))
+			mock.ExpectExec("INSERT INTO user_aliases").WillReturnError(errDown)
+		},
+		func() {
+			mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectQuery("SELECT \\(SELECT last_seen_at").WillReturnRows(sqlmock.NewRows(aliasRefusalCols).AddRow(nil, false, ""))
+			mock.ExpectExec("INSERT INTO user_aliases").WillReturnResult(sqlmock.NewResult(0, 1))
+			mock.ExpectQuery("FROM people_move_address").WillReturnError(errDown)
+		},
+	} {
+		mock.ExpectBegin()
+		step()
+		mock.ExpectRollback()
+		_, err = s.AddAlias(context.Background(), "x@example.com", "dana@example.com", "")
+		assert.ErrorIs(t, err, errDown, "a failed add moves nothing")
+	}
 
 	mock.ExpectBegin().WillReturnError(errDown)
 	_, err = s.AddAlias(context.Background(), "x@example.com", "dana@example.com", "")
 	assert.ErrorIs(t, err, errDown)
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestStoreRemoveAliasAndPrimary(t *testing.T) {

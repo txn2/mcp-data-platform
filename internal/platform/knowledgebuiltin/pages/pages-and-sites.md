@@ -625,6 +625,12 @@ to it, and a publish that starts while the cleanup is deleting waits up to a min
 then is refused, asking you to publish again in a few minutes. Nothing was published;
 send the same publish again.
 
+`releases` gives each release's `changes` from the release numbered before it: the
+files `added`, `changed` and `removed` and the `size_change` in bytes. To say what a
+release changed, read those, and `compare` with the release before it for the
+paths; a release with no `changes` came after a removed one, so there is nothing to
+count it against.
+
 ### Media folders
 
 Images, video and downloads that do not change with the pages belong in a

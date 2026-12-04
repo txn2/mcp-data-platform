@@ -23,6 +23,8 @@ type argumentReport struct {
 type unexpectedArgument struct {
 	name    string
 	closest string
+	// instead is what replaced a parameter the tool no longer takes (#2891).
+	instead string
 }
 
 // describeArguments checks a call's arguments against the tool's schema and
@@ -46,7 +48,9 @@ func describeArguments(tool string, schema map[string]any, rawArgs json.RawMessa
 		prop, declared := props[name].(map[string]any)
 		if !declared {
 			if _, present := props[name]; !present {
-				r.unexpected = append(r.unexpected, unexpectedArgument{name: name, closest: closestName(name, props, missing)})
+				r.unexpected = append(r.unexpected, unexpectedArgument{
+					name: name, closest: closestName(name, props, missing), instead: retiredInstead(tool, name),
+				})
 			}
 			continue
 		}
@@ -72,6 +76,10 @@ func (r argumentReport) messageOver(original string) string {
 func (r argumentReport) message() string {
 	var b strings.Builder
 	for _, u := range r.unexpected {
+		if u.instead != "" {
+			fmt.Fprintf(&b, "%s no longer takes %q: %s. ", r.tool, u.name, u.instead)
+			continue
+		}
 		fmt.Fprintf(&b, "%s does not take %q", r.tool, u.name)
 		if u.closest != "" {
 			fmt.Fprintf(&b, "; did you mean %q?", u.closest)

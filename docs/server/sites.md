@@ -1127,6 +1127,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/access` | `{owner_email, grants, personas}`: each grant's `email` or `persona`, `level` and `environments`, and every persona a share can name |
 | `PUT /api/v1/portal/sites/{site}/access` | `{email? or persona?, level, environments?, notify?}` |
 | `DELETE /api/v1/portal/sites/{site}/access?email=` or `?persona=` | Removes the grant; applies on the next request |
+| `GET /api/v1/portal/sites/{site}/releases?find=` | The site's releases, newest first. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note, or a path of a file the release itself wrote, holds it, any case (at most 200 characters) (#2895) |
+| `GET /api/v1/portal/sites/{site}/releases/{number}` | One release with its files (none once removed) and `deployments`: every move naming it as `from_release` or `to_release`, newest first, in the environments the caller may open (#2895) |
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |
 | `GET /api/v1/portal/sites/{site}/typechecks` | `{releases}`: the newest [type check](#type-checks) of each release by number, each `{status, errors}`; a release never checked is absent |
 | `GET /api/v1/portal/sites/{site}/releases/{number}/typecheck` | `{release, check}`: the release's newest check in full, `check` null when none has run. The type check routes answer the site's owner, the people they add and an administrator: a check's errors quote the release's source, which only they read |
@@ -1244,6 +1246,30 @@ it. The site read (`GET /api/v1/portal/sites/{site}`) answers them as
 and each environment's `application` (`id`, `name`), under the same rule; the
 Sites list carries each environment's `application` too.
 
+### Releases
+
+The Releases tab lists each release as one row that opens its page from a
+click anywhere on it or from Enter: the number and the environments serving
+it, the note cut to two lines with its source under it, the files added,
+changed and deleted since the release before it (`+1 ~4 −0`, from 4), when and
+by whom it was published, and what keeps it. A removed release is dimmed and
+opens nothing. **Show** narrows the list to the releases one environment has
+served, and the find box matches notes and the paths of files a release wrote.
+At phone width each row is a card.
+
+A release's page names who published it and when, its source and what it is
+based on, or that it was published whole. Four figures give its files, its size,
+what it changed from the release before it, and its newest type check. Below
+come the note in full, **Where it has served** (every move that put it into an
+environment or took it out, with who, when, and whose decision moved it when an
+agent asked, then where each environment stands now), its details, the changes
+from the release before it with each file's size before and after (a release
+published whole included), and its files. **Open in** opens it where it serves,
+**Compare with** picks another release, an environment's current release or the
+one before it, and **Promote to** moves it one step on for someone who manages
+the site. A removed release's page keeps its figures, note and history and
+offers no files, changes or actions.
+
 ## Worked examples
 
 **An intranet** for people who already have platform accounts. `dev` is for the
@@ -1278,6 +1304,15 @@ manage_site command=promote site=cool-site to=prod                             #
 
 `cool-site.<pages_domain>` and `cool-site--prod.<pages_domain>` still ask for a
 sign-in; only `cool-site.example.com` answers anyone.
+
+## Upgrading to #2895 (migration 000285)
+
+Migration 000285 adds each release's change from the release numbered before
+it to `site_releases` and fills it for every release already written, by
+comparing the two stored manifests in SQL. A release whose previous release was
+already removed keeps no counts, and its row in the Releases tab reads `—`. The
+fill reads every kept release's manifest once; a deployment with many large
+sites spends that time on the first start of this release.
 
 ## Upgrading to #2833
 

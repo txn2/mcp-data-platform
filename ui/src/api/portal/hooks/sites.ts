@@ -206,6 +206,8 @@ export interface SiteRelease {
    * Empty for a removed release and for one the next cleanup removes.
    */
   kept_by: string[];
+  /** What it changed from the release numbered before it (#2895); absent when that release's files were removed first. */
+  changes?: { added: number; changed: number; removed: number; size_change: number };
 }
 
 export interface SiteFile {
@@ -217,7 +219,8 @@ export interface SiteFile {
   brotli_size?: number;
 }
 
-export type SiteReleaseDetail = SiteRelease & { files: SiteFile[] };
+/** One release with its files and every move that put it into an environment or took it out, newest first (#2895). */
+export type SiteReleaseDetail = SiteRelease & { files: SiteFile[]; deployments: SiteDeployment[] };
 
 export interface SiteComparison {
   from: number;
@@ -314,17 +317,18 @@ export function useSite(site: string) {
   return useQuery({ queryKey: [...keys.site(site), "detail"], queryFn: () => apiFetch<Site>(one(site)) });
 }
 
-export function useSiteReleases(site: string) {
-  return useQuery({
-    queryKey: [...keys.site(site), "releases"],
-    queryFn: () => apiFetch<{ releases: SiteRelease[] }>(`${one(site)}/releases`),
-  });
+/** A site's releases, newest first; find keeps those whose note or a file the release wrote holds it (#2895). */
+export function useSiteReleases(site: string, find = "") {
+  const q = find ? `?find=${encodeURIComponent(find)}` : "";
+  const queryFn = () => apiFetch<{ releases: SiteRelease[] }>(`${one(site)}/releases${q}`);
+  return useQuery({ queryKey: [...keys.site(site), "releases", find], queryFn, placeholderData: (prev) => prev });
 }
 
-export function useSiteRelease(site: string, number: number) {
+export function useSiteRelease(site: string, number: number, enabled = true) {
   return useQuery({
     queryKey: [...keys.site(site), "release", number],
     queryFn: () => apiFetch<SiteReleaseDetail>(`${one(site)}/releases/${number}`),
+    enabled: enabled && number > 0,
   });
 }
 

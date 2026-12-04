@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useSiteCompare } from "@/api/portal/hooks/sites";
+import { useMemo, useState } from "react";
+import { useSiteCompare, type SiteFile } from "@/api/portal/hooks/sites";
 import { useSiteFileDiff } from "@/api/portal/hooks/siteFiles";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -8,14 +8,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UnifiedDiff } from "./SiteDiff";
+import { formatBytes } from "./siteFormat";
 
 // ChangesFrom is what a release changed from the one it was based on (#2590):
 // each file added, changed or deleted, and, for the people who manage the site,
 // one file's change as a diff. An earlier release can hold what a later one took
 // out, so the diff is theirs alone.
 
-export function ChangesFrom({ site, from, to, manage }: { site: string; from: number; to: number; manage: boolean }) {
+/** Each file's size in the release before and the release shown, for the Size column (#2895). */
+export interface ChangeSizes {
+  before: SiteFile[];
+  after: SiteFile[];
+}
+
+export function ChangesFrom({ site, from, to, manage, title, sizes }: { site: string; from: number; to: number; manage: boolean; title?: string; sizes?: ChangeSizes }) {
   const { data, isLoading, error } = useSiteCompare(site, from, to);
+  const sizeOf = useSizes(sizes);
   const [viewing, setViewing] = useState<string | null>(null);
   const rows = data
     ? [
@@ -25,7 +33,7 @@ export function ChangesFrom({ site, from, to, manage }: { site: string; from: nu
       ]
     : [];
   return (
-    <SectionCard title={`Changes from release ${from}`} action={data && <span className="text-xs text-muted-foreground">{countLine(rows.length)}</span>}>
+    <SectionCard title={title ?? `Changes from release ${from}`} action={data && <span className="text-xs text-muted-foreground">{countLine(rows.length)}</span>}>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error.message}</AlertDescription>
@@ -41,16 +49,18 @@ export function ChangesFrom({ site, from, to, manage }: { site: string; from: nu
               <TableRow>
                 <TableHead>Path</TableHead>
                 <TableHead>Change</TableHead>
+                {sizes && <TableHead>Size</TableHead>}
                 <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.label + r.p}>
-                  <TableCell className="break-all font-mono text-sm">{r.p}</TableCell>
+                  <TableCell className="whitespace-normal break-all font-mono text-sm">{r.p}</TableCell>
                   <TableCell>
                     <Badge variant={r.variant}>{r.label}</Badge>
                   </TableCell>
+                  {sizes && <TableCell className="text-sm text-muted-foreground">{sizeOf(r.p, r.label)}</TableCell>}
                   <TableCell className="text-right">
                     {manage && r.label === "Changed" && (
                       <Button size="sm" variant="outline" onClick={() => setViewing(r.p)}>
@@ -67,6 +77,22 @@ export function ChangesFrom({ site, from, to, manage }: { site: string; from: nu
       {viewing && <FileChangeDialog site={site} path={viewing} from={from} to={to} onClose={() => setViewing(null)} />}
     </SectionCard>
   );
+}
+
+/** useSizes reads a changed file's size before and after: "18.2 KB → 19.6 KB", or one side for an added or deleted file. */
+function useSizes(sizes?: ChangeSizes): (path: string, label: string) => string {
+  return useMemo(() => {
+    const before = new Map((sizes?.before ?? []).map((f) => [f.path, f.size]));
+    const after = new Map((sizes?.after ?? []).map((f) => [f.path, f.size]));
+    const fmt = (n?: number) => (n === undefined ? "" : formatBytes(n));
+    return (path: string, label: string) => {
+      if (label === "Added") return fmt(after.get(path));
+      if (label === "Deleted") return fmt(before.get(path));
+      const a = fmt(before.get(path));
+      const b = fmt(after.get(path));
+      return a && b ? `${a} → ${b}` : a || b;
+    };
+  }, [sizes]);
 }
 
 function countLine(n: number): string {

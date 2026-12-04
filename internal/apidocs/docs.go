@@ -9202,7 +9202,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds an address that signs in as the person, matched only when the identity provider says it is verified. Only an address the platform has never seen can be added: one that signed in, has a key bound to it, receives a share or already signs in as someone is refused with what was found. The person is emailed at their primary address.",
+                "description": "Adds an address that signs in as the person, matched only when the identity provider says it is verified. What is addressed to it follows the person in the same transaction: its active shares, view shares and site grants, and a directory entry an administrator added for it that never signed in, whose assigned personas are dropped. It is refused only for an address someone signed in with, which is a person of its own, and for one that is already another person's. The person is emailed at their primary address.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9252,6 +9252,56 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/addresses/check": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What adding the address would do, changing nothing: what is addressed to it and would follow the person (shares, view shares, site grants, the addresses and directory entry it brings), or the refusal the add would meet.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Check an address before adding it",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The address to add",
+                        "name": "address",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.AddressCheck"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -35126,6 +35176,12 @@ const docTemplate = `{
                         "name": "site",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only the releases whose note, or a path of a file the release wrote, holds this text, ignoring case (at most 200 characters)",
+                        "name": "find",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -35133,6 +35189,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/sitehttp.ReleaseList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "404": {
@@ -35154,7 +35216,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The release's file list and redirect map. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and not its source.",
+                "description": "The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source.",
                 "produces": [
                     "application/json"
                 ],
@@ -54226,6 +54288,81 @@ const docTemplate = `{
                 }
             }
         },
+        "people.AliasCheck": {
+            "type": "object",
+            "properties": {
+                "held_by": {
+                    "description": "HeldBy is the person whose primary address or alias it already is.",
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "moves": {
+                    "description": "Moves is what is addressed to it and follows the person.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/people.AliasMoves"
+                        }
+                    ]
+                },
+                "signed_in": {
+                    "description": "SignedIn is set when someone signed in with the address, LastSeenAt to\nwhen: it is a person of its own, never combined with another (#2883).",
+                    "type": "boolean"
+                }
+            }
+        },
+        "people.AliasMoves": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "description": "Addresses are aliases the directory entry for the address held.",
+                    "type": "integer"
+                },
+                "directory_entry": {
+                    "description": "DirectoryEntry is set when an entry an administrator added for the\naddress, never signed in, is removed: the person stands for it now.",
+                    "type": "boolean"
+                },
+                "shares": {
+                    "description": "Shares are active asset, collection, prompt, resource and folder shares.",
+                    "type": "integer"
+                },
+                "site_grants": {
+                    "description": "SiteGrants are sites shared to the address.",
+                    "type": "integer"
+                },
+                "view_shares": {
+                    "description": "ViewShares are saved views shared to the address.",
+                    "type": "integer"
+                }
+            }
+        },
+        "people.Seen": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "type": "boolean"
+                },
+                "bound_keys": {
+                    "type": "integer"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "person": {
+                    "type": "boolean"
+                },
+                "primary": {
+                    "type": "boolean"
+                },
+                "shares": {
+                    "type": "integer"
+                },
+                "signed_in": {
+                    "type": "boolean"
+                }
+            }
+        },
         "peopleapi.AccessReport": {
             "type": "object",
             "properties": {
@@ -54304,6 +54441,25 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "peopleapi.AddressCheck": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "moves": {
+                    "$ref": "#/definitions/people.AliasMoves"
+                },
+                "refused": {
+                    "description": "Refused is the refusal an add would meet, absent when it would be added.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/peopleapi.Refused"
+                        }
+                    ]
                 }
             }
         },
@@ -54716,6 +54872,41 @@ const docTemplate = `{
                 },
                 "combine": {
                     "type": "string"
+                }
+            }
+        },
+        "peopleapi.Refused": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "description": "Alias is what was found for an address refused as an alias.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/people.AliasCheck"
+                        }
+                    ]
+                },
+                "code": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string",
+                    "example": "resource not found"
+                },
+                "seen": {
+                    "$ref": "#/definitions/people.Seen"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Not Found"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "about:blank"
                 }
             }
         },
@@ -64107,6 +64298,14 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 41
                 },
+                "changes": {
+                    "description": "Changes is what the release changed from the release numbered before\nit, recorded when it was written (#2895); nil when there was nothing\nto compare against.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.ReleaseChanges"
+                        }
+                    ]
+                },
                 "contract": {
                     "description": "Contract is what the release's _application file declared (#2679),\nnil for none: the application it is a front end of and the contract\nversions it works with.",
                     "allOf": [
@@ -64181,6 +64380,27 @@ const docTemplate = `{
                 },
                 "total_bytes": {
                     "type": "integer"
+                }
+            }
+        },
+        "site.ReleaseChanges": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "changed": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "removed": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "size_change": {
+                    "type": "integer",
+                    "example": -2048
                 }
             }
         },
@@ -65047,6 +65267,14 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 41
                 },
+                "changes": {
+                    "description": "Changes is what the release changed from the release numbered before\nit, recorded when it was written (#2895); nil when there was nothing\nto compare against.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.ReleaseChanges"
+                        }
+                    ]
+                },
                 "contract": {
                     "description": "Contract is what the release's _application file declared (#2679),\nnil for none: the application it is a front end of and the contract\nversions it works with.",
                     "allOf": [
@@ -65060,6 +65288,13 @@ const docTemplate = `{
                 },
                 "created_by": {
                     "type": "string"
+                },
+                "deployments": {
+                    "description": "Deployments is every move that put the release into an environment or\ntook it out, newest first, in the environments the caller can open\n(#2895).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Deployment"
+                    }
                 },
                 "file_count": {
                     "type": "integer"
@@ -65154,6 +65389,14 @@ const docTemplate = `{
                     "description": "Base is the number of the release this one was derived from, 0 for a\nrelease built from a complete file set.",
                     "type": "integer",
                     "example": 41
+                },
+                "changes": {
+                    "description": "Changes is what the release changed from the release numbered before\nit, recorded when it was written (#2895); nil when there was nothing\nto compare against.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.ReleaseChanges"
+                        }
+                    ]
                 },
                 "contract": {
                     "description": "Contract is what the release's _application file declared (#2679),\nnil for none: the application it is a front end of and the contract\nversions it works with.",

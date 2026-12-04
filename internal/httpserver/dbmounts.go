@@ -249,7 +249,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	})
 	generalfeedbackwire.Mount(mux, general, wrap, adminAuthIfEnabled(p), adminEmail)
 	// What agents report the platform could not do for them (#2820): bound to
-	// manage_feedback topic=platform, its settings and posts in the admin API.
+	// manage_feedback action=report, its settings and posts in the admin API.
 	platformFeedback := platformfeedbackwire.Service(p, notify)
 	platformfeedbackwire.Bind(p, platformFeedback)
 	platformfeedbackwire.Mount(mux, platformFeedback, adminAuthIfEnabled(p), adminEmail)

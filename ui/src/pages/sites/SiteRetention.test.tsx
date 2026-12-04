@@ -102,9 +102,9 @@ describe("releases kept (#2602)", () => {
     expect(screen.getByTestId("release-11")).toHaveTextContent("stage");
     const eight = screen.getByTestId("release-8");
     expect(within(eight).getByTestId("release-removed")).toHaveTextContent("Removed");
-    expect(within(eight).queryByRole("button", { name: "8" })).toBeNull();
+    expect(eight.tagName).not.toBe("A");
     expect(screen.getByTestId("release-12")).toHaveTextContent("edit pricing/index.html");
-    expect(within(screen.getByTestId("release-5")).getAllByText("None").length).toBe(2);
+    expect(screen.getByTestId("release-12").tagName).toBe("A");
   });
 
   it("opens a removed release as history", async () => {

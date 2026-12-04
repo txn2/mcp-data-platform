@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { mockPeople } from "@/mocks/data/people";
 import type { PersonDetail } from "@/api/admin/types";
 
@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   assignError: null as unknown,
   addAddress: vi.fn(),
   addAddressError: null as unknown,
+  check: (_address: string): unknown => undefined,
   noAccess: vi.fn(),
   ret: vi.fn(),
   primary: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("@/api/admin/hooks", async (importOriginal) => {
     }),
     useAssignPersonas: mutation(h.assign, () => h.assignError),
     useAddAddress: mutation(h.addAddress, () => h.addAddressError),
+    useAddressCheck: (_email: string, address: string) => ({ data: address ? h.check(address) : undefined, error: null }),
     useSetNoAccess: mutation(h.noAccess),
     useReturnToIdentityProvider: mutation(h.ret),
     useMakePrimary: mutation(h.primary),
@@ -182,20 +184,51 @@ describe("a person's page", () => {
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("refuses an address the platform has seen, listing what was found", () => {
+  it("shows what moves to the person before the address is added (#2894)", async () => {
     h.person = byEmail("sarah.chen@example.com");
-    h.addAddressError = new PeopleRefusal(409, "address_seen", "this address is already known to the platform, so it can't be added", {
-      person: true, signed_in: true, last_seen_at: "2025-01-12T10:00:00Z", alias: false, primary: false, bound_keys: 1, shares: 2,
-    });
-    h.addAddress.mockImplementation((_v, opts: { onError: () => void }) => opts.onError());
+    h.check = (address) => ({ address, moves: { shares: 3, view_shares: 1, site_grants: 0, addresses: 0, directory_entry: true } });
     render(<PersonPage email="sarah.chen@example.com" onBack={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add address" }));
     expect(screen.getByText("This address signs in as Sarah")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "lisa.chang@example.com" } });
-    fireEvent.click(lastOf(screen.getAllByRole("button", { name: "Add address" })));
-    expect(screen.getByText("This address is already known to the platform, so it can't be added.")).toBeTruthy();
-    expect(screen.getByText("A key is bound to it.")).toBeTruthy();
-    expect(screen.getByText("It is the recipient of 2 active shares.")).toBeTruthy();
+    const add = () => lastOf(screen.getAllByRole("button", { name: "Add address" })) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "sarah@shared.example.com" } });
+    expect(screen.getByTestId("address-checking")).toBeTruthy();
+    expect(add().disabled).toBe(true);
+    const moves = await screen.findByTestId("address-moves");
+    expect(moves.textContent).toContain("Moves to Sarah when added");
+    expect(moves.textContent).toContain("3 items shared to this address");
+    expect(moves.textContent).toContain("1 saved view shared to this address");
+    expect(moves.textContent).toContain("Its assigned personas are not carried over; Sarah keeps their own.");
+    expect(add().disabled).toBe(false);
+    fireEvent.click(add());
+    expect(h.addAddress).toHaveBeenCalledWith({ email: "sarah.chen@example.com", address: "sarah@shared.example.com" }, expect.anything());
+  });
+
+  it("says nothing was shared to a new address", async () => {
+    h.person = byEmail("sarah.chen@example.com");
+    h.check = (address) => ({ address, moves: { shares: 0, view_shares: 0, site_grants: 0, addresses: 0, directory_entry: false } });
+    render(<PersonPage email="sarah.chen@example.com" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add address" }));
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "s.chen@example.com" } });
+    expect((await screen.findByTestId("address-moves")).textContent).toBe("Nothing has been shared to this address yet.");
+  });
+
+  it("refuses an address someone signed in with, or another person's, before Add", async () => {
+    h.person = byEmail("sarah.chen@example.com");
+    h.check = (address) =>
+      address.startsWith("kim.ito")
+        ? { address, moves: {}, refused: { code: "address_held", detail: "held", alias: { signed_in: false, held_by: "kim@example.com" } } }
+        : { address, moves: {}, refused: { code: "address_signed_in", detail: "signed in", alias: { signed_in: true, last_seen_at: "2026-11-30T12:00:00Z" } } };
+    render(<PersonPage email="sarah.chen@example.com" onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add address" }));
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "kim@example.com" } });
+    const signedIn = await screen.findByTestId("address-refused");
+    expect(signedIn.textContent).toContain("Someone signed in with it on Nov 30, 2026, so it is a person of its own.");
+    expect(screen.getByRole("link", { name: "kim@example.com" }).getAttribute("href")).toBe("/portal/admin/users/kim%40example.com");
+    expect((lastOf(screen.getAllByRole("button", { name: "Add address" })) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: "kim.ito@example.com" } });
+    await waitFor(() => expect(screen.getByTestId("address-refused").textContent).toContain("It already signs in as kim@example.com. Remove it from them first."));
+    expect(screen.queryByText("This address signs in as Sarah")).toBeNull();
   });
 });
 

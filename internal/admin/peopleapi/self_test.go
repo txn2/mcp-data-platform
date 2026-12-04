@@ -13,7 +13,8 @@ import (
 
 func TestSelf(t *testing.T) {
 	f := newFixture(t)
-	require.NoError(t, f.svc.AddAlias(context.Background(), "dana@example.com", "dr@example.com", "ana@example.com"))
+	_, err := f.svc.AddAlias(context.Background(), "dana@example.com", "dr@example.com", "ana@example.com")
+	require.NoError(t, err)
 	mux := http.NewServeMux()
 	caller := "dr@example.com"
 	RegisterSelf(mux, SelfConfig{Service: f.svc, Caller: func(*http.Request) (string, []string) {

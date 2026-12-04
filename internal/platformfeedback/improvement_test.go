@@ -283,13 +283,13 @@ func TestEveryFreeTextFieldIsRedactedInTheAuditRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	params := map[string]any{"action": "create", "topic": "platform"}
+	params := map[string]any{"action": "report"}
 	if err := json.Unmarshal(raw, &params); err != nil {
 		t.Fatal(err)
 	}
 	got := audit.SanitizeParameters(params)
 	for k, v := range params {
-		if k == "action" || k == "topic" {
+		if k == "action" {
 			continue
 		}
 		redacted := !reflect.DeepEqual(got[k], v)

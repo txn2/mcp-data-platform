@@ -102,7 +102,7 @@ func TestRefusals(t *testing.T) {
 	ctx := context.Background()
 
 	first := h.text(h.run(ctx, "manage_asset", `{}`, refuse("not_found")))
-	if strings.Contains(first, "topic=platform") || h.last.FeedbackPrompt != "" {
+	if strings.Contains(first, "action=report") || h.last.FeedbackPrompt != "" {
 		t.Errorf("a session's first refusal carried the sentence: %q", first)
 	}
 	second := h.text(h.run(ctx, "manage_table", `{}`, refuse("no_filter")))
@@ -118,7 +118,7 @@ func TestRefusals(t *testing.T) {
 	}
 	var pe *middleware.PlatformError
 	ctr, _ := res.(*mcp.CallToolResult)
-	if ctr == nil || !errors.As(ctr.GetError(), &pe) || strings.Contains(pe.Message, "topic=platform") {
+	if ctr == nil || !errors.As(ctr.GetError(), &pe) || strings.Contains(pe.Message, "action=report") {
 		t.Errorf("the structured error was changed: %+v", pe)
 	}
 
@@ -126,7 +126,7 @@ func TestRefusals(t *testing.T) {
 	h.text(h.run(ctx, "manage_asset", `{}`, func(context.Context, string, mcp.Request) (mcp.Result, error) {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "plain failure"}}}, nil
 	}))
-	if got := h.text(h.run(ctx, "manage_asset", `{}`, refuse("x"))); strings.Contains(got, "topic=platform") {
+	if got := h.text(h.run(ctx, "manage_asset", `{}`, refuse("x"))); strings.Contains(got, "action=report") {
 		t.Errorf("a refusal with no code counted as the session's first: %q", got)
 	}
 }
@@ -145,7 +145,7 @@ func TestNoPromptWithoutTheGate(t *testing.T) {
 			h := newHarness(t)
 			c := setup(h)
 			for range 3 {
-				if got := h.text(h.run(c, "manage_asset", `{}`, refuse(codeInvalidArguments))); strings.Contains(got, "topic=platform") {
+				if got := h.text(h.run(c, "manage_asset", `{}`, refuse(codeInvalidArguments))); strings.Contains(got, "action=report") {
 					t.Errorf("got the sentence: %q", got)
 				}
 			}
@@ -153,15 +153,15 @@ func TestNoPromptWithoutTheGate(t *testing.T) {
 	}
 	h := newHarness(t)
 	h.text(h.run(ctx, "manage_asset", `{}`, refuse("x")))
-	if got := h.text(h.run(ctx, "manage_feedback", `{}`, refuse("x"))); strings.Contains(got, "topic=platform") {
+	if got := h.text(h.run(ctx, "manage_feedback", `{}`, refuse("x"))); strings.Contains(got, "action=report") {
 		t.Errorf("manage_feedback's own refusal got the sentence: %q", got)
 	}
 	SetGate(nil)
-	if got := h.text(h.run(ctx, "manage_asset", `{}`, refuse(codeInvalidArguments))); strings.Contains(got, "topic=platform") {
+	if got := h.text(h.run(ctx, "manage_asset", `{}`, refuse(codeInvalidArguments))); strings.Contains(got, "action=report") {
 		t.Errorf("no gate installed, yet a sentence: %q", got)
 	}
 	other := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "manage_asset"}}
-	if res, _ := h.mw(refuse(codeInvalidArguments))(ctx, "tools/list", other); strings.Contains(h.text(res, nil), "topic=platform") {
+	if res, _ := h.mw(refuse(codeInvalidArguments))(ctx, "tools/list", other); strings.Contains(h.text(res, nil), "action=report") {
 		t.Error("a method other than tools/call was read")
 	}
 }
@@ -189,7 +189,7 @@ func TestUnknownTool(t *testing.T) {
 		t.Errorf("err = %v (%q)", err, h.last.FeedbackPrompt)
 	}
 	_, err = h.run(ctx, "trino_explain", `{}`, unknown)
-	if !errors.As(err, &we) || strings.Contains(we.Message, "topic=platform") {
+	if !errors.As(err, &we) || strings.Contains(we.Message, "action=report") {
 		t.Errorf("an error on a registered tool gained the sentence: %v", err)
 	}
 	plain := errors.New("transport closed")

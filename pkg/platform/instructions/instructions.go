@@ -394,11 +394,11 @@ func SetCallerNote(f func(ctx context.Context, personaName string) string) {
 // TwoLoopsNote is the instruction a session starts with when it may post
 // platform feedback (#2885). It names both loops the platform improves
 // through, so a lesson goes to the one it belongs to: a fact about the data to
-// memory_capture, a fact about the platform to manage_feedback topic=platform,
+// memory_capture, a fact about the platform to manage_feedback action=report,
 // and asks for an improvement post before substantial work ends.
 const TwoLoopsNote = "Two loops make later sessions better, and one session often feeds both. What you learn about the data " +
 	"(a meaning, unit, join or convention) goes to `memory_capture`. What you learn about the platform goes to " +
-	"`manage_feedback` action=create target_type=standalone topic=platform. Post kind=blocked the first time a refusal you " +
+	"`manage_feedback` action=report. Post kind=blocked the first time a refusal you " +
 	"cannot fix by correcting your arguments, a missing tool, parameter or capability, a limit or gate that forces a " +
 	"workaround, or a wrong or unclear error stops you; then keep working and tell the user you posted. During substantial " +
 	"work, notice where the platform cost you calls, tokens or workarounds, and before you finish it post at least one " +

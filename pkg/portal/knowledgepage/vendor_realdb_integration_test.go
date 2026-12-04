@@ -9,6 +9,10 @@ package knowledgepage
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -109,4 +113,91 @@ func TestVendorPages_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, found, 1)
 	assert.Equal(t, "vectorline/overview", found[0].Page.Slug)
+}
+
+// TestVendorPages_FollowTheirCatalog_RealDB pins #2889 (migration 000283): a
+// deleted catalog's vendor pages are retired with it, a hidden one included,
+// their versions kept; a catalog created later with the same id serves none
+// of them, and its own import makes new pages rather than finding the old
+// vendor's, hidden or not.
+func TestVendorPages_FollowTheirCatalog_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := &postgresStore{db: db}
+	ctx := context.Background()
+	const catalog = "qa-vendor-2889"
+	addCatalog := func() {
+		t.Helper()
+		_, err := db.ExecContext(ctx, `INSERT INTO api_catalogs (id, name, version, display_name) VALUES ($1, $1, '1', $1)`, catalog)
+		require.NoError(t, err)
+	}
+	addCatalog()
+	_, err := store.ReconcileVendor(ctx, catalog, []VendorPage{
+		{Slug: "overview", Title: "Old vendor overview", Body: "old"},
+		{Slug: "limits", Title: "Old vendor limits", Body: "old"},
+	})
+	require.NoError(t, err)
+	old, err := store.GetBySlug(ctx, catalog+"/overview")
+	require.NoError(t, err)
+	_, err = store.HideVendorPage(ctx, catalog, "limits")
+	require.NoError(t, err)
+
+	_, err = db.ExecContext(ctx, `DELETE FROM api_catalogs WHERE id = $1`, catalog)
+	require.NoError(t, err)
+
+	_, err = store.GetBySlug(ctx, catalog+"/overview")
+	require.ErrorIs(t, err, ErrNotFound, "a deleted catalog's page is retired")
+	states, err := store.VendorPages(ctx, catalog)
+	require.NoError(t, err)
+	assert.Empty(t, states, "no page of the deleted catalog keeps its slug, a hidden one included")
+	v1, err := store.GetVersion(ctx, old.ID, 1)
+	require.NoError(t, err, "a retired page keeps its history")
+	assert.Equal(t, "old", v1.Body)
+
+	addCatalog()
+	_, err = store.GetBySlug(ctx, catalog+"/overview")
+	require.ErrorIs(t, err, ErrNotFound, "a catalog created with the same id serves none of the old pages")
+	stats, err := store.ReconcileVendor(ctx, catalog, []VendorPage{{Slug: "limits", Title: "New vendor limits", Body: "new"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"limits"}, stats.Created, "the new catalog's import makes a new page, not the old hidden one")
+	page, err := store.GetBySlug(ctx, catalog+"/limits")
+	require.NoError(t, err)
+	assert.Equal(t, "new", page.Body)
+	assert.NotEqual(t, old.ID, page.ID)
+}
+
+// TestVendorPages_LeftBehindAreRetired_RealDB pins migration 000283's cleanup
+// statement: a page whose catalog no longer exists is retired, and a page of a
+// catalog that does is left alone.
+func TestVendorPages_LeftBehindAreRetired_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := &postgresStore{db: db}
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO api_catalogs (id, name, version, display_name) VALUES ('kept-2889', 'kept-2889', '1', 'k')`)
+	require.NoError(t, err)
+	for _, c := range []string{"kept-2889", "gone-2889"} {
+		_, err = store.ReconcileVendor(ctx, c, []VendorPage{{Slug: "overview", Title: c, Body: c}})
+		require.NoError(t, err)
+	}
+	cleanup, err := migrationStatement("000283_vendor_pages_follow_catalog.up.sql", "-- The pages a catalog deleted before this left behind.")
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, cleanup)
+	require.NoError(t, err)
+	_, err = store.GetBySlug(ctx, "gone-2889/overview")
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = store.GetBySlug(ctx, "kept-2889/overview")
+	require.NoError(t, err)
+}
+
+// migrationStatement is the statement of a migration file that follows the
+// comment line marker, read from the migrations directory.
+func migrationStatement(file, marker string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "database", "migrate", "migrations", file))
+	if err != nil {
+		return "", err
+	}
+	_, after, found := strings.Cut(string(raw), marker)
+	if !found {
+		return "", errors.New(file + " holds no " + marker)
+	}
+	return after, nil
 }

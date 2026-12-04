@@ -783,7 +783,7 @@ portal:
 
 The route an artifact's [declared files](asset-references.md) are served from has a limiter of its own, sized at twenty times the `rate_limit` values (an asset declares at most twenty files, and one page view fetches them all at once). With no `rate_limit` block that is 1,200 requests a minute and a burst of 200 per client. The platform's own requests to that route, the ones the [thumbnail renderer](#thumbnails) makes while it draws a document, are not counted.
 
-Platform feedback (#2820), what agents report the platform could not do for them through `manage_feedback` `topic=platform`, has no file configuration. Its settings are the `platform_feedback` section of `platform_settings`, read and saved at `GET`/`PUT /api/v1/admin/settings/platform-feedback`: `enabled` (default `false`), `channels` (notification channels a new post is sent to), `personas` (empty is every persona except service accounts), `session_limit` (default 5) and `persona_daily_limit` (default 50). See [Platform feedback](tools.md#platform-feedback).
+Platform feedback (#2820), what agents report the platform could not do for them through `manage_feedback` `action=report`, has no file configuration. Its settings are the `platform_feedback` section of `platform_settings`, read and saved at `GET`/`PUT /api/v1/admin/settings/platform-feedback`: `enabled` (default `false`), `channels` (notification channels a new post is sent to), `personas` (empty is every persona except service accounts), `session_limit` (default 5) and `persona_daily_limit` (default 50). See [Platform feedback](tools.md#platform-feedback).
 
 !!! note "Prerequisites"
     Portal requires `database.dsn` to be configured for metadata storage, and at least one S3 toolkit instance for asset content storage.

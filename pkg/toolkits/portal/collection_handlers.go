@@ -82,8 +82,8 @@ func (t *Toolkit) handleCreateCollection(ctx context.Context, input manageAssetI
 	}
 
 	result := map[string]any{
-		"collection_id": collID,
-		fieldMessage:    "Collection created successfully.",
+		fieldCollectionID: collID,
+		fieldMessage:      "Collection created successfully.",
 	}
 	if t.baseURL != "" {
 		result["portal_url"] = t.baseURL + "/portal/collections/" + collID
@@ -198,8 +198,8 @@ func (t *Toolkit) handleDeleteCollection(ctx context.Context, input manageAssetI
 	}
 
 	return toolkit.JSONResultTyped(map[string]any{
-		"collection_id": input.CollectionID,
-		fieldMessage:    "Collection deleted successfully.",
+		fieldCollectionID: input.CollectionID,
+		fieldMessage:      "Collection deleted successfully.",
 	})
 }
 

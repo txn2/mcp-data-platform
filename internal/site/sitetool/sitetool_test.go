@@ -326,6 +326,34 @@ func (m *memStore) Deployments(_ context.Context, siteID, environment string, _ 
 	return out, nil
 }
 
+func (m *memStore) ReleaseDeployments(ctx context.Context, siteID string, number int) ([]site.Deployment, error) {
+	all, err := m.Deployments(ctx, siteID, "", 0)
+	if err != nil {
+		return nil, err
+	}
+	out := []site.Deployment{}
+	for _, d := range all {
+		if d.From == number || d.To == number {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (m *memStore) FindReleases(ctx context.Context, siteID, text string) ([]int, error) {
+	rels, err := m.Releases(ctx, siteID)
+	if err != nil {
+		return nil, err
+	}
+	out := []int{}
+	for _, r := range rels {
+		if strings.Contains(strings.ToLower(r.Note), strings.ToLower(text)) {
+			out = append(out, r.Number)
+		}
+	}
+	return out, nil
+}
+
 func (m *memStore) AddDomain(_ context.Context, d *site.Domain) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

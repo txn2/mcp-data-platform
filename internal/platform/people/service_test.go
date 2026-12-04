@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -106,18 +107,36 @@ func TestAddresses(t *testing.T) {
 	ctx := context.Background()
 	svc, m := testService(t, ana, dana)
 
-	assert.Equal(t, RefusedNotAnAddress, refusal(t, svc.AddAlias(ctx, dana.Email, "not an address", "")))
-	assert.Equal(t, RefusedOwnAddress, refusal(t, svc.AddAlias(ctx, dana.Email, "DANA@example.com", "")))
-	assert.ErrorIs(t, svc.AddAlias(ctx, "who@example.com", "x@example.com", ""), ErrNoPerson)
-	assert.Equal(t, RefusedAddressSeen, refusal(t, svc.AddAlias(ctx, dana.Email, ana.Email, "")), "a person's address")
-	m.seen["shared@example.com"] = Seen{Shares: 2}
-	err := svc.AddAlias(ctx, dana.Email, "shared@example.com", "")
+	assert.Equal(t, RefusedNotAnAddress, refusal(t, addAlias(svc, dana.Email, "not an address")))
+	assert.Equal(t, RefusedOwnAddress, refusal(t, addAlias(svc, dana.Email, "DANA@example.com")))
+	assert.ErrorIs(t, addAlias(svc, "who@example.com", "x@example.com"), ErrNoPerson)
+	signedIn := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	m.people[ana.Email].LastSeenAt = &signedIn
+	assert.Equal(t, RefusedAddressSignedIn, refusal(t, addAlias(svc, dana.Email, ana.Email)), "a person who signed in is never combined")
+
+	// What was sent to the address follows the person (#2894).
+	m.moves["shared@example.com"] = AliasMoves{Shares: 2, ViewShares: 1, SiteGrants: 1}
+	checked, err := svc.CheckAlias(ctx, dana.Email, "shared@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, AliasMoves{Shares: 2, ViewShares: 1, SiteGrants: 1}, checked)
+	assert.Equal(t, "shared@example.com", svc.Resolver.RecordOf("shared@example.com"), "a check adds nothing")
+	moved, err := svc.AddAlias(ctx, dana.Email, "shared@example.com", ana.Email)
+	require.NoError(t, err)
+	assert.Equal(t, 2, moved.Shares)
+	assert.Equal(t, dana.Email, svc.Resolver.RecordOf("shared@example.com"))
+
+	assert.Equal(t, RefusedOwnAddress, refusal(t, addAlias(svc, dana.Email, "shared@example.com")), "already one of hers")
+	err = addAlias(svc, ana.Email, "shared@example.com")
 	var r *RefusalError
 	require.ErrorAs(t, err, &r)
-	require.NotNil(t, r.Seen)
-	assert.Equal(t, 2, r.Seen.Shares, "the refusal says what was found")
+	assert.Equal(t, RefusedAddressHeld, r.Code)
+	assert.Contains(t, r.Message, dana.Email, "the refusal names whose address it is")
+	require.NotNil(t, r.Alias)
+	_, err = svc.CheckAlias(ctx, ana.Email, "shared@example.com")
+	require.ErrorAs(t, err, &r, "a check meets the same refusal")
+	assert.Equal(t, RefusedAddressHeld, r.Code)
 
-	require.NoError(t, svc.AddAlias(ctx, dana.Email, "Dana.Reyes@Example.com", ana.Email))
+	require.NoError(t, addAlias(svc, dana.Email, "Dana.Reyes@Example.com"))
 	assert.Equal(t, dana.Email, svc.Resolver.RecordOf("dana.reyes@example.com"))
 
 	// Make primary: the address shown and emailed; records keep the first.
@@ -125,7 +144,7 @@ func TestAddresses(t *testing.T) {
 	assert.ErrorIs(t, svc.MakePrimary(ctx, "who@example.com", ana.Email), ErrNoPerson)
 	require.NoError(t, svc.MakePrimary(ctx, dana.Email, "dana.reyes@example.com"))
 	assert.Equal(t, "dana.reyes@example.com", svc.Resolver.PrimaryOf(dana.Email))
-	assert.Equal(t, []string{"dana@example.com"}, svc.Resolver.AliasesOf(dana.Email))
+	assert.Equal(t, []string{"dana@example.com", "shared@example.com"}, svc.Resolver.AliasesOf(dana.Email))
 	assert.Equal(t, RefusedRemovePrimary, refusal(t, svc.RemoveAlias(ctx, dana.Email, "dana.reyes@example.com")))
 
 	require.NoError(t, svc.MakePrimary(ctx, dana.Email, dana.Email))
@@ -149,7 +168,7 @@ func TestAddPerson(t *testing.T) {
 	assert.Equal(t, RefusedNotAnAddress, refusal(t, svc.AddPerson(ctx, NewPerson{Email: "nope"})))
 	assert.Equal(t, RefusedExternalPersona, refusal(t, svc.AddPerson(ctx, NewPerson{Email: "x@example.com", Personas: []string{"partner"}})))
 	assert.Equal(t, RefusedAddressSeen, refusal(t, svc.AddPerson(ctx, NewPerson{Email: dana.Email})))
-	require.NoError(t, svc.AddAlias(ctx, dana.Email, "dr@example.com", ""))
+	require.NoError(t, addAlias(svc, dana.Email, "dr@example.com"))
 	assert.Equal(t, RefusedAddressSeen, refusal(t, svc.AddPerson(ctx, NewPerson{Email: "dr@example.com"})),
 		"an alias is never a person of its own")
 }
@@ -157,7 +176,7 @@ func TestAddPerson(t *testing.T) {
 func TestChooseNotifyTo(t *testing.T) {
 	ctx := context.Background()
 	svc, m := testService(t, ana, dana)
-	require.NoError(t, svc.AddAlias(ctx, dana.Email, "dr@example.com", ""))
+	require.NoError(t, addAlias(svc, dana.Email, "dr@example.com"))
 
 	require.NoError(t, svc.ChooseNotifyTo(ctx, dana.Email, "DR@example.com"))
 	assert.Equal(t, "dr@example.com", m.people[dana.Email].NotifyTo)
@@ -210,4 +229,27 @@ func TestAssignPersonas_APersonaAnotherReplicaCreated(t *testing.T) {
 	assert.Equal(t, []string{"sales", "support"}, m.assigned["dana@example.com"])
 	assert.Equal(t, RefusedExternalPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"reseller"}, "")))
 	assert.Equal(t, RefusedUnknownPersona, refusal(t, svc.AssignPersonas(ctx, dana.Email, []string{"nobody"}, "")))
+}
+
+// addAlias adds alias to the person at email, keeping only the error.
+func addAlias(svc *Service, email, alias string) error {
+	_, err := svc.AddAlias(context.Background(), email, alias, "")
+	return err
+}
+
+// TestAddAlias_DirectoryEntry pins #2894: an address an administrator added
+// to Users that never signed in becomes the person's alias, the entry is
+// removed with its assigned personas, and the addresses it held follow.
+func TestAddAlias_DirectoryEntry(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana, dana)
+	require.NoError(t, svc.AddPerson(ctx, NewPerson{Email: "added@example.com", Personas: []string{"sales"}, By: ana.Email}))
+	require.NoError(t, addAlias(svc, "added@example.com", "added.other@example.com"))
+	moved, err := svc.AddAlias(ctx, dana.Email, "added@example.com", ana.Email)
+	require.NoError(t, err)
+	assert.True(t, moved.DirectoryEntry)
+	assert.Equal(t, 1, moved.Addresses)
+	assert.NotContains(t, m.people, "added@example.com", "Users no longer lists it as a person of its own")
+	assert.NotContains(t, m.assigned, "added@example.com", "its assigned personas are not carried over")
+	assert.Equal(t, dana.Email, svc.Resolver.RecordOf("added.other@example.com"))
 }

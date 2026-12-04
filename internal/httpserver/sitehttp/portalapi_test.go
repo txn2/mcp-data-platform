@@ -589,6 +589,53 @@ func TestPortal_ReleasesAndDeployments(t *testing.T) {
 	assert.Equal(t, []site.Deployment{}, none.Deployments)
 }
 
+// TestPortal_FindNarrowsTheReleases: find keeps the releases the store matches
+// and refuses an over-long text (#2895).
+func TestPortal_FindNarrowsTheReleases(t *testing.T) {
+	f := newFixture(t)
+	f.release(1, "")
+	f.release(2, "")
+	f.store.releases[siteID][0].Note = "Export to Excel button"
+
+	got := decodeBody[ReleaseList](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/releases?find=excel", nil}, userViewer))
+	require.Len(t, got.Releases, 1)
+	assert.Equal(t, 2, got.Releases[0].Number)
+
+	none := decodeBody[ReleaseList](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/releases?find=nothing", nil}, userViewer))
+	assert.Equal(t, []ReleaseView{}, none.Releases, "no match is [], never null")
+
+	f.statusIs(t, http.StatusBadRequest, route{http.MethodGet, siteBase + "/releases?find=" + strings.Repeat("x", site.MaxFind+1), nil}, userViewer)
+}
+
+// TestPortal_AReleaseListsItsMoves: a release's page carries every move that
+// put it into an environment or took it out, newest first, and someone who
+// does not manage the site sees only the moves of the environments they can
+// open (#2895).
+func TestPortal_AReleaseListsItsMoves(t *testing.T) {
+	f := newFixture(t)
+	f.release(1, site.EnvDev)
+	f.release(2, site.EnvDev)
+	f.store.deployments[siteID] = append([]site.Deployment{
+		{Environment: "stage", Action: site.ActionPromote, From: 0, To: 1, Actor: userManager.Email},
+		{Environment: envProd, Action: site.ActionPromote, From: 0, To: 1, Actor: userManager.Email},
+	}, f.store.deployments[siteID]...)
+
+	got := decodeBody[ReleaseDetail](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/releases/1", nil}, userManager))
+	require.Len(t, got.Deployments, 4, "published to dev, promoted to stage and prod, replaced in dev by release 2")
+	assert.Equal(t, "stage", got.Deployments[0].Environment)
+	assert.Equal(t, envProd, got.Deployments[1].Environment)
+	assert.Equal(t, 2, got.Deployments[2].To, "the move that took it out of dev names it as from_release")
+	assert.Equal(t, 1, got.Deployments[3].To)
+
+	f.store.grants[siteID][userViewer.Email] = site.Grant{Email: userViewer.Email, Level: site.LevelView, Environments: []string{"stage"}}
+	seen := decodeBody[ReleaseDetail](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/releases/1", nil}, userViewer))
+	require.Len(t, seen.Deployments, 1, "stage is shared with them; dev and prod are not theirs to see")
+	assert.Equal(t, "stage", seen.Deployments[0].Environment)
+
+	f.store.failDeployments = errBoom
+	f.statusIs(t, http.StatusInternalServerError, route{http.MethodGet, siteBase + "/releases/1", nil}, userManager)
+}
+
 func TestPortal_Compare(t *testing.T) {
 	f := newFixture(t)
 	idOne := f.release(1, "")

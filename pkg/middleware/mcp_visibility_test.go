@@ -408,6 +408,31 @@ func TestFilterToolVisibility_PersonaFiltering(t *testing.T) {
 	})
 }
 
+// TestFilterToolVisibility_CallerWithNoRoles pins #2888: an authenticated
+// caller with no roles (No access, a person before the first people load, an
+// unverified assigned address, an identity provider stating none) is judged by
+// the persona check like anyone else, nil or empty, and lists what it allows.
+func TestFilterToolVisibility_CallerWithNoRoles(t *testing.T) {
+	for _, roles := range [][]string{nil, {}} {
+		var asked bool
+		cfg := ToolVisibilityConfig{
+			Authenticator: &NoopAuthenticator{},
+			IsToolAllowedForPersona: func(_ context.Context, got []string, _ string) bool {
+				asked = true
+				return len(got) > 0
+			},
+		}
+		ctx := WithPreAuthenticatedUser(context.Background(), &UserInfo{UserID: "p", Roles: roles, NoAccess: roles != nil})
+		result := &mcp.ListToolsResult{Tools: []*mcp.Tool{{Name: "apply_knowledge"}, {Name: "trino_execute"}}}
+		got, err := filterToolVisibility(ctx, cfg, "tools/list", result)
+		require.NoError(t, err)
+		listResult, ok := got.(*mcp.ListToolsResult)
+		require.True(t, ok)
+		assert.True(t, asked, "roles %#v: the persona check was skipped", roles)
+		assert.Empty(t, listResult.Tools, "roles %#v: a caller with no roles listed tools", roles)
+	}
+}
+
 // staticDeny returns a ResolveGlobalDeny that always yields the given
 // patterns, for tests that do not exercise the resolution itself.
 func staticDeny(patterns ...string) func(context.Context) []string {

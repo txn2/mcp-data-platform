@@ -5,8 +5,10 @@ package sitestore
 import (
 	"context"
 	"database/sql"
+	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -1101,4 +1103,112 @@ func TestRealDB_EnvironmentTileFollowsRenameAndRemove(t *testing.T) {
 
 	require.NoError(t, s.RemoveEnvironment(ctx, st.ID, "qa"))
 	assert.Equal(t, map[string]string{site.EnvDev: "tiles/dev.webp"}, tiles(), "a removed environment leaves no tile")
+}
+
+// A release records what it changed from the one numbered before it, by the
+// rule a comparison uses, whether it amends a parent or holds its whole file
+// set; nothing is recorded when the previous release's files are gone; and
+// the migration's backfill fills a release written before the counts existed
+// with the same numbers (#2895).
+func TestRealDB_AReleaseRecordsWhatItChanged(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := New(db)
+	st := realSite(ctx, t, s, "changes")
+
+	record := func(r *site.Release) *site.Release {
+		t.Helper()
+		r.ID, r.SiteID, r.ManifestSHA256, r.CreatedBy = NewReleaseID(), st.ID, "digest", realOwner
+		r.Redirects = []site.Redirect{}
+		require.NoError(t, s.RecordRelease(ctx, r, nil))
+		return r
+	}
+	file := func(p, sum string, size int64) site.File {
+		return site.File{Path: p, SHA256: sum, ContentType: "text/plain", Size: size}
+	}
+	// compared is what Compare's rule says between two releases' file sets.
+	compared := func(from, to *site.Release) *site.ReleaseChanges {
+		t.Helper()
+		before, err := s.Files(ctx, from.ID)
+		require.NoError(t, err)
+		after, err := s.Files(ctx, to.ID)
+		require.NoError(t, err)
+		changed, added, removed := site.DiffFiles(before, after)
+		var size int64
+		for _, f := range after {
+			size += f.Size
+		}
+		for _, f := range before {
+			size -= f.Size
+		}
+		return &site.ReleaseChanges{Added: len(added), Changed: len(changed), Removed: len(removed), SizeChange: size}
+	}
+
+	root := record(&site.Release{Files: []site.File{file("a", "a1", 10), file("b", "b1", 20), file("c", "c1", 30)}})
+	assert.Equal(t, &site.ReleaseChanges{Added: 3, SizeChange: 60}, root.Changes, "the first release adds every file")
+
+	patch := record(&site.Release{
+		Base: root.Number, ManifestParent: root.ID, ManifestDepth: 1,
+		Files: []site.File{file("a", "a2", 15)}, Removed: []string{"b"},
+	})
+	assert.Equal(t, &site.ReleaseChanges{Changed: 1, Removed: 1, SizeChange: -15}, patch.Changes)
+	assert.Equal(t, compared(root, patch), patch.Changes)
+
+	upload := record(&site.Release{
+		Base: patch.Number, ManifestParent: patch.ID, ManifestDepth: 2,
+		Files: []site.File{file("b", "b3", 5), file("d", "d1", 1)},
+	})
+	assert.Equal(t, compared(patch, upload), upload.Changes)
+
+	whole := record(&site.Release{Files: []site.File{file("a", "a2", 15), file("c", "c9", 31), file("e", "e1", 2)}})
+	assert.Equal(t, &site.ReleaseChanges{Added: 1, Changed: 1, Removed: 2, SizeChange: -3}, whole.Changes,
+		"a release published whole is compared with the release before it")
+	assert.Equal(t, compared(upload, whole), whole.Changes)
+
+	found, err := s.FindReleases(ctx, st.ID, "B")
+	require.NoError(t, err)
+	assert.Equal(t, []int{upload.Number, patch.Number, root.Number}, found,
+		"a path the release itself wrote, ignoring case: added, removed, or in a whole file set")
+
+	read, err := s.Release(ctx, st.ID, whole.Number)
+	require.NoError(t, err)
+	assert.Equal(t, whole.Changes, read.Changes, "a read returns what was recorded")
+	list, err := s.Releases(ctx, st.ID)
+	require.NoError(t, err)
+	assert.Equal(t, whole.Changes, list[0].Changes, "and so does the list")
+
+	_, err = db.ExecContext(ctx, `UPDATE site_releases SET pruned_at = NOW() WHERE id = $1`, whole.ID)
+	require.NoError(t, err)
+	after := record(&site.Release{Files: []site.File{file("a", "a3", 1)}})
+	assert.Nil(t, after.Changes, "nothing to compare against when the previous release's files are gone")
+
+	// A release written before the counts existed is filled by the backfill.
+	_, err = db.ExecContext(ctx, `UPDATE site_releases SET changes_added = NULL, changes_changed = NULL,
+		changes_removed = NULL, bytes_change = NULL WHERE site_id = $1`, st.ID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, backfillStatement(t))
+	require.NoError(t, err)
+	for _, want := range []*site.Release{root, patch, upload} {
+		got, err := s.Release(ctx, st.ID, want.Number)
+		require.NoError(t, err)
+		assert.Equal(t, want.Changes, got.Changes, "release %d after the backfill", want.Number)
+	}
+	for _, none := range []int{whole.Number, after.Number} {
+		got, err := s.Release(ctx, st.ID, none)
+		require.NoError(t, err)
+		assert.Nil(t, got.Changes, "release %d: a removed release, or one whose previous release was removed, keeps no counts", none)
+	}
+}
+
+// backfillStatement is the statement migration 000285 fills existing releases
+// with, read from the migration itself so the test runs what ships.
+func backfillStatement(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../../../pkg/database/migrate/migrations/000285_site_release_changes.up.sql")
+	require.NoError(t, err)
+	const marker = "-- The releases written before this."
+	text := string(raw)
+	i := strings.Index(text, marker)
+	require.GreaterOrEqual(t, i, 0, "the migration names its backfill")
+	return text[i+len(marker):]
 }

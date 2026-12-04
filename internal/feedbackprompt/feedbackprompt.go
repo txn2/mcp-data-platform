@@ -6,7 +6,7 @@
 // agent learns about the data goes to memory_capture and the knowledge review
 // queue; what it learns about the platform (a refusal it cannot fix, a missing
 // tool or parameter, a gate that forces a workaround, a path that cost it calls)
-// goes to manage_feedback topic=platform. The knowledge loop is prompted at
+// goes to manage_feedback action=report. The knowledge loop is prompted at
 // every turn; the platform loop was prompted only on the second identical
 // refusal in a session, so in five deployments with it on no agent ever posted.
 //
@@ -65,7 +65,7 @@ const (
 )
 
 // post is how a block is reported, as every sentence names it.
-const post = "manage_feedback action=create target_type=standalone topic=platform with trying_to and blocked_by"
+const post = "manage_feedback action=report with trying_to and blocked_by"
 
 // afterPosting is what an agent does once it has posted.
 const afterPosting = ", then keep working and tell the user you posted."

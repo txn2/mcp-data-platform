@@ -87,7 +87,7 @@ A tool whose enum already lists `help` (`manage_script`) answers its own help, a
 
 ### When a refusal says to report it
 
-A refusal's message gains a sentence saying how to report what the platform cannot do, with `manage_feedback action=create target_type=standalone topic=platform` with `trying_to` and `blocked_by`, then keep working and tell the user (#2820, #2885; see [Platform feedback](../server/tools.md#platform-feedback)):
+A refusal's message gains a sentence saying how to report what the platform cannot do, with `manage_feedback action=report` with `trying_to` and `blocked_by`, then keep working and tell the user (#2820, #2885; see [Platform feedback](../server/tools.md#platform-feedback)):
 
 - the first time, when the code means the capability does not exist: `invalid_arguments` (a parameter, action or command the tool does not have), and a call to a tool the server does not have, whose protocol error gains the sentence;
 - on any other refusal once the session has been refused before, by any tool;

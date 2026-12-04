@@ -68,11 +68,11 @@ type createThreadPayload struct {
 // assembled the handler).
 func (t *Toolkit) SetSelfHandler(h http.Handler) { t.self.Set(h) }
 
-// topicPlatform is the create topic that reports to the platform's operator
-// (#2820) instead of opening a General thread.
-const topicPlatform = "platform"
+// toReport is the remedy every refusal steering a report away from a thread
+// names (#2891).
+const toReport = "a report to the platform's operator is filed with action=report"
 
-// PlatformFeedback is the service a topic=platform create posts to; the
+// PlatformFeedback is the service action=report posts to; the
 // server binds it once it has assembled the notification channels.
 type PlatformFeedback interface {
 	Submit(ctx context.Context, c platformfeedback.Caller, p platformfeedback.Post) (platformfeedback.Result, error)
@@ -81,11 +81,14 @@ type PlatformFeedback interface {
 // SetPlatformFeedback binds the platform feedback service (#2820).
 func (t *Toolkit) SetPlatformFeedback(pf PlatformFeedback) { t.platformFeedback.Store(&pf) }
 
-// handlePlatformFeedback posts a topic=platform create. Its refusals carry the
-// service's code and a message that names a field, never its content.
-func (t *Toolkit) handlePlatformFeedback(ctx context.Context, input manageFeedbackInput) (*mcp.CallToolResult, any, error) {
-	if input.TargetType != threadTargetStandalone {
-		return toolkit.ErrorResult("topic=platform posts with target_type=standalone"), nil, nil
+// handleReport files action=report (#2891): always to platform feedback,
+// never a thread. Its refusals carry the service's code and a message that
+// names a field, never its content.
+func (t *Toolkit) handleReport(ctx context.Context, input manageFeedbackInput) (*mcp.CallToolResult, any, error) {
+	if field := threadField(input); field != "" {
+		return middleware.BuildErrorResult(middleware.ClientInputError(codeReportField,
+			"action=report takes no "+field+": a report is never a thread, and goes to the platform's operator",
+			"Resend the report without "+field+", or use action=create to open a thread.")), nil, nil
 	}
 	pf := t.platformFeedback.Load()
 	if pf == nil || *pf == nil {
@@ -117,15 +120,72 @@ func (t *Toolkit) handlePlatformFeedback(ctx context.Context, input manageFeedba
 	return toolkit.JSONResultTyped(res)
 }
 
-func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackInput) (*mcp.CallToolResult, any, error) {
-	if input.Topic == topicPlatform {
-		return t.handlePlatformFeedback(ctx, input)
+// codeReportField is the refusal of a field sent to the wrong one of create
+// and report (#2891).
+const codeReportField = "wrong_action"
+
+// reportField is the first field only action=report takes that a create
+// sent, "" when none: a thread would drop it, so the create is refused.
+func reportField(input manageFeedbackInput) string {
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"trying_to", input.TryingTo != ""},
+		{"blocked_by", input.BlockedBy != ""},
+		{"suggestion", input.Suggestion != ""},
+		{"calls", len(input.Calls) > 0},
+		{"observed", input.Observed != ""},
+		{"proposal", input.Proposal != ""},
+		{"benefit", input.Benefit != ""},
+		{"benefit_kind", input.BenefitKind != ""},
+		{"tool", input.Tool != ""},
+	} {
+		if f.set {
+			return f.name
+		}
 	}
-	if input.Topic != "" {
-		return toolkit.ErrorResult("topic is platform, or omitted"), nil, nil
+	return ""
+}
+
+// threadField is the first field only a thread takes that a report sent,
+// "" when none: a report has no body and no target.
+func threadField(input manageFeedbackInput) string {
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"body", input.Body != ""},
+		{"target_type", input.TargetType != ""},
+		{"asset_id", input.AssetID != ""},
+		{fieldCollectionID, input.CollectionID != ""},
+		{"prompt_id", input.PromptID != ""},
+		{"knowledge_page_id", input.KnowledgePageID != ""},
+	} {
+		if f.set {
+			return f.name
+		}
+	}
+	return ""
+}
+
+// createRefusal refuses a create sending a field only a report takes, or
+// reaching a deployment with no threads; nil when neither.
+func (t *Toolkit) createRefusal(input manageFeedbackInput) *mcp.CallToolResult {
+	if field := reportField(input); field != "" {
+		return middleware.BuildErrorResult(middleware.ClientInputError(codeReportField,
+			"action=create opens a thread, which takes no "+field+"; "+toReport,
+			"Resend it as action=report with the same fields and no body or target."))
 	}
 	if t.threadStore == nil {
-		return toolkit.ErrorResult(threadsUnavail), nil, nil
+		return toolkit.ErrorResult(threadsUnavail)
+	}
+	return nil
+}
+
+func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackInput) (*mcp.CallToolResult, any, error) {
+	if refusal := t.createRefusal(input); refusal != nil {
+		return refusal, nil, nil
 	}
 	caller, ok := mcpcontext.GetCaller(ctx)
 	if !ok || caller.UserID == "" {
@@ -173,7 +233,7 @@ func createPayload(input manageFeedbackInput) (payload createThreadPayload, errT
 	case "":
 		kind = portal.ThreadKindComment
 	case platformfeedback.KindBlocked, platformfeedback.KindImprovement:
-		return createThreadPayload{}, "kind " + kind + " is for topic=platform posts; a thread is comment, question, correction, rating, approval, rejection or suggestion"
+		return createThreadPayload{}, "kind " + kind + " is for action=report; a thread is comment, question, correction, rating, approval, rejection or suggestion"
 	}
 	return createThreadPayload{
 		Kind:               kind,

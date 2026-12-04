@@ -170,30 +170,32 @@ func (r *Resolver) Assign(info *middleware.UserInfo) *middleware.UserInfo {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out.Roles = r.rolesLocked(info)
+	out.NoAccess = r.loaded && !unmanaged(info) && r.snap.NoAccess[normalize(info.Email)]
 	return &out
 }
 
 // rolesLocked is the roles Assign gives info; r.mu is held. An identity no
 // person's settings apply to keeps its own roles; before the first load no
-// person has any.
+// person has any. No roles is an empty list, never nil, so every reader
+// reads it as reaching no persona rather than as no filter at all (#2888).
 func (r *Resolver) rolesLocked(info *middleware.UserInfo) []string {
 	own := withoutAssigned(info.Roles)
 	if unmanaged(info) {
 		return own
 	}
 	if !r.loaded {
-		return nil
+		return []string{}
 	}
 	address := normalize(info.Email)
 	if r.snap.NoAccess[address] {
-		return nil
+		return []string{}
 	}
 	assigned := r.snap.Assigned[address]
 	switch {
 	case len(assigned) == 0 || info.RolesFromKey:
 		return own
 	case !verified(info):
-		return nil
+		return []string{}
 	}
 	roles := make([]string, 0, len(assigned))
 	for _, name := range assigned {

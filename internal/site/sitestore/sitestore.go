@@ -380,6 +380,9 @@ func (s *Store) RecordRelease(ctx context.Context, r *site.Release, move *site.P
 		if err := insertFiles(ctx, tx, r); err != nil {
 			return err
 		}
+		if err := recordChanges(ctx, tx, r); err != nil {
+			return err
+		}
 		if move == nil {
 			return nil
 		}
@@ -418,6 +421,41 @@ func writeRelease(ctx context.Context, tx *sql.Tx, r *site.Release, redirects, h
 	if err != nil {
 		return fmt.Errorf("record release: %w", err)
 	}
+	return nil
+}
+
+// nullChanges is a release's stored change counts, each NULL when the release
+// had nothing to compare against.
+type nullChanges struct {
+	added, changed, removed sql.NullInt32
+	bytes                   sql.NullInt64
+}
+
+func (n nullChanges) value() *site.ReleaseChanges {
+	if !n.added.Valid {
+		return nil
+	}
+	return &site.ReleaseChanges{
+		Added: int(n.added.Int32), Changed: int(n.changed.Int32), Removed: int(n.removed.Int32), SizeChange: n.bytes.Int64,
+	}
+}
+
+// recordChanges stores what a release changed from the one before it (#2895),
+// counted by site_release_changes from the two manifests in the transaction
+// that wrote it, so a list never compares manifests per row.
+func recordChanges(ctx context.Context, tx *sql.Tx, r *site.Release) error {
+	var n nullChanges
+	err := tx.QueryRowContext(ctx, `
+		UPDATE site_releases r
+		   SET (changes_added, changes_changed, changes_removed, bytes_change) =
+		       (SELECT c.added, c.changed, c.removed, c.bytes FROM site_release_changes(r.id) c)
+		 WHERE r.id = $1
+		RETURNING changes_added, changes_changed, changes_removed, bytes_change`, r.ID).
+		Scan(&n.added, &n.changed, &n.removed, &n.bytes)
+	if err != nil {
+		return fmt.Errorf("record release changes: %w", err)
+	}
+	r.Changes = n.value()
 	return nil
 }
 
@@ -472,7 +510,7 @@ func insertRows(ctx context.Context, tx *sql.Tx, releaseID string, rows *fileRow
 	return nil
 }
 
-const releaseColumns = `id, site_id, number, source, note, file_count, total_bytes, manifest_sha256, redirects, created_by, created_at, base_number, COALESCE(manifest_parent, ''), manifest_depth, rendered, pruned_at, headers, contract, private_maps`
+const releaseColumns = `id, site_id, number, source, note, file_count, total_bytes, manifest_sha256, redirects, created_by, created_at, base_number, COALESCE(manifest_parent, ''), manifest_depth, rendered, pruned_at, headers, contract, private_maps, changes_added, changes_changed, changes_removed, bytes_change`
 
 // contractText is a release's contract as stored, "" for none (#2679).
 func contractText(c *site.Contract) string {
@@ -487,8 +525,10 @@ func scanRelease(row interface{ Scan(...any) error }) (*site.Release, error) {
 	var redirects, headers []byte
 	var pruned sql.NullTime
 	var contract string
+	var changes nullChanges
 	err := row.Scan(&r.ID, &r.SiteID, &r.Number, &r.Source, &r.Note, &r.FileCount, &r.TotalBytes, &r.ManifestSHA256,
-		&redirects, &r.CreatedBy, &r.CreatedAt, &r.Base, &r.ManifestParent, &r.ManifestDepth, &r.Rendered, &pruned, &headers, &contract, &r.PrivateMaps)
+		&redirects, &r.CreatedBy, &r.CreatedAt, &r.Base, &r.ManifestParent, &r.ManifestDepth, &r.Rendered, &pruned, &headers, &contract, &r.PrivateMaps,
+		&changes.added, &changes.changed, &changes.removed, &changes.bytes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, site.ErrNoRelease
 	}
@@ -499,6 +539,7 @@ func scanRelease(row interface{ Scan(...any) error }) (*site.Release, error) {
 		at := pruned.Time
 		r.Pruned, r.PrunedAt = true, &at
 	}
+	r.Changes = changes.value()
 	r.Redirects = []site.Redirect{}
 	if err := json.Unmarshal(redirects, &r.Redirects); err != nil {
 		return nil, fmt.Errorf("decode redirects: %w", err)
@@ -712,6 +753,11 @@ func (s *Store) Deployments(ctx context.Context, siteID, environment string, lim
 	if err != nil {
 		return nil, fmt.Errorf("list deployments: %w", err)
 	}
+	return scanDeployments(rows)
+}
+
+// scanDeployments reads the rows of a deployments query.
+func scanDeployments(rows *sql.Rows) ([]site.Deployment, error) {
 	defer func() { _ = rows.Close() }()
 	out := []site.Deployment{}
 	for rows.Next() {
@@ -723,6 +769,53 @@ func (s *Store) Deployments(ctx context.Context, siteID, environment string, lim
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list deployments: %w", err)
+	}
+	return out, nil
+}
+
+// releaseMovesLimit bounds a release's history: the moves of one release
+// past it are older than anyone reads on its page.
+const releaseMovesLimit = 500
+
+// ReleaseDeployments is every move that put a release into an environment or
+// took it out, in every environment, newest first (#2895).
+func (s *Store) ReleaseDeployments(ctx context.Context, siteID string, number int) ([]site.Deployment, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT environment, action, from_release, to_release, actor, detail, decided_by, removed_at IS NOT NULL, created_at
+		  FROM site_deployments
+		 WHERE site_id = $1 AND (from_release = $2 OR to_release = $2) ORDER BY id DESC LIMIT $3`, siteID, number, releaseMovesLimit)
+	if err != nil {
+		return nil, fmt.Errorf("list release deployments: %w", err)
+	}
+	return scanDeployments(rows)
+}
+
+// FindReleases is the numbers of a site's releases whose note, or a path of
+// the output files the release itself wrote (a whole release's every file, an
+// amending release's changes), holds text, ignoring case (#2895). A removed
+// release matches by its note alone: its file rows are gone.
+func (s *Store) FindReleases(ctx context.Context, siteID, text string) ([]int, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT r.number FROM site_releases r
+		 WHERE r.site_id = $1
+		   AND (strpos(lower(r.note), lower($2)) > 0
+		        OR EXISTS (SELECT 1 FROM site_release_files f
+		                    WHERE f.release_id = r.id AND f.tree = 'output' AND strpos(lower(f.path), lower($2)) > 0))
+		 ORDER BY r.number DESC`, siteID, text)
+	if err != nil {
+		return nil, fmt.Errorf("find releases: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []int{}
+	for rows.Next() {
+		var n int
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("find releases: %w", err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("find releases: %w", err)
 	}
 	return out, nil
 }

@@ -25,6 +25,26 @@ function find(email: string): PersonDetail | undefined {
   return people.find((p) => p.email === e || p.aliases.includes(e) || p.primary_email === e);
 }
 
+const NO_MOVES = { shares: 0, view_shares: 0, site_grants: 0, addresses: 0, directory_entry: false };
+
+/**
+ * aliasCheck is what adding address finds (#2894): a person's own address,
+ * one held as another's alias, or, for an address with "shared" in it, what
+ * would move.
+ */
+function aliasCheck(address: string): { moves: typeof NO_MOVES; refusal?: { code: string; detail: string; alias: object } } {
+  const holder = people.find((x) => x.aliases.includes(address));
+  if (holder) {
+    return { moves: NO_MOVES, refusal: { code: "address_held", detail: `this address belongs to ${holder.email}; remove it from them first`, alias: { signed_in: false, held_by: holder.email, moves: NO_MOVES } } };
+  }
+  if (find(address)) {
+    const alias = { signed_in: true, last_seen_at: "2026-11-30T10:00:00Z", moves: NO_MOVES };
+    return { moves: NO_MOVES, refusal: { code: "address_signed_in", detail: "someone has signed in with this address, so it is a person of its own and can't become another person's address", alias } };
+  }
+  if (address.includes("shared")) return { moves: { shares: 3, view_shares: 1, site_grants: 1, addresses: 1, directory_entry: true } };
+  return { moves: NO_MOVES };
+}
+
 function refused(status: number, code: string, detail: string, seen?: object) {
   return HttpResponse.json({ type: "about:blank", title: "Refused", status, detail, code, seen }, { status });
 }
@@ -162,14 +182,21 @@ export const peopleHandlers = [
     return HttpResponse.json(p);
   }),
 
+  http.get(`${ADMIN}/people/:email/addresses/check`, ({ params, request }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const address = (new URL(request.url).searchParams.get("address") ?? "").trim().toLowerCase();
+    const check = aliasCheck(address);
+    return HttpResponse.json({ address, moves: check.moves, ...(check.refusal ? { refused: check.refusal } : {}) });
+  }),
+
   http.post(`${ADMIN}/people/:email/addresses`, async ({ params, request }) => {
     const p = find(String(params.email));
     if (!p) return refused(404, "", "no such person");
     const address = ((await request.json()) as { address: string }).address.trim().toLowerCase();
-    if (find(address)) {
-      return refused(409, "address_seen", "this address is already known to the platform, so it can't be added", {
-        person: true, signed_in: true, last_seen_at: "2025-01-12T10:00:00Z", alias: false, primary: false, bound_keys: 1, shares: 2,
-      });
+    const check = aliasCheck(address);
+    if (check.refusal) {
+      return HttpResponse.json({ type: "about:blank", title: "Conflict", status: 409, detail: check.refusal.detail, code: check.refusal.code, alias: check.refusal.alias }, { status: 409 });
     }
     p.aliases.push(address);
     p.addresses.push({ address, added_by: "lisa.chang@example.com", added_at: new Date().toISOString() });

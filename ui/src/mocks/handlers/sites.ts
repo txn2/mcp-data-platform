@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteRelease } from "@/api/portal/hooks/sites";
+import type { DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteDeployment, SiteRelease } from "@/api/portal/hooks/sites";
 import { siteFileHandlers, resetSiteFiles } from "./siteFiles";
 import { siteOpsHandlers } from "./siteOps";
 import { siteTypecheckHandlers } from "./siteTypecheck";
@@ -182,17 +182,37 @@ const jobs = new Map<string, SiteJob>();
 const release = (number: number, note: string, served_in: string[], kept_by: string[], base = number - 1, source = `patch index.html`): SiteRelease => ({
   id: `srel_${number}`, number, source, note, file_count: 418, total_bytes: 61_200_000, base,
   redirects: [{ from: "/old", to: "/new", status: 301 }], created_by: "jane.doe@example.com", created_at: at, served_in, kept_by,
+  changes: number === 5 ? { added: 418, changed: 0, removed: 0, size_change: 61_200_000 } : { added: 1, changed: 2, removed: 1, size_change: 1843 },
 });
 const removed = (number: number, note: string): SiteRelease => ({ ...release(number, note, [], []), pruned: true, pruned_at: "2026-11-10T03:00:00Z" });
 const releases: SiteRelease[] = [
   release(12, "New pricing page", ["dev"], ["dev"], 11, "edit pricing/index.html"),
   release(11, "Footer links, new logo", ["stage"], ["dev", "stage"]),
-  release(10, "Header spacing", [], ["dev"]),
+  release(10, "Header spacing", [], ["dev"], 0, "upload"),
   release(9, "Fall homepage", ["prod"], ["prod", "application shop"]),
   removed(8, "Try a new header"),
   removed(7, "Fix a typo"),
   release(5, "Launch", [], ["prod"], 0, "site-5.zip"),
 ];
+// Release 9's previous release, 8, was removed before it was counted.
+delete releases[3]!.changes;
+
+/** The moves each release's page lists (#2895), newest first, as the server sends them. */
+const releaseMoves = (n: number) =>
+  deploymentRows().filter((d) => d.to_release === n || d.from_release === n);
+
+/** The site's moves, newest first. */
+function deploymentRows(): SiteDeployment[] {
+  return [
+    { environment: "dev", action: "publish", from_release: 11, to_release: 12, actor: "jane.doe@example.com", created_at: at },
+    { environment: "dev", action: "publish", from_release: 10, to_release: 11, actor: "jane.doe@example.com", created_at: at },
+    { environment: "dev", action: "publish", from_release: 8, to_release: 10, actor: "jane.doe@example.com", created_at: at },
+    { environment: "dev", action: "publish", from_release: 7, to_release: 8, actor: "jane.doe@example.com", created_at: at },
+    { environment: "stage", action: "promote", from_release: 0, to_release: 11, actor: "jane.doe@example.com", decided_by: "elicitation", created_at: at },
+    { environment: "prod", action: "promote", from_release: 5, to_release: 9, actor: "sarah.chen@example.com", created_at: at },
+    { environment: "prod", action: "promote", from_release: 0, to_release: 5, actor: "sarah.chen@example.com", created_at: at },
+  ];
+}
 
 const page = () => new URLSearchParams(window.location.search).get("state");
 const find = (name: string) => sites.find((s) => s.name === name);
@@ -323,16 +343,19 @@ export const siteHandlers = [
     sites = sites.filter((s) => s.name !== params.site);
     return new HttpResponse(null, { status: 204 });
   }),
-  http.get(`${base}/:site/releases`, () => HttpResponse.json({ releases })),
+  http.get(`${base}/:site/releases`, ({ request }) => {
+    const find = (new URL(request.url).searchParams.get("find") ?? "").toLowerCase();
+    return HttpResponse.json({ releases: find ? releases.filter((r) => `${r.note} ${r.source}`.toLowerCase().includes(find)) : releases });
+  }),
   http.get(`${base}/:site/releases/:n`, ({ params }) => {
     const r = releases.find((x) => x.number === Number(params.n));
     if (!r) return HttpResponse.json({ detail: "no such release" }, { status: 404 });
-    if (r.pruned) return HttpResponse.json({ ...r, files: [] });
+    if (r.pruned) return HttpResponse.json({ ...r, files: [], deployments: releaseMoves(r.number) });
     const files = [
       { path: "index.html", content_type: "text/html", size: 38000, gzip_size: 9000, brotli_size: 7000 },
       { path: "404.html", content_type: "text/html", size: 6000 },
     ];
-    return HttpResponse.json({ ...r, files });
+    return HttpResponse.json({ ...r, files, deployments: releaseMoves(r.number) });
   }),
   http.get(`${base}/:site/compare`, ({ request }) => {
     const q = new URL(request.url).searchParams;
@@ -344,15 +367,7 @@ export const siteHandlers = [
     return HttpResponse.json({ from, to, changed: ["pricing/index.html", "css/site.css"], added: ["images/logo-2026.svg"], removed: ["images/logo.svg"], redirects_added: [{ from: "/a", to: "/b", status: 301 }], redirects_removed: [] });
   }),
   http.get(`${base}/:site/deployments`, ({ request }) => {
-    const all = [
-      { environment: "dev", action: "publish", from_release: 11, to_release: 12, actor: "jane.doe@example.com", created_at: at },
-      { environment: "dev", action: "publish", from_release: 10, to_release: 11, actor: "jane.doe@example.com", created_at: at },
-      { environment: "dev", action: "publish", from_release: 8, to_release: 10, actor: "jane.doe@example.com", created_at: at },
-      { environment: "dev", action: "publish", from_release: 7, to_release: 8, actor: "jane.doe@example.com", created_at: at },
-      { environment: "stage", action: "promote", from_release: 0, to_release: 11, actor: "jane.doe@example.com", created_at: at },
-      { environment: "prod", action: "promote", from_release: 5, to_release: 9, actor: "sarah.chen@example.com", created_at: at },
-      { environment: "prod", action: "promote", from_release: 0, to_release: 5, actor: "sarah.chen@example.com", created_at: at },
-    ];
+    const all = deploymentRows();
     const environment = new URL(request.url).searchParams.get("environment");
     return HttpResponse.json({ deployments: environment ? all.filter((d) => d.environment === environment) : all });
   }),

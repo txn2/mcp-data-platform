@@ -10649,6 +10649,62 @@ definitions:
       signed_in_at:
         type: string
     type: object
+  people.AliasCheck:
+    properties:
+      held_by:
+        description: HeldBy is the person whose primary address or alias it already
+          is.
+        type: string
+      last_seen_at:
+        type: string
+      moves:
+        allOf:
+        - $ref: '#/definitions/people.AliasMoves'
+        description: Moves is what is addressed to it and follows the person.
+      signed_in:
+        description: |-
+          SignedIn is set when someone signed in with the address, LastSeenAt to
+          when: it is a person of its own, never combined with another (#2883).
+        type: boolean
+    type: object
+  people.AliasMoves:
+    properties:
+      addresses:
+        description: Addresses are aliases the directory entry for the address held.
+        type: integer
+      directory_entry:
+        description: |-
+          DirectoryEntry is set when an entry an administrator added for the
+          address, never signed in, is removed: the person stands for it now.
+        type: boolean
+      shares:
+        description: Shares are active asset, collection, prompt, resource and folder
+          shares.
+        type: integer
+      site_grants:
+        description: SiteGrants are sites shared to the address.
+        type: integer
+      view_shares:
+        description: ViewShares are saved views shared to the address.
+        type: integer
+    type: object
+  people.Seen:
+    properties:
+      alias:
+        type: boolean
+      bound_keys:
+        type: integer
+      last_seen_at:
+        type: string
+      person:
+        type: boolean
+      primary:
+        type: boolean
+      shares:
+        type: integer
+      signed_in:
+        type: boolean
+    type: object
   peopleapi.AccessReport:
     properties:
       combined:
@@ -10701,6 +10757,18 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  peopleapi.AddressCheck:
+    properties:
+      address:
+        type: string
+      moves:
+        $ref: '#/definitions/people.AliasMoves'
+      refused:
+        allOf:
+        - $ref: '#/definitions/peopleapi.Refused'
+        description: Refused is the refusal an add would meet, absent when it would
+          be added.
     type: object
   peopleapi.AddressInput:
     properties:
@@ -10988,6 +11056,29 @@ definitions:
           $ref: '#/definitions/peopleapi.Change'
         type: array
       combine:
+        type: string
+    type: object
+  peopleapi.Refused:
+    properties:
+      alias:
+        allOf:
+        - $ref: '#/definitions/people.AliasCheck'
+        description: Alias is what was found for an address refused as an alias.
+      code:
+        type: string
+      detail:
+        example: resource not found
+        type: string
+      seen:
+        $ref: '#/definitions/people.Seen'
+      status:
+        example: 404
+        type: integer
+      title:
+        example: Not Found
+        type: string
+      type:
+        example: about:blank
         type: string
     type: object
   peopleapi.RoleGrant:
@@ -18766,6 +18857,13 @@ definitions:
           release built from a complete file set.
         example: 41
         type: integer
+      changes:
+        allOf:
+        - $ref: '#/definitions/site.ReleaseChanges'
+        description: |-
+          Changes is what the release changed from the release numbered before
+          it, recorded when it was written (#2895); nil when there was nothing
+          to compare against.
       contract:
         allOf:
         - $ref: '#/definitions/site.Contract'
@@ -18829,6 +18927,21 @@ definitions:
       source:
         type: string
       total_bytes:
+        type: integer
+    type: object
+  site.ReleaseChanges:
+    properties:
+      added:
+        example: 1
+        type: integer
+      changed:
+        example: 4
+        type: integer
+      removed:
+        example: 0
+        type: integer
+      size_change:
+        example: -2048
         type: integer
     type: object
   site.Routing:
@@ -19518,6 +19631,13 @@ definitions:
           release built from a complete file set.
         example: 41
         type: integer
+      changes:
+        allOf:
+        - $ref: '#/definitions/site.ReleaseChanges'
+        description: |-
+          Changes is what the release changed from the release numbered before
+          it, recorded when it was written (#2895); nil when there was nothing
+          to compare against.
       contract:
         allOf:
         - $ref: '#/definitions/site.Contract'
@@ -19529,6 +19649,14 @@ definitions:
         type: string
       created_by:
         type: string
+      deployments:
+        description: |-
+          Deployments is every move that put the release into an environment or
+          took it out, newest first, in the environments the caller can open
+          (#2895).
+        items:
+          $ref: '#/definitions/site.Deployment'
+        type: array
       file_count:
         type: integer
       files:
@@ -19607,6 +19735,13 @@ definitions:
           release built from a complete file set.
         example: 41
         type: integer
+      changes:
+        allOf:
+        - $ref: '#/definitions/site.ReleaseChanges'
+        description: |-
+          Changes is what the release changed from the release numbered before
+          it, recorded when it was written (#2895); nil when there was nothing
+          to compare against.
       contract:
         allOf:
         - $ref: '#/definitions/site.Contract'
@@ -29534,10 +29669,12 @@ paths:
       consumes:
       - application/json
       description: 'Adds an address that signs in as the person, matched only when
-        the identity provider says it is verified. Only an address the platform has
-        never seen can be added: one that signed in, has a key bound to it, receives
-        a share or already signs in as someone is refused with what was found. The
-        person is emailed at their primary address.'
+        the identity provider says it is verified. What is addressed to it follows
+        the person in the same transaction: its active shares, view shares and site
+        grants, and a directory entry an administrator added for it that never signed
+        in, whose assigned personas are dropped. It is refused only for an address
+        someone signed in with, which is a person of its own, and for one that is
+        already another person''s. The person is emailed at their primary address.'
       parameters:
       - description: The person's address
         in: path
@@ -29609,6 +29746,39 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Remove an address
+      tags:
+      - People
+  /admin/people/{email}/addresses/check:
+    get:
+      description: 'What adding the address would do, changing nothing: what is addressed
+        to it and would follow the person (shares, view shares, site grants, the addresses
+        and directory entry it brings), or the refusal the add would meet.'
+      parameters:
+      - description: The person's address
+        in: path
+        name: email
+        required: true
+        type: string
+      - description: The address to add
+        in: query
+        name: address
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/peopleapi.AddressCheck'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check an address before adding it
       tags:
       - People
   /admin/people/{email}/no-access:
@@ -46994,6 +47164,11 @@ paths:
         name: site
         required: true
         type: string
+      - description: Only the releases whose note, or a path of a file the release
+          wrote, holds this text, ignoring case (at most 200 characters)
+        in: query
+        name: find
+        type: string
       produces:
       - application/json
       responses:
@@ -47001,6 +47176,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/sitehttp.ReleaseList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
           schema:
@@ -47013,9 +47192,11 @@ paths:
       - Sites
   /portal/sites/{site}/releases/{number}:
     get:
-      description: The release's file list and redirect map. Its files are served
-        only on the site's own origins, never by this route. Someone who does not
-        manage the site sees only the environments they can open, and not its source.
+      description: The release's file list, redirect map, what it changed from the
+        release before it, and every move that put it into an environment or took
+        it out, newest first. Its files are served only on the site's own origins,
+        never by this route. Someone who does not manage the site sees only the environments
+        they can open, and their moves, and not its source.
       parameters:
       - description: Site name or id
         in: path

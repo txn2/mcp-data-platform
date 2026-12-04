@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/toolhelp"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -143,13 +144,16 @@ const (
 	// fbActionEdit and fbActionDelete change one message (#2514).
 	fbActionEdit   = "edit"
 	fbActionDelete = "delete"
+	// fbActionReport files a report to the platform's operator (#2891).
+	fbActionReport = "report"
 
 	// JSON field names used in MCP tool result payloads.
-	fieldAssetID = "asset_id"
-	fieldMessage = "message"
-	fieldTotal   = "total"
-	fieldLimit   = "limit"
-	fieldOffset  = "offset"
+	fieldAssetID      = "asset_id"
+	fieldCollectionID = "collection_id"
+	fieldMessage      = "message"
+	fieldTotal        = "total"
+	fieldLimit        = "limit"
+	fieldOffset       = "offset"
 
 	// defaultChangeSummary labels a content version whose author supplied no
 	// change_summary.
@@ -305,15 +309,14 @@ type manageFeedbackInput struct {
 	Limit  int `json:"limit,omitempty"`
 	Offset int `json:"offset,omitempty"`
 
-	// create with topic=platform (#2820): a report to the platform's
-	// operator, in structured fields rather than a body.
-	Topic      string   `json:"topic,omitempty"`
+	// action=report (#2820, #2891): a report to the platform's operator, in
+	// structured fields rather than a body.
 	TryingTo   string   `json:"trying_to,omitempty"`
 	BlockedBy  string   `json:"blocked_by,omitempty"`
 	Tool       string   `json:"tool,omitempty"`
 	Suggestion string   `json:"suggestion,omitempty"`
 	Calls      []string `json:"calls,omitempty"`
-	// kind=improvement with topic=platform (#2885).
+	// action=report kind=improvement (#2885).
 	Observed    string `json:"observed,omitempty"`
 	Proposal    string `json:"proposal,omitempty"`
 	Benefit     string `json:"benefit,omitempty"`
@@ -430,7 +433,7 @@ type Toolkit struct {
 	// self is the platform's own HTTP handler, through which manage_feedback
 	// opens a thread as its caller (#2371); see SetSelfHandler.
 	self selfcall.Handler
-	// platformFeedback is the service manage_feedback topic=platform posts
+	// platformFeedback is the service manage_feedback action=report posts
 	// to (#2820), bound by the server once channels are assembled.
 	platformFeedback atomic.Pointer[PlatformFeedback]
 	actions          map[string]manageActionHandler
@@ -747,9 +750,10 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		Name:  feedbackToolName,
 		Title: "Manage Feedback",
 		Description: "Reviews and responds to human feedback on your work, and reports to the platform's operator what the " +
-			"platform could not do for you or could do better: action=create target_type=standalone topic=platform, " +
+			"platform could not do for you or could do better: action=report, " +
 			"kind=blocked (the first time a refusal you cannot fix, a missing tool or parameter, or a gate forces a " +
-			"workaround) or kind=improvement (a specific change that would have saved you calls, tokens or a workaround). " +
+			"workaround; trying_to and blocked_by) or kind=improvement (a specific change that would have saved you calls, tokens " +
+			"or a workaround; observed, proposal and benefit). A report takes no body or target, and is never a thread. " +
 			"Call action=list with NO target to get all pending feedback across the assets and collections you own " +
 			"or can edit AND the shared general channel (newest first, excluding your own threads, plus any " +
 			"awaiting your validation) — use this to 'review and act on any pending feedback'. " +
@@ -769,6 +773,9 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		// delete removes a message's text from the thread (#2514).
 		Annotations: toolkit.WriteAnnotations(true),
 	}, t.handleManageFeedback)
+	// topic=platform was how a report was filed before action=report (#2891).
+	toolhelp.RetireParameter(feedbackToolName, "topic",
+		"a report to the platform's operator is filed with action=report, which takes the same fields and no target")
 
 	t.registerPrompts(s)
 }
@@ -1018,7 +1025,7 @@ func (t *Toolkit) handleManageFeedback(ctx context.Context, _ *mcp.CallToolReque
 	handler, ok := t.feedbackActions[input.Action]
 	if !ok {
 		return toolkit.ErrorResult(fmt.Sprintf(
-			"invalid action %q: must be one of: list, create, get, reply, resolve, request_validation, respond_validation, edit, delete",
+			"invalid action %q: must be one of: list, create, get, reply, resolve, request_validation, respond_validation, edit, delete, report",
 			input.Action)), nil, nil
 	}
 	return handler(ctx, input)
@@ -1067,6 +1074,7 @@ func (t *Toolkit) buildFeedbackActions() map[string]feedbackActionHandler {
 		fbActionRespondValidation: t.handleRespondValidation,
 		fbActionEdit:              t.handleEditMessage,
 		fbActionDelete:            t.handleDeleteMessage,
+		fbActionReport:            t.handleReport,
 	}
 }
 

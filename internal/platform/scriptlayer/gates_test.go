@@ -152,7 +152,7 @@ func TestGates_ARefusalCarriesThePlatformFeedbackNoteOnce(t *testing.T) {
 	ctx := session("dps_gate_1", "analyst")
 	first := resultFields(t, call(t, h, ctx, in))
 	require.Equal(t, "invalid", first[fieldStatus])
-	assert.Contains(t, first["platform_feedback"], "topic=platform")
+	assert.Contains(t, first["platform_feedback"], "action=report")
 	assert.Equal(t, feedbackprompt.LabelGate, middleware.GetPlatformContext(ctx).FeedbackPrompt)
 	assert.NotContains(t, resultFields(t, call(t, h, ctx, in)), "platform_feedback", "given once per session")
 	assert.NotContains(t, resultFields(t, call(t, h, session("dps_gate_2", "viewer"), in)), "platform_feedback")
@@ -160,9 +160,9 @@ func TestGates_ARefusalCarriesThePlatformFeedbackNoteOnce(t *testing.T) {
 	big := manageScriptInput{Command: cmdCreate, Name: "big", Source: strings.Repeat("#", script.MaxSourceBytes+1)}
 	res := call(t, h, session("dps_gate_3", "analyst"), big)
 	assert.Contains(t, resultText(res), "over the")
-	assert.Contains(t, resultText(res), "topic=platform")
+	assert.Contains(t, resultText(res), "action=report")
 	res = call(t, h, session("dps_gate_3", "analyst"), big)
-	assert.NotContains(t, resultText(res), "topic=platform", "given once per session")
+	assert.NotContains(t, resultText(res), "action=report", "given once per session")
 	assert.NotContains(t, resultText(call(t, h, session("dps_gate_4", "analyst"), manageScriptInput{Command: cmdCreate, Name: "x"})),
-		"topic=platform", "a refusal other than the size limit carries nothing")
+		"action=report", "a refusal other than the size limit carries nothing")
 }
