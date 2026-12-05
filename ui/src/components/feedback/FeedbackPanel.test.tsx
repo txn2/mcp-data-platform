@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/api/portal/hooks", () => ({
+  useSignoff: () => ({ data: undefined }),
   useInfiniteThreads: () => ({
     data: { data: [{ id: "t1", status: "open", requires_resolution: true }] },
     isLoading: false,
@@ -19,7 +20,11 @@ vi.mock("./ThreadList", () => ({
   ),
 }));
 vi.mock("./ThreadDetail", () => ({
-  ThreadDetail: ({ sheet }: { sheet?: unknown }) => <div>thread {sheet ? "on the sheet" : "in the column"}</div>,
+  ThreadDetail: ({ sheet, threadId }: { sheet?: unknown; threadId: string }) => (
+    <div>
+      thread {threadId} {sheet ? "on the sheet" : "in the column"}
+    </div>
+  ),
 }));
 
 import { FeedbackPanel } from "./FeedbackPanel";
@@ -37,7 +42,7 @@ describe("FeedbackPanel", () => {
     expect(screen.getAllByRole("button", { name: "Make the feedback sheet bigger" })).toHaveLength(2);
     expect(screen.getByText(/1 open · 1 need resolution/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("open thread t1"));
-    expect(screen.getByText("thread on the sheet")).toBeInTheDocument();
+    expect(screen.getByText("thread t1 on the sheet")).toBeInTheDocument();
     expect(screen.queryByText(/1 open/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Close feedback" })).toBeNull();
   });
@@ -47,8 +52,15 @@ describe("FeedbackPanel", () => {
     expect(screen.queryByTestId("sheet-handle")).toBeNull();
     expect(screen.queryByRole("button", { name: "Make the feedback sheet bigger" })).toBeNull();
     fireEvent.click(screen.getByText("open thread t1"));
-    expect(screen.getByText("thread in the column")).toBeInTheDocument();
+    expect(screen.getByText("thread t1 in the column")).toBeInTheDocument();
     expect(screen.getByText(/1 open/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close feedback" })).toBeInTheDocument();
+  });
+
+  // #2906: a notification's link opens the panel on its thread.
+  it("opens on the thread it is handed", () => {
+    render(<FeedbackPanel target={target} canModerate={false} onClose={vi.fn()} initialThreadId="t7" />);
+    expect(screen.getByText("thread t7 in the column")).toBeInTheDocument();
+    expect(screen.queryByText("open thread t1")).toBeNull();
   });
 });

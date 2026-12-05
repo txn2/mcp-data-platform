@@ -1,12 +1,12 @@
 import { useCallback, useState } from "react";
 import { Plus, Trash2, Webhook } from "lucide-react";
-import { useSetWebhookAlertSettings, useWebhookAlertSettings, useWebhookSources } from "@/api/admin/hooks";
+import { recipientsOf, useSetWebhookAlertSettings, useWebhookAlertSettings, useWebhookSources } from "@/api/admin/hooks";
 import type { WebhookAlertSettings, WebhookSourceRules, WebhookThresholds } from "@/api/admin/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ChannelsPicker } from "./ChannelsPicker";
+import { WhoIsTold } from "./WhoIsTold";
 import { SettingsCard } from "./panels";
 import { SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
@@ -82,10 +82,11 @@ export function WebhookAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
           <ReplicaConditions draft={draft} onChange={s.edit} disabled={isReadOnly} />
           <SourceDefaults draft={draft} onChange={s.edit} disabled={isReadOnly} />
           <SourceOverrides draft={draft} onChange={s.edit} disabled={isReadOnly} />
-          <ChannelsPicker
-            selected={draft.channels}
-            onChange={(channels) => s.edit({ ...draft, channels })}
-            help="Each condition is posted at warning and at critical, then repeated per the channel's repeat window until it clears, when it is posted once more."
+          <WhoIsTold
+            value={recipientsOf(draft.recipients)}
+            disabled={isReadOnly}
+            channelsHelp="Each condition is posted at warning and at critical, then repeated per the channel's repeat window until it clears, when it is posted once more."
+            onChange={(recipients) => s.edit({ ...draft, recipients })}
           />
         </div>
       )}

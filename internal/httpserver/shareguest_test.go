@@ -142,14 +142,20 @@ func TestUnsubscribeURLFn(t *testing.T) {
 	if fn == nil {
 		t.Fatal("key + base URL must yield a builder")
 	}
-	link := fn("bob@example.com")
+	link := fn("bob@example.com", notification.CategoryComment)
 	if !strings.HasPrefix(link, "https://platform.example.com/portal/notifications/unsubscribe?tok=") {
 		t.Errorf("unexpected link: %s", link)
+	}
+	if !strings.HasSuffix(link, "&c="+notification.CategoryComment) {
+		t.Errorf("the link names the email's category: %s", link)
+	}
+	if strings.Contains(fn("bob@example.com", ""), "&c=") {
+		t.Error("a digest of several categories names none")
 	}
 
 	// The minted token verifies under the same derived key the mounted
 	// handler uses.
-	tok := strings.TrimPrefix(link, "https://platform.example.com/portal/notifications/unsubscribe?tok=")
+	tok := strings.TrimSuffix(strings.TrimPrefix(link, "https://platform.example.com/portal/notifications/unsubscribe?tok="), "&c="+notification.CategoryComment)
 	key := deriveUnsubKey(p)
 	email, ok := unsubhttp.VerifyUnsubToken(key, tok)
 	if !ok || email != "bob@example.com" {
@@ -260,11 +266,10 @@ func (f *fakePrefsStore) Get(_ context.Context, email string) (notification.Pref
 	if f.getErr != nil {
 		return notification.Prefs{}, f.getErr
 	}
-	p := notification.DefaultPrefs(email)
 	if mode, ok := f.modes[email]; ok {
-		p.Mode = mode
+		return notification.Prefs{Email: email, Categories: notification.AllCategories(mode).Categories}, nil
 	}
-	return p, nil
+	return notification.DefaultPrefs(email), nil
 }
 
 func (f *fakePrefsStore) Set(_ context.Context, email string, u notification.PrefsUpdate) (notification.Prefs, error) {
@@ -306,11 +311,8 @@ func TestResubscribeFn(t *testing.T) {
 	if prefs.lastEmail != "bob@example.com" {
 		t.Errorf("write must use the canonical address, got %q", prefs.lastEmail)
 	}
-	if prefs.lastSet.Mode == nil || *prefs.lastSet.Mode != notification.ModeImmediate {
-		t.Errorf("resubscribe must restore immediate delivery, got %+v", prefs.lastSet)
-	}
-	if prefs.lastSet.SharesEnabled != nil || prefs.lastSet.CommentsEnabled != nil {
-		t.Error("resubscribe must touch nothing but the mode")
+	if len(prefs.lastSet.Categories) != 1 || prefs.lastSet.Categories[notification.CategoryShare] != notification.ModeImmediate {
+		t.Errorf("resubscribe must restore immediate share email and touch nothing else, got %+v", prefs.lastSet)
 	}
 
 	if err := resubscribeFn(&fakePrefsStore{setErr: errors.New("db down")})(context.Background(), "x@y.z"); err == nil {

@@ -48,6 +48,7 @@ export interface ChannelFormState {
   max_per_hour: string;
   format: string;
   delivery_list: boolean;
+  reply_to: string;
 }
 
 export const blankChannelForm: ChannelFormState = {
@@ -63,6 +64,7 @@ export const blankChannelForm: ChannelFormState = {
   max_per_hour: "",
   format: "text",
   delivery_list: false,
+  reply_to: "",
 };
 
 // usesConnection and usesTarget are the two rules a kind's fields follow. An
@@ -91,6 +93,7 @@ export function channelFormFrom(ch: NotificationChannel): ChannelFormState {
     max_per_hour: String(ch.max_per_hour ?? ""),
     format: ch.format ?? "text",
     delivery_list: ch.delivery_list ?? false,
+    reply_to: ch.reply_to ?? "",
   };
 }
 
@@ -111,5 +114,18 @@ export function channelInputFrom(form: ChannelFormState): NotificationChannelInp
     max_per_hour: form.max_per_hour ? Number(form.max_per_hour) : undefined,
     format: form.kind === "webhook" ? form.format : undefined,
     delivery_list: form.kind === "email" ? form.delivery_list : undefined,
+    reply_to: form.kind === "email" ? form.reply_to.trim() : undefined,
   };
+}
+
+// replyToProblem says what is wrong with a Reply-To as typed, or null when it
+// reads as one plain address or is empty (#2903). It is the form's early
+// word; the API holds the rule and refuses whatever this lets through.
+export function replyToProblem(value: string): string | null {
+  const v = value.trim();
+  if (v === "") return null;
+  if (/[\s,;<>"]/.test(v) || !/^[^@]+@[^@]+$/.test(v)) {
+    return "Enter one address with no name, such as web@example.com.";
+  }
+  return null;
 }

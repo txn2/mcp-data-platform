@@ -439,3 +439,51 @@ func TestRender_FeedbackReceived(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, email.Subject, "Your feedback was received")
 }
+
+// TestRender_ThreadStatus holds #2908's sentence: the change, and whose
+// feedback it was, with no quotation of anyone's words.
+func TestRender_ThreadStatus(t *testing.T) {
+	base := notification.Payload{
+		Kind: notification.KindThreadStatus, ItemID: "th1", ItemTitle: "Q3 revenue",
+		Actor: "sam@b.io", Link: "https://x.io/portal/assets/a1#thread-th1", Message: "stale text",
+	}
+	for status, want := range map[string]string{
+		"resolved":     `sam@b.io resolved your feedback on "Q3 revenue"`,
+		"open":         `sam@b.io reopened your feedback on "Q3 revenue"`,
+		"wont_fix":     `sam@b.io marked your feedback on "Q3 revenue" Won't fix`,
+		"answered":     `sam@b.io marked your feedback on "Q3 revenue" Answered`,
+		"acknowledged": `sam@b.io marked your feedback on "Q3 revenue" Acknowledged`,
+		"":             `sam@b.io changed the status of your feedback on "Q3 revenue"`,
+	} {
+		p := base
+		p.Status, p.Yours = status, true
+		assert.Equal(t, want, Subject(notification.Notification{Payload: p}), status)
+	}
+	p := base
+	p.Status = "resolved"
+	n := notification.Notification{Payload: p}
+	assert.Equal(t, `sam@b.io resolved the feedback on "Q3 revenue"`, Subject(n), "a participant's row")
+	item := buildItem(n)
+	assert.Empty(t, item.Message)
+	assert.Equal(t, "Open the thread", item.LinkText)
+	n.Payload.Link = ""
+	assert.Empty(t, buildItem(n).LinkText)
+
+	email, err := testRenderer(t).Render([]notification.Notification{n})
+	require.NoError(t, err)
+	assert.Contains(t, email.Subject, "resolved the feedback")
+}
+
+// TestRender_ValidationRequest holds #2908's ask to the feedback's author.
+func TestRender_ValidationRequest(t *testing.T) {
+	n := notification.Notification{Payload: notification.Payload{
+		Kind: notification.KindValidationRequest, ItemID: "th1", ItemTitle: "Q3 revenue",
+		Actor: "sam@b.io", Link: "https://x.io/portal/assets/a1#thread-th1",
+	}}
+	assert.Equal(t, `sam@b.io asks you to validate your feedback on "Q3 revenue"`, Subject(n))
+	item := buildItem(n)
+	assert.Equal(t, validationRequestBody, item.Body)
+	assert.Equal(t, "Validate", item.LinkText)
+	n.Payload.Link = ""
+	assert.Empty(t, buildItem(n).LinkText)
+}

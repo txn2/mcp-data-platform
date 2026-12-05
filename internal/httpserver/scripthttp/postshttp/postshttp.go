@@ -86,6 +86,14 @@ type Post struct {
 	// the post because they turned email notifications off (#2743); the run
 	// page states it beside the deliveries.
 	OptedOut int `json:"opted_out" example:"0"`
+	// ReplyTo is the Reply-To an email channel's post carried, and
+	// ReplyToFrom whose it was: "sender" (the script's reply_to) or
+	// "channel" (the channel's default). ReplyToRefused is why the script's
+	// reply_to was not used, completing "reply_to ...", such as "held a line
+	// break"; it never holds the value (#2903).
+	ReplyTo        string `json:"reply_to,omitempty" example:"dana.reyes@example.org"`
+	ReplyToFrom    string `json:"reply_to_from,omitempty" example:"sender"`
+	ReplyToRefused string `json:"reply_to_refused,omitempty" example:"held a line break"`
 }
 
 // postsResponse is the route's answer.
@@ -130,6 +138,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		out.Posts = append(out.Posts, Post{
 			Channel: p.Channel, Title: p.Title, QueuedAt: p.QueuedAt, Status: statusOf(p),
 			Deliveries: p.Deliveries, Sent: p.Sent, Failed: p.Failed, SentAt: p.LastSentAt, LastError: p.LastError, OptedOut: p.OptedOut,
+			ReplyTo: p.ReplyTo, ReplyToFrom: p.ReplyToFrom, ReplyToRefused: p.ReplyToRefused,
 		})
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

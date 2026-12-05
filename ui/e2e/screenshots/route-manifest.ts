@@ -392,9 +392,9 @@ export const routes: ScreenshotRoute[] = [
   },
   {
     // AuditLogPage's real hash tabs are
-    // mcp/apigateway/health/indexing/events/notifications (there is no
+    // mcp/apigateway/health/indexing/events/delivery (there is no
     // "overview" tab; the default is "mcp"). The "indexing" tab is where
-    // IndexingPage renders and "notifications" is the email-delivery monitor.
+    // IndexingPage renders and "delivery" is Delivery history (#2909).
     // Capturing all six keeps this in sync with the merged Dashboard activity
     // view.
     slug: "admin-audit",
@@ -406,7 +406,7 @@ export const routes: ScreenshotRoute[] = [
       "health",
       "indexing",
       "events",
-      "notifications",
+      "delivery",
     ],
   },
   {

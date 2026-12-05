@@ -29,8 +29,9 @@ import (
 // has saved a list no longer serves the seed, so a criterion here saves the
 // administrator persona explicitly.
 //
-// Wire forms: the settings PUT body is one JSON object (personas, recipients
-// and channels JSON arrays of strings, acknowledge_author a JSON boolean); the
+// Wire forms: the settings PUT body is one JSON object (recipients an object
+// whose people, personas and channels are JSON arrays of strings, #2909;
+// acknowledge_author a JSON boolean); the
 // thread POST body is one JSON object with kind, target_type and body strings;
 // the reply POST body likewise; GETs carry no body.
 
@@ -48,6 +49,12 @@ type issue2603Row struct {
 	Link      string `json:"link"`
 }
 
+// issue2603List is the list's recipients: people by address and personas,
+// with no channels (#2909).
+func issue2603List(people, personas []string) map[string]any {
+	return map[string]any{"people": people, "personas": personas, "channels": []string{}}
+}
+
 // issue2603Save stores a list and restores the one in force when the test ends.
 func issue2603Save(t *testing.T, admin *client, list map[string]any) map[string]any {
 	t.Helper()
@@ -57,8 +64,7 @@ func issue2603Save(t *testing.T, admin *client, list map[string]any) map[string]
 	}
 	t.Cleanup(func() {
 		admin.rest(http.MethodPut, issue2603Settings, jsonBody(t, map[string]any{
-			"personas": before["personas"], "recipients": before["recipients"], "channels": before["channels"],
-			"acknowledge_author": before["acknowledge_author"],
+			"recipients": before["recipients"], "acknowledge_author": before["acknowledge_author"],
 		}))
 	})
 	status, saved := admin.rest(http.MethodPut, issue2603Settings, jsonBody(t, list))
@@ -134,7 +140,8 @@ func TestIssue2603_ANewGeneralPostReachesTheList(t *testing.T) {
 	admin := connect(t)
 	team := fmt.Sprintf("requests-%d@example.com", time.Now().UnixNano())
 	saved := issue2603Save(t, admin, map[string]any{
-		"personas": []string{"admin"}, "recipients": []string{team}, "channels": []string{}, "acknowledge_author": true,
+		"recipients":         issue2603List([]string{team}, []string{"admin"}),
+		"acknowledge_author": true,
 	})
 	people, _ := saved["people"].([]any)
 	if !strings.Contains(fmt.Sprint(people), issue2603Admin) || !strings.Contains(fmt.Sprint(people), team) {
@@ -164,7 +171,8 @@ func TestIssue2603_AReplyReachesTheListAndTheAuthor(t *testing.T) {
 	admin := connect(t)
 	team := fmt.Sprintf("requests-%d@example.com", time.Now().UnixNano())
 	issue2603Save(t, admin, map[string]any{
-		"personas": []string{}, "recipients": []string{team, issue2603Admin}, "channels": []string{}, "acknowledge_author": false,
+		"recipients":         issue2603List([]string{team, issue2603Admin}, []string{}),
+		"acknowledge_author": false,
 	})
 	id, title := issue2603Post(t, connectAs(t, "acme-analyst-key"))
 	status, reply := admin.rest(http.MethodPost, "/api/v1/portal/threads/"+id+"/events", jsonBody(t, map[string]any{
@@ -202,7 +210,8 @@ func TestIssue2603_AReplyReachesTheListAndTheAuthor(t *testing.T) {
 func TestIssue2603_AListThatReachesNobodySaysSo(t *testing.T) {
 	admin := connect(t)
 	saved := issue2603Save(t, admin, map[string]any{
-		"personas": []string{}, "recipients": []string{}, "channels": []string{}, "acknowledge_author": true,
+		"recipients":         issue2603List([]string{}, []string{}),
+		"acknowledge_author": true,
 	})
 	if warnings, _ := saved["warnings"].([]any); !strings.Contains(fmt.Sprint(warnings), "reaches_nobody") {
 		t.Errorf("an empty list's warnings = %v", saved["warnings"])
@@ -218,8 +227,8 @@ func TestIssue2603_AListThatReachesNobodySaysSo(t *testing.T) {
 	}
 
 	for _, bad := range []map[string]any{
-		{"personas": []string{"no-such-persona"}},
-		{"recipients": []string{"not an address"}},
+		{"recipients": issue2603List([]string{}, []string{"no-such-persona"})},
+		{"recipients": issue2603List([]string{"not an address"}, []string{})},
 	} {
 		if status, body := admin.rest(http.MethodPut, issue2603Settings, jsonBody(t, bad)); status != http.StatusBadRequest {
 			t.Errorf("saving %v answered %d %v; want 400", bad, status, body)

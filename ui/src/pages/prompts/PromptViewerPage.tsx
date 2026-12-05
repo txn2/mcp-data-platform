@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { MessageSquare } from "lucide-react";
-import { useMyPrompts, useUpdateMyPrompt, useDeleteMyPrompt, useCreateAsset, useSharedPrompts } from "@/api/portal/hooks";
+import { useMarkReadAbout, useMyPrompts, useUpdateMyPrompt, useDeleteMyPrompt, useCreateAsset, useSharedPrompts } from "@/api/portal/hooks";
 import { KnowledgeBacklinks } from "@/components/knowledge/KnowledgeBacklinks";
 import { useAuthStore } from "@/stores/auth";
 import { ShareDialog } from "@/components/ShareDialog";
@@ -47,6 +47,7 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
     const shared = (sharedData ?? []).map((s) => s.prompt);
     return [...(data?.personal ?? []), ...(data?.available ?? []), ...shared].find((p) => p.id === promptId);
   }, [data, sharedData, promptId]);
+  useMarkReadAbout(prompt?.id);
 
   // Owner = a personal prompt the current user owns. A prompt shared with the
   // user is also personal-scoped but owned by someone else, so it is read-only.

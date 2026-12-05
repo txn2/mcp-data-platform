@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  useMarkReadAbout,
+  useRequestValidation,
   useThread,
   useThreadEvents,
   useUndoStatusChange,
@@ -10,6 +12,8 @@ import type { Thread, ThreadEvent, ThreadStatus } from "@/api/portal/types";
 import { useAuthStore } from "@/stores/auth";
 import type { PanelSheetState } from "@/components/layout/PageArea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { toldText } from "@/components/inbox/waitingText";
 import { ShareToast, useShareToast } from "@/components/share/ShareToast";
 import { targetOfThread } from "./targetFilter";
 import { STATUS_LABEL } from "./meta";
@@ -47,15 +51,56 @@ function canApplyKnowledge(me: Viewer): boolean {
 }
 
 // useThreadPermissions resolves what the reader may do with this thread. The
-// backend enforces all of it; these only decide what is offered.
+// backend enforces all of it; these only decide what is offered. Who may
+// change the status is the server's answer on the thread (#2908): its
+// author, the item's owner or editor, an administrator, or on a General
+// thread a person on the General feedback list.
 function useThreadPermissions(thread: Thread | undefined, canModerate: boolean) {
   const me = useAuthStore((s) => s.user);
   const isAuthor = isThreadAuthor(me, thread);
+  const mayModerate = canModerate || me?.is_admin === true || isAuthor;
   return {
     isAuthor,
-    mayModerate: canModerate || me?.is_admin === true || isAuthor,
+    mayModerate,
+    mayChangeStatus: mayModerate || thread?.permissions?.change_status === true,
     canApply: canApplyKnowledge(me),
   };
+}
+
+/** askedAt is when the waiting validation request was made: the last one on the timeline. */
+function askedAt(events: ThreadEvent[] | undefined): string {
+  const asked = [...(events ?? [])].reverse().find((e) => e.event_type === "validation_request");
+  return asked ? new Date(asked.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+}
+
+/**
+ * ValidationAsk is asking the author to confirm a resolution, from the thread
+ * (#2908), and, once asked, who it waits on. The server refuses asking
+ * someone who can no longer open what the thread is about, and says so.
+ */
+function ValidationAsk({ thread, events, isAuthor }: { thread: Thread; events: ThreadEvent[] | undefined; isAuthor: boolean }) {
+  const ask = useRequestValidation();
+  if (thread.validation_state === "pending" && !isAuthor) {
+    const at = askedAt(events);
+    return (
+      <p className="border-b bg-muted/40 px-3 py-2 text-xs text-muted-foreground" data-testid="validation-waiting">
+        Waiting for {thread.author_email} to validate{at ? `, asked at ${at}` : ""}. It is in their Waiting on you list.
+      </p>
+    );
+  }
+  if (!thread.permissions?.request_validation) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+      <Button size="xs" variant="outline" disabled={ask.isPending} onClick={() => ask.mutate(thread.id)}>
+        Ask {thread.author_email} to validate
+      </Button>
+      {ask.error && (
+        <p role="alert" className="text-xs text-destructive">
+          {ask.error.message}
+        </p>
+      )}
+    </div>
+  );
 }
 
 // Capturing is offered only where it can land: an unlinked correction or
@@ -63,6 +108,21 @@ function useThreadPermissions(thread: Thread | undefined, canModerate: boolean) 
 function offersCapture(thread: Thread, canApply: boolean): boolean {
   if (thread.insight_id || !canApply) return false;
   return thread.kind === "correction" || thread.kind === "suggestion";
+}
+
+/**
+ * GeneralListNote says why a person on the General feedback list can change a
+ * General thread's status (#2908); an administrator or the author knows why.
+ */
+function GeneralListNote({ thread, isAuthor }: { thread: Thread; isAuthor: boolean }) {
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
+  const onList = thread.target_type === "standalone" && thread.permissions?.change_status === true;
+  if (!onList || isAuthor || isAdmin) return null;
+  return (
+    <p className="border-b px-3 py-2 text-xs text-muted-foreground" data-testid="general-list-note">
+      You are on the General feedback list, so you can change its status.
+    </p>
+  );
 }
 
 /** ThreadPanels is what may be done with the thread beyond replying: capture
@@ -82,11 +142,13 @@ function ThreadPanels({
 }) {
   return (
     <>
+      <GeneralListNote thread={thread} isAuthor={isAuthor} />
       {offersCapture(thread, canApply) && (
         <CaptureInsightPanel key={thread.id} threadId={thread.id} title={thread.title} events={events} loading={loading} />
       )}
       {thread.insight_id && <KnowledgeChainPanel threadId={thread.id} insightId={thread.insight_id} />}
       {thread.validation_state === "pending" && isAuthor && <ValidationPanel threadId={thread.id} />}
+      <ValidationAsk thread={thread} events={events} isAuthor={isAuthor} />
     </>
   );
 }
@@ -124,7 +186,7 @@ function useNow(): number {
  * notice saying what changed with an Undo, and the same Undo on the line the
  * change wrote, while the server would still allow it.
  */
-function useStatusChange(threadId: string, events: ThreadEvent[] | undefined) {
+function useStatusChange(threadId: string, events: ThreadEvent[] | undefined, thread: Thread | undefined) {
   const update = useUpdateThread();
   const undo = useUndoStatusChange();
   const latestEvents = useRef(events);
@@ -139,21 +201,26 @@ function useStatusChange(threadId: string, events: ThreadEvent[] | undefined) {
     const latest = undoableStatusEvent(latestEvents.current, myEmail, Date.now());
     if (latest) undo.mutate({ threadId, eventId: latest.id });
   }, [threadId, myEmail, undo]);
+  // The notice says who is told and when: the undo window's close (#2908).
   const change = (status: ThreadStatus) =>
     update.mutate(
       { id: threadId, status },
-      { onSuccess: () => toast.show(`Status set to ${STATUS_LABEL[status]}`, undoLatest) },
+      {
+        onSuccess: (res) =>
+          toast.show(`${STATUS_LABEL[status]}. ${toldText(res.status_notice, thread?.author_email ?? "")}`, undoLatest),
+      },
     );
   return { update, undo, toast, undoableId, change };
 }
 
 export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, onClose }: Props) {
   const { data: thread } = useThread(threadId);
+  useMarkReadAbout(thread ? threadId : undefined);
   const { data: events, isLoading } = useThreadEvents(threadId);
   const del = useDeleteThread();
-  const { isAuthor, mayModerate, canApply } = useThreadPermissions(thread, canModerate);
+  const { isAuthor, mayModerate, mayChangeStatus, canApply } = useThreadPermissions(thread, canModerate);
   const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
-  const status = useStatusChange(threadId, events);
+  const status = useStatusChange(threadId, events, thread);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   if (!thread) {
@@ -169,7 +236,7 @@ export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, 
         onBack={onBack}
         onDelete={() => del.mutate(threadId, { onSuccess: onDeleted })}
         statusControl={
-          mayModerate ? (
+          mayChangeStatus ? (
             <StatusMenu status={thread.status} disabled={status.update.isPending} onChange={status.change} />
           ) : undefined
         }
@@ -217,7 +284,7 @@ export function ThreadDetail({ threadId, canModerate, onBack, onDeleted, sheet, 
       <ReplyComposer
         threadId={threadId}
         thread={thread}
-        mayResolve={mayModerate}
+        mayResolve={mayChangeStatus}
         collapsible={Boolean(sheet)}
         onOpen={() => scrollToEnd(scrollRef.current)}
       />

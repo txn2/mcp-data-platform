@@ -78,7 +78,7 @@ func TestSetConnAlert(t *testing.T) {
 	res := doJSON(t, mux, http.MethodPut, connAlertPath, map[string]any{
 		"enabled":              true,
 		"escalate_after_hours": 6,
-		"recipients":           []string{"Ops <OPS@Example.com>", "ops@example.com"},
+		"recipients":           map[string]any{"people": []string{"Ops <OPS@Example.com>", "ops@example.com"}},
 	})
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d; want 200: %s", res.Code, res.Body.String())
@@ -90,7 +90,7 @@ func TestSetConnAlert(t *testing.T) {
 		t.Errorf("author = %q", store.author)
 	}
 	view := decodeConnView(t, res.Body.Bytes())
-	if len(view.Recipients) != 1 || view.Recipients[0] != "ops@example.com" {
+	if len(view.Recipients.People) != 1 || view.Recipients.People[0] != "ops@example.com" {
 		t.Errorf("recipients = %v; the response must show what was stored, normalized", view.Recipients)
 	}
 	if len(view.Warnings) != 0 {
@@ -105,7 +105,7 @@ func TestSetConnAlert_Refusals(t *testing.T) {
 		body map[string]any
 	}{
 		{"an out-of-range window", map[string]any{"escalate_after_hours": 100000}},
-		{"an unparseable address", map[string]any{"recipients": []string{"nope"}}},
+		{"an unparseable address", map[string]any{"recipients": map[string]any{"people": []string{"nope"}}}},
 		{"an unknown field", map[string]any{"escalate_after_hourz": 6}},
 	}
 	for _, tt := range tests {

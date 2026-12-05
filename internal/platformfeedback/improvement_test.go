@@ -15,6 +15,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 func validImprovement() Post {
@@ -72,7 +73,7 @@ func TestCheckKind(t *testing.T) {
 // proposal with the fields in the body and data.
 func TestSubmit_AnImprovementIsStoredWithItsFields(t *testing.T) {
 	svc, mock, sender := wired(t, []float32{1, 0, 0})
-	expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops"}})
+	expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}})
 	mock.ExpectQuery(qReportsSince).WillReturnRows(sqlmock.NewRows([]string{"s", "p"}).AddRow(0, 0))
 	mock.ExpectQuery(qOpen).WithArgs(KindImprovement, candidatesLimit).WillReturnRows(openRows())
 	mock.ExpectBegin()
@@ -118,7 +119,7 @@ func TestSubmit_ARepeatOfAClosedPostIsAnswered(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, mock, sender := wired(t, []float32{1, 0, 0})
-			expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops"}})
+			expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}})
 			mock.ExpectQuery(qReportsSince).WillReturnRows(sqlmock.NewRows([]string{"s", "p"}).AddRow(0, 0))
 			mock.ExpectQuery(qOpen).WithArgs(KindBlocked, candidatesLimit).WillReturnRows(
 				openRows().AddRow("pfb_c", "other words", tc.status, tc.release, tc.reason, pq.Float32Array{1, 0, 0}))

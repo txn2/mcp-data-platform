@@ -105,6 +105,13 @@ export interface RunPost {
   // opted_out is how many of an email channel's recipients were not sent the
   // post because they turned email notifications off (#2743).
   opted_out?: number;
+  // reply_to is the Reply-To an email channel's post carried, reply_to_from
+  // whose it was ("sender" is the script's, "channel" the channel's), and
+  // reply_to_refused why the script's reply_to was not used, completing
+  // "reply_to ..." (#2903).
+  reply_to?: string;
+  reply_to_from?: "sender" | "channel";
+  reply_to_refused?: string;
 }
 
 // useRunPosts reads the posts one run made.

@@ -5,7 +5,14 @@ import type { ConnectionAlertSettings } from "@/api/admin/hooks/settings";
 
 // Mock the admin hooks the card consumes. The form controls are real, so the
 // assertions exercise the rendered card.
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
+  useAlertRecipients: (to: { people: string[]; channels: string[] }) => ({
+    data: {
+      people: to.people, channels: to.channels.length, persona_options: [], unknown_personas: [], empty_personas: [],
+      unknown_channels: [], disabled_channels: [], no_account: [],
+    },
+  }),
   useConnectionAlert: vi.fn(),
   useSetConnectionAlert: vi.fn(),
   useNotificationChannels: vi.fn(() => ({
@@ -23,8 +30,7 @@ function makeAlert(overrides: Partial<ConnectionAlertSettings> = {}): Connection
   return {
     enabled: true,
     escalate_after_hours: 24,
-    recipients: ["platform-admin@example.com"],
-    channels: [],
+    recipients: { people: ["platform-admin@example.com"], personas: [], channels: [] },
     updated_by: "admin@example.com",
     updated_at: "2026-09-11T16:40:00Z",
     ...overrides,
@@ -50,7 +56,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ConnectionAlertCard: loaded state", () => {
-  it("renders the stored window, escalation recipients, and last writer", () => {
+  it("renders the stored window, who is told, and last writer", () => {
     render(<ConnectionAlertCard isReadOnly={false} />);
 
     expect(screen.getByText("Connection revocation alerts")).toBeInTheDocument();
@@ -58,6 +64,7 @@ describe("ConnectionAlertCard: loaded state", () => {
     expect(screen.getByText("platform-admin@example.com")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/email by their own settings for Connections\./)).toBeInTheDocument();
   });
 
   it("shows a loading indicator while settings load", () => {
@@ -92,9 +99,9 @@ describe("ConnectionAlertCard: escalating nowhere", () => {
   it("shows the server's warning that only the authorizing operator is told", () => {
     mockUseAlert.mockReturnValue({
       data: makeAlert({
-        recipients: [],
+        recipients: { people: [], personas: [], channels: [] },
         warnings: [
-          "no escalation recipients are configured, so only the person who authorized a connection is told when it is revoked",
+          "no people, personas or channels are configured, so only the person who authorized a connection is told when it is revoked",
         ],
       }),
       isLoading: false,
@@ -112,18 +119,16 @@ describe("ConnectionAlertCard: editing", () => {
     render(<ConnectionAlertCard isReadOnly={false} />);
 
     fireEvent.change(screen.getByDisplayValue("24"), { target: { value: "6" } });
-    fireEvent.change(screen.getByLabelText("Add recipient"), {
-      target: { value: "oncall@example.com" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Add/ }));
+    const person = screen.getByLabelText("Add a person");
+    fireEvent.change(person, { target: { value: "oncall@example.com" } });
+    fireEvent.keyDown(person, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
 
     expect(saveMutate).toHaveBeenCalledWith(
       {
         enabled: true,
         escalate_after_hours: 6,
-        recipients: ["platform-admin@example.com", "oncall@example.com"],
-        channels: [],
+        recipients: { people: ["platform-admin@example.com", "oncall@example.com"], personas: [], channels: [] },
       },
       expect.anything(),
     );
@@ -136,7 +141,7 @@ describe("ConnectionAlertCard: editing", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
 
     expect(saveMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ recipients: [] }),
+      expect.objectContaining({ recipients: { people: [], personas: [], channels: [] } }),
       expect.anything(),
     );
   });
@@ -167,9 +172,9 @@ describe("ConnectionAlertCard: file config mode", () => {
 describe("ConnectionAlertCard channels", () => {
   afterEach(cleanup);
 
-  it("saves the channels chosen beside the recipients", () => {
+  it("saves the channels chosen beside the people", () => {
     mockUseAlert.mockReturnValue({
-      data: makeAlert({ channels: ["pager"] }),
+      data: makeAlert({ recipients: { people: ["platform-admin@example.com"], personas: [], channels: ["pager"] } }),
       isLoading: false,
       error: null,
       refetch: vi.fn(),
@@ -181,7 +186,9 @@ describe("ConnectionAlertCard channels", () => {
     fireEvent.click(screen.getByLabelText("Post to ops-alerts"));
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
     expect(saveMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ channels: ["pager", "ops-alerts"] }),
+      expect.objectContaining({
+        recipients: { people: ["platform-admin@example.com"], personas: [], channels: ["pager", "ops-alerts"] },
+      }),
       expect.anything(),
     );
   });

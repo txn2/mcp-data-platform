@@ -2,7 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import type { WebhookAlertSettings } from "@/api/admin/types";
 
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
+  useAlertRecipients: (to: { people: string[]; channels: string[] }) => ({
+    data: {
+      people: to.people, channels: to.channels.length, persona_options: [], unknown_personas: [], empty_personas: [],
+      unknown_channels: [], disabled_channels: [], no_account: [],
+    },
+  }),
   useWebhookAlertSettings: vi.fn(),
   useSetWebhookAlertSettings: vi.fn(),
   useWebhookSources: vi.fn(),
@@ -20,7 +27,7 @@ import { WebhookAlertCard } from "./WebhookAlertCard";
 const mutate = vi.fn();
 
 const stored: WebhookAlertSettings = {
-  channels: ["ops-alerts"],
+  recipients: { people: [], personas: [], channels: ["ops-alerts"] },
   spool_fill_percent: { warning: 50, critical: 80 },
   spool_age_percent: { warning: 25, critical: 60 },
   drain_failures: { warning: 3, critical: 10 },

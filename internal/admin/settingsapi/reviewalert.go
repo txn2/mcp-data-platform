@@ -83,15 +83,20 @@ func (h *handler) storeReviewAlert(w http.ResponseWriter, r *http.Request, route
 		writeError(w, http.StatusBadRequest, errMsg)
 		return
 	}
-	channels, ok := h.alertChannels(w, r, req.Channels, func() ([]string, error) {
-		stored, err := reviewalert.SettingsOf(r.Context(), route.store, route.target)
-		return stored.Channels, err //nolint:wrapcheck // the handler answers 500 without reading it
-	})
-	if !ok {
+	stored, err := reviewalert.SettingsOf(r.Context(), route.store, route.target)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "reading review queue alert settings failed")
 		return
 	}
-	req.Channels = &channels
-	if err := route.store.Set(r.Context(), req.Settings(), h.cfg.Author(r)); err != nil {
+	next, err := req.Settings(stored.Recipients)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.routingValid(w, r, next.Recipients) {
+		return
+	}
+	if err := route.store.Set(r.Context(), next, h.cfg.Author(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, "storing review queue alert settings failed")
 		return
 	}

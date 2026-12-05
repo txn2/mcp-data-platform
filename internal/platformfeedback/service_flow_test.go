@@ -119,7 +119,7 @@ func met(t *testing.T, mock sqlmock.Sqlmock) {
 // channel that is gone, refuses or absorbs the send is not counted.
 func TestSubmit_ANewPostIsStoredAndSentToEachChannel(t *testing.T) {
 	svc, mock, sender := wired(t, []float32{1, 0, 0})
-	expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops", "gone", "broken", "quiet"}})
+	expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops", "gone", "broken", "quiet"}}})
 	mock.ExpectQuery(qReportsSince).WillReturnRows(sqlmock.NewRows([]string{"s", "p"}).AddRow(1, 4))
 	mock.ExpectQuery(qOpen).WillReturnRows(openRows().AddRow("pfb_old", "something else\nentirely\ns3_list", StatusOpen, "", "", pq.Float32Array{0, 1, 0}))
 	mock.ExpectBegin()
@@ -158,7 +158,7 @@ func TestSubmit_ARepeatIsCountedOnTheOpenPost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, mock, sender := wired(t, []float32{0.6, 0.8, 0})
-			expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops"}})
+			expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}})
 			mock.ExpectQuery(qReportsSince).WillReturnRows(sqlmock.NewRows([]string{"s", "p"}).AddRow(0, 0))
 			mock.ExpectQuery(qOpen).WillReturnRows(open)
 			mock.ExpectBegin()
@@ -294,19 +294,19 @@ func TestSettings_RoundTrip(t *testing.T) {
 	}
 	svc, mock, _ := wired(t, nil)
 	mock.ExpectQuery(qSettings).WillReturnError(errDown)
-	if got := svc.Settings(ctx).Value; got.Enabled || got.PersonaDailyLimit != DefaultPersonaDailyLimit || got.Channels == nil {
+	if got := svc.Settings(ctx).Value; got.Enabled || got.PersonaDailyLimit != DefaultPersonaDailyLimit || got.Recipients.Channels == nil {
 		t.Errorf("unreadable settings = %+v", got)
 	}
 
 	var inv *InvalidError
-	if _, err := svc.SaveSettings(ctx, Settings{Channels: []string{"gone"}}, "admin@example.com"); !errors.As(err, &inv) {
+	if _, err := svc.SaveSettings(ctx, Settings{Recipients: notification.Routing{Channels: []string{"gone"}}}, "admin@example.com"); !errors.As(err, &inv) {
 		t.Errorf("a missing channel was saved: %v", err)
 	}
 	if _, err := svc.SaveSettings(ctx, Settings{Personas: []string{"nobody"}}, "admin@example.com"); !errors.As(err, &inv) {
 		t.Errorf("a missing persona was saved: %v", err)
 	}
 
-	want := Settings{Enabled: true, Channels: []string{"ops"}, Personas: []string{"analyst"}, SessionLimit: 3}
+	want := Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}, Personas: []string{"analyst"}, SessionLimit: 3}
 	stored, _ := json.Marshal(want.withDefaults())
 	mock.ExpectExec(qSaveSettings).WithArgs(SectionName, stored, "admin@example.com").WillReturnResult(sqlmock.NewResult(1, 1))
 	expectSettings(mock, want.withDefaults())
@@ -329,7 +329,7 @@ func TestSettings_RoundTrip(t *testing.T) {
 		t.Errorf("a deployment with no section saved: %v", err)
 	}
 	noChannels := New(Deps{})
-	if _, err := noChannels.SaveSettings(ctx, Settings{Channels: []string{"ops"}}, "a"); !errors.As(err, &inv) {
+	if _, err := noChannels.SaveSettings(ctx, Settings{Recipients: notification.Routing{Channels: []string{"ops"}}}, "a"); !errors.As(err, &inv) {
 		t.Errorf("a channel was accepted with no channel store: %v", err)
 	}
 }
@@ -371,5 +371,47 @@ func TestEmbed_BoundedByEmbedTimeout(t *testing.T) {
 	}
 	if New(Deps{}).d.EmbedTimeout != DefaultEmbedTimeout {
 		t.Error("zero EmbedTimeout is not the default")
+	}
+}
+
+// TestSubmit_ThePeopleAndPersonasNamedAreTold is #2909: a post reaches the
+// Inbox of the people and personas the settings name as an alert carrying
+// the post's document, beside the channels, and the result counts both.
+func TestSubmit_ThePeopleAndPersonasNamedAreTold(t *testing.T) {
+	svc, mock, _ := wired(t, []float32{1, 0, 0})
+	var told []notification.Routing
+	var payload notification.Payload
+	svc.d.Tell = func(_ context.Context, to notification.Routing, p notification.Payload) int {
+		told, payload = append(told, to), p
+		return 3
+	}
+	svc.d.KnownPersona = func(p string) bool { return p == "analyst" || p == "platform-admins" }
+	expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{
+		People: []string{"lee@example.com"}, Personas: []string{"platform-admins"}, Channels: []string{"ops"},
+	}})
+	mock.ExpectQuery(qReportsSince).WillReturnRows(sqlmock.NewRows([]string{"s", "p"}).AddRow(0, 0))
+	mock.ExpectQuery(qOpen).WillReturnRows(openRows())
+	mock.ExpectBegin()
+	mock.ExpectExec(qCreate).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(qReport).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+
+	res, err := svc.Submit(context.Background(), Caller{Persona: "analyst", SessionID: "dps_1"}, validPost())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Channels != 1 || res.People != 3 || res.Message != "Posted to the platform's operator; queued for 1 channel(s) and 3 people." {
+		t.Errorf("result = %+v", res)
+	}
+	if len(told) != 1 || told[0].People[0] != "lee@example.com" || told[0].Personas[0] != "platform-admins" {
+		t.Errorf("told = %+v", told)
+	}
+	if payload.Kind != notification.KindAlert || payload.Document == nil || !strings.HasPrefix(payload.Document.Title, "Platform") {
+		t.Errorf("payload = %+v", payload)
+	}
+	met(t, mock)
+
+	if n := New(Deps{}).tell(context.Background(), notification.Routing{People: []string{"a@example.com"}}, notification.Document{}); n != 0 {
+		t.Errorf("no teller told %d", n)
 	}
 }

@@ -221,6 +221,12 @@ func AdminDeps(deps *admin.Deps, p *platform.Platform, notify *notifydelivery.Ha
 	if channels := notify.Channels(); channels != nil {
 		deps.NotificationChannels = channels
 	}
+	// Every alert's people, personas and channels are checked against the
+	// same lookups the alerts send through (#2909).
+	if alerts := notify.AlertChannels(); alerts != nil {
+		deps.AlertRecipients = alerts
+		deps.AlertDirectory = newRecipientDirectory(p.PersonaRegistry(), p.UserStore())
+	}
 	deps.SendChannelTest = notify.SendChannelTest
 	deps.ChannelActivity = notify.ChannelActivity
 	deps.APIConnectionExists = notifywiring.APIConnectionExists(p.ToolkitRegistry())

@@ -270,7 +270,8 @@ func (h *Handler) audit(r *http.Request, c *eventChange, action string, opErr er
 // Undoing a status change (#2532): the person who changed a thread's status
 // takes it back within threads.StatusUndoWindow, before anyone else adds to
 // the thread. The status is restored and the line the change wrote removed;
-// nobody is notified of either, and the audit log records both.
+// the change's notice, held for the window, is withdrawn (#2908), so nobody
+// is told of either, and the audit log records both.
 
 // now is the clock an undo is measured by; a test replaces it.
 var now = time.Now
@@ -284,7 +285,7 @@ type undoStatusResponse struct {
 // undoStatusChange handles POST /api/v1/portal/threads/{id}/events/{eventID}/undo.
 //
 // @Summary      Undo a status change
-// @Description  Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. Nobody is notified; the audit log records the change and the undo.
+// @Description  Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. The change's notice, held for those 10 minutes, is withdrawn, so nobody is told of either; the audit log records the change and the undo.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id       path  string  true  "Thread ID"
@@ -316,6 +317,7 @@ func (h *Handler) undoStatusChange(w http.ResponseWriter, r *http.Request) {
 		writeUndoError(w, err)
 		return
 	}
+	h.withdrawStatus(r.Context(), eventID)
 	httpjson.WriteJSON(w, http.StatusOK, undoStatusResponse{ThreadID: thread.ID, Status: restored})
 }
 

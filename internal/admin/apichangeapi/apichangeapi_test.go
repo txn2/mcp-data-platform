@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/apichange"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
 )
 
@@ -117,6 +119,7 @@ type rig struct {
 	store    *fakeStore
 	cats     *fakeCatalogs
 	settings apichange.Settings
+	cfg      Config
 }
 
 func newRig(mutable bool) *rig {
@@ -127,10 +130,10 @@ func newRig(mutable bool) *rig {
 			"pets":   {SpecName: "pets", Content: spec, SourceKind: apicatalog.SourceURL},
 			"upload": {SpecName: "upload", Content: spec, SourceKind: apicatalog.SourceUpload},
 		}},
-		settings: apichange.Settings{Channels: []string{}},
+		settings: apichange.Settings{Recipients: notification.Routing{}.Normalized()},
 	}
 	g.mux = http.NewServeMux()
-	Register(g.mux, func(h http.Handler) http.Handler { return h }, Config{
+	g.cfg = Config{
 		Service: g.svc, Store: g.store, Catalogs: g.cats, Mutable: mutable,
 		Author: func(*http.Request) string { return "admin@example.com" },
 		Callers: func(_ context.Context, conns []string, idx apichange.OperationIndex) (map[string][]apichange.Caller, error) {
@@ -153,8 +156,21 @@ func newRig(mutable bool) *rig {
 			g.settings = s
 			return nil
 		},
-		ChannelExists: func(_ context.Context, name string) bool { return name == "ops" },
-	})
+		CheckRecipients: func(_ context.Context, to notification.Routing) error {
+			for _, c := range to.Channels {
+				if c != "ops" {
+					return errors.New("no channel " + c)
+				}
+			}
+			for _, p := range to.Personas {
+				if p != "admin" {
+					return errors.New("no persona " + p)
+				}
+			}
+			return nil
+		},
+	}
+	Register(g.mux, func(h http.Handler) http.Handler { return h }, g.cfg)
 	return g
 }
 
@@ -319,16 +335,39 @@ func TestWarningsAndSettings(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"kind":"sunset"`)
 
-	assert.JSONEq(t, `{"channels":[]}`, g.do(t, http.MethodGet, "/api/v1/admin/settings/api-changes", nil).Body.String())
-	rec = g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes", apichange.Settings{Channels: []string{"ops"}})
+	assert.JSONEq(t, `{"recipients":{"people":[],"personas":[],"channels":[]}}`, g.do(t, http.MethodGet, "/api/v1/admin/settings/api-changes", nil).Body.String())
+	rec = g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes",
+		map[string]any{"recipients": map[string]any{"people": []string{"Lee@Example.com"}, "personas": []string{"admin"}, "channels": []string{"ops"}}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, notification.Routing{People: []string{"lee@example.com"}, Personas: []string{"admin"}, Channels: []string{"ops"}}, g.settings.Recipients)
+	for name, body := range map[string]any{
+		"unknown channel": map[string]any{"recipients": map[string]any{"channels": []string{"nope"}}},
+		"unknown persona": map[string]any{"recipients": map[string]any{"personas": []string{"nope"}}},
+		"not an address":  map[string]any{"recipients": map[string]any{"people": []string{"lee"}}},
+	} {
+		assert.Equal(t, http.StatusBadRequest, g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes", body).Code, name)
+	}
+	// A list left out keeps the stored one; an empty list clears it.
+	rec = g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes", map[string]any{"recipients": map[string]any{"channels": []string{}}})
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, []string{"ops"}, g.settings.Channels)
-	rec = g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes", apichange.Settings{Channels: []string{"nope"}})
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, notification.Routing{People: []string{"lee@example.com"}, Personas: []string{"admin"}, Channels: []string{}}, g.settings.Recipients)
 	rec = g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes", map[string]any{})
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, []string{}, g.settings.Channels)
+	assert.Equal(t, []string{"lee@example.com"}, g.settings.Recipients.People)
 	assert.Equal(t, http.StatusBadRequest, g.do(t, http.MethodPut, "/api/v1/admin/settings/api-changes", "x").Code)
+
+	// With nothing to check personas and channels against, only people may
+	// be named.
+	g.cfg.CheckRecipients = nil
+	unchecked := http.NewServeMux()
+	Register(unchecked, func(h http.Handler) http.Handler { return h }, g.cfg)
+	put := func(body string) int {
+		rec := httptest.NewRecorder()
+		unchecked.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/admin/settings/api-changes", strings.NewReader(body)))
+		return rec.Code
+	}
+	assert.Equal(t, http.StatusBadRequest, put(`{"recipients":{"channels":["ops"]}}`))
+	assert.Equal(t, http.StatusOK, put(`{"recipients":{"people":["ana@example.com"],"personas":[],"channels":[]}}`))
 }
 
 func TestFailuresKeepTheirDetailInTheLog(t *testing.T) {
@@ -343,7 +382,7 @@ func TestFailuresKeepTheirDetailInTheLog(t *testing.T) {
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/v1/admin/connection-instances/api/vendor/warnings", ""},
 		{http.MethodGet, "/api/v1/admin/settings/api-changes", ""},
-		{http.MethodPut, "/api/v1/admin/settings/api-changes", `{"channels":[]}`},
+		{http.MethodPut, "/api/v1/admin/settings/api-changes", `{"recipients":{"channels":[]}}`},
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), tc.method, tc.path, bytes.NewBufferString(tc.body)))

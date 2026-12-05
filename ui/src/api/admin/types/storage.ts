@@ -1,6 +1,8 @@
 // Storage capacity (#2148), as /api/v1/admin/storage and
 // /api/v1/admin/settings/storage return it.
 
+import type { AlertRecipients } from "../hooks/settings";
+
 /** StoreKind is what a store is. */
 export type StoreKind = "database" | "seaweedfs" | "bucket" | "spool";
 
@@ -101,7 +103,8 @@ export interface Thresholds {
 }
 
 export interface StorageSettings {
-  channels: string[];
+  /** Who the alerts tell (#2909). */
+  recipients: AlertRecipients;
   database_limit_bytes: number;
   budgets: Record<string, number>;
   seaweedfs: { master_url: string; volume_urls: string[] };

@@ -106,7 +106,7 @@ func TestIssue2725_ARequestFromSomeoneWhoCannotDecideItNotifiesEveryApprover(t *
 			t.Errorf("the requester was notified of their own request")
 		}
 	}
-	want := "/portal/approvals?request=" + url.QueryEscape(id)
+	want := "/portal/approvals/" + url.PathEscape(id)
 	for _, l := range links {
 		if !strings.HasSuffix(l, want) {
 			t.Errorf("a notice links to %q; want it to open the request (%s)", l, want)

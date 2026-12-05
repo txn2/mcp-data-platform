@@ -31,7 +31,11 @@ func (q *memQueue) Enqueue(_ context.Context, n notification.Notification) error
 	defer q.mu.Unlock()
 	q.next++
 	n.ID = q.next
-	n.Status = notification.StatusPending
+	// Like the real store: an unset status is pending, and an Inbox row
+	// keeps its status so no claim takes it.
+	if n.Status == "" {
+		n.Status = notification.StatusPending
+	}
 	if n.ScheduledFor.IsZero() {
 		n.ScheduledFor = time.Now().UTC()
 	}
@@ -95,7 +99,7 @@ func (q *memQueue) Fail(_ context.Context, ids []int64, _ string) error {
 	return nil
 }
 
-func (*memQueue) PurgeOld(_ context.Context, _, _ time.Duration) (int64, error) {
+func (*memQueue) PurgeOld(context.Context, notification.Retention) (int64, error) {
 	return 0, nil
 }
 
@@ -136,10 +140,7 @@ type dailyPrefs struct{ daily string }
 
 func (p *dailyPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
 	if email == p.daily {
-		return notification.Prefs{
-			Email: email, Mode: notification.ModeDaily,
-			SharesEnabled: true, CommentsEnabled: true,
-		}, nil
+		return notification.Prefs{Email: email, Categories: notification.AllCategories(notification.ModeDaily).Categories}, nil
 	}
 	return notification.DefaultPrefs(email), nil
 }

@@ -28,13 +28,13 @@ func TestPostgresStore_Settings(t *testing.T) {
 			WithArgs(SettingsSection).
 			WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).
 				AddRow([]byte(`{"enabled":true,"escalate_after_hours":6,`+
-					`"recipients":["ops@example.com"]}`), "admin@example.com", updated))
+					`"recipients":{"people":["ops@example.com"]}}`), "admin@example.com", updated))
 
 		got, err := store.Get(t.Context())
 		require.NoError(t, err)
 		assert.True(t, got.Enabled)
 		assert.Equal(t, 6, got.EscalateAfterHours)
-		assert.Equal(t, []string{"ops@example.com"}, got.Recipients)
+		assert.Equal(t, []string{"ops@example.com"}, got.Recipients.People)
 		assert.Equal(t, "admin@example.com", got.UpdatedBy, "audit columns win over the JSON")
 		assert.Equal(t, updated, got.UpdatedAt)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -231,7 +231,7 @@ func TestSettingsOf(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, got.Enabled)
 		assert.Equal(t, DefaultEscalateAfterHours, got.EscalateAfterHours)
-		assert.Empty(t, got.EscalatesTo())
+		assert.True(t, got.Recipients.Empty())
 	})
 
 	t.Run("a read failure propagates", func(t *testing.T) {

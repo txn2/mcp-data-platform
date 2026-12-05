@@ -31,12 +31,12 @@ type QueueStore interface {
 	Retry(ctx context.Context, ids []int64, sendErr string, backoff time.Duration) error
 	// Fail marks claimed rows permanently failed, recording the error.
 	Fail(ctx context.Context, ids []int64, sendErr string) error
-	// PurgeOld bounds table growth: it deletes resolved (sent/failed) rows
-	// older than resolvedRetention and unresolved rows older than
-	// pendingTTL. The latter also guarantees that enabling SMTP on a
-	// deployment that queued for months does not deliver an ancient
-	// backlog. Returns the number of rows deleted.
-	PurgeOld(ctx context.Context, resolvedRetention, pendingTTL time.Duration) (int64, error)
+	// PurgeOld bounds table growth by r and returns the number of rows
+	// deleted. An email not sent within r.PendingTTL is marked failed and
+	// stays in its recipient's Inbox, so enabling SMTP on a deployment that
+	// queued for months does not deliver an ancient backlog and the Inbox
+	// loses nothing (#2906).
+	PurgeOld(ctx context.Context, r Retention) (int64, error)
 	// PurgeChannelKeys deletes suppression keys whose window ended more than
 	// retention ago, returning how many were deleted.
 	PurgeChannelKeys(ctx context.Context, retention time.Duration) (int64, error)
@@ -64,3 +64,16 @@ type TransportFilter struct {
 // filter admits nothing skips the claim rather than issuing a query that
 // cannot match.
 func (f TransportFilter) Deliverable() bool { return f.Email || f.Channel }
+
+// Retention is how long the queue keeps each kind of row (#2906).
+type Retention struct {
+	// Resolved keeps a channel destination's sent or failed row.
+	Resolved time.Duration
+	// PendingTTL bounds how long an unsent row stays worth sending. Past it
+	// a channel destination's row is deleted and a person's row is marked
+	// failed, staying in their Inbox.
+	PendingTTL time.Duration
+	// Inbox keeps a row addressed to a person, whatever its status: the
+	// Inbox's retention, notifications.inbox_retention_days.
+	Inbox time.Duration
+}

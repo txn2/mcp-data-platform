@@ -107,15 +107,16 @@ type Renderer struct {
 	html     *htmltemplate.Template
 	text     *texttemplate.Template
 	// unsubURL builds the no-login unsubscribe link for a recipient address
-	// (#1001). nil omits the footer link.
-	unsubURL func(email string) string
+	// (#1001) and the category its email is of, "" for several (#2906). nil
+	// omits the footer link.
+	unsubURL func(email, category string) string
 }
 
 // SetUnsubscribeURLFn installs the builder for the footer's no-login
 // unsubscribe link. The composition root supplies it when it can mint the
 // HMAC tokens the endpoint verifies; without it emails keep only the
 // signed-in preferences link.
-func (r *Renderer) SetUnsubscribeURLFn(fn func(email string) string) {
+func (r *Renderer) SetUnsubscribeURLFn(fn func(email, category string) string) {
 	r.unsubURL = fn
 }
 
@@ -151,7 +152,32 @@ func (r *Renderer) Render(ns []notification.Notification) (*Email, error) {
 	}
 	data := r.buildData(ns)
 	r.footer(&data, ns)
-	return r.execute(ns[0].Recipient, data)
+	email, err := r.execute(ns[0].Recipient, data)
+	if err != nil {
+		return nil, err
+	}
+	applyReplyTo(email, ns)
+	return email, nil
+}
+
+// applyReplyTo gives an email the Reply-To its channel documents carry
+// (#2903), in place of the deployment's portal.reply_to, when every row in
+// it carries the same one: a single post, or a daily channel's bulletin whose
+// posts all took the channel's default. A digest mixing two is left with the
+// deployment's, since one header cannot answer two senders. The value was
+// checked as one plain address when it was queued and is checked again here.
+func applyReplyTo(email *Email, ns []notification.Notification) {
+	replyTo := ""
+	for i, n := range ns {
+		doc := n.Payload.Document
+		if doc == nil || doc.ReplyTo == "" || (i > 0 && doc.ReplyTo != replyTo) {
+			return
+		}
+		replyTo = doc.ReplyTo
+	}
+	if addr, err := notification.ReplyTo(replyTo); err == nil && addr != "" {
+		email.ReplyTo = addr
+	}
 }
 
 // footer sets the preferences and unsubscribe links the message ends with,
@@ -165,8 +191,24 @@ func (r *Renderer) footer(data *emailData, ns []notification.Notification) {
 		return
 	}
 	if r.unsubURL != nil {
-		data.UnsubURL = r.unsubURL(ns[0].Recipient)
+		data.UnsubURL = r.unsubURL(ns[0].Recipient, oneCategory(ns))
 	}
+}
+
+// oneCategory is the category every row is of when it is one a person
+// chooses email for, so the email's unsubscribe link turns that category off;
+// "" for an email of several, whose link turns off every category.
+func oneCategory(ns []notification.Notification) string {
+	c := ns[0].Category
+	for _, n := range ns[1:] {
+		if n.Category != c {
+			return ""
+		}
+	}
+	if !notification.EmailCategory(c) {
+		return ""
+	}
+	return c
 }
 
 // deliveryList reports whether every row is a delivery-list channel's.
@@ -299,7 +341,7 @@ func (r *Renderer) buildData(ns []notification.Notification) emailData {
 	}
 	for _, n := range ns {
 		item := buildItem(n)
-		if data.Digest && n.Payload.Kind == notification.KindChannel {
+		if data.Digest && (n.Payload.Kind == notification.KindChannel || n.Payload.Kind == notification.KindAlert) {
 			// A digest is a bulletin: each document's first paragraph,
 			// with its link carrying the rest.
 			item.Body = firstParagraph(item.Body)
@@ -374,7 +416,17 @@ func buildItem(n notification.Notification) emailItem {
 		if item.Link != "" {
 			item.LinkText = "Open the thread"
 		}
-	case notification.KindChannel:
+	case notification.KindThreadStatus:
+		item.Message = ""
+		if item.Link != "" {
+			item.LinkText = "Open the thread"
+		}
+	case notification.KindValidationRequest:
+		item.Body, item.Message = validationRequestBody, ""
+		if item.Link != "" {
+			item.LinkText = "Validate"
+		}
+	case notification.KindChannel, notification.KindAlert:
 		item.Body = channelBody(n.Payload)
 		item.BodyHTML = markdownHTML(item.Body)
 		item.Message = ""
@@ -389,6 +441,32 @@ func buildItem(n notification.Notification) emailItem {
 // It never names who was told.
 const feedbackReceivedBody = "Your post to the General channel was sent to the people who handle feedback. " +
 	"You'll get an email when someone replies."
+
+// validationRequestBody is what the author of feedback is asked (#2908).
+const validationRequestBody = "Open the thread and say whether it was resolved correctly. " +
+	"Disputing it reopens the thread."
+
+// threadStatusSubject is the line a status change is told in (#2908): the
+// change, and whose feedback it was.
+func threadStatusSubject(p notification.Payload) string {
+	whose := "the feedback"
+	if p.Yours {
+		whose = "your feedback"
+	}
+	switch p.Status {
+	case "resolved":
+		return fmt.Sprintf("%s resolved %s on %q", p.Actor, whose, p.ItemTitle)
+	case "open":
+		return fmt.Sprintf("%s reopened %s on %q", p.Actor, whose, p.ItemTitle)
+	case "wont_fix":
+		return fmt.Sprintf("%s marked %s on %q Won't fix", p.Actor, whose, p.ItemTitle)
+	case "answered":
+		return fmt.Sprintf("%s marked %s on %q Answered", p.Actor, whose, p.ItemTitle)
+	case "acknowledged":
+		return fmt.Sprintf("%s marked %s on %q Acknowledged", p.Actor, whose, p.ItemTitle)
+	}
+	return fmt.Sprintf("%s changed the status of %s on %q", p.Actor, whose, p.ItemTitle)
+}
 
 // addressAddedBody is what a person is told when an administrator adds an
 // address to their account (#2883).
@@ -408,15 +486,53 @@ func addressAddedBody(p notification.Payload) string {
 // sentence, not two spellings of it.
 func Subject(n notification.Notification) string { return subjectFor(n) }
 
+// Excerpt returns what a person's Inbox row quotes from the email (#2906):
+// the message it quotes, else the start of what it says, cut to
+// maxExcerptRunes at a word.
+func Excerpt(n notification.Notification) string {
+	item := buildItem(n)
+	text := item.Message
+	if text == "" {
+		text = item.Body
+	}
+	return cutExcerpt(strings.TrimSpace(text))
+}
+
+// maxExcerptRunes bounds an Inbox row's excerpt: about two lines.
+const maxExcerptRunes = 240
+
+// cutExcerpt cuts text to maxExcerptRunes, at the last space before the cut
+// when there is one, and marks the cut.
+func cutExcerpt(text string) string {
+	runes := []rune(text)
+	if len(runes) <= maxExcerptRunes {
+		return text
+	}
+	cut := string(runes[:maxExcerptRunes])
+	if i := strings.LastIndexAny(cut, " \n"); i > maxExcerptRunes/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " \n.,;:") + "…"
+}
+
+// sharedWith names who a share was addressed to: "you", or the persona the
+// recipient is in (#2906).
+func sharedWith(p notification.Payload) string {
+	if p.Persona != "" {
+		return p.Persona
+	}
+	return "you"
+}
+
 // subjectFor returns the single-event subject/heading line.
 func subjectFor(n notification.Notification) string {
 	switch n.Payload.Kind {
 	case notification.KindAsset, notification.KindCollection, notification.KindPrompt:
-		return fmt.Sprintf("%s shared the %s %q with you", n.Payload.Actor, n.Payload.Kind, n.Payload.ItemTitle)
+		return fmt.Sprintf("%s shared the %s %q with %s", n.Payload.Actor, n.Payload.Kind, n.Payload.ItemTitle, sharedWith(n.Payload))
 	case notification.KindResource:
-		return fmt.Sprintf("%s shared the file %q with you", n.Payload.Actor, n.Payload.ItemTitle)
+		return fmt.Sprintf("%s shared the file %q with %s", n.Payload.Actor, n.Payload.ItemTitle, sharedWith(n.Payload))
 	case notification.KindSite:
-		return fmt.Sprintf("%s shared the site %q with you", n.Payload.Actor, n.Payload.ItemTitle)
+		return fmt.Sprintf("%s shared the site %q with %s", n.Payload.Actor, n.Payload.ItemTitle, sharedWith(n.Payload))
 	case notification.KindComment:
 		return fmt.Sprintf("%s commented on %q", n.Payload.Actor, n.Payload.ItemTitle)
 	case notification.KindFeedback:
@@ -431,7 +547,7 @@ func subjectFor(n notification.Notification) string {
 		return scriptRunSubject(n.Payload)
 	case notification.KindConnectionAuth:
 		return connAuthSubject(n.Payload.Connection)
-	case notification.KindChannel:
+	case notification.KindChannel, notification.KindAlert:
 		return channelSubject(n.Payload)
 	case notification.KindAccessRequest:
 		return fmt.Sprintf("%s asked for access to %q", n.Payload.Actor, n.Payload.ItemTitle)
@@ -443,6 +559,10 @@ func subjectFor(n notification.Notification) string {
 		return fmt.Sprintf("%s decided your request for approval of %s", n.Payload.Actor, n.Payload.ItemTitle)
 	case notification.KindFeedbackReceived:
 		return fmt.Sprintf("Your feedback was received: %q", n.Payload.ItemTitle)
+	case notification.KindThreadStatus:
+		return threadStatusSubject(n.Payload)
+	case notification.KindValidationRequest:
+		return fmt.Sprintf("%s asks you to validate your feedback on %q", n.Payload.Actor, n.Payload.ItemTitle)
 	case notification.KindVerificationExpiring:
 		return fmt.Sprintf("The verification of %q expires soon", n.Payload.ItemTitle)
 	case notification.KindAddressAdded:

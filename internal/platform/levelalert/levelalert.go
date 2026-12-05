@@ -1,11 +1,14 @@
 // Package levelalert evaluates conditions that have a warning and a critical
-// level and routes them to notification channels (#2148, #2149).
+// level and routes them to the people, personas and notification channels an
+// operator named (#2148, #2149, #2909).
 //
 // An evaluator hands Apply every condition it found at warning or critical on
 // this pass. Each is sent to the configured channels under a key carrying its
 // level, every pass, so the channel's repeat window decides how often a
 // standing condition is repeated and a move from warning to critical is a new
-// key the warning's window cannot hold back. A condition that was alerting on
+// key the warning's window cannot hold back. A person is told once when a
+// condition begins, once when it changes level and once when it ends: their
+// Inbox holds what changed, not every pass. A condition that was alerting on
 // the previous pass and is not in this one has cleared: a resolved
 // notification is sent once, under its own key, and its record is removed.
 // The records live in alert_conditions so a restart, or the next pass running
@@ -70,8 +73,8 @@ type Result struct {
 // notification for each condition of family that was alerting and is not
 // among findings, and records the result. It is ApplyPass with Findings and
 // Unknown alone.
-func (e *Engine) Apply(ctx context.Context, family string, channels []string, findings []Finding, unknown ...string) (Result, error) {
-	return e.ApplyPass(ctx, family, channels, Pass{Findings: findings, Unknown: unknown})
+func (e *Engine) Apply(ctx context.Context, family string, to notification.Routing, findings []Finding, unknown ...string) (Result, error) {
+	return e.ApplyPass(ctx, family, to, Pass{Findings: findings, Unknown: unknown})
 }
 
 // Pass is what one evaluation of a family judged.
@@ -103,7 +106,7 @@ type Pass struct {
 // A send's key carries the condition, its level and when that level began,
 // so the channel's repeat window holds back repeats of one episode while a
 // condition that clears and returns, or changes level, is posted at once.
-func (e *Engine) ApplyPass(ctx context.Context, family string, channels []string, p Pass) (Result, error) {
+func (e *Engine) ApplyPass(ctx context.Context, family string, to notification.Routing, p Pass) (Result, error) {
 	if e == nil {
 		return Result{}, nil
 	}
@@ -111,14 +114,16 @@ func (e *Engine) ApplyPass(ctx context.Context, family string, channels []string
 	if err != nil {
 		return Result{}, fmt.Errorf("reading %s alert conditions: %w", family, err)
 	}
-	seen, errs := e.alert(ctx, family, channels, p.Findings, previous)
+	seen, errs := e.alert(ctx, family, to, p.Findings, previous)
 	res := Result{Alerting: len(p.Findings)}
 	for _, r := range previous {
 		if seen[r.Key] || hasPrefix(r.Key, p.Unknown) {
 			continue
 		}
 		state, title, body := p.ending(r)
-		e.send(ctx, channels, episodeKey(r.Key, state, r.Since), payloadOf(Level(state), title, body, ""))
+		payload := payloadOf(Level(state), title, body, "")
+		e.send(ctx, to.Channels, episodeKey(r.Key, state, r.Since), payload)
+		e.tell(ctx, to, payload)
 		if err := e.store.Delete(ctx, r.Key); err != nil {
 			errs = append(errs, err)
 			continue
@@ -157,7 +162,7 @@ func (p Pass) ending(r Record) (state, title, body string) {
 
 // alert sends and records each finding, carrying the time its level began
 // from previous, and returns the keys it saw with the failures to record.
-func (e *Engine) alert(ctx context.Context, family string, channels []string, findings []Finding, previous []Record) (map[string]bool, []error) {
+func (e *Engine) alert(ctx context.Context, family string, to notification.Routing, findings []Finding, previous []Record) (map[string]bool, []error) {
 	now := e.now().UTC()
 	before := make(map[string]Record, len(previous))
 	for _, r := range previous {
@@ -168,10 +173,16 @@ func (e *Engine) alert(ctx context.Context, family string, channels []string, fi
 	for _, f := range findings {
 		seen[f.Key] = true
 		since := now
-		if r, ok := before[f.Key]; ok && r.Level == f.Level {
+		r, ok := before[f.Key]
+		standing := ok && r.Level == f.Level
+		if standing {
 			since = r.Since
 		}
-		e.send(ctx, channels, episodeKey(f.Key, string(f.Level), since), payloadOf(f.Level, f.Title, f.Body, f.Link))
+		payload := payloadOf(f.Level, f.Title, f.Body, f.Link)
+		e.send(ctx, to.Channels, episodeKey(f.Key, string(f.Level), since), payload)
+		if !standing {
+			e.tell(ctx, to, payload)
+		}
 		if err := e.store.Upsert(ctx, family, f, now); err != nil {
 			errs = append(errs, err)
 		}
@@ -203,8 +214,25 @@ func (e *Engine) send(ctx context.Context, channels []string, key string, p noti
 	e.sender.Send(ctx, channels, key, p)
 }
 
-// payloadOf is the channel document a finding is posted as. The title opens
-// with the level so a channel reader sorts the posts at a glance.
+// Check refuses a routing naming a persona or channel that does not exist.
+// An engine with no sender sends nothing, so it refuses nothing.
+func (e *Engine) Check(ctx context.Context, to notification.Routing) error {
+	if e == nil || e.sender == nil {
+		return nil
+	}
+	return e.sender.Check(ctx, to) //nolint:wrapcheck // the message names the persona or channel
+}
+
+// tell writes one notification to each person the routing reaches.
+func (e *Engine) tell(ctx context.Context, to notification.Routing, p notification.Payload) {
+	if e.sender == nil || len(to.People)+len(to.Personas) == 0 {
+		return
+	}
+	e.sender.Tell(ctx, to, p)
+}
+
+// payloadOf is the document a finding is posted and told as. The title opens
+// with the level so a reader sorts the notices at a glance.
 func payloadOf(level Level, title, body, link string) notification.Payload {
 	heading := strings.ToUpper(string(level)) + ": " + title
 	if level != Warning && level != Critical {
@@ -212,7 +240,7 @@ func payloadOf(level Level, title, body, link string) notification.Payload {
 		heading = title
 	}
 	return notification.Payload{
-		Kind:      notification.KindChannel,
+		Kind:      notification.KindAlert,
 		ItemTitle: heading,
 		Link:      link,
 		Document:  &notification.Document{Title: heading, Body: body, Link: link},

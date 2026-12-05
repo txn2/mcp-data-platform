@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/url"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -86,8 +87,15 @@ type EventRetractor interface {
 	RetractEvent(ctx context.Context, eventID string) error
 }
 
-// PendingDropper removes the not-yet-sent notifications of one kind about one
-// item (#2725). Satisfied by the PostgreSQL queue store.
+// StatusWithdrawer deletes the unsent notice of an undone status change
+// (#2908). Satisfied by the PostgreSQL queue store.
+type StatusWithdrawer interface {
+	WithdrawStatus(ctx context.Context, eventID string) (int64, error)
+}
+
+// PendingDropper stops the not-yet-sent email of one kind about one item
+// (#2725), leaving the rows in their recipients' Inboxes. Satisfied by the
+// PostgreSQL queue store.
 type PendingDropper interface {
 	DropPending(ctx context.Context, kind, itemID string) (int64, error)
 }
@@ -104,11 +112,12 @@ type ThreadGrantees interface {
 // never surfaced -- a share or comment must succeed regardless of
 // notification state.
 type PortalNotifier struct {
-	enq     *notification.Enqueuer
-	stores  PortalStores
-	baseURL string
-	retract EventRetractor
-	drop    PendingDropper
+	enq      *notification.Enqueuer
+	stores   PortalStores
+	baseURL  string
+	retract  EventRetractor
+	drop     PendingDropper
+	withdraw StatusWithdrawer
 }
 
 // NewPortalNotifier builds a notifier over an enqueuer directly; tests and
@@ -127,6 +136,7 @@ func (h *Handle) PortalNotifier(stores PortalStores, baseURL string) *PortalNoti
 	n := NewPortalNotifier(h.enqueuer, stores, baseURL)
 	n.retract = h.retract
 	n.drop = h.drop
+	n.withdraw = h.withdraw
 	return n
 }
 
@@ -142,9 +152,10 @@ func (n *PortalNotifier) RetractThreadMessage(ctx context.Context, eventID strin
 	}
 }
 
-// NotifyShare queues a "shared with you" email for a direct share.
-// Token-only shares (no recipient email) queue nothing: a share targeted by
-// user ID alone carries no email address anywhere in the system.
+// NotifyShare tells the recipient of a direct share, or every member of the
+// persona a share is addressed to (ev.Members), that something was shared
+// with them. Token-only shares (no recipient email) queue nothing: a share
+// targeted by user ID alone carries no email address anywhere in the system.
 func (n *PortalNotifier) NotifyShare(ctx context.Context, share *portal.Share, ev portal.ShareEvent) {
 	// Prompts have no public token viewer; link to the in-app prompt page.
 	// Asset/collection shares link to the token viewer. The link is not a
@@ -160,14 +171,21 @@ func (n *PortalNotifier) NotifyShare(ctx context.Context, share *portal.Share, e
 	case share.Token != "" && n.baseURL != "":
 		link = notification.PortalLink(n.baseURL, "/view/"+share.Token)
 	}
-	_, err := n.enq.Notify(ctx, share.SharedWithEmail, notification.CategoryShare, notification.Payload{
+	payload := notification.Payload{
 		Kind:      ev.Kind,
 		ItemID:    ev.ItemID,
 		ItemTitle: ev.ItemTitle,
 		Actor:     share.CreatedBy,
 		Message:   shareMessage(share, ev),
 		Link:      link,
-	})
+	}
+	if len(ev.Members) > 0 {
+		// A persona's members, as one fan-out (#2906).
+		payload.Persona = share.SharedWithPersona
+		n.enq.NotifyFanout(ctx, ev.Members, notification.CategoryShare, payload)
+		return
+	}
+	_, err := n.enq.Notify(ctx, share.SharedWithEmail, notification.CategoryShare, payload)
 	if err != nil {
 		slog.WarnContext(ctx, "notification: share enqueue failed", // #nosec G706 -- structured slog call; error sanitized
 			logKeyError, logsan.SanitizeForLog(err.Error()))
@@ -181,9 +199,10 @@ type AccessNotice struct {
 }
 
 // NotifyAccessRequest tells an item's owner that someone asked for access to
-// it, with the link to the requests waiting on them.
+// it, with the link to what is waiting on them in the Inbox, which every
+// persona opens (#2907).
 func (n *PortalNotifier) NotifyAccessRequest(ctx context.Context, a AccessNotice) {
-	a.Link = notification.PortalLink(n.baseURL, "/feedback#access-requests")
+	a.Link = notification.PortalLink(n.baseURL, InboxWaitingRoute)
 	n.enqueue(ctx, notification.KindAccessRequest, a)
 }
 
@@ -194,7 +213,7 @@ func (n *PortalNotifier) NotifyAccessDecision(ctx context.Context, a AccessNotic
 }
 
 // NotifyApprovalRequest tells each approver that a request waits on them
-// (#2437, #2494), once, with the link to the Approvals page.
+// (#2437, #2494), once, with the link to the request.
 func (n *PortalNotifier) NotifyApprovalRequest(ctx context.Context, approvers []string, a AccessNotice) {
 	a.Link = ApprovalLink(n.baseURL, a.ItemID)
 	for _, to := range approvers {
@@ -203,13 +222,15 @@ func (n *PortalNotifier) NotifyApprovalRequest(ctx context.Context, approvers []
 	}
 }
 
-// ApprovalLink opens one request on the Approvals page (#2725), whatever its
-// status, rather than the Pending list a decided request is no longer in.
+// ApprovalLink opens one request (#2725), whatever its status, rather than
+// the Pending list a decided request is no longer in. The page is the
+// request's own, which the people it names and its requester open whatever
+// their portal areas (#2907).
 func ApprovalLink(baseURL, requestID string) string {
 	if requestID == "" {
 		return notification.PortalLink(baseURL, "/approvals")
 	}
-	return notification.PortalLink(baseURL, "/approvals?request="+url.QueryEscape(requestID))
+	return notification.PortalLink(baseURL, "/approvals/"+url.PathEscape(requestID))
 }
 
 // WithdrawApprovalRequest drops the approvers' notices of a request that were
@@ -280,10 +301,13 @@ func (n *PortalNotifier) NotifyThreadEvent(ctx context.Context, thread *portal.T
 // out as one batch, because who a thread involves is a property of the
 // thread rather than something the author picked.
 //
-// Only a mention that was actually queued removes someone from the general
-// fan-out. A recipient whose mention was dropped -- they muted the mention
-// category, or the enqueue failed -- has been told nothing, so they still get
-// the comment notification they would have had without being named.
+// A mention that was written removes its recipient from the general fan-out,
+// so the message is one Inbox row for them, "mentioned you". A person the
+// comment would have reached has that row emailed when they want Mention or
+// Feedback email (#2906): turning Mention email off does not cost them the
+// comment email they would have had without being named. A recipient whose
+// mention was not written -- the enqueue failed, the actor was over their
+// limit -- has been told nothing, so they still get the comment.
 func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.MessageNotice) {
 	thread := msg.Thread
 	target := n.threadTarget(ctx, thread)
@@ -295,24 +319,38 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		ItemTitle: target.title,
 		Actor:     msg.ActorEmail,
 		Message:   notification.Snippet(msg.Body),
-		Link:      target.link,
+		Link:      threadLink(target, thread.ID),
 		EventID:   msg.EventID,
-	}
-
-	mentionPayload := payload
-	mentionPayload.Kind = notification.KindMention
-	notifiedByName := n.queueMentions(ctx,
-		notification.RecipientsExcluding(msg.ActorEmail, msg.Mentioned...), mentionPayload)
-	if msg.MentionsOnly {
-		return
 	}
 
 	// An event whose author has no resolvable address cannot be shown not to
 	// be a self-notification, and the target owner -- the likeliest recipient
 	// of that mistake -- is always in the fan-out set. Drop the fan-out and
-	// say so. Mentions above still went out: the body named those addresses
+	// say so. Mentions still go out: the body named those addresses
 	// explicitly, so they are not guesses about who wrote this.
-	if notification.NormalizeAddress(msg.ActorEmail) == "" {
+	fanout := !msg.MentionsOnly && notification.NormalizeAddress(msg.ActorEmail) != ""
+	var (
+		general, routed []string
+		route           generalRoute
+	)
+	if fanout {
+		candidates := notification.RecipientsExcluding(msg.ActorEmail, n.involved(ctx, thread, target.owner)...)
+		general = n.reachable(ctx, thread, candidates)
+		route = n.routeFor(ctx, thread, target)
+		routed = notification.RecipientsExcluding(msg.ActorEmail, route.people...)
+	}
+
+	mentionPayload := payload
+	mentionPayload.Kind = notification.KindMention
+	// An internal thread mentions no external account, whatever path the
+	// message was written through (#2227).
+	notifiedByName := n.queueMentions(ctx,
+		n.audienceOf(ctx, thread, notification.RecipientsExcluding(msg.ActorEmail, msg.Mentioned...)), mentionPayload,
+		addressSet(general, routed))
+	if msg.MentionsOnly {
+		return
+	}
+	if !fanout {
 		slog.WarnContext(ctx, "notification: thread event has no actor address; skipping comment fan-out", // #nosec G706 -- structured slog call; thread ID is server-generated and sanitized
 			"thread", logsan.SanitizeForLog(thread.ID))
 		return
@@ -324,10 +362,8 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 	if thread.Kind == portal.ThreadKindComment || thread.Kind == portal.ThreadKindQuestion {
 		payload.Kind = notification.KindComment
 	}
-	candidates := notification.RecipientsExcluding(msg.ActorEmail, n.involved(ctx, thread, target.owner)...)
-	general := excluding(n.reachable(ctx, thread, candidates), notifiedByName)
-	route := n.routeFor(ctx, thread, target)
-	routed := excluding(notification.RecipientsExcluding(msg.ActorEmail, route.people...), notifiedByName)
+	general = excluding(general, notifiedByName)
+	routed = excluding(routed, notifiedByName)
 	general = n.withRouted(ctx, thread, general, routed, route.standalone)
 	queued := n.enq.NotifyFanout(ctx, n.audienceOf(ctx, thread, general), notification.CategoryComment, payload)
 	if route.standalone && msg.Opened {
@@ -480,10 +516,18 @@ func excluding(list, drop []string) []string {
 // queueMentions enqueues the mention notification for each named recipient and
 // returns the ones a row was written for -- the only people the general
 // fan-out may then skip.
-func (n *PortalNotifier) queueMentions(ctx context.Context, named []string, payload notification.Payload) []string {
+func (n *PortalNotifier) queueMentions(ctx context.Context, named []string, payload notification.Payload, commented map[string]bool) []string {
 	var notified []string
 	for _, recipient := range named {
-		queued, err := n.enq.Notify(ctx, recipient, notification.CategoryMention, payload)
+		var (
+			queued bool
+			err    error
+		)
+		if commented[notification.NormalizeAddress(recipient)] {
+			queued, err = n.enq.NotifyEither(ctx, recipient, notification.CategoryMention, notification.CategoryComment, payload)
+		} else {
+			queued, err = n.enq.Notify(ctx, recipient, notification.CategoryMention, payload)
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "notification: mention enqueue failed", // #nosec G706 -- structured slog call; error sanitized
 				logKeyError, logsan.SanitizeForLog(err.Error()))
@@ -494,6 +538,20 @@ func (n *PortalNotifier) queueMentions(ctx context.Context, named []string, payl
 		}
 	}
 	return notified
+}
+
+// addressSet is the normalized addresses of every list, for a membership
+// test.
+func addressSet(lists ...[]string) map[string]bool {
+	set := map[string]bool{}
+	for _, list := range lists {
+		for _, a := range list {
+			if a = notification.NormalizeAddress(a); a != "" {
+				set[a] = true
+			}
+		}
+	}
+	return set
 }
 
 // grantees returns the people the thread's target is shared with, or none when
@@ -533,6 +591,17 @@ func (n *PortalNotifier) threadTarget(ctx context.Context, thread *portal.Thread
 		info.link = notification.PortalLink(n.baseURL, "/feedback#thread-"+thread.ID)
 	}
 	return info
+}
+
+// threadLink is the link a notification about a thread carries: the thread
+// on its item's page (#2906), which opens on it, so following the link opens
+// the thread and marks the reader's rows about it read. A General thread
+// already links to itself, and a target with no page gives no link.
+func threadLink(target threadTargetInfo, threadID string) string {
+	if target.link == "" || strings.Contains(target.link, "#") {
+		return target.link
+	}
+	return target.link + "#thread-" + threadID
 }
 
 // targetStandalone is a General (standalone) thread's target type.

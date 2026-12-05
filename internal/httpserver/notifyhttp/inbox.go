@@ -17,10 +17,18 @@ type UnreadCountResponse struct {
 	Unread int `json:"unread"`
 }
 
-// MarkReadRequest names the rows to mark read; no ids marks every one.
+// MarkReadRequest names the rows to mark read: by id, or every row about one
+// item; neither marks every row.
 type MarkReadRequest struct {
 	IDs []int64 `json:"ids"`
+	// ItemID marks the rows about one item read: the asset, collection or
+	// other shared item, or the thread, a notification is about. The portal
+	// sends it when the person opens one (#2906).
+	ItemID string `json:"item_id,omitempty"`
 }
+
+// maxItemIDLen bounds item_id: far above any id the platform mints.
+const maxItemIDLen = 200
 
 // MarkReadResponse is how many rows changed.
 type MarkReadResponse struct {
@@ -33,7 +41,7 @@ const maxMarkRead = notification.MaxHistoryLimit
 // unreadCount handles GET /api/v1/portal/notifications/unread-count.
 //
 // @Summary      Count my unread notifications
-// @Description  Returns how many of the calling user's own notifications they have not read in the portal: mentions, replies and comments on threads they are part of, and shares. Self-scoped server-side. Works with no mail server configured.
+// @Description  Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. Self-scoped server-side. Works with no mail server configured.
 // @Tags         Notifications
 // @Produce      json
 // @Success      200  {object}  UnreadCountResponse
@@ -47,7 +55,9 @@ func (a *HistoryAPI) unreadCount(w http.ResponseWriter, r *http.Request) {
 	if email == "" {
 		return
 	}
-	n, err := a.Inbox.CountUnread(r.Context(), email)
+	n, err := a.Store.Count(r.Context(), notification.HistoryFilter{
+		Recipient: email, Unread: true, Inbox: true, ExceptKinds: hiddenKinds(r),
+	})
 	if err != nil {
 		writePrefsError(w, http.StatusInternalServerError, "reading unread notifications failed")
 		return
@@ -58,7 +68,7 @@ func (a *HistoryAPI) unreadCount(w http.ResponseWriter, r *http.Request) {
 // markRead handles POST /api/v1/portal/notifications/read.
 //
 // @Summary      Mark my notifications read
-// @Description  Marks the calling user's own notifications read: the ones named in ids, or every one when ids is empty. An id that is not the caller's changes nothing.
+// @Description  Marks the calling user's own notifications read: the ones named in ids, the ones about the item or thread named by item_id (sent when the person opens it), or every one when neither is given. An id that is not the caller's changes nothing.
 // @Tags         Notifications
 // @Accept       json
 // @Produce      json
@@ -82,16 +92,37 @@ func (a *HistoryAPI) markRead(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if len(req.IDs) > maxMarkRead {
-		writePrefsError(w, http.StatusBadRequest, "too many ids")
+	if msg := req.problem(); msg != "" {
+		writePrefsError(w, http.StatusBadRequest, msg)
 		return
 	}
-	n, err := a.Inbox.MarkRead(r.Context(), email, req.IDs)
+	var (
+		n   int64
+		err error
+	)
+	if req.ItemID != "" {
+		n, err = a.Inbox.MarkReadAbout(r.Context(), email, req.ItemID)
+	} else {
+		n, err = a.Inbox.MarkRead(r.Context(), email, req.IDs)
+	}
 	if err != nil {
 		writePrefsError(w, http.StatusInternalServerError, "marking notifications read failed")
 		return
 	}
 	writePrefsJSON(w, MarkReadResponse{Marked: n})
+}
+
+// problem returns why the request cannot be served, or "".
+func (req MarkReadRequest) problem() string {
+	switch {
+	case len(req.IDs) > maxMarkRead:
+		return "too many ids"
+	case req.ItemID != "" && len(req.IDs) > 0:
+		return "give ids or item_id, not both"
+	case len(req.ItemID) > maxItemIDLen:
+		return "item_id is too long"
+	}
+	return ""
 }
 
 // maxMarkReadBody bounds the request body: maxMarkRead ids and their commas.

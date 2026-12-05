@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -27,29 +28,39 @@ type HistoryAPI struct {
 	// and list that work with no mail server. nil reports every row read and
 	// leaves the read routes unregistered.
 	Inbox notification.InboxStore
-	// Retention is how long a resolved row survives the worker's purge,
-	// reported so the screen can say it shows recent activity rather than a
-	// complete record. Zero omits the claim.
+	// Retention is how long the Inbox keeps a notification (#2906),
+	// reported so the screen can say how far back it reaches. Zero omits the
+	// claim.
 	Retention time.Duration
 }
 
-// HistoryItem is one notification as its recipient sees it.
+// HistoryItem is one notification as its recipient sees it in their Inbox
+// (#2906): the kind's sentence, the actor, the item, and the excerpt the
+// email carries.
 //
-// It deliberately omits the delivery error text the admin view carries: a
-// failed send fails for reasons that belong to the platform's mail
-// infrastructure (host names, credentials, relay refusals), and the recipient
-// can act on none of them. Status alone tells them whether to expect an email.
+// It deliberately carries no delivery state: whether, and when, an email was
+// sent is the administrators' delivery history. A notification reaches the
+// Inbox whatever the person chose for email and whether or not a mail server
+// is configured.
 type HistoryItem struct {
-	ID        int64      `json:"id"`
-	Category  string     `json:"category"`
-	Subject   string     `json:"subject"`
-	ItemTitle string     `json:"item_title,omitempty"`
-	Actor     string     `json:"actor,omitempty"`
-	Link      string     `json:"link,omitempty"`
-	Digest    bool       `json:"digest"`
-	Status    string     `json:"status"`
-	SentAt    *time.Time `json:"sent_at,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
+	ID       int64  `json:"id"`
+	Category string `json:"category"`
+	Kind     string `json:"kind"`
+	// Subject is the kind's sentence, the line the email's subject carries.
+	Subject string `json:"subject"`
+	// ItemID is the item or thread the notification is about (#2907): a
+	// mention's thread, which a reply from the Inbox is posted to.
+	ItemID    string `json:"item_id,omitempty"`
+	ItemTitle string `json:"item_title,omitempty"`
+	Actor     string `json:"actor,omitempty"`
+	// Persona names the persona a share was addressed to, when the caller
+	// was told of it as one of its members.
+	Persona string `json:"persona,omitempty"`
+	// Excerpt is the message the email quotes, or the start of what it says.
+	Excerpt string `json:"excerpt,omitempty"`
+	Link    string `json:"link,omitempty"`
+	// ReceivedAt is when the notification reached the Inbox.
+	ReceivedAt time.Time `json:"received_at"`
 	// Unread reports a row the caller has not read in the portal (#2512).
 	Unread bool `json:"unread"`
 }
@@ -77,11 +88,10 @@ func (a *HistoryAPI) Register(mux *http.ServeMux) {
 // listMine handles GET /api/v1/portal/notifications.
 //
 // @Summary      List my notifications
-// @Description  Returns the calling user's own notification history, newest first: category, subject, delivery status, and send time. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Bounded by the queue's retention window.
+// @Description  Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).
 // @Tags         Notifications
 // @Produce      json
-// @Param        status    query  string   false  "Filter by status (pending, sending, sent, failed)"
-// @Param        category  query  string   false  "Filter by category (share, comment, mention)"
+// @Param        category  query  string   false  "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, account)"
 // @Param        unread    query  boolean  false  "Only the notifications not yet read in the portal"
 // @Param        page      query  integer  false  "Page number, 1-based (default: 1)"
 // @Param        per_page  query  integer  false  "Results per page (default: 50, max: 200)"
@@ -133,14 +143,31 @@ func (a *HistoryAPI) listMine(w http.ResponseWriter, r *http.Request) {
 func historyFilter(r *http.Request, email string) notification.HistoryFilter {
 	q := r.URL.Query()
 	filter := notification.HistoryFilter{
-		Status:   q.Get("status"),
 		Category: q.Get("category"),
 		Limit:    httpjson.ParseLimit(q),
 		Unread:   q.Get("unread") == "true",
+		Inbox:    true,
 	}
 	filter.Offset = httpjson.ParsePageOffset(q, filter.EffectiveLimit())
 	filter.Recipient = email
+	filter.ExceptKinds = hiddenKinds(r)
 	return filter
+}
+
+// readsThreads reports whether the caller's portal areas read feedback
+// threads (#2907).
+func readsThreads(r *http.Request) bool {
+	return portalperm.Admits(r.Context(), http.MethodGet, portalperm.ThreadsRoute)
+}
+
+// hiddenKinds are the notification kinds the caller's Inbox leaves out: a
+// persona without the Feedback area is shown nothing about a thread, written
+// before its areas changed or not (#2907).
+func hiddenKinds(r *http.Request) []string {
+	if readsThreads(r) {
+		return nil
+	}
+	return notification.ThreadKinds()
 }
 
 // callerEmail resolves the authenticated caller, writing a 401 when absent.
@@ -160,15 +187,16 @@ func (a *HistoryAPI) callerEmail(w http.ResponseWriter, r *http.Request) string 
 // historyItem projects a queue row onto the recipient-facing shape.
 func historyItem(n notification.Notification) HistoryItem {
 	return HistoryItem{
-		ID:        n.ID,
-		Category:  n.Category,
-		Subject:   notifyrender.Subject(n),
-		ItemTitle: n.Payload.ItemTitle,
-		Actor:     n.Payload.Actor,
-		Link:      n.Payload.Link,
-		Digest:    n.Digest,
-		Status:    n.Status,
-		SentAt:    n.SentAt,
-		CreatedAt: n.CreatedAt,
+		ID:         n.ID,
+		Category:   n.Category,
+		Kind:       n.Payload.Kind,
+		Subject:    notifyrender.Subject(n),
+		ItemID:     n.Payload.ItemID,
+		ItemTitle:  n.Payload.ItemTitle,
+		Actor:      n.Payload.Actor,
+		Persona:    n.Payload.Persona,
+		Excerpt:    notifyrender.Excerpt(n),
+		Link:       n.Payload.Link,
+		ReceivedAt: n.VisibleAt,
 	}
 }

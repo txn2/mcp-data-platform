@@ -37,11 +37,10 @@ type fakeNotificationPrefs struct {
 }
 
 func (f *fakeNotificationPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
-	p := notification.DefaultPrefs(email)
 	if mode, ok := f.modes[email]; ok {
-		p.Mode = mode
+		return notification.Prefs{Email: email, Categories: notification.AllCategories(mode).Categories}, nil
 	}
-	return p, nil
+	return notification.DefaultPrefs(email), nil
 }
 
 func (*fakeNotificationPrefs) Set(_ context.Context, email string, _ notification.PrefsUpdate) (notification.Prefs, error) {

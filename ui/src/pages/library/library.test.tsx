@@ -31,9 +31,22 @@ const shared = vi.hoisted(() => ({ envs: [] as unknown[] }));
 vi.mock("@/api/portal/hooks/sharedSites", () => ({
   useSharedSites: () => ({ data: shared.envs, isLoading: false }),
 }));
-vi.mock("@/api/portal/hooks/threads", () => ({
-  usePractitionerWorklist: () => ({ data: { data: [{ id: "t1", asset_id: "a9", target_label: "Churn dashboard", first_message: "Sign-off requested" }] }, isLoading: false }),
-  useSMEWorklist: () => ({ data: { data: [] }, isLoading: false }),
+// Home reads the Inbox's Waiting on you list (#2907): the newest entries, and
+// how many more there are.
+vi.mock("@/api/portal/hooks/waiting", () => ({
+  useWaiting: () => ({
+    data: {
+      data: [
+        { kind: "feedback", id: "t1", title: "Churn dashboard", since: new Date().toISOString(), link: "/portal/assets/a9", record: {} },
+        { kind: "feedback", id: "t2", title: "Pricing page", since: new Date().toISOString(), link: "/portal/feedback#thread-t2", record: {} },
+      ],
+      total: 8,
+      unavailable: [],
+      limit: 50,
+      offset: 0,
+    },
+    isLoading: false,
+  }),
 }));
 vi.mock("@/api/portal/client", () => ({
   apiFetch: vi.fn().mockResolvedValue({ data: [{ id: "d1", name: "Pricing test readout" }], total: 1 }),
@@ -78,6 +91,11 @@ describe("HomePage (#2504)", () => {
     expect(onNavigate).toHaveBeenCalledWith("/collections/c1");
     fireEvent.click(screen.getByText("Churn dashboard"));
     expect(onNavigate).toHaveBeenCalledWith("/assets/a9");
+    // A thread with no item of its own opens that thread in the Inbox.
+    fireEvent.click(screen.getByText("Pricing page"));
+    expect(onNavigate).toHaveBeenCalledWith("/feedback#thread-t2");
+    fireEvent.click(screen.getByText("6 more in your Inbox"));
+    expect(onNavigate).toHaveBeenCalledWith("/feedback#waiting");
     expect(await screen.findByText("Pricing test readout")).toBeTruthy();
   });
 

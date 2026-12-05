@@ -393,7 +393,7 @@ Whatever the rest of the persona says, an external persona:
 - reads its people's own folders and nothing else in Resources: no persona folder and no Global (#2257, #2290);
 - opens the assets, collections and files shared with its people, one by one or with the persona, as a viewer, whatever permission the share carries;
 - cannot share, has no API keys, no people directory and no mentions, reaches no admin route and no authenticated endpoint (`/endpoints/`);
-- reaches only these portal routes under `/api/v1/portal/`: `me`, `assets`, `collections`, `shared-with-me`, `shared-collections`, `threads`, `worklist`, `feedback`, `notification-prefs` and `notifications`. Every other one, a route added later included, answers `403`.
+- reaches only these portal routes under `/api/v1/portal/`: `me`, `assets`, `collections`, `shared-with-me`, `shared-collections`, `shared-sites`, `threads`, `worklist`, `feedback`, `notification-prefs`, `notifications`, `recents`, `favorites`, `views` and `waiting` (its Inbox's Waiting on you, #2907). Every other one, a route added later included, answers `403`.
 
 On a thread, an external person sees and writes only threads shared with them (#2227), is not mentioned in an internal thread, and is not notified of one.
 

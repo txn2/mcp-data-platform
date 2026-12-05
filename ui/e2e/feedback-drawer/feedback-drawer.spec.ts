@@ -36,7 +36,7 @@ function threadRow(page: Page): Locator {
 
 /** openInDrawer opens the thread in the Inbox's slide-over (ThreadSlideOver). */
 async function openInDrawer(page: Page): Promise<void> {
-  await page.goto("/portal/feedback");
+  await page.goto("/portal/feedback#recent");
   await threadRow(page).click();
   await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
 }

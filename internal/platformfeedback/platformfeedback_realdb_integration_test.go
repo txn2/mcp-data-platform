@@ -52,7 +52,7 @@ func TestService_RealDB_PostFoldListAndRefuse(t *testing.T) {
 		// Every post's text is embedded the same, so a repeat folds by embedding.
 		Embed: func(context.Context, string) ([]float32, error) { return []float32{1, 0, 0}, nil },
 	})
-	_, err := svc.SaveSettings(ctx, Settings{Enabled: true, Channels: []string{"ops-webhook"}}, "admin@example.com")
+	_, err := svc.SaveSettings(ctx, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops-webhook"}}}, "admin@example.com")
 	require.NoError(t, err)
 
 	caller := Caller{Persona: "analyst", UserID: "u1", SessionID: "dps_session1"}

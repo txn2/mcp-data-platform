@@ -74,7 +74,7 @@ func TestReviewQueueAlertToEmailEndToEnd(t *testing.T) {
 		Target: reviewalert.KnowledgeTarget(),
 		Settings: fixedAlertSettings{settings: reviewalert.Settings{
 			Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
-			Recipients: []string{"ops@example.com"},
+			Recipients: notification.Routing{People: []string{"ops@example.com"}},
 		}},
 		State: &alertState{},
 		Source: reviewalert.InsightSource{Insights: &staleInsights{review: &knowledgekit.PendingReview{
@@ -136,8 +136,9 @@ func TestReviewQueueAlertToEmailEndToEnd(t *testing.T) {
 	}
 }
 
-// TestReviewQueueAlertRespectsOptOutEndToEnd: a recipient who turned
-// notifications off receives no mail, even though the operator listed them.
+// TestReviewQueueAlertRespectsOptOutEndToEnd: a recipient who turned email
+// off receives no mail, even though the operator listed them; the alert still
+// reaches their Inbox (#2906).
 func TestReviewQueueAlertRespectsOptOutEndToEnd(t *testing.T) {
 	queue := &memQueue{}
 	enq := notification.NewEnqueuer(&offPrefs{off: "muted@example.com"}, queue, 13)
@@ -148,7 +149,7 @@ func TestReviewQueueAlertRespectsOptOutEndToEnd(t *testing.T) {
 		Target: reviewalert.KnowledgeTarget(),
 		Settings: fixedAlertSettings{settings: reviewalert.Settings{
 			Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
-			Recipients: []string{"muted@example.com", "ops@example.com"},
+			Recipients: notification.Routing{People: []string{"muted@example.com", "ops@example.com"}},
 		}},
 		State: &alertState{},
 		Source: reviewalert.InsightSource{Insights: &staleInsights{review: &knowledgekit.PendingReview{
@@ -162,8 +163,14 @@ func TestReviewQueueAlertRespectsOptOutEndToEnd(t *testing.T) {
 	}
 
 	rows := queue.snapshot()
-	if len(rows) != 1 || rows[0].Recipient != "ops@example.com" {
-		t.Fatalf("only the opted-in recipient may be queued, got %+v", rows)
+	if len(rows) != 2 {
+		t.Fatalf("both listed recipients get a row, got %+v", rows)
+	}
+	for _, r := range rows {
+		wantEmail := r.Recipient == "ops@example.com"
+		if (r.Status == notification.StatusPending) != wantEmail {
+			t.Errorf("%s row = %q; only the opted-in recipient is emailed", r.Recipient, r.Status)
+		}
 	}
 }
 
@@ -172,7 +179,7 @@ type offPrefs struct{ off string }
 
 func (p *offPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
 	if email == p.off {
-		return notification.Prefs{Email: email, Mode: notification.ModeOff}, nil
+		return notification.Prefs{Email: email, Categories: notification.AllCategories(notification.ModeOff).Categories}, nil
 	}
 	return notification.DefaultPrefs(email), nil
 }

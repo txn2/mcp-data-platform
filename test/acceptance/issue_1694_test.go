@@ -44,7 +44,7 @@ import (
 // Wire forms: these are admin REST routes with typed JSON bodies, so each
 // touched field admits exactly ONE form and is sent as a literal request body:
 // `enabled` is a bool, `escalate_after_hours` is a number, and `recipients` is
-// an array of strings. The connection config fields (`base_url`, `auth_mode`,
+// an object whose `people` is an array of strings (#2909). The connection config fields (`base_url`, `auth_mode`,
 // `oauth_grant`, `oauth_authorization_url`, `oauth_token_url`,
 // `oauth_client_id`, `oauth_client_secret`) are strings. The oauth-start body's
 // `return_url` is a string. The callback's `code` and `state` are query
@@ -405,7 +405,8 @@ func TestIssue1694_TheAdministratorConfiguresWhoIsTold(t *testing.T) {
 	if hours, _ := view["escalate_after_hours"].(float64); hours != 6 {
 		t.Errorf("escalate_after_hours = %v; want the 6 that was written", view["escalate_after_hours"])
 	}
-	recipients, _ := view["recipients"].([]any)
+	routing, _ := view["recipients"].(map[string]any)
+	recipients, _ := routing["people"].([]any)
 	if len(recipients) != 1 || recipients[0] != "oncall@example.com" {
 		t.Errorf("recipients = %v; one person listed in two shapes is one recipient", recipients)
 	}
@@ -414,14 +415,14 @@ func TestIssue1694_TheAdministratorConfiguresWhoIsTold(t *testing.T) {
 	}
 
 	status, body := c.rest(http.MethodPut, issue1694Path, jsonBody(t, map[string]any{
-		"enabled": true, "escalate_after_hours": 6, "recipients": []string{"not-an-address"},
+		"enabled": true, "escalate_after_hours": 6, "recipients": map[string]any{"people": []string{"not-an-address"}},
 	}))
 	if status != http.StatusBadRequest {
 		t.Errorf("an unparseable address was accepted: HTTP %d (%v)", status, body)
 	}
 
 	status, body = c.rest(http.MethodPut, issue1694Path, jsonBody(t, map[string]any{
-		"enabled": true, "escalate_after_hours": 100000, "recipients": []string{},
+		"enabled": true, "escalate_after_hours": 100000, "recipients": map[string]any{"people": []string{}},
 	}))
 	if status != http.StatusBadRequest {
 		t.Errorf("an out-of-range window was accepted: HTTP %d (%v)", status, body)
@@ -429,11 +430,12 @@ func TestIssue1694_TheAdministratorConfiguresWhoIsTold(t *testing.T) {
 }
 
 // issue1694SetAlert writes the alert configuration through the admin route and
-// returns the stored view it answers with.
+// returns the stored view it answers with. The people it escalates to are
+// the alert's recipients' people (#2909).
 func issue1694SetAlert(t *testing.T, c *client, enabled bool, hours int, recipients []string) map[string]any {
 	t.Helper()
 	status, body := c.rest(http.MethodPut, issue1694Path, jsonBody(t, map[string]any{
-		"enabled": enabled, "escalate_after_hours": hours, "recipients": recipients,
+		"enabled": enabled, "escalate_after_hours": hours, "recipients": map[string]any{"people": recipients},
 	}))
 	if status != http.StatusOK {
 		t.Fatalf("writing the alert settings: HTTP %d (%v)", status, body)

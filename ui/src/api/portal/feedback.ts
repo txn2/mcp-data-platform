@@ -83,6 +83,32 @@ export interface Thread {
   deleted_at?: string;
   /** Who sees the thread (#2227): internal is the organization's own people. */
   visibility?: ThreadVisibility;
+  /** What the reader may do with it (#2908), on a thread read by id. */
+  permissions?: ThreadPermissions;
+}
+
+/** What the reader may do with a thread (#2908); the routes allow exactly these. */
+export interface ThreadPermissions {
+  /** The author, the item's owner or editor, an administrator, or on a General
+   *  thread a person on the General feedback list. */
+  change_status: boolean;
+  /** Anyone who may change the status, other than the author, while no
+   *  request is waiting. */
+  request_validation: boolean;
+  /** The author, or an administrator, while a request is waiting. */
+  respond_validation: boolean;
+}
+
+/** Who a status change's notice reaches, and when: the undo window's close (#2908). */
+export interface StatusTold {
+  author: boolean;
+  others: number;
+  at: string;
+}
+
+/** A thread after a status change, with who its notice reaches. */
+export interface ThreadUpdateResult extends Thread {
+  status_notice?: StatusTold;
 }
 
 export type ThreadVisibility = "internal" | "shared";

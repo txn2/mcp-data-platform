@@ -10,7 +10,8 @@ const mutate = {
   settings: vi.fn(),
 };
 
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  recipientsOf: (await orig<typeof import("@/api/admin/hooks")>()).recipientsOf,
   useAppDBHealth: vi.fn(),
   useAppDBHealthHistory: vi.fn(),
   useAppDBHealthSettings: vi.fn(),
@@ -31,7 +32,7 @@ import {
 } from "@/mocks/handlers/appdb";
 import { AppDBConsoleCard } from "./AppDBConsoleCard";
 import { AppDBDriftCard } from "./AppDBDriftCard";
-import { AppDBHealthCard } from "./AppDBHealthCard";
+import { AppDBHealthCard, sentText } from "./AppDBHealthCard";
 import { AppDBMaintenanceCard } from "./AppDBMaintenanceCard";
 
 const m = vi.mocked(hooks);
@@ -147,7 +148,7 @@ describe("AppDBHealthCard", () => {
     expect(screen.getByTestId("health-tile-Connections")).toHaveTextContent("Alert at 80%");
     expect(screen.getByTestId("health-tile-Transaction ID age")).toHaveTextContent("Alert at 500,000,000");
     expect(screen.getByTestId("appdb-health-tables")).toHaveTextContent("23%");
-    expect(screen.getByText("Alerts are not posted anywhere yet. Thresholds apply to every application database.")).toBeInTheDocument();
+    expect(screen.getByText("Alerts are not sent to anyone yet. Thresholds apply to every application database.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Alert settings" })).toHaveAttribute(
       "href",
       expect.stringMatching(/\/admin\/settings\/application-databases$/),
@@ -309,5 +310,14 @@ describe("AppDBConsoleCard", () => {
       "cannot execute UPDATE in a read-only transaction",
     );
     expect(out).toHaveTextContent("Committed.");
+  });
+});
+
+describe("where health alerts go (#2909)", () => {
+  it("says who the chosen recipients reach", () => {
+    expect(sentText({ people: [], personas: [], channels: [] })).toBe("Alerts are not sent to anyone yet.");
+    expect(sentText({ people: ["a@example.com"], personas: [], channels: [] })).toBe("Alerts tell the people chosen in Alert settings.");
+    expect(sentText({ people: [], personas: [], channels: ["ops", "db"] })).toBe("Alerts post to #ops, #db.");
+    expect(sentText({ people: [], personas: ["dba"], channels: ["ops"] })).toBe("Alerts post to #ops and tell the people chosen.");
   });
 });

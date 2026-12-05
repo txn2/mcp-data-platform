@@ -18,20 +18,38 @@ import (
 // reports and upstream warnings are sent.
 const SettingsSection = "api_changes"
 
-// Settings is where change reports and warnings go: notification channels
-// by name, none by default.
+// Settings is who change reports and warnings go to (#2909): people, each
+// member of a persona, and notification channels; nobody by default.
 type Settings struct {
-	Channels []string `json:"channels"`
+	Recipients notification.Routing `json:"recipients"`
 }
 
-// Sender posts a document to named channels (levelalert.Sender, the
-// notification substrate's channel sender).
+// SettingsInput is the write shape. A list left out keeps the stored one;
+// an empty list clears it.
+type SettingsInput struct {
+	Recipients *notification.RoutingInput `json:"recipients,omitempty"`
+}
+
+// Apply returns stored with in written over it, or the reason in is
+// invalid. Whether each persona and channel exists is checked by the route.
+func (in SettingsInput) Apply(stored Settings) (Settings, error) {
+	recipients, err := in.Recipients.Apply(stored.Recipients)
+	if err != nil {
+		return stored, err //nolint:wrapcheck // the message is the refusal the route answers with
+	}
+	return Settings{Recipients: recipients}, nil
+}
+
+// Sender posts a document to named channels and tells people
+// (notifyalert.Sender).
 type Sender interface {
 	Send(ctx context.Context, names []string, key string, p notification.Payload) int
+	Tell(ctx context.Context, to notification.Routing, p notification.Payload) int
 }
 
-// ChannelNotifier sends change reports and new warnings to the channels the
-// api_changes settings name. Nothing is sent while none are named.
+// ChannelNotifier sends change reports and new warnings to the people,
+// personas and channels the api_changes settings name. Nothing is sent while
+// none are named.
 type ChannelNotifier struct {
 	Settings *settingsjson.Section[Settings]
 	Sender   Sender
@@ -48,27 +66,33 @@ func NewSettings(db *sql.DB) *settingsjson.Section[Settings] {
 func ReadSettings(ctx context.Context, s *settingsjson.Section[Settings]) (Settings, error) {
 	stored, err := s.Get(ctx)
 	if errors.Is(err, settingsjson.ErrNotFound) {
-		return Settings{Channels: []string{}}, nil
+		return Settings{Recipients: notification.Routing{}.Normalized()}, nil
 	}
 	if err != nil {
 		return Settings{}, fmt.Errorf("reading the api change settings: %w", err)
 	}
-	if stored.Value.Channels == nil {
-		stored.Value.Channels = []string{}
-	}
+	stored.Value.Recipients = stored.Value.Recipients.Normalized()
 	return stored.Value, nil
 }
 
-func (n *ChannelNotifier) channels(ctx context.Context) []string {
+// recipients is who the settings send to, and false when nobody is named or
+// they cannot be read.
+func (n *ChannelNotifier) recipients(ctx context.Context) (notification.Routing, bool) {
 	if n == nil || n.Sender == nil || n.Settings == nil {
-		return nil
+		return notification.Routing{}, false
 	}
 	s, err := ReadSettings(ctx, n.Settings)
 	if err != nil {
 		slog.WarnContext(ctx, "api changes: reading where to send", "error", logsan.SanitizeForLog(err.Error()))
-		return nil
+		return notification.Routing{}, false
 	}
-	return s.Channels
+	return s.Recipients, !s.Recipients.Empty()
+}
+
+// send posts p to to's channels under key and tells its people.
+func (n *ChannelNotifier) send(ctx context.Context, to notification.Routing, key string, p notification.Payload) {
+	n.Sender.Send(ctx, to.Channels, key, p)
+	n.Sender.Tell(ctx, to, p)
 }
 
 // space separates the words of an operation line.
@@ -79,19 +103,19 @@ const maxNotified = 50
 
 // Changed sends a change report.
 func (n *ChannelNotifier) Changed(ctx context.Context, c Change) {
-	names := n.channels(ctx)
-	if len(names) == 0 {
+	to, ok := n.recipients(ctx)
+	if !ok {
 		return
 	}
 	title := changeTitle(c.Status) + c.CatalogID + "/" + c.SpecName
 	link := n.portalLink("/portal/admin/api-catalogs")
-	n.Sender.Send(ctx, names, "api_change:"+c.ID, document(title, ChangeBody(c), link, notification.DocumentAPIChange))
+	n.send(ctx, to, "api_change:"+c.ID, document(title, ChangeBody(c), link, notification.DocumentAPIChange))
 }
 
 // Warned sends a new upstream warning.
 func (n *ChannelNotifier) Warned(ctx context.Context, w Warning) {
-	names := n.channels(ctx)
-	if len(names) == 0 {
+	to, ok := n.recipients(ctx)
+	if !ok {
 		return
 	}
 	title := "API upstream warning: " + w.Connection + " " + warningLabel(w.Kind)
@@ -101,18 +125,18 @@ func (n *ChannelNotifier) Warned(ctx context.Context, w Warning) {
 	}
 	body := strings.Join(paragraphs, "\n\n")
 	link := n.portalLink("/portal/admin/connections")
-	n.Sender.Send(ctx, names, "api_warning:"+w.Connection+":"+w.Operation+":"+w.Kind, document(title, body, link, notification.DocumentAPIWarning))
+	n.send(ctx, to, "api_warning:"+w.Connection+":"+w.Operation+":"+w.Kind, document(title, body, link, notification.DocumentAPIWarning))
 }
 
 // Knowledge sends what a catalog's vendor knowledge check did (#2880): an
 // update applied or waiting for review, or the catalog no longer trusted.
 func (n *ChannelNotifier) Knowledge(ctx context.Context, key, catalogID, title, body string) {
-	names := n.channels(ctx)
-	if len(names) == 0 {
+	to, ok := n.recipients(ctx)
+	if !ok {
 		return
 	}
 	link := n.portalLink("/portal/admin/api-catalogs?catalog=" + url.QueryEscape(catalogID))
-	n.Sender.Send(ctx, names, key, document(title, body, link, notification.DocumentAPIChange))
+	n.send(ctx, to, key, document(title, body, link, notification.DocumentAPIChange))
 }
 
 // portalLink is the portal page at path on this deployment.

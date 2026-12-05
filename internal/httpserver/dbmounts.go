@@ -55,6 +55,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/thumbwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/userkeywire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/versionhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/waitingwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgebuiltin"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
@@ -194,6 +195,10 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 
 	wirePortalOptionalDeps(&deps, p)
 
+	// What is waiting on the person (#2907): each feature below adds its
+	// source as it is mounted, and the portal handler serves the list.
+	deps.Waiting = waitingwire.New(p.KnowledgeInsightStore(), isAdmin)
+
 	// Who a mention and a reply reach (#2512), after the persona resolver.
 	reach := feedbackwire.Wire(&deps, feedbackwire.Sources{
 		Directory: p.UserStore(), Audit: p.Audit().Logger(), HasDatabase: p.DB() != nil,
@@ -245,7 +250,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	mountMentionAPI(mux, p, wrap, isAdmin, reach)
 	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), deps.PersonaResolver, isAdmin) // #2337
 	accessreqwire.Mount(mux, p, accessreqwire.Deps{
-		Wrap: wrap, IsAdmin: isAdmin, Notify: notify, AdminWrap: adminAuthIfEnabled(p), Author: adminEmail,
+		Wrap: wrap, IsAdmin: isAdmin, Notify: notify, AdminWrap: adminAuthIfEnabled(p), Author: adminEmail, Waiting: deps.Waiting,
 	})
 	generalfeedbackwire.Mount(mux, general, wrap, adminAuthIfEnabled(p), adminEmail)
 	// What agents report the platform could not do for them (#2820): bound to
@@ -255,7 +260,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	platformfeedbackwire.Mount(mux, platformFeedback, adminAuthIfEnabled(p), adminEmail)
 	// A form's preview and the Approvals queue its public use is approved
 	// through (#2494, #2437).
-	formpublishwire.Mount(mux, p, formpublishwire.Deps{Wrap: wrap, IsAdmin: isAdmin, Notify: notify})
+	formpublishwire.Mount(mux, p, formpublishwire.Deps{Wrap: wrap, IsAdmin: isAdmin, Notify: notify, Waiting: deps.Waiting})
 	// Table registration serves both the portal's assets and the managed
 	// resources API, so it is mounted once here rather than beside each.
 	mountTableAPI(mux, p, wrap, isAdmin)

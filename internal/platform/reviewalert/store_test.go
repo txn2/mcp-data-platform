@@ -10,6 +10,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 func newMockSettingsStore(t *testing.T) (*PostgresStore, sqlmock.Sqlmock) {
@@ -28,14 +30,14 @@ func TestPostgresStoreGet(t *testing.T) {
 			WithArgs(KnowledgeTarget().SettingsSection).
 			WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).
 				AddRow([]byte(`{"enabled":true,"pending_threshold":25,"oldest_pending_days":30,`+
-					`"cooldown_hours":12,"recipients":["ops@example.com"]}`), "admin@example.com", updated))
+					`"cooldown_hours":12,"recipients":{"people":["ops@example.com"]}}`), "admin@example.com", updated))
 
 		got, err := store.Get(context.Background())
 		require.NoError(t, err)
 		assert.True(t, got.Enabled)
 		assert.Equal(t, 25, got.PendingThreshold)
 		assert.Equal(t, 12, got.CooldownHours)
-		assert.Equal(t, []string{"ops@example.com"}, got.Recipients)
+		assert.Equal(t, []string{"ops@example.com"}, got.Recipients.People)
 		assert.Equal(t, "admin@example.com", got.UpdatedBy, "audit columns win over the JSON")
 		assert.Equal(t, updated, got.UpdatedAt)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -74,13 +76,13 @@ func TestPostgresStoreSet(t *testing.T) {
 		mock.ExpectExec("INSERT INTO platform_settings").
 			WithArgs(KnowledgeTarget().SettingsSection,
 				[]byte(`{"enabled":true,"pending_threshold":0,"oldest_pending_days":30,`+
-					`"cooldown_hours":24,"recipients":["ops@example.com"]}`),
+					`"cooldown_hours":24,"recipients":{"people":["ops@example.com"],"personas":[],"channels":[]}}`),
 				"admin@example.com").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
 		err := store.Set(context.Background(), Settings{
 			Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
-			Recipients: []string{"ops@example.com"},
+			Recipients: notification.Routing{People: []string{"ops@example.com"}},
 			// Stale copies that must not reach the JSON value.
 			UpdatedBy: "someone-else@example.com", UpdatedAt: time.Now(),
 		}, "admin@example.com")

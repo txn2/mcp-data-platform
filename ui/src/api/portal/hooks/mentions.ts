@@ -1,13 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type {
-  DirectoryUsersResponse,
-  FeedbackTarget,
-  PaginatedResponse,
-  ThreadWithMeta,
-} from "../types";
-import { paginatedFetch, useOffsetInfiniteQuery, type InfiniteResult } from "./infinite";
-import { THREAD_PAGE_SIZE } from "./threads";
+import type { DirectoryUsersResponse, FeedbackTarget } from "../types";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 
 // @-mention support for feedback comments (#627).
@@ -104,24 +97,4 @@ export function useDirectoryNames(emails: string[]): Record<string, string> {
     if (name) names[email] = name;
   });
   return names;
-}
-
-/** useMentionsWorklist counts the threads where a comment named the caller. */
-export function useMentionsWorklist(enabled = true) {
-  return useQuery({
-    queryKey: ["worklist", "mentions"],
-    queryFn: () => apiFetch<PaginatedResponse<ThreadWithMeta>>(`/worklist/mentions`),
-    enabled,
-  });
-}
-
-/** useInfiniteMentionsWorklist is the paged inbox list of those threads. */
-export function useInfiniteMentionsWorklist(enabled = true): InfiniteResult<ThreadWithMeta> {
-  return useOffsetInfiniteQuery<ThreadWithMeta>({
-    queryKey: ["worklist", "mentions", "infinite"],
-    pageSize: THREAD_PAGE_SIZE,
-    keyOf: (t) => t.id,
-    enabled,
-    fetchPage: (offset, limit) => paginatedFetch<ThreadWithMeta>("/worklist/mentions", offset, limit),
-  });
 }

@@ -15,154 +15,132 @@ import { NotificationsPanel } from "./NotificationsPanel";
 
 const mockUseHistory = vi.mocked(useMyNotifications);
 const mockUnread = vi.mocked(useUnreadNotificationCount);
+const refetch = vi.fn();
+const navigate = vi.fn();
+const openThread = vi.fn();
 
 function item(overrides: Partial<NotificationItem> = {}): NotificationItem {
   return {
     id: 1,
     category: "share",
-    subject: 'alice@example.com shared the asset "Q3 Revenue" with you',
+    kind: "share",
+    subject: 'alice@example.com shared "Q3 Revenue" with you',
     item_title: "Q3 Revenue",
     actor: "alice@example.com",
-    digest: false,
-    status: "sent",
-    sent_at: "2026-07-01T12:00:00Z",
-    created_at: "2026-07-01T11:59:00Z",
+    received_at: new Date().toISOString(),
     unread: false,
     ...overrides,
   };
 }
 
 function history(overrides: Partial<NotificationHistory> = {}): NotificationHistory {
-  return {
-    data: [item()],
-    total: 1,
-    page: 1,
-    per_page: 20,
-    retention_days: 30,
-    ...overrides,
-  };
+  return { data: [item()], total: 1, page: 1, per_page: 20, retention_days: 90, ...overrides };
 }
 
-function show(data?: NotificationHistory, state: { isLoading?: boolean; error?: unknown } = {}) {
+function show(data?: NotificationHistory, state: { isLoading?: boolean; error?: unknown } = {}, feedback = true) {
   mockUseHistory.mockReturnValue({
     data,
     isLoading: state.isLoading ?? false,
     error: state.error ?? null,
-  } as ReturnType<typeof useMyNotifications>);
-  render(<NotificationsPanel />);
+    refetch,
+  } as unknown as ReturnType<typeof useMyNotifications>);
+  render(<NotificationsPanel onNavigate={navigate} onOpenThread={feedback ? openThread : undefined} />);
 }
 
 function unreadCount(n: number) {
-  mockUnread.mockReturnValue({ data: { unread: n } } as ReturnType<
-    typeof useUnreadNotificationCount
-  >);
+  mockUnread.mockReturnValue({ data: { unread: n } } as ReturnType<typeof useUnreadNotificationCount>);
 }
 
 beforeEach(() => {
-  mockUseHistory.mockReset();
-  markRead.mockReset();
+  vi.clearAllMocks();
   unreadCount(0);
 });
 
 afterEach(cleanup);
 
-describe("NotificationsPanel", () => {
-  it("lists the notifications addressed to the user", () => {
-    show(history());
-    expect(screen.getByText(/shared the asset/i)).toBeInTheDocument();
-    expect(screen.getByText("Sent")).toBeInTheDocument();
+describe("NotificationsPanel (#2906)", () => {
+  it("lists what the person was told, with its kind and when, and no delivery state", () => {
+    show(history({ data: [item({ excerpt: "Here is the breakdown.", persona: "finance" })] }));
+    expect(screen.getByText(/shared "Q3 Revenue" with you/)).toBeInTheDocument();
+    expect(screen.getByText("Here is the breakdown. You are in finance.")).toBeInTheDocument();
+    expect(screen.getByText("Share")).toBeInTheDocument();
+    expect(screen.getByText("Just now")).toBeInTheDocument();
+    expect(screen.queryByText(/Sent|Not delivered|Failed/)).not.toBeInTheDocument();
   });
 
-  it("states the retention window so the list does not read as a full record", () => {
-    show(history({ retention_days: 30 }));
-    expect(screen.getByText(/removed after 30 days/i)).toBeInTheDocument();
+  it("states how long notifications are kept", () => {
+    show(history({ retention_days: 90 }));
+    expect(screen.getByText("Showing 1-1 of 1. Notifications are kept for 90 days.")).toBeInTheDocument();
   });
 
-  it("falls back to a generic retention note when the server reports no window", () => {
-    show(history({ retention_days: 0 }));
-    expect(screen.getByText(/retention schedule/i)).toBeInTheDocument();
-  });
-
-  it("labels a failed delivery in the recipient's terms, with no error detail", () => {
-    show(history({ data: [item({ status: "failed", sent_at: undefined })] }));
-    expect(screen.getByText("Not delivered")).toBeInTheDocument();
-    expect(screen.queryByText(/smtp|connection refused/i)).not.toBeInTheDocument();
-  });
-
-  it("explains the empty state instead of showing a bare blank", () => {
+  it("explains the empty list", () => {
     show(history({ data: [], total: 0 }));
-    expect(screen.getByText(/no notifications yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No notifications yet/)).toBeInTheDocument();
   });
 
-  it("reports a load failure", () => {
+  it("says when every notification is read, and shows them all again", () => {
+    unreadCount(0);
+    show(history({ data: [], total: 0 }));
+    fireEvent.click(screen.getByRole("button", { name: /Unread/ }));
+    expect(screen.getByText("You have read everything.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 1, per_page: 20, unread: false, category: "" });
+  });
+
+  it("reports a load failure with a way to try again", () => {
     show(undefined, { error: new Error("boom") });
-    expect(screen.getByText(/failed to load your notifications/i)).toBeInTheDocument();
+    expect(screen.getByText("Notifications could not be loaded.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it("filters by kind and by unread, from the first page", () => {
+    unreadCount(2);
+    show(history({ total: 45 }));
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 2, per_page: 20, unread: false, category: "" });
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "mention" } });
+    expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 1, per_page: 20, unread: false, category: "mention" });
+    fireEvent.click(screen.getByRole("button", { name: /Unread/ }));
+    expect(mockUseHistory).toHaveBeenLastCalledWith({ page: 1, per_page: 20, unread: true, category: "mention" });
   });
 
   it("pages only when there is more than one page", () => {
     show(history());
-    expect(screen.queryByRole("button", { name: /next/i })).not.toBeInTheDocument();
-
-    cleanup();
-    show(history({ total: 45 }));
-    const next = screen.getByRole("button", { name: /next/i });
-    expect(screen.getByRole("button", { name: /previous/i })).toBeDisabled();
-
-    fireEvent.click(next);
-    // The page number is what the hook is asked for, so the request advances.
-    expect(mockUseHistory).toHaveBeenLastCalledWith({
-      page: 2,
-      per_page: 20,
-      unread: false,
-    });
+    expect(screen.queryByRole("button", { name: /Next/ })).not.toBeInTheDocument();
   });
 
-  // #2512: a reply or a mention reaches the person in the portal whether or
-  // not an email does.
-  it("marks an unread row and counts the unread ones", () => {
-    unreadCount(2);
-    show(
-      history({
-        data: [
-          item({
-            unread: true,
-            category: "mention",
-            link: "/portal/assets/a1",
-          }),
-        ],
-      }),
-    );
-    expect(screen.getByLabelText("Unread")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /unread/i })).toHaveTextContent("2");
-  });
-
-  it("lists only unread rows when asked", () => {
-    unreadCount(1);
-    show(history());
-    fireEvent.click(screen.getByRole("button", { name: /unread/i }));
-    expect(mockUseHistory).toHaveBeenLastCalledWith({
-      page: 1,
-      per_page: 20,
-      unread: true,
-    });
-  });
-
-  it("marks every row read", () => {
+  it("marks every notification read", () => {
     unreadCount(3);
     show(history());
-    fireEvent.click(screen.getByRole("button", { name: /mark all read/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Mark all read/ }));
     expect(markRead).toHaveBeenCalledWith([]);
-  });
-
-  it("marks a row read when it is opened", () => {
-    unreadCount(1);
-    show(history({ data: [item({ id: 7, unread: true, link: "#thread" })] }));
-    fireEvent.click(screen.getByRole("link"));
-    expect(markRead).toHaveBeenCalledWith([7]);
   });
 
   it("offers no mark-all when nothing is unread", () => {
     show(history());
-    expect(screen.queryByRole("button", { name: /mark all read/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mark all read/ })).not.toBeInTheDocument();
+  });
+
+  it("opening one marks it read and goes where it links", () => {
+    show(history({ data: [item({ id: 7, unread: true, link: "/portal/assets/a1" })] }));
+    expect(screen.getByLabelText("Unread")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("notification-7"));
+    expect(markRead).toHaveBeenCalledWith([7]);
+    expect(navigate).toHaveBeenCalledWith("/assets/a1");
+  });
+
+  it("opens a thread beside the list", () => {
+    show(history({ data: [item({ id: 8, link: "/portal/feedback#thread-t1" })] }));
+    fireEvent.click(screen.getByTestId("notification-8"));
+    expect(openThread).toHaveBeenCalledWith("t1");
+    expect(navigate).not.toHaveBeenCalled();
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
+  it("follows a thread link as a page for a persona without Feedback", () => {
+    show(history({ data: [item({ id: 9, link: "/portal/feedback#thread-t1" })] }), {}, false);
+    fireEvent.click(screen.getByTestId("notification-9"));
+    expect(navigate).toHaveBeenCalledWith("/feedback#thread-t1");
   });
 });

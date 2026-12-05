@@ -12,6 +12,7 @@ import { GeneralFeedbackNotice } from "./GeneralFeedbackNotice";
 import { useTextQuoteAnchor } from "./useTextQuoteAnchor";
 import { filterForTarget, targetLabel } from "./targetFilter";
 import { SheetHandle, SheetSizeButton } from "./SheetControls";
+import { SignoffBadge } from "./SignoffBadge";
 
 interface Props {
   target: FeedbackTarget;
@@ -27,6 +28,9 @@ interface Props {
   // (#2705): it carries a handle and a size button, and an open thread's own
   // row replaces the panel's header.
   sheet?: PanelSheetState | null;
+  // initialThreadId opens the panel on one thread, the one a notification's
+  // link names (#2906).
+  initialThreadId?: string | null;
 }
 
 type View =
@@ -45,13 +49,15 @@ function panelShape(flow?: boolean): { shell: string; body: string } {
   };
 }
 
-export function FeedbackPanel({ target, canModerate, onClose, flow, sheet }: Props) {
+export function FeedbackPanel({ target, canModerate, onClose, flow, sheet, initialThreadId }: Props) {
   const shape = panelShape(flow);
   const filter = filterForTarget(target);
   const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useInfiniteThreads(filter);
   const { availableAnchor } = useTextQuoteAnchor();
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, setView] = useState<View>(() =>
+    initialThreadId ? { kind: "detail", threadId: initialThreadId } : { kind: "list" },
+  );
 
   const threads = data?.data ?? [];
   // On a sheet an open thread's row is the header: the panel's own title and
@@ -139,6 +145,12 @@ function PanelHeader({
           {openCount} open
           {needsResolution > 0 ? ` · ${needsResolution} need resolution` : ""}
         </p>
+        {/* Sign-off where an item's threads are listed (#2908). */}
+        {(target.type === "asset" || target.type === "collection") && (
+          <div className="mt-1">
+            <SignoffBadge targetType={target.type === "asset" ? "assets" : "collections"} id={target.id} withNote />
+          </div>
+        )}
       </div>
       <div className="ml-auto flex items-center gap-1">
         {onNew && (

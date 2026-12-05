@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import { refreshWaiting } from "./waiting";
 import {
   useOffsetInfiniteQuery,
   paginatedFetch,
@@ -8,6 +9,7 @@ import {
 import type {
   PaginatedResponse,
   Thread,
+  ThreadUpdateResult,
   ThreadVisibility,
   ThreadWithMeta,
   ThreadActivityItem,
@@ -115,51 +117,6 @@ export function useThreadEvents(id: string) {
   });
 }
 
-// Worklists / inbox (#603). Practitioner = open resolution-required threads on
-// my artifacts; SME = threads awaiting my validation.
-export function usePractitionerWorklist(enabled = true) {
-  return useQuery({
-    queryKey: ["worklist", "practitioner"],
-    queryFn: () => apiFetch<PaginatedResponse<ThreadWithMeta>>(`/worklist/practitioner`),
-    enabled,
-  });
-}
-
-export function useSMEWorklist(enabled = true) {
-  return useQuery({
-    queryKey: ["worklist", "sme"],
-    queryFn: () => apiFetch<PaginatedResponse<ThreadWithMeta>>(`/worklist/sme`),
-    enabled,
-  });
-}
-
-// useInfinitePractitionerWorklist / useInfiniteSMEWorklist are the paginated
-// counterparts of the worklist hooks: they accumulate pages so a user with more
-// than one page of open work can reach all of it. The non-infinite hooks above
-// stay for lightweight tab-badge counts (Sidebar, FeedbackPage) that only need
-// the first page's total.
-export function useInfinitePractitionerWorklist(enabled = true): InfiniteResult<ThreadWithMeta> {
-  return useOffsetInfiniteQuery<ThreadWithMeta>({
-    queryKey: ["worklist", "practitioner", "infinite"],
-    pageSize: THREAD_PAGE_SIZE,
-    keyOf: threadKey,
-    enabled,
-    fetchPage: (offset, limit) =>
-      paginatedFetch<ThreadWithMeta>("/worklist/practitioner", offset, limit),
-  });
-}
-
-export function useInfiniteSMEWorklist(enabled = true): InfiniteResult<ThreadWithMeta> {
-  return useOffsetInfiniteQuery<ThreadWithMeta>({
-    queryKey: ["worklist", "sme", "infinite"],
-    pageSize: THREAD_PAGE_SIZE,
-    keyOf: threadKey,
-    enabled,
-    fetchPage: (offset, limit) =>
-      paginatedFetch<ThreadWithMeta>("/worklist/sme", offset, limit),
-  });
-}
-
 // useFeedbackActivity fetches the unified feed (#617): every feedback thread on
 // an asset, collection, or prompt the caller can view, most recent first. With
 // no push notifications, this is how a user discovers new feedback on their work.
@@ -212,6 +169,20 @@ export function useRespondValidation() {
         method: "POST",
         body: JSON.stringify({ result, reason }),
       }),
+    onSuccess: () => invalidateThreadQueries(qc),
+  });
+}
+
+/**
+ * useRequestValidation asks a thread's author to confirm its resolution
+ * (#2908). The server refuses the author themself, and asking someone who can
+ * no longer open what the thread is about.
+ */
+export function useRequestValidation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (threadId: string) =>
+      apiFetch<Thread>(`/threads/${threadId}/validation-request`, { method: "POST" }),
     onSuccess: () => invalidateThreadQueries(qc),
   });
 }
@@ -270,6 +241,9 @@ function invalidateThreadQueries(qc: ReturnType<typeof useQueryClient>) {
   // create/reply/status change must refresh them too, not just the scoped lists.
   void qc.invalidateQueries({ queryKey: ["feedback"] });
   void qc.invalidateQueries({ queryKey: ["worklist"] });
+  // A reply, a status change or a validation answer can leave Waiting on you
+  // (#2907).
+  refreshWaiting(qc);
 }
 
 export function useCreateThread() {
@@ -353,7 +327,7 @@ export function useUpdateThread() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...body }: UpdateThreadInput) =>
-      apiFetch<Thread>(`/threads/${id}`, {
+      apiFetch<ThreadUpdateResult>(`/threads/${id}`, {
         method: "PATCH",
         body: JSON.stringify(body),
       }),

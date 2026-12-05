@@ -97,7 +97,7 @@ func (*recordingQueue) MarkSent(context.Context, []int64) error { return nil }
 func (*recordingQueue) Retry(context.Context, []int64, string, time.Duration) error { return nil }
 func (*recordingQueue) Fail(context.Context, []int64, string) error                 { return nil }
 
-func (*recordingQueue) PurgeOld(context.Context, time.Duration, time.Duration) (int64, error) {
+func (*recordingQueue) PurgeOld(context.Context, notification.Retention) (int64, error) {
 	return 0, nil
 }
 
@@ -267,7 +267,7 @@ func refusedAssertion() authevents.Revocation {
 func TestAlerter_RefusedAssertionTellsTheRecipientsAtOnce(t *testing.T) {
 	a, alerts, queue := harness(t, Settings{
 		Enabled: true, EscalateAfterHours: 24,
-		Recipients: []string{"oncall@example.com", " ", "platform@example.com"},
+		Recipients: notification.Routing{People: []string{"oncall@example.com", " ", "platform@example.com"}},
 	})
 
 	a.Revoked(t.Context(), refusedAssertion())
@@ -309,20 +309,20 @@ func TestAlerter_RefusedAssertionQuietPaths(t *testing.T) {
 		assert.Empty(t, queue.all())
 		assert.Empty(t, alerts.open)
 
-		store.settings.Recipients = []string{"oncall@example.com"}
+		store.settings.Recipients = notification.Routing{People: []string{"oncall@example.com"}}
 		a.Revoked(t.Context(), refusedAssertion())
 		assert.Len(t, queue.all(), 1, "the first refusal after recipients are named is announced")
 	})
 
 	t.Run("a failed write announces nothing", func(t *testing.T) {
-		a, alerts, queue := harness(t, Settings{Enabled: true, Recipients: []string{"oncall@example.com"}})
+		a, alerts, queue := harness(t, Settings{Enabled: true, Recipients: notification.Routing{People: []string{"oncall@example.com"}}})
 		alerts.openErr = errors.New("boom")
 		a.Revoked(t.Context(), refusedAssertion())
 		assert.Empty(t, queue.all())
 	})
 
 	t.Run("a disabled deployment records nothing", func(t *testing.T) {
-		a, alerts, queue := harness(t, Settings{Enabled: false, Recipients: []string{"oncall@example.com"}})
+		a, alerts, queue := harness(t, Settings{Enabled: false, Recipients: notification.Routing{People: []string{"oncall@example.com"}}})
 		a.Revoked(t.Context(), refusedAssertion())
 		assert.Empty(t, queue.all())
 		assert.Empty(t, alerts.open)

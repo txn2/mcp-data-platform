@@ -38,7 +38,7 @@ func TestCheckerAgainstRealDB(t *testing.T) {
 	store := NewPostgresStore(db, KnowledgeTarget())
 	require.NoError(t, store.Set(ctx, Settings{
 		Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
-		Recipients: []string{"ops@example.com"},
+		Recipients: notification.Routing{People: []string{"ops@example.com"}},
 	}, "admin@example.com"))
 
 	queue := notifyqueue.NewPostgresStore(db)
@@ -129,7 +129,7 @@ func TestCheckerAgainstRealDB_UnderThreshold(t *testing.T) {
 	store := NewPostgresStore(db, KnowledgeTarget())
 	require.NoError(t, store.Set(ctx, Settings{
 		Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
-		Recipients: []string{"ops@example.com"},
+		Recipients: notification.Routing{People: []string{"ops@example.com"}},
 	}, "admin@example.com"))
 
 	queue := notifyqueue.NewPostgresStore(db)

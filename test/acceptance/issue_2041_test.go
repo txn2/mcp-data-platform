@@ -85,7 +85,7 @@ func fire2041(t *testing.T, c *client, name, scriptID string, seen map[string]bo
 func TestIssue2041_OneFailureEmailThenOneRecoveredEmail(t *testing.T) {
 	c := connect(t)
 	env := alertChannel(t, c)
-	putSettings(t, c, "/api/v1/admin/settings/script-run-alert", map[string]any{"channels": []string{chanAlerts}})
+	putSettings(t, c, "/api/v1/admin/settings/script-run-alert", alertChannels(chanAlerts))
 
 	name := fmt.Sprintf("acc-2041-%d", time.Now().UnixNano())
 	c.saveScript(map[string]any{

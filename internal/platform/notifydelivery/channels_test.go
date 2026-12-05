@@ -5,9 +5,12 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifypost"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyworker"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/notification/smtp"
 )
@@ -276,5 +279,73 @@ func TestAlertChannels(t *testing.T) {
 	}
 	if (&Handle{}).AlertChannels() != nil {
 		t.Error("a handle with no channel store built a sender")
+	}
+}
+
+// TestSetPersonas is #2909: the alert sender a handle builds asks the
+// persona lookups supplied later, so a sender built at startup knows the
+// personas the registry holds when an alert is checked or sent.
+func TestSetPersonas(t *testing.T) {
+	enq := notification.NewEnqueuer(nil, nil, 13)
+	t.Cleanup(enq.Close)
+	h := &Handle{channels: &stubChannels{}, enqueuer: enq}
+	sender := h.AlertChannels()
+	if sender == nil {
+		t.Fatal("a handle with an enqueuer built no sender")
+	}
+	ctx := context.Background()
+	to := notification.Routing{Personas: []string{"ops"}}
+	if err := sender.Check(ctx, to); err == nil {
+		t.Error("a persona was accepted before any lookup was supplied")
+	}
+	if got := sender.People(ctx, to); len(got) != 0 {
+		t.Errorf("people before any lookup = %v", got)
+	}
+	h.SetPersonas(notifyalert.Personas{
+		Known:   func(name string) bool { return name == "ops" },
+		Members: func(context.Context, string) []string { return []string{"ana@example.com"} },
+	})
+	if err := sender.Check(ctx, to); err != nil {
+		t.Errorf("a known persona refused: %v", err)
+	}
+	if got := sender.People(ctx, to); strings.Join(got, ",") != "ana@example.com" {
+		t.Errorf("people = %v", got)
+	}
+	(*Handle)(nil).SetPersonas(notifyalert.Personas{})
+}
+
+// TestPurgeInterval is MCP_PLATFORM_NOTIFY_PURGE_INTERVAL: a positive Go
+// duration, and the default (zero) for anything else.
+func TestPurgeInterval(t *testing.T) {
+	for raw, want := range map[string]time.Duration{
+		"":     0,
+		"5s":   5 * time.Second,
+		"2m":   2 * time.Minute,
+		"soon": 0,
+		"-5s":  0,
+		"0s":   0,
+		"5s\n": 0,
+	} {
+		if got := PurgeInterval(raw); got != want {
+			t.Errorf("PurgeInterval(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// TestInboxRetention is notifications.inbox_retention_days (#2906): unset or
+// below one day is the default, and a set number of days is kept.
+func TestInboxRetention(t *testing.T) {
+	days := func(n int) *int { return &n }
+	for _, tc := range []struct {
+		set  *int
+		want time.Duration
+	}{
+		{nil, notifyworker.DefaultInboxRetention},
+		{days(0), notifyworker.DefaultInboxRetention},
+		{days(14), 14 * 24 * time.Hour},
+	} {
+		if got := InboxRetention(tc.set); got != tc.want {
+			t.Errorf("InboxRetention(%v) = %v, want %v", tc.set, got, tc.want)
+		}
 	}
 }

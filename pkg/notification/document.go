@@ -49,7 +49,24 @@ type Document struct {
 	// Empty posts to the channel's Target. The slack and mattermost kinds read
 	// it; the others carry no channel choice.
 	Target string `json:"target,omitempty"`
+	// ReplyTo is the Reply-To an email channel's message carries (#2903):
+	// the sender's own when it was one plain address, else the channel's
+	// default. Empty leaves the deployment's portal.reply_to, if any. Only
+	// the email kind reads it, and NotifyChannel clears it for the others.
+	ReplyTo string `json:"reply_to,omitempty"`
+	// ReplyToFrom is ReplyToFromSender or ReplyToFromChannel: whose ReplyTo
+	// is. Empty when ReplyTo is.
+	ReplyToFrom string `json:"reply_to_from,omitempty"`
+	// ReplyToRefused is why the sender's reply_to was not used, completing
+	// "reply_to ...", such as "held a line break". It never holds the value.
+	ReplyToRefused string `json:"reply_to_refused,omitempty"`
 }
+
+// Whose Reply-To a document carries.
+const (
+	ReplyToFromSender  = "sender"
+	ReplyToFromChannel = "channel"
+)
 
 // Attachment names one file a document carries: a portal asset or a managed
 // resource, exactly one of the two.

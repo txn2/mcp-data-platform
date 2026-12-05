@@ -21,9 +21,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"sync"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifypost"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyprefs"
@@ -52,9 +56,13 @@ type Config struct {
 	Branding notifyrender.Branding
 	// DigestHourUTC is the UTC hour daily digests are scheduled for.
 	DigestHourUTC int
+	// InboxRetention is how long a notification addressed to a person is
+	// kept in their Inbox (#2906). Zero is 90 days.
+	InboxRetention time.Duration
 	// UnsubscribeURL builds the no-login unsubscribe link for a recipient
-	// address (#1001). nil omits the footer link from notification emails.
-	UnsubscribeURL func(email string) string
+	// address (#1001) and the category its email is of, "" for an email of
+	// several (#2906). nil omits the footer link from notification emails.
+	UnsubscribeURL func(email, category string) string
 	// ChannelUpstream resolves the api connection a chat or webhook channel
 	// delivers through to its authorized transport (#1720). nil leaves the
 	// three HTTP channel kinds undeliverable -- their rows stay pending, as
@@ -93,7 +101,9 @@ type Handle struct {
 	inbox   notification.InboxStore
 	retract EventRetractor
 	// drop removes an item's unsent notices of one kind (#2725).
-	drop     PendingDropper
+	drop PendingDropper
+	// withdraw deletes an undone status change's notice (#2908).
+	withdraw StatusWithdrawer
 	enqueuer *notification.Enqueuer
 	renderer *notifyrender.Renderer
 	sender   notifysend.Sender
@@ -104,6 +114,10 @@ type Handle struct {
 	// supplied.
 	channels       notification.ChannelStore
 	channelSenders *notifypost.Senders
+	// personas is whether a persona exists and who it reaches, for an alert
+	// routed to one (#2909).
+	personasMu sync.RWMutex
+	personas   notifyalert.Personas
 }
 
 // New composes the substrate. Returns nil when cfg.DB is nil (no database:
@@ -129,6 +143,7 @@ func New(cfg Config) (*Handle, error) {
 		inbox:    queue,
 		retract:  queue,
 		drop:     queue,
+		withdraw: queue,
 		renderer: renderer,
 		sender:   notifysend.NewSMTPSender(),
 	}
@@ -139,6 +154,7 @@ func New(cfg Config) (*Handle, error) {
 	h.enqueuer = notification.NewEnqueuer(h.prefs, h.queue, cfg.DigestHourUTC)
 	h.worker = notifyworker.New(notifyworker.Config{
 		Queue:          h.queue,
+		InboxRetention: cfg.InboxRetention,
 		Settings:       h.settings,
 		Renderer:       renderer,
 		Sender:         h.sender,
@@ -146,6 +162,7 @@ func New(cfg Config) (*Handle, error) {
 		ChannelSenders: h.channelSenders,
 		Attachments:    cfg.Attachments,
 		Address:        mailbox(cfg.DB),
+		PurgeEvery:     PurgeInterval(os.Getenv(EnvPurgeInterval)),
 	})
 	if cfg.DSN != "" {
 		h.listener = notifyqueue.NewListener(cfg.DSN, h.worker)
@@ -233,6 +250,39 @@ func (h *Handle) History() notification.HistoryStore {
 // purge removes it -- the window History can report on. Both surfaces show it
 // so a reader knows the listing is recent history, not an archive.
 const HistoryRetention = notifyworker.DefaultResolvedRetention
+
+// InboxRetention is how long the Inbox keeps a notification addressed to a
+// person (#2906): days from notifications.inbox_retention_days, or
+// notifyworker.DefaultInboxRetention when unset or below one day.
+func InboxRetention(days *int) time.Duration {
+	if days == nil || *days < 1 {
+		return notifyworker.DefaultInboxRetention
+	}
+	const day = 24 * time.Hour
+	return time.Duration(*days) * day
+}
+
+// EnvPurgeInterval overrides how often the send worker's retention pass runs
+// (default hourly, notifyworker.DefaultPurgeEvery), as a Go duration. It is an
+// environment knob beside the other MCP_PLATFORM_* cadences rather than YAML:
+// hourly is right for every deployment, and the knob exists so a local stack
+// can prove what the pass keeps in seconds rather than an hour.
+const EnvPurgeInterval = "MCP_PLATFORM_NOTIFY_PURGE_INTERVAL"
+
+// PurgeInterval reads raw as EnvPurgeInterval's duration, or zero (the
+// default) when it is empty or not a positive duration.
+func PurgeInterval(raw string) time.Duration {
+	if raw == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		slog.Warn("ignoring "+EnvPurgeInterval+"; it must be a positive duration such as 30s",
+			"value", logsan.SanitizeForLog(raw))
+		return 0
+	}
+	return d
+}
 
 // SendGuestLink delivers a one-time view link email directly through the
 // sender (#1001). The send is transactional: the recipient requested it from

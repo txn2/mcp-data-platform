@@ -199,6 +199,10 @@ TAG_DESCRIPTIONS = {
         "Review threads on assets and knowledge: comments, activity, worklists, sign-off, "
         "and capturing a thread's conclusion as an insight."
     ),
+    "Inbox": (
+        "What is waiting on the signed-in person: approvals, access requests, feedback, "
+        "mentions, validations and insights, one list newest first, each with its source's record."
+    ),
     "Notifications": (
         "Email notification preferences, delivery history, and per-user unsubscribe. "
         "Mail-server settings live under Settings."
@@ -257,6 +261,7 @@ TAG_GROUPS = [
             "Data Catalog",
             "Feedback",
             "Gateway",
+            "Inbox",
             "Knowledge",
             "Library",
             "Memory",

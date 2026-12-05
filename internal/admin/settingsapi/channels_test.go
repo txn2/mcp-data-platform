@@ -141,6 +141,29 @@ func TestPutChannel_CreatesEachKind(t *testing.T) {
 	}
 }
 
+// TestPutChannel_ReplyTo (#2903): an email channel's default Reply-To is
+// stored trimmed, read back on the view, and cleared by an empty value.
+func TestPutChannel_ReplyTo(t *testing.T) {
+	store := newFakeChannels()
+	mux := testMux(Config{Channels: store, Mutable: true})
+	body := map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "  web@example.com "}
+	res := doJSON(t, mux, http.MethodPut, channelPath("forms"), body)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+	if view := decodeChannel(t, res.Body.Bytes()); view.ReplyTo != "web@example.com" {
+		t.Errorf("view reply_to = %q", view.ReplyTo)
+	}
+	if store.lastSet.ReplyTo != "web@example.com" {
+		t.Errorf("stored reply_to = %q", store.lastSet.ReplyTo)
+	}
+	body["reply_to"] = ""
+	res = doJSON(t, mux, http.MethodPut, channelPath("forms"), body)
+	if view := decodeChannel(t, res.Body.Bytes()); res.Code != http.StatusOK || view.ReplyTo != "" {
+		t.Errorf("clearing left reply_to %q (status %d)", view.ReplyTo, res.Code)
+	}
+}
+
 func TestPutChannel_RefusesTheWrongShape(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -154,6 +177,10 @@ func TestPutChannel_RefusesTheWrongShape(t *testing.T) {
 		{"an email channel with a connection", "ops", map[string]any{"kind": "email", "connection": "c", "recipients": []string{"a@example.com"}}, "remove the connection"},
 		{"a malformed repeat_after", "ops", map[string]any{"kind": "webhook", "connection": "c", "repeat_after": "soon"}, "duration"},
 		{"a malformed recipient", "ops", map[string]any{"kind": "email", "recipients": []string{"nope"}}, "not a valid email address"},
+		{"a Reply-To with a name and a list", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "Web <web@example.com>, s@example.com"}, "enter one address with no name"},
+		{"a Reply-To with a line break", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "web@example.com\r\nBcc: x@example.com"}, "reply_to held a line break"},
+		{"a Reply-To on a webhook", "ops", map[string]any{"kind": "webhook", "connection": "c", "reply_to": "web@example.com"}, "reply_to is for an email channel"},
+		{"an unknown field", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "replyto": "web@example.com"}, "invalid request body"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

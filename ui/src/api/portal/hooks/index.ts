@@ -14,6 +14,7 @@ export * from "./calls";
 export * from "./provenance";
 export * from "./channels";
 export * from "./accessRequests";
+export * from "./waiting";
 export * from "./shareAccess";
 export * from "./changesets";
 export * from "./generalFeedback";

@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -159,7 +160,7 @@ func TestBuildNotifications_RealDB(t *testing.T) {
 	ctx := context.Background()
 	prefs, err := h.Prefs().Get(ctx, "someone@example.com")
 	require.NoError(t, err)
-	require.Equal(t, "immediate", prefs.Mode, "absent row must yield the immediate default")
+	require.Equal(t, "immediate", prefs.ModeFor(notification.CategoryShare), "absent row must yield the immediate default")
 
 	h.Start(ctx)
 	h.Stop()

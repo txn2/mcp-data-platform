@@ -3,12 +3,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 const save = vi.fn();
 
-vi.mock("@/api/admin/hooks", async () => {
+vi.mock("@/api/admin/hooks", async (orig) => {
   const { mockAppDBHealthSettings } = await import("@/mocks/handlers/appdb");
   return {
+    ...(await orig<typeof import("@/api/admin/hooks")>()),
+    useAlertRecipients: () => ({ data: undefined }),
     useAppDBHealthSettings: () => ({ data: mockAppDBHealthSettings }),
     useSaveAppDBHealthSettings: () => ({ mutate: save, isPending: false }),
-    useNotificationChannels: () => ({ data: [] }),
+    useNotificationChannels: () => ({ data: { channels: [] } }),
   };
 });
 

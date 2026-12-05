@@ -128,7 +128,7 @@ func TestRenderDocument_CarriesFilesAndNamesTheRestByLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.SetUnsubscribeURLFn(func(email string) string { return "https://p.example.com/unsub?e=" + email })
+	r.SetUnsubscribeURLFn(func(email, _ string) string { return "https://p.example.com/unsub?e=" + email })
 	files := []notification.File{{Name: "chart.png", ContentType: "image/png", Data: []byte("png")}}
 	links := []AttachmentLink{{Name: "raw.csv", URL: "https://p.example.com/portal/resources/r1"}, {Name: "gone.pdf"}}
 	email, err := r.RenderDocument(channelNotification("Weekly", "body", ""), files, links)

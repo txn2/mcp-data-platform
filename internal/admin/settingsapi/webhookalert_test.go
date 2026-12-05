@@ -47,7 +47,7 @@ func TestWebhookAlertSettings(t *testing.T) {
 		t.Fatalf("defaults: %d %s", res.Code, res.Body.String())
 	}
 	res = doJSON(t, mux, http.MethodPut, webhookAlertPath, map[string]any{
-		"channels":          []string{"ops"},
+		"recipients":        map[string]any{"channels": []string{"ops"}},
 		"spool_age_percent": map[string]float64{"warning": 10, "critical": 20},
 		"sources":           map[string]any{"esp": map[string]any{"silent_after_minutes": 30}},
 	})
@@ -56,7 +56,8 @@ func TestWebhookAlertSettings(t *testing.T) {
 	}
 	for name, body := range map[string]map[string]any{
 		"inverted":        {"spool_fill_percent": map[string]float64{"warning": 90, "critical": 50}},
-		"unknown channel": {"channels": []string{"nope"}},
+		"unknown channel": {"recipients": map[string]any{"channels": []string{"nope"}}},
+		"unknown persona": {"recipients": map[string]any{"personas": []string{"nope"}}},
 		"unknown field":   {"spool": 1},
 	} {
 		if res := doJSON(t, mux, http.MethodPut, webhookAlertPath, body); res.Code != http.StatusBadRequest {

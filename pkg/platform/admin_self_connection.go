@@ -233,15 +233,10 @@ func (p *Platform) firstAPIGatewayToolkit() *apigatewaykit.Toolkit {
 // (Swagger) document to OpenAPI 3.0 JSON, the form the api-gateway spec
 // parser accepts. swaggo emits 2.0; the gateway's kin-openapi parser is
 // 3.x-only, so the conversion is mandatory rather than cosmetic.
-func adminSelfSpecContent() (string, error) {
-	return convertSwaggerToV3(apidocs.SwaggerJSON())
-}
-
-// convertSwaggerToV3 converts the admin API's embedded Swagger 2.0 document to
-// OpenAPI 3, through the one conversion a catalog spec saved as 2.0 goes
+// It goes through the one conversion a catalog spec saved as 2.0 goes
 // through too (#2005).
-func convertSwaggerToV3(raw string) (string, error) {
-	out, err := swagger2.Convert(raw)
+func adminSelfSpecContent() (string, error) {
+	out, err := swagger2.Convert(apidocs.SwaggerJSON())
 	if err != nil {
 		return "", fmt.Errorf("converting the embedded swagger 2.0: %w", err)
 	}

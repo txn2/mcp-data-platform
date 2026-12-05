@@ -65,6 +65,7 @@ func (r *Renderer) RenderDocument(n notification.Notification, files []notificat
 		return nil, err
 	}
 	email.Attachments = files
+	applyReplyTo(email, []notification.Notification{n})
 	return email, nil
 }
 

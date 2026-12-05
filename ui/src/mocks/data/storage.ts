@@ -28,7 +28,7 @@ function store(
 }
 
 export const mockStorageSettings: StorageSettings = {
-  channels: ["ops-alerts"],
+  recipients: { people: [], personas: ["admin"], channels: ["ops-alerts"] },
   database_limit_bytes: 100 * GIB,
   budgets: { "acme-portal-assets": 500 * GIB },
   seaweedfs: { master_url: "http://seaweedfs-master:9333", volume_urls: [] },

@@ -431,28 +431,9 @@ export interface ScoredCollection {
 }
 
 // --- Feedback thread types (#601) ---
-// Defined in ./feedback and re-exported here so every portal type is still
-// imported from one place.
-export type {
-  FeedbackTarget,
-  SectionAnchor,
-  SignoffSummary,
-  TextQuoteAnchor,
-  Thread,
-  ThreadActivityItem,
-  ThreadAnchor,
-  ThreadChain,
-  ThreadChainChangeset,
-  ThreadCounts,
-  ThreadEvent,
-  ThreadEventType,
-  ThreadKind,
-  ThreadStatus,
-  ThreadTargetType,
-  ThreadVisibility,
-  ThreadWithMeta,
-  ValidationState,
-} from "./feedback";
+// Defined in ./feedback, every one of them a type, and re-exported here so
+// every portal type is still imported from one place.
+export type * from "./feedback";
 
 // --- Known-users directory for the share picker (#614) ---
 

@@ -28,7 +28,7 @@ import (
 //
 // Wire forms: the settings route takes one JSON object; every field is sent
 // in the form its schema gives (numbers as JSON numbers, budgets as an object
-// of bucket to bytes, seaweedfs as an object, channels as a list), and a field
+// of bucket to bytes, seaweedfs as an object, recipients' channels as a list), and a field
 // left out keeps what is stored, which TestIssue2148_SettingsKeepWhatAWriteLeavesOut
 // sends both ways.
 
@@ -127,7 +127,7 @@ func TestIssue2148_SettingsKeepWhatAWriteLeavesOut(t *testing.T) {
 	if used["warning"] != float64(70) {
 		t.Fatalf("used_percent was not kept: %v", got)
 	}
-	status, body := c.rest(http.MethodPut, issue2148Path, jsonBody(t, map[string]any{"channels": []string{"acc-2148-no-such-channel"}}))
+	status, body := c.rest(http.MethodPut, issue2148Path, jsonBody(t, alertChannels("acc-2148-no-such-channel")))
 	if status != http.StatusBadRequest {
 		t.Fatalf("a missing channel was accepted: %d %v", status, body)
 	}
@@ -216,7 +216,7 @@ func TestIssue2148_FillingTheSpoolVolumeWalksWarningToCritical(t *testing.T) {
 	channel := "acc-2148-" + strconv.FormatInt(time.Now().UnixNano()%1e6, 36)
 	env := issue2148Channel(t, c, channel)
 	putSettings(t, c, issue2148Path, map[string]any{
-		"channels":     []string{channel},
+		"recipients":   map[string]any{"channels": []string{channel}},
 		"used_percent": map[string]any{"warning": 75, "critical": 90},
 		"days_left":    map[string]any{"warning": 0, "critical": 0},
 	})

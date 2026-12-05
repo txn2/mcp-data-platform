@@ -33,8 +33,9 @@ package connalert
 
 import (
 	"errors"
-	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // ErrNotFound is returned by the settings store when the alert has never been
@@ -72,20 +73,12 @@ type Settings struct {
 	// before Recipients are told. Zero or less applies
 	// DefaultEscalateAfterHours.
 	EscalateAfterHours int `json:"escalate_after_hours"`
-	// Recipients are the addresses the escalation is delivered to, in
-	// notification.NormalizeAddress form. Empty is the default and means no
-	// escalation: the person who authorized the connection is still told, and
-	// nobody else is.
-	//
-	// They are addresses rather than a role because the platform stores no
-	// directory of administrators — admin is a claim on a token at request
-	// time, so there is no set of people to resolve. Naming them is also what
-	// makes the escalation a deliberate choice about who is accountable for a
-	// connection rather than a broadcast.
-	Recipients []string `json:"recipients"`
-	// Channels are the notification channels a revocation is also posted
-	// to, by name (#1724).
-	Channels []string `json:"channels,omitempty"`
+	// Recipients is who the escalation is sent to (#2909): people by
+	// address, each member of a persona as the user directory holds it when
+	// the alert is sent, and channels (#1724), which hear of a revocation at
+	// once. Empty is the default and means no escalation: the person who
+	// authorized the connection is still told, and nobody else is.
+	Recipients notification.Routing `json:"recipients"`
 	// UpdatedBy and UpdatedAt describe the last admin write. They live in the
 	// platform_settings audit columns, which are authoritative, so they are
 	// excluded from the section value rather than written into it twice.
@@ -106,18 +99,6 @@ func (s Settings) EscalateAfter() time.Duration {
 		return time.Duration(s.EscalateAfterHours) * time.Hour
 	}
 	return DefaultEscalateAfterHours * time.Hour
-}
-
-// EscalatesTo returns the recipients the escalation is addressed to, with blank
-// entries dropped. An empty result means this deployment escalates nowhere.
-func (s Settings) EscalatesTo() []string {
-	out := make([]string, 0, len(s.Recipients))
-	for _, r := range s.Recipients {
-		if addr := strings.TrimSpace(r); addr != "" {
-			out = append(out, addr)
-		}
-	}
-	return out
 }
 
 // Alert is one connection's open revocation: the row this package keeps between

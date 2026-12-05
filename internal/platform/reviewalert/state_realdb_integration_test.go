@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // TestStateStoreRealDB proves the de-duplication policy against the real
@@ -66,7 +67,7 @@ func TestSettingsStoreRealDB(t *testing.T) {
 
 	in := Settings{
 		Enabled: true, PendingThreshold: 25, OldestPendingDays: 14, CooldownHours: 6,
-		Recipients: []string{"ops@example.com", "lead@example.com"},
+		Recipients: notification.Routing{People: []string{"ops@example.com", "lead@example.com"}},
 	}
 	require.NoError(t, store.Set(ctx, in, "admin@example.com"))
 
@@ -76,7 +77,7 @@ func TestSettingsStoreRealDB(t *testing.T) {
 	assert.Equal(t, in.PendingThreshold, got.PendingThreshold)
 	assert.Equal(t, in.OldestPendingDays, got.OldestPendingDays)
 	assert.Equal(t, in.CooldownHours, got.CooldownHours)
-	assert.Equal(t, in.Recipients, got.Recipients)
+	assert.Equal(t, in.Recipients.Normalized(), got.Recipients.Normalized())
 	assert.Equal(t, "admin@example.com", got.UpdatedBy)
 	assert.False(t, got.UpdatedAt.IsZero())
 

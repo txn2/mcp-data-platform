@@ -12,17 +12,6 @@ import (
 // The read state of a person's notifications in the portal (#2512), and the
 // removal of a deleted message's text from the rows it produced (#2514).
 
-// CountUnread returns how many of the recipient's notifications are unread.
-func (s *PostgresStore) CountUnread(ctx context.Context, recipient string) (int, error) {
-	var n int
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM notifications WHERE recipient = $1 AND read_at IS NULL`, recipient,
-	).Scan(&n); err != nil {
-		return 0, fmt.Errorf("counting unread notifications: %w", err)
-	}
-	return n, nil
-}
-
 // UnreadAmong reports which of ids are the recipient's unread rows.
 func (s *PostgresStore) UnreadAmong(ctx context.Context, recipient string, ids []int64) (map[int64]bool, error) {
 	out := make(map[int64]bool, len(ids))
@@ -70,47 +59,91 @@ func (s *PostgresStore) MarkRead(ctx context.Context, recipient string, ids []in
 	return n, nil
 }
 
+// MarkReadAbout marks the recipient's unread rows about one item read: the
+// rows whose payload names it, which is how opening the item or thread a
+// notification is about clears it (#2906).
+func (s *PostgresStore) MarkReadAbout(ctx context.Context, recipient, itemID string) (int64, error) {
+	if itemID == "" {
+		return 0, nil
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE notifications SET read_at = NOW()
+		  WHERE recipient = $1 AND read_at IS NULL AND payload ->> 'item_id' = $2`, recipient, itemID)
+	if err != nil {
+		return 0, fmt.Errorf("marking notifications about an item read: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("counting notifications marked read: %w", err)
+	}
+	return n, nil
+}
+
 // RetractEvent takes a deleted thread message's text out of the queue: the
-// rows not yet sent are dropped, and the rest lose the snippet and read as
-// read, so neither the mail worker nor any listing repeats what it said.
+// rows not yet sent are never sent, and every row loses the snippet and reads
+// as read, so neither the mail worker nor any listing repeats what it said.
+// The rows stay in their recipients' Inboxes, as the ones already sent always
+// did (#2906).
 func (s *PostgresStore) RetractEvent(ctx context.Context, eventID string) error {
 	if eventID == "" {
 		return nil
 	}
 	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM notifications WHERE payload ? 'event_id' AND payload ->> 'event_id' = $1 AND status = $2`,
-		eventID, notification.StatusPending); err != nil {
-		return fmt.Errorf("dropping a deleted message's notifications: %w", err)
-	}
-	if _, err := s.db.ExecContext(ctx,
 		`UPDATE notifications
-		    SET payload = payload - 'message', read_at = COALESCE(read_at, NOW())
-		  WHERE payload ? 'event_id' AND payload ->> 'event_id' = $1`, eventID); err != nil {
+		    SET status = CASE WHEN status = $2 THEN $3 ELSE status END,
+		        payload = payload - 'message', read_at = COALESCE(read_at, NOW())
+		  WHERE payload ? 'event_id' AND payload ->> 'event_id' = $1`,
+		eventID, notification.StatusPending, notification.StatusInbox); err != nil {
 		return fmt.Errorf("removing a deleted message's text: %w", err)
 	}
 	return nil
 }
 
-// DropPending removes the not-yet-sent rows of one kind about one item and
-// returns how many it removed: an approval request decided before its
-// approvers' notices went out sends none (#2725). A row already sent, or being
-// sent, is left alone.
+// DropPending stops the not-yet-sent email of one kind about one item and
+// returns how many rows it stopped: an approval request decided before its
+// approvers' notices went out sends none (#2725). The rows stay in their
+// recipients' Inboxes, read, since nothing waits on them any longer (#2906).
+// A row already sent, or being sent, is left alone.
 func (s *PostgresStore) DropPending(ctx context.Context, kind, itemID string) (int64, error) {
 	if kind == "" || itemID == "" {
 		return 0, nil
 	}
 	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM notifications WHERE status = $1 AND payload ->> 'kind' = $2 AND payload ->> 'item_id' = $3`,
-		notification.StatusPending, kind, itemID)
+		`UPDATE notifications SET status = $4, read_at = COALESCE(read_at, NOW())
+		  WHERE status = $1 AND payload ->> 'kind' = $2 AND payload ->> 'item_id' = $3`,
+		notification.StatusPending, kind, itemID, notification.StatusInbox)
 	if err != nil {
-		return 0, fmt.Errorf("dropping pending notifications: %w", err)
+		return 0, fmt.Errorf("stopping pending notifications: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return 0, fmt.Errorf("counting dropped notifications: %w", err)
+		return 0, fmt.Errorf("counting stopped notifications: %w", err)
 	}
 	return n, nil
 }
 
-// Verify interface compliance.
+// WithdrawStatus deletes the notice of a status change that was undone
+// (#2908): every row of kind thread_status naming the change that no one was
+// sent, so nobody is told of a change that did not happen. A row already
+// sent, or being sent, is left alone; the undo window it waited out makes
+// that a row whose window an undo could not have been inside.
+func (s *PostgresStore) WithdrawStatus(ctx context.Context, eventID string) (int64, error) {
+	if eventID == "" {
+		return 0, nil
+	}
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM notifications
+		  WHERE payload ? 'event_id' AND payload ->> 'event_id' = $1 AND payload ->> 'kind' = $2
+		    AND status IN ($3, $4)`,
+		eventID, notification.KindThreadStatus, notification.StatusPending, notification.StatusInbox)
+	if err != nil {
+		return 0, fmt.Errorf("withdrawing a status change's notice: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("counting withdrawn notices: %w", err)
+	}
+	return n, nil
+}
+
 var _ notification.InboxStore = (*PostgresStore)(nil)

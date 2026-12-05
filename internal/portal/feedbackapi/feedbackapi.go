@@ -138,6 +138,9 @@ type Config struct {
 	// Audit records a message edited or deleted in the portal (#2514), and
 	// a status change and its undo (#2532). nil records nothing.
 	Audit middleware.AuditLogger
+	// GeneralPeople is who the General feedback list reaches now (#2603).
+	// They change a General thread's status (#2908). nil names nobody.
+	GeneralPeople func(ctx context.Context) []string
 }
 
 // Handler serves the portal's feedback routes.
@@ -184,6 +187,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/portal/assets/{id}/signoff", h.assetSignoff)
 	mux.HandleFunc("GET /api/v1/portal/collections/{id}/signoff", h.collectionSignoff)
 	mux.HandleFunc("POST /api/v1/portal/threads/{id}/validation", h.respondValidation)
+	mux.HandleFunc("POST /api/v1/portal/threads/{id}/validation-request", h.requestValidation)
 }
 
 // RegisterInsightCapture wires the "capture feedback as an insight" route. It
@@ -256,4 +260,14 @@ func (h *Handler) retractThreadMessage(ctx context.Context, eventID string) {
 	if mn, ok := h.cfg.Notifier.(MessageNotifier); ok {
 		mn.RetractThreadMessage(ctx, eventID)
 	}
+}
+
+// boolParam reads an optional true/false query parameter: nil when absent or
+// not a boolean, so the filter it sets is left off.
+func boolParam(r *http.Request, name string) *bool {
+	v, err := strconv.ParseBool(r.URL.Query().Get(name))
+	if err != nil {
+		return nil
+	}
+	return &v
 }

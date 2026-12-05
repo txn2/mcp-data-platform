@@ -1,165 +1,169 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Clock, ListChecks, Megaphone, Plus, type LucideIcon } from "lucide-react";
-import {
-  usePractitionerWorklist,
-  useSMEWorklist,
-  useUnreadNotificationCount,
-} from "@/api/portal/hooks";
+import { Bell, Clock, Inbox, Megaphone, Plus, type LucideIcon } from "lucide-react";
+import { useUnreadNotificationCount, useWaiting } from "@/api/portal/hooks";
 import { ActivityFeed } from "@/components/feedback/ActivityFeed";
-import { InboxPanel } from "@/components/feedback/InboxPanel";
 import { FeedbackPanel } from "@/components/feedback/FeedbackPanel";
 import { NotificationsPanel } from "@/components/feedback/NotificationsPanel";
 import { ThreadSlideOver } from "@/components/feedback/ThreadSlideOver";
 import { SlideOver } from "@/components/feedback/SlideOver";
 import { NewThreadForm } from "@/components/feedback/NewThreadForm";
 import { GeneralFeedbackNotice } from "@/components/feedback/GeneralFeedbackNotice";
+import { WaitingPanel } from "@/components/inbox/WaitingPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AccessRequestsList } from "@/components/access/AccessRequestsList";
+import { usePortalAccess } from "@/hooks/usePortalAccess";
+import { threadInHash } from "@/components/feedback/threadHash";
 
 interface Props {
   onNavigate: (path: string) => void;
 }
 
-type Tab = "recent" | "worklist" | "general" | "notifications";
+type Tab = "waiting" | "recent" | "general" | "notifications";
 
-const TAB_ITEMS: { key: Tab; label: string; icon: LucideIcon }[] = [
-  { key: "recent", label: "Recent", icon: Clock },
-  { key: "worklist", label: "Worklist", icon: ListChecks },
-  { key: "general", label: "General", icon: Megaphone },
+const TAB_ITEMS: { key: Tab; label: string; icon: LucideIcon; feedback?: boolean }[] = [
+  { key: "waiting", label: "Waiting on you", icon: Inbox },
+  { key: "recent", label: "Recent", icon: Clock, feedback: true },
+  { key: "general", label: "General", icon: Megaphone, feedback: true },
   { key: "notifications", label: "Notifications", icon: Bell },
 ];
 
-// FeedbackPage is the portal's Inbox (#617, renamed by #1798): one place for
-// everything addressed to the reader.
-//   - Recent: every thread on items the caller can access, newest first. With no
-//     push notifications, this is how a user discovers new feedback.
-//   - Worklist: open work that needs the caller's resolution or validation.
+// FeedbackPage is the portal's Inbox (#617, renamed by #1798, rebuilt by
+// #2907), every signed-in person's whatever their areas:
+//   - Waiting on you: everything that needs the reader, from every source,
+//     acted on in place. It opens here.
+//   - Recent: every thread on items the reader can open, newest first.
 //   - General: the shared standalone suggestion channel.
-//   - Notifications: what the platform itself has sent them, which used to be
-//     filed under Settings beside the preferences that decide what gets sent.
-// A thread opens in a right-side slide-over with a link back to its item.
+//   - Notifications: everything the reader was told, emailed or not.
+// Recent and General are threads, read through the Feedback area; a persona
+// without it has Waiting on you (requests only) and Notifications.
 //
-// The page returns flowing content. It used to pin itself to `h-full` with a
-// scroll box per tab panel, which made it the one portal page that scrolled
-// inside a card while `main` (AppShell) stayed still -- so three threads filled
-// the viewport and the tab strip never scrolled away. `main` is the only scroll
-// container now, as it is on every other page.
-// threadInHash is the thread the address names (#2603): a General feedback
-// email links to /portal/feedback#thread-<id>.
-function threadInHash(): string | null {
-  const m = /^#thread-([A-Za-z0-9_-]+)$/.exec(window.location.hash);
-  return m?.[1] ?? null;
+// The address names the tab (#waiting, #recent, #general, #notifications), so
+// an email links to one, and a thread (#thread-<id>) opens in a slide-over
+// with a link back to its item.
+//
+// The page returns flowing content: `main` (AppShell) is the only scroll
+// container, as it is on every other page.
+
+const TABS: readonly Tab[] = ["waiting", "recent", "general", "notifications"];
+
+/** tabInHash is the tab the address names, or null. */
+function tabInHash(): Tab | null {
+  const name = window.location.hash.slice(1);
+  return (TABS as readonly string[]).includes(name) ? (name as Tab) : null;
 }
 
-// clearThreadHash takes a #thread- fragment out of the address once the thread
-// it named is closed, so a reload does not reopen it.
-function clearThreadHash() {
-  if (window.location.hash.startsWith("#thread-")) {
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  }
+/** setHash names the tab or thread in the address without a history entry. */
+function setHash(hash: string) {
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
 }
 
 export function FeedbackPage({ onNavigate }: Props) {
-  const [tab, setTab] = useState<Tab>(() => (threadInHash() ? "general" : "recent"));
-  const [openThreadId, setOpenThreadIdState] = useState<string | null>(threadInHash);
+  const feedbackArea = usePortalAccess().feedback;
+  const allowed = (t: Tab) => feedbackArea || !TAB_ITEMS.find((i) => i.key === t)?.feedback;
+  const [tab, setTab] = useState<Tab>(() => {
+    const named = tabInHash();
+    return named && allowed(named) ? named : "waiting";
+  });
+  const [openThreadId, setOpenThreadIdState] = useState<string | null>(() => (feedbackArea ? threadInHash() : null));
   const [composing, setComposing] = useState(false);
 
   const setOpenThreadId = useCallback((id: string | null) => {
-    if (id === null) clearThreadHash();
+    if (id === null && threadInHash()) setHash(`#${tab}`);
+    if (id !== null) setHash(`#thread-${id}`);
     setOpenThreadIdState(id);
-  }, []);
+  }, [tab]);
 
-  // A link to another thread followed while the page is open opens it.
+  // A link to another tab or thread followed while the page is open opens it.
   useEffect(() => {
     const onHash = () => {
       const id = threadInHash();
-      if (id) {
-        setTab("general");
+      if (id && feedbackArea) {
         setOpenThreadIdState(id);
+        return;
       }
+      const named = tabInHash();
+      if (named && (feedbackArea || !TAB_ITEMS.find((i) => i.key === named)?.feedback)) setTab(named);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [feedbackArea]);
 
   // Switching tabs closes any open slide-over so it never lingers over a
   // different tab's content.
   const selectTab = (next: Tab) => {
     setTab(next);
-    setOpenThreadId(null);
+    setHash(`#${next}`);
+    setOpenThreadIdState(null);
     setComposing(false);
   };
 
-  const practitioner = usePractitionerWorklist();
-  const sme = useSMEWorklist();
-  const worklistCount = (practitioner.data?.total ?? 0) + (sme.data?.total ?? 0);
+  const waitingCount = useWaiting().data?.total ?? 0;
   const unreadCount = useUnreadNotificationCount().data?.unread ?? 0;
+  const counts: Partial<Record<Tab, { n: number; label: string }>> = {
+    waiting: { n: waitingCount, label: `${waitingCount} waiting` },
+    notifications: { n: unreadCount, label: `${unreadCount} unread` },
+  };
 
   return (
     <div className="space-y-4">
       {/* The section is named by the header bar and by its intro, so this row
           carries the action alone rather than a third copy of the title. */}
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          onClick={() => {
-            setOpenThreadId(null);
-            setComposing(true);
-          }}
-        >
-          <Plus /> New feedback
-        </Button>
-      </div>
-
-      {/* Requests for access to the reader's items (#2090); the owner's email
-          links here. Absent when none are waiting. */}
-      <AccessRequestsList />
+      {feedbackArea && (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            onClick={() => {
+              setOpenThreadId(null);
+              setComposing(true);
+            }}
+          >
+            <Plus /> New feedback
+          </Button>
+        </div>
+      )}
 
       <Tabs value={tab} onValueChange={(v) => selectTab(v as Tab)} className="gap-4">
         <TabsList
           variant="line"
-          className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 border-b p-0"
+          className="group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-1 overflow-x-auto border-b p-0"
         >
-          {TAB_ITEMS.map((t) => (
-            <TabsTrigger
-              key={t.key}
-              value={t.key}
-              className="flex-none px-3 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-            >
-              <t.icon /> {t.label}
-              {t.key === "worklist" && worklistCount > 0 ? (
-                <Badge variant="info" className="px-1.5 text-[11px]">
-                  {worklistCount}
-                </Badge>
-              ) : null}
-              {t.key === "notifications" && unreadCount > 0 ? (
-                <Badge
-                  variant="info"
-                  className="px-1.5 text-[11px]"
-                  aria-label={`${unreadCount} unread`}
-                >
-                  {unreadCount}
-                </Badge>
-              ) : null}
-            </TabsTrigger>
-          ))}
+          {TAB_ITEMS.filter((t) => allowed(t.key)).map((t) => {
+            const count = counts[t.key];
+            return (
+              <TabsTrigger
+                key={t.key}
+                value={t.key}
+                className="flex-none px-3 py-2 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
+              >
+                <t.icon /> {t.label}
+                {count && count.n > 0 ? (
+                  <Badge variant="info" className="px-1.5 text-[11px]" aria-label={count.label}>
+                    {count.n}
+                  </Badge>
+                ) : null}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
 
         {/* No `overflow` on any panel: the page is as tall as its content and
             scrolls with `main`. */}
-        <TabsContent value="recent" className="rounded-lg border bg-card">
-          <ActivityFeed onOpenThread={setOpenThreadId} onNavigate={onNavigate} />
+        <TabsContent value="waiting" className="rounded-lg border bg-card">
+          <WaitingPanel onOpenThread={setOpenThreadId} onNavigate={onNavigate} />
         </TabsContent>
-        <TabsContent value="worklist" className="rounded-lg border bg-card">
-          <InboxPanel onOpenThread={setOpenThreadId} />
-        </TabsContent>
-        <TabsContent value="general" className="rounded-lg border bg-card">
-          <FeedbackPanel target={{ type: "standalone" }} canModerate={false} flow />
-        </TabsContent>
+        {feedbackArea && (
+          <>
+            <TabsContent value="recent" className="rounded-lg border bg-card">
+              <ActivityFeed onOpenThread={setOpenThreadId} onNavigate={onNavigate} />
+            </TabsContent>
+            <TabsContent value="general" className="rounded-lg border bg-card">
+              <FeedbackPanel target={{ type: "standalone" }} canModerate={false} flow />
+            </TabsContent>
+          </>
+        )}
         <TabsContent value="notifications">
-          <NotificationsPanel />
+          <NotificationsPanel onNavigate={onNavigate} onOpenThread={feedbackArea ? setOpenThreadId : undefined} />
         </TabsContent>
       </Tabs>
 

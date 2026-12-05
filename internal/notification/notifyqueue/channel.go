@@ -216,14 +216,7 @@ func insertRow(ctx context.Context, tx *sql.Tx, n notification.Notification) err
 	if err != nil {
 		return fmt.Errorf("encoding notification payload: %w", err)
 	}
-	var scheduled any
-	if !n.ScheduledFor.IsZero() {
-		scheduled = n.ScheduledFor
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO notifications (recipient, category, payload, digest, scheduled_for, channel)
-		 VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), $6)`,
-		n.Recipient, n.Category, payload, n.Digest, scheduled, n.Channel); err != nil {
+	if _, err := tx.ExecContext(ctx, insertNotification, insertArgs(n, payload)...); err != nil {
 		return fmt.Errorf("enqueueing notification: %w", err)
 	}
 	return nil
@@ -286,10 +279,13 @@ func (s *PostgresStore) ChannelActivity(ctx context.Context, channel string) (no
 // queued: the rows of one send share the transaction's NOW().
 func (s *PostgresStore) RunPosts(ctx context.Context, runID string) ([]notification.RunPost, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT channel, created_at, MIN(payload->'document'->>'title'), COUNT(*),
+		`SELECT channel, created_at, MIN(payload->'document'->>'title'), COUNT(*) FILTER (WHERE status <> 'inbox'),
 		        COUNT(*) FILTER (WHERE status = 'sent'), COUNT(*) FILTER (WHERE status = 'failed'),
 		        MAX(sent_at), COALESCE(MAX(NULLIF(last_error, '')), ''),
-		        COALESCE(MAX((payload->>'opted_out')::int), 0)
+		        COALESCE(MAX((payload->>'opted_out')::int), 0),
+		        COALESCE(MIN(payload->'document'->>'reply_to'), ''),
+		        COALESCE(MIN(payload->'document'->>'reply_to_from'), ''),
+		        COALESCE(MIN(payload->'document'->>'reply_to_refused'), '')
 		   FROM notifications
 		  WHERE channel IS NOT NULL AND payload->'document'->'source'->>'run_id' = $1
 		  GROUP BY channel, created_at
@@ -305,7 +301,8 @@ func (s *PostgresStore) RunPosts(ctx context.Context, runID string) ([]notificat
 			title  sql.NullString
 			sentAt sql.NullTime
 		)
-		if err := rows.Scan(&p.Channel, &p.QueuedAt, &title, &p.Deliveries, &p.Sent, &p.Failed, &sentAt, &p.LastError, &p.OptedOut); err != nil {
+		if err := rows.Scan(&p.Channel, &p.QueuedAt, &title, &p.Deliveries, &p.Sent, &p.Failed, &sentAt, &p.LastError, &p.OptedOut,
+			&p.ReplyTo, &p.ReplyToFrom, &p.ReplyToRefused); err != nil {
 			return nil, fmt.Errorf("scanning a run post: %w", err)
 		}
 		p.Title = title.String

@@ -11,13 +11,15 @@ export const SETTINGS_SECTIONS = [
   { id: "channels", label: "Channels", group: "Delivery" },
   { id: "general-feedback", label: "General feedback", group: "Delivery" },
   { id: "platform-feedback", label: "Platform feedback", group: "Delivery" },
-  { id: "knowledge-review", label: "Knowledge review", group: "Alerts" },
+  // Alerts in name order (#2909): each says who it tells with one control.
+  { id: "api-changes", label: "API changes", group: "Alerts" },
+  { id: "application-databases", label: "Application databases", group: "Alerts" },
   { id: "approvals-queue", label: "Approvals", group: "Alerts" },
   { id: "connection-revocations", label: "Connection revocations", group: "Alerts" },
+  { id: "knowledge-review", label: "Knowledge review", group: "Alerts" },
   { id: "run-failures", label: "Run failures", group: "Alerts" },
-  { id: "webhooks", label: "Webhooks", group: "Alerts" },
   { id: "storage", label: "Storage", group: "Alerts" },
-  { id: "application-databases", label: "Application databases", group: "Alerts" },
+  { id: "webhooks", label: "Webhooks", group: "Alerts" },
   { id: "maps", label: "Maps", group: "Content" },
   { id: "sites", label: "Sites", group: "Content" },
   { id: "embed-hosts", label: "Embed hosts", group: "Content" },
@@ -29,6 +31,12 @@ export const SETTINGS_SECTIONS = [
 ] as const satisfies readonly { id: string; label: string; group: (typeof SECTION_GROUPS)[number] }[];
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
+
+// SETTINGS_LINKS are entries the nav lists among the sections that open
+// another page: the Dashboard's Delivery history, beside Channels (#2906).
+export const SETTINGS_LINKS: readonly { label: string; after: SettingsSectionId; path: string }[] = [
+  { label: "Delivery history", after: "channels", path: "/admin/audit#delivery" },
+];
 
 // isSettingsSection reports whether id names a section.
 export function isSettingsSection(id: string): id is SettingsSectionId {

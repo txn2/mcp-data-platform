@@ -115,7 +115,7 @@ func ApprovalsTarget() Target {
 	return Target{
 		Queue:             "approvals",
 		SettingsSection:   "approval_queue_alert",
-		Category:          notification.CategoryReviewQueue,
+		Category:          notification.CategoryApproval,
 		Kind:              notification.KindApprovalQueue,
 		Title:             "Approvals queue",
 		Route:             approvalsQueueRoute,
@@ -140,12 +140,9 @@ type Settings struct {
 	// stays over threshold. A queue that drops back under and crosses again
 	// alerts immediately: the cooldown suppresses repetition, not news.
 	CooldownHours int `json:"cooldown_hours"`
-	// Recipients are the addresses the alert is delivered to, in
-	// notification.NormalizeAddress form.
-	Recipients []string `json:"recipients"`
-	// Channels are the notification channels the alert is also sent to
-	// (#1724), by name.
-	Channels []string `json:"channels,omitempty"`
+	// Recipients is who the alert is sent to (#2909): people by address,
+	// each member of a persona when it is sent, and channels (#1724).
+	Recipients notification.Routing `json:"recipients"`
 	// UpdatedBy and UpdatedAt describe the last admin write. They live in the
 	// platform_settings audit columns, which are authoritative, so they are
 	// excluded from the section value rather than written into it twice.
@@ -191,6 +188,6 @@ func (s Settings) Crossed(pending, oldestAgeDays int) bool {
 // check is on, at least one threshold can fire, and someone or some channel
 // is listed.
 func (s Settings) Deliverable() bool {
-	return s.Enabled && (len(s.Recipients) > 0 || len(s.Channels) > 0) &&
+	return s.Enabled && !s.Recipients.Empty() &&
 		(s.PendingThreshold > 0 || s.OldestPendingDays > 0)
 }

@@ -5,6 +5,7 @@ package notifyqueue
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,9 +32,12 @@ func TestInboxRealDB(t *testing.T) {
 	enqueue("b@example.com", "evt_2", "second")
 	enqueue("c@example.com", "evt_1", "the secret number is 42")
 
-	n, err := store.CountUnread(ctx, "b@example.com")
-	require.NoError(t, err)
-	require.Equal(t, 2, n)
+	unreadOf := func(recipient string) int {
+		n, err := store.Count(ctx, notification.HistoryFilter{Recipient: recipient, Unread: true, Inbox: true})
+		require.NoError(t, err)
+		return n
+	}
+	require.Equal(t, 2, unreadOf("b@example.com"))
 
 	rows, err := store.List(ctx, notification.HistoryFilter{Recipient: "b@example.com", Unread: true})
 	require.NoError(t, err)
@@ -60,12 +64,10 @@ func TestInboxRealDB(t *testing.T) {
 	marked, err = store.MarkRead(ctx, "b@example.com", []int64{evt2})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, marked)
-	n, err = store.CountUnread(ctx, "b@example.com")
-	require.NoError(t, err)
-	require.Equal(t, 1, n)
+	require.Equal(t, 1, unreadOf("b@example.com"))
 
-	// One row for evt_1 is sent, so it stays with its text removed; the
-	// pending one is dropped.
+	// One row for evt_1 is sent and one pending: both stay in their Inboxes
+	// with the text removed, and the pending one is never sent (#2906).
 	_, err = db.ExecContext(ctx, `UPDATE notifications SET status = 'sent' WHERE recipient = 'c@example.com'`)
 	require.NoError(t, err)
 	require.NoError(t, store.RetractEvent(ctx, "evt_1"))
@@ -76,21 +78,23 @@ func TestInboxRealDB(t *testing.T) {
 	var survivors int
 	require.NoError(t, db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM notifications WHERE payload ->> 'event_id' = 'evt_1'`).Scan(&survivors))
-	require.Equal(t, 1, survivors, "the sent row stays, the pending one is dropped")
-	var readAt any
+	require.Equal(t, 2, survivors, "both rows stay in their Inboxes")
+	var unreadLeft, pendingLeft int
 	require.NoError(t, db.QueryRowContext(ctx,
-		`SELECT read_at FROM notifications WHERE payload ->> 'event_id' = 'evt_1'`).Scan(&readAt))
-	require.NotNil(t, readAt, "a retracted row no longer counts as unread")
+		`SELECT COUNT(*) FILTER (WHERE read_at IS NULL), COUNT(*) FILTER (WHERE status = 'pending')
+		   FROM notifications WHERE payload ->> 'event_id' = 'evt_1'`).Scan(&unreadLeft, &pendingLeft))
+	require.Zero(t, unreadLeft, "a retracted row no longer counts as unread")
+	require.Zero(t, pendingLeft, "a retracted row is never sent")
 
-	// b's evt_2 row is read and their evt_1 row was dropped: nothing left.
+	// b's evt_2 row is read and their evt_1 row was retracted: nothing left.
 	marked, err = store.MarkRead(ctx, "b@example.com", nil)
 	require.NoError(t, err)
 	require.Zero(t, marked)
 }
 
 // TestDropPendingRealDB holds #2725 on a migrated database: a decided
-// approval request's approver notices not sent yet are dropped, a sent one and
-// another request's are kept.
+// approval request's approver notices not sent yet are never sent, and stay
+// in the Inbox read (#2906); a sent one and another request's are left alone.
 func TestDropPendingRealDB(t *testing.T) {
 	db := testdb.New(t)
 	store := NewPostgresStore(db)
@@ -112,10 +116,87 @@ func TestDropPendingRealDB(t *testing.T) {
 
 	dropped, err := store.DropPending(ctx, notification.KindApprovalRequest, "apr_1")
 	require.NoError(t, err)
-	assert.Equal(t, int64(1), dropped, "only the unsent notice of apr_1 is dropped")
-	for to, want := range map[string]int{"a1@example.com": 1, "a2@example.com": 1, "j@example.com": 1} {
+	assert.Equal(t, int64(1), dropped, "only the unsent notice of apr_1 is stopped")
+	for to, want := range map[string]int{"a1@example.com": 2, "a2@example.com": 1, "j@example.com": 1} {
 		rows, err := store.List(ctx, notification.HistoryFilter{Recipient: to})
 		require.NoError(t, err)
 		assert.Len(t, rows, want, to)
 	}
+	var status string
+	var read bool
+	require.NoError(t, db.QueryRowContext(ctx,
+		`SELECT status, read_at IS NOT NULL FROM notifications
+		  WHERE recipient = 'a1@example.com' AND payload ->> 'item_id' = 'apr_1'`).Scan(&status, &read))
+	assert.Equal(t, notification.StatusInbox, status)
+	assert.True(t, read, "nothing waits on a decided request")
+}
+
+// TestWithdrawStatusRealDB holds #2908 on a migrated database: an undone
+// status change's notices, held for its undo window, are deleted for every
+// recipient, emailed or not; a sent one, another change's and a comment that
+// names the same event are left alone.
+func TestWithdrawStatusRealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	later := time.Now().Add(10 * time.Minute)
+	enqueue := func(recipient, kind, eventID, status string) {
+		require.NoError(t, store.Enqueue(ctx, notification.Notification{
+			Recipient: recipient, Category: notification.CategoryComment, Status: status, VisibleAt: later, ScheduledFor: later,
+			Payload: notification.Payload{Kind: kind, ItemID: "thr_1", EventID: eventID, Status: "resolved"},
+		}))
+	}
+	enqueue("author@example.com", notification.KindThreadStatus, "evt_1", notification.StatusPending)
+	enqueue("helper@example.com", notification.KindThreadStatus, "evt_1", notification.StatusInbox)
+	enqueue("sent@example.com", notification.KindThreadStatus, "evt_1", notification.StatusPending)
+	enqueue("author@example.com", notification.KindThreadStatus, "evt_2", notification.StatusPending)
+	enqueue("author@example.com", notification.KindComment, "evt_1", notification.StatusPending)
+	var sentID int64
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT id FROM notifications WHERE recipient = 'sent@example.com'`).Scan(&sentID))
+	require.NoError(t, store.MarkSent(ctx, []int64{sentID}))
+
+	withdrawn, err := store.WithdrawStatus(ctx, "evt_1")
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), withdrawn)
+	var left []string
+	rows, err := db.QueryContext(ctx, `SELECT recipient || ':' || (payload ->> 'kind') || ':' || (payload ->> 'event_id')
+	                                     FROM notifications ORDER BY 1`)
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var s string
+		require.NoError(t, rows.Scan(&s))
+		left = append(left, s)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{
+		"author@example.com:comment:evt_1",
+		"author@example.com:thread_status:evt_2",
+		"sent@example.com:thread_status:evt_1",
+	}, left)
+}
+
+// TestExceptKindsRealDB holds #2907 on a migrated database: a listing that
+// leaves out the thread kinds drops a comment and a mention, keeps a share,
+// and keeps a row whose payload names no kind at all.
+func TestExceptKindsRealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	for _, kind := range []string{notification.KindComment, notification.KindMention, notification.KindAsset, ""} {
+		require.NoError(t, store.Enqueue(ctx, notification.Notification{
+			Recipient: "k@example.com", Category: notification.CategoryShare, Payload: notification.Payload{Kind: kind},
+		}))
+	}
+	filter := notification.HistoryFilter{Recipient: "k@example.com", Inbox: true, Unread: true, ExceptKinds: notification.ThreadKinds()}
+	rows, err := store.List(ctx, filter)
+	require.NoError(t, err)
+	kinds := make([]string, 0, len(rows))
+	for _, r := range rows {
+		kinds = append(kinds, r.Payload.Kind)
+	}
+	require.ElementsMatch(t, []string{notification.KindAsset, ""}, kinds)
+	n, err := store.Count(ctx, filter)
+	require.NoError(t, err)
+	require.Equal(t, 2, n)
 }

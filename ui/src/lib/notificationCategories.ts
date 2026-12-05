@@ -3,15 +3,17 @@
 // delivery history name a category the same way and neither shows a raw key
 // (#2876). notificationCategories.test.ts holds it to the Go constants.
 export const NOTIFICATION_CATEGORIES: { value: string; label: string; plural: string }[] = [
+  // In the order Settings > Notifications lists them (#2906), Account last.
   { value: "share", label: "Share", plural: "Shares" },
-  { value: "comment", label: "Comment", plural: "Comments" },
+  { value: "comment", label: "Feedback", plural: "Feedback" },
   { value: "mention", label: "Mention", plural: "Mentions" },
   { value: "approval", label: "Approval", plural: "Approvals" },
-  { value: "channel", label: "Channel", plural: "Channels" },
-  { value: "review_queue", label: "Review queue", plural: "Review queues" },
-  { value: "script_run", label: "Automation run", plural: "Automation runs" },
+  { value: "alert", label: "Alert", plural: "Alerts" },
+  { value: "script_run", label: "Automation", plural: "Automations" },
   { value: "connection_auth", label: "Connection", plural: "Connections" },
-  { value: "verification", label: "Verification", plural: "Verifications" },
+  { value: "review_queue", label: "Knowledge review", plural: "Knowledge review" },
+  { value: "verification", label: "Verification", plural: "Verification" },
+  { value: "channel", label: "Channel", plural: "Channels" },
   { value: "account", label: "Account", plural: "Account" },
 ];
 

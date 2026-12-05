@@ -37,6 +37,8 @@ const toolDescription = `Send a message, or publish a saved asset, to a notifica
 
 Call action=list first: channel names are not guessable, and a channel this session cannot reach is not listed. A Slack or Mattermost channel lists the chat channels its bot is in under targets; pass one as target to post there. action=send posts a title and a markdown body with an optional link and up to 5 attached assets or resources. action=publish posts a portal asset -- its title, its content, its preview image, and a link the channel's readers can open: by default a link share any signed-in user opens (access=signed_in), or access=public with expires_in, or access=existing for the asset page, which opens only for people who already have access. signed_in and public need you to own the asset.
 
+On an email channel, reply_to sets where a reader's Reply goes for this message, such as the visitor who filled in a form; it must be one plain address, and a value that is not is left off with the reason in the answer while the message is still sent. Other kinds ignore it.
+
 For an alert that repeats, pass key: a second send with the same key inside the channel's repeat window is counted and not posted, and the next post says how many were held back. A channel refuses sends past its hourly cap.
 
 Delivery is queued, so success means the message was accepted for delivery, not that it has already appeared. This tool does not create channels.`
@@ -76,6 +78,8 @@ type notifyInput struct {
 	// Target is the chat channel of a slack or mattermost channel a post
 	// goes to, chosen among the ones its bot is in (#2241).
 	Target string `json:"target,omitempty" jsonschema:"for a slack or mattermost channel, the id of one of the chat channels its bot is in, as action=list reports them under targets; empty posts to the channel's own"`
+	// ReplyTo is the Reply-To of an email channel's message (#2903).
+	ReplyTo string `json:"reply_to,omitempty" jsonschema:"for action=send on an email channel, the one plain address replies to this message go to, such as the visitor who filled in a form; overrides the channel's own Reply-To; a value that is not one plain address is not used and the answer says why; other kinds ignore it"`
 	// Access is who the posted link opens for, for action=publish (#2088).
 	Access string `json:"access,omitempty" jsonschema:"for action=publish, who can open the posted link: signed_in (the default) creates or reuses a link share any signed-in user opens, public creates a link share anyone opens until expires_in, existing posts the asset page's link, which opens only for the people who already have access. signed_in and public need you to own the asset"`
 	// ExpiresIn is the public link's lifetime, for access=public.
@@ -129,6 +133,10 @@ type sendResult struct {
 	Link string `json:"link,omitempty"`
 	// Target is the chat channel the post went to when it named one.
 	Target string `json:"target,omitempty"`
+	// ReplyTo is the Reply-To an email channel's message carries, and
+	// ReplyToFrom whose it is: sender or channel (#2903).
+	ReplyTo     string `json:"reply_to,omitempty"`
+	ReplyToFrom string `json:"reply_to_from,omitempty"`
 	// Access, ShareID and ExpiresAt describe the link a publish posted: who
 	// it opens for and the share that makes it open (#2088).
 	Access    string     `json:"access,omitempty"`
@@ -250,15 +258,6 @@ func (h *Handle) resolveChannel(ctx context.Context, name string, c caller) (*no
 	return ch, nil
 }
 
-// enqueue writes the document to the channel and renders the result.
-func (h *Handle) enqueue(ctx context.Context, ch notification.Channel, c caller, doc notification.Document, repeatAfter string) (*mcp.CallToolResult, any, error) {
-	result, ok := h.enqueueDocument(ctx, ch, c, doc, repeatAfter)
-	if !ok {
-		return toolkit.ErrorResult("notify: " + result.Detail), nil, nil
-	}
-	return toolkit.JSONResult(result), nil, nil
-}
-
 // enqueueDocument writes the document to the channel. ok is false when the
 // send was refused, with the refusal as the result's Detail.
 func (h *Handle) enqueueDocument(ctx context.Context, ch notification.Channel, c caller, doc notification.Document, repeatAfter string) (sendResult, bool) {
@@ -345,11 +344,12 @@ func (h *Handle) handleSend(ctx context.Context, input notifyInput) (*mcp.CallTo
 		return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
 	}
 	doc := notification.Document{
-		Title:  strings.TrimSpace(input.Title),
-		Body:   input.Body,
-		Link:   strings.TrimSpace(input.Link),
-		Key:    strings.TrimSpace(input.Key),
-		Target: target.ID,
+		Title:   strings.TrimSpace(input.Title),
+		Body:    input.Body,
+		Link:    strings.TrimSpace(input.Link),
+		Key:     strings.TrimSpace(input.Key),
+		Target:  target.ID,
+		ReplyTo: input.ReplyTo,
 	}
 	if err := h.attach(ctx, &doc, input.Attachments, c); err != nil {
 		return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
@@ -365,7 +365,43 @@ func (h *Handle) handleSend(ctx context.Context, input notifyInput) (*mcp.CallTo
 	if err := notification.ValidateDocument(doc); err != nil {
 		return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
 	}
-	return h.enqueue(ctx, *ch, c, doc, input.RepeatAfter)
+	return h.enqueueSend(ctx, *ch, c, doc, input.RepeatAfter)
+}
+
+// enqueueSend enqueues a send and adds to its answer the Reply-To the email
+// carries and, when the caller's reply_to was not used, why (#2903). The
+// answer is read from the same settlement NotifyChannel applies, so it states
+// what was queued.
+func (h *Handle) enqueueSend(ctx context.Context, ch notification.Channel, c caller, doc notification.Document, repeatAfter string) (*mcp.CallToolResult, any, error) {
+	result, ok := h.enqueueDocument(ctx, ch, c, doc, repeatAfter)
+	if !ok {
+		return toolkit.ErrorResult("notify: " + result.Detail), nil, nil
+	}
+	settled := notification.SettleReplyTo(doc, ch)
+	result.ReplyTo, result.ReplyToFrom = settled.ReplyTo, settled.ReplyToFrom
+	if note := replyToNote(doc, settled, ch); note != "" {
+		result.Detail += "; " + note
+	}
+	return toolkit.JSONResult(result), nil, nil
+}
+
+// replyToNote is the sentence an answer gains when the caller's reply_to was
+// given and not used: the reason, and the Reply-To the message went with.
+func replyToNote(given, settled notification.Document, ch notification.Channel) string {
+	if strings.TrimSpace(given.ReplyTo) == "" {
+		return ""
+	}
+	if ch.Kind != notification.ChannelKindEmail {
+		return fmt.Sprintf("reply_to was not used: %q is a %s channel, and only an email channel has a Reply-To", ch.Name, ch.Kind)
+	}
+	if settled.ReplyToRefused == "" {
+		return ""
+	}
+	fallback := "replies go to the platform's sender address"
+	if settled.ReplyTo != "" {
+		fallback = "sent with the channel's Reply-To, " + settled.ReplyTo
+	}
+	return fmt.Sprintf("reply_to %s, so it was not used; %s", settled.ReplyToRefused, fallback)
 }
 
 // stamp records what produced a document: a managed script's run, read off

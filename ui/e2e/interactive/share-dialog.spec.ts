@@ -47,7 +47,7 @@ test("adds a person, a group and a guest in one Share", async ({ page }) => {
   await page.getByRole("option", { name: /lee@partner\.example/ }).click();
   await expect(dialog.getByTestId("share-chip")).toHaveCount(3);
   await expect(dialog.getByTestId("guest-note")).toContainText("lee@partner.example doesn’t have an account.");
-  await expect(dialog.getByLabel("Send an email")).toBeChecked();
+  await expect(dialog.getByLabel("Tell them")).toBeChecked();
 
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByTestId("share-toast")).toContainText("Shared with David Park and 2 others");

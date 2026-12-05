@@ -1,17 +1,24 @@
 ---
-description: "Your own settings: notification delivery, category toggles, the API keys you hold, and what the platform has sent you."
+description: "Your own settings: which kinds of notification are emailed and when, and the API keys you hold."
 ---
 
 # Settings
 
 
-![Settings: delivery mode, category toggles, and recent notifications](../images/screenshots/light/user-settings-light.webp#only-light)![Settings: delivery mode, category toggles, and recent notifications](../images/screenshots/dark/user-settings-dark.webp#only-dark)
+![Settings: email by kind of notification](../images/screenshots/light/user-settings-light.webp#only-light)![Settings: email by kind of notification](../images/screenshots/dark/user-settings-dark.webp#only-dark)
 
 The Settings page (user section of the sidebar) holds per-user preferences.
-The **Notifications** section controls [email notifications](../server/notifications.md):
-a delivery mode (Off, Immediate, or Daily digest) and per-category toggles
-for shares, comments/feedback, and mentions. Defaults are immediate delivery
-with all categories enabled; changes save as they are made.
+The **Notifications** section decides which notifications are also emailed
+(#2906): everything you are told stays in your Inbox for 90 days by default,
+whatever you choose here. Each kind (Shares, Feedback, Mentions, Approvals,
+Alerts, Automations, Connections, Knowledge review, Verification, Channels)
+is emailed **Immediately**, in a **Daily digest** or not at all (**Off**);
+**Every kind** sets them all at once. **Account** has no choice: a change to
+how you sign in is always emailed, so one you did not make reaches you. Every
+kind is emailed immediately until you change it, and a change saves as it is
+made; one that fails says so and puts the choice back. With no mail server
+configured the choices are greyed out and the section says everything still
+reaches your Inbox. See [User notification preferences](../server/notifications.md#user-notification-preferences).
 
 ## Profile
 
@@ -44,13 +51,6 @@ cannot quietly make itself another one through it. Administrators manage keys on
 Admin > API Keys, which is a different surface with its own rules -- a
 credential carrying an admin role reaches it, an API key included.
 
-**Recent notifications** sits directly below and shows what the platform has
-actually sent you: the subject, category, and delivery status of each
-notification addressed to your account, newest first. It pairs with the
-preferences above because the two answer one question together — what should
-I be told, and what was I told. It shows recent activity rather than a full
-record: notifications are removed on a retention schedule, and the effective
-window is stated on the panel. A notification that never went out reads
-"Not delivered"; the reason belongs to the platform's mail configuration and
-is shown to admins, not here.
+What you were told is in your Inbox's **Notifications** tab, emailed or not
+([Inbox](feedback.md)).
 

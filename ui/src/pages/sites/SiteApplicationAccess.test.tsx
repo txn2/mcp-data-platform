@@ -45,7 +45,7 @@ describe("who can open an environment (#2878)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent[0]).toMatchObject({ access: "application" }));
     expect(await screen.findByText("Waiting for approval")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the request" })).toHaveAttribute("href", "/portal/approvals?request=apr_9");
+    expect(screen.getByRole("link", { name: "Open the request" })).toHaveAttribute("href", "/portal/approvals/apr_9");
     expect(onClose).not.toHaveBeenCalled();
   });
 

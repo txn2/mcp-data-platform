@@ -407,7 +407,7 @@ function AccessWaiting({ env, changed }: { env: string; changed: EnvironmentChan
         decides.
       </p>
       {changed.approval && (
-        <a className="underline" href={`/portal/approvals?request=${encodeURIComponent(changed.approval.id)}`}>
+        <a className="underline" href={`/portal/approvals/${encodeURIComponent(changed.approval.id)}`}>
           Open the request
         </a>
       )}

@@ -7,6 +7,7 @@
 package threads
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -250,6 +251,10 @@ type ThreadFilter struct {
 	TargetAssetIDs      []string
 	TargetCollectionIDs []string
 	TargetPromptIDs     []string
+	// IncludeKnowledgePages adds the threads on every knowledge page that is
+	// not deleted to the target-id OR group: a page is open to everyone
+	// signed in (#2908).
+	IncludeKnowledgePages bool
 	// IncludeStandalone adds standalone-channel threads to the target-id OR group
 	// (used by the agent feedback feed, which spans the caller's artifacts AND the
 	// shared general channel). On its own it matches all standalone threads.
@@ -316,6 +321,10 @@ type ThreadUpdate struct {
 	// Visibility makes the thread internal or shared (#2227); a change is
 	// recorded as a timeline event.
 	Visibility *string
+	// StatusEventID is the id a status change's timeline event is stored
+	// under, so the caller can name the change: its notice is withdrawn when
+	// it is undone (#2908). Empty assigns one.
+	StatusEventID string
 }
 
 // ThreadStore persists and queries feedback threads and their event timelines.
@@ -355,9 +364,17 @@ type ThreadStore interface {
 	// threads. targetType must be asset/collection/prompt. Callers are
 	// responsible for restricting ids to those the requester may see.
 	CountOpenByTargets(ctx context.Context, targetType string, ids []string, sharedOnly bool) (map[string]int, error)
-	// CountSignoffs returns the number of distinct users who left an approval
-	// (signoff) event on any thread targeting the given asset/collection.
-	CountSignoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) (int, error)
+	// Signoffs returns the distinct people who left an approval (signoff)
+	// event on any thread targeting the given asset/collection, so the
+	// caller counts the ones it treats as stakeholders (#2908).
+	Signoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) ([]Signer, error)
+}
+
+// Signer is a person who signed off: the id and address their approval was
+// written under.
+type Signer struct {
+	ID    string
+	Email string
 }
 
 // --- PostgreSQL ThreadStore ---
@@ -603,7 +620,7 @@ func (s *postgresThreadStore) UpdateThread(ctx context.Context, id string, u Thr
 	// view never shows a status with no corresponding event.
 	if u.Status != nil && *u.Status != oldStatus {
 		evt := ThreadEvent{
-			ID:          NewThreadID(eventIDKind),
+			ID:          cmp.Or(u.StatusEventID, NewThreadID(eventIDKind)),
 			ThreadID:    id,
 			EventType:   statusChangeEventType(*u.Status),
 			AuthorID:    actorID,
@@ -874,26 +891,43 @@ func (s *postgresThreadStore) CountOpenByTargets(ctx context.Context, targetType
 	return counts, nil
 }
 
-// CountSignoffs returns the number of distinct users who left an approval
-// (signoff) event on any thread targeting the given asset/collection (Phase 3 /
-// #603). This is the "N" in "signed off by N of M stakeholders".
-func (s *postgresThreadStore) CountSignoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) (int, error) { //nolint:revive // interface impl
+// maxSigners bounds the approvers Signoffs reads: more than any item's
+// sign-off counts against, since only its stakeholders are counted.
+const maxSigners = 1000
+
+// Signoffs returns the distinct people who left an approval (signoff) event
+// on any thread targeting the given asset/collection (Phase 3 / #603). The
+// caller counts the ones that are stakeholders: the "N" in "N of M approved".
+func (s *postgresThreadStore) Signoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) ([]Signer, error) { //nolint:revive // interface impl
 	column, err := targetColumn(targetType)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	// #nosec G201 -- column is from targetColumn(), a fixed asset_id/collection_id/prompt_id allowlist, never user input
 	query := fmt.Sprintf(`
-		SELECT COUNT(DISTINCT e.author_id)
+		SELECT DISTINCT e.author_id, LOWER(e.author_email)
 		FROM portal_thread_events e
 		JOIN portal_threads t ON t.id = e.thread_id
 		WHERE t.%s = $1 AND t.deleted_at IS NULL AND e.event_type = $2 AND (NOT $3 OR t.visibility = 'shared')
+		LIMIT $4
 	`, column)
-	var n int
-	if err := s.db.QueryRowContext(ctx, query, targetID, EventTypeApproval, sharedOnly).Scan(&n); err != nil {
-		return 0, fmt.Errorf("counting signoffs: %w", err)
+	rows, err := s.db.QueryContext(ctx, query, targetID, EventTypeApproval, sharedOnly, maxSigners)
+	if err != nil {
+		return nil, fmt.Errorf("listing signoffs: %w", err)
 	}
-	return n, nil
+	defer rows.Close() //nolint:errcheck // read-only cursor
+	var out []Signer
+	for rows.Next() {
+		var sg Signer
+		if err := rows.Scan(&sg.ID, &sg.Email); err != nil {
+			return nil, fmt.Errorf("reading a signoff: %w", err)
+		}
+		out = append(out, sg)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating signoffs: %w", err)
+	}
+	return out, nil
 }
 
 // --- helpers ---
@@ -1041,7 +1075,7 @@ func applyThreadAuthorFilter(qb sq.SelectBuilder, f ThreadFilter) sq.SelectBuild
 // feed, which span many targets). Returns nil when no id set is populated.
 func threadTargetIDsCond(f ThreadFilter) sq.Sqlizer {
 	if len(f.TargetAssetIDs) == 0 && len(f.TargetCollectionIDs) == 0 &&
-		len(f.TargetPromptIDs) == 0 && !f.IncludeStandalone {
+		len(f.TargetPromptIDs) == 0 && !f.IncludeStandalone && !f.IncludeKnowledgePages {
 		return nil
 	}
 	or := sq.Or{}
@@ -1056,6 +1090,10 @@ func threadTargetIDsCond(f ThreadFilter) sq.Sqlizer {
 	}
 	if f.IncludeStandalone {
 		or = append(or, sq.Eq{"t.target_type": targetTypeStandalone})
+	}
+	if f.IncludeKnowledgePages {
+		or = append(or, sq.Expr(`t.target_type = ? AND EXISTS (SELECT 1 FROM portal_knowledge_pages kp
+			WHERE kp.id = t.knowledge_page_id AND kp.deleted_at IS NULL)`, targetTypeKnowledgePage))
 	}
 	return or
 }

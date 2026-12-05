@@ -82,3 +82,9 @@ func TestRespondValidationAdmin(t *testing.T) {
 		respondValidationRequest{Result: "validated"})
 	assert.Equal(t, http.StatusOK, w.Code)
 }
+
+func TestRespondValidationUnreadableBody(t *testing.T) {
+	h := newThreadHandlerFull(authoredThread(), &mockAssetStore{}, &mockShareStore{}, nil, nil, &access.User{UserID: "sme1"})
+	w := doThreadReq(t, h, http.MethodPost, "/api/v1/portal/threads/thr_1/validation", "not an object")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}

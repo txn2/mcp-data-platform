@@ -76,7 +76,7 @@ func TestNew_UnsubscribeURLReachesRenderer(t *testing.T) {
 	h, err := New(Config{
 		DB: db, Encryptor: passthroughEncryptor{},
 		Branding:       notifyrender.Branding{Name: "Test"},
-		UnsubscribeURL: func(email string) string { return "https://x/unsub?tok=" + email },
+		UnsubscribeURL: func(email, _ string) string { return "https://x/unsub?tok=" + email },
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

@@ -1,11 +1,12 @@
 // Package scriptalert routes the alert a failed scheduled run raises to the
-// notification channels an operator names (#1724).
+// people, personas and notification channels an operator names (#1724,
+// #2909).
 //
-// The alert already reaches the script's owner by email: they are accountable
-// for the automation and can fix it. What this adds is the operations channel
-// beside them, configured once for every script in the platform_settings
-// section this package owns, so a team watching a chat channel sees a nightly
-// automation fail without each owner forwarding it.
+// The alert always reaches the script's owner: they are accountable for the
+// automation and can fix it. What this adds is everyone else who should
+// know, configured once for every script in the platform_settings section
+// this package owns, so a team watching a chat channel or its Inbox sees a
+// nightly automation fail without each owner forwarding it.
 package scriptalert
 
 import (
@@ -29,10 +30,12 @@ const SettingsSection = "script_run_alert"
 // configured. Callers apply the zero Settings, which posts nowhere.
 var ErrNotFound = errors.New("scriptalert: settings not found")
 
-// Settings is the operator's configuration: the channels a failed scheduled
-// run is posted to.
+// Settings is the operator's configuration: who is told of a failed
+// scheduled run besides its owner.
 type Settings struct {
-	Channels []string `json:"channels,omitempty"`
+	// Recipients is who the alert is sent to (#2909): people, each member
+	// of a persona, and channels.
+	Recipients notification.Routing `json:"recipients"`
 	// UpdatedBy and UpdatedAt describe the last admin write. They live in the
 	// platform_settings audit columns, so they are excluded from the value.
 	UpdatedBy string    `json:"-"`
@@ -111,52 +114,36 @@ func SettingsOf(ctx context.Context, store SettingsStore) (Settings, error) {
 	return *settings, nil
 }
 
-// SettingsInput is the write shape. Absent channels keep the stored list; an
-// empty list clears it.
+// SettingsInput is the write shape. A list left out keeps the stored one;
+// an empty list clears it.
 type SettingsInput struct {
-	Channels *[]string `json:"channels,omitempty"`
+	Recipients *notification.RoutingInput `json:"recipients,omitempty"`
 }
 
-// Validate trims and de-duplicates the channel list in place and returns a
-// non-empty message when it is invalid. Whether each name is a channel is
-// checked by the admin route, which holds the channel store.
-func (in *SettingsInput) Validate() string {
-	if in.Channels == nil {
-		return ""
+// Settings maps the input over the stored recipients to the settings to
+// store, or the reason its recipients are invalid. Whether each persona and
+// channel exists is checked by the admin route, which holds them.
+func (in *SettingsInput) Settings(stored notification.Routing) (Settings, error) {
+	recipients, err := in.Recipients.Apply(stored)
+	if err != nil {
+		return Settings{}, err //nolint:wrapcheck // the message is the refusal the route answers with
 	}
-	names := notifyalert.Normalize(*in.Channels)
-	if len(names) > notifyalert.MaxChannels {
-		return fmt.Sprintf("at most %d channels may be configured", notifyalert.MaxChannels)
-	}
-	in.Channels = &names
-	return ""
-}
-
-// Settings maps the validated input to stored settings.
-func (in *SettingsInput) Settings() Settings {
-	if in.Channels == nil {
-		return Settings{Channels: []string{}}
-	}
-	return Settings{Channels: *in.Channels}
+	return Settings{Recipients: recipients}, nil
 }
 
 // SettingsView is the read shape.
 type SettingsView struct {
-	Channels  []string  `json:"channels"`
-	UpdatedBy string    `json:"updated_by,omitempty" example:"admin@example.com"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Recipients notification.Routing `json:"recipients"`
+	UpdatedBy  string               `json:"updated_by,omitempty" example:"admin@example.com"`
+	UpdatedAt  time.Time            `json:"updated_at"`
 }
 
-// View maps stored settings to the read shape, with [] for no channels.
+// View maps stored settings to the read shape, with [] for an empty list.
 func (s Settings) View() SettingsView {
-	channels := s.Channels
-	if channels == nil {
-		channels = []string{}
-	}
-	return SettingsView{Channels: channels, UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt}
+	return SettingsView{Recipients: s.Recipients.Normalized(), UpdatedBy: s.UpdatedBy, UpdatedAt: s.UpdatedAt}
 }
 
-// Poster posts a failed run's alert to the configured channels.
+// Poster sends a failed run's alert to the configured recipients.
 type Poster struct {
 	settings SettingsStore
 	sender   *notifyalert.Sender
@@ -170,10 +157,12 @@ func NewPoster(settings SettingsStore, sender *notifyalert.Sender) *Poster {
 	return &Poster{settings: settings, sender: sender}
 }
 
-// Post sends the alert under key to the configured channels and returns how
-// many it was queued for. A failure to read the settings is returned for the
-// caller to log; it posts nowhere and fails nothing else.
-func (p *Poster) Post(ctx context.Context, key string, payload notification.Payload) (int, error) {
+// Post tells the configured people and persona members, leaving out those
+// in told (the owner, told already), posts to the configured channels under
+// key, and returns how many people and channels it was queued for. A failure
+// to read the settings is returned for the caller to log; it sends nowhere
+// and fails nothing else.
+func (p *Poster) Post(ctx context.Context, key string, payload notification.Payload, told []string) (int, error) {
 	if p == nil {
 		return 0, nil
 	}
@@ -181,7 +170,18 @@ func (p *Poster) Post(ctx context.Context, key string, payload notification.Payl
 	if err != nil {
 		return 0, err
 	}
-	return p.sender.Send(ctx, settings.Channels, key, payload), nil
+	skip := make(map[string]bool, len(told))
+	for _, t := range told {
+		skip[notification.NormalizeAddress(t)] = true
+	}
+	people := make([]string, 0)
+	for _, person := range p.sender.People(ctx, settings.Recipients) {
+		if !skip[person] {
+			people = append(people, person)
+		}
+	}
+	reached := p.sender.Tell(ctx, notification.Routing{People: people}, payload)
+	return reached + p.sender.Send(ctx, settings.Recipients.Channels, key, payload), nil
 }
 
 // Verify interface compliance.

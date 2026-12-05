@@ -1,8 +1,10 @@
 package notification
 
 import (
+	"fmt"
 	"net/mail"
 	"strings"
+	"unicode"
 )
 
 // NormalizeAddress reduces an email address to its comparison and storage
@@ -56,4 +58,58 @@ func Deliverable(addr string) bool {
 	}
 	at := strings.LastIndex(addr, "@")
 	return at < 0 || addr[at+1:] != syntheticAPIKeyDomain
+}
+
+// MaxReplyToBytes bounds a Reply-To address: the longest path RFC 5321
+// allows a mailbox (#2903).
+const MaxReplyToBytes = 254
+
+// ReplyToError is why a value cannot be a message's Reply-To. Its reason
+// never repeats the value: a form visitor typed it, and it may hold the very
+// line break that made it unusable.
+type ReplyToError struct {
+	// Reason completes "reply_to ...": "held a line break".
+	Reason string
+}
+
+func (e *ReplyToError) Error() string { return "reply_to " + e.Reason }
+
+// ReplyTo reads a value as a message's Reply-To: one bare address, with no
+// display name, no angle brackets, no list, no line break and no character
+// that is not printable, at most MaxReplyToBytes (#2903). The value often
+// comes from a public form, and it is written into a mail header, so anything
+// past one plain address is refused rather than repaired. An empty value is
+// no Reply-To and no error.
+func ReplyTo(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if reason := replyToShape(s); reason != "" {
+		return "", &ReplyToError{Reason: reason}
+	}
+	addr, err := mail.ParseAddress(s)
+	if err != nil || addr.Name != "" || addr.Address != s {
+		return "", &ReplyToError{Reason: "is not an email address"}
+	}
+	return s, nil
+}
+
+// replyToShape names what disqualifies a value before it is parsed, or
+// returns empty.
+func replyToShape(s string) string {
+	switch {
+	case strings.ContainsAny(s, "\r\n"):
+		return "held a line break"
+	case len(s) > MaxReplyToBytes:
+		return fmt.Sprintf("is longer than %d characters", MaxReplyToBytes)
+	case strings.ContainsAny(s, ",;"):
+		return "held more than one address"
+	case strings.ContainsAny(s, "<>\""):
+		return "held a name or angle brackets; give the address alone"
+	case strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0:
+		return "held a character that is not printable"
+	default:
+		return ""
+	}
 }

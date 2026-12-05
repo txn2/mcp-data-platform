@@ -50,7 +50,7 @@ func (*recordQueue) ClaimDigest(context.Context, time.Duration, notification.Tra
 func (*recordQueue) MarkSent(context.Context, []int64) error                     { return nil }
 func (*recordQueue) Retry(context.Context, []int64, string, time.Duration) error { return nil }
 func (*recordQueue) Fail(context.Context, []int64, string) error                 { return nil }
-func (*recordQueue) PurgeOld(context.Context, time.Duration, time.Duration) (int64, error) {
+func (*recordQueue) PurgeOld(context.Context, notification.Retention) (int64, error) {
 	return 0, nil
 }
 
@@ -133,7 +133,17 @@ type mentionsOffPrefs struct{ defaultPrefs }
 
 func (mentionsOffPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
 	p := notification.DefaultPrefs(email)
-	p.MentionsEnabled = false
+	p.Categories[notification.CategoryMention] = notification.ModeOff
+	return p, nil
+}
+
+// bothOffPrefs mutes mention and comment email and leaves every other default.
+type bothOffPrefs struct{ defaultPrefs }
+
+func (bothOffPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
+	p := notification.DefaultPrefs(email)
+	p.Categories[notification.CategoryMention] = notification.ModeOff
+	p.Categories[notification.CategoryComment] = notification.ModeOff
 	return p, nil
 }
 
@@ -259,7 +269,8 @@ func TestNotifyThreadEvent_AssetOwnerNotified(t *testing.T) {
 		if r.Category != notification.CategoryComment || r.Payload.Kind != notification.KindComment {
 			t.Errorf("category/kind wrong: %+v", r)
 		}
-		if r.Payload.Link != "https://x.io/portal/assets/a1" || r.Payload.ItemTitle != "Report" {
+		// The link opens the thread on its item (#2906).
+		if r.Payload.Link != "https://x.io/portal/assets/a1#thread-th1" || r.Payload.ItemTitle != "Report" {
 			t.Errorf("target wrong: %+v", r.Payload)
 		}
 	}
@@ -296,7 +307,7 @@ func TestNotifyThreadEvent_CollectionOwnerNotified(t *testing.T) {
 	n.NotifyThreadEvent(context.Background(), thread, "commenter@b.io", "hi", nil)
 
 	rows := queue.snapshot()
-	if len(rows) != 1 || rows[0].Payload.Link != "https://x.io/portal/collections/c1" {
+	if len(rows) != 1 || rows[0].Payload.Link != "https://x.io/portal/collections/c1#thread-th1" {
 		t.Fatalf("unexpected rows: %+v", rows)
 	}
 }
@@ -311,7 +322,7 @@ func TestNotifyThreadEvent_PromptOwnerNotified(t *testing.T) {
 	n.NotifyThreadEvent(context.Background(), thread, "commenter@b.io", "hi", nil)
 
 	rows := queue.snapshot()
-	if len(rows) != 1 || rows[0].Payload.Link != "https://x.io/portal/prompts/p1" {
+	if len(rows) != 1 || rows[0].Payload.Link != "https://x.io/portal/prompts/p1#thread-th1" {
 		t.Fatalf("unexpected rows: %+v", rows)
 	}
 }
@@ -332,7 +343,7 @@ func TestNotifyThreadEvent_KnowledgePageOwnerNotified(t *testing.T) {
 	if rows[0].Recipient != "owner@b.io" || rows[0].Payload.ItemTitle != "Fiscal Calendar" {
 		t.Errorf("unexpected row: %+v", rows[0])
 	}
-	if rows[0].Payload.Link != "https://x.io/portal/knowledge/pages/kp1" {
+	if rows[0].Payload.Link != "https://x.io/portal/knowledge/pages/kp1#thread-th1" {
 		t.Errorf("link = %q", rows[0].Payload.Link)
 	}
 }
@@ -518,9 +529,9 @@ func TestExcluding(t *testing.T) {
 	}
 }
 
-// Muting mentions must not cost someone the comment email they would have had
-// without being named: the general fan-out only skips a person whose mention
-// was actually queued.
+// Muting mention email must not cost someone the comment email they would
+// have had without being named; the message is still one Inbox row for them,
+// the mention (#2906).
 func TestNotifyThreadEvent_MutedMentionStillGetsTheCommentEmail(t *testing.T) {
 	stores := PortalStores{
 		Assets:   &fakeAssets{asset: &portal.Asset{ID: "a1", Name: "Report", OwnerEmail: "owner@b.io"}},
@@ -533,11 +544,45 @@ func TestNotifyThreadEvent_MutedMentionStillGetsTheCommentEmail(t *testing.T) {
 
 	rows := queue.snapshot()
 	if len(rows) != 2 {
-		t.Fatalf("expected the owner and the thread author to be notified, got %+v", rows)
+		t.Fatalf("expected one row each for the owner and the thread author, got %+v", rows)
 	}
 	for _, r := range rows {
-		if r.Category != notification.CategoryComment {
-			t.Errorf("%s must fall back to the comment category: %+v", r.Recipient, r)
+		switch r.Recipient {
+		case "owner@b.io":
+			if r.Payload.Kind != notification.KindMention || r.Status != notification.StatusPending {
+				t.Errorf("owner row = kind %q status %q; want the mention, emailed as the comment would be", r.Payload.Kind, r.Status)
+			}
+		case "author@b.io":
+			if r.Category != notification.CategoryComment {
+				t.Errorf("author row = %+v; want the comment", r)
+			}
+		}
+	}
+}
+
+// TestNotifyThreadEvent_MutedMentionAndCommentReachTheInboxOnly: a person who
+// turned both off is emailed neither, and still has the mention in their
+// Inbox (#2906); a mention of someone the comment does not reach is emailed
+// by the Mention choice alone.
+func TestNotifyThreadEvent_MutedMentionAndCommentReachTheInboxOnly(t *testing.T) {
+	stores := PortalStores{
+		Assets:   &fakeAssets{asset: &portal.Asset{ID: "a1", Name: "Report", OwnerEmail: "owner@b.io"}},
+		Grantees: &fakeGrantees{emails: []string{"owner@b.io"}},
+	}
+	n, queue := bridgeWithPrefs(t, stores, "https://x.io", bothOffPrefs{})
+	thread := &portal.Thread{ID: "th1", Kind: portal.ThreadKindComment, AssetID: "a1", AuthorEmail: "author@b.io"}
+	n.NotifyThreadEvent(context.Background(), thread, "commenter@b.io", "@owner(b.io) look", []string{"owner@b.io"})
+	for _, r := range queue.snapshot() {
+		if r.Status != notification.StatusInbox {
+			t.Errorf("%s row = %q; want the Inbox only", r.Recipient, r.Status)
+		}
+	}
+
+	n, queue = bridgeWithPrefs(t, stores, "https://x.io", mentionsOffPrefs{})
+	n.NotifyThreadEvent(context.Background(), thread, "commenter@b.io", "@stranger(b.io) look", []string{"stranger@b.io"})
+	for _, r := range queue.snapshot() {
+		if r.Recipient == "stranger@b.io" && r.Status != notification.StatusInbox {
+			t.Errorf("a mention of someone the comment does not reach was emailed against their Mention choice: %q", r.Status)
 		}
 	}
 }
@@ -695,7 +740,7 @@ func TestNotifyAccessRequestAndDecision(t *testing.T) {
 	req, dec := rows[0], rows[1]
 	if req.Recipient != "owner@b.io" || req.Payload.Kind != notification.KindAccessRequest ||
 		req.Payload.Actor != "reader@b.io" || req.Payload.Message != "for the review" ||
-		req.Payload.Link != "https://x.io/portal/feedback#access-requests" {
+		req.Payload.Link != "https://x.io/portal/feedback#waiting" {
 		t.Errorf("request row: %+v", req)
 	}
 	if dec.Recipient != "reader@b.io" || dec.Payload.Kind != notification.KindAccessDecision ||
@@ -719,12 +764,12 @@ func TestNotifyApprovalRequestAndDecision(t *testing.T) {
 		t.Fatalf("expected 3 rows, got %d", len(rows))
 	}
 	for i, to := range []string{"a1@b.io", "a2@b.io"} {
-		if rows[i].Recipient != to || rows[i].Payload.Kind != notification.KindApprovalRequest || rows[i].Payload.Link != "https://x.io/portal/approvals?request=apr_1" {
+		if rows[i].Recipient != to || rows[i].Payload.Kind != notification.KindApprovalRequest || rows[i].Payload.Link != "https://x.io/portal/approvals/apr_1" {
 			t.Errorf("request row %d: %+v", i, rows[i])
 		}
 	}
 	if rows[2].Recipient != "jane@b.io" || rows[2].Payload.Kind != notification.KindApprovalDecision ||
-		rows[2].Payload.Link != "https://x.io/portal/approvals?request=apr_1" {
+		rows[2].Payload.Link != "https://x.io/portal/approvals/apr_1" {
 		t.Errorf("decision row: %+v", rows[2])
 	}
 }
@@ -768,14 +813,15 @@ type sharesOffPrefs struct{ defaultPrefs }
 
 func (sharesOffPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
 	p := notification.DefaultPrefs(email)
-	p.SharesEnabled = false
+	p.Categories[notification.CategoryShare] = notification.ModeOff
 	return p, nil
 }
 
 // TestApprovalAndAccessNoticesAreNotShares is #2876: approval and access
 // emails were queued as shares, so turning "Shares" off silently stopped an
-// administrator's approval requests. They are their own category, which only
-// Delivery "Off" stops, while a share to the same person is still muted.
+// administrator's approval requests. They are their own category, Approvals,
+// while a share to the same person is not emailed and reaches the Inbox only
+// (#2906).
 func TestApprovalAndAccessNoticesAreNotShares(t *testing.T) {
 	n, queue := bridgeWithPrefs(t, PortalStores{}, "https://x.io", sharesOffPrefs{})
 	ctx := context.Background()
@@ -786,12 +832,38 @@ func TestApprovalAndAccessNoticesAreNotShares(t *testing.T) {
 	n.NotifyShare(ctx, &portal.Share{CreatedBy: "o@b.io", SharedWithEmail: "admin@b.io"}, portal.ShareEvent{Kind: "asset", ItemID: "a2", ItemTitle: "Muted"})
 
 	rows := queue.snapshot()
-	if len(rows) != 4 {
-		t.Fatalf("expected the 4 approval and access rows and no share, got %d: %+v", len(rows), rows)
+	if len(rows) != 5 {
+		t.Fatalf("expected the 4 approval and access rows and the share, got %d: %+v", len(rows), rows)
 	}
 	for _, r := range rows {
-		if r.Category != notification.CategoryApproval {
-			t.Errorf("%s to %s is queued under %q, want %q", r.Payload.Kind, r.Recipient, r.Category, notification.CategoryApproval)
+		if r.Payload.Kind == notification.KindAsset {
+			if r.Status != notification.StatusInbox {
+				t.Errorf("the muted share is emailed: %q", r.Status)
+			}
+			continue
+		}
+		if r.Category != notification.CategoryApproval || r.Status != notification.StatusPending {
+			t.Errorf("%s to %s is queued under %q (%s), want an emailed %q", r.Payload.Kind, r.Recipient, r.Category, r.Status, notification.CategoryApproval)
+		}
+	}
+}
+
+// TestNotifyShare_APersonaShareTellsEachMemberOnce (#2906): a share to a
+// persona is one fan-out over its members, each row naming the persona, and
+// the sharer's rate limit is charged once.
+func TestNotifyShare_APersonaShareTellsEachMemberOnce(t *testing.T) {
+	n, queue := bridgeUnderTest(t, PortalStores{}, "https://x.io")
+	n.NotifyShare(context.Background(),
+		&portal.Share{Token: "tok", CreatedBy: "o@b.io", SharedWithPersona: "Finance"},
+		portal.ShareEvent{Kind: "asset", ItemID: "a1", ItemTitle: "Report", Members: []string{"m1@b.io", "m2@b.io", "o@b.io"}})
+
+	rows := queue.snapshot()
+	if len(rows) != 2 {
+		t.Fatalf("rows = %+v; want one per member but the sharer", rows)
+	}
+	for _, r := range rows {
+		if r.Payload.Persona != "Finance" || r.Category != notification.CategoryShare {
+			t.Errorf("%s row = %+v; want a share naming the persona", r.Recipient, r.Payload)
 		}
 	}
 }

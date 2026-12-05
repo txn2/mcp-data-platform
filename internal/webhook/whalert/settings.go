@@ -14,9 +14,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // SettingsSection is the platform_settings section holding the settings. It
@@ -65,10 +65,12 @@ const (
 	noLimit = 0
 )
 
-// Settings is the configuration: the channels, and each condition's
+// Settings is the configuration: who is told, and each condition's
 // thresholds. A zero threshold is off.
 type Settings struct {
-	Channels []string `json:"channels"`
+	// Recipients is who the webhook alerts are sent to (#2909): people,
+	// each member of a persona, and channels.
+	Recipients notification.Routing `json:"recipients"`
 	// SpoolFillPercent is a replica's spool bytes as a percent of its
 	// max_bytes.
 	SpoolFillPercent levelalert.Thresholds `json:"spool_fill_percent"`
@@ -114,7 +116,7 @@ type SourceRules struct {
 func Defaults() Settings {
 	refusal, silent := defaultRefusalMinutes, 0
 	return Settings{
-		Channels:               []string{},
+		Recipients:             notification.Routing{}.Normalized(),
 		SpoolFillPercent:       levelalert.Thresholds{Warning: defaultSpoolFillWarning, Critical: defaultSpoolFillCritical},
 		SpoolAgePercent:        levelalert.Thresholds{Warning: defaultSpoolAgeWarning, Critical: defaultSpoolAgeCritical},
 		DrainFailures:          levelalert.Thresholds{Warning: defaultDrainFailuresWarning, Critical: defaultDrainFailuresCritical},
@@ -136,9 +138,7 @@ func Defaults() Settings {
 // the free-space thresholds lower-is-worse.
 func (s Settings) normalized() Settings {
 	d := Defaults()
-	if s.Channels == nil {
-		s.Channels = []string{}
-	}
+	s.Recipients = s.Recipients.Normalized()
 	if s.Sources == nil {
 		s.Sources = map[string]SourceRules{}
 	}
@@ -176,27 +176,25 @@ func (s Settings) RulesFor(source string) SourceRules {
 // Input is the write shape. An absent field keeps the stored value; Sources,
 // when present, replaces every source's rules.
 type Input struct {
-	Channels               *[]string               `json:"channels,omitempty"`
-	SpoolFillPercent       *levelalert.Thresholds  `json:"spool_fill_percent,omitempty"`
-	SpoolAgePercent        *levelalert.Thresholds  `json:"spool_age_percent,omitempty"`
-	DrainFailures          *levelalert.Thresholds  `json:"drain_failures,omitempty"`
-	DrainFailingMinutes    *float64                `json:"drain_failing_minutes,omitempty"`
-	NotReportingSeconds    *float64                `json:"not_reporting_seconds,omitempty"`
-	SpoolVolumeFreePercent *levelalert.Thresholds  `json:"spool_volume_free_percent,omitempty"`
-	Defaults               *SourceRules            `json:"defaults,omitempty"`
-	Sources                *map[string]SourceRules `json:"sources,omitempty"`
+	Recipients             *notification.RoutingInput `json:"recipients,omitempty"`
+	SpoolFillPercent       *levelalert.Thresholds     `json:"spool_fill_percent,omitempty"`
+	SpoolAgePercent        *levelalert.Thresholds     `json:"spool_age_percent,omitempty"`
+	DrainFailures          *levelalert.Thresholds     `json:"drain_failures,omitempty"`
+	DrainFailingMinutes    *float64                   `json:"drain_failing_minutes,omitempty"`
+	NotReportingSeconds    *float64                   `json:"not_reporting_seconds,omitempty"`
+	SpoolVolumeFreePercent *levelalert.Thresholds     `json:"spool_volume_free_percent,omitempty"`
+	Defaults               *SourceRules               `json:"defaults,omitempty"`
+	Sources                *map[string]SourceRules    `json:"sources,omitempty"`
 }
 
 // Apply returns stored with in written over it, or why in is invalid.
 func (in Input) Apply(stored Settings) (Settings, error) {
 	out := stored.normalized()
-	if in.Channels != nil {
-		names := notifyalert.Normalize(*in.Channels)
-		if len(names) > notifyalert.MaxChannels {
-			return out, fmt.Errorf("at most %d channels may be configured", notifyalert.MaxChannels)
-		}
-		out.Channels = names
+	recipients, err := in.Recipients.Apply(out.Recipients)
+	if err != nil {
+		return out, err //nolint:wrapcheck // the message is the refusal the route answers with
 	}
+	out.Recipients = recipients
 	if err := applyThresholds(in, &out); err != nil {
 		return out, err
 	}

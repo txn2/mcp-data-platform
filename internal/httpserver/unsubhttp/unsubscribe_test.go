@@ -69,15 +69,7 @@ func (m *memPrefsStore) Set(ctx context.Context, email string, u notification.Pr
 		return notification.Prefs{}, m.setErr
 	}
 	current, _ := m.Get(ctx, email)
-	if u.Mode != nil {
-		current.Mode = *u.Mode
-	}
-	if u.SharesEnabled != nil {
-		current.SharesEnabled = *u.SharesEnabled
-	}
-	if u.CommentsEnabled != nil {
-		current.CommentsEnabled = *u.CommentsEnabled
-	}
+	u.Apply(&current)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.set[email] = current
@@ -85,9 +77,18 @@ func (m *memPrefsStore) Set(ctx context.Context, email string, u notification.Pr
 }
 
 func unsubRequest(tok string) *http.Request {
+	return unsubRequestFor(tok, "")
+}
+
+// unsubRequestFor is the GET of the link an email of category carries; ""
+// is a link from before links named a category.
+func unsubRequestFor(tok, category string) *http.Request {
 	url := "/portal/notifications/unsubscribe"
 	if tok != "" {
 		url += "?tok=" + tok
+	}
+	if category != "" {
+		url += "&c=" + category
 	}
 	return httptest.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody)
 }
@@ -95,8 +96,21 @@ func unsubRequest(tok string) *http.Request {
 // confirmRequest builds the POST the confirmation page's form submits: same
 // URL as the GET, no one-click body.
 func confirmRequest(tok string) *http.Request {
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost,
-		"/portal/notifications/unsubscribe?tok="+tok, strings.NewReader(""))
+	return confirmRequestFor(tok, "", "")
+}
+
+// confirmRequestFor is the confirmation form's POST from a link of category,
+// with the scope the button pressed carries.
+func confirmRequestFor(tok, category, scope string) *http.Request {
+	url := "/portal/notifications/unsubscribe?tok=" + tok
+	if category != "" {
+		url += "&c=" + category
+	}
+	body := ""
+	if scope != "" {
+		body = "scope=" + scope
+	}
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, url, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return r
 }
@@ -119,8 +133,34 @@ func TestUnsubscribeHandlerGetDoesNotMutate(t *testing.T) {
 	assert.Empty(t, prefs.set, "a bare GET must never record the opt-out")
 }
 
-// TestUnsubscribeHandlerConfirmPostOptsOut proves the deliberate click works:
-// the form POST records the opt-out and renders the confirmation page.
+// TestUnsubscribeHandler_LinkOfACategoryOffersIt (#2906): the link in a
+// Feedback email offers to stop Feedback emails first and all email second,
+// and writes nothing.
+func TestUnsubscribeHandler_LinkOfACategoryOffersIt(t *testing.T) {
+	prefs := newMemPrefsStore()
+	h := &UnsubscribeHandler{Prefs: prefs, Key: unsubKey}
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, unsubRequestFor(UnsubToken(unsubKey, "bob@example.com"), notification.CategoryComment))
+
+	body := w.Body.String()
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, body, "Stop Feedback emails?")
+	assert.Contains(t, body, `value="category"`)
+	assert.Contains(t, body, "Stop all email instead")
+	assert.Contains(t, body, "keep reaching your Inbox")
+	assert.Empty(t, prefs.set)
+
+	// A category no one chooses email for reads as a link that names none.
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, unsubRequestFor(UnsubToken(unsubKey, "bob@example.com"), notification.CategoryAccount))
+	assert.Contains(t, w.Body.String(), "Stop notification emails?")
+	assert.NotContains(t, w.Body.String(), `value="category"`)
+}
+
+// TestUnsubscribeHandlerConfirmPostOptsOut proves the deliberate click works
+// on a link from before links named a category: the form POST turns off all
+// email and renders the confirmation page.
 func TestUnsubscribeHandlerConfirmPostOptsOut(t *testing.T) {
 	prefs := newMemPrefsStore()
 	h := &UnsubscribeHandler{Prefs: prefs, Key: unsubKey, BrandName: "ACME Data"}
@@ -129,13 +169,40 @@ func TestUnsubscribeHandlerConfirmPostOptsOut(t *testing.T) {
 	h.ServeHTTP(w, confirmRequest(UnsubToken(unsubKey, "bob@example.com")))
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "You are unsubscribed")
+	assert.Contains(t, w.Body.String(), "All email is off")
+	assert.Contains(t, w.Body.String(), "still reaches your Inbox")
 	assert.Contains(t, w.Body.String(), "ACME Data")
 	assert.NotContains(t, w.Body.String(), "<form", "the confirmation page offers no second form")
 
 	stored, err := prefs.Get(context.Background(), "bob@example.com")
 	require.NoError(t, err)
-	assert.Equal(t, notification.ModeOff, stored.Mode, "a confirmed form POST writes delivery mode off")
+	assert.True(t, stored.AllOff(), "a confirmed form POST turns off every category")
+	assert.Equal(t, notification.ModeImmediate, stored.ModeFor(notification.CategoryAccount), "account email is still sent")
+}
+
+// TestUnsubscribeHandler_ConfirmACategory (#2906): stopping one category
+// leaves the others, and the page offers to stop the rest.
+func TestUnsubscribeHandler_ConfirmACategory(t *testing.T) {
+	prefs := newMemPrefsStore()
+	h := &UnsubscribeHandler{Prefs: prefs, Key: unsubKey}
+	tok := UnsubToken(unsubKey, "bob@example.com")
+
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, confirmRequestFor(tok, notification.CategoryComment, scopeCategory))
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "Feedback emails are off")
+	assert.Contains(t, w.Body.String(), "Also stop all other email")
+	stored, err := prefs.Get(context.Background(), "bob@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, notification.ModeOff, stored.ModeFor(notification.CategoryComment))
+	assert.Equal(t, notification.ModeImmediate, stored.ModeFor(notification.CategoryShare), "other categories keep their choice")
+
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, confirmRequestFor(tok, notification.CategoryComment, scopeAll))
+	assert.Contains(t, w.Body.String(), "All email is off")
+	stored, err = prefs.Get(context.Background(), "bob@example.com")
+	require.NoError(t, err)
+	assert.True(t, stored.AllOff())
 }
 
 func TestUnsubscribeHandlerConfirmPostRejectsBadToken(t *testing.T) {
@@ -186,7 +253,27 @@ func TestUnsubscribeHandlerOneClickPost(t *testing.T) {
 
 	stored, err := prefs.Get(context.Background(), "bob@example.com")
 	require.NoError(t, err)
-	assert.Equal(t, notification.ModeOff, stored.Mode, "a one-click POST writes delivery mode off")
+	assert.True(t, stored.AllOff(), "a one-click POST from a link that names no category turns off all email")
+}
+
+// TestUnsubscribeHandler_OneClickStopsTheEmailsCategory (#2906): a mail
+// provider's one-click on a Shares email turns off Shares alone.
+func TestUnsubscribeHandler_OneClickStopsTheEmailsCategory(t *testing.T) {
+	prefs := newMemPrefsStore()
+	h := &UnsubscribeHandler{Prefs: prefs, Key: unsubKey}
+
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost,
+		"/portal/notifications/unsubscribe?tok="+UnsubToken(unsubKey, "bob@example.com")+"&c="+notification.CategoryShare,
+		strings.NewReader("List-Unsubscribe=One-Click"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	stored, err := prefs.Get(context.Background(), "bob@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, notification.ModeOff, stored.ModeFor(notification.CategoryShare))
+	assert.Equal(t, notification.ModeImmediate, stored.ModeFor(notification.CategoryComment))
 }
 
 func TestUnsubscribeHandlerOneClickRejectsBadToken(t *testing.T) {

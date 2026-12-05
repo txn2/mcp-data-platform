@@ -68,7 +68,7 @@ func (*memQueue) ClaimDigest(context.Context, time.Duration, notification.Transp
 func (*memQueue) MarkSent(context.Context, []int64) error                     { return nil }
 func (*memQueue) Retry(context.Context, []int64, string, time.Duration) error { return nil }
 func (*memQueue) Fail(context.Context, []int64, string) error                 { return nil }
-func (*memQueue) PurgeOld(context.Context, time.Duration, time.Duration) (int64, error) {
+func (*memQueue) PurgeOld(context.Context, notification.Retention) (int64, error) {
 	return 0, nil
 }
 
@@ -619,11 +619,10 @@ func TestAnswerContractsCoverSendAndPublish(t *testing.T) {
 type offPrefs map[string]bool
 
 func (o offPrefs) Get(_ context.Context, email string) (notification.Prefs, error) {
-	p := notification.DefaultPrefs(email)
 	if o[email] {
-		p.Mode = notification.ModeOff
+		return notification.Prefs{Email: email, Categories: notification.AllCategories(notification.ModeOff).Categories}, nil
 	}
-	return p, nil
+	return notification.DefaultPrefs(email), nil
 }
 
 func (offPrefs) Set(_ context.Context, email string, _ notification.PrefsUpdate) (notification.Prefs, error) {

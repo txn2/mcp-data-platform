@@ -19,6 +19,7 @@ package notification
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -26,88 +27,69 @@ import (
 // available.
 var ErrNoWork = errors.New("notification: no work available")
 
-// Notification categories. A category maps to a per-user preference toggle
-// and an email template family.
+// Notification categories. Every notification addressed to a person reaches
+// their Inbox; the category decides whether, and when, it is also emailed,
+// by the person's choice for it (#2906), and names the email's template
+// family. A kind is filed under one category (KindCategory).
 const (
-	// CategoryShare covers direct shares of assets, collections, and prompts.
+	// CategoryShare covers something shared with the recipient, or with a
+	// persona they are in: an asset, a collection, a prompt, a file, a site.
 	CategoryShare = "share"
-	// CategoryComment covers thread comments and feedback events.
+	// CategoryComment covers feedback: replies, status changes and
+	// validation requests on feedback the recipient raised or on what they
+	// own, and the acknowledgement of a General feedback post. The settings
+	// page calls it Feedback.
 	CategoryComment = "comment"
 	// CategoryMention covers being named in a comment with an @-mention
-	// (#627). It is separate from CategoryComment so muting general thread
-	// chatter still leaves a person reachable when someone addresses them
-	// directly.
+	// (#627), apart from CategoryComment so a person who turned feedback
+	// email off still hears when someone addresses them by name.
 	CategoryMention = "mention"
-	// CategoryReviewQueue covers the operator alert raised when the knowledge
-	// review queue crosses its staleness threshold (#803). Unlike the three
-	// above it carries no per-user toggle: the operator names its recipients
-	// in the admin settings, so removing an address there is the way to stop
-	// sending it. A recipient still opts out for themselves with ModeOff,
-	// including through the no-login unsubscribe link every email carries.
+	// CategoryReviewQueue covers the knowledge review queue waiting past its
+	// threshold (#803), sent to the people an administrator names.
 	CategoryReviewQueue = "review_queue"
-	// CategoryScriptRun covers the alert raised when a SCHEDULED managed-script
-	// run fails (#1286). Like the review-queue alert it carries no per-user
-	// toggle, and for a stronger reason: its recipient is the person
-	// accountable for the automation — the script's owner — so it is addressed
-	// to a responsibility rather than to an interest. ModeOff, including
-	// through the unsubscribe link, remains the recipient's own opt-out.
+	// CategoryScriptRun covers an automation the recipient owns: a SCHEDULED
+	// run that failed (#1286), and a vendor library it loads that is no
+	// longer trusted (#2880). The settings page calls it Automations.
 	//
 	// A run somebody asked for through run_script never comes here: that
 	// failure is reported to the caller in the tool's own response, and mailing
 	// it as well would notify a person about something they are already
 	// reading.
 	CategoryScriptRun = "script_run"
-	// CategoryConnectionAuth covers the alert raised when an upstream rejects a
-	// connection's refresh and the platform discards the credential (#1694).
-	// Like the two above it carries no per-user toggle, for the script-run
-	// reason: its first recipient is the person who authorized the connection,
-	// which is a responsibility and not an interest, and its second is whoever
-	// the operator named to hear about a connection nobody has come back to.
-	// ModeOff, including through the unsubscribe link, remains each
-	// recipient's own opt-out.
-	//
-	// This is the one auth surface where the person holding the upstream
-	// credential is deliberately not the person using the connection day to
-	// day, which is exactly why that person will not be watching the status
-	// card that already reports it.
+	// CategoryConnectionAuth covers a connection whose credential the
+	// platform discarded after its upstream refused a refresh (#1694), sent
+	// to the person who authorized it and to whoever an administrator named
+	// for a connection nobody came back to. The settings page calls it
+	// Connections.
 	CategoryConnectionAuth = "connection_auth"
-	// CategoryChannel covers a document sent to an operator-configured
-	// channel (#1720): a script's monitor post, a published report, a
-	// message a person asked the agent to send. Like the three above it
-	// carries no per-user toggle, and for a third reason: its recipient is
-	// usually not a person at all but a chat channel, and where it IS a
-	// person — an address on an email channel's list — the operator named
-	// them, so removing the address is the way to stop sending. ModeOff,
-	// including through the unsubscribe link, remains that person's own
-	// opt-out.
+	// CategoryChannel covers a document sent to an email channel that lists
+	// the recipient's address (#1720). A delivery-list channel's rows ignore
+	// preferences (#2743).
 	CategoryChannel = "channel"
 	// CategoryVerification covers the reminder that an asset's Verified badge
 	// expires within a week (#2503), sent to the person who verified it and
-	// the asset's owner. Like the four above it carries no per-user toggle:
-	// it is addressed to a responsibility, the badge they put or own. ModeOff,
-	// including through the unsubscribe link, remains each recipient's own
-	// opt-out.
+	// the asset's owner.
 	CategoryVerification = "verification"
 	// CategoryApproval covers a decision waiting on the recipient and the
 	// answer to one they asked for (#2876): a request for access to an item
 	// they own, the answer to theirs, a request for an administrator's
-	// approval, and its decision. Like the alerts above it carries no
-	// per-user toggle: a request is addressed to the person who must decide
-	// it, and an answer to the person who asked. It was filed under shares,
-	// so turning shares off silently stopped an administrator's approval
-	// requests. ModeOff, including through the unsubscribe link, remains
-	// each recipient's own opt-out.
+	// approval and its decision, and the approvals queue waiting past its
+	// threshold.
 	CategoryApproval = "approval"
+	// CategoryAlert covers the alerts an administrator sends to people
+	// rather than to a channel (#2909): storage, webhook, application
+	// database, API change and platform feedback alerts.
+	CategoryAlert = "alert"
 	// CategoryAccount covers a change an administrator made to how the
 	// recipient signs in (#2883): an address added to their account. It is
-	// addressed to the account's owner, so it has no per-user toggle; ModeOff
-	// remains their own opt-out.
+	// always emailed, so a change the person did not make reaches them, and
+	// has no setting.
 	CategoryAccount = "account"
 )
 
-// Delivery modes for user preferences.
+// Delivery modes: how a person has a category emailed.
 const (
-	// ModeOff drops notifications at enqueue time.
+	// ModeOff sends no email; the notification reaches the Inbox only.
 	ModeOff = "off"
 	// ModeImmediate queues one email per event.
 	ModeImmediate = "immediate"
@@ -123,8 +105,12 @@ const (
 	StatusSending = "sending"
 	// StatusSent marks a delivered row.
 	StatusSent = "sent"
-	// StatusFailed marks a row that exhausted its attempts.
+	// StatusFailed marks a row that exhausted its attempts, or that was
+	// not delivered within its window.
 	StatusFailed = "failed"
+	// StatusInbox marks a row the recipient chose not to have emailed
+	// (#2906): it reaches their Inbox and is never sent.
+	StatusInbox = "inbox"
 )
 
 // Payload item kinds.
@@ -165,6 +151,11 @@ const (
 	// payload carries a Document instead of an item reference, and the row's
 	// Channel names the destination.
 	KindChannel = "channel"
+	// KindAlert marks a platform alert sent to a person its settings name,
+	// directly or as a member of a persona (#2909): a storage, webhook or
+	// application database condition, an API change report, a platform
+	// feedback post. Like KindChannel, its payload carries a Document.
+	KindAlert = "alert"
 	// KindAccessRequest marks a request for access to an item its owner is
 	// asked to answer (#2090). Actor is the requester, Message their note.
 	KindAccessRequest = "access_request"
@@ -195,7 +186,26 @@ const (
 	// trusted any longer (#2880). ItemTitle names the catalog, Message the
 	// automations, Link the first of them.
 	KindVendorLibraryUntrusted = "vendor_library_untrusted"
+	// KindThreadStatus tells a thread's author and participants that its
+	// status changed (#2908), once the undo window closes. ItemID is the
+	// thread, ItemTitle what it is about, Status the new status and Yours
+	// whether the recipient raised the feedback.
+	KindThreadStatus = "thread_status"
+	// KindValidationRequest tells the author of feedback that someone asks
+	// them to confirm it was resolved correctly (#2908). ItemID is the thread.
+	KindValidationRequest = "validation_request"
 )
+
+// threadKinds are the kinds about a feedback thread. A person whose persona
+// has no Feedback area reads no thread, so they are told none of these and
+// their Inbox lists none (#2907).
+var threadKinds = []string{KindComment, KindFeedback, KindMention, KindThreadStatus, KindValidationRequest, KindFeedbackReceived}
+
+// ThreadKinds returns the kinds about a feedback thread.
+func ThreadKinds() []string { return slices.Clone(threadKinds) }
+
+// IsThreadKind reports whether kind is about a feedback thread.
+func IsThreadKind(kind string) bool { return slices.Contains(threadKinds, kind) }
 
 // ReviewQueue is the pending-review rollup a KindReviewQueue notification
 // carries. The renderer turns it into the alert's subject and body, so the
@@ -299,6 +309,14 @@ type Payload struct {
 	ItemID string `json:"item_id"`
 	// ItemTitle is the human-readable name of the item.
 	ItemTitle string `json:"item_title"`
+	// Persona names the persona a share was addressed to, for a member told
+	// of it (#2906). Empty for a share addressed to the recipient.
+	Persona string `json:"persona,omitempty"`
+	// Status is a KindThreadStatus thread's new status (#2908).
+	Status string `json:"status,omitempty"`
+	// Yours marks a KindThreadStatus row sent to the person who raised the
+	// feedback, which says "your feedback" (#2908).
+	Yours bool `json:"yours,omitempty"`
 	// Actor is the email of the person who shared or commented.
 	Actor string `json:"actor"`
 	// Message is an optional comment/feedback snippet.
@@ -374,4 +392,7 @@ type Notification struct {
 	ScheduledFor time.Time  `json:"scheduled_for"`
 	SentAt       *time.Time `json:"sent_at,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
+	// VisibleAt is when the Inbox shows the row. Zero when written means at
+	// once; a status change's notice waits out the undo window (#2908).
+	VisibleAt time.Time `json:"visible_at"`
 }

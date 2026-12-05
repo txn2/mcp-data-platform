@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/webhook/whalert"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // webhookAlertPath is the webhook receiver alerts' settings (#2149).
@@ -47,8 +48,8 @@ func (h *handler) getWebhookAlert(w http.ResponseWriter, r *http.Request) {
 func (h *handler) setWebhookAlert(w http.ResponseWriter, r *http.Request) {
 	putAlertSettings[whalert.Settings, whalert.View, whalert.Input](h, w, r, alertSection[whalert.Settings, whalert.View]{
 		what: "webhook alert", read: h.readWebhookAlert, set: h.cfg.WebhookAlert.Set,
-		settings: func(v whalert.View) whalert.Settings { return v.Settings },
-		channels: func(s whalert.Settings) []string { return s.Channels },
+		settings:   func(v whalert.View) whalert.Settings { return v.Settings },
+		recipients: func(s whalert.Settings) notification.Routing { return s.Recipients },
 		view: func(s whalert.Settings, author, at string) whalert.View {
 			return whalert.View{Settings: s, UpdatedBy: author, UpdatedAt: at}
 		},

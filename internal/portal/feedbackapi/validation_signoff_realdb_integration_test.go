@@ -107,9 +107,9 @@ func TestRealDB_ValidationSignoffWorklist(t *testing.T) {
 		_, err := store.AppendEvent(ctx, threads.ThreadEvent{ID: a.id, ThreadID: "thr_val", EventType: threads.EventTypeApproval, AuthorID: a.author, AuthorEmail: a.author + "@x"})
 		require.NoError(t, err)
 	}
-	n, err := store.CountSignoffs(ctx, portaldomain.TargetTypeAsset, "asset_p3", false)
+	signers, err := store.Signoffs(ctx, portaldomain.TargetTypeAsset, "asset_p3", false)
 	require.NoError(t, err)
-	assert.Equal(t, 2, n)
+	assert.ElementsMatch(t, []threads.Signer{{ID: "a1", Email: "a1@x"}, {ID: "a2", Email: "a2@x"}}, signers)
 
 	// 5. SME worklist: pending validation requests authored by the SME.
 	mk("thr_pending", threads.ThreadStatusResolved)

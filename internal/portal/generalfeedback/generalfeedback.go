@@ -11,8 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/mail"
-	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
@@ -22,12 +20,6 @@ import (
 
 // SettingsSection is the platform_settings section holding Settings.
 const SettingsSection = "general_feedback"
-
-// Bounds on the list, so a settings write cannot make every post a mass mailing.
-const (
-	maxPersonas   = 20
-	maxRecipients = 50
-)
 
 // Seed entry prefixes in portal.feedback.standalone_recipients.
 const (
@@ -41,13 +33,12 @@ const WarningReachesNobody = "reaches_nobody"
 
 // Settings is who hears about a new General post.
 type Settings struct {
-	// Personas whose people are told: everyone in the user directory whose
-	// recorded roles resolve to one of them.
-	Personas []string `json:"personas"`
-	// Recipients are addresses told as well, such as a team list.
-	Recipients []string `json:"recipients"`
-	// Channels a new post is also sent to. Replies are not.
-	Channels []string `json:"channels"`
+	// Recipients is who is told (#2909): people by address, such as a team
+	// list; each member of a persona (everyone in the user directory whose
+	// recorded roles resolve to it); and channels a new post is also sent
+	// to. Replies are not sent to channels. The list is written whole, so a
+	// list left out is empty.
+	Recipients notification.Routing `json:"recipients"`
 	// AcknowledgeAuthor sends the person who posted an email saying their
 	// post went to the people who handle feedback, without naming them.
 	AcknowledgeAuthor bool `json:"acknowledge_author"`
@@ -57,36 +48,28 @@ type Settings struct {
 // entries ("persona:<name>", "channel:<name>", or an address), and with none
 // the administrator persona.
 func Seed(entries []string, adminPersona string) Settings {
-	var s Settings
+	var r notification.Routing
 	for _, e := range entries {
 		e = strings.TrimSpace(e)
 		switch {
 		case strings.HasPrefix(e, prefixPersona):
-			s.Personas = append(s.Personas, strings.TrimSpace(strings.TrimPrefix(e, prefixPersona)))
+			r.Personas = append(r.Personas, strings.TrimSpace(strings.TrimPrefix(e, prefixPersona)))
 		case strings.HasPrefix(e, prefixChannel):
-			s.Channels = append(s.Channels, strings.TrimSpace(strings.TrimPrefix(e, prefixChannel)))
+			r.Channels = append(r.Channels, strings.TrimSpace(strings.TrimPrefix(e, prefixChannel)))
 		case e != "":
-			s.Recipients = append(s.Recipients, e)
+			r.People = append(r.People, e)
 		}
 	}
-	if len(s.Personas)+len(s.Recipients)+len(s.Channels) == 0 && adminPersona != "" {
-		s.Personas = []string{adminPersona}
+	if r.Normalized().Empty() && adminPersona != "" {
+		r.Personas = []string{adminPersona}
 	}
-	return s.normalized()
+	return Settings{Recipients: r}.normalized()
 }
 
 // normalized drops blanks and repeats and puts addresses in their compared
 // form, so a stored list is the one the notifier reads.
 func (s Settings) normalized() Settings {
-	s.Personas = notifyalert.Normalize(s.Personas)
-	s.Channels = notifyalert.Normalize(s.Channels)
-	recipients := make([]string, 0, len(s.Recipients))
-	for _, r := range s.Recipients {
-		if a := notification.NormalizeAddress(r); a != "" && !slices.Contains(recipients, a) {
-			recipients = append(recipients, a)
-		}
-	}
-	s.Recipients = recipients
+	s.Recipients = s.Recipients.Normalized()
 	return s
 }
 
@@ -128,18 +111,18 @@ func (s *Service) stored(ctx context.Context) settingsjson.Stored[Settings] {
 // resolve to with the typed addresses, deduplicated; the channels; and
 // whether the author is told.
 func (s *Service) Recipients(ctx context.Context) (people, channels []string, acknowledge bool) {
-	set := s.stored(ctx).Value
-	return s.people(ctx, set), set.Channels, set.AcknowledgeAuthor
+	set := s.stored(ctx).Value.normalized()
+	return s.people(ctx, set), set.Recipients.Channels, set.AcknowledgeAuthor
 }
 
 func (s *Service) people(ctx context.Context, set Settings) []string {
 	var all []string
 	if s.d.Members != nil {
-		for _, p := range set.Personas {
+		for _, p := range set.Recipients.Personas {
 			all = append(all, s.d.Members(ctx, p)...)
 		}
 	}
-	all = append(all, set.Recipients...)
+	all = append(all, set.Recipients.People...)
 	return notification.RecipientsExcluding("", all...)
 }
 
@@ -173,17 +156,15 @@ func (s *Service) Save(ctx context.Context, in Settings, author string) (View, e
 }
 
 func (s *Service) validate(ctx context.Context, in Settings) error {
-	if len(in.Personas) > maxPersonas || len(in.Recipients) > maxRecipients {
-		return &InvalidError{Msg: fmt.Sprintf("the list names at most %d personas and %d addresses", maxPersonas, maxRecipients)}
+	r := in.Recipients
+	if _, err := (&notification.RoutingInput{People: &r.People, Personas: &r.Personas, Channels: &r.Channels}).Apply(notification.Routing{}); err != nil {
+		return &InvalidError{Msg: "recipients: " + err.Error()}
 	}
-	if err := s.validatePersonas(in.Personas); err != nil {
+	if err := s.validatePersonas(r.Personas); err != nil {
 		return err
 	}
-	if err := validateRecipients(in.Recipients); err != nil {
-		return err
-	}
-	if err := notifyalert.Validate(ctx, s.d.Channels, in.Channels); err != nil {
-		return &InvalidError{Msg: "channels: " + err.Error()}
+	if err := notifyalert.Validate(ctx, s.d.Channels, r.Channels); err != nil {
+		return &InvalidError{Msg: "recipients: " + err.Error()}
 	}
 	return nil
 }
@@ -198,17 +179,7 @@ func (s *Service) validatePersonas(names []string) error {
 	}
 	for _, p := range names {
 		if !known[p] {
-			return &InvalidError{Msg: fmt.Sprintf("personas: no persona is named %q", p)}
-		}
-	}
-	return nil
-}
-
-// validateRecipients refuses an entry that is not a bare email address.
-func validateRecipients(addresses []string) error {
-	for _, r := range addresses {
-		if a, err := mail.ParseAddress(r); err != nil || a.Address != r || !strings.Contains(r, "@") {
-			return &InvalidError{Msg: fmt.Sprintf("recipients: %q is not an email address", r)}
+			return &InvalidError{Msg: fmt.Sprintf("recipients: no persona is named %q", p)}
 		}
 	}
 	return nil

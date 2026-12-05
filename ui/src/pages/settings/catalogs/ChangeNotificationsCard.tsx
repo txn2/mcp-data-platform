@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
 
-import { useAPIChangeSettings, useSaveAPIChangeSettings } from "@/api/admin/hooks";
+import {
+  NO_RECIPIENTS,
+  recipientsOf,
+  useAPIChangeSettings,
+  useSaveAPIChangeSettings,
+  type AlertRecipients,
+} from "@/api/admin/hooks";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
-import { ChannelsPicker } from "../ChannelsPicker";
+import { WhoIsTold } from "../WhoIsTold";
 import { SettingsCard } from "../panels";
 import { SaveButton, SaveFeedbackBanners } from "../settingsChrome";
 
-// Change notifications (#2483, #2486): the channels an API spec's change
-// report and an upstream's warning about an operation are posted to. One
-// setting for every catalog and connection, as the scheduled-run alert is one
-// for every automation.
+// API changes (#2483, #2486, #2909), Admin > Settings > Alerts: who is told
+// of an API spec's change report and an upstream's warning about an
+// operation. One setting for every catalog and connection, as Run failures is
+// one for every automation.
 export function ChangeNotificationsCard({ isReadOnly }: { isReadOnly: boolean }) {
   const { data: settings, isLoading } = useAPIChangeSettings();
   const save = useSaveAPIChangeSettings();
-  const [channels, setChannels] = useState<string[]>([]);
+  const [recipients, setRecipients] = useState<AlertRecipients>(NO_RECIPIENTS);
   const [dirty, setDirty] = useState(false);
   useUnsavedChangesGuard(dirty);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -22,12 +28,12 @@ export function ChangeNotificationsCard({ isReadOnly }: { isReadOnly: boolean })
 
   useEffect(() => {
     if (!settings) return;
-    setChannels(settings.channels ?? []);
+    setRecipients(recipientsOf(settings.recipients));
     setDirty(false);
   }, [settings]);
 
-  const handleChange = useCallback((next: string[]) => {
-    setChannels(next);
+  const handleChange = useCallback((next: AlertRecipients) => {
+    setRecipients(next);
     setDirty(true);
     setSaveSuccess(false);
     setSaveError(null);
@@ -36,7 +42,7 @@ export function ChangeNotificationsCard({ isReadOnly }: { isReadOnly: boolean })
   const handleSave = useCallback(() => {
     setSaveError(null);
     save.mutate(
-      { channels },
+      { recipients },
       {
         onSuccess: () => {
           setDirty(false);
@@ -46,13 +52,13 @@ export function ChangeNotificationsCard({ isReadOnly }: { isReadOnly: boolean })
         onError: (err) => setSaveError(err instanceof Error ? err.message : "Failed to save"),
       },
     );
-  }, [channels, save]);
+  }, [recipients, save]);
 
   return (
     <SettingsCard
       icon={BellRing}
-      title="Change notifications"
-      description="Where a spec's change report is posted when a check finds its upstream different, and where an upstream's Deprecation, Sunset or removal of an operation is posted the first time it is seen."
+      title="API changes"
+      description="Who is told when a check finds a catalog's upstream spec changed, and when an upstream first marks an operation deprecated, sunset or removed. Each report names the operations that changed and the scripts, endpoints and prompts that use them."
       feedback={<SaveFeedbackBanners saveError={saveError} dirty={dirty} />}
       action={
         !isReadOnly && (
@@ -63,11 +69,7 @@ export function ChangeNotificationsCard({ isReadOnly }: { isReadOnly: boolean })
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Loading...</p>
       ) : (
-        <ChannelsPicker
-          selected={channels}
-          onChange={handleChange}
-          help="Each report names the operations that changed and the scripts, endpoints and prompts that use them."
-        />
+        <WhoIsTold value={recipients} disabled={isReadOnly} onChange={handleChange} />
       )}
     </SettingsCard>
   );

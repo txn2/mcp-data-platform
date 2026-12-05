@@ -145,10 +145,12 @@ describe("Sidebar portal permissions (#2225)", () => {
       },
     });
     renderSidebar();
-    for (const label of ["Resources", "APIs", "Automations", "Inbox", "Knowledge", "Prompts"]) {
+    for (const label of ["Resources", "APIs", "Automations", "Knowledge", "Prompts"]) {
       expect(nav().some((n) => n.includes(label))).toBe(false);
     }
     expect(nav().some((n) => n.includes("Assets"))).toBe(true);
+    // Every signed-in person has an Inbox, Feedback or not (#2907).
+    expect(nav().some((n) => n.includes("Inbox"))).toBe(true);
   });
 
   it("keeps Knowledge while any of its areas remains", () => {

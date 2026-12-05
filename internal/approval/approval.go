@@ -105,6 +105,16 @@ const (
 	StatusWithdrawn = "withdrawn"
 )
 
+// Said is a status in the words a person reads (#2907): a decision reads
+// Approved or Declined, as an access request's does. The stored value is
+// unchanged.
+func Said(status string) string {
+	if status == StatusDenied {
+		return "declined"
+	}
+	return status
+}
+
 // The decisions an administrator makes.
 const (
 	DecisionApprove = "approve"

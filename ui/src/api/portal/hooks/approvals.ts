@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import { refreshWaiting } from "./waiting";
 import { handlersKey } from "./scriptHandlers";
 
 // Approvals (#2437, #2494): a request for an administrator's decision. A form
@@ -161,6 +162,7 @@ export function useDecideApproval() {
     onSuccess: (r) => {
       void queryClient.invalidateQueries({ queryKey: approvalsKey });
       void queryClient.invalidateQueries({ queryKey: handlersKey(r.script_id) });
+      refreshWaiting(queryClient);
     },
   });
 }

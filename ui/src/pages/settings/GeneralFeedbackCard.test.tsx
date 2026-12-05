@@ -5,7 +5,21 @@ import type { GeneralFeedbackView } from "@/api/admin/types";
 const save = vi.fn();
 let view: GeneralFeedbackView;
 
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
+  // Who the list tells, resolved as the server would (#2909).
+  useAlertRecipients: (to: { people: string[]; personas: string[]; channels: string[] }) => ({
+    data: {
+      people: [...to.people, ...(to.personas.includes("admin") ? ["admin@example.com", "ops@example.com"] : [])],
+      channels: to.channels.length,
+      persona_options: view.persona_options,
+      unknown_personas: [],
+      empty_personas: view.persona_options.filter((p) => to.personas.includes(p.name) && p.people === 0).map((p) => p.name),
+      unknown_channels: [],
+      disabled_channels: [],
+      no_account: [],
+    },
+  }),
   useGeneralFeedback: () => ({ data: view, isLoading: false, error: null, refetch: vi.fn() }),
   useSetGeneralFeedback: () => ({ mutate: save, isPending: false }),
   useNotificationChannels: () => ({ data: { channels: [{ name: "data-team", enabled: true }] }, isLoading: false }),
@@ -14,9 +28,7 @@ vi.mock("@/api/admin/hooks", () => ({
 import { GeneralFeedbackCard } from "./GeneralFeedbackCard";
 
 const base: GeneralFeedbackView = {
-  personas: ["admin"],
-  recipients: [],
-  channels: [],
+  recipients: { people: [], personas: ["admin"], channels: [] },
   acknowledge_author: false,
   people: ["admin@example.com", "ops@example.com"],
   persona_options: [
@@ -38,23 +50,24 @@ describe("GeneralFeedbackCard (#2603)", () => {
     expect(screen.getByText("Default")).toBeInTheDocument();
     expect(screen.getByText("2 people", { selector: "strong" })).toBeInTheDocument();
     expect(screen.queryByText("ops@example.com")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show who" }));
     expect(screen.getByText("ops@example.com")).toBeInTheDocument();
   });
 
-  it("saves the personas, addresses, channels and acknowledgement it is given", () => {
+  it("saves the personas, people, channels and acknowledgement it is given", () => {
     render(<GeneralFeedbackCard isReadOnly={false} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Data Analyst/ }));
-    fireEvent.change(screen.getByLabelText("Add recipient"), { target: { value: "requests@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: /Add/ }));
+    const persona = screen.getByLabelText("Add a persona");
+    fireEvent.change(persona, { target: { value: "analyst" } });
+    fireEvent.keyDown(persona, { key: "Enter" });
+    const person = screen.getByLabelText("Add a person");
+    fireEvent.change(person, { target: { value: "requests@example.com" } });
+    fireEvent.keyDown(person, { key: "Enter" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Post to data-team" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Tell the author it was received/ }));
     fireEvent.click(screen.getByRole("button", { name: /Save/ }));
     expect(save).toHaveBeenCalledWith(
       {
-        personas: ["admin", "analyst"],
-        recipients: ["requests@example.com"],
-        channels: ["data-team"],
+        recipients: { people: ["requests@example.com"], personas: ["admin", "analyst"], channels: ["data-team"] },
         acknowledge_author: true,
       },
       expect.anything(),
@@ -73,13 +86,13 @@ describe("GeneralFeedbackCard (#2603)", () => {
     render(<GeneralFeedbackCard isReadOnly={false} />);
     expect(screen.getByText("A new post reaches nobody.")).toBeInTheDocument();
     expect(screen.getByText(/Administrator has no people with an address/)).toBeInTheDocument();
-    expect(screen.queryByText("Show them")).toBeNull();
+    expect(screen.getByText(/admin: nobody in it is told until someone holds it/)).toBeInTheDocument();
     expect(screen.queryByText("Default")).toBeNull();
   });
 
   it("is read-only when the settings cannot be written", () => {
     render(<GeneralFeedbackCard isReadOnly />);
-    expect(screen.getByRole("checkbox", { name: /Data Analyst/ })).toBeDisabled();
+    expect(screen.getByLabelText("Add a persona")).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
   });
 });

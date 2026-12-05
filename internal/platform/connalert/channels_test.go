@@ -39,7 +39,7 @@ func channelHarness(t *testing.T, settings Settings) (*Alerter, *recordingQueue)
 		Settings: stubSettings{settings: &settings},
 		Alerts:   newFakeAlerts(),
 		Enqueuer: enq,
-		Channels: notifyalert.New(opsChannels{}, enq),
+		Channels: notifyalert.New(opsChannels{}, enq, notifyalert.Personas{}),
 		BaseURL:  "https://platform.example.com",
 	})
 	require.NotNil(t, a)
@@ -58,7 +58,7 @@ func channelRows(rows []queued) []queued {
 
 func TestAlerter_ARevocationPostsToTheChannelsUnderTheConnectionsKey(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Channels = []string{"ops"}
+	settings.Recipients.Channels = []string{"ops"}
 	a, queue := channelHarness(t, settings)
 
 	a.Revoked(t.Context(), revocation())
@@ -76,7 +76,7 @@ func TestAlerter_ARevocationPostsToTheChannelsUnderTheConnectionsKey(t *testing.
 
 func TestAlerter_AnUnattributedRevocationStillReachesTheChannels(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Channels = []string{"ops"}
+	settings.Recipients.Channels = []string{"ops"}
 	a, queue := channelHarness(t, settings)
 	rev := revocation()
 	rev.AuthorizedBy = ""
@@ -89,7 +89,7 @@ func TestAlerter_AnUnattributedRevocationStillReachesTheChannels(t *testing.T) {
 
 func TestAlerter_ARefusedAssertionWithOnlyChannelsIsAnnounced(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Channels = []string{"ops"}
+	settings.Recipients.Channels = []string{"ops"}
 	a, queue := channelHarness(t, settings)
 	rev := revocation()
 	rev.SignedAssertion, rev.AuthorizedBy = true, ""
@@ -101,7 +101,7 @@ func TestAlerter_ARefusedAssertionWithOnlyChannelsIsAnnounced(t *testing.T) {
 
 func TestEscalator_EscalatesToChannelsWithNoRecipients(t *testing.T) {
 	settings := DefaultSettings()
-	settings.Channels = []string{"ops"}
+	settings.Recipients.Channels = []string{"ops"}
 	a, queue := channelHarness(t, settings)
 	alerts, ok := a.cfg.Alerts.(*fakeAlerts)
 	require.True(t, ok)

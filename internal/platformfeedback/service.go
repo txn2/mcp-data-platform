@@ -71,6 +71,9 @@ type Deps struct {
 	// Channels resolves a channel name; Sender queues a send to it.
 	Channels notification.ChannelStore
 	Sender   ChannelSender
+	// Tell writes a post to the Inbox of each person and persona member the
+	// settings name (#2909); nil tells nobody. notifyalert.Sender.Tell is it.
+	Tell func(ctx context.Context, to notification.Routing, p notification.Payload) int
 	// ServiceAccount reports a persona whose calls are machinery: it may not
 	// post when the settings name no personas.
 	ServiceAccount func(persona string) bool
@@ -215,10 +218,11 @@ func (s *Service) post(ctx context.Context, set Settings, c Caller, p Post) (Res
 	if err := s.store.create(ctx, id, p, emb, report); err != nil {
 		return Result{}, err
 	}
-	sent := s.send(ctx, sending{channels: set.Channels, key: keyPrefix + id, id: id, post: p, caller: c})
+	sent := s.send(ctx, sending{channels: set.Recipients.Channels, key: keyPrefix + id, id: id, post: p, caller: c})
+	told := s.tell(ctx, set.Recipients, s.document(id, p, c))
 	return Result{
-		ID: id, ReportCount: 1, Channels: sent,
-		Message: fmt.Sprintf("Posted to the platform's operator; queued for %d channel(s).", sent),
+		ID: id, ReportCount: 1, Channels: sent, People: told,
+		Message: fmt.Sprintf("Posted to the platform's operator; queued for %d channel(s) and %d people.", sent, told),
 	}, nil
 }
 
@@ -365,6 +369,17 @@ type sending struct {
 	key, id  string
 	post     Post
 	caller   Caller
+}
+
+// tell writes the post to the Inbox of each person to reaches, and is how
+// many it reached.
+func (s *Service) tell(ctx context.Context, to notification.Routing, doc notification.Document) int {
+	if s.d.Tell == nil || len(to.People)+len(to.Personas) == 0 {
+		return 0
+	}
+	return s.d.Tell(ctx, to, notification.Payload{
+		Kind: notification.KindAlert, ItemTitle: doc.Title, Link: doc.Link, Document: &doc,
+	})
 }
 
 // send queues the post for each channel, and is how many it reached.
@@ -535,7 +550,7 @@ func (s *Service) SetStatus(ctx context.Context, id string, ch StatusChange, by 
 // delivery that failed is retried by hand.
 func (s *Service) Resend(ctx context.Context, id, channel string) error {
 	set := s.Settings(ctx).Value
-	if !slices.Contains(set.Channels, channel) {
+	if !slices.Contains(set.Recipients.Channels, channel) {
 		return &InvalidError{Msg: fmt.Sprintf("channel %q is not one platform feedback is sent to", channel)}
 	}
 	it, err := s.store.get(ctx, id)

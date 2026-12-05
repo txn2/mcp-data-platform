@@ -241,7 +241,13 @@ type manageAssetInput struct {
 	// addressed to, by email or by a name resolved through the user
 	// directory; leaving it empty asks for a link instead, whose audience is
 	// AccessMode. ShareID selects the share revoke_share ends.
-	Recipient  string `json:"recipient,omitempty"`
+	Recipient string `json:"recipient,omitempty"`
+	// Persona addresses a share to a persona instead of a person (#2906):
+	// everyone whose roles resolve to it.
+	Persona string `json:"persona,omitempty"`
+	// Notify tells a share's recipients, as the portal's share dialog does:
+	// nil (absent) and true tell them, false shares quietly (#2906).
+	Notify     *bool  `json:"notify,omitempty"`
 	Permission string `json:"permission,omitempty"`
 	AccessMode string `json:"access_mode,omitempty"`
 	ExpiresIn  string `json:"expires_in,omitempty"`
@@ -424,12 +430,12 @@ type Toolkit struct {
 	maxContentSize  int
 	embedder        embedding.Provider
 	hints           *saveHints
-	// notifier and mentions are installed by SetFeedbackNotifications, which
-	// the composition root calls once the notification substrate exists. Both
-	// nil (stdio deployments, no database) leaves an agent-authored reply
-	// silent and its mention tokens ordinary text.
+	// notifier is installed by SetFeedbackNotifications, which the
+	// composition root calls once the notification substrate exists; nil
+	// (stdio deployments, no database) sends no share email. A thread's
+	// notifications are the portal routes' own, which manage_feedback goes
+	// through (#2908).
 	notifier portal.Notifier
-	mentions portal.MentionResolver
 	// self is the platform's own HTTP handler, through which manage_feedback
 	// opens a thread as its caller (#2371); see SetSelfHandler.
 	self selfcall.Handler
@@ -754,17 +760,21 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"kind=blocked (the first time a refusal you cannot fix, a missing tool or parameter, or a gate forces a " +
 			"workaround; trying_to and blocked_by) or kind=improvement (a specific change that would have saved you calls, tokens " +
 			"or a workaround; observed, proposal and benefit). A report takes no body or target, and is never a thread. " +
-			"Call action=list with NO target to get all pending feedback across the assets and collections you own " +
-			"or can edit AND the shared general channel (newest first, excluding your own threads, plus any " +
-			"awaiting your validation) — use this to 'review and act on any pending feedback'. " +
-			"Call action=list with an asset_id/collection_id/prompt_id (or target_type=standalone) to scope to one target. " +
+			"Call action=list with NO target to get the feedback waiting on you, as your portal Worklist shows it: open " +
+			"threads needing resolution on the assets and collections you own or can edit, General threads when the " +
+			"General feedback list reaches you, and threads awaiting your validation — use this to 'review and act on " +
+			"any pending feedback'. Call action=list with an asset_id/collection_id/prompt_id/knowledge_page_id (or " +
+			"target_type=standalone) to scope to one target. Every thread action is the portal's own route served as " +
+			"you, so you may read, write and resolve exactly what you could in the portal. " +
 			"action=create opens a new thread with its first comment (body) on exactly one of asset_id, collection_id, " +
 			"prompt_id, knowledge_page_id, or target_type=standalone, on the terms the portal sets: anyone who can view " +
 			"the target may comment on it, and the thread is authored by you; kind is comment (default), question, " +
 			"correction, rating, approval, rejection or suggestion; visibility is internal (default, your organization's " +
 			"people) or shared (everyone who can open the target, external people included). " +
-			"Other actions: get (a thread + its timeline), reply (post a comment), resolve (mark resolved), " +
-			"request_validation, respond_validation (the thread author records validated/disputed via validation_result), " +
+			"Other actions: get (a thread, what you may do with it, and its timeline), reply (post a comment), resolve " +
+			"(mark resolved; the people in the thread are told once the 10-minute undo window closes), " +
+			"request_validation (ask the thread's author to confirm it was resolved correctly), respond_validation " +
+			"(the thread author records validated/disputed via validation_result), " +
 			"edit (replace the text of a message you wrote: thread_id, event_id, body) and delete (remove a message: yours, or " +
 			"any on a target you own; thread_id, event_id). Only comments and replies can be edited or deleted, never an " +
 			"approval, rejection, rating, status change or validation result. " +
@@ -860,20 +870,18 @@ func (*Toolkit) Tools() []string {
 // explanation rather than accepted and silently dropped.
 func (t *Toolkit) SetContentRefs(d *assetrefs.Declarer) { t.contentRefs = d }
 
-// SetFeedbackNotifications installs the notification trigger and the mention
-// resolver for agent-authored feedback replies. The composition root calls it
+// SetFeedbackNotifications installs the notification trigger a share made
+// through the tool tells its recipient through. The composition root calls it
 // once the notification substrate exists, which is later than toolkit
-// construction; like the provider setters it must be called during composition,
-// before the server starts serving.
+// construction; like the provider setters it must be called during
+// composition, before the server starts serving.
 //
 // That substrate (queue, send worker, SMTP) is owned by the HTTP composition
-// root, so a stdio deployment leaves both nil: an agent's reply is stored and
-// its mentions parsed, but nothing is mailed and no mention is recorded. The
-// send worker belongs to a long-lived server rather than to a per-client stdio
+// root, so a stdio deployment leaves it nil and nothing is mailed. The send
+// worker belongs to a long-lived server rather than to a per-client stdio
 // process, where every concurrent client would run its own.
-func (t *Toolkit) SetFeedbackNotifications(notifier portal.Notifier, mentions portal.MentionResolver) {
+func (t *Toolkit) SetFeedbackNotifications(notifier portal.Notifier) {
 	t.notifier = notifier
-	t.mentions = mentions
 }
 
 // SetSemanticProvider sets the semantic metadata provider.
@@ -1719,6 +1727,12 @@ func callerAssetOwner(ctx context.Context) portaldomain.AssetOwner {
 		return portaldomain.AssetOwner{}
 	}
 	return portaldomain.NewAssetOwner(pc.UserID, pc.UserEmail).ActingFor(pc.OnBehalfOfEmail)
+}
+
+// isAdmin reports whether the caller administers the platform.
+func (*Toolkit) isAdmin(ctx context.Context) bool {
+	pc := middleware.GetPlatformContext(ctx)
+	return pc != nil && pc.IsAdmin
 }
 
 // ownsResource reports whether the caller owns a record recorded under

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import type { AlertRecipients } from "./settings";
 
 // Keeping API catalog specs current (#2469): how a spec is checked and whether
 // a change waits for review (#2483), an uploaded spec's upstream URL (#2484),
@@ -110,7 +111,8 @@ export interface APIUpstreamWarning {
 }
 
 export interface APIChangeSettings {
-  channels: string[];
+  /** Who change reports and upstream warnings go to (#2909). */
+  recipients: AlertRecipients;
 }
 
 const specPath = (catalogID: string, specName: string) =>

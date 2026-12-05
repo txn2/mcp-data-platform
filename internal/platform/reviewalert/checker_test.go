@@ -145,7 +145,7 @@ func newHarness(t *testing.T, settings Settings, pending, oldestDays, over30d in
 func alertSettings() Settings {
 	return Settings{
 		Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
-		Recipients: []string{"ops@example.com", "lead@example.com"},
+		Recipients: notification.Routing{People: []string{"ops@example.com", "lead@example.com"}},
 	}
 }
 
@@ -257,9 +257,9 @@ func TestCheck_UndeliverableConfigurationReadsNothing(t *testing.T) {
 		name     string
 		settings Settings
 	}{
-		{"disabled", Settings{Enabled: false, OldestPendingDays: 30, Recipients: []string{"ops@example.com"}}},
+		{"disabled", Settings{Enabled: false, OldestPendingDays: 30, Recipients: notification.Routing{People: []string{"ops@example.com"}}}},
 		{"no recipients", Settings{Enabled: true, OldestPendingDays: 30}},
-		{"no threshold", Settings{Enabled: true, Recipients: []string{"ops@example.com"}}},
+		{"no threshold", Settings{Enabled: true, Recipients: notification.Routing{People: []string{"ops@example.com"}}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newHarness(t, tt.settings, 12, 94, 5)
@@ -273,7 +273,7 @@ func TestCheck_UndeliverableConfigurationReadsNothing(t *testing.T) {
 func TestCheck_EmptyQueueNeverAlerts(t *testing.T) {
 	h := newHarness(t, Settings{
 		Enabled: true, PendingThreshold: 1, OldestPendingDays: 1,
-		Recipients: []string{"ops@example.com"},
+		Recipients: notification.Routing{People: []string{"ops@example.com"}},
 	}, 0, 0, 0)
 
 	require.NoError(t, h.checker.Check(context.Background()))

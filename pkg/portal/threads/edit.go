@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Editing and deleting one message of a thread (#2514), and the people a
@@ -240,4 +241,24 @@ type MessageNotice struct {
 	// is sent to the channels the General feedback list names and
 	// acknowledged to its author, once (#2603).
 	Opened bool
+}
+
+// StatusNotice is what one status change tells the people a thread involves
+// (#2908): the change, who made it, and when, which the undo window is
+// measured from.
+type StatusNotice struct {
+	Thread     *Thread
+	EventID    string
+	ActorEmail string
+	Status     string
+	At         time.Time
+}
+
+// StatusTold is who a status change's notice reaches, as its maker is shown
+// it: whether the feedback's author is told and how many others are, never
+// their addresses (#2908).
+type StatusTold struct {
+	Author bool      `json:"author"`
+	Others int       `json:"others"`
+	At     time.Time `json:"at"`
 }

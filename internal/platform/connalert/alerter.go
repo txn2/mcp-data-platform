@@ -130,7 +130,7 @@ func (a *Alerter) Revoked(ctx context.Context, rev authevents.Revocation) {
 	// The operator's channels hear about it at once: they are where an
 	// operations team watches, and the person who authorized the connection
 	// may be exactly the one who is not reachable.
-	a.deliver(ctx, recipients, settings.Channels, alert, nil)
+	a.deliver(ctx, recipients, settings.Recipients.Channels, alert, nil)
 }
 
 // announceRefusedAssertion opens the row for a refused jwt_bearer assertion and
@@ -144,8 +144,8 @@ func (a *Alerter) Revoked(ctx context.Context, rev authevents.Revocation) {
 // refusals after an operator names recipients; left unopened, the next refusal
 // after that is announced.
 func (a *Alerter) announceRefusedAssertion(ctx context.Context, settings Settings, alert Alert) {
-	recipients := settings.EscalatesTo()
-	if len(recipients) == 0 && len(settings.Channels) == 0 {
+	recipients := a.cfg.Channels.People(ctx, settings.Recipients)
+	if len(recipients) == 0 && len(settings.Recipients.Channels) == 0 {
 		slog.WarnContext(ctx, "a connection's signed assertion was refused and no connection alert recipients or channels are configured",
 			logKeyKind, logsan.SanitizeForLog(alert.Kind), logKeyName, logsan.SanitizeForLog(alert.Name))
 		return
@@ -158,7 +158,7 @@ func (a *Alerter) announceRefusedAssertion(ctx context.Context, settings Setting
 	if !opened {
 		return
 	}
-	a.deliver(ctx, recipients, settings.Channels, alert, nil)
+	a.deliver(ctx, recipients, settings.Recipients.Channels, alert, nil)
 }
 
 // Restored forgets a connection's open alert once a jwt_bearer exchange has

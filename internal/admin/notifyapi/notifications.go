@@ -98,6 +98,9 @@ func parseFilter(r *http.Request) notification.HistoryFilter {
 		Category:  q.Get("category"),
 		Channel:   q.Get("channel"),
 		Limit:     httpjson.ParseLimit(q),
+		// A row its recipient chose not to have emailed is in their Inbox,
+		// not in the delivery history (#2906).
+		Emails: true,
 	}
 	filter.Offset = httpjson.ParsePageOffset(q, filter.EffectiveLimit())
 	return filter

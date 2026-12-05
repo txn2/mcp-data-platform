@@ -34,14 +34,20 @@ describe("platform feedback hooks (#2820)", () => {
   });
 
   it("saves the settings with PUT", async () => {
-    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => json({ enabled: true, channels: ["ops"], personas: [], session_limit: 5, persona_daily_limit: 50 }));
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => json({ enabled: true, recipients: { people: [], personas: [], channels: ["ops"] }, personas: [], session_limit: 5, persona_daily_limit: 50 }));
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useSetPlatformFeedbackSettings(), { wrapper: wrapper() });
-    await act(() => result.current.mutateAsync({ enabled: true, channels: ["ops"], personas: [], session_limit: 5, persona_daily_limit: 50 }));
+    await act(() => result.current.mutateAsync({
+      enabled: true,
+      recipients: { people: [], personas: [], channels: ["ops"] },
+      personas: [],
+      session_limit: 5,
+      persona_daily_limit: 50,
+    }));
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toContain("/api/v1/admin/settings/platform-feedback");
     expect(init?.method).toBe("PUT");
-    expect(JSON.parse(String(init?.body))).toMatchObject({ enabled: true, channels: ["ops"] });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ enabled: true, recipients: { channels: ["ops"] } });
   });
 
   it("sets a status and resends to a channel through routes that answer 204", async () => {

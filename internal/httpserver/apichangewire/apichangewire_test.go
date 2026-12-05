@@ -53,7 +53,7 @@ func TestWithDatabase(t *testing.T) {
 	assert.NotNil(t, f.refresher.Store)
 	assert.NotNil(t, f.routes.Store)
 	assert.NotNil(t, f.routes.Warnings)
-	assert.Nil(t, f.routes.ChannelExists, "no notification handle, no channel check")
+	assert.Nil(t, f.routes.CheckRecipients, "no notification handle, no recipient check")
 
 	ctx := context.Background()
 	mock.ExpectQuery("FROM api_operation_warnings").WillReturnRows(sqlmock.NewRows([]string{"connection"}))
@@ -61,9 +61,9 @@ func TestWithDatabase(t *testing.T) {
 	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}))
 	got, err := f.routes.ReadSettings(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, []string{}, got.Channels)
+	assert.Equal(t, []string{}, got.Recipients.Channels)
 	mock.ExpectExec("platform_settings").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, f.routes.SaveSettings(ctx, apichange.Settings{Channels: []string{}}, "a"))
+	require.NoError(t, f.routes.SaveSettings(ctx, apichange.Settings{}, "a"))
 
 	mux := http.NewServeMux()
 	apichangeapi.Register(mux, func(h http.Handler) http.Handler { return h }, f.routes)

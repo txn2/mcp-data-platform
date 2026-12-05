@@ -61,6 +61,14 @@ type Config struct {
 	// Channels persists the operator's notification channels (#1720). nil
 	// disables the channel routes.
 	Channels notification.ChannelStore
+	// Recipients checks each alert's people, personas and channels before
+	// they are stored (#2909). nil checks channels against Channels and
+	// refuses any persona.
+	Recipients RecipientChecker
+	// Directory answers the recipients control's preview: every persona
+	// with how many people it reaches, and whether an address has an
+	// account here (#2909). nil leaves the preview route unregistered.
+	Directory RecipientDirectory
 	// SendChannelTest delivers a test message through one channel's own
 	// transport. nil disables the channel test route.
 	SendChannelTest func(ctx context.Context, name string) error
@@ -101,6 +109,9 @@ func Register(mux *http.ServeMux, cfg Config) {
 	registerStorage(mux, h)
 	registerWebhookAlert(mux, h)
 	registerChannels(mux, h)
+	if cfg.Directory != nil {
+		mux.HandleFunc("POST /api/v1/admin/settings/alert-recipients/resolve", h.resolveRecipients)
+	}
 	if cfg.Settings == nil {
 		return
 	}
@@ -246,7 +257,7 @@ func (h *handler) getRecipientStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"to":        email,
-		"opted_out": prefs.Mode == notification.ModeOff,
+		"opted_out": prefs.AllOff(),
 	})
 }
 

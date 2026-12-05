@@ -39,6 +39,11 @@ type ShareEvent struct {
 	// Message is the sharer's plain-text note, already validated by
 	// ValidateShareMessage. Empty means no note.
 	Message string
+	// Members are the people of the persona a share is addressed to, told
+	// as one fan-out (#2906): every one gets an Inbox row, the share counts
+	// once against the sharer's rate limit, and email goes to them as a
+	// thread's fan-out does. Empty for a share addressed to a person.
+	Members []string
 }
 
 // notifyShare fires the share trigger when a notifier is wired. Callers gate

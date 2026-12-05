@@ -22,7 +22,8 @@ import (
 // strings and version as an integer; the admin routes take the connection and
 // schema in the path and the query, and a JSON object body whose sql is a
 // string, params a list and read_only a boolean; the health settings take
-// interval_seconds as a JSON number, channels as a list and each threshold as
+// interval_seconds as a JSON number, recipients as an object of three lists
+// (people, personas, channels, #2909) and each threshold as
 // an object of two numbers. No parameter admits a second form.
 
 const healthSettings2406 = "/api/v1/admin/appdb-health/settings"
@@ -76,7 +77,8 @@ func consoleOK(t *testing.T, c *client, conn, sql string, readOnly bool) map[str
 func quietHealth(channel string) map[string]any {
 	off := map[string]any{"warning": 0, "critical": 0}
 	return map[string]any{
-		"channels": []string{channel}, "interval_seconds": 10, "history_days": 1, "long_running_seconds": 60,
+		"recipients":       map[string]any{"people": []string{}, "personas": []string{}, "channels": []string{channel}},
+		"interval_seconds": 10, "history_days": 1, "long_running_seconds": 60,
 		"transaction_id_age": off, "idle_in_transaction_seconds": off, "connections_percent": off,
 		"invalid_indexes": off, "dead_tuple_percent": off, "drift_objects": off,
 	}

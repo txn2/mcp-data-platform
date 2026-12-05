@@ -5,7 +5,8 @@ import type { SMTPSettings } from "@/api/admin/hooks/settings";
 
 // Mock the admin hooks the page consumes. ConfigField/ConfigToggle are real
 // components, so the assertions below exercise the actual rendered form.
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
   useSystemInfo: vi.fn(),
   useSMTPSettings: vi.fn(),
   useSetSMTPSettings: vi.fn(),

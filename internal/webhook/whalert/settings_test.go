@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // TestDefaultsAreTheTicketsTable pins the defaults #2149 names.
@@ -37,7 +38,7 @@ func TestRead(t *testing.T) {
 	stored := &fakeSettings{stored: &settingsjson.Stored[Settings]{Value: Settings{}, UpdatedBy: "admin", UpdatedAt: now}}
 	v, err = Read(ctx, stored)
 	require.NoError(t, err)
-	assert.NotNil(t, v.Channels)
+	assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, v.Recipients, "empty lists read as []")
 	assert.NotNil(t, v.Sources)
 	assert.NotNil(t, v.Defaults.AckP99MS, "an unset per-source default is the built-in one")
 	assert.Equal(t, "2026-10-17T12:00:30Z", v.UpdatedAt)
@@ -49,7 +50,7 @@ func TestRead(t *testing.T) {
 func TestInputApply(t *testing.T) {
 	ten, minutes, secs := 10, 2.0, 60.0
 	in := Input{
-		Channels:               &[]string{"ops", " ops "},
+		Recipients:             &notification.RoutingInput{People: &[]string{"Lee <LEE@example.com>"}, Personas: &[]string{"ops"}, Channels: &[]string{"ops", " ops "}},
 		SpoolFillPercent:       &levelalert.Thresholds{Warning: 40, Critical: 70},
 		SpoolAgePercent:        &levelalert.Thresholds{Warning: 20},
 		DrainFailures:          &levelalert.Thresholds{Warning: 2, Critical: 4},
@@ -61,7 +62,7 @@ func TestInputApply(t *testing.T) {
 	}
 	got, err := in.Apply(Defaults())
 	require.NoError(t, err)
-	assert.Equal(t, []string{"ops"}, got.Channels)
+	assert.Equal(t, notification.Routing{People: []string{"lee@example.com"}, Personas: []string{"ops"}, Channels: []string{"ops"}}, got.Recipients)
 	assert.Equal(t, 40.0, got.SpoolFillPercent.Warning)
 	assert.Equal(t, 2.0, got.DrainFailingMinutes)
 	assert.Equal(t, 60.0, got.NotReportingSeconds)
@@ -85,7 +86,8 @@ func TestInputApplyRefusals(t *testing.T) {
 		tooMany[i] = string(rune('a' + i))
 	}
 	for name, in := range map[string]Input{
-		"too many channels":      {Channels: &tooMany},
+		"too many channels":      {Recipients: &notification.RoutingInput{Channels: &tooMany}},
+		"not an address":         {Recipients: &notification.RoutingInput{People: &[]string{"lee"}}},
 		"fill over 100":          {SpoolFillPercent: &levelalert.Thresholds{Warning: 50, Critical: 150}},
 		"fill inverted":          {SpoolFillPercent: &levelalert.Thresholds{Warning: 90, Critical: 80}},
 		"failures negative":      {DrainFailures: &levelalert.Thresholds{Warning: -1}},
@@ -112,9 +114,10 @@ func TestSettingsSection(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	mock.ExpectQuery(`FROM platform_settings WHERE section = \$1`).WithArgs("webhook_alert").
 		WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).
-			AddRow([]byte(`{"channels":["ops"],"spool_volume_free_percent":{"warning":25,"critical":10}}`), "admin", now))
+			AddRow([]byte(`{"recipients":{"channels":["ops"]},"spool_volume_free_percent":{"warning":25,"critical":10}}`), "admin", now))
 	v, err := Read(context.Background(), NewSettingsStore(db))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"ops"}, v.Channels)
+	assert.Equal(t, []string{"ops"}, v.Recipients.Channels)
+	assert.Equal(t, []string{}, v.Recipients.People, "a list the stored value leaves out reads as []")
 	assert.Equal(t, levelalert.Critical, v.SpoolVolumeFreePercent.Of(5), "free space is lower-is-worse as stored")
 }

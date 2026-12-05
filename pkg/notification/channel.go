@@ -171,6 +171,10 @@ type Channel struct {
 	// link and no List-Unsubscribe header. Removing an address is how sending
 	// to it stops. The email kind only.
 	DeliveryList bool `json:"delivery_list,omitempty"`
+	// ReplyTo is where replies to an email channel's messages go when the
+	// sender names none (#2903): one plain address. Messages are still sent
+	// from the deployment's own address. The email kind only.
+	ReplyTo string `json:"reply_to,omitempty"`
 	// CreatedBy is the administrator who created the channel.
 	CreatedBy string `json:"created_by,omitempty"`
 	// UpdatedAt is when the record was last written.
@@ -258,6 +262,9 @@ func ValidateChannel(c Channel) error {
 	if err := validateChannelFormat(c); err != nil {
 		return err
 	}
+	if c.ReplyTo != "" && c.Kind != ChannelKindEmail {
+		return fmt.Errorf("a %s channel sends no email to reply to; reply_to is for an email channel", c.Kind)
+	}
 	if c.DeliveryList && c.Kind != ChannelKindEmail {
 		return fmt.Errorf("a %s channel has no recipients to keep as a delivery list; delivery_list is for an email channel", c.Kind)
 	}
@@ -343,6 +350,9 @@ func validateEmailChannel(c Channel) error {
 	}
 	if len(c.Recipients) > MaxChannelRecipients {
 		return fmt.Errorf("an %s channel accepts at most %d recipients, not %d", c.Kind, MaxChannelRecipients, len(c.Recipients))
+	}
+	if _, err := ReplyTo(c.ReplyTo); err != nil {
+		return fmt.Errorf("reply_to: %w; enter one address with no name, such as support@example.com", err)
 	}
 	for _, addr := range c.Recipients {
 		// Parsed rather than normalized. NormalizeAddress deliberately falls

@@ -201,11 +201,11 @@ function ChannelRow({
   onOpen: (ch: NotificationChannel) => void;
 }) {
   return (
-    <li>
+    <li className="flex items-start hover:bg-muted/50">
       <button
         type="button"
         onClick={() => onOpen(ch)}
-        className="flex w-full items-start justify-between gap-3 px-3 py-2 text-left hover:bg-muted/50"
+        className="flex min-w-0 flex-1 items-start justify-between gap-3 px-3 py-2 text-left"
         data-testid={`channel-row-${ch.name}`}
       >
         <span className="min-w-0">
@@ -234,8 +234,22 @@ function ChannelRow({
           {ch.connection || recipientCount(ch.recipients?.length ?? 0)}
         </span>
       </button>
+      {/* What this channel delivered and what failed, on the Dashboard (#2906). */}
+      <a
+        href={deliveryHistoryHref(ch.name)}
+        className="shrink-0 px-3 py-2 text-sm font-medium text-primary hover:underline"
+        data-testid={`channel-history-${ch.name}`}
+      >
+        Delivery history
+      </a>
     </li>
   );
+}
+
+/** deliveryHistoryHref is the Dashboard's Delivery history filtered to one channel. */
+export function deliveryHistoryHref(channel: string): string {
+  const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
+  return `${base}/admin/audit?channel=${encodeURIComponent(channel)}#delivery`;
 }
 
 // ChannelStatusLine is what the channel has done recently: when it last

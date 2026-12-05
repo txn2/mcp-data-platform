@@ -55,8 +55,13 @@ func (o options) apply(payload map[string]any) {
 }
 
 // Send reads platform.notify(channel, title, body="", link=<the run's page>,
-// data=None, key="", repeat_after="", attachments=None, target="") into a
-// notify action=send call.
+// data=None, key="", repeat_after="", attachments=None, target="",
+// reply_to="") into a notify action=send call.
+//
+// reply_to is passed as the script gave it (#2903): the tool decides whether
+// it is one plain address, so the recording a test asserts on holds the value
+// the script sent, and a value a form visitor made unusable leaves the message
+// sent with the reason in the answer rather than failing the run.
 //
 // runLink is the run's own page. It is the link when the script names none,
 // so every post from a scheduled script leads back to the run that produced
@@ -67,6 +72,7 @@ func (o options) apply(payload map[string]any) {
 func Send(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple, runLink string) (map[string]any, error) {
 	var (
 		channel, title, body string
+		replyTo              string
 		linkArg              starlark.Value
 		opts                 options
 		data                 starlark.Value = starlark.None
@@ -75,7 +81,7 @@ func Send(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple, run
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs,
 		"channel", &channel, "title", &title, "body?", &body, "link?", &linkArg, "data?", &data,
 		"key?", &opts.key, "repeat_after?", &opts.repeatAfter, "attachments?", &attachments,
-		"target?", &opts.target); err != nil {
+		"target?", &opts.target, "reply_to?", &replyTo); err != nil {
 		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 	}
 	if channel == "" {
@@ -96,6 +102,9 @@ func Send(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple, run
 		"link":     link,
 	}
 	opts.apply(payload)
+	if replyTo != "" {
+		payload["reply_to"] = replyTo
+	}
 	if data != starlark.None {
 		goData, err := starlarkconv.FromStarlark(data)
 		if err != nil {

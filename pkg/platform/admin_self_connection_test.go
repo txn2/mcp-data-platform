@@ -244,12 +244,6 @@ func TestWireAdminSelfConnection_EnabledRegistersOnStart(t *testing.T) {
 	}
 }
 
-func TestConvertSwaggerToV3_InvalidInput(t *testing.T) {
-	if _, err := convertSwaggerToV3("{not valid json"); err == nil {
-		t.Error("expected error for malformed JSON")
-	}
-}
-
 type stubEnqueuer struct {
 	called bool
 	key    catalogindex.SpecKey

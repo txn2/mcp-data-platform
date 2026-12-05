@@ -2,8 +2,10 @@ package notifychannel
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,7 +56,8 @@ func TestGet_DecodesTheConfigBackIntoTheChannel(t *testing.T) {
 	defer done()
 
 	cfg := `{"description":"ops alerts","connection":"chat-bot","target":"C1",` +
-		`"mode":"immediate","repeat_after_seconds":1800,"max_per_hour":5,"format":"json","delivery_list":true}`
+		`"mode":"immediate","repeat_after_seconds":1800,"max_per_hour":5,"format":"json","delivery_list":true,` +
+		`"reply_to":"web@example.com"}`
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT name, kind, config, enabled, created_by, updated_at`)).
 		WithArgs("ops").
 		WillReturnRows(sqlmock.NewRows(channelColumns).
@@ -79,6 +82,33 @@ func TestGet_DecodesTheConfigBackIntoTheChannel(t *testing.T) {
 	if !ch.DeliveryList {
 		t.Error("DeliveryList was not read back from the config (#2743)")
 	}
+	if ch.ReplyTo != "web@example.com" {
+		t.Errorf("ReplyTo = %q, want it read back from the config (#2903)", ch.ReplyTo)
+	}
+}
+
+// TestSet_StoresTheReplyTo holds the encoding of an email channel's default
+// Reply-To to the key scanChannel reads back (#2903).
+func TestSet_StoresTheReplyTo(t *testing.T) {
+	store, mock, done := newMockStore(t)
+	defer done()
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO notification_channels`)).
+		WithArgs("forms", notification.ChannelKindEmail, configHolding(`"reply_to":"web@example.com"`), true, "").
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	if err := store.Set(context.Background(), notification.Channel{
+		Name: "forms", Kind: notification.ChannelKindEmail, Enabled: true, Mode: notification.ChannelModeImmediate,
+		Recipients: []string{"a@example.com"}, ReplyTo: "web@example.com",
+	}); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+}
+
+// configHolding matches a JSON config argument containing a fragment.
+type configHolding string
+
+func (c configHolding) Match(v driver.Value) bool {
+	b, ok := v.([]byte)
+	return ok && strings.Contains(string(b), string(c))
 }
 
 func TestGet_ReportsAnAbsentChannelAsNotFound(t *testing.T) {

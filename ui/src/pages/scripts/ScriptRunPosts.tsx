@@ -33,6 +33,7 @@ export function ScriptRunPosts({ scriptId, runId }: { scriptId: string; runId: s
               {optedOutText(p.opted_out ?? 0, p.deliveries)}
             </span>
           )}
+          <ReplyToLine post={p} />
           {p.last_error && (
             <span className="basis-full truncate text-destructive" title={p.last_error}>
               {p.last_error}
@@ -50,4 +51,26 @@ export function ScriptRunPosts({ scriptId, runId }: { scriptId: string; runId: s
 export function optedOutText(optedOut: number, deliveries: number): string {
   const total = optedOut + deliveries;
   return `${optedOut} of ${total} recipient${total === 1 ? "" : "s"} opted out of email`;
+}
+
+// ReplyToLine says where replies to an email post go, and when the script's
+// reply_to was not used, why and what the post went with instead (#2903).
+function ReplyToLine({ post }: { post: RunPost }) {
+  if (post.reply_to_refused) {
+    const fallback = post.reply_to
+      ? `Sent with the channel's Reply-To, ${post.reply_to}.`
+      : "Replies go to the platform's sender address.";
+    return (
+      <span className="basis-full text-amber-700 dark:text-amber-400" data-testid="run-post-reply-to-refused">
+        The script&apos;s reply_to {post.reply_to_refused}, so it was not used. {fallback}
+      </span>
+    );
+  }
+  if (!post.reply_to) return null;
+  return (
+    <span className="basis-full text-muted-foreground" data-testid="run-post-reply-to">
+      Reply-To <span className="font-mono text-foreground">{post.reply_to}</span>
+      {post.reply_to_from === "sender" ? ", from the script" : ", the channel's"}
+    </span>
+  );
 }

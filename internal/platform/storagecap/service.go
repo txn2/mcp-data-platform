@@ -157,7 +157,7 @@ func (s *Service) Pass(ctx context.Context) error {
 		Findings: Findings(report, settings.Settings, s.d.PageURL), Unknown: Unjudged(report),
 		Stopped: Stopped(report), SettingsSavedAt: savedAt(settings.UpdatedAt),
 	}
-	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Channels, pass); err != nil {
+	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Recipients, pass); err != nil {
 		return fmt.Errorf("evaluating storage alerts: %w", err)
 	}
 	return nil

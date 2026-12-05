@@ -108,7 +108,10 @@ func (*fakeThreads) RespondValidation(context.Context, string, threads.Validatio
 func (*fakeThreads) CountOpenByTargets(context.Context, string, []string, bool) (map[string]int, error) {
 	return map[string]int{}, nil
 }
-func (*fakeThreads) CountSignoffs(context.Context, string, string, bool) (int, error) { return 0, nil }
+
+func (*fakeThreads) Signoffs(context.Context, string, string, bool) ([]threads.Signer, error) {
+	return nil, nil
+}
 
 // fakeMarks is an in-memory watermark store that records every advance.
 type fakeMarks struct {

@@ -74,18 +74,19 @@ func (h *Handler) allowedSharePersona(w http.ResponseWriter, user *User, req cre
 	return true
 }
 
-// notifyPersonaShare tells each member of the persona a share is addressed to
-// that something was shared with them, by their own notification
-// preferences. The share's other fields are the email it would have carried.
+// notifyPersonaShare tells every member of the persona a share is addressed
+// to that something was shared with them, in one fan-out (#2906): each gets an
+// Inbox row, email follows their own preferences, and the share is charged
+// once against the sharer's rate limit however many members the persona has.
 func (h *Handler) notifyPersonaShare(ctx context.Context, share *Share, ev ShareEvent) {
 	if h.deps.Notifier == nil || h.deps.PersonaMembers == nil || share.SharedWithPersona == "" {
 		return
 	}
-	for _, email := range h.deps.PersonaMembers(ctx, share.SharedWithPersona) {
-		addressed := *share
-		addressed.SharedWithEmail = email
-		h.deps.Notifier.NotifyShare(ctx, &addressed, ev)
+	ev.Members = h.deps.PersonaMembers(ctx, share.SharedWithPersona)
+	if len(ev.Members) == 0 {
+		return
 	}
+	h.deps.Notifier.NotifyShare(ctx, share, ev)
 }
 
 // notifyShareRecipients notifies a share's recipients: the person it names,

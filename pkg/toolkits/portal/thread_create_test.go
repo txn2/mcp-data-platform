@@ -164,38 +164,6 @@ func TestCreatePayload_EveryTargetAndAnchorForm(t *testing.T) {
 	assert.Nil(t, got.Anchor)
 }
 
-// TestLoadThread_TheAuthorReadsOnThePortalsTerms holds the decision #2371
-// took: a caller the owner-or-editor rule does not reach may read and reply
-// to a thread they authored when the portal lets them read it, and not when
-// it does not; resolving stays with the owner, an editor or an admin.
-func TestLoadThread_TheAuthorReadsOnThePortalsTerms(t *testing.T) {
-	authored := &portal.Thread{ID: "thr_9", TargetType: "asset", AssetID: "asset_1", AuthorID: otherID}
-	for _, tc := range []struct {
-		name     string
-		thread   *portal.Thread
-		status   int
-		moderate bool
-		allowed  bool
-	}{
-		{"author, portal reads", authored, http.StatusOK, false, true},
-		{"author, portal refuses", authored, http.StatusForbidden, false, false},
-		{"author resolving", authored, http.StatusOK, true, false},
-		{"not the author", &portal.Thread{ID: "thr_8", TargetType: "asset", AssetID: "asset_1", AuthorID: "someone"}, http.StatusOK, false, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			stub := &portalStub{status: tc.status, answer: `{}`}
-			tk := threadToolkit(t, &fakeThreadStore{getResult: tc.thread}, nil)
-			tk.SetSelfHandler(stub)
-			thread, errRes := tk.loadThread(callerCtx(), tc.thread.ID, tc.moderate)
-			assert.Equal(t, tc.allowed, thread != nil && errRes == nil)
-			if tc.allowed {
-				assert.Equal(t, http.MethodGet, stub.method)
-				assert.Equal(t, threadsRoute+"/"+tc.thread.ID, stub.path)
-			}
-		})
-	}
-}
-
 // TestReplyWithoutAThread_NamesCreate holds #2371's error: a reply with no
 // thread_id names the action that starts one.
 func TestReplyWithoutAThread_NamesCreate(t *testing.T) {

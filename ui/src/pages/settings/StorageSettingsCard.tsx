@@ -1,11 +1,11 @@
 import { useCallback } from "react";
 import { HardDrive, Plus, Trash2 } from "lucide-react";
-import { useSetStorageSettings, useStorageReport, useStorageSettings } from "@/api/admin/hooks";
+import { recipientsOf, useSetStorageSettings, useStorageReport, useStorageSettings } from "@/api/admin/hooks";
 import type { StorageSettings, Thresholds } from "@/api/admin/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ChannelsPicker } from "./ChannelsPicker";
+import { WhoIsTold } from "./WhoIsTold";
 import { SettingsCard } from "./panels";
 import { SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
 import { useSettingsDraft } from "./useSettingsDraft";
@@ -110,10 +110,11 @@ export function StorageSettingsCard({ isReadOnly }: { isReadOnly: boolean }) {
             disabled={isReadOnly}
             onChange={(t) => s.edit({ ...draft, days_left: t })}
           />
-          <ChannelsPicker
-            selected={draft.channels}
-            onChange={(channels) => s.edit({ ...draft, channels })}
-            help="A store over a threshold is posted at its level and repeated per the channel's repeat window; it is posted again when it clears."
+          <WhoIsTold
+            value={recipientsOf(draft.recipients)}
+            disabled={isReadOnly}
+            channelsHelp="A store over a threshold is posted at its level and repeated per the channel's repeat window; it is posted again when it clears."
+            onChange={(recipients) => s.edit({ ...draft, recipients })}
           />
         </div>
       )}

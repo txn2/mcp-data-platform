@@ -1,14 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ReviewAlertCard } from "./ReviewAlertCard";
 import { AdminSettingsPage } from "./AdminSettingsPage";
 import type { ReviewQueueAlertSettings } from "@/api/admin/hooks/settings";
 
 // Mock the admin hooks both surfaces consume. The form controls are real, so
 // the assertions exercise the rendered card.
-const scriptRunAlertQuery = { data: { channels: [] }, isLoading: false };
+const scriptRunAlertQuery = { data: { recipients: { people: [], personas: [], channels: [] } }, isLoading: false };
 
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
+  // Who an alert tells (#2909) is covered in WhoIsTold.test.tsx; here it
+  // previews the recipients the card holds.
+  useAlertRecipients: (to: { people: string[] }) => ({
+    data: {
+      people: to.people, channels: 0, persona_options: [], unknown_personas: [], empty_personas: [],
+      unknown_channels: [], disabled_channels: [], no_account: [],
+    },
+  }),
   useSystemInfo: vi.fn(),
   useSMTPSettings: vi.fn(),
   useSetSMTPSettings: vi.fn(),
@@ -69,8 +78,7 @@ function makeAlert(
     pending_threshold: 25,
     oldest_pending_days: 30,
     cooldown_hours: 24,
-    recipients: ["ops@example.com"],
-    channels: [],
+    recipients: { people: ["ops@example.com"], personas: [], channels: [] },
     updated_by: "admin@example.com",
     updated_at: "2026-07-30T15:30:00Z",
     ...overrides,
@@ -149,6 +157,12 @@ describe("ReviewAlertCard: loaded state", () => {
     expect(screen.getByText("ops@example.com")).toBeInTheDocument();
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/Updated by admin@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/email by their own settings for Knowledge review\./)).toBeInTheDocument();
+  });
+
+  it("files the approvals queue's alert under Approvals", () => {
+    render(<ReviewAlertCard {...knowledgeCard} queue="approval-queue-alert" isReadOnly={false} />);
+    expect(screen.getByText(/email by their own settings for Approvals\./)).toBeInTheDocument();
   });
 
   it("shows a loading indicator while settings load", () => {
@@ -185,8 +199,8 @@ describe("ReviewAlertCard: undeliverable configuration", () => {
   it("shows the server's warning that nobody will be alerted", () => {
     mockUseAlert.mockReturnValue({
       data: makeAlert({
-        recipients: [],
-        warnings: ["no recipients are configured, so no alert will be delivered; add at least one address"],
+        recipients: { people: [], personas: [], channels: [] },
+        warnings: ["no people, personas or channels are configured, so no alert will be delivered; add a recipient"],
       }),
       isLoading: false,
       error: null,
@@ -196,84 +210,33 @@ describe("ReviewAlertCard: undeliverable configuration", () => {
     render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
     expect(screen.getByText(/no alert will be delivered/)).toBeInTheDocument();
   });
-
-  it("states that a recipient's own opt-out still applies", () => {
-    render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
-    expect(
-      screen.getByText(/turned email notifications off receives nothing/),
-    ).toBeInTheDocument();
-  });
 });
 
-describe("ReviewAlertCard: recipients", () => {
-  it("adds a typed recipient and includes it in the save", () => {
+describe("ReviewAlertCard: who is told (#2909)", () => {
+  it("adds a person and saves the whole routing", () => {
     render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
 
-    fireEvent.change(screen.getByLabelText("Add recipient"), {
-      target: { value: "lead@example.com" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Add/ }));
-    expect(screen.getByText("lead@example.com")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Save/ }));
-    expect(saveMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        recipients: ["ops@example.com", "lead@example.com"],
-      }),
-      expect.anything(),
-    );
-  });
-
-  it("adds on Enter without submitting anything else", () => {
-    render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
-
-    const input = screen.getByLabelText("Add recipient");
+    const input = screen.getByLabelText("Add a person");
     fireEvent.change(input, { target: { value: "lead@example.com" } });
     fireEvent.keyDown(input, { key: "Enter" });
-
     expect(screen.getByText("lead@example.com")).toBeInTheDocument();
-    expect(input).toHaveValue("");
-    expect(saveMutate).not.toHaveBeenCalled();
-  });
 
-  it("commits an address typed but not added when the field loses focus", () => {
-    render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
-
-    const input = screen.getByLabelText("Add recipient");
-    fireEvent.change(input, { target: { value: "lead@example.com" } });
-    // The operator reaches straight for Save without pressing Add.
-    fireEvent.blur(input);
     fireEvent.click(screen.getByRole("button", { name: /Save/ }));
-
     expect(saveMutate).toHaveBeenCalledWith(
       expect.objectContaining({
-        recipients: ["ops@example.com", "lead@example.com"],
+        recipients: { people: ["ops@example.com", "lead@example.com"], personas: [], channels: [] },
       }),
       expect.anything(),
     );
   });
 
-  it("ignores a duplicate address", () => {
-    render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
-
-    fireEvent.change(screen.getByLabelText("Add recipient"), {
-      target: { value: "ops@example.com" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Add/ }));
-
-    const list = screen.getByRole("list");
-    expect(within(list).getAllByText("ops@example.com")).toHaveLength(1);
-  });
-
-  it("removes a recipient", () => {
+  it("removes a person", () => {
     render(<ReviewAlertCard {...knowledgeCard} isReadOnly={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Remove ops@example.com" }));
-    expect(screen.queryByText("ops@example.com")).not.toBeInTheDocument();
-
     fireEvent.click(screen.getByRole("button", { name: /Save/ }));
     expect(saveMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ recipients: [] }),
+      expect.objectContaining({ recipients: { people: [], personas: [], channels: [] } }),
       expect.anything(),
     );
   });
@@ -294,8 +257,7 @@ describe("ReviewAlertCard: saving", () => {
         pending_threshold: 40,
         oldest_pending_days: 30,
         cooldown_hours: 6,
-        recipients: ["ops@example.com"],
-        channels: [],
+        recipients: { people: ["ops@example.com"], personas: [], channels: [] },
       },
       expect.anything(),
     );

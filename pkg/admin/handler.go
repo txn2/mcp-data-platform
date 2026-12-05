@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/apiroutesapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/connoauthapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
+	"github.com/txn2/mcp-data-platform/internal/admin/settingsapi"
 	"github.com/txn2/mcp-data-platform/internal/apidocs"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/platform/connalert"
@@ -296,6 +297,14 @@ type Deps struct {
 	// to (#1724). nil disables the /api/v1/admin/settings/script-run-alert
 	// routes.
 	ScriptRunAlert scriptalert.SettingsStore
+	// AlertRecipients checks each alert's people, personas and channels
+	// before they are stored, and resolves who they reach now (#2909). nil
+	// refuses any persona or channel.
+	AlertRecipients settingsapi.RecipientChecker
+	// AlertDirectory answers the recipients control's preview: every persona
+	// with how many people it reaches, and whether an address has an account
+	// (#2909). nil leaves the preview route unregistered.
+	AlertDirectory settingsapi.RecipientDirectory
 	// StorageSettings persists the storage capacity settings (#2148). nil
 	// disables the /api/v1/admin/settings/storage routes.
 	StorageSettings storagecap.SettingsStore

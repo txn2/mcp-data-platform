@@ -90,12 +90,19 @@ func TestNotifyChannel_OverTheCapNamesTheCap(t *testing.T) {
 	}
 }
 
-func TestNotifyChannel_AnEmailListAllOptedOutQueuesNothing(t *testing.T) {
-	e, queue := channelEnqueuer(t, map[string]Prefs{"a@example.com": {Mode: ModeOff}})
+// TestNotifyChannel_AnEmailListAllOptedOutEmailsNothing: a send every
+// recipient turned channel email off emails nobody and still reaches their
+// Inboxes through the channel's gate, so a repeat its key absorbs reaches no
+// Inbox either (#2906).
+func TestNotifyChannel_AnEmailListAllOptedOutEmailsNothing(t *testing.T) {
+	e, queue := channelEnqueuer(t, map[string]Prefs{"a@example.com": allPrefs(ModeOff)})
 	ch := Channel{Name: "list", Kind: ChannelKindEmail, Enabled: true, Mode: ChannelModeImmediate, Recipients: []string{"a@example.com"}}
 	res, err := e.NotifyChannel(context.Background(), ChannelSend{Channel: ch, Document: Document{Title: "t", Key: "k"}})
-	if err != nil || res.Queued != 0 || len(queue.gates) != 0 {
-		t.Errorf("res %+v err %v gates %d; want nothing queued and the key untouched", res, err, len(queue.gates))
+	if err != nil || res.Queued != 0 || res.OptedOut != 1 || len(queue.gates) != 1 {
+		t.Errorf("res %+v err %v gates %d; want nothing emailed and the send gated", res, err, len(queue.gates))
+	}
+	if len(queue.enqueued) != 1 || queue.enqueued[0].Status != StatusInbox {
+		t.Errorf("rows %+v; want one Inbox row", queue.enqueued)
 	}
 }
 

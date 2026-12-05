@@ -20,7 +20,7 @@ import (
 // refuses a channel that does not exist.
 //
 // Wire forms: the settings route takes one JSON object, every threshold as a
-// JSON number and the channels as a list; a threshold sent as a string is
+// JSON number and the recipients' channels as a list; a threshold sent as a string is
 // refused. Each event is sent to the receiver as JSON and as a form post.
 
 const issue2149Path = "/api/v1/admin/settings/webhook-alert"
@@ -30,7 +30,7 @@ const issue2149Path = "/api/v1/admin/settings/webhook-alert"
 func issue2149Quiet(channel string) map[string]any {
 	off := map[string]any{"warning": 0, "critical": 0}
 	return map[string]any{
-		"channels":           []string{channel},
+		"recipients":         map[string]any{"channels": []string{channel}},
 		"spool_fill_percent": off, "spool_age_percent": off, "drain_failures": off,
 		"drain_failing_minutes": 0, "not_reporting_seconds": 0, "spool_volume_free_percent": off,
 		"defaults": map[string]any{
@@ -67,7 +67,7 @@ func TestIssue2149_ThresholdsRoundTripAndAMissingChannelIsRefused(t *testing.T) 
 	if kept["not_reporting_seconds"] != float64(300) || kept["spool_age_percent"].(map[string]any)["warning"] != float64(20) {
 		t.Fatalf("a write of one field did not keep the rest: %v", kept)
 	}
-	if status, out := c.rest(http.MethodPut, issue2149Path, jsonBody(t, map[string]any{"channels": []string{"acc-2149-no-such-channel"}})); status != http.StatusBadRequest {
+	if status, out := c.rest(http.MethodPut, issue2149Path, jsonBody(t, alertChannels("acc-2149-no-such-channel"))); status != http.StatusBadRequest {
 		t.Fatalf("a missing channel was accepted: %d %v", status, out)
 	}
 	if status, out := c.rest(http.MethodPut, issue2149Path, jsonBody(t, map[string]any{"not_reporting_seconds": "60"})); status != http.StatusBadRequest {

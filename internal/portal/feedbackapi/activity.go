@@ -10,12 +10,14 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
 // Feedback activity feed (#617). A single self-scoped, cross-artifact view of
 // every feedback thread on items the caller can view (owned or shared assets,
-// collections, and prompts), most recent activity first. It doubles as a
+// collections, and prompts, and every knowledge page, which is open to everyone
+// signed in, #2908), most recent activity first. It doubles as a
 // lightweight notification surface: with no push notifications, this is how a
 // user discovers that something they can access has new feedback. Global-prompt
 // chatter is intentionally excluded so the feed stays personal to the caller.
@@ -31,7 +33,7 @@ type threadActivityItem struct {
 // feedbackActivity handles GET /api/v1/portal/feedback/activity.
 //
 // @Summary      Feedback activity feed
-// @Description  Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared), most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.
+// @Description  Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.
 // @Tags         Feedback
 // @Produce      json
 // @Param        limit   query  int  false  "Page size"
@@ -57,7 +59,10 @@ func (h *Handler) feedbackActivity(w http.ResponseWriter, r *http.Request) {
 	// No accessible artifacts: nothing to show. Do not fall through to an
 	// unscoped ListThreads, which would disclose feedback on items the caller
 	// cannot see.
-	if targets.empty() {
+	// A knowledge page's threads are listed for a persona that opens
+	// knowledge pages, by the check the pages use (#2908).
+	pages := h.cfg.KnowledgePages != nil && portalperm.Admits(r.Context(), http.MethodGet, knowledgePagesRoute)
+	if targets.empty() && !pages {
 		httpjson.WriteJSON(w, http.StatusOK, pagedResponse{Data: []threadActivityItem{}, Limit: threads.DefaultThreadLimit})
 		return
 	}
@@ -66,9 +71,12 @@ func (h *Handler) feedbackActivity(w http.ResponseWriter, r *http.Request) {
 		TargetAssetIDs:      targets.assetIDs,
 		TargetCollectionIDs: targets.collIDs,
 		TargetPromptIDs:     targets.promptIDs,
-		Limit:               intParam(r, paramLimit, threads.DefaultThreadLimit),
-		Offset:              intParam(r, paramOffset, 0),
-		SharedOnly:          h.external(user),
+		// Every knowledge page is open to a persona that opens knowledge
+		// pages (threadreach), so every page's threads are theirs (#2908).
+		IncludeKnowledgePages: pages,
+		Limit:                 intParam(r, paramLimit, threads.DefaultThreadLimit),
+		Offset:                intParam(r, paramOffset, 0),
+		SharedOnly:            h.external(user),
 	}
 	found, total, err := h.cfg.Threads.ListThreads(r.Context(), filter)
 	if err != nil {
@@ -153,26 +161,54 @@ func (h *Handler) viewablePromptIDs(ctx context.Context, user *access.User) ([]s
 // labelActivityThreads enriches each thread with its target's display label,
 // resolving names in batches keyed by target type to avoid a per-row fan-out.
 func (h *Handler) labelActivityThreads(ctx context.Context, rows []threads.ThreadWithMeta) []threadActivityItem {
-	assetIDs, collIDs, promptIDs := partitionTargetIDs(rows)
-	assets := h.assetNames(ctx, assetIDs)
-	colls := h.collectionNames(ctx, collIDs)
-	prompts := h.promptNames(ctx, promptIDs)
+	ids := partitionTargetIDs(rows)
+	names := targetNames{
+		assets:  h.assetNames(ctx, ids.assets),
+		colls:   h.collectionNames(ctx, ids.colls),
+		prompts: h.promptNames(ctx, ids.prompts),
+		pages:   h.pageNames(ctx, ids.pages),
+	}
 	items := make([]threadActivityItem, 0, len(rows))
 	for _, t := range rows {
 		items = append(items, threadActivityItem{
 			ThreadWithMeta: t,
-			TargetLabel:    targetActivityLabel(t, assets, colls, prompts),
+			TargetLabel:    targetActivityLabel(t, names),
 		})
 	}
 	return items
+}
+
+// targetIDs is the unique ids of each target type a page of threads names.
+type targetIDs struct {
+	assets, colls, prompts, pages []string
+}
+
+// targetNames is each target type's display names by id.
+type targetNames struct {
+	assets, colls, prompts, pages map[string]string
+}
+
+// pageNames resolves knowledge page ids to their titles.
+func (h *Handler) pageNames(ctx context.Context, ids []string) map[string]string {
+	if h.cfg.KnowledgePages == nil || len(ids) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(ids))
+	for _, id := range ids {
+		if p, err := h.cfg.KnowledgePages.Get(ctx, id); err == nil && p != nil {
+			out[id] = p.Title
+		}
+	}
+	return out
 }
 
 // partitionTargetIDs returns the unique asset, collection, and prompt ids
 // referenced by the given threads, so each target type is resolved in one batch.
 // Dedup is per target type (a separate seen set each) so an id that happens to
 // collide across id spaces is not dropped from one of them.
-func partitionTargetIDs(rows []threads.ThreadWithMeta) (assetIDs, collIDs, promptIDs []string) {
-	seenA, seenC, seenP := map[string]bool{}, map[string]bool{}, map[string]bool{}
+func partitionTargetIDs(rows []threads.ThreadWithMeta) targetIDs {
+	var ids targetIDs
+	seenA, seenC, seenP, seenK := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	add := func(dst *[]string, seen map[string]bool, id string) {
 		if id == "" || seen[id] {
 			return
@@ -183,14 +219,16 @@ func partitionTargetIDs(rows []threads.ThreadWithMeta) (assetIDs, collIDs, promp
 	for i := range rows {
 		switch rows[i].TargetType {
 		case portaldomain.TargetTypeAsset:
-			add(&assetIDs, seenA, rows[i].AssetID)
+			add(&ids.assets, seenA, rows[i].AssetID)
 		case portaldomain.TargetTypeCollection:
-			add(&collIDs, seenC, rows[i].CollectionID)
+			add(&ids.colls, seenC, rows[i].CollectionID)
 		case portaldomain.TargetTypePrompt:
-			add(&promptIDs, seenP, rows[i].PromptID)
+			add(&ids.prompts, seenP, rows[i].PromptID)
+		case portaldomain.TargetTypeKnowledgePage:
+			add(&ids.pages, seenK, rows[i].KnowledgePageID)
 		}
 	}
-	return assetIDs, collIDs, promptIDs
+	return ids
 }
 
 // assetNames resolves asset ids to display names in one batch.
@@ -250,14 +288,16 @@ func promptDisplayName(p *prompt.Prompt) string {
 // targetActivityLabel picks the display label for a thread's target, falling
 // back to the target type when the name could not be resolved (e.g. a
 // since-deleted item the caller still has a thread on).
-func targetActivityLabel(t threads.ThreadWithMeta, assets, colls, prompts map[string]string) string {
+func targetActivityLabel(t threads.ThreadWithMeta, n targetNames) string {
 	switch t.TargetType {
 	case portaldomain.TargetTypeAsset:
-		return labelOrFallback(assets[t.AssetID], "Asset")
+		return labelOrFallback(n.assets[t.AssetID], "Asset")
 	case portaldomain.TargetTypeCollection:
-		return labelOrFallback(colls[t.CollectionID], "Collection")
+		return labelOrFallback(n.colls[t.CollectionID], "Collection")
 	case portaldomain.TargetTypePrompt:
-		return labelOrFallback(prompts[t.PromptID], "Prompt")
+		return labelOrFallback(n.prompts[t.PromptID], "Prompt")
+	case portaldomain.TargetTypeKnowledgePage:
+		return labelOrFallback(n.pages[t.KnowledgePageID], "Knowledge page")
 	default:
 		return "General feedback"
 	}

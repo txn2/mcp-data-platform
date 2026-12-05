@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lib/pq"
+
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -29,6 +31,18 @@ func historyWhere(filter notification.HistoryFilter) (clause string, args []any)
 	if filter.Unread {
 		clauses = append(clauses, "read_at IS NULL")
 	}
+	if filter.Inbox {
+		clauses = append(clauses, "visible_at <= NOW()")
+	}
+	if len(filter.ExceptKinds) > 0 {
+		// A row whose payload names no kind is kept: <> ALL over a NULL kind
+		// would drop it.
+		args = append(args, pq.Array(filter.ExceptKinds))
+		clauses = append(clauses, "COALESCE(payload->>'kind', '') <> ALL($"+strconv.Itoa(len(args))+")")
+	}
+	if filter.Emails {
+		clauses = append(clauses, "status <> '"+notification.StatusInbox+"'")
+	}
 	if len(clauses) == 0 {
 		return "", nil
 	}
@@ -39,13 +53,18 @@ func historyWhere(filter notification.HistoryFilter) (clause string, args []any)
 func (s *PostgresStore) List(ctx context.Context, filter notification.HistoryFilter) ([]notification.Notification, error) {
 	where, args := historyWhere(filter)
 	args = append(args, filter.EffectiveLimit(), max(filter.Offset, 0))
+	order := `created_at`
+	if filter.Inbox {
+		// The Inbox reads newest first by when each row reached it.
+		order = `visible_at`
+	}
 	// #nosec G202 -- every part is fixed text: notificationColumns is a
 	// package constant, `where` is built by historyWhere from constant column
-	// names and $N placeholders, and the two trailing placeholder numbers are
-	// derived from len(args). Filter values reach the database only as bound
-	// parameters below.
+	// names and $N placeholders, `order` is one of two constant column names,
+	// and the two trailing placeholder numbers are derived from len(args).
+	// Filter values reach the database only as bound parameters below.
 	query := `SELECT ` + notificationColumns + ` FROM notifications` + where +
-		` ORDER BY created_at DESC, id DESC` +
+		` ORDER BY ` + order + ` DESC, id DESC` +
 		` LIMIT $` + strconv.Itoa(len(args)-1) + ` OFFSET $` + strconv.Itoa(len(args))
 
 	rows, err := s.db.QueryContext(ctx, query, args...)

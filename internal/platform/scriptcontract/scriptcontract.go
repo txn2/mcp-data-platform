@@ -436,30 +436,30 @@ WHAT IS AVAILABLE
       the log printed so far; call it as often as you like, since only the
       latest is written, every few seconds.
   platform.notify(channel, title, body="", link=<this run's page>, data=None,
-          key="", repeat_after="", attachments=None, target="")  Post a message to a
-      notification channel an administrator configured: a Slack or Mattermost channel,
-      an incoming webhook, or a named email list. Call
-      platform.call("notify", {"action": "list"}) to see which channels this
-      script reaches; a channel is reachable when the run's persona reaches
-      the api connection behind it, and an email channel is reachable by any
-      script. body is markdown: an email, Slack and Mattermost render it, a
-      webhook receives it as text. link defaults to this run's own page, so a
-      post leads back to the run that produced it; link=None sends none.
-      data is a dict or list a
-      webhook channel whose format is json delivers verbatim beside the
-      message, for a system that branches on fields rather than text (at most
-      64 KiB); every other channel ignores it. key names a repeating alert: a
-      second post with the same key inside the channel's repeat window is
-      counted and not posted, and the next one that goes through says how many
-      were held back. repeat_after (e.g. "6h") lengthens that window for this
-      key, never shortens it. attachments is a list of up to 5 asset ids,
-      resource references or dicts naming asset_id or resource_id; email,
-      Slack and Mattermost carry them as files, a webhook as links. A channel refuses
-      posts past its hourly cap. target is, for a Slack or Mattermost channel,
-      the id of one of the chat channels its bot is in, as the list action
-      reports them under targets; left out, the post goes to the channel's own.
-      Delivery is queued: the call returns when the message is accepted, not
-      when it appears.
+          key="", repeat_after="", attachments=None, target="",
+          reply_to="")  Post to a notification channel an administrator
+      configured: Slack, Mattermost, an incoming webhook or an email list.
+      platform.call("notify", {"action": "list"}) lists the channels this
+      script reaches: a chat or webhook channel when the run's persona reaches
+      its api connection, an email channel always. body is markdown; a webhook
+      receives it as text. link defaults to this run's page; link=None sends
+      none. data is a dict or list (at most 64 KiB) a json-format webhook
+      delivers verbatim beside the message; other channels ignore it. key names a
+      repeating alert: a repeat inside the channel's repeat window is counted
+      and not posted, and the next post says how many were held back.
+      repeat_after (e.g. "6h") lengthens that window for this key, never
+      shortens it. attachments is up to 5 asset ids, resource references or
+      dicts naming asset_id or resource_id: files in email, Slack and
+      Mattermost, links in a webhook. A channel refuses posts past its hourly
+      cap. target is, for Slack or Mattermost, one of the chat channels its
+      bot is in (the list action's targets); left out, the channel's own.
+      reply_to is, for an email channel, where a Reply goes, such as
+      reply_to=values["email"]: one plain address with no name, else it is not
+      used, the message is still sent with the channel's own Reply-To and the
+      result's detail says why. From stays the platform's address; other
+      channels ignore reply_to. A test reads it as
+      testing.outputs().notifies[0]["reply_to"]. Delivery is queued: the call
+      returns when the message is accepted, not when it appears.
   platform.publish(channel, name, message="", key="", repeat_after="",
           access="", expires_in="", target="")  Post a
       portal asset to a channel: the asset's name, its content (a CSV as a

@@ -103,14 +103,22 @@ const SECTION_VISIBLE: Record<string, (p: ResolvedPortal) => boolean> = {
   // A form's public use is approved here (#2494): forms are automations.
   "/approvals": (p) => p.automations,
   "/sites": (p) => p.sites,
-  "/feedback": (p) => p.feedback,
+  // The Inbox is every signed-in person's (#2907): each list in it keeps its
+  // own area, so "/feedback" is governed by none.
   "/prompts": (p) => p.prompts,
   "/knowledge": (p) => p.knowledge !== "none" || p.catalog !== "none" || p.memory || p.search,
 };
 
-/** The section a route belongs to, when an area governs it. */
+/**
+ * The section a route belongs to, when an area governs it. One approval
+ * request (/approvals/<id>) is opened by the people it names, whatever their
+ * areas (#2907); the list is the Automations area's. The server's copy of
+ * this table is internal/portal/portalperm/pages.go, held to this one by
+ * TestPageSectionsAreThePortals.
+ */
 export function portalSectionOf(route: string): string | null {
-  for (const section of ["/resources", "/apis", "/scratch-tables", "/automations", "/applications", "/approvals", "/sites", "/feedback", "/prompts", "/knowledge"]) {
+  if (/^\/approvals\/[^/]+$/.test(route)) return null;
+  for (const section of ["/resources", "/apis", "/scratch-tables", "/automations", "/applications", "/approvals", "/sites", "/prompts", "/knowledge"]) {
     if (route === section || route.startsWith(section + "/")) return section;
   }
   return null;

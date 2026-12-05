@@ -1157,9 +1157,13 @@ events to be kept on disk is told then, not answered without it.
 
 ## Alerts
 
-Every condition that ends in lost or late events is posted to notification
-channels at a warning and a critical level (#2149), configured under **Admin >
-Settings > Alerts > Webhooks** or `GET|PUT /api/v1/admin/settings/webhook-alert`.
+Every condition that ends in lost or late events is alerted at a warning and a
+critical level (#2149), configured under **Admin > Settings > Alerts >
+Webhooks** or `GET|PUT /api/v1/admin/settings/webhook-alert`. The section's
+`recipients` names who is told: people, personas and channels
+([Who an alert tells](notifications.md#who-an-alert-tells), #2909); a person is
+told once when a condition starts or changes level and once when it ends, and a
+channel is posted to each pass.
 One replica evaluates them each minute (`MCP_PLATFORM_WEBHOOK_ALERT_INTERVAL`
 overrides it). A condition is posted under the key
 `webhook:<condition>:<source|replica>:<level>:<unix time the level began>`, so

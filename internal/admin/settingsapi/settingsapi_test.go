@@ -64,11 +64,10 @@ func (f *fakePrefs) Get(_ context.Context, email string) (notification.Prefs, er
 	if f.getErr != nil {
 		return notification.Prefs{}, f.getErr
 	}
-	p := notification.DefaultPrefs(email)
 	if mode, ok := f.modes[email]; ok {
-		p.Mode = mode
+		return notification.Prefs{Email: email, Categories: notification.AllCategories(mode).Categories}, nil
 	}
-	return p, nil
+	return notification.DefaultPrefs(email), nil
 }
 
 func (*fakePrefs) Set(_ context.Context, email string, _ notification.PrefsUpdate) (notification.Prefs, error) {

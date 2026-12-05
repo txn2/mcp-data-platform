@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // fakeReviewAlert implements reviewalert.SettingsStore, modeling the real
@@ -61,7 +62,7 @@ func TestGetReviewAlert_Unconfigured(t *testing.T) {
 	if !v.Enabled || v.OldestPendingDays != reviewalert.DefaultKnowledgeOldestDays {
 		t.Errorf("unconfigured view must carry the defaults: %+v", v)
 	}
-	if v.Recipients == nil {
+	if v.Recipients.People == nil || v.Recipients.Personas == nil || v.Recipients.Channels == nil {
 		t.Error("recipients must serialize as [] so the UI has no third state")
 	}
 	if !slices.Contains(v.Warnings, reviewalert.NoRecipientsWarning) {
@@ -73,7 +74,7 @@ func TestGetReviewAlert_Stored(t *testing.T) {
 	t.Parallel()
 	mux := testMux(Config{ReviewAlert: &fakeReviewAlert{settings: &reviewalert.Settings{
 		Enabled: true, PendingThreshold: 25, OldestPendingDays: 14, CooldownHours: 6,
-		Recipients: []string{"ops@example.com"},
+		Recipients: notification.Routing{People: []string{"ops@example.com"}},
 	}}, Mutable: true})
 
 	res := doJSON(t, mux, http.MethodGet, reviewAlertPath, nil)
@@ -105,7 +106,7 @@ func TestSetReviewAlert(t *testing.T) {
 		"pending_threshold":   25,
 		"oldest_pending_days": 30,
 		"cooldown_hours":      12,
-		"recipients":          []string{"Ops Lead <Ops@Example.com>"},
+		"recipients":          map[string]any{"people": []string{"Ops Lead <Ops@Example.com>"}},
 	})
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d; want 200 (%s)", res.Code, res.Body.String())
@@ -113,7 +114,7 @@ func TestSetReviewAlert(t *testing.T) {
 	if store.lastSet == nil {
 		t.Fatal("settings were not stored")
 	}
-	if got := store.lastSet.Recipients; len(got) != 1 || got[0] != "ops@example.com" {
+	if got := store.lastSet.Recipients.People; len(got) != 1 || got[0] != "ops@example.com" {
 		t.Errorf("recipients stored unnormalized: %v", got)
 	}
 	if store.author != "admin@example.com" {
@@ -131,7 +132,8 @@ func TestSetReviewAlert_Invalid(t *testing.T) {
 		name string
 		body map[string]any
 	}{
-		{"bad recipient", map[string]any{"recipients": []string{"nope"}}},
+		{"bad recipient", map[string]any{"recipients": map[string]any{"people": []string{"nope"}}}},
+		{"recipients as a list", map[string]any{"recipients": []string{"ops@example.com"}}},
 		{"negative threshold", map[string]any{"pending_threshold": -1}},
 		{"cooldown out of range", map[string]any{"cooldown_hours": 10_000}},
 		{"unknown field", map[string]any{"pending_threshold_typo": 5}},

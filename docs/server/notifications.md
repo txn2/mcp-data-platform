@@ -12,8 +12,24 @@ an @-mention, asks them to decide a request (access to an item they own, or an
 administrator's approval), or answers a request of theirs. It also alerts
 operators when the knowledge review queue goes unworked, and tells whoever
 authorized a connection when its credential is discarded. Delivery is durable
-(a database-backed queue with retries), never blocks the originating request,
-and respects per-user preferences including a daily digest mode.
+(a database-backed queue with retries) and never blocks the originating
+request.
+
+Everything addressed to a person reaches their **Inbox** in the portal,
+whatever they chose for email (#2906). Email preferences are per kind
+(Shares, Feedback, Mentions, Approvals, Alerts, Automations, Connections,
+Knowledge review, Verification, Channels): each one is emailed at once, in a
+daily digest, or not at all, and Account email is always sent. Turning a kind's
+email off stops the email and nothing else: the notification is still written,
+listed in the Inbox's Notifications tab and counted as unread.
+
+A notification's link opens a page its recipient can open (#2907): one whose
+persona does not open the linked page is linked to their Inbox's
+Notifications tab instead, where the notification is. A person whose persona
+has no portal Feedback area reads no feedback thread, so they are told about
+none: no comment, mention, status change or validation request is written for
+them, and their Notifications tab and unread count leave out any written before
+their persona changed.
 
 Every email says what happened in a sentence of its own kind (#2876): a site
 share reads "alice@example.com shared the site "marketing" with you", an
@@ -57,14 +73,16 @@ graph LR
     Comment --> Prefs
     Mention --> Prefs
     Review --> Prefs
-    Prefs -->|off| Drop[Dropped]
-    Prefs -->|immediate or daily| Rows
-    Rows --> Worker --> SMTP
+    Prefs --> Rows
+    Rows --> Inbox[The person's Inbox]
+    Rows -->|email on for the kind| Worker --> SMTP
 ```
 
 1. When a direct share is created or a feedback thread event is written, the
-   platform consults the recipient's preferences and queues a notification
-   row. The queue insert is cheap and failures are logged, never surfaced:
+   platform writes a notification row for the recipient. Their preference for
+   the row's kind decides whether it is also emailed: a row whose kind they
+   turned off is kept for the Inbox alone (status `inbox`), and the mail
+   worker never claims it. The insert is cheap and failures are logged, never surfaced:
    a share or comment always succeeds regardless of notification state.
    A thread event reaches the target's owner, the people it is shared with,
    and the thread's participants: its author, everyone who wrote a message in
@@ -98,8 +116,9 @@ graph LR
    a plaintext alternative, and delivers it over SMTP. Failed sends retry
    with exponential backoff before being marked failed; queued rows survive
    pod restarts and expired delivery leases are reclaimed automatically.
-3. Daily-digest users get one email per day summarizing that window's
-   events instead of one email per event.
+3. A kind set to daily is emailed in one digest per day summarizing that
+   window's events instead of one email per event. Each event is in the Inbox
+   when it happens; only its email waits for the digest hour.
 4. One trigger has no human behind it: a scheduled check compares the
    knowledge review queue against the operator's staleness threshold and
    queues an alert when it crosses. See
@@ -168,6 +187,53 @@ GET  /api/v1/admin/settings/smtp/recipient-status    opt-out state of an address
 Like other admin configuration, writes require database config mode; in
 file mode the endpoints respond 405.
 
+## Who an alert tells
+
+Every alert the platform raises takes the same recipients (#2909): the review
+queue, approvals waiting, connection revocations, run failures, storage,
+webhooks, application databases, API changes, platform feedback and the General
+feedback list. Each alert's settings carry one `recipients` object:
+
+| Field | Description |
+|-------|-------------|
+| `people` | Addresses, at most 50. Each person gets an Inbox row, and email by their own preference for the alert's kind. An address with no account here gets email only. |
+| `personas` | Persona names, at most 20. Each member of a persona, as the people directory (**Admin > Users**) holds them when the alert is sent, is told as a person is, so someone who joins a persona later is told too. |
+| `channels` | [Notification channels](#notification-channels) by name, at most 10. Each gets a post. |
+
+```json
+"recipients": {"people": ["oncall@example.com"], "personas": ["ops"], "channels": ["ops-alerts"]}
+```
+
+A person named twice, directly and through a persona, is told once. On a
+`PUT`, a list left out of `recipients` keeps the stored one and `[]` clears it,
+so a client that sends only channels does not clear the people; a persona or
+channel that does not exist is refused with 400, and an address that is not
+one is refused naming it. A channel that exists but is turned off is accepted,
+so turning it on later does not mean naming it again. Every list reads back as
+`[]`, never `null`. What each alert named before #2909 (its `recipients`
+address list, its `channels`, and General feedback's `personas`) was carried
+into this object when the platform upgraded.
+
+In the portal every alert's settings show the same **Who is told** control:
+personas with how many people each reaches, people, channels, and how many
+people and channels the alert tells today, with **Show who** naming them. A
+persona that was deleted, a persona nobody holds yet, a channel that was
+deleted and an address with no account each say so beside it. The count comes
+from the server, which resolves a routing without storing or sending anything:
+
+```
+POST /api/v1/admin/settings/alert-recipients/resolve   {"people": [...], "personas": [...], "channels": [...]}
+```
+
+It answers `people` (everyone told now, once each), `channels` (how many named
+channels exist and are turned on), `persona_options` (every persona with how
+many people it reaches), and the names that need a look: `unknown_personas`,
+`empty_personas`, `unknown_channels`, `disabled_channels` and `no_account`.
+
+An alert raised by the platform names no actor, so no per-actor rate limit
+holds it back. Email to the members of a large persona is bounded as a share's
+is: past 200 people, the rest get the Inbox row only.
+
 ## Review queue alerts
 
 An `apply_knowledge` review queue that nobody works erodes the knowledge
@@ -180,9 +246,10 @@ not look.
 A scheduled check reads the pending queue once an hour through the same
 lightweight rollup `platform_info` uses -- one aggregate query, never on a
 request path -- and queues an alert when the queue crosses the operator's
-threshold. The alert is a normal notification: it goes through the same
-preference gate, queue, worker, and branded renderer as every other email,
-and a daily-mode recipient reads it as one line of their digest.
+threshold. The alert is a normal notification: it reaches each recipient's
+Inbox, goes through the same preference gate (the Knowledge review kind),
+queue, worker and branded renderer as every other email, and a recipient who
+chose daily for it reads it as one line of their digest.
 
 Admins configure it in the portal under **Admin > Settings > Knowledge review**
 (`/portal/admin/settings/knowledge-review`), or via the REST API:
@@ -193,29 +260,19 @@ Admins configure it in the portal under **Admin > Settings > Knowledge review**
 | `pending_threshold` | Alert once this many insights are awaiting review. `0` turns this condition off. |
 | `oldest_pending_days` | Alert once the oldest pending insight reaches this age in days. `0` turns this condition off. Defaults to 30, the same age at which the portal badges an insight stale. |
 | `cooldown_hours` | Minimum gap between two alerts while the queue stays over threshold (1-720, default 24). |
-| `recipients` | The addresses the digest is delivered to (at most 20). |
-| `channels` | The [notification channels](#notification-channels) the alert is also posted to, by name (at most 10). The queue is the post's [key](#repeating-alerts-key), so a queue that crosses again inside a channel's repeat window is counted rather than posted. |
+| `recipients` | [Who the alert tells](#who-an-alert-tells): people, personas and channels. The queue is a channel post's [key](#repeating-alerts-key), so a queue that crosses again inside a channel's repeat window is counted rather than posted. |
 
-Either threshold alone is enough to cross; an empty queue never crosses. The
-recipient list is explicit rather than derived from roles: role membership
-arrives with a request from the identity provider, so there is no set of
-admins the platform can enumerate at check time.
+Either threshold alone is enough to cross; an empty queue never crosses.
 
 Like the SMTP section, the read and update responses carry a `warnings` array
 for a configuration that saves cleanly and delivers nothing -- an enabled
-alert with no recipients and no channels, or with both thresholds cleared -- and the admin UI
+alert that names no people, personas or channels, or with both thresholds cleared -- and the admin UI
 shows them as a banner above the form. Neither blocks a save.
 
 ```
-GET /api/v1/admin/settings/review-queue-alert    read the threshold, cooldown, recipients and channels
+GET /api/v1/admin/settings/review-queue-alert    read the threshold, cooldown and recipients
 PUT /api/v1/admin/settings/review-queue-alert    update them
 ```
-
-`channels` on a PUT follows one rule on every alert route: absent keeps the
-stored list, so a client that predates channels does not clear them by saving
-recipients; `[]` clears it; a name no channel is stored under is refused with
-400. A channel that exists but is disabled is accepted, so enabling it later
-does not mean naming it again.
 
 The check runs hourly. `MCP_PLATFORM_REVIEW_ALERT_INTERVAL` (a duration such
 as `30s`) overrides that, for a local stack proved against in seconds; the
@@ -238,10 +295,10 @@ link opens the review queue for anyone holding `apply_knowledge`; a recipient
 without that capability lands on the Insights tab's own-captures view, since
 the review queue is not a surface they can act on.
 
-**Preferences.** This category has no per-user toggle: the operator chose the
-recipient list, so removing an address there is how you stop sending it.
-A recipient still opts out for themselves with delivery mode `off`, including
-through the unsubscribe link the email carries like any other.
+**Preferences.** A recipient chooses how the Knowledge review kind is emailed
+in their own Settings, or turns it off through the unsubscribe link the email
+carries like any other; the alert still reaches their Inbox. Removing a person
+or persona from **Who is told** is how an operator stops telling them.
 
 ## Connection revocation alerts
 
@@ -290,16 +347,10 @@ API:
 |-------|-------------|
 | `enabled` | Master switch for both emails. Off, the revocation is still recorded in the auth-event history and shown on the status card, and nobody is told. |
 | `escalate_after_hours` | How long a connection stays revoked before the escalation is raised (1-720, default 24). |
-| `recipients` | The addresses the escalation is delivered to (at most 20). Empty is the default and means no escalation: the person who authorized the connection is still told, and nobody else is. |
-| `channels` | The [notification channels](#notification-channels) a revocation is posted to, by name (at most 10): at once, when the credential is discarded or an assertion is refused, and again when it escalates. The connection is the post's [key](#repeating-alerts-key). With channels named and no recipients, the escalation still goes to the channels. |
-
-The recipient list is explicit rather than derived from roles, for the same
-reason the review-queue list is: role membership arrives with a request from
-the identity provider, so there is no set of admins the platform can enumerate
-when the sweep runs.
+| `recipients` | [Who the alert tells](#who-an-alert-tells). The people and personas are told when it escalates; the channels are posted to at once, when the credential is discarded or an assertion is refused, and again when it escalates. The connection is a channel post's [key](#repeating-alerts-key). Naming nobody is the default and means no escalation: the person who authorized the connection is still told, and nobody else is. |
 
 ```
-GET /api/v1/admin/settings/connection-alert    read the window, recipients and channels
+GET /api/v1/admin/settings/connection-alert    read the window and recipients
 PUT /api/v1/admin/settings/connection-alert    update them
 ```
 
@@ -326,8 +377,8 @@ through the connection fails until the upstream is fixed, which is the same
 incident, and it is told through the same row and settings with three
 differences. Nobody signed in to authorize the connection, so the alert goes to
 the configured `recipients` at once rather than after the window, and is never
-escalated; with no recipients configured nothing is recorded, so the first
-refusal after an operator names recipients is announced. The email
+escalated; with nobody named nothing is recorded, so the first refusal after
+an operator names someone is announced. The email
 says the upstream refused the signed assertion, quotes the upstream's
 `error_description`, and names the causes an operator fixes at the upstream
 (an unapproved key or integration user, or clock skew) instead of asking
@@ -335,11 +386,9 @@ anyone to reconnect. And the row is cleared by the first exchange the upstream
 next accepts, on whichever replica makes it, because there is no callback to
 clear it. See [OAuth JWT bearer grant](api-gateway.md#oauth-jwt-bearer-grant-rfc-7523).
 
-**Preferences.** Like the review-queue alert, this category has no per-user
-toggle. Its first recipient is addressed by responsibility rather than by
-interest, and its second was named by the operator. A recipient still opts out
-for themselves with delivery mode `off`, including through the unsubscribe
-link the email carries like any other.
+**Preferences.** Both emails are the Connections kind: a recipient chooses how
+it is emailed in their own Settings, or turns it off through the unsubscribe
+link the email carries, and the alert still reaches their Inbox.
 
 ## Scheduled run failures
 
@@ -375,15 +424,16 @@ replica pairs with the recovery on another. It agrees with the session-start
 notice about which automations are failing (#1934): both end a failure at the
 next succeeded run.
 
-An operations team that watches a chat channel rather than each owner's inbox
-names it here, once for every script:
+The owner is always told. An operations team that watches a chat channel, or
+a persona that should hear of every failing automation, is named here, once
+for every script:
 
 | Field | Description |
 |-------|-------------|
-| `channels` | The [notification channels](#notification-channels) a failing automation is posted to, by name (at most 10), beside the owner's email: the failed run that starts an incident, and the run that recovers it. The script is the failure post's [key](#repeating-alerts-key), and the recovery is posted under its own key, so a failure's repeat window never holds back the recovery that ends it. |
+| `recipients` | [Who the alert tells](#who-an-alert-tells) beside the owner: the failed run that starts an incident, and the run that recovers it. The script is a channel post's [key](#repeating-alerts-key), and the recovery is posted under its own key, so a failure's repeat window never holds back the recovery that ends it. |
 
 ```
-GET /api/v1/admin/settings/script-run-alert    read the channels
+GET /api/v1/admin/settings/script-run-alert    read the recipients
 PUT /api/v1/admin/settings/script-run-alert    set them
 ```
 
@@ -393,12 +443,14 @@ naming the channel here is the authorization, and no persona is consulted.
 
 ### Leveled alerts: webhooks and storage
 
-Two alerts judge a condition at a warning and a critical level and post to
-channels only: the webhook receiver's conditions (#2149, **Admin > Settings >
+Two alerts judge a condition at a warning and a critical level and tell
+[the recipients](#who-an-alert-tells) their settings name: the webhook receiver's conditions (#2149, **Admin > Settings >
 Webhooks**, `/api/v1/admin/settings/webhook-alert`, see
 [Inbound Webhooks](webhooks.md#alerts)) and storage filling up (#2148,
 **Admin > Settings > Storage**, `/api/v1/admin/settings/storage`, see
-[Storage Capacity](storage.md#alerts)). A condition is posted every evaluation
+[Storage Capacity](storage.md#alerts)). A person, or a persona's member, is
+told once when a condition starts or moves to another level, and once when it
+ends. A condition is posted to a channel every evaluation
 under a key carrying its level and when that level began,
 `<condition key>:<warning|critical>:<unix time>`, so the channel's
 [repeat window](#repeating-alerts-key) holds back the repeats of one episode,
@@ -576,6 +628,47 @@ email channel can be a delivery list; the admin API refuses it on another
 kind. Pair it with `link=None` on `platform.notify` so the message carries no
 button to a portal page its readers cannot sign in to.
 
+### Reply-To
+
+A message's Reply-To says where a reader's **Reply** goes (#2903). An
+`email` channel sets a default with **Reply-To** in its editor (`reply_to` on
+the admin channel routes), and a sender sets one for one message: `reply_to`
+on the `notify` tool's `action=send`, or on `platform.notify`. A script that
+alerts on a contact form passes the visitor's address, so the site owner
+answers the visitor with **Reply**:
+
+```python
+platform.notify(
+    channel = "email-site-forms",
+    title = "New contact form: " + values["subject"],
+    body = values["message"],
+    reply_to = values["email"],
+)
+```
+
+The sender's value wins, then the channel's, then the deployment's
+`portal.reply_to`; with none of them the header is left off and replies go to
+the sender address. Messages are always sent **from** the deployment's own
+address, so SPF, DKIM and DMARC are unaffected.
+
+A Reply-To is one plain address: no display name, no angle brackets, no list,
+no line break, no character that is not printable, at most 254 characters. The
+value often comes from a public form, so anything else is never written into a
+header. The admin API refuses such a channel default. A sender's value that is
+not one plain address is left off rather than refused, so a bad value typed
+into a form never stops the alert: the message is sent with the channel's
+Reply-To, and the tool's answer says why, such as `reply_to held a line break,
+so it was not used; sent with the channel's Reply-To, web@example.com`. The
+answer never repeats the value. The run's page shows the Reply-To each email
+post carried and, when the script's was not used, why.
+
+Slack, Mattermost and webhook channels send no email, so they ignore a
+sender's `reply_to` (the answer says so) and the admin API refuses one as a
+channel default. A daily channel's bulletin carries a Reply-To only when every
+post in it took the same one. The run's recording keeps the value as the
+script gave it, so a script test asserts on
+`testing.outputs().notifies[0]["reply_to"]`.
+
 A failure that retrying cannot fix - a deleted channel, a revoked bot token, a
 chat channel the bot was never invited to - fails the row at once rather than
 five times, and the upstream's own words are recorded on it.
@@ -663,8 +756,8 @@ excerpt of the upstream's answer.
 
 | Surface | How |
 | --- | --- |
-| A person in a session | the `notify` tool: `action=list`, then `action=send` (with optional `target`, `data`, `attachments`, `key` and `repeat_after`) or `action=publish` (with optional `target`, `access`, `expires_in`, `key` and `repeat_after`) |
-| A managed script | `platform.notify(channel, title, body="", link=<the run's page>, data=None, key="", repeat_after="", attachments=None, target="")` and `platform.publish(channel, name, message="", key="", repeat_after="", access="", expires_in="", target="")` |
+| A person in a session | the `notify` tool: `action=list`, then `action=send` (with optional `target`, `data`, `attachments`, `key`, `repeat_after` and `reply_to`) or `action=publish` (with optional `target`, `access`, `expires_in`, `key` and `repeat_after`) |
+| A managed script | `platform.notify(channel, title, body="", link=<the run's page>, data=None, key="", repeat_after="", attachments=None, target="", reply_to="")` and `platform.publish(channel, name, message="", key="", repeat_after="", access="", expires_in="", target="")` |
 | A person in the portal | **Share** on an asset they own, under **Share to a Channel**: the channel, who can open the posted link, and an optional message |
 | An administrator | **Send test** on the channel's editor, which delivers immediately and reports what the upstream said |
 | The platform | the [review-queue](#review-queue-alerts), [connection revocation](#connection-revocation-alerts) and [scheduled run failure](#scheduled-run-failures) alerts, to the channels each names |
@@ -763,7 +856,7 @@ as them:
 | `GET /api/v1/portal/channels` | the channels the person can share to, with each bot's chat channels under `targets`; 403 for a persona without sharing |
 | `POST /api/v1/portal/assets/{id}/channel-shares` | share an asset to a channel: `{"channel": "...", "target": "...", "access_mode": "authenticated" or "public", "expires_in": "168h", "message": "..."}`; creates the link share and posts its URL; 403 for a persona without sharing |
 | `POST /api/v1/portal/channels/{name}/send` | post a message (`{"title": "...", "body": "...", "link": "..."}`) |
-| `GET /api/v1/portal/scripts/{id}/runs/{runID}/posts` | the posts one run made, each with its channel, title and status (`sent`, `failed`, `queued`); readable by the script's owner, an administrator and whoever requested the run |
+| `GET /api/v1/portal/scripts/{id}/runs/{runID}/posts` | the posts one run made, each with its channel, title and status (`sent`, `failed`, `queued`), and for an email post its `reply_to`, `reply_to_from` (`sender` or `channel`) and `reply_to_refused`; readable by the script's owner, an administrator and whoever requested the run |
 
 A refusal from the tool answers 400 in the tool's own words, and its per-session
 rate limit answers 429.
@@ -806,97 +899,115 @@ delivery saying so, rather than retrying and posting the message twice.
 
 ## User notification preferences
 
-Each user manages their own preferences in the portal under **Settings**
-(user section, not admin), or via the self-scoped REST API. A user can only
-ever read or write their own preferences.
+Each person manages their own preferences in the portal under **Settings >
+Notifications** (their own settings, not admin), or through the self-scoped
+REST API. A person can only ever read or write their own preferences, and they
+decide email alone: everything addressed to the person reaches their Inbox
+whatever they say (#2906).
 
-- **Delivery mode**: `immediate` (one email per event, the default),
-  `daily` (one digest email per day), or `off`.
-- **Category toggles**: shares (an asset, collection, prompt, file or site
-  shared with you), comments/feedback, and mentions, each individually
-  switchable. Review queue alerts have no toggle here; see
-  [Review queue alerts](#review-queue-alerts). Neither do approvals: a request
-  for access to an item you own, the answer to yours, a request for an
-  administrator's approval and its decision are queued in the `approval`
-  category, addressed to the person who must decide or who asked (#2876).
-  They were filed as shares, so turning shares off stopped an administrator's
-  approval requests; only delivery mode `off` and the unsubscribe link stop
-  them now. The Inbox labels each notification by its category (Share,
-  Comment, Mention, Approval, Channel, Review queue, Automation run,
-  Connection, Verification).
+Each kind has its own choice: **Immediately** (one email per event, the
+default), **Daily digest** (one email per day) or **Off**.
 
-Users with no stored preferences get the defaults: immediate delivery with
-all categories enabled. Turning notifications off drops events at enqueue
-time; nothing is queued.
+| Kind | `categories` key | What it covers |
+|------|------------------|----------------|
+| Shares | `share` | An asset, collection, prompt, file or site shared with you. |
+| Feedback | `comment` | Comments, status changes and validation requests on threads about what you own or is shared with you, and on threads you took part in. |
+| Mentions | `mention` | Someone names you with an @-mention. |
+| Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), and the approvals queue waiting past its threshold. |
+| Alerts | `alert` | The platform's alerts you are named on, directly or through a persona, that are none of the kinds here: storage, webhooks, application databases, API changes and platform feedback among them. |
+| Automations | `script_run` | A run of your automation failed, and when it recovered; a vendor library your automation loads lost its trusted connection. |
+| Connections | `connection_auth` | A connection you authorized lost its credential, or one you are named on was not reauthorized. |
+| Knowledge review | `review_queue` | The knowledge review queue went unworked. |
+| Verification | `verification` | The Verified badge on an asset you verified or own expires within a week. |
+| Channels | `channel` | Posts to an email channel you are on. |
 
-![Settings: delivery mode, category toggles, and recent notifications](../images/screenshots/light/user-settings-light.webp#only-light)![Settings: delivery mode, category toggles, and recent notifications](../images/screenshots/dark/user-settings-dark.webp#only-dark)
+**Account** has no choice: an administrator changing how you sign in, such as
+adding an address, is always emailed, so a change you did not make reaches you.
+**Every kind** sets them all at once, and shows a choice only when every kind
+agrees. A person with no stored preferences is emailed every kind at once.
+What a person chose before per-kind preferences existed carried over when the
+platform upgraded: delivery mode Off became Off for every kind, a switched-off
+category Off for its kind, and Daily became Daily for every kind that was on.
 
-The same screen carries the delivery history described below, so a user can
-see what the platform actually sent them next to the switches that decided
-it.
+![Settings: email by kind](../images/screenshots/light/user-settings-light.webp#only-light)![Settings: email by kind](../images/screenshots/dark/user-settings-dark.webp#only-dark)
 
 ```
 GET /api/v1/portal/notification-prefs
-PUT /api/v1/portal/notification-prefs   {"mode": "daily", "shares_enabled": true, "comments_enabled": false}
+PUT /api/v1/portal/notification-prefs   {"categories": {"mention": "daily", "share": "off"}}
 ```
 
-Both responses carry `delivery_available`, a read-only boolean derived from
-the stored SMTP settings: false when SMTP has never been configured, when it
-is disabled, or when its host is empty. It exposes no SMTP detail, so it is
-safe for a non-admin caller, and it is the signal the Settings page uses to
-render the section inert rather than offering live controls over a preference
-nothing can act on. Stored preferences are untouched while delivery is
-unavailable; they take effect as soon as an admin configures SMTP. Admins see
-the same note with a link into **Admin > Settings > Email**, and that section
-itself states the consequence of leaving delivery off: triggers keep queueing
-rows, and those rows expire undelivered after 7 days.
+A `PUT` changes the kinds it names and leaves the rest. Both responses carry
+`categories` (every kind with its choice), `inbox_retention_days` (how long the
+Inbox keeps a notification, from [configuration](#configuration)) and
+`delivery_available`, a read-only boolean derived from the stored SMTP
+settings: false when SMTP has never been configured, when it is disabled, or
+when its host is empty. It exposes no SMTP detail, so it is safe for a
+non-admin caller, and it is the signal the Settings page uses to grey the
+choices out, saying that everything still reaches the Inbox, rather than
+offering live controls over email nothing can send. Stored preferences are
+untouched while delivery is unavailable; they take effect as soon as an admin
+configures SMTP. Admins see the same note with **Set up email**, a link into
+**Admin > Settings > Email**, and that section itself states the consequence
+of leaving delivery off: triggers keep writing rows, which reach the Inbox, and
+their email expires unsent after 7 days.
 
 Preferences are keyed by bare email address, so they also apply to share
 recipients who have no platform account. Because such a recipient cannot
 reach the Settings page, every notification email carries an unsubscribe
 footer link that works without signing in: it opens
-`GET /portal/notifications/unsubscribe?tok=...`, which verifies an HMAC
-token bound to the recipient address and renders a confirmation page with a
-single **Unsubscribe** button. The GET itself records nothing: corporate
-mail security layers (Safe Links, Proofpoint, and similar) prefetch URLs in
-message bodies, and since the token is a bearer credential a mutating GET
-would let a recipient's own mail infrastructure silently opt them out.
-Confirming submits a form `POST` to the same URL, which records delivery
-mode `off` for the address. The token is minted with a key derived from the
-browser-session signing key, so only a holder of the emailed link can opt
-an address out. Opting out stops notification emails only; one-time view
-links requested from a share's landing page are transactional (the
-recipient asks for each one) and still send.
+`GET /portal/notifications/unsubscribe?tok=...&c=<kind>`, which verifies an
+HMAC token bound to the recipient address and renders a confirmation page.
+For an email of one kind the page offers **Stop <kind> emails** first and
+**Stop all email instead** second; for a digest of several kinds, or a link
+sent before per-kind preferences, it offers **Stop all email**. Either way the
+page says notifications keep reaching the Inbox. The GET itself records
+nothing: corporate mail security layers (Safe Links, Proofpoint, and similar)
+prefetch URLs in message bodies, and since the token is a bearer credential a
+mutating GET would let a recipient's own mail infrastructure silently opt
+them out. Confirming submits a form `POST` to the same URL, which turns email
+off for that kind, or every kind but Account. The kind in the link is not
+signed: the token alone proves the mailbox received the email, and its holder
+may turn off any of that address's email, so a changed kind grants nothing.
+The token is minted with a key derived from the browser-session signing key,
+so only a holder of the emailed link can opt an address out. Opting out stops
+notification emails only; one-time view links requested from a share's landing
+page are transactional (the recipient asks for each one) and still send.
 
 The same token URL is emitted as an RFC 8058 one-click unsubscribe header
 pair (`List-Unsubscribe` and `List-Unsubscribe-Post`) on every message that
 carries the footer link, which Gmail and Yahoo require of bulk senders. A
 mail provider acting on the header sends `POST` to the same endpoint with
-body `List-Unsubscribe=One-Click`; the server records the opt-out and
-returns a bare status with no page. Providers fire this only on a real user
+body `List-Unsubscribe=One-Click`; the server turns email off for the
+email's kind (every kind but Account when the link names none) and returns a
+bare status with no page. Providers fire this only on a real user
 action in their own UI, so it is not exposed to scanner prefetch.
 Transactional sends (one-time guest links, admin SMTP tests) carry neither
 the footer nor the headers, and neither does a [delivery list](#delivery-lists)'s
 message (#2743).
 
 An opted-out share recipient keeps a way back in: when the recipient of an
-email share has delivery mode `off`, the share's landing page shows a
+email share has Shares email off, the share's landing page shows a
 notice with a **Resume notification emails** action. The opt-back-in is a
 deliberate `POST /portal/view/{token}/resubscribe` (same
 no-mutation-on-GET rule as the unsubscribe endpoint it reverses), answers
 uniformly for every share state, is rate limited alongside the other
-public share routes, and restores the immediate-delivery default for the
-share's stored recipient address.
+public share routes, and turns Shares email back on, at once, for the
+share's stored recipient address, touching no other kind.
 
 ## Sharer control over the share email
 
-A share addressed to a person notifies its recipient by default. The sharer
-can change two things about that email at the moment they share, from the
-share dialog or the API:
+A share addressed to a person or a persona tells its recipients by default.
+The share dialog calls it **Tell them**, and says before **Share** who will be
+told: the people chosen, or how many people a persona reaches. Each recipient
+gets an Inbox row, and email by their own preference for Shares; past 200
+people a persona's members get the Inbox row only, and the dialog says so. The
+sharer can change two things at the moment they share, from the dialog or the
+API:
 
 - **`notify`** (`*bool`, omitted means notify): `false` shares quietly. No
-  row is queued and no email is sent; the share itself is created exactly as
-  it would be otherwise. The recipient's own preferences still apply when
+  row is written, so nothing reaches anyone's Inbox and no email is sent; the
+  share itself is created exactly as it would be otherwise, and the recipient
+  finds it in Shared with me. The recipient's own preferences still apply when
   notification is on, so this only removes the sharer's ability to force one.
 - **`message`** (optional, 500 characters): a plain-text note from the
   sharer, rendered in the email as a quoted block attributed to them. It is
@@ -936,16 +1047,19 @@ refused everywhere else, rather than silently resolved either way.
 
 ## Delivery history
 
-Both the admin monitoring tab and each user's own notification screen read
-the queue's delivery history. Both are bounded by the retention pass below:
-they show recent history, not an archive, and both state the effective
-window.
+The admin's Delivery history and each person's Notifications read the same
+rows. Both are bounded by the retention pass below: they show recent history,
+not an archive, and both state the effective window.
 
-**Admin (Dashboard > Notifications)** lists every queue row with its
-recipient, category, subject, status, attempt count, and -- on drill-in --
-the error the mail server returned. Counts by status sit above the list as
-an at-a-glance health read, and each count doubles as a filter. The routes
-sit behind the admin persona gate:
+**Admin (Dashboard > Delivery history, `/portal/admin/audit#delivery`)** lists
+every email and channel post with its recipient, category, subject, status,
+attempt count, and -- on drill-in -- the error the mail server returned. A row
+kept for the Inbox alone was never sent, so it is not listed. Counts by
+status sit above the list as an at-a-glance health read, and each count
+doubles as a filter. Each channel in **Admin > Settings > Channels** links to
+its own history (`/portal/admin/audit?channel=<name>#delivery`), and an
+address naming the tab's old name, `#notifications`, opens it. The routes sit
+behind the admin persona gate:
 
 ```
 GET /api/v1/admin/notifications?status=failed&recipient=user@example.com
@@ -956,37 +1070,40 @@ GET /api/v1/admin/notifications/stats
 A row sent to a notification channel names its channel in the list, and its
 drill-in says how many repeats its key held back before it went through.
 
-![Dashboard: the Notifications tab](../images/screenshots/light/admin-admin-audit-notifications-light.webp#only-light)![Dashboard: the Notifications tab](../images/screenshots/dark/admin-admin-audit-notifications-dark.webp#only-dark)
+![Dashboard: Delivery history](../images/screenshots/light/admin-admin-audit-delivery-light.webp#only-light)![Dashboard: Delivery history](../images/screenshots/dark/admin-admin-audit-delivery-dark.webp#only-dark)
 
-**Users (Settings > Recent notifications)** see the notifications addressed
-to them, alongside the preferences that govern them, because the two answer
-one question together: what should I be told, and what was I actually told.
-The endpoint is self-scoped server-side -- the authenticated caller's address
-is the only recipient it queries, and there is no parameter to widen it:
-
-```
-GET /api/v1/portal/notifications
-```
-
-Each row also says whether its recipient has read it in the portal, and the
-list can be narrowed to the unread ones. The unread count and list read the
-rows themselves, so a reply or a mention reaches a person in the portal
-whether the mail server delivered it, failed, or was never configured
-(#2512). The Inbox's Notifications tab and the Inbox entry in the sidebar
-carry the count; opening a row, or **Mark all read**, marks it read. Rows
-written before the read state existed are read. An id belonging to someone
-else changes nothing:
+**Each person (Inbox > Notifications)** sees every notification addressed to
+them, emailed or not (#2906): what it was about, who did it, the excerpt and
+when, newest first, filtered by kind or to the unread ones, kept for
+`notifications.inbox_retention_days` (90 by default), which the list states.
+Opening a row marks it read and opens what it is about: a thread opens in
+place, anything else on its page. The endpoint is self-scoped server-side --
+the authenticated caller's address is the only recipient it queries, and
+there is no parameter to widen it:
 
 ```
-GET  /api/v1/portal/notifications?unread=true
+GET  /api/v1/portal/notifications?category=mention&unread=true
 GET  /api/v1/portal/notifications/unread-count
 POST /api/v1/portal/notifications/read      {"ids": [12, 13]}   (no ids: all)
+POST /api/v1/portal/notifications/read      {"item_id": "<thread, asset, collection or prompt id>"}
 ```
 
-The user view deliberately omits the delivery error text the admin view
-carries. A failed send fails for reasons belonging to the platform's mail
+The unread count and list read the rows themselves, so a reply or a mention
+reaches a person in the portal whether its email was sent, failed, was turned
+off or was never possible (#2512). The Inbox's Notifications tab and the Inbox
+entry in the sidebar carry the count; opening a row, or **Mark all read**,
+marks it read. Opening what a notification is about marks it read too,
+however the person got there: a thread, asset, collection or prompt opened
+from an email's link or anywhere in the portal marks their unread rows about
+it read (`item_id`). A status change on a thread is listed only once its undo
+window has closed, and never when it was undone inside it. Rows written
+before the read state existed are read. An id belonging to someone else
+changes nothing.
+
+The person's view deliberately says nothing about delivery: no status and no
+error text. A failed send fails for reasons belonging to the platform's mail
 infrastructure (host names, credentials, relay refusals), which the recipient
-can act on none of; the status alone tells them whether to expect an email.
+can act on none of, and the notification is in front of them either way.
 
 ## Branded emails
 
@@ -995,6 +1112,11 @@ with a plaintext alternative part. They carry the deployment's brand name
 linked to the portal, the implementor footer when configured, deep links to
 the shared or discussed item (`portal.public_base_url` must be set for
 links to render), and a link to the recipient's notification preferences.
+A notification about a thread links to the thread on its item's page
+(`/portal/assets/<id>#thread-<thread id>`, and the same on a collection,
+prompt or knowledge page), which opens with that thread showing, so
+following the link marks the notification read (#2906); a General thread
+opens in the Inbox (`/portal/feedback#thread-<id>`).
 When `portal.terms_url` or `portal.privacy_url` is set, the footer also
 renders the corresponding legal link; useful when the portal runs on a
 different domain than the mail From address, since it gives recipients and
@@ -1034,9 +1156,14 @@ connection itself is admin-configured at runtime as described above.
 
 ```yaml
 notifications:
-  enabled: false        # opt out of email notifications entirely
-  digest_hour_utc: 13   # UTC hour (0-23) daily digests are sent (default: 13)
+  enabled: false            # opt out of email notifications entirely
+  digest_hour_utc: 13       # UTC hour (0-23) daily digests are sent (default: 13)
+  inbox_retention_days: 90  # how long a person's notifications are kept in their Inbox (default: 90)
 ```
+
+`inbox_retention_days` unset, or below one day, is 90. It bounds every row
+addressed to a person, emailed or not; a channel's posts keep the 30-day
+delivery retention below.
 
 ## Delivery semantics
 
@@ -1051,10 +1178,16 @@ notifications:
 - When SMTP is unconfigured or disabled, queued rows simply wait without
   burning retry attempts; configuring SMTP later delivers the recent
   backlog.
-- Retention bounds the queue table: delivered and failed rows are purged
-  after 30 days, and undelivered rows older than 7 days are dropped as
-  stale (so enabling SMTP months into a deployment does not deliver an
-  ancient backlog).
+- Retention bounds the table, in an hourly pass. A row addressed to a
+  person is kept for `inbox_retention_days` (90 by default) whatever its
+  email did; its email, unsent after 7 days, is marked failed ("not sent
+  within 7 days") rather than sent late, so enabling SMTP months into a
+  deployment does not deliver an ancient backlog, and the notification stays
+  in the Inbox. A channel's sent and failed posts are purged after 30 days,
+  and its unsent posts are dropped after 7.
+  `MCP_PLATFORM_NOTIFY_PURGE_INTERVAL` (a duration such as `5s`) runs the
+  pass more often, for a local stack proved against in seconds; it changes
+  how often the pass looks, never how long a row is kept.
 - A per-actor rate limit (burst of 30, 6 per minute sustained, per
   replica) bounds how much outbound email one account can generate;
   excess events are dropped with a log line, never a request failure.

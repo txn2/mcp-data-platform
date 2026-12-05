@@ -521,20 +521,38 @@ func TestThreadStoreRespondValidation(t *testing.T) {
 	})
 }
 
-func TestThreadStoreCountSignoffs(t *testing.T) {
+func TestThreadStoreSignoffs(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
-	mock.ExpectQuery("SELECT COUNT\\(DISTINCT e.author_id\\)").
-		WithArgs("asset_1", EventTypeApproval, true).
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
-	n, err := store.CountSignoffs(context.Background(), "asset", "asset_1", true)
+	mock.ExpectQuery("SELECT DISTINCT e.author_id, LOWER\\(e.author_email\\)").
+		WithArgs("asset_1", EventTypeApproval, true, maxSigners).
+		WillReturnRows(sqlmock.NewRows([]string{"author_id", "email"}).AddRow("u1", "u1@x").AddRow("u2", "u2@x"))
+	got, err := store.Signoffs(context.Background(), "asset", "asset_1", true)
 	require.NoError(t, err)
-	assert.Equal(t, 3, n)
+	assert.Equal(t, []Signer{{ID: "u1", Email: "u1@x"}, {ID: "u2", Email: "u2@x"}}, got)
 	assert.NoError(t, mock.ExpectationsWereMet())
+
+	t.Run("a failed query or row is an error", func(t *testing.T) {
+		store, mock := newThreadStoreMock(t)
+		mock.ExpectQuery("SELECT DISTINCT").WillReturnError(errors.New("boom"))
+		_, err := store.Signoffs(context.Background(), "asset", "asset_1", false)
+		require.Error(t, err)
+
+		store, mock = newThreadStoreMock(t)
+		mock.ExpectQuery("SELECT DISTINCT").WillReturnRows(sqlmock.NewRows([]string{"author_id"}).AddRow("u1"))
+		_, err = store.Signoffs(context.Background(), "asset", "asset_1", false)
+		require.Error(t, err)
+
+		store, mock = newThreadStoreMock(t)
+		mock.ExpectQuery("SELECT DISTINCT").WillReturnRows(sqlmock.NewRows([]string{"author_id", "email"}).
+			AddRow("u1", "u1@x").RowError(0, errors.New("row boom")))
+		_, err = store.Signoffs(context.Background(), "asset", "asset_1", false)
+		require.Error(t, err)
+	})
 }
 
-func TestThreadStoreCountSignoffsBadTarget(t *testing.T) {
+func TestThreadStoreSignoffsBadTarget(t *testing.T) {
 	store, _ := newThreadStoreMock(t)
-	_, err := store.CountSignoffs(context.Background(), "bogus", "x", false)
+	_, err := store.Signoffs(context.Background(), "bogus", "x", false)
 	require.Error(t, err)
 }
 

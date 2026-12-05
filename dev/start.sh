@@ -840,6 +840,10 @@ export MCP_PLATFORM_SCRIPT_SCHEDULER_INTERVAL="${MCP_PLATFORM_SCRIPT_SCHEDULER_I
 # A script test's leftover throwaway database is looked for every two seconds
 # rather than every ten minutes (#2407).
 export MCP_PLATFORM_APPDB_TEST_SWEEP_INTERVAL="${MCP_PLATFORM_APPDB_TEST_SWEEP_INTERVAL:-2s}"
+# The notification retention pass runs every five seconds rather than hourly,
+# so the criterion that an Inbox row outlives its unsent email's seven days
+# (#2906) waits seconds. The pass deletes only rows past their retention.
+export MCP_PLATFORM_NOTIFY_PURGE_INTERVAL="${MCP_PLATFORM_NOTIFY_PURGE_INTERVAL:-5s}"
 # The server is compiled here, before air starts, so the 60-second health
 # wait below measures startup alone: air's first build of the same output is
 # then up to date. On a loaded CI runner the cold build took most of the

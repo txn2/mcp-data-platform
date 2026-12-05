@@ -1,5 +1,5 @@
 ---
-description: "The admin Dashboard: the summary, indexing health, and the MCP, API Gateway, Health, Events and Notifications tabs."
+description: "The admin Dashboard: the summary, indexing health, and the MCP, API Gateway, Health, Events and Delivery history tabs."
 ---
 
 # Dashboard
@@ -49,7 +49,7 @@ The existing per-catalog embedding badges in the API Catalogs panel remain; this
 
 ## Activity (Dashboard tabs)
 
-The admin Dashboard hosts the platform activity views as tabs: **MCP**, **API Gateway**, **Health**, **Indexing**, **Events**, and **Notifications**. (Indexing is documented above.) The first four work across configurable time ranges (1h, 6h, 24h, 7d).
+The admin Dashboard hosts the platform activity views as tabs: **MCP**, **API Gateway**, **Health**, **Indexing**, **Events**, and **Delivery history**. (Indexing is documented above.) The first four work across configurable time ranges (1h, 6h, 24h, 7d).
 
 ### MCP
 
@@ -100,15 +100,15 @@ Features:
 
 ![Event detail](../images/screenshots/light/admin-admin-audit-event-detail-light.webp#only-light)![Event detail](../images/screenshots/dark/admin-admin-audit-event-detail-dark.webp#only-dark)
 
-### Notifications
+### Delivery history
 
-The Notifications tab is the admin read on email delivery: whether the platform's notification emails are reaching people, and what happened to the ones that did not. Without it, a broken SMTP relay is invisible until a user reports never receiving a share.
+The Delivery history tab (`/portal/admin/audit#delivery`, called Notifications before #2909) is the admin read on email delivery: whether the platform's emails and channel posts are reaching people, and what happened to the ones that did not. Without it, a broken SMTP relay is invisible until a user reports never receiving a share. Every notification still reaches its recipient's Inbox whatever happened to its email (#2906), so this tab is about email and channels alone: a notification kept for the Inbox because its recipient turned that kind of email off was never sent, and is not listed.
 
-![Notification delivery](../images/screenshots/light/admin-admin-audit-notifications-light.webp#only-light)![Notification delivery](../images/screenshots/dark/admin-admin-audit-notifications-dark.webp#only-dark)
+![Delivery history](../images/screenshots/light/admin-admin-audit-delivery-light.webp#only-light)![Delivery history](../images/screenshots/dark/admin-admin-audit-delivery-dark.webp#only-dark)
 
-Counts by status sit above the list — Failed, Pending, Sending, Sent — as an at-a-glance health read, and each count doubles as a filter. The list shows every queue row with when it was raised, its recipient, the subject line the email carried, its category, delivery status, and attempt count. Clicking a row opens the detail, which exists for the failure case: the error the mail server returned, verbatim, alongside how many attempts the queue made before giving up.
+Counts by status sit above the list — Failed, Pending, Sending, Sent — as an at-a-glance health read, and each count doubles as a filter. The list shows every email and channel post with when it was raised, its recipient, the subject line it carried, its category, its channel, delivery status, and attempt count. Clicking a row opens the detail, which exists for the failure case: the error the mail server returned, verbatim, alongside how many attempts the queue made before giving up.
 
-Filters narrow by recipient, status, and category. The tab is admin-only and shows every recipient's rows; each user sees their own activity in **Settings > Recent notifications** in the user portal.
+Filters narrow by recipient, status, category and channel. **Admin > Settings > Channels** links each channel to this tab filtered to it, and **Delivery history** in the settings' Delivery group opens it. The tab is admin-only and shows every recipient's rows; each person sees what they were told in **Inbox > Notifications**, without delivery status.
 
-It shows recent history rather than an archive: the send worker purges resolved rows on a retention schedule (30 days by default, undelivered rows after 7), and the effective window is stated above the list so an empty view is not mistaken for a quiet week. See [Email Notifications](../server/notifications.md) for the delivery semantics behind the statuses.
+It shows recent history rather than an archive: the send worker purges a channel's resolved posts after 30 days and a person's rows after `notifications.inbox_retention_days` (90 by default), and an email unsent after 7 days is marked failed. The effective window is stated above the list so an empty view is not mistaken for a quiet week. See [Email Notifications](../server/notifications.md) for the delivery semantics behind the statuses.
 

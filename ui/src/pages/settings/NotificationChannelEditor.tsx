@@ -6,6 +6,7 @@ import {
   type ChannelFormState,
   kindLabel,
   kindHelp,
+  replyToProblem,
   usesConnection,
   usesTarget,
 } from "./notificationChannelForm";
@@ -224,6 +225,14 @@ function KindFields({
                 ? "Every address here receives every message."
                 : "Each recipient's own notification preferences still apply: someone who turned email notifications off receives nothing, and every message carries their unsubscribe link."
             }
+          />
+          <ConfigField
+            label="Reply-To"
+            help="Where replies to this channel's emails go. A script can set its own for one message, such as the visitor who filled in a form. Leave empty and replies go to the platform's sender address. Messages are still sent from the platform's own address."
+            value={form.reply_to}
+            onChange={(v) => onChange({ reply_to: v })}
+            placeholder="support@example.com"
+            error={replyToProblem(form.reply_to)}
           />
         </>
       )}

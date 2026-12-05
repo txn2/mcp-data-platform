@@ -34,10 +34,10 @@ func TestPostgresStore_GetSetAndTheUnconfiguredCase(t *testing.T) {
 
 	at := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
 	mock.ExpectQuery(query).WithArgs(SettingsSection).WillReturnRows(
-		sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow([]byte(`{"channels":["ops"]}`), "admin@example.com", at))
+		sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow([]byte(`{"recipients":{"channels":["ops"]}}`), "admin@example.com", at))
 	got, err := store.Get(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, Settings{Channels: []string{"ops"}, UpdatedBy: "admin@example.com", UpdatedAt: at}, *got)
+	assert.Equal(t, Settings{Recipients: notification.Routing{Channels: []string{"ops"}}, UpdatedBy: "admin@example.com", UpdatedAt: at}, *got)
 
 	mock.ExpectQuery(query).WithArgs(SettingsSection).WillReturnRows(
 		sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow([]byte(`{`), "", at))
@@ -49,9 +49,9 @@ func TestPostgresStore_GetSetAndTheUnconfiguredCase(t *testing.T) {
 	assert.ErrorContains(t, err, "querying")
 
 	mock.ExpectExec("INSERT INTO platform_settings").
-		WithArgs(SettingsSection, []byte(`{"channels":["ops"]}`), "admin@example.com").
+		WithArgs(SettingsSection, []byte(`{"recipients":{"people":[],"personas":[],"channels":["ops"]}}`), "admin@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, store.Set(ctx, Settings{Channels: []string{"ops"}, UpdatedBy: "stale"}, "admin@example.com"))
+	require.NoError(t, store.Set(ctx, Settings{Recipients: notification.Routing{Channels: []string{"ops"}}, UpdatedBy: "stale"}, "admin@example.com"))
 	mock.ExpectExec("INSERT INTO platform_settings").WillReturnError(errors.New("db down"))
 	assert.ErrorContains(t, store.Set(ctx, Settings{}, "a"), "storing")
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -74,24 +74,27 @@ func (memSettings) Set(context.Context, Settings, string) error { return nil }
 func TestSettingsOf(t *testing.T) {
 	got, err := SettingsOf(context.Background(), memSettings{})
 	require.NoError(t, err)
-	assert.Empty(t, got.Channels)
+	assert.True(t, got.Recipients.Empty())
 	_, err = SettingsOf(context.Background(), memSettings{err: errors.New("db down")})
 	assert.Error(t, err)
 }
 
 func TestSettingsInput(t *testing.T) {
-	names := []string{" ops", "ops", ""}
-	in := SettingsInput{Channels: &names}
-	require.Empty(t, in.Validate())
-	assert.Equal(t, []string{"ops"}, in.Settings().Channels)
-	assert.Empty(t, (&SettingsInput{}).Validate())
-	assert.Equal(t, []string{}, (&SettingsInput{}).Settings().Channels)
-	many := make([]string, notifyalert.MaxChannels+1)
+	stored := notification.Routing{People: []string{"lee@example.com"}, Channels: []string{"chat"}}
+	got, err := (&SettingsInput{Recipients: &notification.RoutingInput{Channels: &[]string{" ops", "ops", ""}}}).Settings(stored)
+	require.NoError(t, err)
+	assert.Equal(t, notification.Routing{People: []string{"lee@example.com"}, Personas: []string{}, Channels: []string{"ops"}}, got.Recipients,
+		"channels trimmed and deduplicated, the people left out kept")
+	kept, err := (&SettingsInput{}).Settings(stored)
+	require.NoError(t, err)
+	assert.Equal(t, stored.Normalized(), kept.Recipients)
+	many := make([]string, notification.MaxRoutingChannels+1)
 	for i := range many {
 		many[i] = string(rune('a' + i))
 	}
-	assert.Contains(t, (&SettingsInput{Channels: &many}).Validate(), "at most")
-	assert.Equal(t, []string{}, Settings{}.View().Channels)
+	_, err = (&SettingsInput{Recipients: &notification.RoutingInput{Channels: &many}}).Settings(stored)
+	require.ErrorContains(t, err, "at most")
+	assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, Settings{}.View().Recipients)
 }
 
 // oneChannel serves the ops channel.
@@ -117,10 +120,16 @@ func (nopPrefs) Set(_ context.Context, e string, _ notification.PrefsUpdate) (no
 	return notification.DefaultPrefs(e), nil
 }
 
-// countingQueue counts channel sends.
+// countingQueue counts channel sends and the people rows are written for.
 type countingQueue struct {
 	notification.QueueStore
-	sends int
+	sends  int
+	people []string
+}
+
+func (q *countingQueue) Enqueue(_ context.Context, n notification.Notification) error {
+	q.people = append(q.people, n.Recipient)
+	return nil
 }
 
 func (q *countingQueue) EnqueueChannel(context.Context, []notification.Notification, notification.ChannelGate) (notification.ChannelOutcome, error) {
@@ -132,18 +141,38 @@ func TestPoster(t *testing.T) {
 	q := &countingQueue{}
 	enq := notification.NewEnqueuer(nopPrefs{}, q, 13)
 	t.Cleanup(enq.Close)
-	sender := notifyalert.New(oneChannel{}, enq)
-	p := NewPoster(memSettings{settings: &Settings{Channels: []string{"ops"}}}, sender)
-	n, err := p.Post(context.Background(), "script:s1", notification.Payload{Kind: notification.KindScriptRun, ItemTitle: "nightly"})
+	sender := notifyalert.New(oneChannel{}, enq, notifyalert.Personas{})
+	p := NewPoster(memSettings{settings: &Settings{Recipients: notification.Routing{Channels: []string{"ops"}}}}, sender)
+	n, err := p.Post(context.Background(), "script:s1", notification.Payload{Kind: notification.KindScriptRun, ItemTitle: "nightly"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 	assert.Equal(t, 1, q.sends)
 
-	_, err = NewPoster(memSettings{err: errors.New("db down")}, sender).Post(context.Background(), "k", notification.Payload{})
+	_, err = NewPoster(memSettings{err: errors.New("db down")}, sender).Post(context.Background(), "k", notification.Payload{}, nil)
 	assert.Error(t, err)
 	var nilPoster *Poster
-	n, err = nilPoster.Post(context.Background(), "k", notification.Payload{})
+	n, err = nilPoster.Post(context.Background(), "k", notification.Payload{}, nil)
 	assert.Zero(t, n)
 	assert.NoError(t, err)
 	assert.Nil(t, NewPoster(nil, sender))
+}
+
+// TestPoster_TheOwnerIsNeverToldTwice is #2909: the run-failure alert
+// always tells the automation's owner, so a person the alert also names who
+// was already told as the owner gets no second row, and a persona member is
+// told once.
+func TestPoster_TheOwnerIsNeverToldTwice(t *testing.T) {
+	q := &countingQueue{}
+	enq := notification.NewEnqueuer(nopPrefs{}, q, 13)
+	t.Cleanup(enq.Close)
+	members := func(context.Context, string) []string { return []string{"ana@example.com", "owner@example.com"} }
+	sender := notifyalert.New(oneChannel{}, enq, notifyalert.Personas{Members: members})
+	p := NewPoster(memSettings{settings: &Settings{Recipients: notification.Routing{
+		People: []string{"Owner@Example.com", "lee@example.com"}, Personas: []string{"ops"},
+	}}}, sender)
+	n, err := p.Post(context.Background(), "script:s1", notification.Payload{Kind: notification.KindScriptRun, ItemTitle: "nightly"}, []string{"OWNER@example.com"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"lee@example.com", "ana@example.com"}, q.people)
+	assert.Equal(t, 2, n)
+	assert.Zero(t, q.sends, "no channel is named")
 }

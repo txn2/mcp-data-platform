@@ -1,10 +1,13 @@
 package apichangeapi
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/apichange"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // UsedByView is what uses one operation.
@@ -145,8 +148,8 @@ func (h *handler) connectionWarnings(w http.ResponseWriter, r *http.Request) {
 
 // getSettings handles GET /api/v1/admin/settings/api-changes.
 //
-// @Summary      Get where API change reports are sent
-// @Description  Returns the notification channels API catalog change reports and upstream warnings are sent to; none by default.
+// @Summary      Get who API change reports are sent to
+// @Description  Returns who API catalog change reports and upstream warnings are sent to: people, personas and notification channels; nobody by default.
 // @Tags         API Catalogs
 // @Produce      json
 // @Success      200  {object}  apichange.Settings
@@ -165,12 +168,12 @@ func (h *handler) getSettings(w http.ResponseWriter, r *http.Request) {
 
 // putSettings handles PUT /api/v1/admin/settings/api-changes.
 //
-// @Summary      Set where API change reports are sent
-// @Description  Sets the notification channels API catalog change reports and upstream warnings are sent to. Each must name a configured channel.
+// @Summary      Set who API change reports are sent to
+// @Description  Sets who API catalog change reports and upstream warnings are sent to: people by address, each member of a persona when a report is sent, and notification channels. A list left out keeps the stored one and an empty one clears it; a persona or channel that does not exist is refused.
 // @Tags         API Catalogs
 // @Accept       json
 // @Produce      json
-// @Param        body  body  apichange.Settings  true  "Settings"
+// @Param        body  body  apichange.SettingsInput  true  "Settings"
 // @Success      200  {object}  apichange.Settings
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
@@ -178,23 +181,40 @@ func (h *handler) getSettings(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/settings/api-changes [put]
 func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
-	var in apichange.Settings
+	var in apichange.SettingsInput
 	if err := decode(w, r, &in); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if in.Channels == nil {
-		in.Channels = []string{}
-	}
-	for _, name := range in.Channels {
-		if h.cfg.ChannelExists != nil && !h.cfg.ChannelExists(r.Context(), name) {
-			httpjson.WriteError(w, http.StatusBadRequest, "no notification channel is named "+name)
-			return
-		}
-	}
-	if err := h.cfg.SaveSettings(r.Context(), in, h.author(r)); err != nil {
+	stored, err := h.cfg.ReadSettings(r.Context())
+	if err != nil {
 		h.readError(r.Context(), w, err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, in)
+	next, err := in.Apply(stored)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.checkRecipients(r.Context(), next.Recipients); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.cfg.SaveSettings(r.Context(), next, h.author(r)); err != nil {
+		h.readError(r.Context(), w, err)
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, next)
+}
+
+// checkRecipients refuses recipients naming a persona or channel that does
+// not exist, and any persona or channel when nothing can check them.
+func (h *handler) checkRecipients(ctx context.Context, to notification.Routing) error {
+	if h.cfg.CheckRecipients == nil {
+		if len(to.Personas)+len(to.Channels) > 0 {
+			return errors.New("this deployment has no notification channels or personas to name")
+		}
+		return nil
+	}
+	return h.cfg.CheckRecipients(ctx, to)
 }

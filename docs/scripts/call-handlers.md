@@ -207,11 +207,15 @@ Who is emailed about any request in the queue (#2725):
   Approvals queue alert below, as any request left waiting does;
 - a notification still waiting to be sent when its request is decided is not
   sent;
-- each email links to its request, `/portal/approvals?request=<id>`, which
-  opens that request whatever its status: one still pending with its Approve
-  and Deny controls, one decided with who decided it and when ("Approved by
-  sam@example.com on ...") and nothing left to do. A request the reader may not
-  read, or one deleted, reads "This request can't be shown."
+- each email links to its request, `/portal/approvals/<id>` (#2907), which
+  its approver opens whatever their portal areas, and which opens that request
+  whatever its status: one still pending with its Approve and Decline
+  controls, one decided with who decided it and when ("Approved by
+  sam@example.com on ...", or Declined) and nothing left to do. A request the
+  reader may not read, or one deleted, reads "This request can't be shown."
+  with **Open your Inbox**. A link from an email sent before #2907,
+  `/portal/approvals?request=<id>`, opens the same page. The same request is
+  listed in its approver's Inbox under Waiting on you, decided there in place.
 
 With nothing pending, the Approvals page says "Nothing is waiting for a
 decision." and lists the requests decided in the last 7 days, each with who

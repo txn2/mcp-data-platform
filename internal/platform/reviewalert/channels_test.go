@@ -46,14 +46,14 @@ func TestCheck_ACrossedQueuePostsToTheChannelsUnderTheQueuesKey(t *testing.T) {
 	queue := &captureQueue{}
 	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
 	t.Cleanup(enq.Close)
-	settings := Settings{Enabled: true, OldestPendingDays: 30, CooldownHours: 24, Channels: []string{"ops"}}
+	settings := Settings{Enabled: true, OldestPendingDays: 30, CooldownHours: 24, Recipients: notification.Routing{Channels: []string{"ops"}}}
 	checker := New(Config{
 		Target:   KnowledgeTarget(),
 		Settings: &stubSettings{settings: &settings},
 		State:    &memState{},
 		Source:   InsightSource{Insights: &fakeInsights{review: &knowledgekit.PendingReview{TotalPending: 12, OldestPendingAt: &oldest}}},
 		Enqueuer: enq,
-		Channels: notifyalert.New(opsChannels{}, enq),
+		Channels: notifyalert.New(opsChannels{}, enq, notifyalert.Personas{}),
 		BaseURL:  "https://data.example.com",
 		Now:      func() time.Time { return now },
 	})
@@ -73,21 +73,49 @@ func TestCheck_ACrossedQueuePostsToTheChannelsUnderTheQueuesKey(t *testing.T) {
 }
 
 func TestSettings_ChannelsAloneAreDeliverable(t *testing.T) {
-	s := Settings{Enabled: true, OldestPendingDays: 30, Channels: []string{"ops"}}
+	s := Settings{Enabled: true, OldestPendingDays: 30, Recipients: notification.Routing{Channels: []string{"ops"}}}
 	assert.True(t, s.Deliverable())
 	assert.Empty(t, s.View().Warnings)
-	assert.Equal(t, []string{"ops"}, s.View().Channels)
-	assert.Equal(t, []string{}, Settings{}.View().Channels)
+	assert.Equal(t, []string{"ops"}, s.View().Recipients.Channels)
+	assert.Equal(t, []string{}, Settings{}.View().Recipients.Channels)
 	assert.Contains(t, Settings{Enabled: true, OldestPendingDays: 30}.View().Warnings, NoRecipientsWarning)
+	assert.True(t, Settings{Enabled: true, OldestPendingDays: 30, Recipients: notification.Routing{Personas: []string{"ops"}}}.Deliverable(),
+		"a persona alone makes the alert deliverable")
+}
 
-	names := []string{"ops", " ops", ""}
-	in := SettingsInput{Channels: &names}
-	require.Empty(t, in.Validate())
-	assert.Equal(t, []string{"ops"}, in.Settings().Channels)
-	many := make([]string, notifyalert.MaxChannels+1)
-	for i := range many {
-		many[i] = string(rune('a' + i))
+// TestCheck_APersonaIsToldThroughItsMembers is #2909: a persona the alert
+// names reaches each member the directory holds when it is sent, once each,
+// beside the people named directly.
+func TestCheck_APersonaIsToldThroughItsMembers(t *testing.T) {
+	now := time.Date(2026, 7, 30, 10, 0, 0, 0, time.UTC)
+	oldest := now.AddDate(0, 0, -94)
+	queue := &captureQueue{}
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	t.Cleanup(enq.Close)
+	settings := Settings{
+		Enabled: true, OldestPendingDays: 30, CooldownHours: 24,
+		Recipients: notification.Routing{People: []string{"lee@example.com"}, Personas: []string{"ops"}},
 	}
-	assert.Contains(t, (&SettingsInput{Channels: &many}).Validate(), "at most")
-	assert.Equal(t, []string{}, (&SettingsInput{}).Settings().Channels)
+	members := func(_ context.Context, name string) []string {
+		if name == "ops" {
+			return []string{"ana@example.com", "lee@example.com"}
+		}
+		return nil
+	}
+	checker := New(Config{
+		Target:   KnowledgeTarget(),
+		Settings: &stubSettings{settings: &settings},
+		State:    &memState{},
+		Source:   InsightSource{Insights: &fakeInsights{review: &knowledgekit.PendingReview{TotalPending: 12, OldestPendingAt: &oldest}}},
+		Enqueuer: enq,
+		Channels: notifyalert.New(opsChannels{}, enq, notifyalert.Personas{Members: members}),
+		Now:      func() time.Time { return now },
+	})
+	require.NoError(t, checker.Check(context.Background()))
+	rows := queue.snapshot()
+	got := make([]string, 0, len(rows))
+	for _, r := range rows {
+		got = append(got, r.Recipient)
+	}
+	assert.ElementsMatch(t, []string{"lee@example.com", "ana@example.com"}, got)
 }

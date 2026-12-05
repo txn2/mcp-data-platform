@@ -1069,7 +1069,7 @@ func TestIssue2880_TheKnowledgeURLsKeyReachesNoSink(t *testing.T) {
 	channel := "acc-2880-mm"
 	putChannel(t, admin, channel, map[string]any{"kind": "mattermost", "connection": "mattermost-dev", "target": env.channelID, "repeat_after": "1s"})
 	t.Cleanup(func() { deleteChannel(t, admin, channel) })
-	putSettings(t, admin, "/api/v1/admin/settings/api-changes", map[string]any{"channels": []string{channel}})
+	putSettings(t, admin, "/api/v1/admin/settings/api-changes", alertChannels(channel))
 
 	v := newVendor2880(t, admin, "acc-2880-sinks", nil)
 	v.publish(v.archive2880())

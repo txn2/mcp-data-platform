@@ -19,14 +19,49 @@ func (h *Handle) Channels() notification.ChannelStore {
 	return h.channels
 }
 
-// AlertChannels is how the platform's own alerts reach the channels an
-// operator names for them (#1724): this handle's channel store and enqueuer.
-// Nil-safe: a nil handle yields a nil sender, which sends nothing.
+// AlertChannels is how the platform's own alerts reach the people, personas
+// and channels an operator names for them (#1724, #2909): this handle's
+// channel store and enqueuer, and the persona members SetPersonaMembers
+// supplies. Nil-safe: a nil handle yields a nil sender, which sends nothing.
 func (h *Handle) AlertChannels() *notifyalert.Sender {
 	if h == nil {
 		return nil
 	}
-	return notifyalert.New(h.channels, h.enqueuer)
+	return notifyalert.New(h.channels, h.enqueuer, notifyalert.Personas{Known: h.personaKnown, Members: h.personaMembers})
+}
+
+// SetPersonas supplies whether a persona exists and who it reaches when an
+// alert is sent to it (#2909). A sender built before it is called reads it
+// when it checks or sends.
+func (h *Handle) SetPersonas(p notifyalert.Personas) {
+	if h == nil {
+		return
+	}
+	h.personasMu.Lock()
+	defer h.personasMu.Unlock()
+	h.personas = p
+}
+
+// currentPersonas is the persona lookups supplied, read under the lock.
+func (h *Handle) currentPersonas() notifyalert.Personas {
+	h.personasMu.RLock()
+	defer h.personasMu.RUnlock()
+	return h.personas
+}
+
+// personaKnown reports whether a persona exists, by the lookup supplied.
+func (h *Handle) personaKnown(name string) bool {
+	known := h.currentPersonas().Known
+	return known != nil && known(name)
+}
+
+// personaMembers is who a persona reaches now, by the lookup supplied.
+func (h *Handle) personaMembers(ctx context.Context, name string) []string {
+	members := h.currentPersonas().Members
+	if members == nil {
+		return nil
+	}
+	return members(ctx, name)
 }
 
 // channelActivityReader reads one channel's recent activity.

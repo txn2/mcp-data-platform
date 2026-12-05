@@ -1,6 +1,8 @@
 import { ChevronLeft } from "lucide-react";
 import { RECENT_DECISION_DAYS, useRecentDecisions, type ApprovalRequest, type ApprovalStatus } from "@/api/portal/hooks/approvals";
 import { Badge } from "@/components/ui/badge";
+import { usePortalAccess } from "@/hooks/usePortalAccess";
+import { portalSectionVisible } from "@/lib/portalAccess";
 import { formatWhen } from "@/pages/scripts/runFormat";
 
 // The Approvals page's views of one request and of the recent decisions
@@ -14,8 +16,15 @@ export const STATUS_VARIANT: Record<ApprovalStatus, "warning" | "success" | "dan
   withdrawn: "muted",
 };
 
-/** AllRequestsLink goes back to the list from one request. */
+/** requestPath is where one request opens (#2907), for the people it names whatever their areas. */
+export function requestPath(id: string): string {
+  return `/approvals/${encodeURIComponent(id)}`;
+}
+
+/** AllRequestsLink goes back to the list from one request, for a reader who opens the list. */
 export function AllRequestsLink({ onNavigate }: { onNavigate: (path: string) => void }) {
+  const portal = usePortalAccess();
+  if (!portalSectionVisible("/approvals", portal)) return null;
   return (
     <button type="button" className="inline-flex items-center gap-1 text-sm text-primary hover:underline" onClick={() => onNavigate("/approvals")}>
       <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -24,10 +33,14 @@ export function AllRequestsLink({ onNavigate }: { onNavigate: (path: string) => 
   );
 }
 
-const DECIDED_WORD: Record<ApprovalStatus, string> = {
+/**
+ * APPROVAL_STATUS_LABEL is how each status reads (#2907): a denied request
+ * reads Declined everywhere. The stored value stays "denied".
+ */
+export const APPROVAL_STATUS_LABEL: Record<ApprovalStatus, string> = {
   pending: "Pending",
   approved: "Approved",
-  denied: "Denied",
+  denied: "Declined",
   withdrawn: "Withdrawn",
 };
 
@@ -40,14 +53,16 @@ export function DecidedNote({ request: r }: { request: ApprovalRequest }) {
       : r.status === "denied"
         ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100"
         : "bg-muted";
-  const by = r.decided_by ? ` by ${r.decided_by}` : "";
+  const withdrawn = r.status === "withdrawn";
+  const by = withdrawn ? "" : r.decided_by ? ` by ${r.decided_by}` : "";
   const when = r.decided_at ? ` on ${formatWhen(r.decided_at)}` : "";
   return (
     <div className={`space-y-0.5 rounded-md border p-3 text-sm ${tone}`} data-testid="approval-decided">
       <p className="font-medium">
-        {DECIDED_WORD[r.status]}
+        {withdrawn ? `${r.requester_email} withdrew this request` : APPROVAL_STATUS_LABEL[r.status]}
         {by}
-        {when}.
+        {when}
+        {r.decision_comment ? ":" : "."}
       </p>
       {r.decision_comment && <p>“{r.decision_comment}”</p>}
       <p>Nothing is left to do.</p>
@@ -91,13 +106,13 @@ export function NothingPending({ onNavigate }: { onNavigate: (path: string) => v
                 {recent.map((r) => (
                   <tr key={r.id} className="border-t" data-testid={`recent-${r.id}`}>
                     <td className="px-3 py-2">
-                      <button type="button" className="text-left text-primary hover:underline" onClick={() => onNavigate(`/approvals?request=${encodeURIComponent(r.id)}`)}>
+                      <button type="button" className="text-left text-primary hover:underline" onClick={() => onNavigate(requestPath(r.id))}>
                         {requestTitle(r)}
                       </button>
                     </td>
                     <td className="px-3 py-2">{r.requester_email}</td>
                     <td className="px-3 py-2">
-                      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                      <Badge variant={STATUS_VARIANT[r.status]}>{APPROVAL_STATUS_LABEL[r.status]}</Badge>
                     </td>
                     <td className="px-3 py-2">
                       {r.decided_by}
@@ -139,7 +154,7 @@ export function requestTitle(r: ApprovalRequest): string {
 export function StatusBadges({ request: r }: { request: ApprovalRequest }) {
   return (
     <>
-      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+      <Badge variant={STATUS_VARIANT[r.status]}>{APPROVAL_STATUS_LABEL[r.status]}</Badge>
       {r.self_approved && <Badge variant="muted">self-approved</Badge>}
     </>
   );

@@ -79,8 +79,10 @@ type Finding struct {
 	Link string
 }
 
-// Sender queues an alert for notification channels. notifyalert.Sender
-// satisfies it.
+// Sender queues an alert for notification channels and people.
+// notifyalert.Sender satisfies it.
 type Sender interface {
 	Send(ctx context.Context, names []string, key string, p notification.Payload) int
+	Tell(ctx context.Context, to notification.Routing, p notification.Payload) int
+	Check(ctx context.Context, to notification.Routing) error
 }

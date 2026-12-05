@@ -454,9 +454,9 @@ function ApprovalBanner({ site, request: r, onNavigate, onFail }: { site: Site; 
 function Rejected({ request: r, publicReq }: { request: SiteApproval; publicReq: boolean }) {
   return (
     <Alert variant="destructive" data-testid={publicReq ? "public-rejected" : "approval-rejected"}>
-      <AlertTitle>{publicReq ? `Making the domain ${r.target} public was rejected` : `Release ${r.version} was rejected for ${r.target}`}</AlertTitle>
+      <AlertTitle>{publicReq ? `Making the domain ${r.target} public was declined` : `Release ${r.version} was declined for ${r.target}`}</AlertTitle>
       <AlertDescription>
-        Rejected by {r.decided_by} on {when(r.decided_at ?? "")}
+        Declined by {r.decided_by} on {when(r.decided_at ?? "")}
         {r.decision_comment ? `: "${r.decision_comment}"` : "."}
       </AlertDescription>
     </Alert>
@@ -552,9 +552,9 @@ function RedirectRequest({ site, request: r, mine, onNavigate }: { site: Site; r
   if (r.status !== "denied") return null;
   return (
     <Alert variant="destructive" data-testid="redirect-rejected">
-      <AlertTitle>Redirecting {r.target} was rejected</AlertTitle>
+      <AlertTitle>Redirecting {r.target} was declined</AlertTitle>
       <AlertDescription>
-        Rejected by {r.decided_by} on {when(r.decided_at ?? "")}
+        Declined by {r.decided_by} on {when(r.decided_at ?? "")}
         {r.decision_comment ? `: "${r.decision_comment}"` : "."}
       </AlertDescription>
     </Alert>

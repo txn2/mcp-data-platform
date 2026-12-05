@@ -60,7 +60,7 @@ func viewOf(got settingsjson.Stored[Settings]) SettingsView {
 // getSettings handles GET /api/v1/admin/settings/platform-feedback.
 //
 // @Summary      Get the platform feedback settings
-// @Description  Returns whether agents may post platform feedback (#2820), the notification channels a new post is sent to, the personas that may post (empty is every persona except service accounts), and the per-session and per-persona daily limits. Off by default.
+// @Description  Returns whether agents may post platform feedback (#2820), who a new post is sent to (people, personas and notification channels), the personas that may post (empty is every persona except service accounts), and the per-session and per-persona daily limits. Off by default.
 // @Tags         Settings
 // @Produce      json
 // @Success      200  {object}  SettingsView
@@ -74,7 +74,7 @@ func (h *handler) getSettings(w http.ResponseWriter, r *http.Request) {
 // putSettings handles PUT /api/v1/admin/settings/platform-feedback.
 //
 // @Summary      Set the platform feedback settings
-// @Description  Saves the settings. channels must name configured notification channels and personas existing personas; session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as GET does.
+// @Description  Saves the settings whole: a recipients list left out is empty. Each persona, and each persona and channel among the recipients, must exist; session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as GET does.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json

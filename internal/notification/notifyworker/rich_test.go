@@ -169,7 +169,7 @@ func TestWorker_ThePurgeAlsoClearsStaleChannelKeys(t *testing.T) {
 		t.Errorf("channel keys purged %d times, want once with the queue purge", queue.keyPurges)
 	}
 	queue.keyPurgeErr = errors.New("db down")
-	w.lastPurge = w.lastPurge.Add(-2 * purgeEvery)
+	w.lastPurge = w.lastPurge.Add(-2 * DefaultPurgeEvery)
 	_ = w.drain(context.Background())
 	if queue.keyPurges != 2 {
 		t.Errorf("a failing key purge was not attempted")

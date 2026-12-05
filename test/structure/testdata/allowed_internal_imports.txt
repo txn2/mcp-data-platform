@@ -16,6 +16,7 @@ cmd/preview-content-viewer -> internal/wirejson
 internal/admin/apichangeapi -> internal/apichange
 internal/admin/apichangeapi -> internal/httpjson
 internal/admin/apichangeapi -> internal/logsan
+internal/admin/apichangeapi -> pkg/notification
 internal/admin/apichangeapi -> pkg/toolkits/apigateway/catalog
 internal/admin/apiknowledgeapi -> internal/apiknowledge
 internal/admin/apiknowledgeapi -> internal/httpjson
@@ -187,6 +188,7 @@ internal/appdbwatch -> internal/appdbhealth
 internal/appdbwatch -> internal/bgloop
 internal/appdbwatch -> internal/platform/levelalert
 internal/appdbwatch -> internal/platform/settingsjson
+internal/appdbwatch -> pkg/notification
 internal/appdbwatch -> pkg/observability
 internal/appdbwatch -> pkg/toolkit
 internal/application/appbundle -> internal/application
@@ -323,6 +325,9 @@ internal/approval/apprhttp -> internal/approval
 internal/approval/apprhttp -> internal/approval/apprtool
 internal/approval/apprhttp -> internal/httpjson
 internal/approval/apprhttp -> internal/logsan
+internal/approval/apprhttp -> internal/portal/access
+internal/approval/apprhttp -> internal/portal/portalperm
+internal/approval/apprhttp -> internal/portal/waiting
 internal/approval/apprhttp -> internal/selfcall
 internal/approval/apprhttp -> pkg/audit
 internal/approval/apprhttp -> pkg/middleware
@@ -542,6 +547,7 @@ internal/httpserver -> internal/httpserver/thumbwire
 internal/httpserver -> internal/httpserver/unsubhttp
 internal/httpserver -> internal/httpserver/userkeywire
 internal/httpserver -> internal/httpserver/versionhttp
+internal/httpserver -> internal/httpserver/waitingwire
 internal/httpserver -> internal/httpserver/webhookwire
 internal/httpserver -> internal/logsan
 internal/httpserver -> internal/platform/branding
@@ -620,6 +626,7 @@ internal/httpserver/accessreqwire -> internal/portal/access
 internal/httpserver/accessreqwire -> internal/portal/accessreq
 internal/httpserver/accessreqwire -> internal/portal/portaldomain
 internal/httpserver/accessreqwire -> internal/portal/resourceshare
+internal/httpserver/accessreqwire -> internal/portal/waiting
 internal/httpserver/accessreqwire -> pkg/notification
 internal/httpserver/accessreqwire -> pkg/persona
 internal/httpserver/accessreqwire -> pkg/platform
@@ -633,6 +640,7 @@ internal/httpserver/adminwire -> internal/secretstore
 internal/httpserver/adminwire -> pkg/admin
 internal/httpserver/adminwire -> pkg/embedding
 internal/httpserver/adminwire -> pkg/platform
+internal/httpserver/alertwire -> internal/admin/settingsapi
 internal/httpserver/alertwire -> internal/approval
 internal/httpserver/alertwire -> internal/logsan
 internal/httpserver/alertwire -> internal/platform/connalert
@@ -643,7 +651,9 @@ internal/httpserver/alertwire -> internal/platform/scriptalert
 internal/httpserver/alertwire -> internal/platform/storagecap
 internal/httpserver/alertwire -> internal/webhook/whalert
 internal/httpserver/alertwire -> pkg/admin
+internal/httpserver/alertwire -> pkg/persona
 internal/httpserver/alertwire -> pkg/platform
+internal/httpserver/alertwire -> pkg/user
 internal/httpserver/apichangewire -> internal/admin/apichangeapi
 internal/httpserver/apichangewire -> internal/admin/catalogapi
 internal/httpserver/apichangewire -> internal/apichange
@@ -815,7 +825,6 @@ internal/httpserver/endpointwire -> pkg/ratelimit
 internal/httpserver/exportwire -> internal/httpserver/pdfhttp
 internal/httpserver/exportwire -> internal/httpserver/standalonehttp
 internal/httpserver/exportwire -> pkg/platform
-internal/httpserver/feedbackwire -> internal/portal/access
 internal/httpserver/feedbackwire -> internal/portal/threadreach
 internal/httpserver/feedbackwire -> pkg/middleware
 internal/httpserver/feedbackwire -> pkg/portal
@@ -832,6 +841,7 @@ internal/httpserver/formpublishwire -> internal/logsan
 internal/httpserver/formpublishwire -> internal/platform/callrun
 internal/httpserver/formpublishwire -> internal/platform/notifydelivery
 internal/httpserver/formpublishwire -> internal/platform/scriptstore
+internal/httpserver/formpublishwire -> internal/portal/waiting
 internal/httpserver/formpublishwire -> pkg/middleware
 internal/httpserver/formpublishwire -> pkg/persona
 internal/httpserver/formpublishwire -> pkg/platform
@@ -890,6 +900,9 @@ internal/httpserver/mentionhttp -> pkg/portal/threads
 internal/httpserver/mentionhttp -> pkg/user
 internal/httpserver/notifyhttp -> internal/httpjson
 internal/httpserver/notifyhttp -> internal/notification/notifyrender
+internal/httpserver/notifyhttp -> internal/portal/access
+internal/httpserver/notifyhttp -> internal/portal/portalperm
+internal/httpserver/notifyhttp -> internal/portal/waiting
 internal/httpserver/notifyhttp -> internal/wirejson
 internal/httpserver/notifyhttp -> pkg/notification
 internal/httpserver/notifyhttp -> pkg/notification/smtp
@@ -897,6 +910,7 @@ internal/httpserver/notifywire -> internal/httpserver/channelhttp
 internal/httpserver/notifywire -> internal/httpserver/generalfeedbackwire
 internal/httpserver/notifywire -> internal/httpserver/notifyhttp
 internal/httpserver/notifywire -> internal/httpserver/scripthttp/postshttp
+internal/httpserver/notifywire -> internal/notification/notifyalert
 internal/httpserver/notifywire -> internal/notification/notifyattach
 internal/httpserver/notifywire -> internal/notification/notifyqueue
 internal/httpserver/notifywire -> internal/notification/notifyrender
@@ -1196,6 +1210,9 @@ internal/httpserver/userkeywire -> pkg/portal
 internal/httpserver/versionhttp -> internal/personaname
 internal/httpserver/versionhttp -> internal/wirejson
 internal/httpserver/versionhttp -> pkg/prompt
+internal/httpserver/waitingwire -> internal/portal/access
+internal/httpserver/waitingwire -> internal/portal/waiting
+internal/httpserver/waitingwire -> pkg/toolkits/knowledge
 internal/httpserver/webhookwire -> internal/admin/webhookapi
 internal/httpserver/webhookwire -> internal/advisorylock
 internal/httpserver/webhookwire -> internal/application/appstore
@@ -1572,6 +1589,8 @@ internal/platform/notifydelivery -> internal/notification/notifyqueue
 internal/platform/notifydelivery -> internal/notification/notifyrender
 internal/platform/notifydelivery -> internal/notification/notifysend
 internal/platform/notifydelivery -> internal/notification/notifyworker
+internal/platform/notifydelivery -> internal/portal/access
+internal/platform/notifydelivery -> internal/portal/portalperm
 internal/platform/notifydelivery -> pkg/notification
 internal/platform/notifydelivery -> pkg/notification/smtp
 internal/platform/notifydelivery -> pkg/observability
@@ -2131,6 +2150,7 @@ internal/platform/scriptwiring -> internal/approval/apprtool
 internal/platform/scriptwiring -> internal/bucketsource
 internal/platform/scriptwiring -> internal/endpoint/epwire
 internal/platform/scriptwiring -> internal/logsan
+internal/platform/scriptwiring -> internal/notification/notifyalert
 internal/platform/scriptwiring -> internal/platform/callhandler
 internal/platform/scriptwiring -> internal/platform/callrun
 internal/platform/scriptwiring -> internal/platform/catalogstore
@@ -2168,6 +2188,7 @@ internal/platform/scriptwiring -> pkg/registry
 internal/platform/scriptwiring -> pkg/script
 internal/platform/scriptwiring -> pkg/toolkits/portal
 internal/platform/scriptwiring -> pkg/toolkits/postgres
+internal/platform/scriptwiring -> pkg/user
 internal/platform/searchfed -> internal/docread
 internal/platform/searchfed -> internal/producedby
 internal/platform/searchfed -> internal/producedview
@@ -2211,11 +2232,11 @@ internal/platform/startup -> internal/logsan
 internal/platform/startup -> pkg/observability
 internal/platform/storagecap -> internal/bgloop
 internal/platform/storagecap -> internal/logsan
-internal/platform/storagecap -> internal/notification/notifyalert
 internal/platform/storagecap -> internal/outbound
 internal/platform/storagecap -> internal/platform/levelalert
 internal/platform/storagecap -> internal/platform/settingsjson
 internal/platform/storagecap -> internal/webhook/whstore
+internal/platform/storagecap -> pkg/notification
 internal/platform/storeresync -> internal/connstate
 internal/platform/storeresync -> internal/platform/personacfg
 internal/platform/storeresync -> pkg/connid
@@ -2347,6 +2368,8 @@ internal/portal/access -> pkg/portal/threads
 internal/portal/access -> pkg/prompt
 internal/portal/accessreq -> internal/httpjson
 internal/portal/accessreq -> internal/portal/access
+internal/portal/accessreq -> internal/portal/portalperm
+internal/portal/accessreq -> internal/portal/waiting
 internal/portal/accessreq -> internal/reqlog
 internal/portal/assetbulk -> internal/httpjson
 internal/portal/assetbulk -> internal/portal/access
@@ -2423,7 +2446,9 @@ internal/portal/feedbackapi -> internal/httpjson
 internal/portal/feedbackapi -> internal/logsan
 internal/portal/feedbackapi -> internal/portal/access
 internal/portal/feedbackapi -> internal/portal/portaldomain
+internal/portal/feedbackapi -> internal/portal/portalperm
 internal/portal/feedbackapi -> internal/portal/threadreach
+internal/portal/feedbackapi -> internal/portal/waiting
 internal/portal/feedbackapi -> internal/selfcall
 internal/portal/feedbackapi -> pkg/audit
 internal/portal/feedbackapi -> pkg/memory
@@ -2523,6 +2548,9 @@ internal/portal/viewsapi -> internal/portal/access
 internal/portal/viewsapi -> internal/portal/portaldomain
 internal/portal/viewsapi -> internal/portal/reachapi
 internal/portal/viewsapi -> internal/portal/views
+internal/portal/waiting -> internal/httpjson
+internal/portal/waiting -> internal/logsan
+internal/portal/waiting -> internal/portal/access
 internal/producedby -> internal/logsan
 internal/producedby -> pkg/script
 internal/producedview -> internal/portal/access
@@ -2772,11 +2800,11 @@ internal/webhook/whadmin -> internal/webhook/whsource
 internal/webhook/whadmin -> internal/webhook/whstore
 internal/webhook/whadmin -> internal/webhook/whtable
 internal/webhook/whalert -> internal/bgloop
-internal/webhook/whalert -> internal/notification/notifyalert
 internal/webhook/whalert -> internal/platform/levelalert
 internal/webhook/whalert -> internal/platform/settingsjson
 internal/webhook/whalert -> internal/webhook/whsource
 internal/webhook/whalert -> internal/webhook/whstore
+internal/webhook/whalert -> pkg/notification
 internal/webhook/whauth -> internal/hmacsig
 internal/webhook/whauth -> internal/webhook/jsonpath
 internal/webhook/whauth -> internal/webhook/whsource
@@ -3023,6 +3051,7 @@ pkg/observability/proxy -> internal/outbound
 pkg/observability/proxy -> internal/wirejson
 pkg/persona -> internal/personaname
 pkg/persona -> pkg/middleware
+pkg/persona -> pkg/user
 pkg/pkcestore -> internal/bgloop
 pkg/pkcestore -> pkg/connoauth
 pkg/platform -> apps
@@ -3213,6 +3242,7 @@ pkg/portal -> internal/portal/sessionapi
 pkg/portal -> internal/portal/sharecache
 pkg/portal -> internal/portal/sharelink
 pkg/portal -> internal/portal/viewerlimit
+pkg/portal -> internal/portal/waiting
 pkg/portal -> internal/producedby
 pkg/portal -> internal/producedview
 pkg/portal -> internal/selfcall
@@ -3448,9 +3478,7 @@ pkg/toolkits/portal -> pkg/mcpcontext
 pkg/toolkits/portal -> pkg/middleware
 pkg/toolkits/portal -> pkg/portal
 pkg/toolkits/portal -> pkg/portal/knowledgepage
-pkg/toolkits/portal -> pkg/portal/mention
 pkg/toolkits/portal -> pkg/portal/shareaccess
-pkg/toolkits/portal -> pkg/portal/threads
 pkg/toolkits/portal -> pkg/query
 pkg/toolkits/portal -> pkg/registry
 pkg/toolkits/portal -> pkg/resource

@@ -10,7 +10,6 @@
 package feedbackwire
 
 import (
-	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -36,10 +35,9 @@ type Sources struct {
 // runs after the portal's optional dependencies are set.
 func Wire(deps *portal.Deps, src Sources) *threadreach.Reach {
 	cfg := threadreach.Config{
-		Access: access.New(access.Config{
-			Assets: deps.AssetStore, Collections: deps.CollectionStore, Shares: deps.ShareStore,
-			Prompts: deps.PromptStore, AdminRoles: deps.AdminRoles, AdminRule: deps.AdminRule,
-		}),
+		// The portal's own checker, so a person is judged by the areas their
+		// persona gives them, as every portal request is (#2907).
+		Access:         deps.AccessChecker(),
 		Assets:         deps.AssetStore,
 		Collections:    deps.CollectionStore,
 		KnowledgePages: deps.KnowledgePageStore,

@@ -31,7 +31,7 @@ func notificationRows(t *testing.T, ns ...notification.Notification) *sqlmock.Ro
 	rows := sqlmock.NewRows([]string{
 		"id", "recipient", "category", "payload", "digest",
 		"status", "attempts", "last_error", "scheduled_for", "sent_at", "created_at",
-		"channel",
+		"channel", "visible_at",
 	})
 	for _, n := range ns {
 		payload, err := json.Marshal(n.Payload)
@@ -45,7 +45,7 @@ func notificationRows(t *testing.T, ns ...notification.Notification) *sqlmock.Ro
 			channel = n.Channel
 		}
 		rows.AddRow(n.ID, n.Recipient, n.Category, payload, n.Digest,
-			n.Status, n.Attempts, n.LastError, n.ScheduledFor, nil, n.CreatedAt, channel)
+			n.Status, n.Attempts, n.LastError, n.ScheduledFor, nil, n.CreatedAt, channel, n.CreatedAt)
 	}
 	return rows
 }
@@ -56,8 +56,8 @@ func notificationRows(t *testing.T, ns ...notification.Notification) *sqlmock.Ro
 // against this string, not against a schema, so a loose pattern would accept an
 // insert real Postgres rejects. TestQueueStoreRealDB is the backstop that
 // catches what no mock can.
-var enqueueInsert = regexp.QuoteMeta(
-	`INSERT INTO notifications (recipient, category, payload, digest, scheduled_for, channel)`)
+var enqueueInsert = regexp.QuoteMeta(`INSERT INTO notifications
+	(recipient, category, payload, digest, scheduled_for, channel, status, visible_at)`)
 
 func TestQueueStore_Enqueue(t *testing.T) {
 	t.Run("unscheduled notification defers to the database clock", func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestQueueStore_Enqueue(t *testing.T) {
 		// stamp the row with the database clock. Passing a Go-side timestamp
 		// here would reintroduce the host/DB clock skew the nil exists to avoid.
 		mock.ExpectExec(enqueueInsert).
-			WithArgs("a@b.io", notification.CategoryShare, payload, false, nil, nil).
+			WithArgs("a@b.io", notification.CategoryShare, payload, false, nil, nil, notification.StatusPending, nil).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectExec("SELECT pg_notify").
 			WithArgs(NotifyChannel).
@@ -99,7 +99,7 @@ func TestQueueStore_Enqueue(t *testing.T) {
 			t.Fatal(err)
 		}
 		mock.ExpectExec(enqueueInsert).
-			WithArgs("a@b.io", notification.CategoryShare, payload, true, when, nil).
+			WithArgs("a@b.io", notification.CategoryShare, payload, true, when, nil, notification.StatusPending, nil).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectExec("SELECT pg_notify").
 			WithArgs(NotifyChannel).
@@ -116,6 +116,33 @@ func TestQueueStore_Enqueue(t *testing.T) {
 			t.Errorf("unmet expectations: %v", err)
 		}
 	})
+}
+
+// TestQueueStore_Enqueue_AnInboxRowWakesNoWorker: a row its recipient chose
+// not to have emailed is written with its status and sends no wakeup, since
+// no worker will claim it (#2906).
+func TestQueueStore_Enqueue_AnInboxRowWakesNoWorker(t *testing.T) {
+	store, mock, done := newMockQueueStore(t)
+	defer done()
+
+	visible := time.Date(2026, 7, 29, 13, 10, 0, 0, time.UTC)
+	payload, err := json.Marshal(notification.Payload{Kind: notification.KindComment})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock.ExpectExec(enqueueInsert).
+		WithArgs("a@b.io", notification.CategoryComment, payload, false, nil, nil, notification.StatusInbox, visible).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+
+	if err := store.Enqueue(context.Background(), notification.Notification{
+		Recipient: "a@b.io", Category: notification.CategoryComment, Status: notification.StatusInbox,
+		VisibleAt: visible, Payload: notification.Payload{Kind: notification.KindComment},
+	}); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unmet expectations: %v", err)
+	}
 }
 
 func TestQueueStore_Enqueue_NotifyFailureIgnored(t *testing.T) {
@@ -288,11 +315,16 @@ func TestQueueStore_PurgeOld(t *testing.T) {
 	store, mock, done := newMockQueueStore(t)
 	defer done()
 
+	mock.ExpectExec("UPDATE notifications").
+		WithArgs(int((7 * 24 * time.Hour).Seconds()), "not sent within 7 days").
+		WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec("DELETE FROM notifications").
-		WithArgs(int((30 * 24 * time.Hour).Seconds()), int((7 * 24 * time.Hour).Seconds())).
+		WithArgs(int((30 * 24 * time.Hour).Seconds()), int((7 * 24 * time.Hour).Seconds()), int((90 * 24 * time.Hour).Seconds())).
 		WillReturnResult(sqlmock.NewResult(0, 3))
 
-	n, err := store.PurgeOld(context.Background(), 30*24*time.Hour, 7*24*time.Hour)
+	n, err := store.PurgeOld(context.Background(), notification.Retention{
+		Resolved: 30 * 24 * time.Hour, PendingTTL: 7 * 24 * time.Hour, Inbox: 90 * 24 * time.Hour,
+	})
 	if err != nil {
 		t.Fatalf("PurgeOld: %v", err)
 	}
@@ -301,13 +333,25 @@ func TestQueueStore_PurgeOld(t *testing.T) {
 	}
 }
 
+func TestQueueStore_PurgeOld_MarkError(t *testing.T) {
+	store, mock, done := newMockQueueStore(t)
+	defer done()
+
+	mock.ExpectExec("UPDATE notifications").WillReturnError(errors.New("boom"))
+
+	if _, err := store.PurgeOld(context.Background(), notification.Retention{PendingTTL: time.Hour}); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
 func TestQueueStore_PurgeOld_Error(t *testing.T) {
 	store, mock, done := newMockQueueStore(t)
 	defer done()
 
+	mock.ExpectExec("UPDATE notifications").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("DELETE FROM notifications").WillReturnError(errors.New("boom"))
 
-	if _, err := store.PurgeOld(context.Background(), time.Hour, time.Hour); err == nil {
+	if _, err := store.PurgeOld(context.Background(), notification.Retention{Resolved: time.Hour, PendingTTL: time.Hour, Inbox: time.Hour}); err == nil {
 		t.Fatal("expected error")
 	}
 }

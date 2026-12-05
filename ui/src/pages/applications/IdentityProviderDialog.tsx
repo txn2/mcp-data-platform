@@ -189,7 +189,7 @@ function WaitingNotice({ env, waiting }: { env: string; waiting: ApplicationIden
       <p className="font-semibold">Waiting for approval</p>
       <p>{env} requires approval, so naming its identity provider waits in Approvals until an administrator decides. Nothing changes until then.</p>
       {waiting.approval && (
-        <a className="underline" href={`/portal/approvals?request=${encodeURIComponent(waiting.approval.id)}`}>
+        <a className="underline" href={`/portal/approvals/${encodeURIComponent(waiting.approval.id)}`}>
           Open the request
         </a>
       )}

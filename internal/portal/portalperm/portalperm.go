@@ -55,12 +55,13 @@ const (
 // environments too, #2718), feedback on it, their own notification settings
 // and history, and their own recents and favorites, which list only what they
 // can open (#2724), and the views shared with their persona or address,
-// which run over what they can open (#2505). Every other portal route, one
+// which run over what they can open (#2505), and what is waiting on them,
+// whose every source applies their areas (#2907). Every other portal route, one
 // added later included, is refused them.
 var externalAllowed = map[string]bool{
 	"me": true, "assets": true, "collections": true, "shared-with-me": true, "shared-collections": true,
 	"shared-sites": true, "threads": true, "worklist": true, "feedback": true, "notification-prefs": true,
-	"notifications": true, "recents": true, "favorites": true, "views": true,
+	"notifications": true, "recents": true, "favorites": true, "views": true, "waiting": true,
 }
 
 // segmentAreas maps the first path segment after /api/v1/portal/ to the
@@ -117,11 +118,36 @@ func Refused(a persona.PortalAccess, method, path string) string {
 		return refuseBelow(a.Knowledge, readOrWrite(write), AreaKnowledge)
 	case "catalog":
 		return refuseBelow(a.Catalog, readOrWrite(write), AreaCatalog)
+	case "approvals":
+		if oneRequest(method, segments) {
+			return ""
+		}
 	}
 	if s, ok := segmentAreas[segments[0]]; ok && !persona.On(s.on(a)) {
 		return s.area
 	}
 	return ""
+}
+
+// oneRequest reports a route over one approval request: reading it, reading
+// its requester's recent calls, and deciding it. A request that names a
+// person is theirs to open and decide whatever their portal areas (#2907);
+// the approval service still refuses everyone it does not let read or
+// decide the request, and the queue stays the Automations area's.
+func oneRequest(method string, segments []string) bool {
+	if len(segments) < 2 || segments[1] == "" {
+		return false
+	}
+	if len(segments) == 2 {
+		return method == http.MethodGet
+	}
+	switch strings.Join(segments[2:], "/") {
+	case "calls":
+		return method == http.MethodGet
+	case "decide":
+		return method == http.MethodPost
+	}
+	return false
 }
 
 // refusedTables decides the scratch-table routes, reporting ok when path is
@@ -195,6 +221,16 @@ func isWrite(method string) bool {
 		return false
 	}
 	return true
+}
+
+// ThreadsRoute is the route every feedback thread is read through.
+const ThreadsRoute = "/api/v1/portal/threads"
+
+// ReadsThreads reports whether a person with these permissions reads feedback
+// threads (#2907): the Feedback area, which an administrator always has. A
+// person who reads none is told about none.
+func ReadsThreads(a persona.PortalAccess, admin bool) bool {
+	return admin || Refused(a, http.MethodGet, ThreadsRoute) == ""
 }
 
 // accessKey carries the caller's resolved portal permissions on a request's

@@ -113,6 +113,8 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   { prefix: "/automations/", title: "Automation" },
   // One application (#2411).
   { prefix: "/applications/", title: "Application" },
+  // One approval request, from the Inbox or its email (#2907).
+  { prefix: "/approvals/", title: "Approval request" },
   { prefix: "/sites/", title: "Site" },
   { prefix: "/views/", title: "View" },
   { prefix: "/admin/automations/endpoints/", title: "Endpoint" },
@@ -546,7 +548,7 @@ export function AppShell() {
               onBack={() => navigate("/prompts")}
             />
           )}
-          {!adminRoute && (isInSection(route, "/applications") || isInSection(route, "/sites") || route === "/approvals") && (
+          {!adminRoute && (isInSection(route, "/applications") || isInSection(route, "/sites") || isInSection(route, "/approvals")) && (
             <ApplicationRoutes route={route} onNavigate={navigate} />
           )}
           {!adminRoute && isInSection(route, "/automations") && (

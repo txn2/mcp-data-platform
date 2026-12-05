@@ -36,6 +36,10 @@ func (s *sent) Send(_ context.Context, _ []string, key string, p notification.Pa
 	return 1
 }
 
+func (*sent) Tell(context.Context, notification.Routing, notification.Payload) int { return 0 }
+
+func (*sent) Check(context.Context, notification.Routing) error { return nil }
+
 func (s *sent) all() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,7 +81,7 @@ func TestWatch_RealDB(t *testing.T) {
 		settingsStore := NewSettingsStore(db.Platform)
 		s := Defaults()
 		s.IdleInTransactionSeconds = levelalert.Thresholds{Warning: 0.001}
-		s.Channels = []string{"ops"}
+		s.Recipients = notification.Routing{Channels: []string{"ops"}}
 		require.NoError(t, settingsStore.Set(ctx, s, "t"))
 
 		clock := time.Now().UTC()

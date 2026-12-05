@@ -7,8 +7,9 @@ vi.mock("@/api/portal/hooks", () => ({
   useThreads: () => ({ data: { data: [{ status: "open" }, { status: "resolved" }] } }),
 }));
 vi.mock("./FeedbackPanel", () => ({
-  FeedbackPanel: ({ onClose }: { onClose: () => void }) => (
+  FeedbackPanel: ({ onClose, initialThreadId }: { onClose: () => void; initialThreadId?: string | null }) => (
     <div>
+      {initialThreadId && <p>opened on {initialThreadId}</p>}
       <textarea aria-label="Message" />
       <button type="button" onClick={onClose}>
         Close feedback
@@ -39,6 +40,22 @@ beforeEach(() => {
 });
 
 describe("FeedbackButton", () => {
+  // #2906: a notification's link names the thread it is about, and the
+  // panel opens on it.
+  it("opens on the thread the address names", () => {
+    window.history.replaceState(null, "", "/portal/assets/a1#thread-thr_9");
+    page();
+    expect(screen.getByText("opened on thr_9")).toBeTruthy();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("stays closed with no thread in the address", () => {
+    window.history.replaceState(null, "", "/portal/assets/a1#notes");
+    page();
+    expect(screen.queryByLabelText("Message")).toBeNull();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("offers nothing to a persona without Feedback", () => {
     feedback = false;
     page();

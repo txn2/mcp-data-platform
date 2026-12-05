@@ -4,6 +4,7 @@ import { getResponse } from "msw";
 import { approvalHandlers } from "@/mocks/handlers/approvals";
 import { renderWithQuery, signIn, type SentRequest } from "@/test/applicationHarness";
 import { ApprovalsPage, mayDecide } from "./ApprovalsPage";
+import { ApplicationRoutes } from "@/pages/applications/ApplicationRoutes";
 
 // The Approvals queue (#2494): a pending request with what changed since the
 // version approved before, a preview of the version, and an administrator's
@@ -63,7 +64,7 @@ describe("ApprovalsPage", () => {
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "approved" } });
     const card = await screen.findByTestId("approval-apr_intake1");
     expect(card).toHaveTextContent("No version of this form was approved before.");
-    expect(card).toHaveTextContent("approved by admin@example.com");
+    expect(card).toHaveTextContent("Approved by admin@example.com");
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
@@ -263,7 +264,7 @@ describe("ApprovalsPage opened from an email (#2725)", () => {
     expect(screen.queryByText("No requests.")).toBeNull();
     expect(sent.some((p) => p.includes("decided_since="))).toBe(true);
     fireEvent.click(within(row).getByRole("button", { name: "docs-site release 7 in prod" }));
-    expect(onNavigate).toHaveBeenCalledWith("/approvals?request=apr_r1");
+    expect(onNavigate).toHaveBeenCalledWith("/approvals/apr_r1");
   });
 });
 
@@ -280,5 +281,27 @@ describe("ApprovalsPage application sign-in (#2878)", () => {
     const idp = screen.getByTestId("approval-apr_idp_prod");
     expect(idp).toHaveTextContent("Sign people in to environment prod of application partner-portal through https://auth.example-business.com/realms/staff");
     expect(idp).not.toHaveTextContent("form");
+  });
+});
+
+// #2907: an approval email and the Inbox open a request at /approvals/<id>.
+describe("one request at its own address (#2907)", () => {
+  it("opens a pending request with its decision controls", async () => {
+    serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ApplicationRoutes route="/approvals/apr_handler_paying" onNavigate={vi.fn()} />);
+    expect(await screen.findByTestId("approval-apr_handler_paying")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+
+  it("sends a reader who cannot see it to their Inbox", async () => {
+    serve();
+    signIn("sam@example.com", false);
+    const onNavigate = vi.fn();
+    renderWithQuery(<ApplicationRoutes route="/approvals/apr_gone" onNavigate={onNavigate} />);
+    const gone = await screen.findByTestId("approval-unavailable");
+    expect(gone).toHaveTextContent("It may have been removed, or it is for someone else to decide.");
+    fireEvent.click(within(gone).getByRole("button", { name: "Open your Inbox" }));
+    expect(onNavigate).toHaveBeenCalledWith("/feedback#waiting");
   });
 });

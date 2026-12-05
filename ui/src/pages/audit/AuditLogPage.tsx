@@ -7,7 +7,7 @@ import { OverviewTab } from "./tabs/OverviewTab";
 import { EventsTab } from "./tabs/EventsTab";
 import { NotificationsTab } from "./tabs/NotificationsTab";
 
-type Tab = "mcp" | "apigateway" | "health" | "indexing" | "events" | "notifications";
+type Tab = "mcp" | "apigateway" | "health" | "indexing" | "events" | "delivery";
 
 const TAB_ITEMS: { key: Tab; label: string }[] = [
   { key: "mcp", label: "MCP" },
@@ -15,13 +15,21 @@ const TAB_ITEMS: { key: Tab; label: string }[] = [
   { key: "health", label: "Health" },
   { key: "indexing", label: "Indexing" },
   { key: "events", label: "Events" },
-  { key: "notifications", label: "Notifications" },
+  // Every delivery's status, which each person's Notifications in the Inbox
+  // does not carry (#2906).
+  { key: "delivery", label: "Delivery history" },
 ];
 
+/** tabOf is the tab an address names; #notifications is the old name of #delivery. */
+function tabOf(name: string | undefined): Tab {
+  const key = name === "notifications" ? "delivery" : name;
+  return TAB_ITEMS.some((t) => t.key === key) ? (key as Tab) : "mcp";
+}
+
 export function AuditLogPage({ initialTab, onNavigate }: { initialTab?: string; onNavigate?: (path: string) => void }) {
-  const [tab, setTab] = useState<Tab>(
-    (TAB_ITEMS.some((t) => t.key === initialTab) ? initialTab : "mcp") as Tab,
-  );
+  const [tab, setTab] = useState<Tab>(() => tabOf(initialTab));
+  // A channel's Delivery history link names the channel to show.
+  const [channel] = useState(() => new URLSearchParams(window.location.search).get("channel") ?? "");
 
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-4">
@@ -60,8 +68,8 @@ export function AuditLogPage({ initialTab, onNavigate }: { initialTab?: string; 
       <TabsContent value="events">
         <EventsTab onNavigate={onNavigate} />
       </TabsContent>
-      <TabsContent value="notifications">
-        <NotificationsTab />
+      <TabsContent value="delivery">
+        <NotificationsTab initialChannel={channel} />
       </TabsContent>
     </Tabs>
   );

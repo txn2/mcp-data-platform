@@ -11,6 +11,7 @@
 package notifywire
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/mail"
@@ -19,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/generalfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifyhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/postshttp"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyattach"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyqueue"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
@@ -40,9 +42,10 @@ type Brand struct {
 	// Name is the deployment's brand name, already resolved through its
 	// fallbacks.
 	Name string
-	// UnsubscribeURL builds the no-login opt-out link for an address, or nil
-	// when the endpoint cannot be served.
-	UnsubscribeURL func(email string) string
+	// UnsubscribeURL builds the no-login opt-out link for an address and the
+	// category its email is of ("" for several), or nil when the endpoint
+	// cannot be served.
+	UnsubscribeURL func(email, category string) string
 }
 
 // BuildNotifications assembles the email-notification substrate from the
@@ -70,6 +73,7 @@ func BuildNotifications(p *platform.Platform, brand Brand) *notifydelivery.Handl
 			LogoPNG:         emailLogo(p.Config().Portal.LogoEmail),
 		},
 		DigestHourUTC:   p.Config().Notifications.DigestHour(),
+		InboxRetention:  notifydelivery.InboxRetention(p.Config().Notifications.InboxRetentionDays),
 		UnsubscribeURL:  brand.UnsubscribeURL,
 		ChannelUpstream: notifywiring.ChannelUpstream(p.ToolkitRegistry()),
 		Attachments:     attachmentLoader(p),
@@ -82,6 +86,16 @@ func BuildNotifications(p *platform.Platform, brand Brand) *notifydelivery.Handl
 	}
 	if handle != nil {
 		slog.Info("Email notifications enabled (queue + send worker)")
+		// An alert routed to a persona tells its members as the directory
+		// holds them when it is sent (#2909).
+		if pr, users := p.PersonaRegistry(), p.UserStore(); pr != nil && users != nil {
+			handle.SetPersonas(notifyalert.Personas{
+				Known: func(name string) bool { _, ok := pr.Get(name); return ok },
+				Members: func(ctx context.Context, name string) []string {
+					return pr.Members(ctx, users, name)
+				},
+			})
+		}
 	}
 	return handle
 }
@@ -117,32 +131,28 @@ func emailLogo(url string) []byte {
 }
 
 // feedbackNotificationSink is satisfied by the portal toolkit, which serves
-// the MCP feedback tool.
+// the MCP asset and feedback tools.
 type feedbackNotificationSink interface {
-	SetFeedbackNotifications(portal.Notifier, portal.MentionResolver)
+	SetFeedbackNotifications(portal.Notifier)
 }
 
-// wireFeedbackToolNotifications hands the MCP feedback tool the same trigger
-// and mention resolver the portal REST handlers use, so a reply an agent
-// writes notifies exactly the people a reply written in the portal does.
-// Toolkits are constructed before the notification substrate exists, so this
-// runs here rather than at toolkit construction.
+// wireFeedbackToolNotifications hands the asset tool the trigger the portal
+// REST handlers use, so a share an agent makes tells its recipient as one made
+// in the portal does. A thread's notifications need nothing here: the
+// feedback tool goes through the portal's thread routes (#2908). Toolkits are
+// constructed before the notification substrate exists, so this runs here
+// rather than at toolkit construction.
 //
 // It runs only on the HTTP path, which is where that substrate lives: under
-// stdio the feedback tool stores replies but mails nothing (see
-// portal.Toolkit.SetFeedbackNotifications).
-func wireFeedbackToolNotifications(p *platform.Platform, notifier portal.Notifier, reach *threadreach.Reach) {
+// stdio the tool mails nothing (see portal.Toolkit.SetFeedbackNotifications).
+func wireFeedbackToolNotifications(p *platform.Platform, notifier portal.Notifier) {
 	registry := p.ToolkitRegistry()
 	if registry == nil {
 		return
 	}
-	var resolver portal.MentionResolver
-	if reach != nil {
-		resolver = mention.NewService(reach)
-	}
 	for _, tk := range registry.GetByKind(PortalToolkitKind) {
 		if sink, ok := tk.(feedbackNotificationSink); ok {
-			sink.SetFeedbackNotifications(notifier, resolver)
+			sink.SetFeedbackNotifications(notifier)
 		}
 	}
 }
@@ -190,12 +200,24 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 		stores.Events = events
 	}
 	stores.General = general
+	// The people the list reaches handle General threads, so they change
+	// their status (#2908).
+	deps.GeneralFeedbackPeople = func(ctx context.Context) []string {
+		people, _, _ := general.Recipients(ctx)
+		return people
+	}
 	if channels := notify.AlertChannels(); channels != nil {
 		stores.Channels = channels
 	}
+	// Every notification's link opens a page its recipient can open, and no
+	// one is told about a thread they cannot read (#2907), whichever enqueuer
+	// writes it: the script worker and the notify tool build their own.
+	if reach != nil {
+		notifydelivery.InstallRecipientGuard(p.Config().Portal.PublicBaseURL, reach.Person, reach.Access())
+	}
 	if bridge := notify.PortalNotifier(stores, p.Config().Portal.PublicBaseURL); bridge != nil {
 		deps.Notifier = bridge
-		wireFeedbackToolNotifications(p, bridge, reach)
+		wireFeedbackToolNotifications(p, bridge)
 	}
 	callerEmail := func(r *http.Request) string {
 		if user := portal.GetUser(r.Context()); user != nil {
@@ -208,20 +230,23 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 		// Backs delivery_available: the settings page states plainly when no
 		// SMTP path exists rather than offering live controls over a
 		// preference nothing can act on (#1099).
-		Settings:  notify.Settings(),
-		UserEmail: callerEmail,
+		Settings:       notify.Settings(),
+		UserEmail:      callerEmail,
+		InboxRetention: notifydelivery.InboxRetention(p.Config().Notifications.InboxRetentionDays),
 	}
 	historyAPI := &notifyhttp.HistoryAPI{
 		Store:     notify.History(),
 		Inbox:     notify.Inbox(),
 		UserEmail: callerEmail,
-		Retention: notifydelivery.HistoryRetention,
+		Retention: notifydelivery.InboxRetention(p.Config().Notifications.InboxRetentionDays),
 	}
 	// Both surfaces are self-scoped to the same caller identity, so they
 	// resolve it through one function rather than two spellings of it.
 	// Share to a channel (#2241): the Share dialog's channel destination,
 	// over the notify tool the signed-in person's agent would call.
 	channelAPI := &channelhttp.API{Server: p.MCPServer(), SharingAllowed: channelhttp.SharingFor(p.PersonaRegistry(), p.Config().Admin.Persona)}
+	// Unread mentions wait on the person until they are read (#2907).
+	deps.Waiting.Add(historyAPI.MentionSource())
 	deps.NotificationRegistrar = func(mux *http.ServeMux) {
 		prefsAPI.Register(mux)
 		historyAPI.Register(mux)

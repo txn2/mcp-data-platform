@@ -94,4 +94,24 @@ describe("SectionGate", () => {
     expect(screen.getByText("admin pages")).toBeInTheDocument();
     expect(screen.getByText("assets")).toBeInTheDocument();
   });
+
+  it("opens the Inbox to every persona, and one approval request to the people it names (#2907)", () => {
+    signIn({ automations: false, feedback: false });
+    render(
+      <>
+        <SectionGate route="/feedback" adminRoute={false}>
+          <p>the inbox</p>
+        </SectionGate>
+        <SectionGate route="/approvals/apr_1" adminRoute={false}>
+          <p>one request</p>
+        </SectionGate>
+        <SectionGate route="/approvals" adminRoute={false}>
+          <p>the queue</p>
+        </SectionGate>
+      </>,
+    );
+    expect(screen.getByText("the inbox")).toBeInTheDocument();
+    expect(screen.getByText("one request")).toBeInTheDocument();
+    expect(screen.queryByText("the queue")).not.toBeInTheDocument();
+  });
 });

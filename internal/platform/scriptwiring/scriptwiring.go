@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptadmit"
@@ -52,6 +53,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	portalkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Wire assembles the managed-script feature and returns its execution
@@ -106,8 +108,11 @@ func Wire(deps Deps) *scriptexec.Handle {
 		Sources: deps.Sources,
 		// The subject a run's author authenticates as, so the run files
 		// managed resources where that person's own session does (#1677).
-		Subjects:              deps.Subjects,
-		Access:                deps.Access,
+		Subjects: deps.Subjects,
+		Access:   deps.Access,
+		Personas: notifyalert.Personas{Members: func(ctx context.Context, name string) []string {
+			return deps.Personas.Members(ctx, deps.Users, name)
+		}},
 		Metrics:               deps.Metrics,
 		Destinations:          deps.Destinations,
 		PortalURL:             deps.PortalURL,
@@ -197,7 +202,7 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 	rt, err := sitewire.Register(deps.Server, sitewire.Deps{
 		DB: deps.DB, Objects: objectsOf(deps), Bucket: deps.Bucket, Config: deps.Sites, PortalURL: deps.PortalURL,
 		CookieDomain: deps.CookieDomain, ReservedURLs: deps.ReservedURLs, Approvals: endpoints.Approvals, Sources: deps.Sources,
-		Buckets: bucketsource.FromToolkits(deps.Toolkits, deps.SitePersonas),
+		Buckets: bucketsource.FromToolkits(deps.Toolkits, deps.Personas),
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the configuration's own sentence
@@ -220,7 +225,7 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 	}
 	if rt != nil && deps.BindSiteContent != nil {
 		deps.BindSiteContent(&sitetool.Content{Service: rt.Service, ToolAllowed: func(name string) bool {
-			return deps.SitePersonas.ToolAllowed(name, ToolManageSite)
+			return deps.Personas.ToolAllowed(name, ToolManageSite)
 		}})
 	}
 	return rt, nil
@@ -318,10 +323,9 @@ func draftExports(scripts *scriptexec.Handle) scriptdraft.Exports {
 // Deps are what the facade hands over: values it already holds, and one
 // callback for the handle it keeps.
 type Deps struct {
-	DB     *sql.DB
-	DSN    string
-	Server *mcp.Server
-
+	DB       *sql.DB
+	DSN      string
+	Server   *mcp.Server
 	Assets   portal.AssetStore
 	Versions portal.VersionStore
 	S3       portal.S3Client
@@ -361,10 +365,12 @@ type Deps struct {
 	DigestHourUTC        int
 	PortalURL            string
 	Toolkits             *registry.Registry
-	// BindSiteContent hands manage_asset what answers a site reference, and
-	// SitePersonas says which personas hold manage_site (#2588).
+	// BindSiteContent hands manage_asset what answers a site reference.
 	BindSiteContent func(portalkit.SiteContent)
-	SitePersonas    *persona.Registry
+	// Personas says which personas hold manage_site (#2588) and, with
+	// Users, who a persona a run-failure alert names reaches (#2909).
+	Personas *persona.Registry
+	Users    user.Store
 
 	// BotCheckKey signs a bot_check endpoint's proof-of-work challenges
 	// (botcheck.Key), and Encryptor decrypts the stored secret a bot check

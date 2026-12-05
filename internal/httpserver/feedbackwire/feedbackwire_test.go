@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -54,5 +55,31 @@ func TestWire(t *testing.T) {
 	bare := portal.Deps{}
 	if Wire(&bare, Sources{}) == nil || bare.MentionResolver != nil || bare.AuditLogger != nil {
 		t.Errorf("with no database, directory or audit only the decision is built: %+v", bare.MentionResolver)
+	}
+}
+
+// TestWire_JudgesAPersonByTheirPersonasAreas: the reach judges a person by
+// the portal areas their persona gives them, as every portal request is, so
+// a notification's guard sends a person without Automations to their Inbox
+// and tells a person without Feedback about no thread (#2907).
+func TestWire_JudgesAPersonByTheirPersonasAreas(t *testing.T) {
+	off := false
+	areas := persona.PortalAccess{Automations: &off, Feedback: &off}
+	deps := portal.Deps{
+		PersonaResolver: func([]string) *portal.PersonaInfo {
+			return &portal.PersonaInfo{Name: "analyst", Portal: areas.Resolve(nil)}
+		},
+	}
+	reach := Wire(&deps, Sources{Directory: fakeDirectory{}})
+	u, name := reach.Person(context.Background(), "", "b@x.io")
+	if name != "analyst" {
+		t.Fatalf("the person resolves to %q", name)
+	}
+	got := reach.Access().Portal(u)
+	if persona.On(got.Automations) || persona.On(got.Feedback) {
+		t.Errorf("the reach judges the person with %+v, want their persona's Automations and Feedback off", got)
+	}
+	if !persona.On(got.Prompts) {
+		t.Errorf("an area the persona leaves unset resolves as the portal resolves it: %+v", got)
 	}
 }

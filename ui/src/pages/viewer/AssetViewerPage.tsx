@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FileQuestion } from "lucide-react";
-import { useAsset, useAssetContent, useUpdateAsset, useDeleteAsset, useUpdateAssetContent, useCopyAsset, useAssetVersions, useRevertVersion, useVersionContent } from "@/api/portal/hooks";
+import { useAsset, useMarkReadAbout, useAssetContent, useUpdateAsset, useDeleteAsset, useUpdateAssetContent, useCopyAsset, useAssetVersions, useRevertVersion, useVersionContent } from "@/api/portal/hooks";
 import { AssetViewer } from "@/components/AssetViewer";
 import { NoAccess } from "@/components/access/RequestAccessPanel";
 import { EmptyState } from "@/components/patterns/EmptyState";
@@ -54,6 +54,7 @@ export function AssetViewerPage({ assetId, onNavigate, onBack }: Props) {
   // #2509). Reported once the asset has loaded, so an id the reader cannot
   // open records nothing.
   useRecordOpen("asset", asset?.id);
+  useMarkReadAbout(asset?.id);
 
   // An asset this reader cannot open offers a request to its owner (#2090).
   if (!isLoading && !asset) {

@@ -26,6 +26,17 @@ type HistoryFilter struct {
 	// Unread scopes the listing to rows the recipient has not read in the
 	// portal (#2512).
 	Unread bool
+	// Inbox scopes the listing to what the recipient's Inbox shows: rows
+	// already visible, leaving out a status change's notice still inside its
+	// undo window (#2906).
+	Inbox bool
+	// ExceptKinds leaves out the rows of these payload kinds: a persona
+	// without the Feedback area is shown no thread's notifications (#2907).
+	ExceptKinds []string
+	// Emails scopes the listing to rows that were to be emailed or posted,
+	// leaving out the rows a recipient chose not to have emailed (#2906):
+	// the administrators' delivery history.
+	Emails bool
 	// Limit bounds the page; zero or negative means DefaultHistoryLimit.
 	// Values above MaxHistoryLimit are clamped.
 	Limit int
@@ -118,6 +129,12 @@ type RunPost struct {
 	// OptedOut is how many of an email channel's recipients were not sent
 	// the post because they turned email notifications off (#2743).
 	OptedOut int
+	// ReplyTo, ReplyToFrom and ReplyToRefused are the post's document's
+	// Reply-To settlement (#2903): the address its email carried, whose it
+	// was, and why the script's own was not used.
+	ReplyTo        string
+	ReplyToFrom    string
+	ReplyToRefused string
 }
 
 // InboxStore is the read state of a person's own notifications in the portal
@@ -125,13 +142,14 @@ type RunPost struct {
 // deployment whose email is unset or filtered still tells people that someone
 // replied to them or mentioned them.
 type InboxStore interface {
-	// CountUnread returns how many of the recipient's notifications are
-	// unread.
-	CountUnread(ctx context.Context, recipient string) (int, error)
 	// UnreadAmong reports which of ids are the recipient's unread rows.
 	UnreadAmong(ctx context.Context, recipient string, ids []int64) (map[int64]bool, error)
 	// MarkRead marks the recipient's rows read: those in ids, or every one
 	// when ids is empty. It returns how many changed. Another person's id
 	// changes nothing.
 	MarkRead(ctx context.Context, recipient string, ids []int64) (int64, error)
+	// MarkReadAbout marks the recipient's rows about one item read: an
+	// asset, collection or other shared item, or a thread, by the id its
+	// rows carry (#2906). It returns how many changed.
+	MarkReadAbout(ctx context.Context, recipient, itemID string) (int64, error)
 }

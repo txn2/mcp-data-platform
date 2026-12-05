@@ -23,7 +23,9 @@ type fakeQueueStore struct {
 	backoff []time.Duration
 	failed  [][]int64
 	purges  int
-	opErr   error
+	// retention is what the last purge was asked to keep.
+	retention notification.Retention
+	opErr     error
 
 	keyPurges   int
 	keyPurgeErr error
@@ -117,10 +119,11 @@ func (f *fakeQueueStore) Fail(_ context.Context, ids []int64, sendErr string) er
 	return f.opErr
 }
 
-func (f *fakeQueueStore) PurgeOld(_ context.Context, _, _ time.Duration) (int64, error) {
+func (f *fakeQueueStore) PurgeOld(_ context.Context, r notification.Retention) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.purges++
+	f.retention = r
 	return 0, f.opErr
 }
 

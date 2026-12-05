@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { usePortalChannels, useSharePersonas, type PortalChannel, type SharePersona } from "@/api/portal/hooks";
 import type { Share, SharePermission } from "@/api/portal/types";
 import { AccessRequestsList } from "@/components/access/AccessRequestsList";
-import { AddingPeople, EMPTY_DRAFT, type Draft } from "@/components/share/AddingPeople";
+import { AddingPeople, EMPTY_DRAFT, toldOf, type Draft } from "@/components/share/AddingPeople";
 import { ChannelView, destinations } from "@/components/share/ChannelView";
 import { GeneralAccess, type LinkChange } from "@/components/share/GeneralAccess";
 import { PeopleWithAccess } from "@/components/share/PeopleWithAccess";
@@ -14,7 +14,17 @@ import { RecipientSearch, type Recipient } from "@/components/share/RecipientSea
 import { ShareToast, useShareToast } from "@/components/share/ShareToast";
 import { useShareData, type ShareData, type ShareKind } from "@/components/share/useShareData";
 import { useShareItem } from "@/components/share/useShareItem";
-import { DEFAULT_LIFETIME, generalMode, groupShares, linkURL, MODES, pageLink, recipientOf, sharedWith } from "@/components/share/model";
+import {
+  DEFAULT_LIFETIME,
+  generalMode,
+  groupShares,
+  linkURL,
+  MODES,
+  pageLink,
+  recipientOf,
+  sharedWith,
+  toldAfter,
+} from "@/components/share/model";
 import { useAuthStore } from "@/stores/auth";
 
 export type ShareTarget = {
@@ -158,9 +168,10 @@ function Body(props: BodyProps) {
         has={has}
         isFile={isFile}
         onDone={(names) => {
+          const told = toldAfter(props.draft.chips.map(toldOf), props.draft.notify);
           setDraft(EMPTY_DRAFT);
           setView("share");
-          toast(sharedWith(names));
+          toast(told ? `${sharedWith(names)}. ${told}` : sharedWith(names));
         }}
       />
     );

@@ -1,11 +1,8 @@
 package settingsapi
 
 import (
-	"errors"
 	"net/http"
 	"time"
-
-	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 )
 
 // ChannelStatusView is what one channel has done recently, beside its cap: the
@@ -68,41 +65,6 @@ func (h *handler) channelStatus(w http.ResponseWriter, r *http.Request) {
 		view.LastErrorAt = act.LastErrorAt.UTC().Format(time.RFC3339)
 	}
 	writeJSON(w, http.StatusOK, view)
-}
-
-// channelsExist refuses an alert's channel list naming a channel that does not
-// exist, answering 400 itself, so an operator's typo is reported where it was
-// made rather than discovered when the alert fires into nothing.
-func (h *handler) channelsExist(w http.ResponseWriter, r *http.Request, names []string) bool {
-	err := notifyalert.Validate(r.Context(), h.cfg.Channels, names)
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, notifyalert.ErrUnknownChannel) || len(names) > notifyalert.MaxChannels || h.cfg.Channels == nil:
-		writeError(w, http.StatusBadRequest, err.Error())
-	default:
-		writeError(w, http.StatusInternalServerError, "reading notification channels failed")
-	}
-	return false
-}
-
-// alertChannels settles an alert PUT's channel list, answering the failure
-// itself: an absent list is the stored one (so a client that predates
-// channels does not clear them by saving recipients), and every name must be
-// a channel. stored reads the alert's current list.
-func (h *handler) alertChannels(w http.ResponseWriter, r *http.Request, submitted *[]string, stored func() ([]string, error)) ([]string, bool) {
-	if submitted == nil {
-		current, err := stored()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "reading the alert's settings failed")
-			return nil, false
-		}
-		submitted = &current
-	}
-	if !h.channelsExist(w, r, *submitted) {
-		return nil, false
-	}
-	return *submitted, true
 }
 
 // registerAlertSettings mounts one alert's settings routes: GET always, PUT in

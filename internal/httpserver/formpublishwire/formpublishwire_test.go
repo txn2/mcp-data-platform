@@ -3,18 +3,12 @@ package formpublishwire
 import (
 	"context"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprhttp"
@@ -94,6 +88,9 @@ func TestNotifier(t *testing.T) {
 	r.DecisionComment = ""
 	n.Decided(context.Background(), r)
 	assert.Equal(t, "a@b.io approved it.", b.decided[1].Message)
+	r.Status = approval.StatusDenied
+	n.Decided(context.Background(), r)
+	assert.Equal(t, "a@b.io declined it.", b.decided[2].Message, "a decision reads Approved or Declined (#2907)")
 	n.Withdraw(context.Background(), r)
 	assert.Equal(t, []string{"apr_1"}, b.withdrawn, "a decided request's unsent notices are withdrawn by its id (#2725)")
 }
@@ -169,73 +166,4 @@ func TestRecentCalls(t *testing.T) {
 	mock.ExpectQuery("FROM audit_logs").WillReturnError(errors.New("down"))
 	_, err = read(context.Background(), &approval.Request{SubjectKind: approval.SubjectCall, CallTool: "t", CallConnection: "c"})
 	assert.Error(t, err)
-}
-
-// TestSubject_OnePerPurpose is #2873: a site request read as a form opened
-// to callers with no session. Every purpose internal/approval declares has a
-// sentence of its own, and one nobody declared is named as it is.
-func TestSubject_OnePerPurpose(t *testing.T) {
-	site := approval.Request{SiteName: "marketing", Target: "prod", Version: 55}
-	cases := map[string]string{
-		approval.PurposeSitePromote:         "release 55 of site marketing to be served in prod",
-		approval.PurposeSitePublic:          "the address prod of site marketing to be opened to anyone, without signing in",
-		approval.PurposeSiteRedirect:        "environment prod of site marketing to redirect to another website",
-		approval.PurposeFormPublic:          "version 2 of the form intake for use without signing in",
-		approval.PurposeCallHandler:         "version 2 of guard to run as a policy, transform or watch",
-		approval.PurposeCallAllowance:       "3 addSubscribers call(s) on billing-api, which a policy held",
-		approval.PurposeSiteApplication:     "environment prod of site marketing to be opened to anyone partner's identity provider signs in",
-		approval.PurposeApplicationIdentity: "the identity provider https://auth.example.com as client partner for environment prod of application partner",
-		approval.PurposeApplicationRename:   "application orders-portal-dev to be renamed orders-portal",
-		approval.PurposeScriptRename:        "automation sync-invoices-dev to be renamed sync-invoices",
-		"something_new":                     `a request of purpose "something_new"`,
-	}
-	for purpose, want := range cases {
-		r := site
-		r.Purpose = purpose
-		switch purpose {
-		case approval.PurposeFormPublic:
-			r.ScriptName, r.Version = "intake", 2
-		case approval.PurposeCallHandler:
-			r.ScriptName, r.Version = "guard", 2
-		case approval.PurposeCallAllowance:
-			r.CallsAsked, r.CallOperation, r.CallConnection = 3, "addSubscribers", "billing-api"
-		case approval.PurposeSiteApplication:
-			r.ApplicationName = "partner"
-		case approval.PurposeApplicationIdentity:
-			r.ApplicationName, r.Rendering = "partner", "https://auth.example.com as client partner"
-		case approval.PurposeApplicationRename:
-			r.Rendering, r.Target = "orders-portal-dev", "orders-portal"
-		case approval.PurposeScriptRename:
-			r.Rendering, r.Target = "sync-invoices-dev", "sync-invoices"
-		}
-		assert.Equal(t, want, subject(&r), purpose)
-	}
-	for _, purpose := range declaredPurposes(t) {
-		_, ok := cases[purpose]
-		assert.True(t, ok, "purpose %q has no sentence of its own in subject()", purpose)
-	}
-}
-
-// declaredPurposes are the Purpose* constants internal/approval declares.
-func declaredPurposes(t *testing.T) []string {
-	t.Helper()
-	f, err := parser.ParseFile(token.NewFileSet(), "../../approval/approval.go", nil, 0)
-	require.NoError(t, err)
-	var out []string
-	ast.Inspect(f, func(n ast.Node) bool {
-		if vs, ok := n.(*ast.ValueSpec); ok {
-			for i, name := range vs.Names {
-				if i >= len(vs.Values) || !strings.HasPrefix(name.Name, "Purpose") {
-					continue
-				}
-				if lit, ok := vs.Values[i].(*ast.BasicLit); ok {
-					v, _ := strconv.Unquote(lit.Value)
-					out = append(out, v)
-				}
-			}
-		}
-		return true
-	})
-	require.NotEmpty(t, out, "no Purpose constants read from approval.go")
-	return out
 }

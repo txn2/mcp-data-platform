@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
 
 // --- Platform settings (SMTP, #631) ---
@@ -89,6 +89,63 @@ export function useSendTestEmail() {
   });
 }
 
+// --- Who an alert tells (#2909) ---
+
+// AlertRecipients is who one alert is sent to: addresses, personas (each
+// member when it is sent) and notification channels. Every alert's settings
+// carry it as `recipients`; the server reads a list left out of a PUT as the
+// stored one, and serves each as [], never null.
+export interface AlertRecipients {
+  people: string[];
+  personas: string[];
+  channels: string[];
+}
+
+export const NO_RECIPIENTS: AlertRecipients = { people: [], personas: [], channels: [] };
+
+// Bounds on one alert's recipients, as pkg/notification enforces them.
+export const MAX_ALERT_PEOPLE = 50;
+export const MAX_ALERT_PERSONAS = 20;
+export const MAX_ALERT_CHANNELS = 10;
+
+/** recipientsOf reads a served routing, tolerating a missing one or list. */
+export function recipientsOf(r?: Partial<AlertRecipients> | null): AlertRecipients {
+  return { people: r?.people ?? [], personas: r?.personas ?? [], channels: r?.channels ?? [] };
+}
+
+/** PersonaOption is one persona an alert may name, with how many people it reaches now. */
+export interface PersonaOption {
+  name: string;
+  display_name: string;
+  people: number;
+}
+
+// RecipientsView is who a routing tells now, and what is wrong with any
+// recipient it names.
+export interface RecipientsView {
+  people: string[];
+  channels: number;
+  persona_options: PersonaOption[];
+  unknown_personas: string[];
+  empty_personas: string[];
+  unknown_channels: string[];
+  disabled_channels: string[];
+  no_account: string[];
+}
+
+/** useAlertRecipients previews who a routing tells now; nothing is stored or sent. */
+export function useAlertRecipients(to: AlertRecipients) {
+  return useQuery({
+    queryKey: ["settings", "alert-recipients", to],
+    queryFn: () =>
+      apiFetch<RecipientsView>("/settings/alert-recipients/resolve", {
+        method: "POST",
+        body: JSON.stringify(to),
+      }),
+    placeholderData: keepPreviousData,
+  });
+}
+
 // --- Knowledge review-queue staleness alert (#803) ---
 
 // ReviewQueueAlertSettings is one review queue's stored alert configuration. A
@@ -99,9 +156,8 @@ export interface ReviewQueueAlertSettings {
   pending_threshold: number;
   oldest_pending_days: number;
   cooldown_hours: number;
-  recipients: string[];
-  // channels names the notification channels the alert is also posted to.
-  channels: string[];
+  /** Who the alert tells (#2909). */
+  recipients: AlertRecipients;
   updated_by?: string;
   updated_at?: string;
   warnings?: string[];
@@ -153,9 +209,8 @@ export function useSetReviewAlert(queue: ReviewAlertQueue) {
 export interface ConnectionAlertSettings {
   enabled: boolean;
   escalate_after_hours: number;
-  recipients: string[];
-  // channels names the notification channels a revocation is also posted to.
-  channels: string[];
+  /** Who a revocation escalates to (#2909); the person who authorized the connection is told regardless. */
+  recipients: AlertRecipients;
   updated_by?: string;
   updated_at?: string;
   warnings?: string[];
@@ -193,10 +248,10 @@ export function useSetConnectionAlert() {
 
 // --- Scheduled-run failure alert (#1724) ---
 
-// ScriptRunAlertSettings names the channels a failed scheduled run of any
-// managed script is posted to, beside the email its owner receives.
+// ScriptRunAlertSettings names who else is told of a failed scheduled run of
+// any managed script, beside its owner, who always is (#2909).
 export interface ScriptRunAlertSettings {
-  channels: string[];
+  recipients: AlertRecipients;
   updated_by?: string;
   updated_at?: string;
 }
@@ -213,7 +268,7 @@ export function useScriptRunAlert() {
 export function useSetScriptRunAlert() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { channels: string[] }) =>
+    mutationFn: (input: { recipients: AlertRecipients }) =>
       apiFetch<ScriptRunAlertSettings>("/settings/script-run-alert", {
         method: "PUT",
         body: JSON.stringify(input),
@@ -248,6 +303,9 @@ export interface NotificationChannel {
   // mailboxes (#2743): every address gets every message, with no
   // unsubscribe. Absent from a server that predates it.
   delivery_list?: boolean;
+  // reply_to is an email channel's default Reply-To (#2903); absent when it
+  // has none.
+  reply_to?: string;
   // opted_out names an ordinary email channel's recipients who turned email
   // notifications off and are sent nothing it carries (#2743).
   opted_out?: string[];
@@ -272,6 +330,7 @@ export interface NotificationChannelInput {
   max_per_hour?: number;
   format?: string;
   delivery_list?: boolean;
+  reply_to?: string;
 }
 
 // NotificationChannelList is the collection response: the channels, and the
