@@ -29,6 +29,7 @@ func TestStoreLoad(t *testing.T) {
 		AddRow("primary", "dana@example.com", "dr@example.com").
 		AddRow("assigned", "dana@example.com", "sales").
 		AddRow("assigned", "dana@example.com", "finance").
+		AddRow("role", "dana@example.com", "finance-reports").
 		AddRow("no_access", "lee@example.com", "").
 		AddRow("subject", "dana@example.com", "sub-dana").
 		AddRow("combine", "", "all").
@@ -38,6 +39,7 @@ func TestStoreLoad(t *testing.T) {
 	assert.Equal(t, "dana@example.com", snap.Aliases["dr@example.com"])
 	assert.Equal(t, "dr@example.com", snap.Primary["dana@example.com"])
 	assert.Equal(t, []string{"sales", "finance"}, snap.Assigned["dana@example.com"])
+	assert.Equal(t, []string{"finance-reports"}, snap.Roles["dana@example.com"])
 	assert.True(t, snap.NoAccess["lee@example.com"])
 	assert.Equal(t, "sub-dana", snap.Subjects["dana@example.com"])
 	assert.Equal(t, "all", snap.Combine)
@@ -279,4 +281,62 @@ func TestStoreAddPersonAndNotifyTo(t *testing.T) {
 
 func TestTimePtr(t *testing.T) {
 	assert.Nil(t, timePtr(sql.NullTime{}))
+}
+
+func TestStoreRoles(t *testing.T) {
+	s, mock := mockStore(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	mock.ExpectQuery("FROM user_roles WHERE email").WithArgs("kim@example.com").
+		WillReturnRows(sqlmock.NewRows([]string{"role", "assigned_by", "assigned_at"}).AddRow("finance-reports", "ana@example.com", at))
+	roles, err := s.AssignedRoles(ctx, "kim@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, []AssignedRole{{Role: "finance-reports", By: "ana@example.com", At: &at}}, roles)
+
+	mock.ExpectQuery("FROM user_roles").WillReturnRows(sqlmock.NewRows([]string{"role", "assigned_by", "assigned_at"}))
+	roles, err = s.AssignedRoles(ctx, "lee@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, []AssignedRole{}, roles, "none is [] never null")
+
+	mock.ExpectExec("INSERT INTO user_roles").WithArgs("kim@example.com", "quarter-close", "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	added, err := s.AddRole(ctx, "kim@example.com", "quarter-close", "ana@example.com")
+	require.NoError(t, err)
+	assert.True(t, added)
+	mock.ExpectExec("INSERT INTO user_roles").WillReturnResult(sqlmock.NewResult(0, 0))
+	added, err = s.AddRole(ctx, "kim@example.com", "quarter-close", "ana@example.com")
+	require.NoError(t, err)
+	assert.False(t, added)
+
+	mock.ExpectExec("DELETE FROM user_roles").WithArgs("kim@example.com", "quarter-close").WillReturnResult(sqlmock.NewResult(0, 1))
+	removed, err := s.RemoveRole(ctx, "kim@example.com", "quarter-close")
+	require.NoError(t, err)
+	assert.True(t, removed)
+}
+
+func TestStoreRolesFailures(t *testing.T) {
+	s, mock := mockStore(t)
+	ctx := context.Background()
+	mock.ExpectQuery("FROM user_roles").WillReturnError(sql.ErrConnDone)
+	_, err := s.AssignedRoles(ctx, "kim@example.com")
+	require.Error(t, err)
+	mock.ExpectQuery("FROM user_roles").WillReturnRows(sqlmock.NewRows([]string{"role"}).AddRow("x"))
+	_, err = s.AssignedRoles(ctx, "kim@example.com")
+	require.Error(t, err)
+	mock.ExpectQuery("FROM user_roles").WillReturnRows(sqlmock.NewRows([]string{"role", "assigned_by", "assigned_at"}).
+		AddRow("x", "a", nil).RowError(0, sql.ErrConnDone))
+	_, err = s.AssignedRoles(ctx, "kim@example.com")
+	require.Error(t, err)
+
+	mock.ExpectExec("INSERT INTO user_roles").WillReturnError(sql.ErrConnDone)
+	_, err = s.AddRole(ctx, "kim@example.com", "x", "a")
+	require.Error(t, err)
+	mock.ExpectExec("INSERT INTO user_roles").WillReturnResult(sqlmock.NewErrorResult(sql.ErrConnDone))
+	_, err = s.AddRole(ctx, "kim@example.com", "x", "a")
+	require.Error(t, err)
+	mock.ExpectExec("DELETE FROM user_roles").WillReturnError(sql.ErrConnDone)
+	_, err = s.RemoveRole(ctx, "kim@example.com", "x")
+	require.Error(t, err)
+	mock.ExpectExec("DELETE FROM user_roles").WillReturnResult(sqlmock.NewErrorResult(sql.ErrConnDone))
+	_, err = s.RemoveRole(ctx, "kim@example.com", "x")
+	require.Error(t, err)
 }

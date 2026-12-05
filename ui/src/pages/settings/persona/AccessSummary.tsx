@@ -200,8 +200,8 @@ function FolderLines({ report }: { report: EffectiveAccess }) {
       <span className="block">Reads {reads}.</span>
       {uploadsToOwnFolder(report) && <span className="block">Uploads to their own folder.</span>}
       <span className="block text-muted-foreground">
-        This persona's folder is read by anyone holding {readers} and written by role{" "}
-        <span className="font-mono">{report.assignment.folder_writer_role}</span> and administrators.
+        This persona's folder is read by anyone holding {readers} and written by{" "}
+        {report.assignment.members_write_folder ? "them and administrators" : "administrators only"}.
       </span>
     </>
   );

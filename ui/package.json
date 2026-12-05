@@ -60,7 +60,7 @@
     "d3-scale": "^4.0.2",
     "d3-scale-chromatic": "^3.1.0",
     "d3-shape": "^3.2.0",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "elkjs": "^0.11.1",
     "fflate": "0.8.3",
     "fzstd": "^0.1.1",
@@ -144,10 +144,13 @@
     "brace-expansion@5": "^5.0.9",
     "postcss-selector-parser": "^7.1.6",
     "lodash-es": "^4.18.1",
-    "minimatch@10": "^11.0.1",
+    "minimatch@10": "^11.0.10",
     "@excalidraw/mermaid-to-excalidraw": {
       "nanoid": "^5.1.16",
       "katex": "^0.18.10"
-    }
+    },
+    "minimatch@11": "^11.0.10",
+    "cross-spawn@7": "^7.1.2",
+    "dompurify": "$dompurify"
   }
 }

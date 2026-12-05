@@ -169,7 +169,7 @@ describe("BulkUploadModal", () => {
     renderModal(send, null);
     expect(screen.getByTestId("upload-destination-picker")).toBeInTheDocument();
     // #1866: the persona library the caller belongs to is named, not omitted.
-    expect(screen.getByTestId("upload-withheld-persona")).toHaveTextContent("persona-admin:ops");
+    expect(screen.getByTestId("upload-withheld-persona")).toHaveTextContent("The ops persona folder is not offered");
     await pick(["a.png"]);
     await upload("Upload 1 file");
     await waitFor(() => expect(sent).toHaveLength(1));

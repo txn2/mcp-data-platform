@@ -483,13 +483,14 @@ func uploadedThenMoved(
 }
 
 // TestARunRefreshesAFileMovedIntoAPersonaTheAuthorBelongsTo is criterion 1. The
-// person moves the CSV their own scheduled script refreshes into a persona
-// library they are a member of -- a move canMoveToLibrary deliberately permits
-// without persona-admin authority -- and the next run has to go on refreshing
-// it.
+// person moves the CSV their own scheduled script refreshes into the folder of
+// a persona they belong to, at its persona folder level (#2899), and the next
+// run has to go on refreshing it.
 func TestARunRefreshesAFileMovedIntoAPersonaTheAuthorBelongsTo(t *testing.T) {
 	f := newFixture(t)
-	moved := uploadedThenMoved(t, f, analyst(), analyst(),
+	mover := analyst()
+	mover.WritePersonas = []string{"analyst"}
+	moved := uploadedThenMoved(t, f, analyst(), mover,
 		resource.Destination{Scope: resource.ScopePersona, ScopeID: "analyst", Path: "datasets"})
 
 	_, version, err := f.writer.Replace(t.Context(), moved.ID, resource.RevisionUpload{

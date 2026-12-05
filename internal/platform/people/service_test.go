@@ -253,3 +253,59 @@ func TestAddAlias_DirectoryEntry(t *testing.T) {
 	assert.NotContains(t, m.assigned, "added@example.com", "its assigned personas are not carried over")
 	assert.Equal(t, dana.Email, svc.Resolver.RecordOf("added.other@example.com"))
 }
+
+// Roles assigned in the platform (#2902): added and removed on the person,
+// refused with the reserved prefix or a shape no identity provider sends,
+// matching personas only for a person whose personas come from roles, and
+// never taken from the last person reaching the administrator persona.
+func TestAssignedRoles(t *testing.T) {
+	ctx := context.Background()
+	kim := Entry{Email: "kim@example.com", Roles: []string{"staff"}}
+	svc, m := testService(t, dana, kim, Entry{Email: "sam@example.com", Roles: []string{"staff"}})
+
+	reach, err := svc.CheckRole(ctx, "Kim@Example.com", " dp_finance ")
+	require.NoError(t, err)
+	assert.Equal(t, RoleReach{Role: "dp_finance", Personas: []string{"finance"}, Folders: []string{"finance"}}, reach, "a role a persona lists gives it")
+	assert.Empty(t, m.roles["kim@example.com"], "a check changes nothing")
+
+	require.NoError(t, svc.AddRole(ctx, "Kim@Example.com", " dp_finance ", "ana@example.com"))
+	assert.Equal(t, []string{"dp_finance"}, m.roles["kim@example.com"])
+	held, assigned := svc.Effective(kim.Person())
+	assert.False(t, assigned)
+	assert.Equal(t, []string{"finance"}, held, "applied on this replica at once")
+	require.NoError(t, svc.AddRole(ctx, kim.Email, "dp_finance", ""), "adding a held role again changes nothing")
+	assert.Equal(t, []string{"dp_finance"}, m.roles["kim@example.com"])
+
+	assert.Equal(t, RefusedReservedRole, refusal(t, svc.AddRole(ctx, kim.Email, persona.AssignedRole("admin"), "")))
+	_, err = svc.CheckRole(ctx, kim.Email, persona.AssignedRole("admin"))
+	assert.Equal(t, RefusedReservedRole, refusal(t, err))
+	assert.Equal(t, RefusedRoleShape, refusal(t, svc.AddRole(ctx, kim.Email, "has space", "")))
+	assert.Equal(t, RefusedRoleShape, refusal(t, svc.AddRole(ctx, kim.Email, "", "")))
+	assert.ErrorIs(t, svc.AddRole(ctx, "who@example.com", "reports", ""), ErrNoPerson)
+	_, err = svc.CheckRole(ctx, "who@example.com", "reports")
+	assert.ErrorIs(t, err, ErrNoPerson)
+
+	// A managed person's personas are the assigned ones: no role changes them.
+	require.NoError(t, svc.AssignPersonas(ctx, dana.Email, []string{"sales"}, "ana@example.com"))
+	reach, err = svc.CheckRole(ctx, dana.Email, "dp_finance")
+	require.NoError(t, err)
+	assert.Equal(t, RoleReach{Role: "dp_finance", Personas: []string{}, Assigned: true, Folders: []string{"finance"}}, reach,
+		"an assigned person's personas stay, and the role still opens the folder of the persona listing it")
+	require.NoError(t, svc.AddRole(ctx, dana.Email, "dp_finance", ""))
+	held, _ = svc.Effective(dana.Person())
+	assert.Equal(t, []string{"sales"}, held)
+
+	require.NoError(t, svc.RemoveRole(ctx, kim.Email, "dp_finance"))
+	assert.Empty(t, m.roles["kim@example.com"])
+	held, _ = svc.Effective(kim.Person())
+	assert.Empty(t, held)
+	assert.Equal(t, RefusedRoleNotHeld, refusal(t, svc.RemoveRole(ctx, kim.Email, "dp_finance")))
+	assert.ErrorIs(t, svc.RemoveRole(ctx, "who@example.com", "dp_finance"), ErrNoPerson)
+
+	// The only person reaching the administrator persona through an assigned
+	// role keeps it.
+	require.NoError(t, svc.AddRole(ctx, "sam@example.com", "admin", ""))
+	held, _ = svc.Effective(Person{Email: "sam@example.com", Roles: []string{"staff"}})
+	assert.Equal(t, []string{"admin"}, held)
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.RemoveRole(ctx, "sam@example.com", "admin")))
+}

@@ -10,11 +10,16 @@ import (
 func TestCanWriteScope(t *testing.T) {
 	admin := Claims{Sub: "admin-1", Roles: []string{"admin"}, IsAdmin: true}
 	user := Claims{Sub: "user-1", Roles: []string{"analyst"}}
-	personaAdmin := Claims{Sub: "pa-1", Roles: []string{"persona-admin:finance"}}
+	// A person of finance at its persona folder level (#2899).
+	folderMember := Claims{Sub: "pa-1", Personas: []string{"finance"}, WritePersonas: []string{"finance"}}
 	// Simulates an API key or OIDC user with prefixed role dp_admin mapped to admin persona.
 	prefixedAdmin := Claims{Sub: "pa-2", Roles: []string{"dp_admin"}, IsAdmin: true}
-	// Simulates a persona admin with a prefixed role.
-	prefixedPersonaAdmin := Claims{Sub: "pa-3", Roles: []string{"dp_persona-admin:finance"}, AdminOfPersonas: []string{"finance"}}
+	// A person of finance whose level reads the folder.
+	readMember := Claims{Sub: "pa-3", Personas: []string{"finance"}}
+	// The retired persona-admin role grants nothing (#2899).
+	retiredRole := Claims{Sub: "pa-4", Roles: []string{"persona-admin:finance", "dp_persona-admin:finance"}}
+	// A folder write for a persona the caller does not hold grants nothing.
+	notHeld := Claims{Sub: "pa-5", Personas: []string{"sales"}, WritePersonas: []string{"finance"}}
 
 	tests := []struct {
 		name    string
@@ -28,14 +33,15 @@ func TestCanWriteScope(t *testing.T) {
 		{"user cannot write global", user, ScopeGlobal, "", false},
 		{"user writes own user scope", user, ScopeUser, "user-1", true},
 		{"user cannot write other user scope", user, ScopeUser, "other", false},
-		{"persona admin writes their persona", personaAdmin, ScopePersona, "finance", true},
-		{"persona admin cannot write other persona", personaAdmin, ScopePersona, "engineering", false},
+		{"folder member writes their persona", folderMember, ScopePersona, "finance", true},
+		{"folder member cannot write other persona", folderMember, ScopePersona, "engineering", false},
+		{"folder member cannot write global", folderMember, ScopeGlobal, "", false},
+		{"reading member cannot write their persona", readMember, ScopePersona, "finance", false},
+		{"retired persona-admin role writes nothing", retiredRole, ScopePersona, "finance", false},
+		{"a folder write for a persona not held writes nothing", notHeld, ScopePersona, "finance", false},
 		{"prefixed role admin writes global via IsAdmin", prefixedAdmin, ScopeGlobal, "", true},
 		{"prefixed role admin writes persona via IsAdmin", prefixedAdmin, ScopePersona, "finance", true},
 		{"prefixed role admin writes user scope via IsAdmin", prefixedAdmin, ScopeUser, "other-user", true},
-		{"prefixed persona admin writes their persona", prefixedPersonaAdmin, ScopePersona, "finance", true},
-		{"prefixed persona admin cannot write other persona", prefixedPersonaAdmin, ScopePersona, "engineering", false},
-		{"prefixed persona admin cannot write global", prefixedPersonaAdmin, ScopeGlobal, "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -177,23 +183,38 @@ func TestIsPlatformAdmin(t *testing.T) {
 	}
 }
 
-func TestIsPersonaAdmin(t *testing.T) {
-	if !isPersonaAdmin(Claims{Roles: []string{"persona-admin:finance"}}, "finance") {
-		t.Error("persona-admin:finance should be admin of finance")
-	}
-	if isPersonaAdmin(Claims{Roles: []string{"persona-admin:finance"}}, "engineering") {
-		t.Error("persona-admin:finance should not be admin of engineering")
-	}
-	if !isPersonaAdmin(Claims{Roles: []string{"admin"}, IsAdmin: true}, "anything") {
-		t.Error("platform admin should be persona admin of any persona")
-	}
-	// AdminOfPersonas resolved by caller — works with prefixed roles.
-	if !isPersonaAdmin(Claims{Roles: []string{"dp_persona-admin:finance"}, AdminOfPersonas: []string{"finance"}}, "finance") {
-		t.Error("AdminOfPersonas should grant persona admin for prefixed roles")
-	}
-	if isPersonaAdmin(Claims{Roles: []string{"dp_persona-admin:finance"}, AdminOfPersonas: []string{"finance"}}, "engineering") {
-		t.Error("AdminOfPersonas for finance should not grant admin for engineering")
-	}
+func TestWritesPersona(t *testing.T) {
+	member := Claims{Personas: []string{"finance"}, WritePersonas: []string{"finance"}}
+	assert.True(t, writesPersona(member, "finance"))
+	assert.False(t, writesPersona(member, "engineering"))
+	assert.False(t, writesPersona(member, ""))
+	assert.False(t, writesPersona(Claims{Personas: []string{"finance"}}, "finance"))
+	assert.False(t, writesPersona(Claims{Roles: []string{"persona-admin:finance"}}, "finance"))
+}
+
+// BuildClaims reads the installed rule: a persona held at the persona folder
+// level writes its folder, one held at another level does not, and with no
+// rule installed none does (#2899).
+func TestBuildClaimsReadsThePersonaFolderRule(t *testing.T) {
+	t.Cleanup(func() { InstallPersonaFolderRule(nil) })
+	InstallPersonaFolderRule(nil)
+	assert.Empty(t, BuildClaims("s", "a@example.com", "sales", nil, false).WritePersonas)
+
+	InstallPersonaFolderRule(func(names []string) []string {
+		out := []string{}
+		for _, n := range names {
+			if n == "sales" || n == "stranger" {
+				out = append(out, n)
+			}
+		}
+		return append(out, "stranger")
+	})
+	c := BuildClaims("s", "a@example.com", "sales+support", nil, false)
+	assert.Equal(t, []string{"sales", "support"}, c.Personas)
+	assert.Equal(t, []string{"sales"}, c.WritePersonas, "a name the caller does not hold is dropped")
+	assert.True(t, CanWriteScope(c, ScopePersona, "sales"))
+	assert.False(t, CanWriteScope(c, ScopePersona, "support"))
+	assert.Equal(t, []string{}, personaFoldersWritten(nil))
 }
 
 // An admin who uploads a persona-scoped resource must be able to read, edit, and
@@ -202,7 +223,7 @@ func TestIsPersonaAdmin(t *testing.T) {
 // create material they could neither manage nor remove.
 func TestCanAccessResource(t *testing.T) {
 	admin := Claims{Sub: "admin-1", Email: "admin@example.com", Personas: []string{"admin"}, IsAdmin: true}
-	personaAdmin := Claims{Sub: "pa-1", Roles: []string{"dp_persona-admin:finance"}, AdminOfPersonas: []string{"finance"}}
+	personaAdmin := Claims{Sub: "pa-1", Personas: []string{"finance"}, WritePersonas: []string{"finance"}}
 	member := Claims{Sub: "u-1", Email: "u1@example.com", Personas: []string{"analyst"}}
 
 	personaRes := &Resource{Scope: ScopePersona, ScopeID: "analyst", UploaderSub: "admin-1"}
@@ -620,16 +641,20 @@ func TestListScopesNarrowedToALibraryTheCallerIsNotIn(t *testing.T) {
 	assert.Empty(t, scopes)
 }
 
-func TestListScopesNarrowedToAPersonaAdminsOwnPersona(t *testing.T) {
-	// A persona administrator's authority over the library is the role, not
-	// membership, so their listing of it is the library itself.
+func TestListScopesNarrowedToAPersonaFolderTheCallerWrites(t *testing.T) {
+	// A person who writes a persona's folder belongs to the persona (#2899),
+	// so their listing of it is the library itself; the retired role reaches
+	// nothing.
 	c := Claims{
 		Sub: "curator-sub", Email: "curator@example.com",
-		Roles: []string{"dp_persona-admin:finance"}, AdminOfPersonas: []string{"finance"},
+		Personas: []string{"finance"}, WritePersonas: []string{"finance"},
 	}
 	scopes, all := ListScopes(c, "persona", "finance")
 	assert.False(t, all)
 	assert.Equal(t, []ScopeFilter{{Scope: ScopePersona, ScopeID: "finance"}}, scopes)
+
+	scopes, _ = ListScopes(Claims{Sub: "x", Roles: []string{"persona-admin:finance"}}, "persona", "finance")
+	assert.Empty(t, scopes)
 }
 
 func TestListScopesNarrowedToTheCallersOwnMemberships(t *testing.T) {

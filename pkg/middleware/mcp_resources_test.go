@@ -174,11 +174,11 @@ func TestClaimsFromPC(t *testing.T) {
 		t.Error("expected IsAdmin=false when PlatformContext.IsAdmin is false")
 	}
 
-	// AdminOfPersonas extracted from prefixed roles.
+	// The retired persona-admin role writes no persona folder (#2899).
 	pc.Roles = []string{"dp_persona-admin:finance", "dp_analyst"}
 	claims = claimsFromPC(pc, cfg)
-	if len(claims.AdminOfPersonas) != 1 || claims.AdminOfPersonas[0] != "finance" {
-		t.Errorf("AdminOfPersonas = %v, want [finance]", claims.AdminOfPersonas)
+	if len(claims.WritePersonas) != 0 {
+		t.Errorf("WritePersonas = %v, want none", claims.WritePersonas)
 	}
 }
 

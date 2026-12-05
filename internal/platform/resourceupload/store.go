@@ -30,12 +30,14 @@ func NewStore(db *sql.DB) *PostgresStore {
 // request (an external folder, #2290) is not kept, so a link never writes
 // further than its issuer could at the moment of the write.
 type storedClaims struct {
-	Sub             string   `json:"sub"`
-	Email           string   `json:"email"`
-	Personas        []string `json:"personas"`
-	Roles           []string `json:"roles"`
-	IsAdmin         bool     `json:"is_admin"`
-	AdminOfPersonas []string `json:"admin_of_personas"`
+	Sub      string   `json:"sub"`
+	Email    string   `json:"email"`
+	Personas []string `json:"personas"`
+	Roles    []string `json:"roles"`
+	IsAdmin  bool     `json:"is_admin"`
+	// WritePersonas is the persona folders the issuer wrote at the issue
+	// (#2899); a link issued before it was kept writes none.
+	WritePersonas []string `json:"write_personas"`
 	// NoGlobal keeps a person of an external persona out of Global at the
 	// write as at the issue; folder grants are read again when the file
 	// arrives (#2684).
@@ -46,7 +48,7 @@ type storedClaims struct {
 func (s *PostgresStore) insert(ctx context.Context, l link, tokenSHA256 string) error {
 	claims, err := json.Marshal(storedClaims{
 		Sub: l.Claims.Sub, Email: l.Claims.Email, Personas: l.Claims.Personas, Roles: l.Claims.Roles,
-		IsAdmin: l.Claims.IsAdmin, AdminOfPersonas: l.Claims.AdminOfPersonas, NoGlobal: l.Claims.NoGlobal,
+		IsAdmin: l.Claims.IsAdmin, WritePersonas: l.Claims.WritePersonas, NoGlobal: l.Claims.NoGlobal,
 	})
 	if err != nil {
 		return fmt.Errorf("keeping an upload link: %w", err)
@@ -95,7 +97,7 @@ func (s *PostgresStore) claim(ctx context.Context, tokenSHA256 string, now time.
 	}
 	l.Scope, l.Tags = resource.Scope(scope), []string(tags)
 	l.Claims = resource.Claims{
-		Sub: c.Sub, Email: c.Email, Personas: c.Personas, Roles: c.Roles, IsAdmin: c.IsAdmin, AdminOfPersonas: c.AdminOfPersonas,
+		Sub: c.Sub, Email: c.Email, Personas: c.Personas, Roles: c.Roles, IsAdmin: c.IsAdmin, WritePersonas: c.WritePersonas,
 		NoGlobal: c.NoGlobal,
 	}
 	return &l, nil

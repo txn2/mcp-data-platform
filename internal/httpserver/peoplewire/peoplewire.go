@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -101,7 +102,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, auth func() func(http.Handl
 			},
 		},
 		Settings: settings{s: settingsjson.New[value](p.DB(), Section)},
-		Notify:   addressAdded(notify),
+		// The automations granted to a role, named before it is assigned (#2902).
+		RoleAutomations: scriptgrant.NewPostgres(p.DB()).RoleScriptNames,
+		Notify:          addressAdded(notify),
 	})
 }
 

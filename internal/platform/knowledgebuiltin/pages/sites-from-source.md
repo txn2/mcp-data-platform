@@ -104,7 +104,9 @@ several archives, or load it from a bucket prefix. Uploading an archive is bound
 by `resources.managed.max_upload_bytes`, which an administrator raises for a large
 media archive. Writing into a Global folder takes an administrator, or a person an
 administrator granted write on that folder or one above it (Permissions on the
-folder in Resources).
+folder in Resources). A persona's folder takes the persona's people when the
+persona's Resources level is Own and persona folders; an upload link carries the
+folders its issuer could write when it was issued.
 
 ## 5. Redirects and dynamic features
 

@@ -1579,55 +1579,39 @@ func TestBuildResourceClaims(t *testing.T) {
 		}
 	})
 
-	t.Run("persona-admin roles populate AdminOfPersonas", func(t *testing.T) {
+	t.Run("a persona the role mapping names is a folder membership", func(t *testing.T) {
+		mapped := persona.NewRegistry()
+		_ = mapped.Register(&persona.Persona{Name: "analyst", Roles: []string{"dp_analyst"}})
+		mapped.SetRoleMapping(map[string]string{"oidc-analysts": "analyst"})
+		claims, err := buildResourceClaims(&portal.User{UserID: "u6", Roles: []string{"oidc-analysts"}}, mapped, "admin")
+		if err != nil {
+			t.Fatalf("buildResourceClaims() = %v", err)
+		}
+		if !slices.Equal(claims.Personas, []string{"analyst"}) {
+			t.Errorf("Personas = %v, want [analyst]", claims.Personas)
+		}
+	})
+
+	t.Run("an assigned persona is a folder membership and the retired role grants nothing", func(t *testing.T) {
+		t.Cleanup(func() { resource.InstallPersonaFolderRule(nil) })
+		resource.InstallPersonaFolderRule(func(names []string) []string { return names })
 		user := &portal.User{
 			UserID: "u5",
 			Email:  "pa@example.com",
-			Roles:  []string{"dp_persona-admin:finance", "dp_analyst"},
+			Roles:  []string{persona.AssignedRole("analyst"), "dp_persona-admin:admin"},
 		}
 		claims, err := buildResourceClaims(user, reg, "admin")
 		if err != nil {
 			t.Fatalf("buildResourceClaims() = %v", err)
 		}
-		if !slices.Contains(claims.AdminOfPersonas, "finance") {
-			t.Errorf("expected finance in AdminOfPersonas, got %v", claims.AdminOfPersonas)
+		if !slices.Equal(claims.Personas, []string{"analyst"}) {
+			t.Errorf("Personas = %v, want [analyst] (#2899)", claims.Personas)
 		}
-	})
-}
-
-func TestExtractPersonaAdminRoles(t *testing.T) {
-	t.Run("unprefixed role", func(t *testing.T) {
-		got := extractPersonaAdminRoles([]string{"persona-admin:finance"})
-		if len(got) != 1 || got[0] != "finance" {
-			t.Errorf("got %v, want [finance]", got)
+		if !slices.Equal(claims.WritePersonas, []string{"analyst"}) {
+			t.Errorf("WritePersonas = %v, want [analyst]", claims.WritePersonas)
 		}
-	})
-
-	t.Run("prefixed role", func(t *testing.T) {
-		got := extractPersonaAdminRoles([]string{"dp_persona-admin:engineering"})
-		if len(got) != 1 || got[0] != "engineering" {
-			t.Errorf("got %v, want [engineering]", got)
-		}
-	})
-
-	t.Run("multiple persona-admin roles", func(t *testing.T) {
-		got := extractPersonaAdminRoles([]string{"dp_persona-admin:finance", "dp_persona-admin:ops", "dp_analyst"})
-		if len(got) != 2 {
-			t.Errorf("got %v, want 2 entries", got)
-		}
-	})
-
-	t.Run("no persona-admin roles", func(t *testing.T) {
-		got := extractPersonaAdminRoles([]string{"dp_admin", "dp_analyst"})
-		if len(got) != 0 {
-			t.Errorf("got %v, want empty", got)
-		}
-	})
-
-	t.Run("empty persona name ignored", func(t *testing.T) {
-		got := extractPersonaAdminRoles([]string{"persona-admin:"})
-		if len(got) != 0 {
-			t.Errorf("got %v, want empty for trailing colon", got)
+		if resource.CanWriteScope(*claims, resource.ScopePersona, "admin") {
+			t.Error("the retired persona-admin role wrote a persona folder")
 		}
 	})
 }

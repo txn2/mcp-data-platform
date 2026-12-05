@@ -172,8 +172,9 @@ func TestIssue1576_AMoveIntoAPersonaTheAuthorBelongsToKeepsTheScriptWriting(t *t
 		t.Fatalf("the premise fails: the run before the move did not succeed: %v", before)
 	}
 
-	// The move the ticket is about: into a persona the person BELONGS to, which
-	// canMoveToLibrary permits without persona-admin authority.
+	// The move the ticket is about: into a persona the person BELONGS to, whose
+	// folder its people write (collaborator is at "Own and persona folders",
+	// #2899).
 	moveTo1576(t, owner, id, `{"scope":"persona","scope_id":"collaborator","path":"acceptance/issue-1576"}`)
 
 	after := refresh1576(t, owner, script, reference, "region,units\nnorth,12\n")

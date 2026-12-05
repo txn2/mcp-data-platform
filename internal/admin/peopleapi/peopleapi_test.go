@@ -28,11 +28,12 @@ type backend struct {
 	people   map[string]*people.Entry
 	aliases  map[string]string
 	assigned map[string][]string
+	roles    map[string][]string
 	fail     error
 }
 
 func newBackend(entries ...people.Entry) *backend {
-	b := &backend{people: map[string]*people.Entry{}, aliases: map[string]string{}, assigned: map[string][]string{}}
+	b := &backend{people: map[string]*people.Entry{}, aliases: map[string]string{}, assigned: map[string][]string{}, roles: map[string][]string{}}
 	for i := range entries {
 		e := entries[i]
 		b.people[e.Email] = &e
@@ -43,8 +44,11 @@ func newBackend(entries ...people.Entry) *backend {
 func (b *backend) Load(context.Context) (people.Snapshot, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s := people.Snapshot{Aliases: map[string]string{}, Primary: map[string]string{}, Assigned: map[string][]string{}, NoAccess: map[string]bool{}}
+	s := people.Snapshot{Aliases: map[string]string{}, Primary: map[string]string{}, Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{}}
 	maps.Copy(s.Aliases, b.aliases)
+	for e, r := range b.roles {
+		s.Roles[e] = slices.Clone(r)
+	}
 	for e, n := range b.assigned {
 		s.Assigned[e] = slices.Clone(n)
 	}
@@ -273,6 +277,15 @@ func newFixture(t *testing.T) *fixture {
 			Connections: func(context.Context) []string { return []string{"crm", "ledger"} },
 		},
 		Settings: f.settings,
+		RoleAutomations: func(_ context.Context, role string) ([]string, error) {
+			if role == "broken" {
+				return nil, errors.New("reading grants failed")
+			}
+			if role == "dp_finance" {
+				return []string{"Quarter close"}, nil
+			}
+			return []string{}, nil
+		},
 	})
 	return f
 }
@@ -494,4 +507,32 @@ func TestLevelOf(t *testing.T) {
 	assert.Equal(t, "on", levelOf(true))
 	assert.Equal(t, "", levelOf(false))
 	assert.Equal(t, "", levelOf(3))
+}
+
+func (b *backend) AssignedRoles(_ context.Context, email string) ([]people.AssignedRole, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]people.AssignedRole, 0, len(b.roles[email]))
+	for _, r := range b.roles[email] {
+		out = append(out, people.AssignedRole{Role: r, By: "ana@example.com"})
+	}
+	return out, b.fail
+}
+
+func (b *backend) AddRole(_ context.Context, email, role, _ string) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if slices.Contains(b.roles[email], role) {
+		return false, b.fail
+	}
+	b.roles[email] = append(b.roles[email], role)
+	return true, b.fail
+}
+
+func (b *backend) RemoveRole(_ context.Context, email, role string) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	before := len(b.roles[email])
+	b.roles[email] = slices.DeleteFunc(b.roles[email], func(r string) bool { return r == role })
+	return len(b.roles[email]) < before, b.fail
 }

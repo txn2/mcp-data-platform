@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 // --- RelocatedURI ---
@@ -78,8 +80,9 @@ func TestRelocatedURIUsesTheConfiguredScheme(t *testing.T) {
 // --- canMoveToLibrary ---
 
 func TestCanMoveToLibrary(t *testing.T) {
-	member := Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}}
-	personaAdmin := Claims{Sub: "sub-2", AdminOfPersonas: []string{"finance"}}
+	// A person of ops at its persona folder level, and one whose level reads it.
+	member := Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
+	reader := Claims{Sub: "sub-2", Email: "r@example.com", Personas: []string{"ops"}}
 	admin := Claims{Sub: "sub-3", IsAdmin: true}
 
 	tests := []struct {
@@ -89,16 +92,14 @@ func TestCanMoveToLibrary(t *testing.T) {
 		scopeID string
 		want    bool
 	}{
-		// The one arm that is looser than CanWriteScope: belonging is enough to
-		// receive a file you already own, while uploading still takes the role.
+		// One rule with an upload (#2899): a file moves where one may be added.
 		{"member into their own persona", member, ScopePersona, "ops", true},
+		{"reader into their own persona", reader, ScopePersona, "ops", false},
 		{"member into a persona they do not belong to", member, ScopePersona, "finance", false},
 		{"member into their own library", member, ScopeUser, "sub-1", true},
 		{"member into their own library by address", member, ScopeUser, "me@example.com", true},
 		{"member into somebody else's library", member, ScopeUser, "her@example.com", false},
 		{"member into global", member, ScopeGlobal, "", false},
-		{"persona admin into the persona they administer", personaAdmin, ScopePersona, "finance", true},
-		{"persona admin into another persona", personaAdmin, ScopePersona, "ops", false},
 		{"platform admin into global", admin, ScopeGlobal, "", true},
 		{"platform admin into any persona", admin, ScopePersona, "anything", true},
 		{"platform admin into a named person's library", admin, ScopeUser, "her@example.com", true},
@@ -114,16 +115,17 @@ func TestCanMoveToLibrary(t *testing.T) {
 	}
 }
 
-// TestCanMoveToLibraryDoesNotWidenTheUploadRule is the guard on the whole
-// design: widening CanWriteScope would have been the smaller change and would
-// have opened an upload door on every persona a caller merely belongs to.
-func TestCanMoveToLibraryDoesNotWidenTheUploadRule(t *testing.T) {
-	member := Claims{Sub: "sub-1", Personas: []string{"ops"}}
-	if CanWriteScope(member, ScopePersona, "ops") {
-		t.Fatal("CanWriteScope now grants a persona member: the upload rule was widened")
-	}
-	if !canMoveToLibrary(member, ScopePersona, "ops", "") {
-		t.Fatal("canMoveToLibrary refuses a persona member")
+// TestCanMoveToLibraryMatchesTheUploadRule: a move into a library and an
+// upload into it are one question (#2899), for every library a caller names.
+func TestCanMoveToLibraryMatchesTheUploadRule(t *testing.T) {
+	for _, c := range []Claims{
+		{Sub: "sub-1", Personas: []string{"ops"}},
+		{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}},
+		{Sub: "sub-1", IsAdmin: true},
+	} {
+		for _, scope := range []Scope{ScopePersona, ScopeUser, ScopeGlobal} {
+			assert.Equal(t, CanWriteScope(c, scope, "ops"), canMoveToLibrary(c, scope, "ops", ""), "%+v %s", c, scope)
+		}
 	}
 }
 
@@ -214,7 +216,7 @@ func TestMoveResourceRefilesAndRecordsWhatItLeft(t *testing.T) {
 	store := newMoveStore()
 	moves := &recordingMoves{}
 	deps := Deps{Store: store, MoveRecorder: moves}
-	claims := &Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 	res := ownedResource()
 
 	uri, err := MoveResource(context.Background(), deps, claims, res, Destination{Scope: ScopePersona, ScopeID: "ops", Path: res.Path})
@@ -271,7 +273,7 @@ func TestMoveResourceToWhereItAlreadyIsChangesNothing(t *testing.T) {
 func TestMoveResourceRefusesALibraryTheCallerCannotWrite(t *testing.T) {
 	store := newMoveStore()
 	res := ownedResource()
-	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 
 	_, err := MoveResource(context.Background(), Deps{Store: store}, claims, res, Destination{Scope: ScopeGlobal, ScopeID: "", Path: res.Path})
 	if !errors.Is(err, ErrMoveForbidden) {
@@ -301,7 +303,7 @@ func TestMoveResourceNamesTheResourceItCollidesWith(t *testing.T) {
 		ID: "res-other", DisplayName: "Quarterly Report",
 		URI: "mcp://persona/ops/templates/report.docx",
 	}
-	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 
 	_, err := MoveResource(context.Background(), Deps{Store: store}, claims,
 		ownedResource(), Destination{Scope: ScopePersona, ScopeID: "ops", Path: "templates"})
@@ -328,7 +330,7 @@ func TestMoveResourceReclaimsAnAddressOnlyAnAliasHolds(t *testing.T) {
 		ID: "res-other", DisplayName: "Moved Away",
 		URI: "mcp://global/templates/report.docx", // it lives elsewhere now
 	}
-	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 
 	uri, err := MoveResource(context.Background(), Deps{Store: store}, claims,
 		ownedResource(), Destination{Scope: ScopePersona, ScopeID: "ops", Path: "templates"})
@@ -343,7 +345,7 @@ func TestMoveResourceReclaimsAnAddressOnlyAnAliasHolds(t *testing.T) {
 func TestMoveResourceSurfacesAFailedCollisionRead(t *testing.T) {
 	store := newMoveStore()
 	store.uriErr = errors.New("connection refused")
-	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 
 	// A read that failed is not a free address: moving anyway would hit the
 	// UNIQUE constraint and report a database error where the answer was "taken".
@@ -357,7 +359,7 @@ func TestMoveResourceSurfacesAFailedCollisionRead(t *testing.T) {
 func TestMoveResourceSurfacesTheStoresConflict(t *testing.T) {
 	store := newMoveStore()
 	store.moveErr = ErrURIConflict
-	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 
 	// The pre-check and the write are not atomic, so the constraint is the last
 	// word and has to reach the caller as a conflict rather than as a 500.
@@ -370,7 +372,7 @@ func TestMoveResourceSurfacesTheStoresConflict(t *testing.T) {
 
 func TestMoveResourceWithoutARecorderStillMoves(t *testing.T) {
 	store := newMoveStore()
-	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}}
+	claims := &Claims{Sub: "sub-1", Personas: []string{"ops"}, WritePersonas: []string{"ops"}}
 
 	if _, err := MoveResource(context.Background(), Deps{Store: store}, claims,
 		ownedResource(), Destination{Scope: ScopePersona, ScopeID: "ops", Path: "templates"}); err != nil {

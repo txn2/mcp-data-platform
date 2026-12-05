@@ -27,7 +27,7 @@ const LEVELED: { key: Leveled; label: string; help?: string; options: { value: s
       { value: "none", label: "None" },
       { value: "shared", label: "Read only: own, persona and Global folders" },
       { value: "own", label: "Own folder, read and write; Global, read" },
-      { value: "persona", label: "Own folder, read and write; persona and Global folders, read" },
+      { value: "persona", label: "Own and persona folders, read and write; Global, read" },
     ],
   },
   {
@@ -253,9 +253,10 @@ function RowNotes({ area, note, name }: { area: (typeof LEVELED)[number]; note: 
       {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
       {area.help && <p className="mt-1 text-xs text-muted-foreground">{area.help}</p>}
       {area.key === "resources" && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          Writers of this persona's folder: role <span className="font-mono">persona-admin:{name || "<name>"}</span> and
-          administrators.
+        <p className="mt-1 text-xs text-muted-foreground" data-testid="persona-folder-writers">
+          At "Own and persona folders" everyone in {name ? `the ${name} persona` : "the persona"} adds, replaces and deletes
+          files in the persona's folder. At "Own folder" they don't see the persona's folder; at "Read only" they read it.
+          Administrators write every folder.
         </p>
       )}
     </>

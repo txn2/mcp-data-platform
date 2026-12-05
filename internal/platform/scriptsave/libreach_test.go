@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
 	"github.com/stretchr/testify/require"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
 // exportsTo is a script whose one export files in the library the args name.
@@ -22,7 +24,12 @@ func exportsTo(args string) string {
 // version presents.
 func TestASaveIsRefusedALibraryItsAuthorMayNotWrite(t *testing.T) {
 	analyst := Caller{Email: "jane@example.com", Persona: "analyst", Roles: []string{"dp_analyst"}}
-	financeAdmin := Caller{Email: "fin@example.com", Persona: "analyst", Roles: []string{"dp_analyst", "dp_persona-admin:finance"}}
+	// A person of finance, whose Resources level gives its people the folder
+	// (#2899); the retired persona-admin role writes nothing.
+	t.Cleanup(func() { resource.InstallPersonaFolderRule(nil) })
+	resource.InstallPersonaFolderRule(func([]string) []string { return []string{"finance"} })
+	financeAdmin := Caller{Email: "fin@example.com", Persona: "analyst+finance", Roles: []string{"dp_analyst"}}
+	retired := Caller{Email: "old@example.com", Persona: "analyst", Roles: []string{"dp_analyst", "dp_persona-admin:finance"}}
 	admin := Caller{Email: "root@example.com", Persona: "admin", Roles: []string{"dp_admin"}, Admin: true}
 	cases := map[string]struct {
 		caller  Caller
@@ -34,8 +41,9 @@ func TestASaveIsRefusedALibraryItsAuthorMayNotWrite(t *testing.T) {
 		"own address named, anyone":          {analyst, `, scope="user", scope_id="jane@example.com"`, ""},
 		"global, not an administrator":       {analyst, `, scope="global"`, "the global library"},
 		"global, an administrator":           {admin, `, scope="global"`, ""},
-		"a persona, its persona admin":       {financeAdmin, `, scope="persona", scope_id="finance"`, ""},
-		"a persona, not its admin":           {financeAdmin, `, scope="persona", scope_id="sales"`, "the sales persona library"},
+		"a persona, one of its people":       {financeAdmin, `, scope="persona", scope_id="finance"`, ""},
+		"a persona, not one of its people":   {financeAdmin, `, scope="persona", scope_id="sales"`, "the sales persona library"},
+		"a persona, the retired role":        {retired, `, scope="persona", scope_id="finance"`, "the finance persona library"},
 		"another person's, not an admin":     {analyst, `, scope="user", scope_id="bob@example.com"`, "the library of bob@example.com"},
 		"another person's, an administrator": {admin, `, scope="user", scope_id="bob@example.com"`, ""},
 	}

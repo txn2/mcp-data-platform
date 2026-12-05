@@ -3,6 +3,7 @@ import { apiFetch, apiFetchRaw } from "../client";
 import { apiFetch as portalFetch } from "@/api/portal/client";
 import type {
   AddressCheck,
+  RoleCheck,
   AccessReport,
   Account,
   AddPersonInput,
@@ -130,6 +131,24 @@ export function useAddressCheck(email: string, address: string) {
     queryKey: [...KEY, "address-check", email, address],
     queryFn: () => apiFetch<AddressCheck>(`${person(email)}/addresses/check?address=${encodeURIComponent(address)}`),
     enabled: address !== "",
+    staleTime: 0,
+  });
+}
+
+export const useAddRole = () =>
+  usePeopleChange(({ email, role }: { email: string; role: string }) => change(`${person(email)}/roles`, "POST", { role }));
+
+export const useRemoveRole = () =>
+  usePeopleChange(({ email, role }: { email: string; role: string }) =>
+    change(`${person(email)}/roles/${encodeURIComponent(role)}`, "DELETE"),
+  );
+
+/** useRoleCheck is what assigning role to the person would change, or the refusal it would meet (#2902). */
+export function useRoleCheck(email: string, role: string) {
+  return useQuery({
+    queryKey: [...KEY, "role-check", email, role],
+    queryFn: () => apiFetch<RoleCheck>(`${person(email)}/roles/check?role=${encodeURIComponent(role)}`),
+    enabled: role !== "",
     staleTime: 0,
   });
 }

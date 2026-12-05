@@ -124,6 +124,28 @@ function access(p: PersonDetail): AccessReport {
   };
 }
 
+const ROLE_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
+
+/** roleRefusal is the refusal adding role meets (#2902), if any. */
+function roleRefusal(role: string): { code: string; detail: string } | undefined {
+  if (role.startsWith("platform-persona:")) {
+    return { code: "reserved_role", detail: "roles starting with platform-persona: are how the platform marks assigned personas; assign the persona instead" };
+  }
+  if (!ROLE_SHAPE.test(role)) return { code: "role_shape", detail: "a role is 1 to 128 letters, digits and . _ - : as an identity provider would send it" };
+  return undefined;
+}
+
+/** roleCheck is what adding role to p would change: a persona listing it, and automations for a role naming "report". */
+function roleCheck(p: PersonDetail, role: string) {
+  const assigned = p.source === "assigned";
+  const personas = assigned
+    ? []
+    : mockPersonas.filter((x) => x.roles.includes(role) && !p.personas.some((h) => h.name === x.name)).map((x) => ref(x.name));
+  const automations = role.includes("report") ? ["Month-end export", "Ledger check"] : role.includes("pipeline") ? ["Weekly pipeline"] : [];
+  const persona_folders = mockPersonas.filter((x) => x.roles.includes(role)).map((x) => ref(x.name));
+  return { role, personas, personas_assigned: assigned, persona_folders, automations };
+}
+
 export const peopleHandlers = [
   http.get(`${ADMIN}/people`, ({ request }) => HttpResponse.json(list(new URL(request.url)))),
 
@@ -135,7 +157,7 @@ export const peopleHandlers = [
     const p: PersonDetail = {
       email, primary_email: email, first_name: in_.first_name, last_name: in_.last_name, aliases: [],
       personas: in_.personas.map(ref), source: in_.personas.length ? "assigned" : "identity_provider",
-      identity_provider_roles: [], signed_in: false, addresses: [], notify_to: "", role_grants: [], identity_provider_personas: [],
+      identity_provider_roles: [], signed_in: false, addresses: [], notify_to: "", role_grants: [], identity_provider_personas: [], assigned_roles: [],
     };
     people.push(p);
     return HttpResponse.json(p, { status: 201 });
@@ -179,6 +201,39 @@ export const peopleHandlers = [
     if (!p) return refused(404, "", "no such person");
     p.source = "identity_provider";
     p.no_access = undefined;
+    return HttpResponse.json(p);
+  }),
+
+  http.get(`${ADMIN}/people/:email/roles/check`, ({ params, request }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const role = (new URL(request.url).searchParams.get("role") ?? "").trim();
+    const refusal = roleRefusal(role);
+    if (refusal) return HttpResponse.json({ role, personas: [], personas_assigned: p.source === "assigned", persona_folders: [], automations: [], refused: refusal });
+    return HttpResponse.json(roleCheck(p, role));
+  }),
+
+  http.post(`${ADMIN}/people/:email/roles`, async ({ params, request }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const role = ((await request.json()) as { role: string }).role.trim();
+    const refusal = roleRefusal(role);
+    if (refusal) return refused(400, refusal.code, refusal.detail);
+    if (!p.assigned_roles.some((r) => r.role === role)) {
+      const gives = roleCheck(p, role).personas;
+      p.assigned_roles = [...p.assigned_roles, { role, assigned_by: "lisa.chang@example.com", assigned_at: new Date().toISOString() }].sort((a, b) => a.role.localeCompare(b.role));
+      p.personas = [...p.personas, ...gives];
+    }
+    return HttpResponse.json(p);
+  }),
+
+  http.delete(`${ADMIN}/people/:email/roles/:role`, ({ params }) => {
+    const p = find(String(params.email));
+    if (!p) return refused(404, "", "no such person");
+    const role = decodeURIComponent(String(params.role));
+    if (!p.assigned_roles.some((r) => r.role === role)) return refused(400, "role_not_held", `${p.email} was not assigned "${role}" in the platform`);
+    if (role === "admin" && lastAdmin(p)) return refused(409, "last_administrator", "this is the only person who can reach Administrator; give Administrator to someone else first");
+    p.assigned_roles = p.assigned_roles.filter((r) => r.role !== role);
     return HttpResponse.json(p);
   }),
 

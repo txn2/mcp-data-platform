@@ -56,10 +56,6 @@ const (
 	kindTrino   = "trino"
 )
 
-// personaAdminPrefix is the role that writes a persona's folder
-// (pkg/resource's persona-admin grant).
-const personaAdminPrefix = "persona-admin:"
-
 // Tool is one tool the deployment registers. Kind is its toolkit's kind, empty
 // for a platform tool that reaches no connection. Connection is set when the
 // tool is bound to one connection rather than taking one per call.
@@ -132,9 +128,11 @@ type Assignment struct {
 	// FolderReaderRoles make a person a member of the persona's folder and
 	// prompts: any of them, whatever persona the person resolves to.
 	FolderReaderRoles []string `json:"folder_reader_roles"`
-	// FolderWriterRole writes the persona's folder; administrators do too.
-	FolderWriterRole string        `json:"folder_writer_role"`
-	RoleOverlaps     []RoleOverlap `json:"role_overlaps"`
+	// MembersWriteFolder reports whether the persona's people add to,
+	// replace and delete in its folder: its Resources level is the persona
+	// folder level (#2899). Administrators write it either way.
+	MembersWriteFolder bool          `json:"members_write_folder"`
+	RoleOverlaps       []RoleOverlap `json:"role_overlaps"`
 }
 
 // RoleOverlap is another persona listing one of this persona's roles.
@@ -330,11 +328,11 @@ func accountType(p *persona.Persona) string {
 func assignment(s Subject) Assignment {
 	p := s.Persona
 	a := Assignment{
-		Roles:             nonNil(slices.Clone(p.Roles)),
-		RoleMapping:       []string{},
-		FolderReaderRoles: nonNil(slices.Clone(p.Roles)),
-		FolderWriterRole:  personaAdminPrefix + p.Name,
-		RoleOverlaps:      []RoleOverlap{},
+		Roles:              nonNil(slices.Clone(p.Roles)),
+		RoleMapping:        []string{},
+		FolderReaderRoles:  nonNil(slices.Clone(p.Roles)),
+		MembersWriteFolder: !p.External && p.PortalPermissions(nil).Resources == persona.PortalPersonaFolders,
+		RoleOverlaps:       []RoleOverlap{},
 	}
 	for role, name := range s.RoleMapping {
 		if name == p.Name {

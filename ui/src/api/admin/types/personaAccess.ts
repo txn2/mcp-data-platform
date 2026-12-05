@@ -28,8 +28,8 @@ export interface PersonaAssignment {
   role_mapping: string[];
   /** Roles that read the persona's folder and prompts. */
   folder_reader_roles: string[];
-  /** The role that writes the persona's folder; administrators do too. */
-  folder_writer_role: string;
+  /** Whether the persona's people write its folder (#2899); administrators always do. */
+  members_write_folder: boolean;
   role_overlaps: RoleOverlap[];
 }
 

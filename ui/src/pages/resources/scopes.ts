@@ -9,23 +9,22 @@ export interface ScopeTarget {
   scope_id: string;
 }
 
-// The role substring that marks a persona-admin grant. Roles reach the portal
-// with whatever prefix the identity provider applies ("dp_persona-admin:ops"),
-// so the name is cut out of the role rather than matched against it — the same
-// reading resource.PersonaAdminRoles performs server-side
-// (pkg/resource/permission.go).
-const PERSONA_ADMIN_INFIX = "persona-admin:";
+/**
+ * memberPersonas is the personas the caller holds: /me names several joined
+ * by "+" (#2882), primary first, and each is a folder of its own.
+ */
+export function memberPersonas(user: UserProfile | null): string[] {
+  return (user?.persona ?? "").split("+").filter(Boolean);
+}
 
-/** personaAdminNames lists the personas a role set grants admin authority over. */
-export function personaAdminNames(roles: string[]): string[] {
-  const names: string[] = [];
-  for (const role of roles) {
-    const at = role.indexOf(PERSONA_ADMIN_INFIX);
-    if (at === -1) continue;
-    const name = role.slice(at + PERSONA_ADMIN_INFIX.length);
-    if (name) names.push(name);
-  }
-  return names;
+/**
+ * writesPersonaFolder reports whether the caller adds to persona's folder
+ * (#2899): the server names those folders on /me, read from each persona's
+ * Resources level, and answers an upload and a move by the same list
+ * (resource.PersonaFoldersWritten, pkg/resource/permission.go).
+ */
+export function writesPersonaFolder(user: UserProfile | null, persona: string): boolean {
+  return !!persona && (user?.write_persona_folders ?? []).includes(persona) && memberPersonas(user).includes(persona);
 }
 
 /**
@@ -112,9 +111,8 @@ export function externalRoot(f: { scope_id: string; email: string; name?: string
 }
 
 /**
- * personasFor is the personas a caller sees a folder for: the one they are
- * resolved to, the ones they administer, and -- for a platform administrator --
- * every persona the deployment defines.
+ * personasFor is the personas a caller sees a folder for: the ones they hold
+ * and -- for a platform administrator -- every persona the deployment defines.
  *
  * An administrator's list is the whole deployment because their authority is
  * the whole deployment: CanWriteScope lets them upload into any persona and
@@ -123,7 +121,7 @@ export function externalRoot(f: { scope_id: string; email: string; name?: string
  */
 function personasFor(user: UserProfile | null, personaNames: string[]): string[] {
   if (!user) return [];
-  const mine = [user.persona, ...personaAdminNames(user.roles ?? [])].filter(Boolean) as string[];
+  const mine = memberPersonas(user);
   const all = isPlatformAdmin(user) ? [...personaNames, ...mine] : mine;
   return sortNames(new Set(all));
 }
@@ -256,10 +254,8 @@ export function displayPath(root: ResourceRoot, path: string): string {
 }
 
 /**
- * uploadTargets lists the libraries this caller may add a NEW file to, which is
- * CanWriteScope's answer rather than CanMoveToLibrary's: uploading into a
- * persona takes that persona's admin role, while moving a file you already own
- * into a persona you belong to does not (see moveTargets).
+ * uploadTargets lists the libraries this caller may add a file to: the move
+ * targets the caller writes (CanWriteScope).
  *
  * It is what the upload dialog offers when the view names no single library --
  * the All view, which every page now opens on. Without it the Upload control
@@ -275,17 +271,15 @@ export function uploadTargets(
 }
 
 /**
- * withheldUploadPersonas lists the persona libraries this caller belongs to but
- * may not upload into (#1866): membership is enough to move a file they own
- * into the library (CanMoveToLibrary), and not to add a new one to it
- * (CanWriteScope), which takes the persona's admin role. The upload dialogs
- * name them, so a library missing from the destination list reads as a
- * permission boundary with a way through it rather than a missing feature.
+ * withheldUploadPersonas lists the persona folders this caller reads and does
+ * not add to (#1866, #2899): their persona's Resources level reads it. The
+ * upload dialogs name them, so a folder missing from the destination list
+ * reads as a setting with a way to change it rather than a missing feature.
  */
 export function withheldUploadPersonas(user: UserProfile | null): string[] {
-  if (!user?.persona || isPlatformAdmin(user)) return [];
-  const persona = user.persona;
-  return holdsScope(user, { scope: "persona", scope_id: persona }) ? [] : [persona];
+  if (!user || isPlatformAdmin(user) || resourcesLevel(user) === "own") return [];
+  if (resolvePortal(user.portal).external) return [];
+  return memberPersonas(user).filter((p) => !writesPersonaFolder(user, p));
 }
 
 /**
@@ -327,8 +321,8 @@ function uploads(user: UserProfile): boolean {
 
 /**
  * holdsScope is the authority a caller has over one library as themselves,
- * with no platform-admin override: their own library, and a persona they carry
- * the admin role for. Global is nobody's by this rule — reaching it is the
+ * with no platform-admin override: their own library, and a persona folder the
+ * server says they write (#2899). Global is nobody's by this rule — reaching it is the
  * platform-admin override, which canWriteScope applies above.
  */
 function holdsScope(user: UserProfile, target: ScopeTarget): boolean {
@@ -336,7 +330,7 @@ function holdsScope(user: UserProfile, target: ScopeTarget): boolean {
     case "user":
       return target.scope_id !== "" && target.scope_id === user.user_id;
     case "persona":
-      return personaAdminNames(user.roles ?? []).includes(target.scope_id);
+      return writesPersonaFolder(user, target.scope_id);
     case "global":
       return false;
   }
@@ -371,19 +365,24 @@ export function libraryCopy(target: ScopeTarget | null, user: UserProfile | null
       source: "Published by platform administrators for everyone signed in.",
     };
   }
-  if (target?.scope === "persona") {
-    return {
-      name: `${target.scope_id} persona`,
-      audience: `Everyone in the ${target.scope_id} persona can see it.`,
-      source: `Published by the ${target.scope_id} persona's administrators.`,
-    };
-  }
+  if (target?.scope === "persona") return personaFolderCopy(target.scope_id, user);
   return {
     name: "My Resources",
     audience: resolvePortal(user?.portal).external
       ? "You, staff who look after files from outside the organization, and administrators can see it."
       : "Only you can see it.",
     source: "Files added to your folder appear here. Files shared with you are under Shared with me.",
+  };
+}
+
+/** personaFolderCopy states a persona folder for the caller: shared by its people, or read only to them (#2899). */
+function personaFolderCopy(name: string, user: UserProfile | null): LibraryCopy {
+  const readOnly = `Everyone in the ${name} persona can see it. Your persona's Resources setting lets you read this folder, not add to it; an administrator changes that in the persona.`;
+  const reads = !!user && !isPlatformAdmin(user) && !writesPersonaFolder(user, name);
+  return {
+    name: `${name} persona`,
+    audience: reads ? readOnly : `Everyone in the ${name} persona shares this folder: they see, add, replace and delete its files.`,
+    source: readOnly,
   };
 }
 
@@ -410,11 +409,8 @@ export const PERSON_TARGET = "__person__";
  * moveTargets lists the libraries this caller may move a resource into, in the
  * order the picker offers them.
  *
- * It mirrors CanMoveToLibrary (pkg/resource/permission.go), which is looser than
- * CanWriteScope on exactly one arm: a persona you BELONG to accepts a file you
- * already own, while uploading into it still takes that persona's admin role. So
- * the reader's own resolved persona appears here and does not appear on the
- * Upload control.
+ * It mirrors CanMoveToLibrary (pkg/resource/permission.go), which is the upload
+ * rule (#2899): a persona folder is offered when the caller writes it.
  *
  * A platform administrator is offered every target the server would accept:
  * every persona, the global library, and a named person's library. That holds
@@ -441,12 +437,12 @@ export function moveTargets(user: UserProfile | null, personaNames: string[]): M
 
   // The caller's own personas are kept alongside the fetched list rather than
   // replaced by it, so an administrator whose persona list has not arrived yet
-  // is still offered the personas they belong to and administer. Deduplicated
-  // because either source can name the same persona, and offered in name
-  // order between "My Resources" and the administrator's entries (#2389).
+  // is still offered the personas they belong to. Deduplicated because either
+  // source can name the same persona, and offered in name order between "My
+  // Resources" and the administrator's entries (#2389). Anyone else is offered
+  // the persona folders they write (#2899).
   const personas = sortNames(new Set<string>([
-    ...(admin ? personaNames : []),
-    ...([user.persona, ...personaAdminNames(user.roles ?? [])].filter(Boolean) as string[]),
+    ...(admin ? [...personaNames, ...memberPersonas(user)] : memberPersonas(user).filter((p) => writesPersonaFolder(user, p))),
   ]));
   for (const name of personas) {
     targets.push({

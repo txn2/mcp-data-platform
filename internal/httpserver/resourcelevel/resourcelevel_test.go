@@ -22,7 +22,7 @@ func TestApplyResourceLevel(t *testing.T) {
 		require.NoError(t, pr.Register(&persona.Persona{Name: name, Roles: []string{name}, Portal: &persona.PortalAccess{Resources: level}}))
 	}
 	claims := func(role string, admin bool) *resource.Claims {
-		return &resource.Claims{Sub: "u1", Roles: []string{role}, Personas: []string{role}, AdminOfPersonas: []string{role}, IsAdmin: admin}
+		return &resource.Claims{Sub: "u1", Roles: []string{role}, Personas: []string{role}, WritePersonas: []string{role}, IsAdmin: admin}
 	}
 
 	_, err := Apply(context.Background(), claims("none", false), pr, http.MethodGet)
@@ -44,7 +44,7 @@ func TestApplyResourceLevel(t *testing.T) {
 	got, err = Apply(context.Background(), claims("own", false), pr, http.MethodPost)
 	require.NoError(t, err)
 	assert.Empty(t, got.Personas, "own does not reach a persona folder")
-	assert.Empty(t, got.AdminOfPersonas)
+	assert.Empty(t, got.WritePersonas)
 	assert.Contains(t, resource.VisibleScopes(*got), resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "u1"}, "own keeps the caller's folder")
 
 	got, err = Apply(context.Background(), claims("persona", false), pr, http.MethodPost)

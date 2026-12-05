@@ -51,7 +51,7 @@ function report(over: Partial<EffectiveAccess> = {}): EffectiveAccess {
     admin_persona: "admin",
     account_type: "internal",
     calls_excluded_by_config: false,
-    assignment: { roles: ["analyst"], role_mapping: [], folder_reader_roles: ["analyst"], folder_writer_role: "persona-admin:analyst", role_overlaps: [] },
+    assignment: { roles: ["analyst"], role_mapping: [], folder_reader_roles: ["analyst"], members_write_folder: true, role_overlaps: [] },
     tools: { total: 0, callable: 0, items: [] },
     connections: { total: 0, allowed: 0, items: [] },
     api_operations: { total: 0, callable: 0, items: [] },

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/user"
@@ -23,6 +25,9 @@ const (
 	RefusedOwnAddress      = "own_address"
 	RefusedRemovePrimary   = "remove_primary"
 	RefusedNotAnAddress    = "not_an_address"
+	RefusedReservedRole    = "reserved_role"
+	RefusedRoleShape       = "role_shape"
+	RefusedRoleNotHeld     = "role_not_held"
 )
 
 // ErrNoPerson is answered for an address the directory holds no person for.
@@ -56,6 +61,9 @@ type Backend interface {
 	SetNotifyTo(ctx context.Context, email, address string) error
 	Directory(ctx context.Context, email string) ([]Entry, error)
 	Addresses(ctx context.Context, email string) ([]Address, error)
+	AssignedRoles(ctx context.Context, email string) ([]AssignedRole, error)
+	AddRole(ctx context.Context, email, role, by string) (bool, error)
+	RemoveRole(ctx context.Context, email, role string) (bool, error)
 }
 
 var _ Backend = (*Store)(nil)
@@ -337,7 +345,7 @@ func (s *Service) Effective(p Person) (held []string, assigned bool) {
 		}
 		return personaNames(s.Registry.HeldForRoles(roles)), true
 	}
-	return s.idpPersonas(p.Roles), false
+	return s.idpPersonas(append(slices.Clone(p.Roles), s.Resolver.Roles(p.Email)...)), false
 }
 
 func (s *Service) idpPersonas(roles []string) []string {
@@ -417,4 +425,135 @@ func displayName(p *persona.Persona) string {
 func validAddress(raw string) (string, bool) {
 	n, err := user.NormalizeEmail(raw)
 	return n, err == nil
+}
+
+// roleShape is what a role assigned in the platform may be (#2902): the
+// characters an identity provider's role carries, and no longer than the
+// table's CHECK allows.
+var roleShape = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
+
+// checkRole returns role trimmed, refusing the reserved persona prefix and a
+// role an identity provider would not send.
+func checkRole(raw string) (string, error) {
+	role := strings.TrimSpace(raw)
+	if persona.IsAssignedRole(role) {
+		return "", &RefusalError{
+			Code: RefusedReservedRole,
+			Message: fmt.Sprintf("roles starting with %s are how the platform marks assigned personas; assign the persona instead",
+				persona.AssignedRolePrefix),
+		}
+	}
+	if !roleShape.MatchString(role) {
+		return "", &RefusalError{
+			Code:    RefusedRoleShape,
+			Message: "a role is 1 to 128 letters, digits and . _ - : as an identity provider would send it",
+		}
+	}
+	return role, nil
+}
+
+// AddRole assigns role to the person at email in the platform (#2902): they
+// present it on their next request, beside their personas' roles.
+func (s *Service) AddRole(ctx context.Context, email, role, by string) error {
+	email = normalize(email)
+	role, err := checkRole(role)
+	if err != nil {
+		return err
+	}
+	if !s.exists(ctx, email) {
+		return ErrNoPerson
+	}
+	if _, err := s.Store.AddRole(ctx, email, role, by); err != nil {
+		return err //nolint:wrapcheck // the store's error names what it was writing
+	}
+	return s.reload(ctx)
+}
+
+// RemoveRole takes an assigned role from the person at email. It is refused
+// when it would leave nobody able to reach the administrator persona.
+func (s *Service) RemoveRole(ctx context.Context, email, role string) error {
+	email = normalize(email)
+	role = strings.TrimSpace(role)
+	if !slices.Contains(s.Resolver.Roles(email), role) {
+		if !s.exists(ctx, email) {
+			return ErrNoPerson
+		}
+		return &RefusalError{Code: RefusedRoleNotHeld, Message: fmt.Sprintf("%s was not assigned %q in the platform", email, role)}
+	}
+	if err := s.keepsAnAdmin(ctx, email, func(p Person) []string { return s.heldWithout(p, role) }); err != nil {
+		return err
+	}
+	if _, err := s.Store.RemoveRole(ctx, email, role); err != nil {
+		return err //nolint:wrapcheck // the store's error names what it was writing
+	}
+	return s.reload(ctx)
+}
+
+// heldWithout is the personas the person would hold without the assigned
+// role. Assigned personas do not depend on roles, so a managed person keeps
+// theirs.
+func (s *Service) heldWithout(p Person, role string) []string {
+	if held, assigned := s.Effective(p); assigned || s.Resolver.NoAccess(p.Email) {
+		return held
+	}
+	rest := slices.DeleteFunc(s.Resolver.Roles(p.Email), func(r string) bool { return r == role })
+	return s.idpPersonas(append(slices.Clone(p.Roles), rest...))
+}
+
+// RoleReach is what assigning a role to a person would change in the
+// personas they hold (#2902): the personas it adds, for a person whose
+// personas come from roles; none for a person whose personas are assigned.
+type RoleReach struct {
+	Role     string   `json:"role" example:"dp_analyst"`
+	Personas []string `json:"personas"`
+	// Assigned reports that the person's personas are assigned in the
+	// platform, so no role changes them.
+	Assigned bool `json:"personas_assigned"`
+	// Folders are the personas whose folder and prompts the role opens: a
+	// persona listing a role makes its holder a member whatever persona they
+	// hold, an assigned person included.
+	Folders []string `json:"persona_folders"`
+}
+
+// roleFolders is the personas listing role, by name.
+func (s *Service) roleFolders(role string) []string {
+	out := []string{}
+	for _, p := range s.Registry.All() {
+		if !p.Combined() && slices.Contains(p.Roles, role) {
+			out = append(out, p.Name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// CheckRole says what assigning role to the person at email would change,
+// changing nothing; it is refused as AddRole would refuse it.
+func (s *Service) CheckRole(ctx context.Context, email, role string) (RoleReach, error) {
+	email = normalize(email)
+	role, err := checkRole(role)
+	if err != nil {
+		return RoleReach{Folders: []string{}}, err
+	}
+	people, err := s.Store.People(ctx)
+	if err != nil {
+		return RoleReach{}, err //nolint:wrapcheck // the store's error names what it was reading
+	}
+	i := slices.IndexFunc(people, func(p Person) bool { return p.Email == email })
+	if i < 0 {
+		return RoleReach{}, ErrNoPerson
+	}
+	reach := RoleReach{Role: role, Personas: []string{}, Folders: s.roleFolders(role)}
+	now, assigned := s.Effective(people[i])
+	if assigned || s.Resolver.NoAccess(email) {
+		reach.Assigned = assigned
+		return reach, nil
+	}
+	after := s.idpPersonas(append(append(slices.Clone(people[i].Roles), s.Resolver.Roles(email)...), role))
+	for _, name := range after {
+		if !slices.Contains(now, name) {
+			reach.Personas = append(reach.Personas, name)
+		}
+	}
+	return reach, nil
 }

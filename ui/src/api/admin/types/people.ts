@@ -67,6 +67,28 @@ export interface PersonDetail extends PersonRow {
   notify_to: string;
   role_grants: RoleGrant[];
   identity_provider_personas: PersonaRef[];
+  /** Roles assigned in the platform (#2902), presented on every request. */
+  assigned_roles: AssignedRole[];
+}
+
+/** AssignedRole is a role an administrator assigned to a person (#2902). */
+export interface AssignedRole {
+  role: string;
+  assigned_by: string;
+  assigned_at?: string;
+}
+
+/** RoleCheck is what assigning a role would change, changing nothing (#2902). */
+export interface RoleCheck {
+  role: string;
+  /** Personas the role would add; none when personas are assigned. */
+  personas: PersonaRef[];
+  personas_assigned: boolean;
+  /** Personas whose folder and prompts the role opens, whatever persona the person holds. */
+  persona_folders: PersonaRef[];
+  /** Automations granted to the role, by name. */
+  automations: string[];
+  refused?: { code: string; detail: string };
 }
 
 export interface AddPersonInput {

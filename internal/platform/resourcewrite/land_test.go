@@ -442,7 +442,7 @@ func TestARunOfASeenAuthorLandsWhereTheAuthorsSessionLooks(t *testing.T) {
 // A run's output named into another library (#2080) is held to the resource
 // rule against the run's identity: a run whose author is no administrator is
 // refused the global library before anything is written, and one whose author
-// administers a persona writes that persona's library, where the next run's
+// writes a persona's folder (#2899) writes that persona's library, where the next run's
 // landing records the next version of the same file.
 func TestLandUnderARunIsHeldToTheLibraryItNames(t *testing.T) {
 	lf := newLandFixture(t)
@@ -452,8 +452,10 @@ func TestLandUnderARunIsHeldToTheLibraryItNames(t *testing.T) {
 	require.ErrorIs(t, err, resourcewrite.ErrRefused)
 	assert.Contains(t, err.Error(), "global")
 
-	financeAdmin := resource.BuildClaims("script:weekly-refresh", authorMail, "analyst",
-		[]string{"analyst", "persona-admin:finance"}, false).ActingFor(authorMail, "")
+	t.Cleanup(func() { resource.InstallPersonaFolderRule(nil) })
+	resource.InstallPersonaFolderRule(func([]string) []string { return []string{"finance"} })
+	financeAdmin := resource.BuildClaims("script:weekly-refresh", authorMail, "analyst+finance",
+		[]string{"analyst"}, false).ActingFor(authorMail, "")
 	persona := orders()
 	persona.Scope, persona.ScopeID = string(resource.ScopePersona), "finance"
 	first, err := lf.lander.Land(context.Background(), persona, strings.NewReader("id\n1\n"), "text/csv", financeAdmin)

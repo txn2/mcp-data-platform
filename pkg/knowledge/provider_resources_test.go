@@ -716,14 +716,13 @@ func TestResourcesProvider_FetchAdmitsAnAdministrator(t *testing.T) {
 		t.Fatalf("fetch returned the wrong document: %+v", doc)
 	}
 
-	// The persona-admin arm answers the same way for the one library it covers,
-	// and no other.
-	personaAdmin := Caller{UserID: "sub-pa", Email: "pa@example.com", Roles: []string{"persona-admin:analyst"}}
-	if _, _, err := p.Fetch(context.Background(), "mcp:resource:res_p", personaAdmin); err != nil {
-		t.Fatalf("the analyst library's administrator was refused its file: %v", err)
+	// The retired persona-admin role reaches no library (#2899).
+	retired := Caller{UserID: "sub-pa", Email: "pa@example.com", Roles: []string{"persona-admin:analyst"}}
+	if _, _, err := p.Fetch(context.Background(), "mcp:resource:res_p", retired); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the retired persona-admin role reached a persona's file: err=%v", err)
 	}
-	if _, _, err := p.Fetch(context.Background(), "mcp:resource:res_u", personaAdmin); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("authority over one library reached another person's: err=%v", err)
+	if _, _, err := p.Fetch(context.Background(), "mcp:resource:res_u", retired); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the retired persona-admin role reached another person's file: err=%v", err)
 	}
 }
 

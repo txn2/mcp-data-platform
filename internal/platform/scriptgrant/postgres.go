@@ -112,3 +112,33 @@ func (s *PostgresStore) GrantedScriptIDs(ctx context.Context, c Caller) ([]strin
 	}
 	return ids, nil
 }
+
+// maxRoleScripts bounds the names RoleScriptNames returns.
+const maxRoleScripts = 50
+
+// roleScriptsSQL names the scripts granted to one role, by name.
+const roleScriptsSQL = `SELECT s.name FROM script_grants g JOIN scripts s ON s.id = g.script_id
+ WHERE g.principal_kind = 'role' AND g.principal = $1 ORDER BY s.name LIMIT $2`
+
+// RoleScriptNames returns the names of the scripts granted to role, by name,
+// at most 50: what Admin > Users says a role reaches before it is assigned to
+// a person (#2902).
+func (s *PostgresStore) RoleScriptNames(ctx context.Context, role string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, roleScriptsSQL, role, maxRoleScripts)
+	if err != nil {
+		return nil, fmt.Errorf("reading the scripts granted to a role: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("reading the scripts granted to a role: %w", err)
+		}
+		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the scripts granted to a role: %w", err)
+	}
+	return out, nil
+}

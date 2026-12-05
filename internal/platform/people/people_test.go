@@ -214,3 +214,42 @@ func TestObserveLogin(t *testing.T) {
 	login("pat@example.com", "Pat", "", "sub-pat", nil, false)
 	assert.Equal(t, []call{{"dana@example.com", "sub-dana"}, {"pat@example.com", "sub-pat"}}, calls)
 }
+
+// A role assigned in the platform is presented beside a managed person's
+// assigned personas and beside an unmanaged person's identity provider roles,
+// to a verified address only, never under No access, never to a key that
+// carries its own roles, and never with the reserved prefix (#2902).
+func TestAssign_AddsTheRolesAssignedInThePlatform(t *testing.T) {
+	snap := testSnapshot()
+	snap.Roles = map[string][]string{
+		"dana@example.com": {"finance-reports"},
+		"kim@example.com":  {"quarter-close", "dp_sales", persona.AssignedRole("admin")},
+		"lee@example.com":  {"finance-reports"},
+	}
+	r := NewResolver(&fakeLoader{snap: snap})
+	require.NoError(t, r.Reload(context.Background()))
+
+	got := r.Assign(oidc("dana@example.com", "sub-dana", true, "dp_sales"))
+	assert.Equal(t, []string{persona.AssignedRole("sales"), persona.AssignedRole("csr"), "finance-reports"}, got.Roles,
+		"a managed person: assigned personas, then assigned roles; identity provider roles ignored")
+
+	got = r.Assign(oidc("kim@example.com", "sub-kim", true, "dp_sales"))
+	assert.Equal(t, []string{"dp_sales", "quarter-close"}, got.Roles,
+		"an unmanaged person: identity provider roles, then assigned roles not already held, never the reserved prefix")
+
+	got = r.Assign(oidc("kim@example.com", "sub-kim", false, "dp_sales"))
+	assert.Equal(t, []string{"dp_sales"}, got.Roles, "an unverified address picks up no assigned role")
+
+	got = r.Assign(oidc("lee@example.com", "sub-lee", true, "dp_sales"))
+	assert.Equal(t, []string{}, got.Roles, "No access presents nothing")
+
+	key := &middleware.UserInfo{UserID: "apikey:k", Email: "kim@example.com", Roles: []string{"reader"}, RolesFromKey: true, AuthType: middleware.AuthTypeAPIKey}
+	got = r.Assign(key)
+	assert.Equal(t, []string{"reader"}, got.Roles, "a key with its own roles keeps them")
+
+	assert.Equal(t, []string{"finance-reports"}, r.Roles("Dana@Example.com"))
+	assert.Equal(t, []string{}, r.Roles("nobody@example.com"))
+	var none *Resolver
+	assert.Equal(t, []string{}, none.Roles("dana@example.com"))
+	assert.Equal(t, snap.Roles, r.Snapshot().Roles)
+}

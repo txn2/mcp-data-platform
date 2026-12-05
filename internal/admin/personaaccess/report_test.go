@@ -41,6 +41,27 @@ func everything(name string) *persona.Persona {
 	}
 }
 
+// A persona's people write its folder at the persona folder level only
+// (#2899), and never an external persona's.
+func TestEvaluateMembersWriteFolder(t *testing.T) {
+	for _, tc := range []struct {
+		level    string
+		external bool
+		want     bool
+	}{
+		{persona.PortalPersonaFolders, false, true},
+		{persona.PortalOwn, false, false},
+		{persona.PortalShared, false, false},
+		{persona.PortalPersonaFolders, true, false},
+	} {
+		p := everything("sales")
+		p.External = tc.external
+		p.Portal = &persona.PortalAccess{Resources: tc.level}
+		r := Evaluate(Subject{Persona: p}, inv())
+		assert.Equal(t, tc.want, r.Assignment.MembersWriteFolder, "level %s external %v", tc.level, tc.external)
+	}
+}
+
 // An external persona whose rules allow everything calls no tool, no
 // operation and no scratch table (#2257).
 func TestEvaluateExternalReachesNothing(t *testing.T) {
@@ -154,7 +175,7 @@ func TestEvaluateAssignment(t *testing.T) {
 	assert.Equal(t, AccountAutomated, r.AccountType)
 	assert.True(t, r.CallsExcludedByConfig)
 	assert.Equal(t, []string{"oidc-analysts"}, r.Assignment.RoleMapping)
-	assert.Equal(t, "persona-admin:analyst", r.Assignment.FolderWriterRole)
+	assert.Equal(t, p.PortalPermissions(nil).Resources == persona.PortalPersonaFolders, r.Assignment.MembersWriteFolder)
 	assert.Equal(t, []RoleOverlap{{Role: "staff", Persona: "engineer", Priority: 20}}, r.Assignment.RoleOverlaps)
 }
 
