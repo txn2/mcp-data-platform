@@ -189,7 +189,10 @@ func TestIssue1899_TheTableSamplerReportsSizesAndTheTransactionAge(t *testing.T)
 // a tile drawn or an orphan reclaimed, cannot hide it from the byte count.
 func TestIssue1899_AnUploadRaisesTheResourcesCountBeforeTheListing(t *testing.T) {
 	const uploaded1899 = 1 << 20
-	c := connect(t)
+	// The session outlives every attempt: one opened for sessionTimeout
+	// expired during the third, and the upload failed with the session's
+	// own deadline rather than anything the platform did.
+	c := connectFor(t, attempts1899+2*time.Minute)
 	labels := map[string]string{"bucket": issue1899Bucket, "purpose": "resources"}
 	// Attempts continue until one has a window to itself or attempts1899
 	// passes (#2857): three attempts on a runner with no idle CPU each took
