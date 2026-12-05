@@ -449,9 +449,11 @@ func TestIssue1648_UpstreamRefusalsReachTheModelUnchanged(t *testing.T) {
 
 // TestIssue1648_SignedJWTReusesTheTokenUntilItNearsExpiry is the caching
 // criterion, observed where it matters: in the tokens the upstream actually
-// received.
+// received. The cache is each process's own, so every call goes to one
+// replica: through the proxy the two calls reach two replicas, and they
+// matched only when both minted within one second.
 func TestIssue1648_SignedJWTReusesTheTokenUntilItNearsExpiry(t *testing.T) {
-	c := connect(t)
+	c := connectAt(t, replicas(t)[0].base, devAPIKey())
 	f := issue1648StartFixture(t)
 	base := f.register("cache", issue1648Expect{
 		key: []byte(issue1648Secret), iss: issue1648Issuer, requires: "HS256",
