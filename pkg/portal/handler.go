@@ -768,6 +768,12 @@ type meResponse struct {
 	Sharing bool `json:"sharing" example:"true"`
 	// EmbedHosts: hosts an HTML asset may frame and play media from (#2069), enforced in the asset frame.
 	EmbedHosts []string `json:"embed_hosts" example:"https://fast.wistia.net,https://player.vimeo.com"`
+	// WritePersonaFolders is the persona folders in Resources this caller
+	// adds to, replaces and deletes in, by the rule the resource routes
+	// authorize with (#2899): each persona they hold whose Resources level
+	// gives its people the folder. An administrator writes every folder
+	// whatever this says. [] for none.
+	WritePersonaFolders []string `json:"write_persona_folders" example:"sales"`
 }
 
 // getMe handles GET /api/v1/portal/me.
@@ -797,6 +803,8 @@ func (h *Handler) getMe(w http.ResponseWriter, r *http.Request) {
 		Portal:         h.access.Portal(user),
 		Sharing:        h.sharingAllowed(user),
 		EmbedHosts:     h.embedHosts(r),
+		// Filled below from the persona the caller resolves to.
+		WritePersonaFolders: []string{},
 	}
 	// Cookie sessions carry a CSRF token the SPA echoes on mutations; API-key
 	// callers are exempt. Issued here since only /me needs it.
@@ -808,6 +816,9 @@ func (h *Handler) getMe(w http.ResponseWriter, r *http.Request) {
 		if info := h.deps.PersonaResolver(user.Roles); info != nil {
 			resp.Persona = info.Name
 			resp.Tools = info.Tools
+			var claims resource.Claims
+			claims.SetPersonas(persona.Names(info.Name))
+			resp.WritePersonaFolders = claims.WritePersonas
 		}
 	}
 

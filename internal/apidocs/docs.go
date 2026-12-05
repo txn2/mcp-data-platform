@@ -9630,6 +9630,179 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/people/{email}/roles": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Assigns a role to the person in the platform (#2902). They present it on their next request beside the roles of their assigned personas, or beside their identity provider roles when no persona is assigned, so it reaches what the role reaches: automations granted to it and, for a person whose personas come from roles, the personas that list it. An address the identity provider has not verified picks up no assigned role. Refused for a role starting with platform-persona:, which marks assigned personas, and for a role an identity provider would not send.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Assign a role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The role",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.RoleInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/roles/check": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What assigning the role would change, changing nothing (#2902): the personas it would give a person whose personas come from roles, the personas whose folder and prompts it opens (a persona listing a role makes its holder a member, whatever persona they hold), the automations granted to it, or the refusal the add would meet.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Check a role before assigning it",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The role",
+                        "name": "role",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.RoleCheck"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/roles/{role}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes a role assigned in the platform from the person, on their next request (#2902). A role from their identity provider is not removed here. Refused when it would leave nobody able to reach the administrator persona.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "Remove an assigned role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The person's address",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The role",
+                        "name": "role",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/peopleapi.PersonDetail"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/personas": {
             "get": {
                 "security": [
@@ -54337,6 +54510,22 @@ const docTemplate = `{
                 }
             }
         },
+        "people.AssignedRole": {
+            "type": "object",
+            "properties": {
+                "assigned_at": {
+                    "type": "string"
+                },
+                "assigned_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "role": {
+                    "type": "string",
+                    "example": "finance-reports"
+                }
+            }
+        },
         "people.Seen": {
             "type": "object",
             "properties": {
@@ -54649,6 +54838,13 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "assigned_roles": {
+                    "description": "AssignedRoles are the roles assigned to the person in the platform\n(#2902), presented on every request beside their personas' roles, or\nbeside their identity provider roles when no persona is assigned.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/people.AssignedRole"
+                    }
+                },
                 "email": {
                     "type": "string",
                     "example": "dana@example.com"
@@ -54910,6 +55106,48 @@ const docTemplate = `{
                 }
             }
         },
+        "peopleapi.RoleCheck": {
+            "type": "object",
+            "properties": {
+                "automations": {
+                    "description": "Automations are the automations granted to the role, by name.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "persona_folders": {
+                    "description": "Folders are the personas whose folder and prompts the role opens: a\npersona listing a role makes its holder a member whatever persona they\nhold.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "personas": {
+                    "description": "Personas are the personas the role would add; none for a person whose\npersonas are assigned in the platform.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/peopleapi.PersonaRef"
+                    }
+                },
+                "personas_assigned": {
+                    "description": "PersonasAssigned reports that the person's personas are assigned in\nthe platform, so roles do not choose them.",
+                    "type": "boolean"
+                },
+                "refused": {
+                    "description": "Refused is the refusal an add would meet, absent when it would be added.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/peopleapi.Refused"
+                        }
+                    ]
+                },
+                "role": {
+                    "type": "string",
+                    "example": "finance-reports"
+                }
+            }
+        },
         "peopleapi.RoleGrant": {
             "type": "object",
             "properties": {
@@ -54918,6 +55156,15 @@ const docTemplate = `{
                 },
                 "role": {
                     "type": "string"
+                }
+            }
+        },
+        "peopleapi.RoleInput": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "type": "string",
+                    "example": "finance-reports"
                 }
             }
         },
@@ -55221,9 +55468,9 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
-                "folder_writer_role": {
-                    "description": "FolderWriterRole writes the persona's folder; administrators do too.",
-                    "type": "string"
+                "members_write_folder": {
+                    "description": "MembersWriteFolder reports whether the persona's people add to,\nreplace and delete in its folder: its Resources level is the persona\nfolder level (#2899). Administrators write it either way.",
+                    "type": "boolean"
                 },
                 "role_mapping": {
                     "description": "RoleMapping are the roles personas.role_mapping assigns to this\npersona outright, before roles and priority are compared.",
@@ -57392,6 +57639,16 @@ const docTemplate = `{
                 "user_id": {
                     "type": "string",
                     "example": "550e8400-e29b-41d4-a716-446655440000"
+                },
+                "write_persona_folders": {
+                    "description": "WritePersonaFolders is the persona folders in Resources this caller\nadds to, replaces and deletes in, by the rule the resource routes\nauthorize with (#2899): each persona they hold whose Resources level\ngives its people the folder. An administrator writes every folder\nwhatever this says. [] for none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "sales"
+                    ]
                 }
             }
         },

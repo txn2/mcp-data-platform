@@ -38,7 +38,7 @@ func Apply(ctx context.Context, claims *resource.Claims, pr *persona.Registry, m
 	perms := per.PortalPermissions(nil)
 	claims.NoGlobal = per.External
 	if per.External {
-		claims.Personas, claims.AdminOfPersonas = nil, nil
+		claims.Personas, claims.WritePersonas = nil, nil
 	}
 	return byLevel(claims, per, perms, method)
 }
@@ -65,7 +65,7 @@ func byLevel(claims *resource.Claims, per *persona.Persona, perms persona.Portal
 			return nil, refused(uploadsOff(per))
 		}
 	case persona.PortalOwn:
-		claims.Personas, claims.AdminOfPersonas = nil, nil
+		claims.Personas, claims.WritePersonas = nil, nil
 	}
 	return claims, nil
 }

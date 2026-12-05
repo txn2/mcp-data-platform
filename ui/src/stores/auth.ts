@@ -9,6 +9,13 @@ export interface UserProfile {
   roles: string[];
   is_admin: boolean;
   persona?: string;
+  /**
+   * The persona folders this caller adds to, replaces and deletes in (#2899):
+   * each persona they hold whose Resources level is "Own and persona folders".
+   * Absent from a server that predates the field, where no persona folder is
+   * written.
+   */
+  write_persona_folders?: string[];
   tools?: string[];
   /**
    * CSRF token bound to the browser session. Present only for cookie-based

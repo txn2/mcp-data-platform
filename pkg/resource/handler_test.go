@@ -369,7 +369,7 @@ func okExtractor(_ *http.Request) (*Claims, error) {
 }
 
 // memberClaims is an ordinary caller: no platform-admin authority and no
-// persona-admin grant, so visibility is exactly their own scopes. The
+// persona folder write, so visibility is exactly their own scopes. The
 // not-visible tests use it, since an admin is deliberately NOT confined to their
 // visible scopes on a resource named by id (see CanAccessResource).
 func memberClaims() *Claims {
@@ -2121,15 +2121,14 @@ func TestHandleGetContent_EmptyS3ContentType(t *testing.T) {
 	}
 }
 
-// personaAdminExtractor is a caller who administers the "finance" persona but
-// belongs to it in no other sense: VisibleScopes grants them nothing there.
-func personaAdminExtractor(_ *http.Request) (*Claims, error) {
+// folderMemberExtractor is a person of the "finance" persona at its persona
+// folder level (#2899): they write its folder, and only its.
+func folderMemberExtractor(_ *http.Request) (*Claims, error) {
 	return &Claims{
-		Sub:             "pa-1",
-		Email:           "pa@example.com",
-		Personas:        []string{"analyst"},
-		Roles:           []string{"dp_persona-admin:finance"},
-		AdminOfPersonas: []string{"finance"},
+		Sub:           "pa-1",
+		Email:         "pa@example.com",
+		Personas:      []string{"finance"},
+		WritePersonas: []string{"finance"},
 	}, nil
 }
 
@@ -2144,7 +2143,7 @@ func TestByIDHandlers_AdminReachesPersonaResource(t *testing.T) {
 		extractor ClaimsExtractor
 	}{
 		{"platform admin", okExtractor},
-		{"persona admin", personaAdminExtractor},
+		{"persona folder member", folderMemberExtractor},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scopeID := "finance"
@@ -2187,17 +2186,17 @@ func TestByIDHandlers_AdminReachesPersonaResource(t *testing.T) {
 	}
 }
 
-// A persona admin's reach stops at the persona they administer.
-func TestByIDHandlers_PersonaAdminConfinedToTheirPersona(t *testing.T) {
+// A persona folder member's reach stops at the persona they belong to.
+func TestByIDHandlers_FolderMemberConfinedToTheirPersona(t *testing.T) {
 	store := newMockStore()
-	h := newTestHandler(store, nil, personaAdminExtractor)
+	h := newTestHandler(store, nil, folderMemberExtractor)
 	seedResource(store, nil, "res-other", ScopePersona, "engineering", "uploader-sub")
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/resources/res-other", http.NoBody)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
-		t.Fatalf("GET = %d, want 404 for a persona they do not administer", rec.Code)
+		t.Fatalf("GET = %d, want 404 for a persona they do not belong to", rec.Code)
 	}
 }
 

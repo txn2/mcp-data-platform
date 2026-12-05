@@ -926,6 +926,7 @@ internal/httpserver/peoplewire -> internal/logsan
 internal/httpserver/peoplewire -> internal/platform/connreach
 internal/httpserver/peoplewire -> internal/platform/notifydelivery
 internal/httpserver/peoplewire -> internal/platform/people
+internal/httpserver/peoplewire -> internal/platform/scriptgrant
 internal/httpserver/peoplewire -> internal/platform/settingsjson
 internal/httpserver/peoplewire -> internal/portal/access
 internal/httpserver/peoplewire -> internal/portal/portaldomain

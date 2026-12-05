@@ -311,11 +311,12 @@ func (p *movePlatform) row(t *testing.T) *resource.Resource {
 }
 
 // owner is the person whose library the file starts in. They belong to the ops
-// persona and hold no admin role anywhere, which is the acceptance case.
+// persona at its persona folder level (#2899) and hold no admin role anywhere,
+// which is the acceptance case.
 func owner() *resource.Claims {
 	return &resource.Claims{
 		Sub: "sub-1", Email: "me@example.com",
-		Personas: []string{"ops"}, Roles: []string{"analyst"},
+		Personas: []string{"ops"}, WritePersonas: []string{"ops"}, Roles: []string{"analyst"},
 	}
 }
 

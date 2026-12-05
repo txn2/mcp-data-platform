@@ -705,18 +705,16 @@ func TestResolveStillRefusesACallerWithNoWayToTheFile(t *testing.T) {
 		"the refusal is the URI the author wrote and fixed wording, nothing else")
 }
 
-// TestResolveAdmitsAPersonaAdministratorOfThatLibrary pins the middle case the
-// widening also covers: authority over one persona's library, held by somebody
-// who is not a platform administrator and is not a member of it.
-func TestResolveAdmitsAPersonaAdministratorOfThatLibrary(t *testing.T) {
+// TestResolveRefusesTheRetiredPersonaAdminRole: authority over a persona's
+// library without belonging to it no longer exists (#2899), so the retired
+// persona-admin role reaches nothing.
+func TestResolveRefusesTheRetiredPersonaAdminRole(t *testing.T) {
 	claims := resource.BuildClaims(anyPerson, author, "", []string{"persona-admin:finance"}, false)
 	a := assetrefs.Author{Claims: claims, ReadsAsset: ownedByAnyPerson}
 
-	declared, err := declarer(newFakeRefs()).Resolve(t.Context(), []string{chartURI}, a, "")
+	_, err := declarer(newFakeRefs()).Resolve(t.Context(), []string{chartURI}, a, "")
 
-	require.NoError(t, err)
-	require.Len(t, declared, 1)
-	assert.Equal(t, "res-chart", declared[0].TargetID)
+	require.ErrorIs(t, err, assetrefs.ErrRefused)
 }
 
 // TestResolveAssetArmNeededNoWidening states why the asset arm of the same

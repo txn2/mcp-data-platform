@@ -1421,8 +1421,8 @@ export const handlers = [
       // The phone-width suite signs in as a non-admin too (#2463); it sets
       // this key before the portal loads.
       ...(mockSignedInAsAnalyst()
-        ? { roles: ["analyst"], is_admin: false, persona: "analyst" }
-        : { roles: ["admin"], is_admin: true, persona: "admin" }),
+        ? { roles: ["analyst"], is_admin: false, persona: "analyst", write_persona_folders: ["analyst"] }
+        : { roles: ["admin"], is_admin: true, persona: "admin", write_persona_folders: ["admin"] }),
       tools: [
         "trino_query",
         "trino_describe_table",

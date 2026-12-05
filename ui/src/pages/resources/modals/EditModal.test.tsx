@@ -89,8 +89,8 @@ async function pickLibrary(name: string) {
 }
 
 describe("the library field on the edit dialog", () => {
-  it("moves the file into a persona the owner belongs to", async () => {
-    signIn();
+  it("moves the file into a persona folder the owner writes (#2899)", async () => {
+    signIn({ write_persona_folders: ["ops"] });
     renderModal();
 
     await pickLibrary("ops persona");
@@ -101,12 +101,12 @@ describe("the library field on the edit dialog", () => {
   });
 
   it("says who will see the file and that its address changes", async () => {
-    signIn();
+    signIn({ write_persona_folders: ["ops"] });
     renderModal();
 
     await pickLibrary("ops persona");
     const note = screen.getByTestId("library-move-note").textContent ?? "";
-    expect(note).toContain("ops persona can see it");
+    expect(note).toContain("Everyone in the ops persona shares this folder");
     // The URI change is the part nobody expects, so the note says outright that
     // the address already written down keeps working.
     expect(note).toContain("URI changes");
@@ -173,8 +173,14 @@ describe("the library field on the edit dialog", () => {
     expect(await screen.findByRole("option", { name: "finance persona" })).toBeTruthy();
   });
 
-  it("offers a reader neither the global library nor a persona they have no claim on", async () => {
+  it("is absent for a person who only reads their persona's folder, as the upload is (#2899)", () => {
     signIn();
+    renderModal();
+    expect(screen.queryByRole("combobox", { name: "Top-level folder" })).toBeNull();
+  });
+
+  it("offers a reader neither the global library nor a persona they have no claim on", async () => {
+    signIn({ write_persona_folders: ["ops"] });
     renderModal();
 
     await openLibraryPicker();

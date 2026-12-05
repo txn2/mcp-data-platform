@@ -32,7 +32,7 @@ export function DestinationPicker({
   value: string;
   onChange: (key: string) => void;
   disabled: boolean;
-  /** Persona libraries the caller belongs to and may not upload into. */
+  /** Persona folders the caller reads and does not add to (#2899). */
   withheld?: string[];
 }) {
   const picked = choices.find((c) => targetKey(c) === value);
@@ -56,9 +56,8 @@ export function DestinationPicker({
       )}
       {withheld.map((name) => (
         <p key={name} className="text-xs text-muted-foreground" data-testid="upload-withheld-persona">
-          The {name} persona library is not offered: adding a file to it takes a role ending in{" "}
-          <code className="font-mono">persona-admin:{name}</code>. Upload it here, then open it and move
-          it with Edit details &gt; Library.
+          The {name} persona folder is not offered: your persona's Resources setting lets you read it, not add to it. An
+          administrator changes that in the persona.
         </p>
       ))}
     </div>

@@ -102,16 +102,19 @@ func TestResourceSubject_RequiresAuthorityToChangeTheFile(t *testing.T) {
 	_, ok = subject(context.Background(), "res_1", tableregister.Caller{UserID: "u2", Persona: "finance"})
 	assert.False(t, ok, "a reader of the scope is not an owner of the file")
 
-	// Authority over the scope is: a platform administrator, and the
-	// administrator of the persona it lives in.
+	// Authority over the scope is: a platform administrator, and a person of
+	// the persona whose Resources level gives its people the folder (#2899).
 	_, ok = subject(context.Background(), "res_1", tableregister.Caller{UserID: "u9", IsAdmin: true})
 	assert.True(t, ok, "a platform administrator")
 	_, ok = subject(context.Background(), "res_1",
 		tableregister.Caller{UserID: "u9", Roles: []string{"dp_persona-admin:finance"}})
-	assert.True(t, ok, "the administrator of the persona the resource belongs to")
-	_, ok = subject(context.Background(), "res_1",
-		tableregister.Caller{UserID: "u9", Roles: []string{"dp_persona-admin:sales"}})
-	assert.False(t, ok, "the administrator of some other persona")
+	assert.False(t, ok, "the retired persona-admin role")
+	t.Cleanup(func() { resource.InstallPersonaFolderRule(nil) })
+	resource.InstallPersonaFolderRule(func(names []string) []string { return names })
+	_, ok = subject(context.Background(), "res_1", tableregister.Caller{UserID: "u9", Persona: "finance"})
+	assert.True(t, ok, "a person of the persona at its persona folder level")
+	_, ok = subject(context.Background(), "res_1", tableregister.Caller{UserID: "u9", Persona: "sales"})
+	assert.False(t, ok, "a person of some other persona")
 }
 
 // A person a file was shared with to edit may register a table over it, as

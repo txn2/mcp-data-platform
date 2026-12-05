@@ -126,7 +126,7 @@ describe("how the upload dialog names the library it failed to write to", () => 
   });
 
   it("names a persona library the caller was sent to", async () => {
-    signIn({ roles: ["dp_persona-admin:finance"] });
+    signIn({ persona: "finance", write_persona_folders: ["finance"] });
     const { container } = renderModal(false, { scope: "persona", scope_id: "finance" });
 
     const text = await submitAndReadAlert(container);
@@ -136,20 +136,25 @@ describe("how the upload dialog names the library it failed to write to", () => 
   });
 });
 
-// #1866: on the All view the dialog offered a persona member only their own
-// library and said nothing of the persona library they belong to.
-describe("the persona library the dialog does not offer", () => {
-  it("is named with the role that grants it and the move that gets a file there", () => {
+// #1866, #2899: on the All view a persona folder the caller reads and does not
+// write is named with the setting that decides it.
+describe("the persona folder the dialog does not offer", () => {
+  it("is named with the persona's Resources setting", () => {
     signIn();
     renderModal(false, null);
     const note = screen.getByTestId("upload-withheld-persona");
-    expect(note).toHaveTextContent("The ops persona library is not offered");
-    expect(note).toHaveTextContent("persona-admin:ops");
-    expect(note).toHaveTextContent("Edit details > Library");
+    expect(note).toHaveTextContent("The ops persona folder is not offered");
+    expect(note).toHaveTextContent("your persona's Resources setting lets you read it, not add to it");
   });
 
-  it("is not named to a caller who may upload into it", () => {
-    signIn({ roles: ["dp_persona-admin:ops"] });
+  it("is offered, and not named, to a caller who writes it", () => {
+    signIn({ write_persona_folders: ["ops"] });
+    renderModal(false, null);
+    expect(screen.queryByTestId("upload-withheld-persona")).not.toBeInTheDocument();
+  });
+
+  it("is not named to a caller who may upload into it as an administrator", () => {
+    signIn({ is_admin: true });
     renderModal(false, null);
     expect(screen.queryByTestId("upload-withheld-persona")).not.toBeInTheDocument();
   });

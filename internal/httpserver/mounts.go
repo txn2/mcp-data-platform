@@ -287,11 +287,7 @@ func buildResourceClaims(user *portal.User, pr *persona.Registry, adminPersona s
 		Roles: user.Roles,
 	}
 	if pr != nil {
-		for _, per := range pr.All() {
-			if rolesIntersect(user.Roles, per.Roles) {
-				claims.Personas = append(claims.Personas, per.Name)
-			}
-		}
+		claims.SetPersonas(memberPersonas(user.Roles, pr))
 		// Membership reaches every persona library the roles match; who
 		// administers is the one rule every surface asks (#2228).
 		claims.IsAdmin = pr.AdminRule(adminPersona)(user.Roles)
@@ -299,21 +295,27 @@ func buildResourceClaims(user *portal.User, pr *persona.Registry, adminPersona s
 	if len(claims.Personas) == 0 {
 		return nil, resource.ErrForbidden
 	}
-	claims.AdminOfPersonas = extractPersonaAdminRoles(user.Roles)
 	return claims, nil
 }
 
-// personaAdminInfix is the role substring that marks a persona-admin grant.
-// Roles may carry an arbitrary prefix (e.g., "dp_persona-admin:finance").
-const personaAdminInfix = "persona-admin:"
-
-// extractPersonaAdminRoles extracts persona names from roles containing
-// the "persona-admin:" pattern, tolerating any prefix.
-func extractPersonaAdminRoles(roles []string) []string {
+// memberPersonas is the persona libraries a caller belongs to: every persona
+// whose roles their roles meet, and every persona they resolve to, which
+// takes in a persona assigned in Admin > Users and one the role mapping names
+// (#2899). A person assigned persona P presents only the platform's reserved
+// role for P, which no persona lists, so matching roles alone left them out of
+// P's folder.
+func memberPersonas(roles []string, pr *persona.Registry) []string {
 	var out []string
-	for _, r := range roles {
-		if _, name, ok := strings.Cut(r, personaAdminInfix); ok && name != "" {
-			out = append(out, name)
+	for _, per := range pr.All() {
+		if rolesIntersect(roles, per.Roles) {
+			out = append(out, per.Name)
+		}
+	}
+	if per, ok := pr.GetForRoles(roles); ok {
+		for _, name := range persona.Names(per.Name) {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
 		}
 	}
 	return out

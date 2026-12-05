@@ -11,7 +11,8 @@ import {
   libraryCopy,
   libraryOptions,
   moveTargets,
-  personaAdminNames,
+  memberPersonas,
+  writesPersonaFolder,
   personRoot,
   rootFor,
   rootsFor,
@@ -32,22 +33,22 @@ function reader(overrides: Partial<UserProfile> = {}): UserProfile {
   };
 }
 
-describe("persona-admin grants read from roles", () => {
-  it("takes the persona name off a role however it is prefixed", () => {
-    expect(personaAdminNames(["persona-admin:finance"])).toEqual(["finance"]);
-    expect(personaAdminNames(["dp_persona-admin:engineering"])).toEqual(["engineering"]);
+// #2899: the persona folders a caller writes are the ones /me names, and a
+// combined persona (#2882) is each of its personas.
+describe("persona folders a caller holds and writes", () => {
+  it("splits a combined persona into its personas, primary first", () => {
+    expect(memberPersonas(reader({ persona: "sales+support" }))).toEqual(["sales", "support"]);
+    expect(memberPersonas(reader({ persona: undefined }))).toEqual([]);
+    expect(memberPersonas(null)).toEqual([]);
   });
 
-  it("collects every grant and ignores the roles that are not one", () => {
-    expect(personaAdminNames(["dp_persona-admin:finance", "dp_analyst", "dp_persona-admin:ops"])).toEqual([
-      "finance",
-      "ops",
-    ]);
-  });
-
-  it("is not a grant when the role names no persona", () => {
-    expect(personaAdminNames(["persona-admin:"])).toEqual([]);
-    expect(personaAdminNames(["dp_admin"])).toEqual([]);
+  it("writes a folder /me names for a persona the caller holds, and no other", () => {
+    const user = reader({ persona: "sales+support", write_persona_folders: ["sales", "finance"] });
+    expect(writesPersonaFolder(user, "sales")).toBe(true);
+    expect(writesPersonaFolder(user, "support")).toBe(false);
+    expect(writesPersonaFolder(user, "finance")).toBe(false);
+    expect(writesPersonaFolder(user, "")).toBe(false);
+    expect(writesPersonaFolder(reader(), "analyst")).toBe(false);
   });
 });
 
@@ -89,12 +90,12 @@ describe("who may add to a library", () => {
     expect(canWriteScope(reader(), { scope: "global", scope_id: "" })).toBe(false);
   });
 
-  it("refuses a reader a persona library they only belong to", () => {
+  it("refuses a reader a persona folder /me does not say they write", () => {
     expect(canWriteScope(reader(), { scope: "persona", scope_id: "analyst" })).toBe(false);
   });
 
-  it("grants the persona a persona-admin role names, and only that one", () => {
-    const user = reader({ roles: ["dp_analyst", "dp_persona-admin:analyst"] });
+  it("grants the persona folder /me says they write, and only that one", () => {
+    const user = reader({ write_persona_folders: ["analyst"] });
     expect(canWriteScope(user, { scope: "persona", scope_id: "analyst" })).toBe(true);
     expect(canWriteScope(user, { scope: "persona", scope_id: "finance" })).toBe(false);
     expect(canWriteScope(user, { scope: "global", scope_id: "" })).toBe(false);
@@ -139,27 +140,32 @@ describe("what a library is called", () => {
     expect(libraryCopy({ scope: "user", scope_id: "sub-x" }, external).audience).toContain("staff who look after files from outside the organization");
     expect(libraryCopy({ scope: "global", scope_id: "" }).name).toBe("Global");
     expect(libraryCopy({ scope: "persona", scope_id: "analyst" }).name).toBe("analyst persona");
-    expect(libraryCopy({ scope: "persona", scope_id: "analyst" }).audience).toContain("analyst");
+    expect(libraryCopy({ scope: "persona", scope_id: "analyst" }).audience).toBe(
+      "Everyone in the analyst persona shares this folder: they see, add, replace and delete its files.",
+    );
+    expect(libraryCopy({ scope: "persona", scope_id: "analyst" }, reader()).audience).toContain(
+      "Your persona's Resources setting lets you read this folder, not add to it",
+    );
+    expect(libraryCopy({ scope: "persona", scope_id: "analyst" }, reader({ write_persona_folders: ["analyst"] })).audience).toContain(
+      "shares this folder",
+    );
   });
 
   it("says who fills a library the caller cannot", () => {
     expect(libraryCopy({ scope: "global", scope_id: "" }).source).toContain("platform administrators");
     expect(libraryCopy({ scope: "persona", scope_id: "finance" }).source).toContain(
-      "finance persona's administrators",
+      "an administrator changes that in the persona",
     );
   });
 });
 
 describe("the libraries a resource can be moved to", () => {
-  it("offers a persona the caller merely belongs to, which Upload does not", () => {
-    const targets = moveTargets(reader(), []);
-    expect(targets.map((t) => targetKey(t))).toEqual([
-      "user:analyst@example.com",
-      "persona:analyst",
-    ]);
-    // The looser arm is the whole point: belonging is enough to receive a file
-    // you already own, while adding a new one still takes the admin role.
-    expect(canWriteScope(reader(), { scope: "persona", scope_id: "analyst" })).toBe(false);
+  // #2899: a move into a persona folder follows the upload rule.
+  it("offers a persona folder exactly when the caller writes it", () => {
+    expect(moveTargets(reader(), []).map((t) => targetKey(t))).toEqual(["user:analyst@example.com"]);
+    const writer = reader({ write_persona_folders: ["analyst"] });
+    expect(moveTargets(writer, []).map((t) => targetKey(t))).toEqual(["user:analyst@example.com", "persona:analyst"]);
+    expect(canWriteScope(writer, { scope: "persona", scope_id: "analyst" })).toBe(true);
   });
 
   it("offers nothing but their own library to a reader in no persona", () => {
@@ -167,16 +173,16 @@ describe("the libraries a resource can be moved to", () => {
     expect(targets.map((t) => targetKey(t))).toEqual(["user:analyst@example.com"]);
   });
 
-  it("names a persona once even when the caller both belongs to it and administers it", () => {
-    const targets = moveTargets(reader({ persona: "finance", roles: ["dp_persona-admin:finance"] }), []);
-    expect(targets.filter((t) => t.scope === "persona")).toHaveLength(1);
+  it("offers each persona of a combined persona the caller writes, once", () => {
+    const targets = moveTargets(reader({ persona: "finance+ops", write_persona_folders: ["finance", "ops", "finance"] }), []);
+    expect(targets.filter((t) => t.scope === "persona").map(targetKey)).toEqual(["persona:finance", "persona:ops"]);
   });
 
   // A reader is never offered a persona out of the deployment's list, whatever
   // list they are handed: the fetched names are the administrator's, and the
   // page that has no administrator to fetch them for passes none.
   it("offers a reader nothing out of a persona list they hold no authority over", () => {
-    const targets = moveTargets(reader(), ["finance", "ops"]);
+    const targets = moveTargets(reader({ write_persona_folders: ["analyst"] }), ["finance", "ops"]);
     expect(targets.map((t) => targetKey(t))).toEqual([
       "user:analyst@example.com",
       "persona:analyst",
@@ -264,11 +270,15 @@ describe("the library a resource is in now", () => {
 
 describe("the options the Library picker offers", () => {
   it("puts the current library first and never twice", () => {
-    const options = libraryOptions({ scope: "user", scope_id: "analyst@example.com" }, reader(), []);
+    const options = libraryOptions({ scope: "user", scope_id: "analyst@example.com" }, reader({ write_persona_folders: ["analyst"] }), []);
     expect(options.map((t) => targetKey(t))).toEqual([
       "user:analyst@example.com",
       "persona:analyst",
     ]);
+  });
+
+  it("offers nothing when a reader may move the file nowhere else", () => {
+    expect(libraryOptions({ scope: "user", scope_id: "analyst@example.com" }, reader(), [])).toEqual([]);
   });
 
   it("offers the current library even when the caller could not move it there", () => {
@@ -302,10 +312,11 @@ describe("the top-level folders a caller sees", () => {
     expect(keys).toContain("shared-with-me");
   });
 
-  it("names a persona the caller only administers, alongside the one they are in", () => {
-    const keys = rootsFor(reader({ roles: ["dp_analyst", "dp_persona-admin:finance"] }), []).map((r) => r.key);
+  it("names each persona of a combined persona as its own folder", () => {
+    const keys = rootsFor(reader({ persona: "analyst+finance" }), []).map((r) => r.key);
     expect(keys).toContain("analyst");
     expect(keys).toContain("finance");
+    expect(keys).not.toContain("analyst+finance");
   });
 
   // Listing is membership-scoped for an ordinary caller, so a persona they are
@@ -333,16 +344,12 @@ describe("where an upload may land", () => {
     expect(uploadTargets(reader(), []).map(targetKey)).toEqual(["user:analyst@example.com"]);
   });
 
-  // A persona a reader BELONGS to accepts a file they already own but not a new
-  // upload, which is the one arm where CanMoveToLibrary is looser than
-  // CanWriteScope. The move picker offers it; this must not.
-  it("leaves out a persona the caller only belongs to", () => {
+  it("leaves out a persona folder the caller only reads", () => {
     expect(uploadTargets(reader(), []).map(targetKey)).not.toContain("persona:analyst");
-    expect(moveTargets(reader(), []).map(targetKey)).toContain("persona:analyst");
   });
 
-  it("includes a persona the caller administers", () => {
-    const keys = uploadTargets(reader({ roles: ["dp_persona-admin:finance"] }), []).map(targetKey);
+  it("includes a persona folder the caller writes", () => {
+    const keys = uploadTargets(reader({ persona: "finance", write_persona_folders: ["finance"] }), []).map(targetKey);
     expect(keys).toContain("persona:finance");
   });
 
@@ -357,12 +364,18 @@ describe("where an upload may land", () => {
 // #1866: the persona library a member cannot upload into is named, so its
 // absence from the destinations reads as a boundary rather than a gap.
 describe("the persona libraries an upload is withheld from", () => {
-  it("names the persona a reader belongs to and does not administer", () => {
+  it("names the persona folder a reader reads and does not write", () => {
     expect(withheldUploadPersonas(reader())).toEqual(["analyst"]);
+    expect(withheldUploadPersonas(reader({ persona: "analyst+ops", write_persona_folders: ["ops"] }))).toEqual(["analyst"]);
   });
 
-  it("names nothing once the caller administers that persona", () => {
-    expect(withheldUploadPersonas(reader({ roles: ["dp_persona-admin:analyst"] }))).toEqual([]);
+  it("names nothing once the caller writes that folder", () => {
+    expect(withheldUploadPersonas(reader({ write_persona_folders: ["analyst"] }))).toEqual([]);
+  });
+
+  it("names nothing at Own folder, which shows no persona folder, or for an external person", () => {
+    expect(withheldUploadPersonas(reader({ portal: { resources: "own" } }))).toEqual([]);
+    expect(withheldUploadPersonas(reader({ portal: { external: true, resources: "shared" } }))).toEqual([]);
   });
 
   it("names nothing for an administrator, who may upload anywhere", () => {
@@ -376,7 +389,7 @@ describe("the persona libraries an upload is withheld from", () => {
 });
 
 describe("resources levels (#2225)", () => {
-  const base = { user_id: "u1", roles: ["persona-admin:ops"], is_admin: false, persona: "ops" };
+  const base = { user_id: "u1", roles: ["dp_ops"], is_admin: false, persona: "ops", write_persona_folders: ["ops"] };
 
   it("writes nothing at Read and only the caller's own folder at Own folder", () => {
     const own = { scope: "user" as const, scope_id: "u1" };

@@ -72,7 +72,7 @@ function evaluate(p: PersonaCreateRequest): EffectiveAccess {
     admin_persona: "admin",
     account_type: ext ? "external" : p.service_account ? "automated" : "internal",
     calls_excluded_by_config: false,
-    assignment: { roles: p.roles, role_mapping: [], folder_reader_roles: p.roles, folder_writer_role: `persona-admin:${p.name}`, role_overlaps: [] },
+    assignment: { roles: p.roles, role_mapping: [], folder_reader_roles: p.roles, members_write_folder: true, role_overlaps: [] },
     tools: { total: tools.length, callable: tools.filter((t) => t.callable).length, items: tools },
     connections: { total: conns.length, allowed: conns.filter((c) => c.decision === "allow").length, items: conns },
     api_operations: { total: ops.length, callable: ops.filter((o) => o.callable).length, items: ops },

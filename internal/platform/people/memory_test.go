@@ -15,6 +15,7 @@ type memory struct {
 	people   map[string]*Entry
 	aliases  map[string]string
 	assigned map[string][]string
+	roles    map[string][]string
 	seen     map[string]Seen
 	// moves is what is addressed to an address, moved when it becomes an
 	// alias.
@@ -23,7 +24,7 @@ type memory struct {
 }
 
 func newMemory(people ...Entry) *memory {
-	m := &memory{people: map[string]*Entry{}, aliases: map[string]string{}, assigned: map[string][]string{}, seen: map[string]Seen{}, moves: map[string]AliasMoves{}}
+	m := &memory{people: map[string]*Entry{}, aliases: map[string]string{}, assigned: map[string][]string{}, roles: map[string][]string{}, seen: map[string]Seen{}, moves: map[string]AliasMoves{}}
 	for i := range people {
 		e := people[i]
 		m.people[e.Email] = &e
@@ -39,9 +40,12 @@ func (m *memory) Load(context.Context) (Snapshot, error) {
 	}
 	snap := Snapshot{
 		Aliases: map[string]string{}, Subjects: map[string]string{}, Primary: map[string]string{},
-		Assigned: map[string][]string{}, NoAccess: map[string]bool{},
+		Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{},
 	}
 	maps.Copy(snap.Aliases, m.aliases)
+	for e, roles := range m.roles {
+		snap.Roles[e] = slices.Clone(roles)
+	}
 	for e, names := range m.assigned {
 		snap.Assigned[e] = slices.Clone(names)
 	}
@@ -228,3 +232,37 @@ func (m *memory) Addresses(_ context.Context, email string) ([]Address, error) {
 }
 
 var errDown = errors.New("database down")
+
+func (m *memory) AssignedRoles(_ context.Context, email string) ([]AssignedRole, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]AssignedRole, 0, len(m.roles[email]))
+	for _, r := range m.roles[email] {
+		out = append(out, AssignedRole{Role: r, By: "admin@example.com"})
+	}
+	return out, m.fail
+}
+
+func (m *memory) AddRole(_ context.Context, email, role, _ string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail != nil {
+		return false, m.fail
+	}
+	if slices.Contains(m.roles[email], role) {
+		return false, nil
+	}
+	m.roles[email] = append(m.roles[email], role)
+	return true, nil
+}
+
+func (m *memory) RemoveRole(_ context.Context, email, role string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail != nil {
+		return false, m.fail
+	}
+	before := len(m.roles[email])
+	m.roles[email] = slices.DeleteFunc(m.roles[email], func(r string) bool { return r == role })
+	return len(m.roles[email]) < before, nil
+}

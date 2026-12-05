@@ -168,3 +168,28 @@ func TestPostgresFailures(t *testing.T) {
 	require.Error(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestPostgresRoleScriptNames(t *testing.T) {
+	s, mock := newStore(t)
+	mock.ExpectQuery("JOIN scripts s").WithArgs("dp_reports", maxRoleScripts).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("Quarter close").AddRow("Weekly sales"))
+	names, err := s.RoleScriptNames(context.Background(), "dp_reports")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Quarter close", "Weekly sales"}, names)
+
+	mock.ExpectQuery("JOIN scripts s").WillReturnRows(sqlmock.NewRows([]string{"name"}))
+	names, err = s.RoleScriptNames(context.Background(), "nobody")
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, names, "none is [] never null")
+
+	mock.ExpectQuery("JOIN scripts s").WillReturnError(errors.New("boom"))
+	_, err = s.RoleScriptNames(context.Background(), "x")
+	require.Error(t, err)
+	mock.ExpectQuery("JOIN scripts s").WillReturnRows(sqlmock.NewRows([]string{"name", "extra"}).AddRow("a", 1))
+	_, err = s.RoleScriptNames(context.Background(), "x")
+	require.Error(t, err)
+	mock.ExpectQuery("JOIN scripts s").WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("a").RowError(0, errors.New("row")))
+	_, err = s.RoleScriptNames(context.Background(), "x")
+	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

@@ -28,6 +28,8 @@ SELECT 'primary', email, primary_email FROM users WHERE primary_email IS NOT NUL
 UNION ALL
 SELECT 'assigned', email, persona FROM user_personas
 UNION ALL
+SELECT 'role', email, role FROM user_roles
+UNION ALL
 SELECT 'no_access', email, '' FROM users WHERE no_access
 UNION ALL
 SELECT 'subject', s.address, s.subject FROM identity_subjects s
@@ -39,7 +41,7 @@ SELECT 'combine', '', COALESCE(value->>'combine', '') FROM platform_settings WHE
 func (s *Store) Load(ctx context.Context) (Snapshot, error) {
 	snap := Snapshot{
 		Aliases: map[string]string{}, Subjects: map[string]string{}, Primary: map[string]string{},
-		Assigned: map[string][]string{}, NoAccess: map[string]bool{},
+		Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{},
 	}
 	rows, err := s.db.QueryContext(ctx, loadQuery)
 	if err != nil {
@@ -67,6 +69,8 @@ func (snap *Snapshot) add(kind, key, value string) {
 		snap.Primary[key] = value
 	case "assigned":
 		snap.Assigned[key] = append(snap.Assigned[key], value)
+	case "role":
+		snap.Roles[key] = append(snap.Roles[key], value)
 	case "no_access":
 		snap.NoAccess[key] = true
 	case "subject":
@@ -483,4 +487,64 @@ func timePtr(t sql.NullTime) *time.Time {
 		return nil
 	}
 	return &t.Time
+}
+
+// AssignedRole is a role an administrator assigned to a person (#2902).
+type AssignedRole struct {
+	Role string     `json:"role" example:"finance-reports"`
+	By   string     `json:"assigned_by" example:"admin@example.com"`
+	At   *time.Time `json:"assigned_at,omitempty"`
+}
+
+// AssignedRoles reads the roles assigned to the person at email, by name.
+func (s *Store) AssignedRoles(ctx context.Context, email string) ([]AssignedRole, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT role, assigned_by, assigned_at FROM user_roles WHERE email = $1 ORDER BY role`, email)
+	if err != nil {
+		return nil, fmt.Errorf(errReadingPeople, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []AssignedRole{}
+	for rows.Next() {
+		var a AssignedRole
+		var at sql.NullTime
+		if err := rows.Scan(&a.Role, &a.By, &at); err != nil {
+			return nil, fmt.Errorf(errReadingPeople, err)
+		}
+		a.At = timePtr(at)
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(errReadingPeople, err)
+	}
+	return out, nil
+}
+
+// AddRole assigns role to the person at email; false when they held it.
+func (s *Store) AddRole(ctx context.Context, email, role, by string) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO user_roles (email, role, assigned_by) VALUES ($1, $2, $3) ON CONFLICT (email, role) DO NOTHING`,
+		email, role, by)
+	if err != nil {
+		return false, fmt.Errorf("assigning a role: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("assigning a role: %w", err)
+	}
+	return n > 0, nil
+}
+
+// RemoveRole takes role from the person at email; false when they did not
+// hold it.
+func (s *Store) RemoveRole(ctx context.Context, email, role string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM user_roles WHERE email = $1 AND role = $2`, email, role)
+	if err != nil {
+		return false, fmt.Errorf("removing a role: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("removing a role: %w", err)
+	}
+	return n > 0, nil
 }

@@ -59,7 +59,7 @@ func patchResource(t *testing.T, h *Handler, body map[string]any) *httptest.Resp
 // memberOfOps is the acceptance case: somebody who owns a file and belongs to a
 // persona, with no admin authority anywhere.
 func memberOfOps() *Claims {
-	return &Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}, Roles: []string{"analyst"}}
+	return &Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}, WritePersonas: []string{"ops"}, Roles: []string{"analyst"}}
 }
 
 func TestPatchMovesAResourceIntoAPersonaTheOwnerBelongsTo(t *testing.T) {

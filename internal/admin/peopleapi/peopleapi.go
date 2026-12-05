@@ -8,6 +8,7 @@
 package peopleapi //nolint:revive // max-public-structs: the exported types are the request and answer bodies of one admin surface (a person, their row and detail, the counts, the inputs each change takes and the refusal it can answer with), not a heap of unrelated types.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -30,6 +31,7 @@ import (
 const (
 	methodGet    = "GET "
 	methodPut    = "PUT "
+	methodDelete = "DELETE "
 	pathEmail    = "email"
 	keyAddress   = "address"
 	peoplePath   = "/api/v1/admin/people"
@@ -70,6 +72,9 @@ type Config struct {
 	Access Inventory
 	// Settings reads and writes personas.combine; nil serves no settings.
 	Settings SettingsStore
+	// RoleAutomations names the automations granted to a role, for the
+	// check before a role is assigned (#2902); nil names none.
+	RoleAutomations func(ctx context.Context, role string) ([]string, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -139,6 +144,10 @@ type PersonDetail struct {
 	// The personas the person would hold from their identity provider roles:
 	// what returning them to those roles gives.
 	FromIDP []PersonaRef `json:"identity_provider_personas"`
+	// AssignedRoles are the roles assigned to the person in the platform
+	// (#2902), presented on every request beside their personas' roles, or
+	// beside their identity provider roles when no persona is assigned.
+	AssignedRoles []people.AssignedRole `json:"assigned_roles"`
 }
 
 // PersonaInput assigns personas.
@@ -176,14 +185,17 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 		"POST " + peoplePath:                               h.add,
 		methodGet + personPath:                             h.get,
 		methodPut + personPath + "/personas":               h.assign,
-		"DELETE " + personPath + "/personas":               h.returnToIDP,
+		methodDelete + personPath + "/personas":            h.returnToIDP,
 		methodPut + personPath + "/no-access":              h.setNoAccess,
-		"DELETE " + personPath + "/no-access":              h.clearNoAccess,
+		methodDelete + personPath + "/no-access":           h.clearNoAccess,
 		"POST " + personPath + "/addresses":                h.addAddress,
 		methodGet + personPath + "/addresses/check":        h.checkAddress,
-		"DELETE " + personPath + "/addresses/{address}":    h.removeAddress,
+		methodDelete + personPath + "/addresses/{address}": h.removeAddress,
 		methodPut + personPath + "/primary":                h.makePrimary,
 		methodGet + personPath + "/access":                 h.access,
+		"POST " + personPath + "/roles":                    h.addRole,
+		methodGet + personPath + "/roles/check":            h.checkRole,
+		methodDelete + personPath + "/roles/{role}":        h.removeRole,
 		methodGet + "/api/v1/admin/personas/{name}/people": h.personaPeople,
 		methodGet + settingsPath:                           h.getSettings,
 		methodPut + settingsPath:                           h.putSettings,
@@ -530,6 +542,9 @@ func (h *handler) detail(r *http.Request, email string) (PersonDetail, error) {
 		fromIDP = append(fromIDP, p.Name)
 	}
 	d.FromIDP = h.refs(fromIDP)
+	if d.AssignedRoles, err = h.cfg.Service.Store.AssignedRoles(r.Context(), e.Email); err != nil {
+		return PersonDetail{}, err //nolint:wrapcheck // the store's error names what it was reading
+	}
 	return d, nil
 }
 
@@ -635,7 +650,9 @@ type Refused struct {
 func refusedBody(refusal *people.RefusalError) Refused {
 	status := http.StatusConflict
 	if refusal.Code == people.RefusedNotAnAddress || refusal.Code == people.RefusedUnknownPersona ||
-		refusal.Code == people.RefusedNoPersonas || refusal.Code == people.RefusedExternalPersona {
+		refusal.Code == people.RefusedNoPersonas || refusal.Code == people.RefusedExternalPersona ||
+		refusal.Code == people.RefusedReservedRole || refusal.Code == people.RefusedRoleShape ||
+		refusal.Code == people.RefusedRoleNotHeld {
 		status = http.StatusBadRequest
 	}
 	return Refused{

@@ -4,18 +4,22 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 )
 
 // Claims represents the identity information needed for resource permission checks.
 type Claims struct {
-	Sub             string   // Keycloak subject (user ID)
-	Email           string   // user email
-	Personas        []string // persona names the user belongs to
-	Roles           []string // raw roles from auth (may have prefix, e.g., "dp_admin")
-	IsAdmin         bool     // resolved by the caller from persona config
-	AdminOfPersonas []string // persona names this user can admin (resolved by caller from role patterns)
+	Sub      string   // Keycloak subject (user ID)
+	Email    string   // user email
+	Personas []string // persona names the user belongs to
+	Roles    []string // raw roles from auth (may have prefix, e.g., "dp_admin")
+	IsAdmin  bool     // resolved by the caller from persona config
+	// WritePersonas is the persona folders the caller writes: each persona
+	// they belong to whose Resources level gives its people the folder
+	// (#2899), read through the installed persona folder rule.
+	WritePersonas []string
 	// OnBehalfOf is the address of the person an unattended caller acts for,
 	// carried from PlatformContext.OnBehalfOfEmail. A managed-script run
 	// authenticates as script:<name>, a principal that owns nothing a person
@@ -67,13 +71,51 @@ type Claims struct {
 	grantedFolders func() []string
 }
 
-// personaAdminInfix is the role substring that marks a persona-admin grant.
-// A role of any prefix carrying it (for example "dp_persona-admin:finance")
-// grants admin authority over the named persona's resources.
-const personaAdminInfix = "persona-admin:"
+var (
+	personaFolderMu   sync.RWMutex
+	personaFolderRule func(personas []string) []string
+)
+
+// InstallPersonaFolderRule sets the rule every caller's claims read their
+// persona folder writes through: which of the named personas give their
+// people their folder, each one whose Resources level is the persona folder
+// level (#2899). The platform installs it from its persona registry; until it
+// does, no persona does, and only a platform administrator writes a persona
+// folder. nil removes it.
+func InstallPersonaFolderRule(rule func(personas []string) []string) {
+	personaFolderMu.Lock()
+	defer personaFolderMu.Unlock()
+	personaFolderRule = rule
+}
+
+// SetPersonas makes personas the persona folders the caller belongs to, and
+// the ones among them whose folder their people write, by the installed rule,
+// WritePersonas ([] when none, never nil).
+func (c *Claims) SetPersonas(personas []string) {
+	c.Personas = personas
+	c.WritePersonas = personaFoldersWritten(personas)
+}
+
+// personaFoldersWritten is the persona folders the people of the named
+// personas write, by the installed rule; [] when none, never nil.
+func personaFoldersWritten(personas []string) []string {
+	personaFolderMu.RLock()
+	rule := personaFolderRule
+	personaFolderMu.RUnlock()
+	out := []string{}
+	if rule == nil || len(personas) == 0 {
+		return out
+	}
+	for _, name := range rule(personas) {
+		if slices.Contains(personas, name) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
 
 // BuildClaims assembles permission claims from an authenticated caller's
-// identity. It owns the roles-to-persona-admin mapping so every surface that
+// identity. It owns the persona-folder rule so every surface that
 // must apply the resource read rule — the resources middleware, prompt
 // attachment serving (#1013), the attachment REST handler — derives claims
 // identically instead of each reimplementing it.
@@ -84,15 +126,14 @@ const personaAdminInfix = "persona-admin:"
 // see.
 func BuildClaims(sub, email, persona string, roles []string, isAdmin bool) Claims {
 	c := Claims{
-		Sub:             sub,
-		Email:           email,
-		Roles:           roles,
-		IsAdmin:         isAdmin,
-		AdminOfPersonas: PersonaAdminRoles(roles),
+		Sub:     sub,
+		Email:   email,
+		Roles:   roles,
+		IsAdmin: isAdmin,
 	}
 	if persona != "" {
 		// Every persona the caller holds (#2882).
-		c.Personas = personaname.Names(persona)
+		c.SetPersonas(personaname.Names(persona))
 	}
 	return c
 }
@@ -112,18 +153,6 @@ func (c Claims) ActingFor(address, subject string) Claims {
 		c.OnBehalfOfSub = subject
 	}
 	return c
-}
-
-// PersonaAdminRoles extracts the persona names a role set grants admin
-// authority over, tolerating any role prefix.
-func PersonaAdminRoles(roles []string) []string {
-	var out []string
-	for _, r := range roles {
-		if _, name, ok := strings.Cut(r, personaAdminInfix); ok && name != "" {
-			out = append(out, name)
-		}
-	}
-	return out
 }
 
 // CanWriteScope checks whether the caller has write permission for the given scope.
@@ -149,7 +178,7 @@ func CanWriteScope(c Claims, scope Scope, scopeID string) bool {
 		return isOwnScope(c, scopeID) || isPlatformAdmin(c) ||
 			(c.ManageExternalFiles && externalFolder(c, scope, scopeID))
 	case ScopePersona:
-		return isPlatformAdmin(c) || isPersonaAdmin(c, scopeID)
+		return isPlatformAdmin(c) || writesPersona(c, scopeID)
 	case ScopeGlobal:
 		return isPlatformAdmin(c)
 	default:
@@ -159,30 +188,12 @@ func CanWriteScope(c Claims, scope Scope, scopeID string) bool {
 
 // canMoveToLibrary reports whether the caller may file a resource into the named
 // library. The caller must separately be allowed to modify the resource itself
-// (CanModifyResource); this answers only the destination half.
-//
-// It is deliberately looser than CanWriteScope on one arm and identical on every
-// other. Uploading into a persona library takes that persona's admin role, and
-// that stays: putting new material in front of a persona's members is the
-// persona administrator's call. Moving a file you already own into a persona you
-// BELONG to is a different act -- the file exists, you own it, and you are one of
-// the people who will read it -- so membership is enough.
-//
-// Widening CanWriteScope itself would have been the smaller diff and the wrong
-// one: it is what the upload route checks and what the Resources page derives its
-// Upload control and its scope tabs from, so every member of every persona would
-// have gained an upload door nobody asked to open.
-//
-// Global stays admin-only through CanWriteScope, and so does another person's
-// library.
-//
-// A Global folder a write grant covers takes it too (#2684): path is the
-// folder it lands in.
+// (CanModifyResource); this answers only the destination half, by the one rule
+// an upload meets (#2899): a persona's people move a file into its folder
+// exactly when they may add one there. A Global folder a write grant covers
+// takes it too (#2684): path is the folder it lands in.
 func canMoveToLibrary(c Claims, scope Scope, scopeID, path string) bool {
-	if c.CanWriteFolder(scope, scopeID, path) {
-		return true
-	}
-	return scope == ScopePersona && scopeID != "" && slices.Contains(c.Personas, scopeID)
+	return c.CanWriteFolder(scope, scopeID, path)
 }
 
 // CanModifyResource checks whether the caller can update or delete a resource.
@@ -204,7 +215,7 @@ func CanModifyResource(c Claims, r *Resource) bool {
 
 // CanAccessResource checks whether the caller may see a specific resource at
 // all: it is inside their visible scopes, OR they hold write authority over the
-// scope it lives in (a platform admin, or that persona's admin).
+// scope it lives in (a platform admin, or a person of that persona at its persona folder level).
 //
 // The second clause is what separates this from CanReadResource. VisibleScopes
 // is membership-based and grants an admin no cross-persona read, so a platform
@@ -544,12 +555,11 @@ func isPlatformAdmin(c Claims) bool {
 	return c.IsAdmin
 }
 
-func isPersonaAdmin(c Claims, personaName string) bool {
-	if isPlatformAdmin(c) {
-		return true
-	}
-	return slices.Contains(c.AdminOfPersonas, personaName) ||
-		slices.Contains(c.Roles, "persona-admin:"+personaName)
+// writesPersona reports whether the caller writes a persona's folder: they
+// belong to the persona and its Resources level gives its people the folder
+// (#2899). No role grants it.
+func writesPersona(c Claims, personaName string) bool {
+	return personaName != "" && slices.Contains(c.Personas, personaName) && slices.Contains(c.WritePersonas, personaName)
 }
 
 // ResolveScopeFor settles the library a write files a resource in when its

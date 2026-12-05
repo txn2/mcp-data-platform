@@ -1125,6 +1125,7 @@ func (p *Platform) initRegistries(opts *Options) error {
 	if p.personaRegistry != nil {
 		p.personaRegistry.SetRoleMapping(p.config.Personas.RoleMapping.OIDCToPersona) // one resolution on every surface (#2228)
 		p.users.Govern(p.personaRegistry, p.config.Personas.Combine)                  // personas.combine (#2882)
+		resource.InstallPersonaFolderRule(p.personaRegistry.PersonaFolders)           // who writes a persona folder (#2899)
 		// A calls.exclude_personas entry naming no persona this deployment
 		// knows excludes nothing and says so nowhere. It is a warning rather
 		// than a refusal because personas come from the config file and from

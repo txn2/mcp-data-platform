@@ -18,11 +18,13 @@ import { AccessReportView } from "./AccessReportView";
 import { AddAddressDialog } from "./AddAddressDialog";
 import { ManagePersonasDialog, sentence } from "./PersonDialogs";
 import { PersonaChips } from "./PersonaChips";
+import { AddRoleDialog, RemoveRoleDialog, RolesCard } from "./PersonRoles";
 import { day, displayName, lastSignIn, shortName } from "./peopleText";
 
-// PersonPage is one person under Admin > Users (#2269, #2882, #2883): the
-// personas they hold and where those come from, the addresses that sign in
-// as them, where their notifications go, and No access.
+// PersonPage is one person under Admin > Users (#2269, #2882, #2883, #2902):
+// the personas they hold and where those come from, the roles assigned to
+// them, the addresses that sign in as them, where their notifications go, and
+// No access.
 
 type Pending =
   | { kind: "return" }
@@ -56,6 +58,8 @@ function Person({ person, onBack }: { person: PersonDetail; onBack: () => void }
   const [managing, setManaging] = useState(false);
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const [addingRole, setAddingRole] = useState(false);
+  const [removingRole, setRemovingRole] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const name = shortName(person);
   const title = displayName(person);
@@ -67,6 +71,8 @@ function Person({ person, onBack }: { person: PersonDetail; onBack: () => void }
       {managing && <ManagePersonasDialog person={person} onClose={() => setManaging(false)} />}
       {adding && <AddAddressDialog person={person} onClose={() => setAdding(false)} />}
       {pending && <Confirm person={person} pending={pending} onClose={() => setPending(null)} />}
+      {addingRole && <AddRoleDialog person={person} onClose={() => setAddingRole(false)} />}
+      {removingRole && <RemoveRoleDialog person={person} role={removingRole} onClose={() => setRemovingRole(null)} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
@@ -77,6 +83,7 @@ function Person({ person, onBack }: { person: PersonDetail; onBack: () => void }
             onReturn={() => setPending({ kind: "return" })}
             onManage={() => setManaging(true)}
           />
+          <RolesCard person={person} onAdd={() => setAddingRole(true)} onRemove={setRemovingRole} />
           <AddressesCard person={person} onAdd={() => setAdding(true)} onPending={setPending} />
         </div>
         <div className="flex flex-col gap-5">

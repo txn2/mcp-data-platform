@@ -287,3 +287,31 @@ func TestPortalGrants(t *testing.T) {
 		t.Fatal("the Sites area does not follow the grant")
 	}
 }
+
+// PersonaFolders names the personas whose people write their folder: their
+// own Resources level is the persona folder level, they are not external,
+// and they are registered (#2899).
+func TestRegistryPersonaFolders(t *testing.T) {
+	r := NewRegistry()
+	for name, p := range map[string]*Persona{
+		"sales":   {Name: "sales", Portal: &PortalAccess{Resources: PortalPersonaFolders}},
+		"support": {Name: "support", Portal: &PortalAccess{Resources: PortalOwn}},
+		"readers": {Name: "readers", Portal: &PortalAccess{Resources: PortalShared}},
+		"vendors": {Name: "vendors", External: true, Portal: &PortalAccess{Resources: PortalPersonaFolders}},
+	} {
+		if err := r.Register(p); err != nil {
+			t.Fatalf("register %s: %v", name, err)
+		}
+	}
+	got := r.PersonaFolders([]string{"sales", "support", "readers", "vendors", "gone"})
+	if len(got) != 1 || got[0] != "sales" {
+		t.Fatalf("PersonaFolders = %v, want [sales]", got)
+	}
+	if got := r.PersonaFolders(nil); got == nil || len(got) != 0 {
+		t.Fatalf("PersonaFolders(nil) = %#v, want []", got)
+	}
+	var none *Registry
+	if got := none.PersonaFolders([]string{"sales"}); got == nil || len(got) != 0 {
+		t.Fatalf("a nil registry = %#v, want []", got)
+	}
+}

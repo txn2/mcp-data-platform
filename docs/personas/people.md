@@ -7,6 +7,7 @@ and through the admin API under `/api/v1/admin/people`:
 
 - holding every persona their roles grant, rather than one (`personas.combine`)
 - personas assigned in the platform, which replace what the identity provider's roles give
+- roles assigned in the platform, which a person presents beside their personas' roles
 - **No access**, which refuses every request the person makes
 - addresses that sign in as the person, and which one is primary
 
@@ -69,6 +70,43 @@ identity provider roles** (`DELETE .../personas`) removes the assignment.
 
 Assignments live in the database and are not read from the configuration file.
 
+## Roles assigned in the platform
+
+A person whose personas are assigned presents only those personas' roles: the
+roles their identity provider sends no longer apply. Anything granted to a role,
+such as an automation a role may run, would then be out of their reach. An
+administrator gives them the role on their page in **Admin > Users**, under
+**Roles** (`POST /api/v1/admin/people/{email}/roles` with `{"role": "..."}`),
+and takes it away there (`DELETE .../roles/{role}`).
+
+- From their next request the person presents the role. For a person with
+  assigned personas, it is added beside those personas' roles. For a person
+  whose personas come from identity provider roles, it is added beside those
+  roles.
+- A person with assigned personas holds exactly those personas. A role never
+  adds one. For a person whose personas come from roles, a role a persona lists
+  gives that persona, combined as `personas.combine` says.
+- A persona that lists a role shares its folder and prompts with everyone who
+  holds the role, whatever persona they hold. That includes a person whose
+  personas are assigned.
+- **Check** (`GET .../roles/check?role=`) changes nothing. It says which
+  personas the role would add, whose folders it opens, and the automations
+  granted to it (at most 50), or the refusal an add would meet.
+- A role starting with `platform-persona:` is refused, by the API and by the
+  table's own check, because that prefix marks assigned personas. So is a role
+  an identity provider would not send. A role is 1 to 128 letters, digits and
+  `. _ - :`.
+- Under **No access** a person presents nothing. An address the identity
+  provider has not verified picks up no assigned role. An API key that carries
+  its own roles keeps exactly those.
+- Removing a role is refused when it would leave nobody able to reach the
+  administrator persona.
+- Each add and remove is recorded in the audit log as `people.add_role` or
+  `people.remove_role`, naming the person and the role.
+
+The identity provider's roles stay listed on the page, apart from the assigned
+ones, and are not changed here.
+
 ## No access
 
 **No access** (`PUT /api/v1/admin/people/{email}/no-access`) refuses every
@@ -118,7 +156,7 @@ personas. The audit log keeps the address that signed in (`signed_in_email`).
 
 ## How it takes effect
 
-Each replica holds who is assigned, refused and aliased in memory. It reloads
+Each replica holds who is assigned (personas and roles), refused and aliased in memory. It reloads
 when PostgreSQL notifies it of a change (`people_changed`), and once a minute in
 case a notification was missed. Until the first load succeeds, every person is
 treated as having no roles; an API key bound to nobody keeps its own roles.

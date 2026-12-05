@@ -236,10 +236,11 @@ func upload1866(t *testing.T, c *client, scope, scopeID string) (int, map[string
 }
 
 // TestIssue1866_TheUploadBoundaryTheDialogsNameIsTheServers holds the facts
-// the upload dialogs' notice states: the member's /me names the persona and
-// carries no persona-admin role for it, an upload into that persona's library
-// is refused, and the way the notice points to -- upload to your own library,
-// then move it with Library -- is accepted.
+// the upload dialogs read: the member's /me names the persona and the persona
+// folders the member writes (write_persona_folders, #2899), and the server
+// answers an upload and a move into that folder by the same list. The dev
+// stack's collaborator persona sets no Resources level, so it is at "Own and
+// persona folders" and its people write its folder.
 func TestIssue1866_TheUploadBoundaryTheDialogsNameIsTheServers(t *testing.T) {
 	peer := connectAs(t, devPeerAPIKey)
 
@@ -247,15 +248,17 @@ func TestIssue1866_TheUploadBoundaryTheDialogsNameIsTheServers(t *testing.T) {
 	if status != http.StatusOK || me["persona"] != persona1866 {
 		t.Fatalf("/me: status %d persona %v; the dialog names the persona /me reports", status, me["persona"])
 	}
-	roles, _ := me["roles"].([]any)
-	for _, r := range roles {
-		if s, _ := r.(string); strings.Contains(s, "persona-admin:"+persona1866) {
-			t.Fatalf("the peer holds %s; this criterion needs a member without the persona's admin role", s)
-		}
+	writes, _ := me["write_persona_folders"].([]any)
+	if len(writes) != 1 || writes[0] != persona1866 {
+		t.Fatalf("/me write_persona_folders = %v; want [%s]", me["write_persona_folders"], persona1866)
 	}
 
-	if status, body := upload1866(t, peer, "persona", persona1866); status != http.StatusForbidden {
-		t.Errorf("a member's upload into the persona library: status %d, %v; want 403", status, body)
+	status, placed := upload1866(t, peer, "persona", persona1866)
+	if placedID, _ := placed["id"].(string); placedID != "" {
+		t.Cleanup(func() { _, _ = peer.rest(http.MethodDelete, "/api/v1/resources/"+placedID, http.NoBody) })
+	}
+	if status != http.StatusCreated {
+		t.Errorf("a member's upload into the persona folder /me names: status %d, %v; want 201", status, placed)
 	}
 
 	self, _ := me["user_id"].(string)

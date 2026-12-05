@@ -211,12 +211,13 @@ describe("what the page lets the reader do to the resource", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   });
 
-  it("offers them to the administrator of the persona whose library the file is in", async () => {
+  it("offers them to a person who writes the persona folder the file is in (#2899)", async () => {
     signIn({
       user_id: "operator",
       email: "operator@example.com",
-      roles: ["dp_persona-admin:inventory-analyst"],
-      persona: undefined,
+      roles: ["dp_inventory"],
+      persona: "inventory-analyst",
+      write_persona_folders: ["inventory-analyst"],
     });
     renderPage();
     expect(await screen.findByRole("button", { name: "Edit details" })).toBeTruthy();

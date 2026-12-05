@@ -10688,6 +10688,17 @@ definitions:
         description: ViewShares are saved views shared to the address.
         type: integer
     type: object
+  people.AssignedRole:
+    properties:
+      assigned_at:
+        type: string
+      assigned_by:
+        example: admin@example.com
+        type: string
+      role:
+        example: finance-reports
+        type: string
+    type: object
   people.Seen:
     properties:
       alias:
@@ -10898,6 +10909,14 @@ definitions:
         items:
           type: string
         type: array
+      assigned_roles:
+        description: |-
+          AssignedRoles are the roles assigned to the person in the platform
+          (#2902), presented on every request beside their personas' roles, or
+          beside their identity provider roles when no persona is assigned.
+        items:
+          $ref: '#/definitions/people.AssignedRole'
+        type: array
       email:
         example: dana@example.com
         type: string
@@ -11081,11 +11100,53 @@ definitions:
         example: about:blank
         type: string
     type: object
+  peopleapi.RoleCheck:
+    properties:
+      automations:
+        description: Automations are the automations granted to the role, by name.
+        items:
+          type: string
+        type: array
+      persona_folders:
+        description: |-
+          Folders are the personas whose folder and prompts the role opens: a
+          persona listing a role makes its holder a member whatever persona they
+          hold.
+        items:
+          $ref: '#/definitions/peopleapi.PersonaRef'
+        type: array
+      personas:
+        description: |-
+          Personas are the personas the role would add; none for a person whose
+          personas are assigned in the platform.
+        items:
+          $ref: '#/definitions/peopleapi.PersonaRef'
+        type: array
+      personas_assigned:
+        description: |-
+          PersonasAssigned reports that the person's personas are assigned in
+          the platform, so roles do not choose them.
+        type: boolean
+      refused:
+        allOf:
+        - $ref: '#/definitions/peopleapi.Refused'
+        description: Refused is the refusal an add would meet, absent when it would
+          be added.
+      role:
+        example: finance-reports
+        type: string
+    type: object
   peopleapi.RoleGrant:
     properties:
       persona:
         type: string
       role:
+        type: string
+    type: object
+  peopleapi.RoleInput:
+    properties:
+      role:
+        example: finance-reports
         type: string
     type: object
   peopleapi.Self:
@@ -11333,10 +11394,12 @@ definitions:
         items:
           type: string
         type: array
-      folder_writer_role:
-        description: FolderWriterRole writes the persona's folder; administrators
-          do too.
-        type: string
+      members_write_folder:
+        description: |-
+          MembersWriteFolder reports whether the persona's people add to,
+          replace and delete in its folder: its Resources level is the persona
+          folder level (#2899). Administrators write it either way.
+        type: boolean
       role_mapping:
         description: |-
           RoleMapping are the roles personas.role_mapping assigns to this
@@ -13069,6 +13132,18 @@ definitions:
       user_id:
         example: 550e8400-e29b-41d4-a716-446655440000
         type: string
+      write_persona_folders:
+        description: |-
+          WritePersonaFolders is the persona folders in Resources this caller
+          adds to, replaces and deletes in, by the rule the resource routes
+          authorize with (#2899): each persona they hold whose Resources level
+          gives its people the folder. An administrator writes every folder
+          whatever this says. [] for none.
+        example:
+        - sales
+        items:
+          type: string
+        type: array
     type: object
   portal.memoryStatsResponse:
     properties:
@@ -29954,6 +30029,127 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Make an address primary
+      tags:
+      - People
+  /admin/people/{email}/roles:
+    post:
+      consumes:
+      - application/json
+      description: 'Assigns a role to the person in the platform (#2902). They present
+        it on their next request beside the roles of their assigned personas, or beside
+        their identity provider roles when no persona is assigned, so it reaches what
+        the role reaches: automations granted to it and, for a person whose personas
+        come from roles, the personas that list it. An address the identity provider
+        has not verified picks up no assigned role. Refused for a role starting with
+        platform-persona:, which marks assigned personas, and for a role an identity
+        provider would not send.'
+      parameters:
+      - description: The person's address
+        in: path
+        name: email
+        required: true
+        type: string
+      - description: The role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/peopleapi.RoleInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/peopleapi.PersonDetail'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Assign a role
+      tags:
+      - People
+  /admin/people/{email}/roles/{role}:
+    delete:
+      description: Takes a role assigned in the platform from the person, on their
+        next request (#2902). A role from their identity provider is not removed here.
+        Refused when it would leave nobody able to reach the administrator persona.
+      parameters:
+      - description: The person's address
+        in: path
+        name: email
+        required: true
+        type: string
+      - description: The role
+        in: path
+        name: role
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/peopleapi.PersonDetail'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove an assigned role
+      tags:
+      - People
+  /admin/people/{email}/roles/check:
+    get:
+      description: 'What assigning the role would change, changing nothing (#2902):
+        the personas it would give a person whose personas come from roles, the personas
+        whose folder and prompts it opens (a persona listing a role makes its holder
+        a member, whatever persona they hold), the automations granted to it, or the
+        refusal the add would meet.'
+      parameters:
+      - description: The person's address
+        in: path
+        name: email
+        required: true
+        type: string
+      - description: The role
+        in: query
+        name: role
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/peopleapi.RoleCheck'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check a role before assigning it
       tags:
       - People
   /admin/personas:

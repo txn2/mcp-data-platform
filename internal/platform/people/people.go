@@ -53,6 +53,10 @@ type Snapshot struct {
 	Primary map[string]string
 	// Assigned maps a record address to the personas assigned to it.
 	Assigned map[string][]string
+	// Roles maps a record address to the roles assigned to it in the
+	// platform (#2902), presented beside its persona or identity provider
+	// roles.
+	Roles map[string][]string
 	// NoAccess holds the record addresses set to No access.
 	NoAccess map[string]bool
 	// Combine is personas.combine as Admin > Settings > Personas saved it;
@@ -192,16 +196,35 @@ func (r *Resolver) rolesLocked(info *middleware.UserInfo) []string {
 	}
 	assigned := r.snap.Assigned[address]
 	switch {
-	case len(assigned) == 0 || info.RolesFromKey:
+	case info.RolesFromKey:
 		return own
-	case !verified(info):
+	case !verified(info) && len(assigned) > 0:
 		return []string{}
+	case !verified(info):
+		// An address the identity provider has not verified picks up
+		// nothing the platform assigned to the person (#2902).
+		return own
 	}
-	roles := make([]string, 0, len(assigned))
-	for _, name := range assigned {
-		roles = append(roles, persona.AssignedRole(name))
+	base := own
+	if len(assigned) > 0 {
+		base = make([]string, 0, len(assigned))
+		for _, name := range assigned {
+			base = append(base, persona.AssignedRole(name))
+		}
 	}
-	return roles
+	return withRoles(base, r.snap.Roles[address])
+}
+
+// withRoles is base and then each assigned role it does not hold, never one
+// carrying the reserved persona prefix (#2902).
+func withRoles(base, assigned []string) []string {
+	out := slices.Clone(base)
+	for _, role := range withoutAssigned(assigned) {
+		if !slices.Contains(out, role) {
+			out = append(out, role)
+		}
+	}
+	return out
 }
 
 // unmanaged reports an identity no person's settings apply to: a service
@@ -259,6 +282,17 @@ func (r *Resolver) Assigned(email string) []string {
 		return []string{}
 	}
 	return out
+}
+
+// Roles returns the roles assigned to the record address in the platform
+// (#2902), [] for none.
+func (r *Resolver) Roles(email string) []string {
+	if r == nil {
+		return []string{}
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return append([]string{}, r.snap.Roles[normalize(email)]...)
 }
 
 // RecordOf returns the record address an address signs in as: itself, or the
@@ -323,7 +357,7 @@ func (r *Resolver) Snapshot() Snapshot {
 	return Snapshot{
 		Aliases: maps.Clone(r.snap.Aliases), Subjects: maps.Clone(r.snap.Subjects),
 		Primary: maps.Clone(r.snap.Primary), Assigned: maps.Clone(r.snap.Assigned),
-		NoAccess: maps.Clone(r.snap.NoAccess), Combine: r.snap.Combine,
+		Roles: maps.Clone(r.snap.Roles), NoAccess: maps.Clone(r.snap.NoAccess), Combine: r.snap.Combine,
 	}
 }
 

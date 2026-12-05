@@ -353,3 +353,25 @@ func switchOr(v *bool) *bool {
 	out := On(v)
 	return &out
 }
+
+// PersonaFolders returns the named personas that give their people their
+// folder in Resources (#2899): each registered persona, not external, whose
+// own Resources level is PortalPersonaFolders. A persona's people write its
+// folder exactly at that level; at PortalShared they read it and at PortalOwn
+// they do not see it.
+func (r *Registry) PersonaFolders(names []string) []string {
+	out := []string{}
+	if r == nil {
+		return out
+	}
+	for _, name := range names {
+		p, ok := r.Get(name)
+		if !ok || p.External || p.Combined() {
+			continue
+		}
+		if p.PortalPermissions(nil).Resources == PortalPersonaFolders {
+			out = append(out, name)
+		}
+	}
+	return out
+}

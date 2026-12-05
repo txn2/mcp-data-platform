@@ -3094,6 +3094,31 @@ func TestGetMe_WithPersonaResolver(t *testing.T) {
 	assert.Equal(t, "analyst", resp.Persona)
 	assert.Contains(t, resp.Tools, "trino_query")
 	assert.Contains(t, resp.Tools, "search")
+	assert.Equal(t, []string{}, resp.WritePersonaFolders, "no rule installed, no persona folder")
+}
+
+// /me names the persona folders the caller writes, by the rule the resource
+// routes authorize with (#2899): each held persona the rule gives its folder.
+func TestGetMeNamesThePersonaFoldersTheCallerWrites(t *testing.T) {
+	t.Cleanup(func() { resource.InstallPersonaFolderRule(nil) })
+	resource.InstallPersonaFolderRule(func([]string) []string { return []string{"sales"} })
+	user := &User{UserID: "user-1", Roles: []string{"dp_sales"}}
+	h := NewHandler(Deps{
+		AssetStore: &mockAssetStore{},
+		ShareStore: &mockShareStore{},
+		PersonaResolver: func([]string) *PersonaInfo {
+			return &PersonaInfo{Name: "sales+support"}
+		},
+	}, testAuthMiddleware(user))
+
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/portal/me", http.NoBody)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp meResponse
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
+	assert.Equal(t, []string{"sales"}, resp.WritePersonaFolders)
 }
 
 func TestDeriveThumbnailKeyVariant(t *testing.T) {

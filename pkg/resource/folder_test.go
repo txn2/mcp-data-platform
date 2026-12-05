@@ -160,28 +160,33 @@ func TestMoveFolderRefusesWholeOnACollisionAndMovesNothing(t *testing.T) {
 // that a folder is not a thing with permissions of its own: the authority to
 // rename it is the authority over what is in it.
 //
-// The library is a persona's, which is the only place a caller can hold part of
-// a folder and not the rest: belonging to a persona is not authority over its
-// library, so a member may change the files they put there and no others.
+// The library is Global under folder write grants (#2684), where a caller can
+// hold part of a folder and not the rest: grants on the root, data and archive
+// cover neither data/theirs nor the file somebody else put there. (A persona's
+// folder is no longer such a place: its people write all of it or none,
+// #2899.)
 func TestMoveFolderRefusesASubtreeHoldingAFileTheCallerCannotChange(t *testing.T) {
 	store := newFolderStore()
 	mine := &Resource{
-		ID: "r-1", Scope: ScopePersona, ScopeID: "ops", Path: "data",
+		ID: "r-1", Scope: ScopeGlobal, Path: "data",
 		Filename: "mine.csv", DisplayName: "Mine",
-		URI:         BuildURI("mcp", ScopePersona, "ops", "data", "mine.csv"),
+		URI:         BuildURI("mcp", ScopeGlobal, "", "data", "mine.csv"),
 		UploaderSub: "sub-1",
 	}
 	theirs := &Resource{
-		ID: "r-2", Scope: ScopePersona, ScopeID: "ops", Path: "data/theirs",
+		ID: "r-2", Scope: ScopeGlobal, Path: "data/theirs",
 		Filename: "theirs.csv", DisplayName: "Somebody Else's",
-		URI:         BuildURI("mcp", ScopePersona, "ops", "data/theirs", "theirs.csv"),
+		URI:         BuildURI("mcp", ScopeGlobal, "", "data/theirs", "theirs.csv"),
 		UploaderSub: "sub-2",
 	}
 	store.resources["r-1"], store.resources["r-2"] = mine, theirs
-	member := &Claims{Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"}}
+	member := &Claims{
+		Sub: "sub-1", Email: "me@example.com", Personas: []string{"ops"},
+		folderWrite: func(path string) bool { return path == "" || path == "data" || path == "archive" },
+	}
 
 	_, err := MoveFolder(context.Background(), folderDeps(store), member,
-		FolderRename{Library: ScopeFilter{Scope: ScopePersona, ScopeID: "ops"}, From: "data", To: "archive"})
+		FolderRename{Library: ScopeFilter{Scope: ScopeGlobal}, From: "data", To: "archive"})
 	if !errors.Is(err, ErrMoveForbidden) {
 		t.Fatalf("err = %v, want ErrMoveForbidden", err)
 	}
