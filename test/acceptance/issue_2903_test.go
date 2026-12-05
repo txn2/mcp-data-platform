@@ -29,12 +29,14 @@ import (
 // and run in its path.
 
 const (
-	chanForms2903   = "acc-2903-forms"
-	chanDefault2903 = "acc-2903-default"
-	chanHook2903    = "acc-2903-hook"
-	owner2903       = "acc-2903-owner@example.com"
-	victim2903      = "acc-2903-victim@example.com"
+	owner2903  = "acc-2903-owner@example.com"
+	victim2903 = "acc-2903-victim@example.com"
 )
+
+// chan2903 is a channel name of its own for one run of one criterion. A
+// channel's hourly cap counts what was sent under its name, so a name shared
+// by repeated runs reaches the cap and refuses the send.
+func chan2903(kind string) string { return "acc-2903-" + kind + "-" + unique1579() }
 
 // headerValues2903 is every value Mailpit read for a header, matched without
 // regard to case.
@@ -111,6 +113,7 @@ func posts2903(t *testing.T, c *client, scriptID, runID string, want int) []map[
 // the platform's sender, and the run's post names the Reply-To as the
 // script's.
 func TestIssue2903_AScriptsReplyToReachesTheEmail(t *testing.T) {
+	chanForms2903 := chan2903("forms")
 	c := connect(t)
 	putChannel(t, c, chanForms2903, map[string]any{"kind": "email", "recipients": []string{owner2903}})
 	t.Cleanup(func() { deleteChannel(t, c, chanForms2903) })
@@ -140,6 +143,7 @@ func TestIssue2903_AScriptsReplyToReachesTheEmail(t *testing.T) {
 // Bcc header and nothing sent to the address the value tried to add; the
 // run's posts give each reason without the value.
 func TestIssue2903_AValueThatIsNotOneAddressIsNeverAHeader(t *testing.T) {
+	chanDefault2903 := chan2903("default")
 	c := connect(t)
 	putChannel(t, c, chanDefault2903, map[string]any{
 		"kind": "email", "recipients": []string{owner2903}, "reply_to": "web-team@example.com",
@@ -198,6 +202,8 @@ func TestIssue2903_AValueThatIsNotOneAddressIsNeverAHeader(t *testing.T) {
 // the Reply-To an email post carries, says why a value was not used, and a
 // webhook channel ignores reply_to saying so.
 func TestIssue2903_TheNotifyToolSaysWhatItSentWith(t *testing.T) {
+	chanDefault2903 := chan2903("default")
+	chanHook2903 := chan2903("hook")
 	c := connect(t)
 	putChannel(t, c, chanDefault2903, map[string]any{
 		"kind": "email", "recipients": []string{owner2903}, "reply_to": "web-team@example.com",
@@ -248,6 +254,7 @@ func TestIssue2903_TheNotifyToolSaysWhatItSentWith(t *testing.T) {
 // value that is not one plain address, or one set on a webhook channel, is
 // refused.
 func TestIssue2903_AChannelDefaultIsCheckedReadBackAndCleared(t *testing.T) {
+	chanForms2903 := chan2903("forms")
 	c := connect(t)
 	t.Cleanup(func() { deleteChannel(t, c, chanForms2903) })
 	view := putChannel(t, c, chanForms2903, map[string]any{
@@ -300,6 +307,7 @@ func TestIssue2903_AChannelDefaultIsCheckedReadBackAndCleared(t *testing.T) {
 // reply_to on platform.notify, and a script's test replaying a draft reads the
 // value the script sent from testing.outputs().notifies.
 func TestIssue2903_HelpDocumentsItAndATestAssertsOnIt(t *testing.T) {
+	chanForms2903 := chan2903("forms")
 	c := connect(t)
 	_, raw, err := c.callRaw("manage_script", map[string]any{"command": "help"})
 	// The help is a JSON document, so its quotes arrive escaped.
