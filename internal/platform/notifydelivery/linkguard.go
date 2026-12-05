@@ -17,7 +17,8 @@ const InboxNotificationsRoute = "/feedback#notifications"
 const InboxWaitingRoute = "/feedback#waiting"
 
 // PersonLookup is the person an address belongs to, with the roles the
-// directory last recorded for it (threadreach.Reach.Person).
+// directory last recorded for it, or nil when the directory holds no record
+// of the address (threadreach.Reach.KnownPerson).
 type PersonLookup func(ctx context.Context, userID, email string) (*access.User, string)
 
 // InstallRecipientGuard makes RecipientGuard the guard every enqueuer in the
@@ -30,8 +31,10 @@ func InstallRecipientGuard(base string, person PersonLookup, checker *access.Che
 // whose persona does not open the page a notification links to is linked to
 // their Inbox's Notifications tab, where the notification is, instead of a
 // page that would refuse them; a recipient who reads no feedback thread is
-// not told about one. A recipient the directory does not know is judged with
-// no roles. base is the portal's public address; an empty base writes no
+// not told about one. A recipient the directory does not know (an API key's
+// identity, an address that has never signed in) reads no thread and keeps
+// the link as written: a link carries nothing, and the portal decides when
+// it is opened. base is the portal's public address; an empty base writes no
 // link, as notification.PortalLink does.
 func RecipientGuard(base string, person PersonLookup, checker *access.Checker) notification.Guard {
 	inbox := notification.PortalLink(base, InboxNotificationsRoute)
@@ -40,14 +43,15 @@ func RecipientGuard(base string, person PersonLookup, checker *access.Checker) n
 			return p.Link, true
 		}
 		u, _ := person(ctx, "", recipient)
-		if u == nil {
+		known := u != nil
+		if !known {
 			u = &access.User{Email: recipient}
 		}
 		portal, admin := checker.Portal(u), checker.IsAdmin(u)
 		if notification.IsThreadKind(p.Kind) && !portalperm.ReadsThreads(portal, admin) {
 			return "", false
 		}
-		if p.Link == "" || portalperm.PageOpens(portal, admin, p.Link) {
+		if !known || p.Link == "" || portalperm.PageOpens(portal, admin, p.Link) {
 			return p.Link, true
 		}
 		return inbox, true

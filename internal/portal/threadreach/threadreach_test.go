@@ -260,6 +260,19 @@ func TestPersonOf(t *testing.T) {
 	}
 }
 
+// KnownPerson is Person for an address the directory holds, and nil for one
+// it does not, so the link guard can tell "no record" from "no roles".
+func TestKnownPerson(t *testing.T) {
+	r := newReach(&fakeShares{}, &fakePages{})
+	u, persona := r.KnownPerson(context.Background(), "", " Persona@X.io ")
+	if u == nil || u.Email != "persona@x.io" || persona != "analyst" || len(u.Roles) != 1 {
+		t.Errorf("KnownPerson(recorded) = %+v, %q", u, persona)
+	}
+	if u, persona := r.KnownPerson(context.Background(), "", "stranger@x.io"); u != nil || persona != "" {
+		t.Errorf("KnownPerson(unrecorded) = %+v, %q; want nil", u, persona)
+	}
+}
+
 // Person judges a record's owner under the id and address it records, with
 // the directory's roles; Access is the checker the decisions are made with.
 func TestPersonAndAccess(t *testing.T) {

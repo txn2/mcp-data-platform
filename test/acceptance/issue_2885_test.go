@@ -90,11 +90,11 @@ func TestIssue2885_TheSessionStartNoteFollowsTheSetting(t *testing.T) {
 		t.Errorf("the note appears %d times, want once", strings.Count(text, issue2885TwoLoops))
 	}
 
-	issue2820Configure(t, c, map[string]any{"enabled": true, "channels": []string{}, "personas": []string{"admin"}, "persona_daily_limit": 10000})
+	issue2820Configure(t, c, map[string]any{"enabled": true, "recipients": map[string]any{"channels": []string{}}, "personas": []string{"admin"}, "persona_daily_limit": 10000})
 	issue2885AwaitInstructions(t, "an analyst outside the allowed personas", "acme-analyst-key", false)
 	issue2885AwaitInstructions(t, "the administrator", devAPIKey(), true)
 
-	issue2820Configure(t, c, map[string]any{"enabled": false, "channels": []string{}})
+	issue2820Configure(t, c, map[string]any{"enabled": false, "recipients": map[string]any{"channels": []string{}}})
 	issue2885AwaitInstructions(t, "the administrator with platform feedback off", devAPIKey(), false)
 	if text := issue2885Instructions(t, devAPIKey()); !strings.Contains(text, issue2885Capture) {
 		t.Error("the knowledge-capture guidance left with the note")

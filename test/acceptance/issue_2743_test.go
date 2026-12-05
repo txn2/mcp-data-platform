@@ -3,12 +3,15 @@
 package acceptance
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // Acceptance for #2743: email channels for outside recipients. A script's
@@ -36,8 +39,14 @@ const (
 func optOut2743(t *testing.T, email string) {
 	t.Helper()
 	db := devDB(t)
+	// Every category off, which is what the unsubscribe link writes (#2906).
+	off, err := json.Marshal(notification.AllCategories(notification.ModeOff).Categories)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(t.Context(),
-		`INSERT INTO user_notification_prefs (email, mode) VALUES ($1, 'off') ON CONFLICT (email) DO UPDATE SET mode = 'off'`, email); err != nil {
+		`INSERT INTO user_notification_prefs (email, category_modes) VALUES ($1, $2::jsonb)
+		 ON CONFLICT (email) DO UPDATE SET category_modes = EXCLUDED.category_modes`, email, string(off)); err != nil {
 		t.Fatalf("turning email off for %s: %v", email, err)
 	}
 	t.Cleanup(func() {

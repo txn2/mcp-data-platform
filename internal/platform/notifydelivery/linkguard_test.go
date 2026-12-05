@@ -174,7 +174,7 @@ func TestRecipientGuard_WithoutAResolverLeavesTheLink(t *testing.T) {
 	unknown := func(context.Context, string, string) (*access.User, string) { return nil, "" }
 	link, tell := RecipientGuard(guardBase, unknown, guardChecker())(ctx, "x@example.com", admin)
 	assert.True(t, tell)
-	assert.Equal(t, guardBase+"/portal"+InboxNotificationsRoute, link, "an unknown person is judged with no roles")
+	assert.Equal(t, admin.Link, link, "an unknown recipient (an API key's identity) keeps the link; the portal decides on open")
 	_, tell = RecipientGuard(guardBase, unknown, guardChecker())(ctx, "x@example.com", notification.Payload{Kind: notification.KindMention})
 	assert.False(t, tell, "an unknown person reads no thread")
 }

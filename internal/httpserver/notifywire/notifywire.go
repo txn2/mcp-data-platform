@@ -213,7 +213,7 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 	// one is told about a thread they cannot read (#2907), whichever enqueuer
 	// writes it: the script worker and the notify tool build their own.
 	if reach != nil {
-		notifydelivery.InstallRecipientGuard(p.Config().Portal.PublicBaseURL, reach.Person, reach.Access())
+		notifydelivery.InstallRecipientGuard(p.Config().Portal.PublicBaseURL, reach.KnownPerson, reach.Access())
 	}
 	if bridge := notify.PortalNotifier(stores, p.Config().Portal.PublicBaseURL); bridge != nil {
 		deps.Notifier = bridge
