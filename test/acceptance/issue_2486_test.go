@@ -115,7 +115,7 @@ func issue2486Warnings(t *testing.T, admin *client, connection string, want ...s
 func TestIssue2486_ASunsetAndARemovalAreRecordedAndSentOnce(t *testing.T) {
 	admin := connect(t)
 	env := alertChannel(t, admin)
-	putSettings(t, admin, "/api/v1/admin/settings/api-changes", map[string]any{"channels": []string{chanAlerts}})
+	putSettings(t, admin, "/api/v1/admin/settings/api-changes", alertChannels(chanAlerts))
 	conn := issue2486Connection(t, admin)
 
 	out := issue2486Call(t, admin, conn, "ok")

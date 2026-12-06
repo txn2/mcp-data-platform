@@ -5,7 +5,9 @@ import type { PlatformFeedbackSettingsView } from "@/api/admin/hooks";
 const save = vi.fn();
 let view: PlatformFeedbackSettingsView;
 
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
+  useAlertRecipients: () => ({ data: undefined }),
   usePlatformFeedbackSettings: () => ({ data: view, isLoading: false, error: null, refetch: vi.fn() }),
   useSetPlatformFeedbackSettings: () => ({ mutate: save, isPending: false }),
   useNotificationChannels: () => ({ data: { channels: [{ name: "ops-webhook", enabled: true }] }, isLoading: false }),
@@ -14,7 +16,13 @@ vi.mock("@/api/admin/hooks", () => ({
 
 import { PlatformFeedbackCard } from "./PlatformFeedbackCard";
 
-const base: PlatformFeedbackSettingsView = { enabled: false, channels: [], personas: [], session_limit: 5, persona_daily_limit: 50 };
+const base: PlatformFeedbackSettingsView = {
+  enabled: false,
+  recipients: { people: [], personas: [], channels: [] },
+  personas: [],
+  session_limit: 5,
+  persona_daily_limit: 50,
+};
 
 describe("PlatformFeedbackCard (#2820)", () => {
   beforeEach(() => {
@@ -22,13 +30,13 @@ describe("PlatformFeedbackCard (#2820)", () => {
     view = { ...base };
   });
 
-  it("is off by default and warns when on with no channel", () => {
+  it("is off by default and warns when on with nobody told", () => {
     const { rerender } = render(<PlatformFeedbackCard isReadOnly={false} />);
     expect(screen.getByRole("checkbox", { name: /Agents may post platform feedback/ })).not.toBeChecked();
-    expect(screen.queryByText(/On, with no channel chosen/)).toBeNull();
+    expect(screen.queryByText(/On, and nobody is told/)).toBeNull();
     view = { ...base, enabled: true };
     rerender(<PlatformFeedbackCard isReadOnly={false} />);
-    expect(screen.getByText(/On, with no channel chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/On, and nobody is told/)).toBeInTheDocument();
   });
 
   it("saves the switch, a channel, the chosen personas and both limits", () => {
@@ -41,7 +49,13 @@ describe("PlatformFeedbackCard (#2820)", () => {
     fireEvent.change(screen.getByLabelText("Posts per persona per day"), { target: { value: "20" } });
     fireEvent.click(screen.getByRole("button", { name: /Save/ }));
     expect(save).toHaveBeenCalledWith(
-      { enabled: true, channels: ["ops-webhook"], personas: ["analyst", "admin"], session_limit: 3, persona_daily_limit: 20 },
+      {
+        enabled: true,
+        recipients: { people: [], personas: [], channels: ["ops-webhook"] },
+        personas: ["analyst", "admin"],
+        session_limit: 3,
+        persona_daily_limit: 20,
+      },
       expect.anything(),
     );
   });

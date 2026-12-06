@@ -2,59 +2,143 @@ package notification
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"time"
 )
 
-// Prefs is one user's notification preferences. Absence of a stored row means
-// DefaultPrefs applies (immediate delivery, all categories on), per the
-// platform's important-features-default-on convention.
+// EmailCategories are the categories a person chooses email for (#2906), in
+// the order the settings page lists them. CategoryAccount is not among them:
+// a change to how a person signs in is always emailed, so a change they did
+// not make reaches them.
+var EmailCategories = []string{
+	CategoryShare, CategoryComment, CategoryMention, CategoryApproval, CategoryAlert,
+	CategoryScriptRun, CategoryConnectionAuth, CategoryReviewQueue, CategoryVerification,
+	CategoryChannel,
+}
+
+// categoryLabels are the names the settings page and the unsubscribe page
+// give each category a person chooses email for.
+var categoryLabels = map[string]string{
+	CategoryShare:          "Shares",
+	CategoryComment:        "Feedback",
+	CategoryMention:        "Mentions",
+	CategoryApproval:       "Approvals",
+	CategoryAlert:          "Alerts",
+	CategoryScriptRun:      "Automations",
+	CategoryConnectionAuth: "Connections",
+	CategoryReviewQueue:    "Knowledge review",
+	CategoryVerification:   "Verification",
+	CategoryChannel:        "Channels",
+	CategoryAccount:        "Account",
+}
+
+// CategoryLabel returns the name a person reads for category, or category
+// itself when it has none.
+func CategoryLabel(category string) string {
+	if l, ok := categoryLabels[category]; ok {
+		return l
+	}
+	return category
+}
+
+// Prefs is one person's email preferences: for each category, whether its
+// notifications are emailed at once, in a daily digest, or not at all. They
+// decide only email. Every notification addressed to the person reaches
+// their Inbox whatever they say (#2906).
 type Prefs struct {
-	Email           string    `json:"email"`
-	Mode            string    `json:"mode"`
-	SharesEnabled   bool      `json:"shares_enabled"`
-	CommentsEnabled bool      `json:"comments_enabled"`
-	MentionsEnabled bool      `json:"mentions_enabled"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	Email string `json:"email"`
+	// Categories maps each of EmailCategories to ModeImmediate, ModeDaily or
+	// ModeOff. A category with no entry is ModeImmediate.
+	Categories map[string]string `json:"categories"`
+	UpdatedAt  time.Time         `json:"updated_at"`
 }
 
-// DefaultPrefs returns the preferences applied to a user with no stored row.
+// DefaultPrefs returns the preferences of a person who never chose any:
+// every category emailed at once, per the platform's
+// important-features-default-on convention.
 func DefaultPrefs(email string) Prefs {
-	return Prefs{
-		Email:           email,
-		Mode:            ModeImmediate,
-		SharesEnabled:   true,
-		CommentsEnabled: true,
-		MentionsEnabled: true,
-	}
+	return Prefs{Email: email, Categories: AllCategories(ModeImmediate).Categories}
 }
 
-// PrefsUpdate carries the fields of a preferences write; nil fields keep the
-// current (or default) value.
+// ModeFor returns how a notification of category is emailed. Account is
+// always emailed at once, and a category the person never set is too.
+func (p Prefs) ModeFor(category string) string {
+	if category == CategoryAccount {
+		return ModeImmediate
+	}
+	if m, ok := p.Categories[category]; ok && ValidMode(m) {
+		return m
+	}
+	return ModeImmediate
+}
+
+// AllOff reports whether every category the person chooses is off.
+func (p Prefs) AllOff() bool {
+	for _, c := range EmailCategories {
+		if p.ModeFor(c) != ModeOff {
+			return false
+		}
+	}
+	return true
+}
+
+// Normalized returns p with an entry for every category, so a reader sees a
+// value for each one the settings page lists.
+func (p Prefs) Normalized() Prefs {
+	out := make(map[string]string, len(EmailCategories))
+	for _, c := range EmailCategories {
+		out[c] = p.ModeFor(c)
+	}
+	p.Categories = out
+	return p
+}
+
+// PrefsUpdate carries the categories a write changes; a category it does not
+// name keeps its value.
 type PrefsUpdate struct {
-	Mode            *string `json:"mode,omitempty"`
-	SharesEnabled   *bool   `json:"shares_enabled,omitempty"`
-	CommentsEnabled *bool   `json:"comments_enabled,omitempty"`
-	MentionsEnabled *bool   `json:"mentions_enabled,omitempty"`
+	Categories map[string]string `json:"categories,omitempty"`
 }
 
-// Apply overlays the update's set fields onto p, leaving the rest untouched.
-// Which fields a partial write may leave alone is a property of the preference
-// model rather than of any one backend, so every store applies an update the
-// same way by calling this.
-func (u PrefsUpdate) Apply(p *Prefs) {
-	if u.Mode != nil {
-		p.Mode = *u.Mode
+// AllCategories returns the update that sets every category to mode.
+func AllCategories(mode string) PrefsUpdate {
+	u := PrefsUpdate{Categories: make(map[string]string, len(EmailCategories))}
+	for _, c := range EmailCategories {
+		u.Categories[c] = mode
 	}
-	if u.SharesEnabled != nil {
-		p.SharesEnabled = *u.SharesEnabled
-	}
-	if u.CommentsEnabled != nil {
-		p.CommentsEnabled = *u.CommentsEnabled
-	}
-	if u.MentionsEnabled != nil {
-		p.MentionsEnabled = *u.MentionsEnabled
-	}
+	return u
 }
+
+// Validate refuses a category that is not one of EmailCategories and a mode
+// that is not one of the delivery modes.
+func (u PrefsUpdate) Validate() error {
+	for c, m := range u.Categories {
+		if c == CategoryAccount {
+			return errors.New("account email is always sent, so it has no setting")
+		}
+		if !EmailCategory(c) {
+			return fmt.Errorf("unknown category %q", c)
+		}
+		if !ValidMode(m) {
+			return fmt.Errorf("the %s setting must be off, immediate or daily", c)
+		}
+	}
+	return nil
+}
+
+// Apply overlays the update's categories onto p, leaving the rest untouched.
+// Which fields a partial write may leave alone is a property of the
+// preference model rather than of any one backend, so every store applies an
+// update the same way by calling this.
+func (u PrefsUpdate) Apply(p *Prefs) {
+	*p = p.Normalized()
+	maps.Copy(p.Categories, u.Categories)
+}
+
+// EmailCategory reports whether c is a category a person chooses email for.
+func EmailCategory(c string) bool { return slices.Contains(EmailCategories, c) }
 
 // ValidMode reports whether m is one of the delivery modes.
 func ValidMode(m string) bool {

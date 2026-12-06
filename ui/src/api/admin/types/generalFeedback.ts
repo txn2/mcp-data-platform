@@ -1,8 +1,10 @@
 // Who hears about a General feedback post (#2603): what an administrator sets.
+
+import type { AlertRecipients } from "../hooks/settings";
+
 export interface GeneralFeedbackSettings {
-  personas: string[];
-  recipients: string[];
-  channels: string[];
+  /** Who is told of a new post (#2909); replies are not sent to channels. */
+  recipients: AlertRecipients;
   acknowledge_author: boolean;
 }
 

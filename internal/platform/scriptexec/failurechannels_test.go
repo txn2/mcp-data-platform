@@ -19,7 +19,7 @@ type fakePoster struct {
 	err      error
 }
 
-func (f *fakePoster) Post(_ context.Context, key string, p notification.Payload) (int, error) {
+func (f *fakePoster) Post(_ context.Context, key string, p notification.Payload, _ []string) (int, error) {
 	f.keys = append(f.keys, key)
 	f.payloads = append(f.payloads, p)
 	return 1, f.err

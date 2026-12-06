@@ -32,14 +32,28 @@ address, so a link can open it directly:
 |-------|---------|---------|
 | Delivery | Email | `/portal/admin/settings/email` |
 | Delivery | Channels | `/portal/admin/settings/channels` |
+| Delivery | Delivery history | `/portal/admin/audit#delivery` (the Dashboard tab) |
 | Delivery | General feedback | `/portal/admin/settings/general-feedback` |
-| Alerts | Knowledge review | `/portal/admin/settings/knowledge-review` |
+| Delivery | Platform feedback | `/portal/admin/settings/platform-feedback` |
+| Alerts | API changes | `/portal/admin/settings/api-changes` |
+| Alerts | Application databases | `/portal/admin/settings/application-databases` |
+| Alerts | Approvals | `/portal/admin/settings/approvals-queue` |
 | Alerts | Connection revocations | `/portal/admin/settings/connection-revocations` |
+| Alerts | Knowledge review | `/portal/admin/settings/knowledge-review` |
 | Alerts | Run failures | `/portal/admin/settings/run-failures` |
+| Alerts | Storage | `/portal/admin/settings/storage` |
+| Alerts | Webhooks | `/portal/admin/settings/webhooks` |
 | Content | Maps | `/portal/admin/settings/maps` |
+| Content | Sites | `/portal/admin/settings/sites` |
 | Content | Embed hosts | `/portal/admin/settings/embed-hosts` |
+| Endpoints | Bot checks | `/portal/admin/settings/bot-checks` |
+| Deployment | Integrations | `/portal/admin/settings/integrations` |
+| Deployment | References | `/portal/admin/settings/references` |
+| Access | Personas | `/portal/admin/settings/personas` |
 | Access | Access requests | `/portal/admin/settings/access-requests` |
 
+**Delivery history** is a link, not a section: it opens the Dashboard's
+[Delivery history](admin-dashboard.md#delivery-history).
 `/portal/admin/settings` opens on **Email**. The nav marks **Email** when no
 mail server is configured, **Channels** when a channel's last delivery
 failed, and **General feedback** when a new post there reaches nobody. In file config mode it says the settings are read-only. On a narrow
@@ -60,12 +74,26 @@ requires database config mode. Email branding (footer text, legal links,
 Reply-To) is implementor-owned YAML, not part of this page; see the
 [portal configuration](../server/configuration.md).
 
+Every section in the **Alerts** group, and **General feedback** and
+**Platform feedback**, says who it tells with the same **Who is told** control
+(#2909): **Personas** (each with how many people it reaches now; a member who
+joins later is told too), **People** by address, and **Channels**, one checkbox
+per configured channel with its kind. Under them it says how many people and
+channels are told today, and **Show who** names the people. A persona that was
+deleted, a persona nobody holds yet, a channel that was deleted and an address
+with no account (which gets email only) each say so beside it, and a deleted
+channel stays listed so it can be unchecked. Each person gets an Inbox row,
+and email by their own setting for the alert's kind: Connections for
+connection revocations, Automations for run failures, Knowledge review and
+Approvals for those queues, Feedback for General feedback, and Alerts for the
+rest. See [Who an alert tells](../server/notifications.md#who-an-alert-tells).
+
 **Knowledge review** decides when the
-platform emails an operator about unreviewed insights — the pending-count
-and oldest-age thresholds, the re-alert cooldown, the recipients, and the
-**Channels** the alert is also posted to. A section that would deliver
-nothing (enabled with no recipients and no channels, or with both thresholds
-cleared) says so in a banner rather than saving silently.
+platform alerts about unreviewed insights — the pending-count
+and oldest-age thresholds, the re-alert cooldown, and who is told. A section
+that would deliver nothing (enabled telling nobody, or with both thresholds
+cleared) says so in a banner rather than saving silently. **Approvals** does
+the same for the approvals queue.
 See [review queue alerts](../server/notifications.md#review-queue-alerts).
 
 **Connection revocations** decides who hears
@@ -73,22 +101,21 @@ that a connection's OAuth credential was discarded and every call through it
 now fails needing reauthorization. The person who authorized the connection is
 emailed as soon as it happens and needs no configuration here; what this
 section sets is the escalation — how long a revoked connection goes
-unauthorized before the addresses listed here are told as well, and the
-**Channels** a revocation is posted to the moment it happens and again when it
-escalates. Leaving both empty is the default, and the section says so in a
-banner rather than implying a gap. See [connection revocation
+unauthorized before the people and personas named here are told as well — and
+the channels a revocation is posted to the moment it happens and again when it
+escalates. Naming nobody is the default, and the section says so in a banner
+rather than implying a gap. See [connection revocation
 alerts](../server/notifications.md#connection-revocation-alerts).
 
-**Run failures** names the **Channels** a failing
-automation is posted to, beside the email its owner already receives: the
-failed scheduled run that begins the failure, with a link to it, and the run
-that recovers it. See [scheduled run
+**Run failures** names who else is told of a failing automation, beside its
+owner, who always is: the failed scheduled run that begins the failure, with a
+link to it, and the run that recovers it. See [scheduled run
 failures](../server/notifications.md#scheduled-run-failures).
 
-The **Channels** field is the same in all three alert sections: a checkbox per
-configured channel. A channel an alert names that has since been deleted stays
-listed, marked missing, so it can be unchecked; the server refuses to save a
-name no channel is stored under.
+**API changes** names who is told of an API catalog's change report and of a
+new upstream warning ([API change alerts](../server/api-catalogs.md#api-change-alerts)).
+**Application databases**, **Storage** and **Webhooks** hold those alerts'
+thresholds beside who they tell.
 
 **Channels** lists the destinations a report or
 an alert is sent to that are not one person — a Slack channel, a Mattermost channel,
@@ -123,7 +150,7 @@ channels](../server/notifications.md#notification-channels).
 
 **Embed hosts** lists the https hosts an HTML asset or slide deck may frame and play media from, one per line, in the portal and on share links alike (#2069). It starts from the configuration file's `portal.embeds.hosts` (by default the Wistia, YouTube and Vimeo players), and **Restore the configured list** puts that back in the draft. An entry the platform cannot write into a security policy (another scheme, a path, a bare `*`) is refused naming it, and an empty list turns embeds off. A YouTube or Vimeo video shows as its poster with a link that opens it in a new tab. It is the `portal_embeds` section, at `/api/v1/admin/settings/embed-hosts`. See [Content Types and Viewers](../server/content-viewers.md#the-public-viewers-policy).
 
-**General feedback** is who is told when someone posts to the General channel on the Feedback page (#2603); see [Who hears about a reply](feedback.md#who-hears-about-a-reply). It shows how many people a new post reaches now (**Show them** lists the addresses), the **Personas** whose people are told with how many people each reaches (everyone who has signed in with roles that map to it, so someone who only uses an API key is not counted), **Recipients** told as well such as a team list, the **Channels** a new post is also sent to (replies are not), and **Tell the author it was received**, off by default, which emails the poster without naming who was told. A list that reaches no person and no channel is marked with a warning naming a chosen persona that has no people. Until it is saved the section shows **Default**: `portal.feedback.standalone_recipients`, or the administrator persona. It is the `general_feedback` section, at `/api/v1/admin/settings/general-feedback`. The composer on the Feedback page says a post "is sent to the people who handle feedback", or, when the list reaches nobody, that nobody is told yet.
+**General feedback** is who is told when someone posts to General feedback in the Inbox (#2603); see [Who hears about a reply](feedback.md#who-hears-about-a-reply). Its **Who is told** names the personas whose people are told (everyone who has signed in with roles that map to one, so someone who only uses an API key is not counted), people told as well such as a team list, and the channels a new post is also sent to (replies are not). The people it reaches also change a General thread's status (#2908). Below it is **Tell the author it was received**, off by default, which emails the poster without naming who was told. A list that reaches no person and no channel is marked with a warning naming a chosen persona that has no people. Until it is saved the section shows **Default**: `portal.feedback.standalone_recipients`, or the administrator persona. It is the `general_feedback` section, at `/api/v1/admin/settings/general-feedback`. The composer for a General post says it "is sent to the people who handle feedback", or, when the list reaches nobody, that nobody is told yet.
 
 **Access requests** sets what a person who cannot open an item is shown when they ask for access ([Requesting access](assets.md#requesting-access)): **Show the item's name on the request page**, off by default, and **Requests expire after**, 14 days by default. It is the `access_requests` section, at `/api/v1/admin/settings/access-requests`.
 

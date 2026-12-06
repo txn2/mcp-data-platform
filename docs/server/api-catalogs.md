@@ -131,9 +131,9 @@ Every report names, per operation, what uses it through the connections that ref
 
 An upstream that publishes no spec, or publishes it late, still says when an operation is going away (#2486). Every answer an api connection receives to a call addressing a catalog operation is read for a `Deprecation` or `Sunset` header, and an operation that answered 2xx before and now answers 404 or 410 is recorded as **Removed**. Each warning is recorded once per connection, operation and kind, with when it was first and last seen and how often, and shown in an api connection's **Upstream warnings**. A warning is filed under the operation id or `METHOD template`, never the concrete path, which can carry a filled secret; only those two header values are kept. The two headers are also returned to the caller in `api_invoke_endpoint`'s headers.
 
-### Change notifications
+### API change alerts
 
-**Change notifications** on the API Catalogs page names the notification channels a change report and a new upstream warning are posted to (the `api_changes` settings section); none by default. A report lists the removed, changed, deprecated and added operations with what uses each. A warning is posted once, by whichever replica records it first. Neither carries a spec URL.
+**Admin > Settings > API changes**, in the Alerts group (#2909, formerly **Change notifications** on the API Catalogs page), names who is told of a change report and a new upstream warning: personas, people and channels, the `recipients` object every alert takes ([Who an alert tells](notifications.md#who-an-alert-tells), the `api_changes` settings section); nobody by default. A person is told in their Inbox, and by email under their Alerts setting; a channel gets a post. What the section named before, its channels, was carried over on upgrade. A report lists the removed, changed, deprecated and added operations with what uses each. A warning is posted once, by whichever replica records it first. Neither carries a spec URL.
 
 ### Specs published on an internal network
 

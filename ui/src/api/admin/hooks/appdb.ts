@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import type { AlertRecipients } from "./settings";
 
 // ---------------------------------------------------------------------------
 // Operating an application database (kind=appdb, #2406, #2409, #2410, #2427):
@@ -199,7 +200,8 @@ export interface AppDBThresholds {
 }
 
 export interface AppDBHealthSettings {
-  channels: string[];
+  /** Who the alerts tell (#2909). */
+  recipients: AlertRecipients;
   interval_seconds: number;
   history_days: number;
   long_running_seconds: number;

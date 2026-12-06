@@ -85,7 +85,7 @@ describe("IdentityProviderDialog (#2878)", () => {
     fireEvent.change(screen.getByLabelText("Client secret (a stored secret's name)"), { target: { value: "s" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByText("Waiting for approval")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the request" })).toHaveAttribute("href", "/portal/approvals?request=apr_1");
+    expect(screen.getByRole("link", { name: "Open the request" })).toHaveAttribute("href", "/portal/approvals/apr_1");
     expect(onClose).not.toHaveBeenCalled();
   });
 

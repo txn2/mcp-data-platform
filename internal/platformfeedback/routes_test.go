@@ -11,6 +11,8 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // serveAdmin mounts the routes behind a wrapper that marks the request as
@@ -48,7 +50,7 @@ var itemCols = []string{
 
 func TestRoutes_Settings(t *testing.T) {
 	svc, mock, _ := wired(t, nil)
-	expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops"}})
+	expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}})
 	rec := serveAdmin(t, svc, http.MethodGet, settingsPath, "")
 	var view SettingsView
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || rec.Code != http.StatusOK {
@@ -61,7 +63,7 @@ func TestRoutes_Settings(t *testing.T) {
 	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"enabled":true,"surprise":1}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown field = %d", rec.Code)
 	}
-	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"channels":["gone"]}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "gone") {
+	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"recipients":{"channels":["gone"]}}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "gone") {
 		t.Errorf("a missing channel = %d %s", rec.Code, rec.Body)
 	}
 	mock.ExpectExec(qSaveSettings).WillReturnError(errDown)
@@ -70,9 +72,12 @@ func TestRoutes_Settings(t *testing.T) {
 	}
 	mock.ExpectExec(qSaveSettings).WithArgs(SectionName, sqlmock.AnyArg(), "admin@example.com").WillReturnResult(sqlmock.NewResult(1, 1))
 	// The save reads back what is in force once, and answers with it.
-	expectSettings(mock, Settings{Enabled: true, Channels: []string{"ops"}})
-	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"enabled":true,"channels":["ops"]}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":true`) {
+	expectSettings(mock, Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}})
+	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"enabled":true,"recipients":{"channels":["ops"]}}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":true`) {
 		t.Errorf("a save = %d %s", rec.Code, rec.Body)
+	}
+	if rec := serveAdmin(t, svc, http.MethodPut, settingsPath, `{"recipients":{"people":["not-an-address"]}}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "not an email address") {
+		t.Errorf("a person who is not an address = %d %s", rec.Code, rec.Body)
 	}
 	met(t, mock)
 }
@@ -179,7 +184,7 @@ func TestRoutes_Status(t *testing.T) {
 func TestRoutes_Resend(t *testing.T) {
 	svc, mock, sender := wired(t, nil)
 	path := postsPath + "/pfb_1/resend"
-	on := Settings{Enabled: true, Channels: []string{"ops", "broken"}}
+	on := Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops", "broken"}}}
 	if rec := serveAdmin(t, svc, http.MethodPost, path, `{`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a bad body = %d", rec.Code)
 	}

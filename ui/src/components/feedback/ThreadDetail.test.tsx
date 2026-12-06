@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 vi.mock("@/api/portal/hooks", () => ({
   useThread: vi.fn(),
+  useMarkReadAbout: vi.fn(),
   useThreadEvents: vi.fn(() => ({ data: [], isLoading: false })),
   useThreadChain: vi.fn(),
   useAppendThreadEvent: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
@@ -12,6 +13,7 @@ vi.mock("@/api/portal/hooks", () => ({
   STATUS_UNDO_MS: 600_000,
   useDeleteThread: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   useRespondValidation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
+  useRequestValidation: vi.fn(() => ({ mutate: vi.fn(), isPending: false, error: null })),
   useCaptureThreadInsight: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
   // The reply box and the timeline resolve mentions through these (#627).
   useMentionCandidates: vi.fn(() => ({ data: { candidates: [] } })),
@@ -24,11 +26,22 @@ vi.mock("@/stores/auth", () => ({
     sel({ user: { email: "viewer@example.com", is_admin: false } }),
 }));
 
-import { fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ThreadDetail } from "./ThreadDetail";
-import { useThread, useThreadChain, useRespondValidation } from "@/api/portal/hooks";
+import {
+  useMarkReadAbout,
+  useThread,
+  useThreadChain,
+  useThreadEvents,
+  useRespondValidation,
+  useRequestValidation,
+  useUpdateThread,
+} from "@/api/portal/hooks";
 
 const mockUseThread = vi.mocked(useThread);
+const mockUseThreadEvents = vi.mocked(useThreadEvents);
+const mockUseRequestValidation = vi.mocked(useRequestValidation);
+const mockUseUpdateThread = vi.mocked(useUpdateThread);
 const mockUseThreadChain = vi.mocked(useThreadChain);
 const mockUseRespondValidation = vi.mocked(useRespondValidation);
 
@@ -48,6 +61,21 @@ function baseThread(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+describe("ThreadDetail marks what it opens read (#2906)", () => {
+  it("marks the reader's notifications about the thread read once it has loaded", () => {
+    const mark = vi.mocked(useMarkReadAbout);
+    mark.mockClear();
+    mockUseThreadChain.mockReturnValue({ data: undefined } as never);
+    mockUseThread.mockReturnValue({ data: undefined } as never);
+    const { rerender } = render(<ThreadDetail threadId="t1" canModerate={false} onBack={vi.fn()} onDeleted={vi.fn()} />);
+    expect(mark).toHaveBeenLastCalledWith(undefined);
+    mockUseThread.mockReturnValue({ data: baseThread() } as never);
+    rerender(<ThreadDetail threadId="t1" canModerate={false} onBack={vi.fn()} onDeleted={vi.fn()} />);
+    expect(mark).toHaveBeenLastCalledWith("t1");
+    cleanup();
+  });
+});
 
 describe("ThreadDetail knowledge chain", () => {
   it("renders the insight and changeset chain when the thread is linked", () => {
@@ -168,5 +196,77 @@ describe("ThreadDetail on a phone's sheet", () => {
     expect(screen.getByTestId("thread-scroll").className).toBe("contents");
     expect(screen.getByTestId("thread-timeline").className).toContain("overflow-auto");
     expect(screen.getByLabelText("Reply").className).toContain("min-h-[150px]");
+  });
+});
+
+// #2908: asking the author to validate from the thread, who it then waits on,
+// the General feedback list's status control, and who a status change tells.
+describe("ThreadDetail thread rules shared with agents (#2908)", () => {
+  function showThread(overrides: Record<string, unknown>, events: unknown[] = []) {
+    mockUseThreadChain.mockReturnValue({ data: undefined, isLoading: false } as never);
+    mockUseThreadEvents.mockReturnValue({ data: events, isLoading: false } as never);
+    mockUseThread.mockReturnValue({ data: baseThread(overrides) } as never);
+    render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
+  }
+
+  it("asks the author to validate, and shows a refusal in the server's words", () => {
+    const ask = vi.fn();
+    mockUseRequestValidation.mockReturnValue({ mutate: ask, isPending: false, error: null } as never);
+    showThread({ permissions: { request_validation: true } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask sme@example.com to validate" }));
+    expect(ask).toHaveBeenCalledWith("t1");
+    cleanup();
+    mockUseRequestValidation.mockReturnValue({
+      mutate: ask,
+      isPending: false,
+      error: new Error("sme@example.com can no longer open this item, so they cannot be asked to validate"),
+    } as never);
+    showThread({ permissions: { request_validation: true } });
+    expect(screen.getByRole("alert")).toHaveTextContent("can no longer open this item");
+  });
+
+  it("offers no ask to someone the thread does not allow it", () => {
+    showThread({ permissions: { request_validation: false } });
+    expect(screen.queryByRole("button", { name: /to validate/ })).toBeNull();
+  });
+
+  it("says who a pending validation waits on, and since when", () => {
+    const asked = "2026-06-04T19:05:00Z";
+    showThread({ validation_state: "pending", permissions: { request_validation: true } }, [
+      { id: "e1", thread_id: "t1", event_type: "validation_request", author_id: "o1", author_email: "owner@example.com", created_at: asked },
+    ]);
+    const time = new Date(asked).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    expect(screen.getByTestId("validation-waiting")).toHaveTextContent(
+      `Waiting for sme@example.com to validate, asked at ${time}. It is in their Waiting on you list.`,
+    );
+    expect(screen.queryByRole("button", { name: /to validate/ })).toBeNull();
+  });
+
+  it("lets someone on the General feedback list change a General thread's status, and says why", () => {
+    showThread({ target_type: "standalone", asset_id: undefined, status: "open", permissions: { change_status: true } });
+    expect(screen.getByTestId("general-list-note")).toHaveTextContent(
+      "You are on the General feedback list, so you can change its status.",
+    );
+    expect(screen.getByRole("button", { name: "Status: Open" })).toBeInTheDocument();
+  });
+
+  it("gives no status control to someone the thread does not allow it", () => {
+    showThread({ target_type: "standalone", asset_id: undefined, status: "open", permissions: { change_status: false } });
+    expect(screen.queryByTestId("general-list-note")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Status: Open" })).toBeNull();
+  });
+
+  it("says after a status change who is told and when", () => {
+    const update = vi.fn();
+    mockUseUpdateThread.mockReturnValue({ mutate: update, isPending: false } as never);
+    showThread({ status: "open", author_email: "ann@example.com", permissions: { change_status: true } });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Status: Open" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: /Resolved/ }));
+    expect(update).toHaveBeenCalledWith({ id: "t1", status: "resolved" }, expect.anything());
+    const at = "2026-06-04T19:20:00Z";
+    const opts = update.mock.calls[0]?.[1] as { onSuccess: (r: unknown) => void };
+    act(() => opts.onSuccess({ status_notice: { author: true, others: 2, at } }));
+    const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    expect(screen.getByText(`Resolved. ann@example.com and 2 other people in this thread are told at ${time}.`)).toBeInTheDocument();
   });
 });

@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // SectionName is the platform_settings section the settings are kept in.
@@ -36,8 +37,10 @@ const (
 type Settings struct {
 	// Enabled lets agents post. Off by default.
 	Enabled bool `json:"enabled"`
-	// Channels are the notification channels a new post is sent to.
-	Channels []string `json:"channels"`
+	// Recipients is who a new post is sent to (#2909): people, each member
+	// of a persona when it is sent, and notification channels. The settings
+	// are written whole, so a list left out is empty.
+	Recipients notification.Routing `json:"recipients"`
 	// Personas may post; empty is every persona except service accounts.
 	Personas []string `json:"personas"`
 	// SessionLimit is the most posts one session may make.
@@ -54,9 +57,7 @@ func (s Settings) withDefaults() Settings {
 	if s.PersonaDailyLimit <= 0 {
 		s.PersonaDailyLimit = DefaultPersonaDailyLimit
 	}
-	if s.Channels == nil {
-		s.Channels = []string{}
-	}
+	s.Recipients = s.Recipients.Normalized()
 	if s.Personas == nil {
 		s.Personas = []string{}
 	}
@@ -74,7 +75,14 @@ func (s Settings) validate(knownPersona, knownChannel func(string) bool) error {
 	if err := allKnown(s.Personas, knownPersona, "personas: no persona %q"); err != nil {
 		return err
 	}
-	return allKnown(s.Channels, knownChannel, "channels: no notification channel %q")
+	r := s.Recipients
+	if _, err := (&notification.RoutingInput{People: &r.People, Personas: &r.Personas, Channels: &r.Channels}).Apply(notification.Routing{}); err != nil {
+		return &InvalidError{Msg: "recipients: " + err.Error()}
+	}
+	if err := allKnown(r.Personas, knownPersona, "recipients: no persona %q"); err != nil {
+		return err
+	}
+	return allKnown(r.Channels, knownChannel, "recipients: no notification channel %q")
 }
 
 // allKnown refuses the first name known does not know; a nil known checks

@@ -210,7 +210,7 @@ func TestRender_ReplyToStamped(t *testing.T) {
 // as a digest of such rows; a digest holding any other row keeps both.
 func TestRender_ADeliveryListCarriesNoUnsubscribe(t *testing.T) {
 	r := footerRenderer(t)
-	r.SetUnsubscribeURLFn(func(string) string { return "https://data.example.com/portal/notifications/unsubscribe?tok=x" })
+	r.SetUnsubscribeURLFn(func(string, string) string { return "https://data.example.com/portal/notifications/unsubscribe?tok=x" })
 	row := func(list bool) notification.Notification {
 		return notification.Notification{Recipient: "data@client.example", Payload: notification.Payload{
 			Kind: notification.KindChannel, ItemTitle: "Weekly export", DeliveryList: list,

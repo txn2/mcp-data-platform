@@ -1,12 +1,15 @@
 package reviewalert
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 func TestSettingsInputValidate(t *testing.T) {
@@ -14,99 +17,60 @@ func TestSettingsInputValidate(t *testing.T) {
 		name    string
 		in      SettingsInput
 		wantMsg string
-		assert  func(*testing.T, SettingsInput)
 	}{
-		{
-			name: "valid input normalizes recipients",
-			in: SettingsInput{
-				Enabled: true, OldestPendingDays: 30, CooldownHours: 12,
-				Recipients: []string{"Ops Lead <Ops@Example.com>", " second@example.com "},
-			},
-			assert: func(t *testing.T, in SettingsInput) {
-				t.Helper()
-				assert.Equal(t, []string{"ops@example.com", "second@example.com"}, in.Recipients)
-			},
-		},
-		{
-			name: "duplicate addresses in different shapes collapse",
-			in: SettingsInput{
-				Recipients: []string{"ops@example.com", "Ops Lead <OPS@example.com>"},
-			},
-			assert: func(t *testing.T, in SettingsInput) {
-				t.Helper()
-				assert.Equal(t, []string{"ops@example.com"}, in.Recipients,
-					"one person listed twice must not be mailed twice")
-			},
-		},
-		{
-			name: "omitted cooldown takes the default",
-			in:   SettingsInput{Enabled: true, OldestPendingDays: 30},
-			assert: func(t *testing.T, in SettingsInput) {
-				t.Helper()
-				assert.Equal(t, DefaultCooldownHours, in.CooldownHours)
-			},
-		},
-		{
-			name:    "invalid recipient is refused",
-			in:      SettingsInput{Recipients: []string{"not-an-address"}},
-			wantMsg: `"not-an-address" is not a valid email address`,
-		},
-		{
-			name:    "negative pending threshold is refused",
-			in:      SettingsInput{PendingThreshold: -1},
-			wantMsg: "pending_threshold must be between 0 and 1000000",
-		},
-		{
-			name:    "absurd pending threshold is refused",
-			in:      SettingsInput{PendingThreshold: maxPendingThreshold + 1},
-			wantMsg: "pending_threshold must be between 0 and 1000000",
-		},
-		{
-			name:    "absurd age threshold is refused",
-			in:      SettingsInput{OldestPendingDays: maxOldestPendingDays + 1},
-			wantMsg: "oldest_pending_days must be between 0 and 3650",
-		},
-		{
-			name:    "cooldown below one hour is refused",
-			in:      SettingsInput{CooldownHours: -1},
-			wantMsg: "cooldown_hours must be between 1 and 720",
-		},
-		{
-			name:    "cooldown above the bound is refused",
-			in:      SettingsInput{CooldownHours: maxCooldownHours + 1},
-			wantMsg: "cooldown_hours must be between 1 and 720",
-		},
-		{
-			name:    "an oversized recipient list is refused",
-			in:      SettingsInput{Recipients: make([]string, MaxRecipients+1)},
-			wantMsg: "at most 20 recipients may be configured",
-		},
+		{"valid input", SettingsInput{Enabled: true, OldestPendingDays: 30, CooldownHours: 12}, ""},
+		{"negative pending threshold is refused", SettingsInput{PendingThreshold: -1}, "pending_threshold must be between 0 and 1000000"},
+		{"absurd pending threshold is refused", SettingsInput{PendingThreshold: maxPendingThreshold + 1}, "pending_threshold must be between 0 and 1000000"},
+		{"absurd age threshold is refused", SettingsInput{OldestPendingDays: maxOldestPendingDays + 1}, "oldest_pending_days must be between 0 and 3650"},
+		{"cooldown below one hour is refused", SettingsInput{CooldownHours: -1}, "cooldown_hours must be between 1 and 720"},
+		{"cooldown above the bound is refused", SettingsInput{CooldownHours: maxCooldownHours + 1}, "cooldown_hours must be between 1 and 720"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			in := tt.in
-			msg := in.Validate()
-			assert.Equal(t, tt.wantMsg, msg)
-			if tt.assert != nil {
-				tt.assert(t, in)
-			}
+			assert.Equal(t, tt.wantMsg, in.Validate())
 		})
 	}
+	omitted := SettingsInput{Enabled: true, OldestPendingDays: 30}
+	require.Empty(t, omitted.Validate())
+	assert.Equal(t, DefaultCooldownHours, omitted.CooldownHours, "an omitted cooldown takes the default")
 }
 
+// TestSettingsInputSettings maps the input over the stored recipients
+// (#2909): addresses in their compared form and deduplicated, a list left
+// out kept, an empty list cleared, and a person that is not an address or
+// a list past its bound refused.
 func TestSettingsInputSettings(t *testing.T) {
+	stored := notification.Routing{People: []string{"old@example.com"}, Personas: []string{"ops"}, Channels: []string{"chat"}}
 	in := SettingsInput{
-		Enabled: true, PendingThreshold: 25, OldestPendingDays: 14,
-		CooldownHours: 6, Recipients: []string{"ops@example.com"},
+		Enabled: true, PendingThreshold: 25, OldestPendingDays: 14, CooldownHours: 6,
+		Recipients: &notification.RoutingInput{People: &[]string{"Ops Lead <Ops@Example.com>", " ops@example.com ", "second@example.com"}},
 	}
 	require.Empty(t, in.Validate())
-
-	s := in.Settings()
+	s, err := in.Settings(stored)
+	require.NoError(t, err)
 	assert.True(t, s.Enabled)
 	assert.Equal(t, 25, s.PendingThreshold)
 	assert.Equal(t, 14, s.OldestPendingDays)
 	assert.Equal(t, 6, s.CooldownHours)
-	assert.Equal(t, []string{"ops@example.com"}, s.Recipients)
+	assert.Equal(t, notification.Routing{People: []string{"ops@example.com", "second@example.com"}, Personas: []string{"ops"}, Channels: []string{"chat"}}, s.Recipients,
+		"one person listed twice is told once, and the lists left out are kept")
+
+	cleared, err := (&SettingsInput{Recipients: &notification.RoutingInput{Channels: &[]string{}}}).Settings(stored)
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, cleared.Recipients.Channels, "an empty list clears")
+	kept, err := (&SettingsInput{}).Settings(stored)
+	require.NoError(t, err)
+	assert.Equal(t, stored, kept.Recipients, "no recipients keeps every list")
+
+	_, err = (&SettingsInput{Recipients: &notification.RoutingInput{People: &[]string{"not-an-address"}}}).Settings(stored)
+	require.ErrorContains(t, err, `"not-an-address" is not an email address`)
+	many := make([]string, notification.MaxRoutingPeople+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("p%d@example.com", i)
+	}
+	_, err = (&SettingsInput{Recipients: &notification.RoutingInput{People: &many}}).Settings(stored)
+	require.ErrorContains(t, err, "at most 50 people")
 }
 
 func TestSettingsView(t *testing.T) {
@@ -114,22 +78,21 @@ func TestSettingsView(t *testing.T) {
 		updated := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 		v := Settings{
 			Enabled: true, PendingThreshold: 25, OldestPendingDays: 30, CooldownHours: 24,
-			Recipients: []string{"ops@example.com"},
+			Recipients: notification.Routing{People: []string{"ops@example.com"}},
 			UpdatedBy:  "admin@example.com", UpdatedAt: updated,
 		}.View()
 
 		assert.True(t, v.Enabled)
 		assert.Equal(t, 25, v.PendingThreshold)
-		assert.Equal(t, []string{"ops@example.com"}, v.Recipients)
+		assert.Equal(t, []string{"ops@example.com"}, v.Recipients.People)
 		assert.Equal(t, "admin@example.com", v.UpdatedBy)
 		assert.Equal(t, updated, v.UpdatedAt)
 		assert.Empty(t, v.Warnings, "a deliverable configuration warns about nothing")
 	})
 
-	t.Run("an unset recipient list serializes as an empty array", func(t *testing.T) {
+	t.Run("an unset recipient list serializes as empty arrays", func(t *testing.T) {
 		v := Settings{}.View()
-		require.NotNil(t, v.Recipients)
-		assert.Empty(t, v.Recipients)
+		assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, v.Recipients)
 	})
 
 	t.Run("enabled with no recipients warns", func(t *testing.T) {
@@ -138,14 +101,14 @@ func TestSettingsView(t *testing.T) {
 	})
 
 	t.Run("enabled with no threshold warns", func(t *testing.T) {
-		v := Settings{Enabled: true, Recipients: []string{"ops@example.com"}}.View()
+		v := Settings{Enabled: true, Recipients: notification.Routing{Personas: []string{"ops"}}}.View()
 		assert.Equal(t, []string{NoThresholdWarning}, v.Warnings)
 	})
 
 	t.Run("both gaps warn together", func(t *testing.T) {
 		v := Settings{Enabled: true}.View()
 		assert.Len(t, v.Warnings, 2)
-		assert.True(t, strings.Contains(strings.Join(v.Warnings, " "), "recipients"))
+		assert.True(t, strings.Contains(strings.Join(v.Warnings, " "), "recipient"))
 	})
 
 	t.Run("a disabled check warns about nothing", func(t *testing.T) {

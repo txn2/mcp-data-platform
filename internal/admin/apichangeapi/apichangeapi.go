@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apichange"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
 )
 
@@ -88,10 +89,11 @@ type Config struct {
 	// ReadSettings and SaveSettings are where reports and warnings go.
 	ReadSettings func(ctx context.Context) (apichange.Settings, error)
 	SaveSettings func(ctx context.Context, s apichange.Settings, by string) error
-	// ChannelExists reports whether a notification channel is configured.
-	ChannelExists func(ctx context.Context, name string) bool
-	Author        func(*http.Request) string
-	Mutable       bool
+	// CheckRecipients refuses recipients naming a persona or channel that
+	// does not exist (#2909). nil refuses any persona or channel.
+	CheckRecipients func(ctx context.Context, to notification.Routing) error
+	Author          func(*http.Request) string
+	Mutable         bool
 }
 
 type handler struct{ cfg Config }

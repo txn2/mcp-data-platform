@@ -123,6 +123,8 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   /^\/automations\/[^/]+$/,
   // One application (#2411).
   /^\/applications\/[^/]+$/,
+  // One approval request (#2907): the page its email and the Inbox open.
+  /^\/approvals\/[^/]+$/,
   // One run of one script (#1405): the address the cross-script Runs listing
   // links to, which opens that run in its script's history. Both script shapes
   // are matched exactly rather than as "anything under /automations", so a path

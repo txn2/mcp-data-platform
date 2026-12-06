@@ -1,15 +1,11 @@
 package portal
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/txn2/mcp-data-platform/pkg/portal"
-	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
 // TestHandleEditMessage_EditsThroughThePortalAsTheCaller holds #2514: edit is
@@ -84,32 +80,4 @@ func TestHandleChangeMessage_Refusals(t *testing.T) {
 	res, _, err = noStore.handleManageFeedback(callerCtx(), nil, manageFeedbackInput{Action: fbActionDelete, ThreadID: "t", EventID: "e"})
 	require.NoError(t, err)
 	assert.Contains(t, resultText(t, res), threadsUnavail)
-}
-
-// messageThreadNotifier is the platform notifier's message half.
-type messageThreadNotifier struct {
-	recordingThreadNotifier
-	messages []threads.MessageNotice
-}
-
-func (n *messageThreadNotifier) NotifyThreadMessage(_ context.Context, msg threads.MessageNotice) {
-	n.messages = append(n.messages, msg)
-}
-
-// TestHandleReplyThread_NamesTheMessage holds #2514: an agent's reply is
-// notified with the message it is, so deleting it later takes its text out of
-// the notifications.
-func TestHandleReplyThread_NamesTheMessage(t *testing.T) {
-	fts := &fakeThreadStore{getResult: &portal.Thread{ID: "t1", TargetType: "asset", AssetID: "asset_1"}}
-	tk := threadToolkit(t, fts, nil)
-	notifier := &messageThreadNotifier{}
-	tk.SetFeedbackNotifications(notifier, nil)
-	res, _, err := tk.handleReplyThread(ownerCtx(), manageFeedbackInput{ThreadID: "t1", Body: "done"})
-	require.NoError(t, err)
-	require.False(t, res.IsError)
-	require.Len(t, notifier.messages, 1)
-	require.NotNil(t, fts.lastAppended)
-	assert.Equal(t, fts.lastAppended.ID, notifier.messages[0].EventID)
-	assert.Equal(t, ownerEmail, notifier.messages[0].ActorEmail)
-	assert.Zero(t, notifier.calls, "the message half is used when the notifier has it")
 }

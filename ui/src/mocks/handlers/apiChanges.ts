@@ -67,7 +67,7 @@ const warnings: Record<string, APIUpstreamWarning[]> = {
   ],
 };
 
-let settings: APIChangeSettings = { channels: ["ops-alerts"] };
+let settings: APIChangeSettings = { recipients: { people: [], personas: [], channels: ["ops-alerts"] } };
 
 const emptyWatch: APISpecWatch = { refresh_interval: "", hold_changes: false, upstream_url: "" };
 const specKey = (params: Record<string, unknown>) => `${String(params.id)}/${String(params.name)}`;

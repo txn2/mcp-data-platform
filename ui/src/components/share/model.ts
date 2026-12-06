@@ -156,6 +156,52 @@ export function sharedWith(names: string[]): string {
   return `Shared with ${first} and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
 }
 
+/**
+ * MAX_EMAILED is how many people one share emails at most (#2906): past it
+ * the rest are told in their Inbox only. It is pkg/notification's maxFanout,
+ * and model.test.ts holds the two together.
+ */
+export const MAX_EMAILED = 200;
+
+/** One recipient as "Tell them" counts it: a person, or a persona and how many people it reaches. */
+export interface Told {
+  name: string;
+  /** The persona's members; absent for one person. */
+  count?: number;
+}
+
+/**
+ * tellThem says who a share tells and how (#2906): everyone it reaches gets
+ * an Inbox row, and email by their own settings, at most MAX_EMAILED people.
+ * Unticked, nobody is told.
+ */
+export function tellThem(recipients: Told[], tell: boolean): string {
+  if (!tell) return "Nobody is told. They find it in Shared with me.";
+  const groups = recipients.filter((r) => r.count !== undefined);
+  if (recipients.length === 1 && groups.length === 1) {
+    const g = groups[0]!;
+    const n = g.count ?? 0;
+    if (n > MAX_EMAILED) {
+      return `All ${n} people in ${g.name} get it in their Inbox. Email goes to ${MAX_EMAILED} of them at most, so ${
+        n - MAX_EMAILED
+      } or more see it in their Inbox only.`;
+    }
+    return `All ${n} ${n === 1 ? "person" : "people"} in ${g.name} get it in their Inbox, and by email where their own settings allow.`;
+  }
+  return "They get it in their Inbox, and by email where their own settings allow.";
+}
+
+/** toldAfter is what the toast adds once a share told its people: "All 40 people were told." */
+export function toldAfter(recipients: Told[], tell: boolean): string {
+  if (!tell || recipients.length === 0) return "";
+  if (recipients.length === 1) {
+    const r = recipients[0]!;
+    if (r.count === undefined) return `${r.name} was told.`;
+    return r.count === 1 ? "The 1 person was told." : `All ${r.count} people were told.`;
+  }
+  return "Everyone was told.";
+}
+
 /** guestNote is what an Adding view says when an address has no account. */
 export function guestNote(guests: string[], isFile: boolean): string {
   const opens = isFile

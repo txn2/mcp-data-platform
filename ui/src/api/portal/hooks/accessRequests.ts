@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import { refreshWaiting } from "./waiting";
 
 // Requests for access to an item a person cannot open (#2090).
 
@@ -73,6 +74,7 @@ export function useDecideAccessRequest() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["access-requests"] });
       void qc.invalidateQueries({ queryKey: ["shares"] });
+      refreshWaiting(qc);
     },
   });
 }

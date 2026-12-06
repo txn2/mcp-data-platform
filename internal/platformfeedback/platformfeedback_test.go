@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 const plantedSecret = "zq8-Planted-Secret-Value"
@@ -105,18 +106,20 @@ func TestSettingsValidate(t *testing.T) {
 	known := func(s string) bool { return s == "ok" }
 	for name, s := range map[string]Settings{
 		"session limit": {SessionLimit: 1000}, "persona limit": {PersonaDailyLimit: -1},
-		"persona": {Personas: []string{"nope"}}, "channel": {Channels: []string{"nope"}},
+		"persona": {Personas: []string{"nope"}}, "channel": {Recipients: notification.Routing{Channels: []string{"nope"}}},
+		"recipient persona": {Recipients: notification.Routing{Personas: []string{"nope"}}},
+		"recipient address": {Recipients: notification.Routing{People: []string{"nope"}}},
 	} {
 		var inv *InvalidError
 		if err := s.validate(known, known); !errors.As(err, &inv) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	if err := (Settings{Personas: []string{"ok"}, Channels: []string{"ok"}}).validate(known, known); err != nil {
+	if err := (Settings{Personas: []string{"ok"}, Recipients: notification.Routing{Channels: []string{"ok"}}}).validate(known, known); err != nil {
 		t.Errorf("valid settings refused: %v", err)
 	}
 	d := Settings{}.withDefaults()
-	if d.SessionLimit != DefaultSessionLimit || d.PersonaDailyLimit != DefaultPersonaDailyLimit || d.Channels == nil || d.Personas == nil {
+	if d.SessionLimit != DefaultSessionLimit || d.PersonaDailyLimit != DefaultPersonaDailyLimit || d.Recipients.Channels == nil || d.Personas == nil {
 		t.Errorf("defaults = %+v", d)
 	}
 }

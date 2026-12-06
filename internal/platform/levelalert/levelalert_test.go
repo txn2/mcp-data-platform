@@ -3,6 +3,7 @@ package levelalert
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -19,11 +20,27 @@ type sent struct {
 	body  string
 }
 
-type fakeSender struct{ sent []sent }
+type fakeSender struct {
+	sent []sent
+	told []string
+}
 
 func (f *fakeSender) Send(_ context.Context, names []string, key string, p notification.Payload) int {
 	f.sent = append(f.sent, sent{key: key, title: p.Document.Title, body: p.Document.Body})
 	return len(names)
+}
+
+// Tell records each notice told to people, by its title.
+func (f *fakeSender) Tell(_ context.Context, to notification.Routing, p notification.Payload) int {
+	f.told = append(f.told, p.Document.Title)
+	return len(to.People)
+}
+
+func (*fakeSender) Check(_ context.Context, to notification.Routing) error {
+	if slices.Contains(to.Personas, "nope") {
+		return errors.New("no persona nope")
+	}
+	return nil
 }
 
 type fakeStore struct {
@@ -89,7 +106,7 @@ func TestApplyWalksWarningCriticalResolved(t *testing.T) {
 	e := New(store, sender)
 	clock := time.Unix(1000, 0)
 	e.now = func() time.Time { return clock }
-	ch := []string{"ops"}
+	ch := notification.Routing{Channels: []string{"ops"}}
 	age := func(l Level) Finding {
 		return Finding{Key: "webhook:spool_age:a", Level: l, Title: "spool age on a", Body: "35m of 1h", Link: "https://p/admin/webhooks"}
 	}
@@ -126,9 +143,9 @@ func TestApplyKeepsFamiliesApart(t *testing.T) {
 	ctx := context.Background()
 	store, sender := newStore(), &fakeSender{}
 	e := New(store, sender)
-	_, err := e.Apply(ctx, "storage", []string{"ops"}, []Finding{{Key: "storage:database:used", Level: Warning, Title: "db"}})
+	_, err := e.Apply(ctx, "storage", notification.Routing{Channels: []string{"ops"}}, []Finding{{Key: "storage:database:used", Level: Warning, Title: "db"}})
 	require.NoError(t, err)
-	_, err = e.Apply(ctx, "webhook", []string{"ops"}, nil)
+	_, err = e.Apply(ctx, "webhook", notification.Routing{Channels: []string{"ops"}}, nil)
 	require.NoError(t, err)
 	assert.Len(t, store.rows, 1)
 	assert.Len(t, sender.sent, 1)
@@ -142,15 +159,15 @@ func TestApplyWithNoChannelsRecordsAndSendsNothing(t *testing.T) {
 	ctx := context.Background()
 	store, sender := newStore(), &fakeSender{}
 	e := New(store, sender)
-	_, err := e.Apply(ctx, "webhook", nil, []Finding{{Key: "k", Level: Critical}})
+	_, err := e.Apply(ctx, "webhook", notification.Routing{}, []Finding{{Key: "k", Level: Critical}})
 	require.NoError(t, err)
 	assert.Empty(t, sender.sent)
 	assert.Len(t, store.rows, 1)
 	assert.Nil(t, New(nil, sender))
-	res, err := (*Engine)(nil).Apply(ctx, "x", nil, nil)
+	res, err := (*Engine)(nil).Apply(ctx, "x", notification.Routing{}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, Result{}, res)
-	_, err = New(store, nil).Apply(ctx, "webhook", []string{"ops"}, nil)
+	_, err = New(store, nil).Apply(ctx, "webhook", notification.Routing{Channels: []string{"ops"}}, nil)
 	require.NoError(t, err)
 }
 
@@ -162,7 +179,7 @@ func TestApplyFailures(t *testing.T) {
 			store := newStore()
 			store.rows["old"], store.fam["old"] = Record{Key: "old", Level: Warning}, "f"
 			store.err[name] = boom
-			_, err := New(store, &fakeSender{}).Apply(ctx, "f", []string{"ops"}, []Finding{{Key: "new", Level: Warning}})
+			_, err := New(store, &fakeSender{}).Apply(ctx, "f", notification.Routing{Channels: []string{"ops"}}, []Finding{{Key: "new", Level: Warning}})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), want)
 		})
@@ -195,13 +212,13 @@ func TestAConditionThatReturnsIsANewEpisode(t *testing.T) {
 	clock := time.Unix(1000, 0)
 	e.now = func() time.Time { return clock }
 	f := Finding{Key: "webhook:refusals:esp", Level: Warning, Title: "refusals"}
-	_, err := e.Apply(ctx, "webhook", []string{"ops"}, []Finding{f})
+	_, err := e.Apply(ctx, "webhook", notification.Routing{Channels: []string{"ops"}}, []Finding{f})
 	require.NoError(t, err)
 	clock = time.Unix(1360, 0)
-	_, err = e.Apply(ctx, "webhook", []string{"ops"}, nil)
+	_, err = e.Apply(ctx, "webhook", notification.Routing{Channels: []string{"ops"}}, nil)
 	require.NoError(t, err)
 	clock = time.Unix(1480, 0)
-	_, err = e.Apply(ctx, "webhook", []string{"ops"}, []Finding{f})
+	_, err = e.Apply(ctx, "webhook", notification.Routing{Channels: []string{"ops"}}, []Finding{f})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"webhook:refusals:esp:warning:1000", "webhook:refusals:esp:resolved:1000", "webhook:refusals:esp:warning:1480",
@@ -214,14 +231,14 @@ func TestAConditionThatCouldNotBeJudgedIsCarried(t *testing.T) {
 	ctx := context.Background()
 	store, sender := newStore(), &fakeSender{}
 	e := New(store, sender)
-	_, err := e.Apply(ctx, "storage", []string{"ops"}, []Finding{{Key: "storage:seaweedfs:used", Level: Critical}})
+	_, err := e.Apply(ctx, "storage", notification.Routing{Channels: []string{"ops"}}, []Finding{{Key: "storage:seaweedfs:used", Level: Critical}})
 	require.NoError(t, err)
-	res, err := e.Apply(ctx, "storage", []string{"ops"}, nil, "storage:seaweedfs:")
+	res, err := e.Apply(ctx, "storage", notification.Routing{Channels: []string{"ops"}}, nil, "storage:seaweedfs:")
 	require.NoError(t, err)
 	assert.Equal(t, Result{}, res)
 	assert.Len(t, sender.sent, 1, "nothing resolved while unknown")
 	assert.Contains(t, store.rows, "storage:seaweedfs:used")
-	res, err = e.Apply(ctx, "storage", []string{"ops"}, nil)
+	res, err = e.Apply(ctx, "storage", notification.Routing{Channels: []string{"ops"}}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Resolved, "a pass that can judge it resolves it")
 }
@@ -236,7 +253,7 @@ func TestApplyPassSaysHowAConditionEnded(t *testing.T) {
 	e := New(store, sender)
 	began := time.Unix(1000, 0)
 	e.now = func() time.Time { return began }
-	ch := []string{"ops"}
+	ch := notification.Routing{Channels: []string{"ops"}}
 	f := func(key string) Finding { return Finding{Key: key, Level: Warning, Title: key} }
 	_, err := e.Apply(ctx, "webhook", ch, []Finding{f("gone"), f("fixed"), f("raised")})
 	require.NoError(t, err)
@@ -270,4 +287,50 @@ func TestApplyPassSaysHowAConditionEnded(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, sender.sent, 1)
 	assert.Equal(t, "Resolved: again", sender.sent[0].title, "settings saved before it began leave a plain resolution")
+}
+
+// TestPeopleAreToldOfChangesNotOfEveryPass is #2909: a channel hears of a
+// standing condition every pass, under its repeat window, while a person is
+// told once when it begins, once when its level changes and once when it
+// ends.
+func TestPeopleAreToldOfChangesNotOfEveryPass(t *testing.T) {
+	ctx := context.Background()
+	store, sender := newStore(), &fakeSender{}
+	e := New(store, sender)
+	clock := time.Unix(1000, 0)
+	e.now = func() time.Time { return clock }
+	to := notification.Routing{People: []string{"lee@example.com"}, Personas: []string{"ops"}, Channels: []string{"ops"}}
+	used := func(l Level) Finding {
+		return Finding{Key: "storage:database:used", Level: l, Title: "database 80% used"}
+	}
+
+	for _, l := range []Level{Warning, Warning, Warning, Critical, Critical} {
+		_, err := e.Apply(ctx, "storage", to, []Finding{used(l)})
+		require.NoError(t, err)
+		clock = clock.Add(time.Minute)
+	}
+	_, err := e.Apply(ctx, "storage", to, nil)
+	require.NoError(t, err)
+	_, err = e.Apply(ctx, "storage", to, nil)
+	require.NoError(t, err)
+
+	assert.Len(t, sender.sent, 6, "the channel hears every pass and the end")
+	assert.Equal(t, []string{"WARNING: database 80% used", "CRITICAL: database 80% used", "Resolved: database 80% used"}, sender.told,
+		"a person is told when it began, when its level changed and when it ended")
+
+	channelsOnly := &fakeSender{}
+	_, err = New(newStore(), channelsOnly).Apply(ctx, "storage", notification.Routing{Channels: []string{"ops"}}, []Finding{used(Warning)})
+	require.NoError(t, err)
+	assert.Empty(t, channelsOnly.told, "nobody is told when the alert names no person or persona")
+}
+
+// TestCheck asks the sender whether a routing's personas and channels exist;
+// an engine with nobody to send through refuses nothing.
+func TestCheck(t *testing.T) {
+	ctx := context.Background()
+	e := New(newStore(), &fakeSender{})
+	require.NoError(t, e.Check(ctx, notification.Routing{Personas: []string{"ops"}}))
+	require.Error(t, e.Check(ctx, notification.Routing{Personas: []string{"nope"}}))
+	require.NoError(t, (*Engine)(nil).Check(ctx, notification.Routing{Personas: []string{"nope"}}))
+	require.NoError(t, New(newStore(), nil).Check(ctx, notification.Routing{Personas: []string{"nope"}}))
 }

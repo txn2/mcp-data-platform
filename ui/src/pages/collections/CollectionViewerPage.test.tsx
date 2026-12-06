@@ -8,6 +8,7 @@ import { CollectionEditorPage } from "./CollectionEditorPage";
 // resolved, so the collection hook is the only thing these tests vary.
 vi.mock("@/api/portal/hooks", () => ({
   useCollection: vi.fn(),
+  useMarkReadAbout: vi.fn(),
   useDeleteCollection: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useUpdateCollection: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useUpdateCollectionSections: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),

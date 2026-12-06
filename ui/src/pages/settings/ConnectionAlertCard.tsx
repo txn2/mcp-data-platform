@@ -1,14 +1,16 @@
 import { useState, useEffect, useCallback } from "react";
 import { PlugZap } from "lucide-react";
 import {
+  NO_RECIPIENTS,
+  recipientsOf,
   useConnectionAlert,
   useSetConnectionAlert,
+  type AlertRecipients,
   type ConnectionAlertSettings,
 } from "@/api/admin/hooks";
 import { ConfigField, ConfigToggle } from "./connections/fields";
 import { SettingsCard } from "./panels";
-import { ChannelsPicker } from "./ChannelsPicker";
-import { RecipientsEditor } from "./RecipientsEditor";
+import { WhoIsTold } from "./WhoIsTold";
 import {
   AlertStatusBanners,
   SaveButton,
@@ -31,23 +33,20 @@ import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 interface FormState {
   enabled: boolean;
   escalate_after_hours: string;
-  recipients: string[];
-  channels: string[];
+  recipients: AlertRecipients;
 }
 
 const DEFAULT_FORM: FormState = {
   enabled: true,
   escalate_after_hours: "24",
-  recipients: [],
-  channels: [],
+  recipients: NO_RECIPIENTS,
 };
 
 function formFrom(settings: ConnectionAlertSettings): FormState {
   return {
     enabled: settings.enabled,
     escalate_after_hours: String(settings.escalate_after_hours || 24),
-    recipients: settings.recipients ?? [],
-    channels: settings.channels ?? [],
+    recipients: recipientsOf(settings.recipients),
   };
 }
 
@@ -81,7 +80,6 @@ export function ConnectionAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
         enabled: form.enabled,
         escalate_after_hours: parseInt(form.escalate_after_hours, 10) || 24,
         recipients: form.recipients,
-        channels: form.channels,
       },
       {
         onSuccess: () => {
@@ -138,24 +136,19 @@ export function ConnectionAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
             <ConfigField
               label="Escalate after (hours)"
               type="number"
-              help="How long a connection stays revoked before the addresses below are told. Reauthorizing it at any point cancels the escalation."
+              help="How long a connection stays revoked before the people and personas below are told. Reauthorizing it at any point cancels the escalation."
               value={form.escalate_after_hours}
               onChange={(v) => handleChange({ escalate_after_hours: v })}
               placeholder="24"
               mono
             />
           </div>
-          <RecipientsEditor
-            recipients={form.recipients}
+          <WhoIsTold
+            value={form.recipients}
+            disabled={isReadOnly}
+            kind="Connections"
+            ownerNote="The person who authorized the connection is always told. People and personas here are told when it escalates; channels as soon as it happens, and again when it escalates."
             onChange={(recipients) => handleChange({ recipients })}
-            label="Escalation recipients"
-            placeholder="platform-admin@example.com"
-            help="Who to tell when a revoked connection has not been reauthorized. Leave it empty and only the person who authorized the connection is told. Each recipient's own notification preferences still apply."
-          />
-          <ChannelsPicker
-            selected={form.channels}
-            onChange={(channels) => handleChange({ channels })}
-            help="A revoked connection is posted to each channel chosen here as soon as it happens, and again when it escalates."
           />
         </div>
       )}

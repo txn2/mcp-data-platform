@@ -43,6 +43,25 @@ describe("ScriptRunPosts", () => {
     expect(optedOutText(1, 0)).toBe("1 of 1 recipient opted out of email");
   });
 
+  it("says where replies to an email post go, and why a script's reply_to was not used (#2903)", () => {
+    posts([
+      { channel: "forms", title: "Pricing", queued_at: "2026-07-29T15:10:00Z", status: "sent", deliveries: 1, sent: 1, failed: 0,
+        reply_to: "dana.reyes@example.org", reply_to_from: "sender" },
+      { channel: "forms", title: "Hello", queued_at: "2026-07-29T15:10:01Z", status: "sent", deliveries: 1, sent: 1, failed: 0,
+        reply_to: "web-team@example.com", reply_to_from: "channel", reply_to_refused: "held a line break" },
+      { channel: "plain", title: "Hi", queued_at: "2026-07-29T15:10:02Z", status: "sent", deliveries: 1, sent: 1, failed: 0,
+        reply_to_refused: "held more than one address" },
+      { channel: "ops", title: "Feed", queued_at: "2026-07-29T15:10:03Z", status: "sent", deliveries: 1, sent: 1, failed: 0 },
+    ]);
+    render(<ScriptRunPosts scriptId="s1" runId="r1" />);
+    expect(screen.getByTestId("run-post-reply-to").textContent).toBe("Reply-To dana.reyes@example.org, from the script");
+    const refused = screen.getAllByTestId("run-post-reply-to-refused");
+    expect(refused.map((r) => r.textContent)).toEqual([
+      "The script's reply_to held a line break, so it was not used. Sent with the channel's Reply-To, web-team@example.com.",
+      "The script's reply_to held more than one address, so it was not used. Replies go to the platform's sender address.",
+    ]);
+  });
+
   it("shows nothing for a run that posted nothing", () => {
     posts([]);
     render(<ScriptRunPosts scriptId="s1" runId="r1" />);

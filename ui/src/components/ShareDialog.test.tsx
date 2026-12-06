@@ -150,7 +150,8 @@ describe("the Share view (#2291)", () => {
     expect(within(list).getByText("fiona@example.com")).toBeInTheDocument();
     pick(/Fiona Field/);
     expect(screen.getAllByTestId("share-chip")).toHaveLength(1);
-    expect(screen.getByLabelText("Send an email")).toBeChecked();
+    expect(screen.getByLabelText("Tell them")).toBeChecked();
+    expect(screen.getByTestId("tell-them")).toHaveTextContent("They get it in their Inbox, and by email where their own settings allow.");
     expect(screen.getByPlaceholderText("Add a message (optional)")).toBeInTheDocument();
     expect(screen.getByText("500 characters left")).toBeInTheDocument();
   });
@@ -186,7 +187,7 @@ describe("the Share view (#2291)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(m.createAsset.mutateAsync).toHaveBeenCalledTimes(3));
     expect(m.createAsset.mutateAsync).toHaveBeenCalledWith({ assetId: "ast-1", shared_with_persona: "finance", permission: "viewer", message: "for Friday" });
-    expect(await screen.findByText("Shared with Fiona Field and 2 others")).toBeInTheDocument();
+    expect(await screen.findByText("Shared with Fiona Field and 2 others. Everyone was told.")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Add people or groups" })).toBeInTheDocument();
   });
 
@@ -204,12 +205,24 @@ describe("the Share view (#2291)", () => {
     m.createAsset.mutateAsync.mockImplementation((() => Promise.resolve({})) as never);
   });
 
-  it("sends no email and no message when Send an email is off", async () => {
+  it("tells every member of a persona in their Inbox, and says so after (#2906)", async () => {
+    renderDialog();
+    await type("finance");
+    pick(/Finance/);
+    expect(screen.getByTestId("tell-them")).toHaveTextContent(
+      "All 12 people in Finance get it in their Inbox, and by email where their own settings allow.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(await screen.findByText("Shared with Finance. All 12 people were told.")).toBeInTheDocument();
+  });
+
+  it("tells nobody and sends no message when Tell them is off", async () => {
     renderDialog();
     await type("fiona");
     pick(/Fiona Field/);
     fireEvent.change(screen.getByPlaceholderText("Add a message (optional)"), { target: { value: "kept" } });
-    fireEvent.click(screen.getByLabelText("Send an email"));
+    fireEvent.click(screen.getByLabelText("Tell them"));
+    expect(screen.getByTestId("tell-them")).toHaveTextContent("Nobody is told. They find it in Shared with me.");
     expect(screen.queryByPlaceholderText("Add a message (optional)")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() =>

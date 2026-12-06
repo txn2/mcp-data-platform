@@ -55,15 +55,20 @@ func (h *handler) setConnAlert(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errMsg)
 		return
 	}
-	channels, ok := h.alertChannels(w, r, req.Channels, func() ([]string, error) {
-		stored, err := connalert.SettingsOf(r.Context(), h.cfg.ConnectionAlert)
-		return stored.Channels, err //nolint:wrapcheck // the handler answers 500 without reading it
-	})
-	if !ok {
+	stored, err := connalert.SettingsOf(r.Context(), h.cfg.ConnectionAlert)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "reading connection alert settings failed")
 		return
 	}
-	req.Channels = &channels
-	if err := h.cfg.ConnectionAlert.Set(r.Context(), req.Settings(), h.cfg.Author(r)); err != nil {
+	next, err := req.Settings(stored.Recipients)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !h.routingValid(w, r, next.Recipients) {
+		return
+	}
+	if err := h.cfg.ConnectionAlert.Set(r.Context(), next, h.cfg.Author(r)); err != nil {
 		writeError(w, http.StatusInternalServerError, "storing connection alert settings failed")
 		return
 	}

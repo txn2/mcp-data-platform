@@ -10,6 +10,7 @@ package notifyprefs
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -27,45 +28,51 @@ func NewPostgresStore(db *sql.DB) *PostgresStore {
 	return &PostgresStore{db: db}
 }
 
-// Get returns the stored preferences or notification.DefaultPrefs when absent.
+// Get returns the stored preferences or notification.DefaultPrefs when absent,
+// with a value for every category.
 func (s *PostgresStore) Get(ctx context.Context, email string) (notification.Prefs, error) {
-	var p notification.Prefs
+	var (
+		p     notification.Prefs
+		modes []byte
+	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT email, mode, shares_enabled, comments_enabled, mentions_enabled, updated_at
-		 FROM user_notification_prefs WHERE email = $1`, email).
-		Scan(&p.Email, &p.Mode, &p.SharesEnabled, &p.CommentsEnabled, &p.MentionsEnabled, &p.UpdatedAt)
+		`SELECT email, category_modes, updated_at FROM user_notification_prefs WHERE email = $1`, email).
+		Scan(&p.Email, &modes, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return notification.DefaultPrefs(email), nil
 	}
 	if err != nil {
 		return notification.Prefs{}, fmt.Errorf("querying notification prefs: %w", err)
 	}
-	return p, nil
+	if err := json.Unmarshal(modes, &p.Categories); err != nil {
+		return notification.Prefs{}, fmt.Errorf("decoding notification prefs: %w", err)
+	}
+	return p.Normalized(), nil
 }
 
 // Set applies u over the user's current (or default) preferences and upserts
 // the result.
 func (s *PostgresStore) Set(ctx context.Context, email string, u notification.PrefsUpdate) (notification.Prefs, error) {
+	if err := u.Validate(); err != nil {
+		return notification.Prefs{}, fmt.Errorf("invalid notification prefs: %w", err)
+	}
 	current, err := s.Get(ctx, email)
 	if err != nil {
 		return notification.Prefs{}, err
 	}
 	u.Apply(&current)
-	if !notification.ValidMode(current.Mode) {
-		return notification.Prefs{}, fmt.Errorf("invalid notification mode %q", current.Mode)
+	modes, err := json.Marshal(current.Categories)
+	if err != nil {
+		return notification.Prefs{}, fmt.Errorf("encoding notification prefs: %w", err)
 	}
-
 	err = s.db.QueryRowContext(ctx,
-		`INSERT INTO user_notification_prefs (email, mode, shares_enabled, comments_enabled, mentions_enabled)
-		 VALUES ($1, $2, $3, $4, $5)
+		`INSERT INTO user_notification_prefs (email, category_modes)
+		 VALUES ($1, $2)
 		 ON CONFLICT (email) DO UPDATE SET
-		   mode = EXCLUDED.mode,
-		   shares_enabled = EXCLUDED.shares_enabled,
-		   comments_enabled = EXCLUDED.comments_enabled,
-		   mentions_enabled = EXCLUDED.mentions_enabled,
+		   category_modes = EXCLUDED.category_modes,
 		   updated_at = NOW()
 		 RETURNING updated_at`,
-		email, current.Mode, current.SharesEnabled, current.CommentsEnabled, current.MentionsEnabled).
+		email, modes).
 		Scan(&current.UpdatedAt)
 	if err != nil {
 		return notification.Prefs{}, fmt.Errorf("storing notification prefs: %w", err)

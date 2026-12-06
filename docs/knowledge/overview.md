@@ -368,22 +368,24 @@ Human feedback threads (left from the portal UI on an asset, collection, prompt,
 
 Both fields are omitted entirely when `thread_ids` is not supplied, so a capture without threads is unchanged.
 
-**Working threads from the agent.** The dedicated `manage_feedback` tool gives agents a discoverable home for feedback: `list` (with no target = all pending feedback across the assets and collections the caller owns or can edit AND the general channel, unresolved, excluding their own threads, plus any awaiting their validation; with a target = threads on that one asset/collection/prompt, filterable by status, `requires_resolution`, `validation_state`), `create`, `get`, `reply`, `resolve`, `request_validation`, and `respond_validation`. `create` opens a thread through the portal's own route as the caller, on the portal's terms: anyone who can view the target may comment on it, and the caller is the author (#2371). A thread takes no title; it is listed by the first line of its first message (`first_message` on every list row, #2513). The rest are scoped to the assets and collections the caller **owns or can edit**, and a thread's author also reads and replies to a thread they opened when the portal lets them read it (admins see all; standalone/general threads are readable by any authenticated caller and moderated by the thread author or an admin). Calling `list` with no target is the "review and act on any pending feedback" entry point.
+**Working threads from the agent.** The dedicated `manage_feedback` tool gives agents a discoverable home for feedback: `list` (with no target = the feedback the caller's Inbox lists under Waiting on you: open threads needing resolution on the assets and collections they own or can edit, General threads when the General feedback list reaches them, and their threads awaiting validation; with a target = threads on that one asset, collection, prompt or knowledge page, or the general channel, filterable by status, `requires_resolution`, `validation_state`), `create`, `get`, `reply`, `resolve`, `request_validation`, and `respond_validation`. Every action is served by the portal's own route as the caller (#2371, #2908), so the portal's terms apply on both surfaces: anyone who can open a thread's target reads and replies to it, the target's owner or editor, the author and an administrator change its status (on a General thread, so does a person the General feedback list reaches), and a reply's mentions and notifications are the portal's. A thread takes no title; it is listed by the first line of its first message (`first_message` on every list row, #2513). Calling `list` with no target is the "review and act on any pending feedback" entry point.
 
 **Reading the chain.** `GET /api/v1/portal/threads/{id}/chain` returns the resolved chain for a thread: its `insight_id` and the changesets that insight produced (each with `target_urn`, `change_type`, and rollback state). The portal feedback panel renders this as a "Knowledge chain" section on a resolved thread.
 
 ## Validation & Sign-off
 
-The loop closes with SME validation and worklists so nothing is dropped.
+The loop closes with SME validation, and the Inbox's Waiting on you keeps what is open in front of the people who must act, so nothing is dropped.
 
-**Validation response.** After `request_validation` routes a request to the feedback author, that author confirms or disputes it: `manage_feedback action=respond_validation` (with `validation_result` = `validated`|`disputed` and an optional `validation_reason`), or `POST /api/v1/portal/threads/{id}/validation` from the portal. Both record a `validation_result` event and set `validation_state`; **disputing re-opens the thread** so it returns to the practitioner worklist. Only the feedback author (or an admin) may respond.
+**Asking for validation.** The item's owner or an editor (or an administrator, or on a General thread a person the General feedback list reaches) asks the feedback's author to confirm it was resolved correctly: **Ask <author> to validate** on the thread in the portal, or `manage_feedback action=request_validation`, both through `POST /api/v1/portal/threads/{id}/validation-request` (#2908). It is refused when the author can no longer open what the thread is about.
 
-**Worklists / inbox.** Two self-scoped views:
+**Validation response.** The author confirms or disputes it: **Validate** or **Dispute** in their Waiting on you, `manage_feedback action=respond_validation` (with `validation_result` = `validated`|`disputed` and an optional `validation_reason`), or `POST /api/v1/portal/threads/{id}/validation`. Each records a `validation_result` event and sets `validation_state`; **disputing re-opens the thread** so it is waiting on its owner again. Only the feedback author (or an admin) may respond.
 
-- `GET /api/v1/portal/worklist/practitioner`: open, resolution-required threads across every asset and collection the caller owns or can edit.
+**Worklists.** Two self-scoped routes, which the Inbox's Waiting on you and `manage_feedback list` read:
+
+- `GET /api/v1/portal/worklist/practitioner`: open, resolution-required threads across every asset and collection the caller owns or can edit, and General threads when the General feedback list reaches them.
 - `GET /api/v1/portal/worklist/sme` — threads awaiting the caller's validation (validation requests routed back to them).
 
-**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees). The portal renders this as "signed off by N of M".
+**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows "Signed off by N of M" where an asset's or collection's threads are listed, and no badge on an item shared with nobody (#2908).
 
 ## AI Agent Guidance
 

@@ -1,4 +1,4 @@
-import { ApprovalsPage } from "@/pages/approvals/ApprovalsPage";
+import { ApprovalOpenPage, ApprovalsPage } from "@/pages/approvals/ApprovalsPage";
 import { SiteRoutes } from "@/pages/sites/SiteRoutes";
 import { ApplicationDetailPage } from "./ApplicationDetailPage";
 import { ApplicationsPage } from "./ApplicationsPage";
@@ -17,6 +17,9 @@ export function ApplicationRoutes({
   if (route === "/sites" || route.startsWith("/sites/")) return <SiteRoutes route={route} onNavigate={onNavigate} />;
   if (route === "/applications") return <ApplicationsPage onNavigate={onNavigate} />;
   if (route === "/approvals") return <ApprovalsPage onNavigate={onNavigate} />;
+  // One request, open to the people it names whatever their areas (#2907).
+  const request = route.match(/^\/approvals\/([^/]+)$/);
+  if (request) return <ApprovalOpenPage id={decodeURIComponent(request[1]!)} onNavigate={onNavigate} />;
   const detail = route.match(/^\/applications\/([^/]+)$/);
   if (!detail) return null;
   return (

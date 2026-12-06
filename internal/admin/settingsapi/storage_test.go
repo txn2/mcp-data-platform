@@ -62,7 +62,7 @@ func TestStorageSettings(t *testing.T) {
 		"budgets":              map[string]int64{"portal": 1 << 40},
 		"seaweedfs":            map[string]any{"master_url": "http://seaweedfs:9333"},
 		"days_left":            map[string]float64{"warning": 20, "critical": 5},
-		"channels":             []string{"ops"},
+		"recipients":           map[string]any{"channels": []string{"ops"}},
 	})
 	v := storageOf(t, res.Body.Bytes())
 	if res.Code != http.StatusOK || v.Budgets["portal"] != 1<<40 || v.SeaweedFS.MasterURL != "http://seaweedfs:9333" || v.UpdatedBy != "admin@example.com" {
@@ -77,7 +77,7 @@ func TestStorageSettings(t *testing.T) {
 		"bad master":      {"seaweedfs": map[string]any{"master_url": "seaweedfs:9333"}},
 		"inverted":        {"used_percent": map[string]float64{"warning": 95, "critical": 90}},
 		"unknown field":   {"budget": 1},
-		"unknown channel": {"channels": []string{"nope"}},
+		"unknown channel": {"recipients": map[string]any{"channels": []string{"nope"}}},
 	} {
 		if res := doJSON(t, mux, http.MethodPut, storagePath, body); res.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", name, res.Code, res.Body.String())

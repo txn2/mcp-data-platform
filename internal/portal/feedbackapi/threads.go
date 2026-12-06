@@ -25,6 +25,9 @@ const (
 	paramStatus          = "status"
 	paramIDs             = "ids"
 
+	paramValidationState    = "validation_state"
+	paramRequiresResolution = "requires_resolution"
+
 	maxThreadCountIDs = 200
 
 	errThreadNotFound = "thread not found"
@@ -76,7 +79,7 @@ type updateThreadRequest struct {
 // query to a single target (an object id or target_type=standalone).
 //
 // @Summary      List feedback threads
-// @Description  Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, or target_type=standalone). Standalone threads are visible to any authenticated user; object threads require view access to the target.
+// @Description  Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.
 // @Tags         Feedback
 // @Produce      json
 // @Param        target_type    query  string  false  "Target type (use 'standalone' for the shared channel)"
@@ -85,6 +88,9 @@ type updateThreadRequest struct {
 // @Param        prompt_id      query  string  false  "Prompt target id"
 // @Param        kind           query  string  false  "Filter by kind"
 // @Param        status         query  string  false  "Filter by status"
+// @Param        knowledge_page_id    query  string  false  "Knowledge page target id"
+// @Param        validation_state     query  string  false  "Filter by validation state (none, pending, validated, disputed)"
+// @Param        requires_resolution  query  bool    false  "Filter by whether the thread needs resolution"
 // @Param        limit          query  int     false  "Page size"
 // @Param        offset         query  int     false  "Page offset"
 // @Success      200  {object}  pagedResponse
@@ -102,16 +108,18 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filter := threads.ThreadFilter{
-		TargetType:      r.URL.Query().Get(paramTargetType),
-		AssetID:         r.URL.Query().Get(paramAssetID),
-		CollectionID:    r.URL.Query().Get(paramCollectionID),
-		PromptID:        r.URL.Query().Get(paramPromptID),
-		KnowledgePageID: r.URL.Query().Get(paramKnowledgePageID),
-		Kind:            r.URL.Query().Get(paramKind),
-		Status:          r.URL.Query().Get(paramStatus),
-		Limit:           intParam(r, paramLimit, threads.DefaultThreadLimit),
-		Offset:          intParam(r, paramOffset, 0),
-		SharedOnly:      h.external(user),
+		TargetType:         r.URL.Query().Get(paramTargetType),
+		AssetID:            r.URL.Query().Get(paramAssetID),
+		CollectionID:       r.URL.Query().Get(paramCollectionID),
+		PromptID:           r.URL.Query().Get(paramPromptID),
+		KnowledgePageID:    r.URL.Query().Get(paramKnowledgePageID),
+		Kind:               r.URL.Query().Get(paramKind),
+		Status:             r.URL.Query().Get(paramStatus),
+		ValidationState:    r.URL.Query().Get(paramValidationState),
+		RequiresResolution: boolParam(r, paramRequiresResolution),
+		Limit:              intParam(r, paramLimit, threads.DefaultThreadLimit),
+		Offset:             intParam(r, paramOffset, 0),
+		SharedOnly:         h.external(user),
 	}
 
 	targetType, ok := scopeFromFilter(filter)
@@ -232,7 +240,8 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 // @Tags         Feedback
 // @Produce      json
 // @Param        id  path  string  true  "Thread ID"
-// @Success      200  {object}  threads.Thread
+// @Description  Returns the thread with permissions: what the caller may do with it (change its status, ask its author to validate, answer a validation request), the same decisions the routes that do those things make.
+// @Success      200  {object}  threadView
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -240,11 +249,11 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/threads/{id} [get]
 func (h *Handler) getThread(w http.ResponseWriter, r *http.Request) {
-	_, thread := h.loadThreadForRead(w, r)
+	user, thread := h.loadThreadForRead(w, r)
 	if thread == nil {
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, thread)
+	httpjson.WriteJSON(w, http.StatusOK, h.viewOf(r, user, thread))
 }
 
 // listThreadEvents handles GET /api/v1/portal/threads/{id}/events.
@@ -400,13 +409,13 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 // updateThread handles PATCH /api/v1/portal/threads/{id} (status/resolution).
 //
 // @Summary      Update a feedback thread
-// @Description  Changes a thread's status, requires_resolution, or validation_state. A status change records a timeline event. Allowed for the thread author, target owner/editor, or an admin.
+// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string               true  "Thread ID"
 // @Param        body  body  updateThreadRequest  true  "Fields to update"
-// @Success      200  {object}  threads.Thread
+// @Success      200  {object}  threadUpdateResponse
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -416,7 +425,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/threads/{id} [patch]
 func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
-	user, thread := h.loadThreadForModerate(w, r)
+	user, thread := h.loadThreadForStatus(w, r)
 	if thread == nil {
 		return
 	}
@@ -436,7 +445,10 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 	// not the feedback author could self-validate with none of those invariants.
 	if req.ValidationState != nil {
 		httpjson.WriteError(w, http.StatusBadRequest,
-			"validation_state cannot be set here; use POST /api/v1/portal/threads/{id}/validation")
+			"validation_state cannot be set here; ask with POST /api/v1/portal/threads/{id}/validation-request, answer with POST /api/v1/portal/threads/{id}/validation")
+		return
+	}
+	if !h.statusOnly(w, r, user, thread, req) {
 		return
 	}
 	if req.Visibility != nil {
@@ -450,8 +462,13 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err := h.cfg.Threads.UpdateThread(r.Context(), thread.ID, threads.ThreadUpdate(req), user.UserID, user.Email)
-	if req.Status != nil && *req.Status != thread.Status {
+	update := threads.ThreadUpdate{Status: req.Status, RequiresResolution: req.RequiresResolution, Visibility: req.Visibility}
+	changed := req.Status != nil && *req.Status != thread.Status
+	if changed {
+		update.StatusEventID = threads.NewThreadID("evt")
+	}
+	err := h.cfg.Threads.UpdateThread(r.Context(), thread.ID, update, user.UserID, user.Email)
+	if changed {
 		h.auditThread(r, user, "status", map[string]any{
 			auditKeyThread: thread.ID, "old_status": thread.Status, "new_status": *req.Status,
 		}, err)
@@ -466,7 +483,11 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to load updated thread")
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, updated)
+	resp := threadUpdateResponse{Thread: updated}
+	if changed {
+		resp.StatusNotice = h.tellStatus(r.Context(), user, updated, update.StatusEventID)
+	}
+	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
 // deleteThread handles DELETE /api/v1/portal/threads/{id}.
@@ -597,6 +618,12 @@ func (h *Handler) loadThreadForRead(w http.ResponseWriter, r *http.Request) (*ac
 // loadThreadForModerate loads the thread and verifies the caller may moderate
 // it (thread author, target owner/editor, or admin).
 func (h *Handler) loadThreadForModerate(w http.ResponseWriter, r *http.Request) (*access.User, *threads.Thread) {
+	return h.loadThreadWhere(w, r, h.canModerateThread)
+}
+
+// loadThreadWhere loads the thread named in the path and verifies the caller
+// passes may, writing the error and returning nils when they do not.
+func (h *Handler) loadThreadWhere(w http.ResponseWriter, r *http.Request, may func(*http.Request, *access.User, *threads.Thread) bool) (*access.User, *threads.Thread) {
 	user := access.GetUser(r.Context())
 	if user == nil {
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
@@ -607,7 +634,7 @@ func (h *Handler) loadThreadForModerate(w http.ResponseWriter, r *http.Request) 
 		httpjson.WriteError(w, http.StatusNotFound, errThreadNotFound)
 		return nil, nil
 	}
-	if !h.canModerateThread(r, user, thread) {
+	if !may(r, user, thread) {
 		httpjson.WriteError(w, http.StatusForbidden, "only the author, target owner, or an admin can modify this thread")
 		return nil, nil
 	}

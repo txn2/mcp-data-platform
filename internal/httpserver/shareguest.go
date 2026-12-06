@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -94,7 +95,7 @@ func newShareGuestService(p *platform.Platform, notify *notifydelivery.Handle, s
 }
 
 // optOutStatusFn adapts the notification preference store to the guest
-// landing page's opt-out check (#1022). Addresses are canonicalized as the
+// landing page's opt-out check (#1022): whether share email is off. Addresses are canonicalized as the
 // prefs writers canonicalize them, so a mixed-case stored recipient still
 // finds its row.
 func optOutStatusFn(prefs notification.PrefsStore) func(ctx context.Context, email string) (bool, error) {
@@ -103,17 +104,19 @@ func optOutStatusFn(prefs notification.PrefsStore) func(ctx context.Context, ema
 		if err != nil {
 			return false, err //nolint:wrapcheck // store error already carries context
 		}
-		return p.Mode == notification.ModeOff, nil
+		return p.ModeFor(notification.CategoryShare) == notification.ModeOff, nil
 	}
 }
 
 // resubscribeFn adapts the preference store to the guest landing page's
-// opt-back-in action (#1022): delivery returns to the immediate-mode default,
-// touching nothing but the mode.
+// opt-back-in action (#1022): share email returns to the immediate default,
+// touching no other category. The opt-out the page reads is share email's,
+// since a share is what brought a guest to it.
 func resubscribeFn(prefs notification.PrefsStore) func(ctx context.Context, email string) error {
 	return func(ctx context.Context, email string) error {
-		mode := notification.ModeImmediate
-		_, err := prefs.Set(ctx, canonicalEmail(email), notification.PrefsUpdate{Mode: &mode})
+		_, err := prefs.Set(ctx, canonicalEmail(email), notification.PrefsUpdate{
+			Categories: map[string]string{notification.CategoryShare: notification.ModeImmediate},
+		})
 		return err //nolint:wrapcheck // store error already carries context
 	}
 }
@@ -146,16 +149,22 @@ func shareGuestResolver(store shareTokenReader) shareguest.Resolver {
 
 // unsubscribeURLFn returns the builder for the notification footer's
 // no-login unsubscribe link, or nil when the endpoint cannot be served
-// (no signing key or no public base URL to absolutize the link with).
-func unsubscribeURLFn(p *platform.Platform) func(email string) string {
+// (no signing key or no public base URL to absolutize the link with). The
+// link names the email's category when it has one, so the link turns off
+// that category (#2906).
+func unsubscribeURLFn(p *platform.Platform) func(email, category string) string {
 	master := browserSessionSigningKey(p)
 	if master == nil || p.Config().Portal.PublicBaseURL == "" {
 		return nil
 	}
 	key := shareguest.DeriveKey(master, unsubscribeKeyLabel)
 	base := p.Config().Portal.PublicBaseURL
-	return func(email string) string {
-		return base + unsubscribePath + "?tok=" + unsubhttp.UnsubToken(key, email)
+	return func(email, category string) string {
+		link := base + unsubscribePath + "?tok=" + unsubhttp.UnsubToken(key, email)
+		if category != "" {
+			link += "&c=" + url.QueryEscape(category)
+		}
+		return link
 	}
 }
 

@@ -71,7 +71,7 @@ func sentRow() notification.Notification {
 			Kind: notification.KindAsset, ItemTitle: "Q3 Revenue",
 			Actor: "alice@example.com", Link: "https://x.io/portal/assets/a1",
 		},
-		SentAt: &at, CreatedAt: at,
+		SentAt: &at, CreatedAt: at, VisibleAt: at,
 	}
 }
 
@@ -147,11 +147,11 @@ func TestHistoryReturnsTheRecipientView(t *testing.T) {
 	if item.Subject == "" {
 		t.Error("subject must summarize the event")
 	}
-	if item.Category != notification.CategoryShare || item.Status != notification.StatusSent {
+	if item.Category != notification.CategoryShare || item.Kind != notification.KindAsset || item.ItemTitle != "Q3 Revenue" {
 		t.Errorf("item = %+v", item)
 	}
-	if item.SentAt == nil {
-		t.Error("a sent row must carry its send time")
+	if !item.ReceivedAt.Equal(sentRow().VisibleAt) {
+		t.Errorf("received_at = %v, want when the row reached the Inbox", item.ReceivedAt)
 	}
 	// The screen states the window it covers so it does not read as a
 	// complete record.
@@ -163,20 +163,53 @@ func TestHistoryReturnsTheRecipientView(t *testing.T) {
 	}
 }
 
-func TestHistoryAppliesStatusAndCategoryAndPaging(t *testing.T) {
+// TestHistoryCarriesNoDeliveryState (#2906): the Inbox lists a notification
+// the person chose not to have emailed exactly as one that was emailed, with
+// the message it quotes and the persona it was addressed to, and says nothing
+// of delivery.
+func TestHistoryCarriesNoDeliveryState(t *testing.T) {
+	inbox := sentRow()
+	inbox.ID, inbox.Status, inbox.SentAt = 4, notification.StatusInbox, nil
+	inbox.Category = notification.CategoryComment
+	inbox.Payload = notification.Payload{
+		Kind: notification.KindComment, ItemTitle: "Q3 Revenue", Actor: "alice@example.com",
+		Message: "Can you check the totals in row 4?", Persona: "Finance",
+	}
+	store := &fakeHistoryStore{rows: []notification.Notification{inbox}, total: 1}
+	w := serveHistory(store, "bob@example.com", "/api/v1/portal/notifications")
+
+	for _, field := range []string{`"status"`, `"sent_at"`, `"digest"`, `"attempts"`} {
+		if strings.Contains(w.Body.String(), field) {
+			t.Errorf("the Inbox carries delivery state %s: %s", field, w.Body.String())
+		}
+	}
+	var resp HistoryResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	item := resp.Data[0]
+	if item.Excerpt != "Can you check the totals in row 4?" || item.Persona != "Finance" {
+		t.Errorf("item = %+v; want the message and the persona", item)
+	}
+}
+
+func TestHistoryAppliesCategoryAndPaging(t *testing.T) {
 	store := &fakeHistoryStore{}
 	serveHistory(store, "bob@example.com",
 		"/api/v1/portal/notifications?status=failed&category=mention&per_page=5&page=4")
 
 	got := store.lastList
-	if got.Status != notification.StatusFailed || got.Category != notification.CategoryMention {
-		t.Errorf("filter = %+v", got)
+	if got.Category != notification.CategoryMention || !got.Inbox {
+		t.Errorf("filter = %+v; want the category over the Inbox", got)
+	}
+	if got.Status != "" {
+		t.Errorf("status = %q; the Inbox has no delivery filter", got.Status)
 	}
 	if got.Limit != 5 || got.Offset != 15 {
 		t.Errorf("paging = limit %d offset %d, want 5/15", got.Limit, got.Offset)
 	}
-	if store.lastCount.Limit != 0 || store.lastCount.Offset != 0 {
-		t.Errorf("count filter must not page: %+v", store.lastCount)
+	if store.lastCount.Limit != 0 || store.lastCount.Offset != 0 || !store.lastCount.Inbox {
+		t.Errorf("count filter must not page and must count the Inbox: %+v", store.lastCount)
 	}
 }
 

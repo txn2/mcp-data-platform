@@ -21,7 +21,7 @@ func TestApprovalAlert_ReadAndWrite(t *testing.T) {
 		t.Errorf("the unconfigured view must carry the approvals default age: %+v", v)
 	}
 	res = doJSON(t, mux, http.MethodPut, approvalAlertPath, map[string]any{
-		"enabled": true, "pending_threshold": 5, "oldest_pending_days": 1, "cooldown_hours": 12, "recipients": []string{"Ops@Example.com"},
+		"enabled": true, "pending_threshold": 5, "oldest_pending_days": 1, "cooldown_hours": 12, "recipients": map[string]any{"people": []string{"Ops@Example.com"}},
 	})
 	if res.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d: %s", res.Code, res.Body.String())

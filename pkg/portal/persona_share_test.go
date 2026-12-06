@@ -64,8 +64,8 @@ func TestSharePersonasAreEveryPersona(t *testing.T) {
 	}
 }
 
-// A share addressed to a persona is made and notifies each member, the
-// caller's own persona or another (#2290); a persona that does not exist, and
+// A share addressed to a persona is made and notifies each member in one
+// fan-out (#2906), the caller's own persona or another (#2290); a persona that does not exist, and
 // a share naming a persona and a person, are refused.
 func TestSharingWithAPersona(t *testing.T) {
 	rec := &recordingNotifier{}
@@ -81,7 +81,8 @@ func TestSharingWithAPersona(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
 	assert.Equal(t, "analyst", created.Share.SharedWithPersona)
 	assert.Equal(t, portaldomain.PermissionEditor, created.Share.Permission)
-	assert.Equal(t, 2, rec.shares, "each member is notified")
+	assert.Equal(t, 1, rec.shares, "the members are told in one fan-out, charging the sharer once")
+	assert.Len(t, rec.last.Members, 2, "each member is notified")
 
 	assert.Equal(t, http.StatusCreated, post(`{"shared_with_persona":"finance"}`).Code, "another persona")
 	assert.Equal(t, http.StatusBadRequest, post(`{"shared_with_persona":"nobody"}`).Code, "no such persona")

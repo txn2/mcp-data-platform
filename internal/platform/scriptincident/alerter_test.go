@@ -58,11 +58,13 @@ func (n *notifier) Notify(_ context.Context, to, _ string, p notification.Payloa
 
 type poster struct {
 	keys []string
+	told [][]string
 	err  error
 }
 
-func (p *poster) Post(_ context.Context, key string, _ notification.Payload) (int, error) {
+func (p *poster) Post(_ context.Context, key string, _ notification.Payload, told []string) (int, error) {
 	p.keys = append(p.keys, key)
+	p.told = append(p.told, told)
 	return 1, p.err
 }
 
@@ -108,6 +110,8 @@ func TestAlerter_OneIncidentOneFailureOneRecovery(t *testing.T) {
 	assert.Equal(t, "https://p.example.com/portal/automations/s1/runs/r1", rec.OpeningLink)
 	assert.False(t, rec.RecoveredAt.Before(rec.FailingSince))
 	assert.Equal(t, []string{"script:s1", "script:s1:recovered"}, p.keys)
+	assert.Equal(t, [][]string{{"jane@example.com"}, {"jane@example.com"}}, p.told,
+		"the alert's recipients are told the owner was, so the owner is not told twice (#2909)")
 
 	a.Succeeded(ctx, run("r4"), sc)
 	assert.Len(t, n.got, 2, "a success with nothing open tells nobody")

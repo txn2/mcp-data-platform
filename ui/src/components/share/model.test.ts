@@ -1,6 +1,23 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it, expect } from "vitest";
 import type { Share } from "@/api/portal/types";
-import { accessEnds, generalMode, groupShares, guestNote, highlight, initials, isGeneralLink, opened, sharedWith, tintFor, TINTS } from "./model";
+import {
+  accessEnds,
+  generalMode,
+  groupShares,
+  guestNote,
+  highlight,
+  initials,
+  isGeneralLink,
+  MAX_EMAILED,
+  opened,
+  sharedWith,
+  tellThem,
+  tintFor,
+  TINTS,
+  toldAfter,
+} from "./model";
 import { postedWhere } from "./PostedToChannels";
 import { destinations } from "./ChannelView";
 
@@ -128,5 +145,38 @@ describe("where a post went (#2291)", () => {
     const via = Object.fromEntries(out.filter((d) => d.kind === "Mattermost").map((d) => [d.target, d.channel]));
     expect(via).toEqual({ ops: "mm-ops", sales: "mm-sales", town: "mm-sales" });
     expect(new Set(out.map((d) => d.key)).size).toBe(out.length);
+  });
+});
+
+describe("Tell them (#2906)", () => {
+  it("is the cap pkg/notification emails one share's people to", () => {
+    const enqueue = readFileSync(path.resolve(__dirname, "../../../../pkg/notification/enqueue.go"), "utf8");
+    expect(/const maxFanout = (\d+)/.exec(enqueue)?.[1]).toBe(String(MAX_EMAILED));
+  });
+
+  it("says who a share tells and how", () => {
+    expect(tellThem([{ name: "Ann" }], true)).toBe("They get it in their Inbox, and by email where their own settings allow.");
+    expect(tellThem([{ name: "Finance", count: 12 }], true)).toBe(
+      "All 12 people in Finance get it in their Inbox, and by email where their own settings allow.",
+    );
+    expect(tellThem([{ name: "Solo", count: 1 }], true)).toBe(
+      "All 1 person in Solo get it in their Inbox, and by email where their own settings allow.",
+    );
+    expect(tellThem([{ name: "Everyone", count: 260 }], true)).toBe(
+      "All 260 people in Everyone get it in their Inbox. Email goes to 200 of them at most, so 60 or more see it in their Inbox only.",
+    );
+    expect(tellThem([{ name: "Ann" }, { name: "Finance", count: 12 }], true)).toBe(
+      "They get it in their Inbox, and by email where their own settings allow.",
+    );
+    expect(tellThem([{ name: "Ann" }], false)).toBe("Nobody is told. They find it in Shared with me.");
+  });
+
+  it("says after the share who was told", () => {
+    expect(toldAfter([{ name: "Ann" }], true)).toBe("Ann was told.");
+    expect(toldAfter([{ name: "Finance", count: 40 }], true)).toBe("All 40 people were told.");
+    expect(toldAfter([{ name: "Solo", count: 1 }], true)).toBe("The 1 person was told.");
+    expect(toldAfter([{ name: "Ann" }, { name: "Bo" }], true)).toBe("Everyone was told.");
+    expect(toldAfter([{ name: "Ann" }], false)).toBe("");
+    expect(toldAfter([], true)).toBe("");
   });
 });

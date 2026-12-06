@@ -59,6 +59,9 @@ func Service(p *platform.Platform, notify *notifydelivery.Handle) *platformfeedb
 	}
 	if notify != nil {
 		d.Channels, d.Sender = notify.Channels(), notify.Enqueuer()
+		if alerts := notify.AlertChannels(); alerts != nil {
+			d.Tell = alerts.Tell
+		}
 	}
 	return platformfeedback.New(d)
 }

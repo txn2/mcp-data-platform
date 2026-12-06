@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 type fakeSettings struct {
@@ -54,7 +55,7 @@ func TestReadDefaultsAndStored(t *testing.T) {
 	assert.Equal(t, int64(5), v.DatabaseLimitBytes)
 	assert.Equal(t, DefaultHistoryDays, v.HistoryDays, "an unset period is the default")
 	assert.True(t, v.DaysLeft.Below, "days left is lower-is-worse however it was stored")
-	assert.NotNil(t, v.Channels)
+	assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, v.Recipients, "empty lists read as []")
 	assert.NotNil(t, v.Budgets)
 	assert.NotNil(t, v.SeaweedFS.VolumeURLs)
 	assert.Equal(t, "admin", v.UpdatedBy)
@@ -75,7 +76,7 @@ func TestInputApply(t *testing.T) {
 	limit := int64(10 << 30)
 	days := 30
 	in := Input{
-		Channels:           &[]string{" ops ", "ops", "db"},
+		Recipients:         &notification.RoutingInput{Personas: &[]string{"platform-admins"}, Channels: &[]string{" ops ", "ops", "db"}},
 		DatabaseLimitBytes: &limit,
 		Budgets:            &map[string]int64{" portal ": 1 << 40},
 		SeaweedFS:          &SeaweedFS{MasterURL: "http://master:9333/", VolumeURLs: []string{"http://v2:8080", " ", "http://v1:8080/"}},
@@ -85,7 +86,7 @@ func TestInputApply(t *testing.T) {
 	}
 	got, err := in.Apply(base)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"ops", "db"}, got.Channels)
+	assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{"platform-admins"}, Channels: []string{"ops", "db"}}, got.Recipients)
 	assert.Equal(t, limit, got.DatabaseLimitBytes)
 	assert.Equal(t, map[string]int64{"portal": 1 << 40}, got.Budgets)
 	assert.Equal(t, SeaweedFS{MasterURL: "http://master:9333", VolumeURLs: []string{"http://v1:8080", "http://v2:8080"}}, got.SeaweedFS)
@@ -112,7 +113,7 @@ func TestInputApplyRefusals(t *testing.T) {
 	}
 	zeroDays, longDays := 0, 4000
 	for name, in := range map[string]Input{
-		"too many channels":        {Channels: &tooMany},
+		"too many channels":        {Recipients: &notification.RoutingInput{Channels: &tooMany}},
 		"negative limit":           {DatabaseLimitBytes: &neg},
 		"budget names no bucket":   {Budgets: &map[string]int64{" ": 1}},
 		"budget not positive":      {Budgets: &map[string]int64{"b": 0}},

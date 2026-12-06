@@ -28,8 +28,8 @@ import (
 // Wire forms: manage_feedback's action, trying_to,
 // blocked_by, tool and suggestion are strings and calls a list of strings,
 // each sent in that one form; the settings route takes a JSON object whose
-// enabled is a boolean, channels and personas lists of strings and the limits
-// numbers. No parameter touched admits a second form.
+// enabled is a boolean, recipients an object whose channels is a list of
+// strings (#2909), personas a list of strings and the limits numbers. No parameter touched admits a second form.
 
 const issue2820Settings = "/api/v1/admin/settings/platform-feedback"
 
@@ -58,7 +58,7 @@ func issue2820On(t *testing.T, c *client, channels ...string) {
 	if channels == nil {
 		channels = []string{}
 	}
-	issue2820Configure(t, c, map[string]any{"enabled": true, "channels": channels, "persona_daily_limit": 10000})
+	issue2820Configure(t, c, map[string]any{"enabled": true, "recipients": map[string]any{"channels": channels}, "persona_daily_limit": 10000})
 }
 
 // issue2820Post posts and returns the raw result.
@@ -248,7 +248,7 @@ func TestIssue2820_TheSixthPostInASessionIsRefused(t *testing.T) {
 // saying where an administrator turns it on.
 func TestIssue2820_OffRefusesTheTopic(t *testing.T) {
 	c := connect(t)
-	issue2820Configure(t, c, map[string]any{"enabled": false, "channels": []string{}})
+	issue2820Configure(t, c, map[string]any{"enabled": false, "recipients": map[string]any{"channels": []string{}}})
 	refused, text, _ := issue2820Post(t, c, "acc-2820 off", "nothing")
 	if !refused || !strings.Contains(text, "platform_feedback_off") || !strings.Contains(text, "Admin > Settings > Platform feedback") {
 		t.Errorf("a post with the feature off: %s", text)

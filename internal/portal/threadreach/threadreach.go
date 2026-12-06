@@ -232,6 +232,19 @@ func (r *Reach) Person(ctx context.Context, userID, email string) (u *access.Use
 	return p.User, p.Persona
 }
 
+// KnownPerson is Person for an address the directory holds a record of, and
+// nil for one it does not: an API key's identity, or an address that has
+// never signed in. The notification link guard (#2907) leaves such a
+// recipient's link as written, since the portal still decides when it is
+// opened.
+func (r *Reach) KnownPerson(ctx context.Context, userID, email string) (u *access.User, persona string) {
+	p := r.lookup(ctx, userID, strings.ToLower(strings.TrimSpace(email)))
+	if !p.Known {
+		return nil, ""
+	}
+	return p.User, p.Persona
+}
+
 // PersonaName is the persona roles resolve to, "" with no resolver.
 func (r *Reach) PersonaName(roles []string) string {
 	if r.cfg.PersonaName == nil {

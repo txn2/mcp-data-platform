@@ -82,8 +82,8 @@ type ChannelOutcome struct {
 //
 // The three HTTP kinds write one row addressed to the channel. The email kind
 // writes one row per recipient instead of one row for the list, so a person on
-// an operator's list keeps everything a person has: their own ModeOff, their
-// own digest window, and the unsubscribe link in the footer. That is the same
+// an operator's list keeps everything a person has: their own choice for
+// channel email, their own digest window, and the unsubscribe link in the footer. That is the same
 // choice the review-queue alert makes for its operator-named recipients, and
 // for the same reason -- a distribution list is not a mailbox, and treating it
 // as one would make one person's opt-out silence everyone.
@@ -100,9 +100,10 @@ type ChannelOutcome struct {
 // exhaust a budget that exists to bound the addresses a sender picks.
 //
 // A zero Queued with a nil error and Suppressed false means the send was
-// accepted and nothing was queued, and the result says why: every recipient
-// on an email channel had opted out or has no deliverable address, the actor
-// was over their rate limit, or there is no substrate. A caller reporting to
+// accepted and nothing was sent, and the result says why: every recipient on
+// an email channel turned channel email off (each still has it in their
+// Inbox) or has no deliverable address, the actor was over their rate limit,
+// or there is no substrate. A caller reporting to
 // a person should say which rather than reporting a send (#2876).
 func (e *Enqueuer) NotifyChannel(ctx context.Context, s ChannelSend) (ChannelResult, error) {
 	if e == nil {
@@ -131,7 +132,20 @@ func (e *Enqueuer) NotifyChannel(ctx context.Context, s ChannelSend) (ChannelRes
 	if out.Suppressed {
 		return ChannelResult{Suppressed: true}, nil
 	}
-	return ChannelResult{Queued: len(rows), OptedOut: optedOut, Undeliverable: skipped.undeliverable}, nil
+	return ChannelResult{Queued: emailed(rows), OptedOut: optedOut, Undeliverable: skipped.undeliverable}, nil
+}
+
+// emailed counts the rows that are sent: every row but an Inbox row a
+// recipient chose not to have emailed. Those pass the same gate, so a repeat
+// the key absorbs reaches nobody's Inbox either.
+func emailed(rows []Notification) int {
+	n := 0
+	for _, r := range rows {
+		if r.Status != StatusInbox {
+			n++
+		}
+	}
+	return n
 }
 
 // skippedRecipients counts the recipients of an email channel written no row.
@@ -171,7 +185,8 @@ func gateFor(s ChannelSend) ChannelGate {
 }
 
 // channelRows builds the rows one send writes, and how many of an email
-// channel's recipients turned email notifications off and are written none.
+// channel's recipients turned channel email off: each of those is written an
+// Inbox row that is never sent (#2906).
 // It consults no preference store for an HTTP kind: the recipient is a
 // destination rather than a person, so there is nobody whose preferences
 // could apply. Nor for a delivery list (#2743): its administrator decides who
@@ -179,7 +194,7 @@ func gateFor(s ChannelSend) ChannelGate {
 // rows say so, so their email carries no unsubscribe.
 func (e *Enqueuer) channelRows(ctx context.Context, s ChannelSend) ([]Notification, skippedRecipients, error) {
 	ch := s.Channel
-	payload := channelPayload(s.Actor, s.Document)
+	payload := channelPayload(s.Actor, SettleReplyTo(s.Document, ch))
 	if ch.Kind != ChannelKindEmail {
 		n := Notification{Recipient: ch.Recipient(), Category: CategoryChannel, Channel: ch.Name, Payload: payload}
 		e.applyChannelSchedule(&n, ch, false)
@@ -200,13 +215,16 @@ func (e *Enqueuer) channelRows(ctx context.Context, s ChannelSend) ([]Notificati
 			if err != nil {
 				return nil, skippedRecipients{}, fmt.Errorf("reading notification prefs for %s: %w", logsan.SanitizeForLog(recipient), err)
 			}
-			mode = prefs.Mode
-		}
-		if mode == ModeOff {
-			optedOut++
-			continue
+			mode = prefs.ModeFor(CategoryChannel)
 		}
 		n := Notification{Recipient: recipient, Category: CategoryChannel, Channel: ch.Name, Payload: payload}
+		if mode == ModeOff {
+			// Not emailed, and still in the person's Inbox (#2906).
+			optedOut++
+			n.Status = StatusInbox
+			rows = append(rows, n)
+			continue
+		}
 		e.applyChannelSchedule(&n, ch, mode == ModeDaily)
 		rows = append(rows, n)
 	}
@@ -226,6 +244,30 @@ func (e *Enqueuer) applyChannelSchedule(n *Notification, ch Channel, recipientWa
 	}
 	n.Digest = true
 	n.ScheduledFor = NextDigestTime(e.now().UTC(), e.digestHourUTC)
+}
+
+// SettleReplyTo settles the Reply-To a document carries on its channel
+// (#2903): none on a kind that sends no email; the sender's when it is one
+// plain address, checked again here whatever path built the document; else
+// the channel's default, with the reason the sender's was not used kept.
+func SettleReplyTo(doc Document, ch Channel) Document {
+	if ch.Kind != ChannelKindEmail {
+		doc.ReplyTo, doc.ReplyToFrom, doc.ReplyToRefused = "", "", ""
+		return doc
+	}
+	addr, err := ReplyTo(doc.ReplyTo)
+	if refused, ok := errors.AsType[*ReplyToError](err); ok {
+		doc.ReplyToRefused = refused.Reason
+	}
+	if addr != "" {
+		doc.ReplyTo, doc.ReplyToFrom = addr, ReplyToFromSender
+		return doc
+	}
+	doc.ReplyTo, doc.ReplyToFrom = "", ""
+	if def, err := ReplyTo(ch.ReplyTo); err == nil && def != "" {
+		doc.ReplyTo, doc.ReplyToFrom = def, ReplyToFromChannel
+	}
+	return doc
 }
 
 // channelPayload wraps a document as the payload a KindChannel row carries.

@@ -1,129 +1,202 @@
-import { useMemo, useState } from "react";
-import { categoryLabel } from "@/lib/notificationCategories";
+import { useMemo, useState, type ReactNode } from "react";
+import { RefreshCw } from "lucide-react";
+import { NOTIFICATION_CATEGORIES, categoryLabel } from "@/lib/notificationCategories";
 import {
   useMarkNotificationsRead,
   useMyNotifications,
   useUnreadNotificationCount,
+  type NotificationItem,
 } from "@/api/portal/hooks";
 import { FilterChip } from "@/components/FilterChip";
-import type { NotificationItem, NotificationStatus } from "@/api/portal/hooks";
-import { StatusBadge } from "@/components/cards/StatusBadge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { formatSince, portalPath, threadOfLink } from "@/components/inbox/waitingText";
 
 const PER_PAGE = 20;
 
-const STATUS_VARIANT: Record<NotificationStatus, "success" | "error" | "warning" | "neutral"> = {
-  sent: "success",
-  failed: "error",
-  sending: "warning",
-  pending: "neutral",
-};
-
-// STATUS_LABEL says what a status means to the person waiting on the email,
-// rather than naming the queue state it came from.
-const STATUS_LABEL: Record<NotificationStatus, string> = {
-  sent: "Sent",
-  failed: "Not delivered",
-  sending: "Sending",
-  pending: "Queued",
-};
-
-// describeRetention states the window this list covers. The server reports the
-// retention period only when it has one, so a deployment that has not set it
-// gets the honest vaguer sentence rather than "removed after 0 days".
-function describeRetention(retentionDays: number): string {
-  if (retentionDays) {
-    return `What the platform has sent you. Notifications are removed after ${retentionDays} days, so this is recent activity rather than a full record.`;
-  }
-  return "What the platform has sent you. Older notifications are removed on a retention schedule.";
-}
-
 /**
- * NotificationsPanel lists what the platform has sent the signed-in user: what
- * went out, what is still queued, and what never arrived.
+ * NotificationsPanel is the Inbox's Notifications tab (#2512, #2906):
+ * everything the signed-in person was told, emailed or not, newest first,
+ * each with what it said. Opening one marks it read and goes where it links.
  *
- * It used to be a card on /settings, beside the preferences that decide what
- * gets sent (#1798). That filed "what has the platform told me" under
- * configuration, two sections away from "what has somebody said to me", when
- * both are things addressed to the reader. It is a view of the Inbox now, and
- * the preferences stay in settings, which is where a setting belongs.
- *
- * The endpoint behind it is self-scoped server-side, so there is nothing here
- * to choose whose activity to view. It shows no delivery-error text either:
- * a failure is the platform's to fix, not the recipient's.
+ * It carries no delivery state: whether an email went out is the
+ * administrators' delivery history. The endpoint is self-scoped server-side,
+ * so there is nothing here to choose whose notifications to read.
  */
-export function NotificationsPanel() {
+export function NotificationsPanel({
+  onNavigate,
+  onOpenThread,
+}: {
+  onNavigate: (path: string) => void;
+  /** Opens a thread beside the list; absent for a persona without Feedback. */
+  onOpenThread?: (id: string) => void;
+}) {
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [category, setCategory] = useState("");
   const query = useMemo(
-    () => ({ page, per_page: PER_PAGE, unread: unreadOnly }),
-    [page, unreadOnly],
+    () => ({ page, per_page: PER_PAGE, unread: unreadOnly, category }),
+    [page, unreadOnly, category],
   );
-  const { data, isLoading, error } = useMyNotifications(query);
+  const { data, isLoading, error, refetch } = useMyNotifications(query);
   const markRead = useMarkNotificationsRead();
-  const totalPages = data ? Math.ceil(data.total / PER_PAGE) : 0;
-  const retentionDays = data?.retention_days ?? 0;
+
+  const open = (item: NotificationItem) => {
+    if (item.unread) markRead.mutate([item.id]);
+    if (item.link) follow(item.link, onNavigate, onOpenThread);
+  };
 
   return (
     <div className="rounded-lg border bg-card">
-      <div className="border-b px-5 py-3">
-        <p className="text-xs text-muted-foreground">{describeRetention(retentionDays)}</p>
-        <UnreadFilter
-          unreadOnly={unreadOnly}
-          onSelect={(only) => {
-            setUnreadOnly(only);
-            setPage(1);
-          }}
-        />
-      </div>
-
-      {error && (
-        <Alert variant="destructive" className="m-3 w-auto">
-          <AlertDescription>
-            Failed to load your notifications. The server may be unavailable.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <Body
-        isLoading={isLoading}
-        items={data?.data ?? []}
-        onOpen={(item) => markRead.mutate([item.id])}
+      <Filters
+        unreadOnly={unreadOnly}
+        category={category}
+        onUnread={(only) => {
+          setUnreadOnly(only);
+          setPage(1);
+        }}
+        onCategory={(c) => {
+          setCategory(c);
+          setPage(1);
+        }}
       />
 
+      <Body
+        items={data?.data}
+        isLoading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        empty={<Empty unreadOnly={unreadOnly} filtered={category !== ""} onShowAll={() => setUnreadOnly(false)} />}
+        onOpen={open}
+      />
+      <Pager page={page} total={data?.total ?? 0} retentionDays={data?.retention_days} onPage={setPage} />
+    </div>
+  );
+}
+
+/** follow goes where a notification links: a thread beside the list, a portal page, or another site in a new tab. */
+function follow(link: string, onNavigate: (path: string) => void, onOpenThread?: (id: string) => void) {
+  const url = new URL(link, window.location.origin);
+  if (url.origin !== window.location.origin) {
+    window.open(link, "_blank", "noopener");
+    return;
+  }
+  const thread = threadOfLink(url.pathname + url.hash);
+  if (thread && onOpenThread) onOpenThread(thread);
+  else onNavigate(portalPath(url.pathname + url.search + url.hash));
+}
+
+function Body({
+  items,
+  isLoading,
+  error,
+  onRetry,
+  empty,
+  onOpen,
+}: {
+  items: NotificationItem[] | undefined;
+  isLoading: boolean;
+  error: unknown;
+  onRetry: () => void;
+  empty: ReactNode;
+  onOpen: (item: NotificationItem) => void;
+}) {
+  if (error) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 p-5">
+        <p className="text-sm">Notifications could not be loaded.</p>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          <RefreshCw /> Try again
+        </Button>
+      </div>
+    );
+  }
+  if (isLoading) return <p className="p-5 text-sm text-muted-foreground">Loading...</p>;
+  if (!items || items.length === 0) return <>{empty}</>;
+  return (
+    <ul className="divide-y" aria-label="Notifications">
+      {items.map((item) => (
+        <NotificationRow key={item.id} item={item} onOpen={() => onOpen(item)} />
+      ))}
+    </ul>
+  );
+}
+
+/** Pager says which of how many are shown, how long they are kept, and pages when there is more than one page. */
+function Pager({
+  page,
+  total,
+  retentionDays,
+  onPage,
+}: {
+  page: number;
+  total: number;
+  retentionDays?: number;
+  onPage: (update: (p: number) => number) => void;
+}) {
+  if (total === 0) return null;
+  const totalPages = Math.ceil(total / PER_PAGE);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3">
+      <span className="text-xs text-muted-foreground">
+        Showing {(page - 1) * PER_PAGE + 1}-{Math.min(page * PER_PAGE, total)} of {total}.
+        {retentionDays ? ` Notifications are kept for ${retentionDays} days.` : ""}
+      </span>
       {totalPages > 1 && (
-        <Pager
-          page={page}
-          totalPages={totalPages}
-          total={data?.total ?? 0}
-          onPage={setPage}
-        />
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => onPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+            Previous
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+          >
+            Next
+          </Button>
+        </div>
       )}
     </div>
   );
 }
 
-// UnreadFilter chooses every notification or the unread ones (#2512), and
-// marks every one read.
-function UnreadFilter({
+// Filters chooses every notification or the unread ones (#2512), one kind or
+// all, and marks every one read.
+function Filters({
   unreadOnly,
-  onSelect,
+  category,
+  onUnread,
+  onCategory,
 }: {
   unreadOnly: boolean;
-  onSelect: (unreadOnly: boolean) => void;
+  category: string;
+  onUnread: (unreadOnly: boolean) => void;
+  onCategory: (category: string) => void;
 }) {
   const unread = useUnreadNotificationCount().data?.unread ?? 0;
   const markRead = useMarkNotificationsRead();
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      <FilterChip label="All" active={!unreadOnly} onClick={() => onSelect(false)} />
-      <FilterChip
-        label="Unread"
-        count={unread}
-        active={unreadOnly}
-        onClick={() => onSelect(true)}
-      />
+    <div className="flex flex-wrap items-center gap-1.5 border-b px-5 py-3">
+      <FilterChip label="All" active={!unreadOnly} onClick={() => onUnread(false)} />
+      <FilterChip label="Unread" count={unread} active={unreadOnly} onClick={() => onUnread(true)} />
+      <label htmlFor="notification-kind" className="ml-2 text-xs text-muted-foreground">
+        Kind
+      </label>
+      <select
+        id="notification-kind"
+        className="h-8 rounded-md border bg-background px-2 text-sm"
+        value={category}
+        onChange={(e) => onCategory(e.target.value)}
+      >
+        <option value="">All kinds</option>
+        {NOTIFICATION_CATEGORIES.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.plural}
+          </option>
+        ))}
+      </select>
       {unread > 0 && (
         <Button
           type="button"
@@ -140,113 +213,49 @@ function UnreadFilter({
   );
 }
 
-// Body renders the three states the list can be in. An empty history says why
-// it is empty rather than leaving a blank panel.
-function Body({
-  isLoading,
-  items,
-  onOpen,
-}: {
-  isLoading: boolean;
-  items: NotificationItem[];
-  onOpen: (item: NotificationItem) => void;
-}) {
-  if (isLoading) {
-    return <p className="p-5 text-sm text-muted-foreground">Loading...</p>;
-  }
-  if (items.length === 0) {
+// Empty says why the list is empty rather than leaving a blank panel.
+function Empty({ unreadOnly, filtered, onShowAll }: { unreadOnly: boolean; filtered: boolean; onShowAll: () => void }) {
+  if (unreadOnly) {
     return (
-      <p className="p-5 text-sm text-muted-foreground">
-        No notifications yet. When someone shares something with you or replies to your feedback, it
-        will appear here.
-      </p>
-    );
-  }
-  return (
-    <ul className="divide-y">
-      {items.map((item) => (
-        <NotificationRow
-          key={item.id}
-          item={item}
-          onOpen={() => {
-            if (item.unread) onOpen(item);
-          }}
-        />
-      ))}
-    </ul>
-  );
-}
-
-function Pager({
-  page,
-  totalPages,
-  total,
-  onPage,
-}: {
-  page: number;
-  totalPages: number;
-  total: number;
-  onPage: (fn: (p: number) => number) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between border-t px-5 py-3">
-      <span className="text-xs text-muted-foreground">
-        Showing {(page - 1) * PER_PAGE + 1}-{Math.min(page * PER_PAGE, total)} of {total}
-      </span>
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onPage((p) => Math.max(1, p - 1))}
-          disabled={page <= 1}
-        >
-          Previous
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onPage((p) => Math.min(totalPages, p + 1))}
-          disabled={page >= totalPages}
-        >
-          Next
+      <div className="flex flex-wrap items-center gap-3 p-5">
+        <p className="text-sm text-muted-foreground">You have read everything.</p>
+        <Button size="sm" variant="outline" onClick={onShowAll}>
+          Show all
         </Button>
       </div>
-    </div>
+    );
+  }
+  if (filtered) return <p className="p-5 text-sm text-muted-foreground">Nothing of this kind.</p>;
+  return (
+    <p className="p-5 text-sm text-muted-foreground">
+      No notifications yet. When someone shares something with you, replies to your feedback or names you, it appears
+      here, whether or not you get email.
+    </p>
   );
 }
 
 function NotificationRow({ item, onOpen }: { item: NotificationItem; onOpen: () => void }) {
-  // A queued row has no send time yet; showing when it was raised is more
-  // useful than showing nothing.
-  const when = item.sent_at ?? item.created_at;
+  const detail = [item.excerpt, item.persona ? `You are in ${item.persona}.` : ""].filter(Boolean).join(" ");
   return (
-    <li className="flex items-start justify-between gap-3 px-5 py-3">
-      <div className="min-w-0">
-        <p className={`truncate text-sm ${item.unread ? "font-semibold" : ""}`}>
-          {item.unread && (
-            <span
-              className="mr-1.5 inline-block size-2 rounded-full bg-primary"
-              aria-label="Unread"
-            />
-          )}
-          {item.link ? (
-            <a href={item.link} className="hover:underline" onClick={onOpen}>
-              {item.subject}
-            </a>
-          ) : (
-            item.subject
-          )}
-        </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {categoryLabel(item.category)}
-          {item.digest && " - daily digest"} - {new Date(when).toLocaleString()}
-        </p>
-      </div>
-      <StatusBadge variant={STATUS_VARIANT[item.status] ?? "neutral"}>
-        {STATUS_LABEL[item.status] ?? item.status}
-      </StatusBadge>
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full items-start justify-between gap-3 px-5 py-3 text-left hover:bg-accent/40"
+        data-testid={`notification-${item.id}`}
+      >
+        <span className="min-w-0 space-y-0.5">
+          <span className={`block text-sm ${item.unread ? "font-semibold" : ""}`}>
+            {item.unread && <span className="mr-1.5 inline-block size-2 rounded-full bg-primary" aria-label="Unread" />}
+            {item.subject}
+          </span>
+          {detail && <span className="line-clamp-2 block text-sm text-muted-foreground">{detail}</span>}
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1 text-xs text-muted-foreground">
+          <Badge variant="muted">{categoryLabel(item.category)}</Badge>
+          <span>{formatSince(item.received_at)}</span>
+        </span>
+      </button>
     </li>
   );
 }

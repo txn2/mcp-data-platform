@@ -2,7 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { mockStorageReport, mockStorageSettings } from "@/mocks/data/storage";
 
-vi.mock("@/api/admin/hooks", () => ({
+vi.mock("@/api/admin/hooks", async (orig) => ({
+  ...(await orig<typeof import("@/api/admin/hooks")>()),
+  useAlertRecipients: (to: { people: string[]; channels: string[] }) => ({
+    data: {
+      people: to.people, channels: to.channels.length, persona_options: [], unknown_personas: [], empty_personas: [],
+      unknown_channels: [], disabled_channels: [], no_account: [],
+    },
+  }),
   useStorageSettings: vi.fn(),
   useSetStorageSettings: vi.fn(),
   useStorageReport: vi.fn(),

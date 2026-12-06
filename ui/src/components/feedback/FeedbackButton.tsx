@@ -9,6 +9,7 @@ import { BESIDE_THE_PAGE_MIN_WIDTH, ItemPanelSlot, usePanelSheet } from "@/compo
 import { FeedbackPanel } from "./FeedbackPanel";
 import { filterForTarget } from "./targetFilter";
 import { useDeckArrowKeys } from "./useDeckArrowKeys";
+import { threadInHash } from "./threadHash";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 
 interface Props {
@@ -36,7 +37,10 @@ export function FeedbackButton(props: Props) {
 }
 
 function FeedbackToggle({ target, canModerate = false, compact = false }: Props) {
-  const [open, setOpen] = useState(false);
+  // A notification's link names the thread it is about (#2906): the panel
+  // opens on it, and opening it marks the reader's rows about it read.
+  const [linked] = useState(threadInHash);
+  const [open, setOpen] = useState(linked !== null);
   const slot = useContext(ItemPanelSlot);
   // The panel is a sheet only where it is placed under the page (#2705).
   const sheet = usePanelSheet();
@@ -60,7 +64,13 @@ function FeedbackToggle({ target, canModerate = false, compact = false }: Props)
       )}
 
       {open && placePanel(
-          <FeedbackPanel target={target} canModerate={canModerate} onClose={() => setOpen(false)} sheet={slot ? sheet : null} />,
+          <FeedbackPanel
+            target={target}
+            canModerate={canModerate}
+            onClose={() => setOpen(false)}
+            sheet={slot ? sheet : null}
+            initialThreadId={linked}
+          />,
           slot,
         )}
     </>

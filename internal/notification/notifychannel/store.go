@@ -43,6 +43,8 @@ type channelConfig struct {
 	Format string `json:"format,omitempty"`
 	// DeliveryList is the email kind's fixed-list setting (#2743).
 	DeliveryList bool `json:"delivery_list,omitempty"`
+	// ReplyTo is the email kind's default Reply-To (#2903).
+	ReplyTo string `json:"reply_to,omitempty"`
 }
 
 // PostgresStore implements notification.ChannelStore over the
@@ -111,6 +113,7 @@ func (s *PostgresStore) Set(ctx context.Context, ch notification.Channel) error 
 		MaxPerHour:         ch.MaxPerHour,
 		Format:             ch.Format,
 		DeliveryList:       ch.DeliveryList,
+		ReplyTo:            ch.ReplyTo,
 	})
 	if err != nil {
 		return fmt.Errorf("encoding notification channel config: %w", err)
@@ -160,6 +163,7 @@ func scanChannel(row interface{ Scan(dest ...any) error }) (*notification.Channe
 	ch.MaxPerHour = cfg.MaxPerHour
 	ch.Format = cfg.Format
 	ch.DeliveryList = cfg.DeliveryList
+	ch.ReplyTo = cfg.ReplyTo
 	return &ch, nil
 }
 

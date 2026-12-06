@@ -16,15 +16,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 func TestSeed(t *testing.T) {
-	assert.Equal(t, Settings{Personas: []string{"admin"}, Recipients: []string{}, Channels: []string{}},
+	assert.Equal(t, Settings{Recipients: notification.Routing{Personas: []string{"admin"}, People: []string{}, Channels: []string{}}},
 		Seed(nil, "admin"), "nothing configured seeds the administrator persona")
 	got := Seed([]string{"persona:data-eng", " Requests@Example.com ", "channel:data-team", "requests@example.com", "", "persona:data-eng"}, "admin")
-	assert.Equal(t, []string{"data-eng"}, got.Personas, "an entry list replaces the default")
-	assert.Equal(t, []string{"requests@example.com"}, got.Recipients, "addresses compared and deduplicated")
-	assert.Equal(t, []string{"data-team"}, got.Channels)
+	assert.Equal(t, []string{"data-eng"}, got.Recipients.Personas, "an entry list replaces the default")
+	assert.Equal(t, []string{"requests@example.com"}, got.Recipients.People, "addresses compared and deduplicated")
+	assert.Equal(t, []string{"data-team"}, got.Recipients.Channels)
 	assert.False(t, got.AcknowledgeAuthor)
 }
 
@@ -40,7 +41,7 @@ func options() []PersonaOption {
 // addresses, once each.
 func TestRecipients(t *testing.T) {
 	svc := New(Deps{
-		Seed:     Settings{Personas: []string{"admin", "analyst"}, Recipients: []string{"team@b.io", "ann@b.io"}, Channels: []string{"ops"}, AcknowledgeAuthor: true},
+		Seed:     Settings{Recipients: notification.Routing{Personas: []string{"admin", "analyst"}, People: []string{"team@b.io", "ann@b.io"}, Channels: []string{"ops"}}, AcknowledgeAuthor: true},
 		Members:  members(map[string][]string{"admin": {"ann@b.io", "bo@b.io"}, "analyst": {"Bo@B.io"}}),
 		Personas: options,
 	})
@@ -56,14 +57,14 @@ func TestRecipients(t *testing.T) {
 // persona's count; lists are [] rather than null.
 func TestView_WarnsWhenTheListReachesNobody(t *testing.T) {
 	svc := New(Deps{
-		Seed:     Settings{Personas: []string{"admin"}},
+		Seed:     Settings{Recipients: notification.Routing{Personas: []string{"admin"}}},
 		Members:  members(map[string][]string{"analyst": {"a@b.io", "b@b.io"}}),
 		Personas: options,
 	})
 	v := svc.View(context.Background())
 	assert.Equal(t, []string{WarningReachesNobody}, v.Warnings)
 	assert.Equal(t, []string{}, v.People)
-	assert.Equal(t, []string{}, v.Recipients)
+	assert.Equal(t, []string{}, v.Recipients.People)
 	assert.Equal(t, []PersonaOption{{Name: "admin", DisplayName: "Administrator"}, {Name: "analyst", DisplayName: "Data Analyst", People: 2}}, v.PersonaOptions)
 	assert.False(t, svc.ReachesSomeone(context.Background()))
 
@@ -98,11 +99,11 @@ func TestSave_RefusesWhatTheListCannotHold(t *testing.T) {
 		in   Settings
 		says string
 	}{
-		{Settings{Personas: []string{"ghost"}}, `no persona is named "ghost"`},
-		{Settings{Recipients: []string{"not an address"}}, "is not an email address"},
-		{Settings{Recipients: []string{"@b.io"}}, "is not an email address"},
-		{Settings{Channels: []string{"data-team"}}, "channels:"},
-		{Settings{Recipients: manyAddresses(maxRecipients + 1)}, "at most"},
+		{Settings{Recipients: notification.Routing{Personas: []string{"ghost"}}}, `no persona is named "ghost"`},
+		{Settings{Recipients: notification.Routing{People: []string{"not an address"}}}, "is not an email address"},
+		{Settings{Recipients: notification.Routing{People: []string{"@b.io"}}}, "is not an email address"},
+		{Settings{Recipients: notification.Routing{Channels: []string{"data-team"}}}, "recipients:"},
+		{Settings{Recipients: notification.Routing{People: manyAddresses(notification.MaxRoutingPeople + 1)}}, "at most"},
 	} {
 		_, err := svc.Save(context.Background(), tc.in, "admin@b.io")
 		var invalid *InvalidError
@@ -140,21 +141,22 @@ func TestRoutes(t *testing.T) {
 	require.Equal(t, http.StatusOK, got.Code)
 	var view View
 	require.NoError(t, json.Unmarshal(got.Body.Bytes(), &view))
-	assert.Equal(t, []string{"admin"}, view.Personas)
+	assert.Equal(t, []string{"admin"}, view.Recipients.Personas)
 	assert.Equal(t, []string{"ann@b.io"}, view.People)
 
-	saved, _ := json.Marshal(Settings{Personas: []string{"analyst"}, Recipients: []string{"team@b.io"}, AcknowledgeAuthor: true})
+	saved, _ := json.Marshal(Settings{Recipients: notification.Routing{Personas: []string{"analyst"}, People: []string{"team@b.io"}}, AcknowledgeAuthor: true})
 	mock.ExpectExec("INSERT INTO platform_settings").WithArgs(SettingsSection, sqlmock.AnyArg(), "admin@b.io").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT value, updated_by, updated_at FROM platform_settings").WillReturnRows(
 		sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow(saved, "admin@b.io", time.Now()))
-	got = do(http.MethodPut, settingsPath, `{"personas":["analyst"],"recipients":["Team@B.io"],"channels":[],"acknowledge_author":true}`)
+	got = do(http.MethodPut, settingsPath, `{"recipients":{"personas":["analyst"],"people":["Team@B.io"],"channels":[]},"acknowledge_author":true}`)
 	require.Equal(t, http.StatusOK, got.Code, got.Body.String())
 	require.NoError(t, json.Unmarshal(got.Body.Bytes(), &view))
 	assert.Equal(t, []string{"team@b.io"}, view.People)
 	assert.Equal(t, "admin@b.io", view.UpdatedBy)
 	assert.True(t, view.AcknowledgeAuthor)
 
-	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, settingsPath, `{"personas":["ghost"]}`).Code)
+	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, settingsPath, `{"recipients":{"personas":["ghost"]}}`).Code)
+	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, settingsPath, `{"personas":["admin"]}`).Code, "the old top-level list is not accepted")
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, settingsPath, `{"persona":"admin"}`).Code, "an unknown field")
 	assert.Equal(t, http.StatusBadRequest, do(http.MethodPut, settingsPath, `nope`).Code)
 
@@ -173,7 +175,7 @@ func TestRoutes_AStoreFailureIs500(t *testing.T) {
 	RegisterSettings(mux, func(h http.Handler) http.Handler { return h }, svc, func(*http.Request) string { return "a@b.io" })
 	mock.ExpectExec("INSERT INTO platform_settings").WillReturnError(errors.New("connection reset by 10.0.0.5"))
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPut, settingsPath, strings.NewReader(`{"personas":["admin"]}`)))
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPut, settingsPath, strings.NewReader(`{"recipients":{"personas":["admin"]}}`)))
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "10.0.0.5")
 

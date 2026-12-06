@@ -15,7 +15,6 @@ import { CatalogCreateForm } from "./catalogs/CatalogCreateForm";
 import { CatalogEditor } from "./catalogs/CatalogEditor";
 import { CatalogListItem } from "./catalogs/CatalogListItem";
 import { compareNames, sortNames } from "@/lib/sortByName";
-import { ChangeNotificationsCard } from "./catalogs/ChangeNotificationsCard";
 
 // Preserve the historical import surface: SpecsManager and SourceBadge
 // were exported from this module before the panel was decomposed into
@@ -31,6 +30,8 @@ export { SourceBadge } from "./catalogs/badges";
 // inside a catalog are named (constituent, gift, action, ...), and
 // mutations fan out to live connections so api_discover reflects
 // the new content without a process restart.
+
+const API_CHANGES_PATH = `${(import.meta.env.BASE_URL || "/").replace(/\/$/, "")}/admin/settings/api-changes`;
 
 export function CatalogsPanel() {
   const { data: systemInfo } = useSystemInfo();
@@ -121,7 +122,13 @@ export function CatalogsPanel() {
         </Alert>
       )}
 
-      <ChangeNotificationsCard isReadOnly={isReadOnly} />
+      {/* Who is told of spec changes moved to Settings with the other alerts (#2909). */}
+      <p className="text-sm text-muted-foreground" data-testid="api-changes-link">
+        Who is told about spec changes and deprecations is set in Settings, with the other alerts.{" "}
+        <a className="font-medium text-primary hover:underline" href={API_CHANGES_PATH}>
+          Open API changes
+        </a>
+      </p>
 
       {embedderUnconfigured && (
         // Alert hard-codes role="alert" (assertive); this banner is derived

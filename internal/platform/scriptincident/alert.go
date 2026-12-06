@@ -34,9 +34,10 @@ type Notifier interface {
 	Notify(ctx context.Context, recipient, category string, p notification.Payload) (bool, error)
 }
 
-// Poster posts an alert to the operator's notification channels under a key.
+// Poster sends an alert to the people, personas and channels the operator
+// named (#1724, #2909), under a key, telling nobody in told again.
 type Poster interface {
-	Post(ctx context.Context, key string, p notification.Payload) (int, error)
+	Post(ctx context.Context, key string, p notification.Payload, told []string) (int, error)
 }
 
 // Alerter tells a script's owner and the operator's channels what a finished
@@ -87,9 +88,7 @@ func (a Alerter) Failed(ctx context.Context, run *script.Run, sc *script.Script,
 		Held:    held,
 	}
 	a.mailOwner(writeCtx, ctx, run, sc, payload)
-	// The script is the key: the channel's repeat window holds back a repeat
-	// of the same failure post.
-	a.post(writeCtx, ctx, run, "script:"+sc.ID, payload)
+	a.post(writeCtx, ctx, run, sc, payload)
 }
 
 // opens records the failed run on its script's incident and reports whether
@@ -147,10 +146,7 @@ func (a Alerter) Succeeded(ctx context.Context, run *script.Run, sc *script.Scri
 		},
 	}
 	a.mailOwner(writeCtx, ctx, run, sc, payload)
-	// Its own key: the failure's key is inside its repeat window for any
-	// outage shorter than the window, and the recovery must not be held back
-	// by the failure it ends.
-	a.post(writeCtx, ctx, run, "script:"+sc.ID+":recovered", payload)
+	a.post(writeCtx, ctx, run, sc, payload)
 }
 
 // mailOwner queues the alert for the script's owner.
@@ -174,12 +170,21 @@ func (a Alerter) mailOwner(writeCtx, ctx context.Context, run *script.Run, sc *s
 	}
 }
 
-// post posts the alert to the operator's channels under key.
-func (a Alerter) post(writeCtx, ctx context.Context, run *script.Run, key string, payload notification.Payload) {
+// post sends the alert to the operator's recipients; the owner, told
+// already, is not told twice. The script is the key, so a channel's repeat
+// window holds back a repeat of the same failure post; a recovery has its own
+// key, since the failure's key is inside its repeat window for any outage
+// shorter than the window and the recovery must not be held back by the
+// failure it ends.
+func (a Alerter) post(writeCtx, ctx context.Context, run *script.Run, sc *script.Script, payload notification.Payload) {
 	if a.Channels == nil {
 		return
 	}
-	if _, err := a.Channels.Post(writeCtx, key, payload); err != nil {
+	key := "script:" + sc.ID
+	if payload.Recovery != nil {
+		key = "script:" + sc.ID + ":recovered"
+	}
+	if _, err := a.Channels.Post(writeCtx, key, payload, Recipients(sc)); err != nil {
 		slog.WarnContext(ctx, "scripts: posting a run alert to channels failed", // #nosec G706 -- structured slog call; error sanitized
 			logKeyRunID, run.ID, logKeyError, logsan.SanitizeForLog(err.Error()))
 	}

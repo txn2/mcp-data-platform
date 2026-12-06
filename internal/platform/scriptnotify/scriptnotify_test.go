@@ -57,7 +57,7 @@ func TestSend_OmitsWhatTheScriptDidNotGive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"key", "repeat_after", "data"} {
+	for _, k := range []string{"key", "repeat_after", "data", "reply_to"} {
 		if _, ok := got[k]; ok {
 			t.Errorf("payload carries %q the script did not give", k)
 		}
@@ -137,6 +137,22 @@ func TestSend_Target(t *testing.T) {
 	}
 	if got["target"] != "C9" {
 		t.Errorf("target = %v", got["target"])
+	}
+}
+
+// TestSend_ReplyTo (#2903): reply_to reaches the call as the script gave it,
+// a line break included, so the recording a test asserts on is the value sent
+// and the tool, not the binding, decides it is not one plain address.
+func TestSend_ReplyTo(t *testing.T) {
+	got, err := call(t, `notify(channel="forms", title="t", reply_to="dana@example.org\r\nBcc: x@example.com")`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["reply_to"] != "dana@example.org\r\nBcc: x@example.com" {
+		t.Errorf("reply_to = %q", got["reply_to"])
+	}
+	if _, err := call(t, `notify(channel="forms", title="t", reply_to=["a@example.com"])`); err == nil {
+		t.Error("a list as reply_to was accepted")
 	}
 }
 

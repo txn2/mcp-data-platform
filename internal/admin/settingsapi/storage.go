@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/storagecap"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // storagePath is the storage capacity settings (#2148).
@@ -48,8 +49,8 @@ func (h *handler) getStorage(w http.ResponseWriter, r *http.Request) {
 func (h *handler) setStorage(w http.ResponseWriter, r *http.Request) {
 	putAlertSettings[storagecap.Settings, storagecap.View, storagecap.Input](h, w, r, alertSection[storagecap.Settings, storagecap.View]{
 		what: "storage", read: h.readStorage, set: h.cfg.Storage.Set,
-		settings: func(v storagecap.View) storagecap.Settings { return v.Settings },
-		channels: func(s storagecap.Settings) []string { return s.Channels },
+		settings:   func(v storagecap.View) storagecap.Settings { return v.Settings },
+		recipients: func(s storagecap.Settings) notification.Routing { return s.Recipients },
 		view: func(s storagecap.Settings, author, at string) storagecap.View {
 			return storagecap.View{Settings: s, UpdatedBy: author, UpdatedAt: at}
 		},
@@ -76,8 +77,8 @@ type alertSection[S, V any] struct {
 	set  func(ctx context.Context, v S, author string) error
 	// settings is the settings a view carries.
 	settings func(v V) S
-	// channels is the notification channels the settings post to.
-	channels func(s S) []string
+	// recipients is who the settings send to.
+	recipients func(s S) notification.Routing
 	// view is the settings as written by author at at.
 	view func(s S, author, at string) V
 }
@@ -111,7 +112,7 @@ func putAlertSettings[S, V any, I interface{ Apply(stored S) (S, error) }](h *ha
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !h.channelsExist(w, r, sec.channels(next)) {
+	if !h.routingValid(w, r, sec.recipients(next)) {
 		return
 	}
 	author := h.cfg.Author(r)

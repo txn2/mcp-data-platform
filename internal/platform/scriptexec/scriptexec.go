@@ -141,8 +141,11 @@ type Config struct {
 	Access AccessChecker
 
 	// FailureChannels posts the alert a failed scheduled run raises to the
-	// channels the operator named. Optional.
+	// people, personas and channels the operator named. Optional.
 	FailureChannels FailurePoster
+	// Personas is whether a persona exists and who it reaches, for a
+	// run-failure alert routed to one (#2909).
+	Personas notifyalert.Personas
 
 	// Incidents holds each script's open failure incident, so a script that
 	// keeps failing alerts once and its recovery alerts once (#2041). When nil
@@ -287,10 +290,11 @@ type Notifier interface {
 	Notify(ctx context.Context, recipient, category string, p notification.Payload) (bool, error)
 }
 
-// FailurePoster posts a failed scheduled run's alert to the operator's
-// notification channels (#1724). scriptalert.Poster implements it.
+// FailurePoster sends a failed scheduled run's alert to the people,
+// personas and channels the operator named (#1724, #2909), telling nobody in
+// told again. scriptalert.Poster implements it.
 type FailurePoster interface {
-	Post(ctx context.Context, key string, p notification.Payload) (int, error)
+	Post(ctx context.Context, key string, p notification.Payload, told []string) (int, error)
 }
 
 // newNotifier builds the enqueue side of the notification substrate over db.
@@ -328,7 +332,7 @@ func failureChannels(cfg Config, notifier Notifier) FailurePoster {
 		return nil
 	}
 	return scriptalert.NewPoster(scriptalert.NewPostgresStore(cfg.DB),
-		notifyalert.New(notifychannel.NewPostgresStore(cfg.DB), enq))
+		notifyalert.New(notifychannel.NewPostgresStore(cfg.DB), enq, cfg.Personas))
 }
 
 // failureIncidents is the store a script's failure incident is kept in: the

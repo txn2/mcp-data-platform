@@ -16,6 +16,7 @@ import { type ThumbSize } from "./viewer/thumbSize";
 import { useAuthStore } from "@/stores/auth";
 import { NoAccess } from "@/components/access/RequestAccessPanel";
 import { RecordOpen } from "@/components/library/RecordOpen";
+import { MarkReadAbout } from "@/components/feedback/MarkReadAbout";
 import { StarButton } from "@/components/library/StarButton";
 
 interface Props {
@@ -79,6 +80,7 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
           <>
           {/* Opening the collection is what Recent reads (#2504). */}
           <RecordOpen kind="collection" id={coll.id} />
+          <MarkReadAbout id={coll.id} />
           <StarButton kind="collection" id={collectionId} />
           <CollectionViewerActions
             collectionId={collectionId}

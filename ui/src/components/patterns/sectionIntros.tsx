@@ -182,10 +182,9 @@ export const SECTION_INTROS: SectionIntroCopy[] = [
   },
   {
     path: "/feedback",
-    summary:
-      "Everything addressed to you: comments and corrections people left on assets, collections, prompts and knowledge pages, and what the platform itself has sent you.",
+    summary: "What is waiting on you, the feedback you take part in, and everything you were told.",
     about:
-      "A thread hangs off the thing it is about, including work an agent or a script produced, and carries its status and its sign-off. A thread that settles on something true is captured as an insight. Notifications are what was emailed to you; what you are sent is set in Settings.",
+      "Waiting on you lists the requests you can decide, feedback on what you own, mentions and validations, each answered where it is listed. A thread hangs off the thing it is about and carries its status and its sign-off. Notifications keeps everything you were told, emailed or not; which kinds are also emailed is set in Settings.",
     storageKey: "portal.intro.feedback",
   },
   {

@@ -42,7 +42,7 @@ func TestList_EachPostWithWhatBecameOfIt(t *testing.T) {
 	sent := time.Date(2026, 10, 10, 9, 0, 5, 0, time.UTC)
 	posts := &fakePosts{posts: []notification.RunPost{
 		{Channel: "ops-alerts", Title: "Feed stale", Deliveries: 1, Sent: 1, LastSentAt: &sent},
-		{Channel: "ops-email", Title: "Weekly", Deliveries: 3, Sent: 1},
+		{Channel: "ops-email", Title: "Weekly", Deliveries: 3, Sent: 1, ReplyTo: "web@example.com", ReplyToFrom: "channel", ReplyToRefused: "held a line break"},
 		{Channel: "hook", Title: "Event", Deliveries: 1, Failed: 1, LastError: "upstream answered HTTP 410 Gone"},
 	}}
 	w := serve(New(Deps{Run: readable, Posts: posts}))
@@ -64,6 +64,9 @@ func TestList_EachPostWithWhatBecameOfIt(t *testing.T) {
 	}
 	if got.Posts[0].SentAt == nil || got.Posts[2].LastError == "" {
 		t.Errorf("posts = %+v", got.Posts)
+	}
+	if p := got.Posts[1]; p.ReplyTo != "web@example.com" || p.ReplyToFrom != "channel" || p.ReplyToRefused != "held a line break" {
+		t.Errorf("an email post's Reply-To read as %q from %q refused %q (#2903)", p.ReplyTo, p.ReplyToFrom, p.ReplyToRefused)
 	}
 }
 

@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // SettingsSection is the platform_settings section the health settings are
@@ -40,8 +40,10 @@ var (
 // Settings is how application databases are sampled and what raises an alert
 // (#2409). A threshold of 0 is off.
 type Settings struct {
-	// Channels are the notification channels the alerts are sent to.
-	Channels []string `json:"channels"`
+	// Recipients is who the alerts are sent to (#2909): people, each member
+	// of a persona, and channels. The settings are written whole, so a list
+	// left out is empty.
+	Recipients notification.Routing `json:"recipients"`
 	// IntervalSeconds is how often each application database is sampled.
 	IntervalSeconds int `json:"interval_seconds"`
 	HistoryDays     int `json:"history_days"`
@@ -67,7 +69,7 @@ type Settings struct {
 // Defaults is the configuration before anything is written.
 func Defaults() Settings {
 	return Settings{
-		Channels: []string{}, IntervalSeconds: DefaultIntervalSeconds, HistoryDays: DefaultHistoryDays,
+		Recipients: notification.Routing{}.Normalized(), IntervalSeconds: DefaultIntervalSeconds, HistoryDays: DefaultHistoryDays,
 		LongRunningSeconds: DefaultLongRunningSeconds, TransactionIDAge: DefaultTransactionIDAge,
 		IdleInTransactionSeconds: DefaultIdleInTransaction, ConnectionsPercent: DefaultConnectionsPercent,
 		InvalidIndexes: DefaultInvalidIndexes, DeadTuplePercent: DefaultDeadTuplePercent, DriftObjects: DefaultDriftObjects,
@@ -77,9 +79,7 @@ func Defaults() Settings {
 // normalized fills what a stored value leaves empty.
 func (s Settings) normalized() Settings {
 	d := Defaults()
-	if s.Channels == nil {
-		s.Channels = []string{}
-	}
+	s.Recipients = s.Recipients.Normalized()
 	if s.IntervalSeconds <= 0 {
 		s.IntervalSeconds = d.IntervalSeconds
 	}
@@ -97,10 +97,9 @@ func (s Settings) Interval() time.Duration { return time.Duration(s.IntervalSeco
 
 // Validate refuses a setting the loop cannot run with.
 func (s Settings) Validate() error {
-	for _, c := range s.Channels {
-		if strings.TrimSpace(c) == "" {
-			return errors.New("a channel name is empty")
-		}
+	r := s.Recipients
+	if _, err := (&notification.RoutingInput{People: &r.People, Personas: &r.Personas, Channels: &r.Channels}).Apply(notification.Routing{}); err != nil {
+		return err //nolint:wrapcheck // the message is the refusal the route answers with
 	}
 	switch {
 	case s.IntervalSeconds != 0 && s.IntervalSeconds < MinIntervalSeconds:

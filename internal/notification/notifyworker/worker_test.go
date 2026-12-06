@@ -87,7 +87,8 @@ func testWorker(t *testing.T, queue notification.QueueStore, settings smtp.Setti
 
 func TestNewWorker_Defaults(t *testing.T) {
 	w := New(Config{})
-	if w.cfg.PollEvery != DefaultPollEvery || w.cfg.Lease != DefaultLease || w.cfg.MaxAttempts != DefaultMaxAttempts {
+	if w.cfg.PollEvery != DefaultPollEvery || w.cfg.Lease != DefaultLease || w.cfg.MaxAttempts != DefaultMaxAttempts ||
+		w.cfg.PurgeEvery != DefaultPurgeEvery {
 		t.Errorf("defaults not applied: %+v", w.cfg)
 	}
 }
@@ -315,6 +316,38 @@ func TestWorker_Drain_PurgeRunsAndThrottles(t *testing.T) {
 
 	if queue.purges != 1 {
 		t.Errorf("purges = %d; want 1 (run once, then throttled)", queue.purges)
+	}
+	want := notification.Retention{Resolved: DefaultResolvedRetention, PendingTTL: DefaultPendingTTL, Inbox: DefaultInboxRetention}
+	if queue.retention != want {
+		t.Errorf("retention = %+v; want the defaults %+v", queue.retention, want)
+	}
+}
+
+// TestWorker_Drain_PurgeRunsAtTheConfiguredCadence: a shorter PurgeEvery, as
+// a local stack sets, runs the pass again once it has passed.
+func TestWorker_Drain_PurgeRunsAtTheConfiguredCadence(t *testing.T) {
+	queue := &fakeQueueStore{}
+	w := New(Config{Queue: queue, Settings: &fakeSettingsStore{}, PurgeEvery: time.Millisecond})
+	_ = w.drain(context.Background())
+	w.lastPurge = w.lastPurge.Add(-time.Second)
+	_ = w.drain(context.Background())
+	if queue.purges != 2 {
+		t.Errorf("purges = %d; want 2 once the configured cadence passed", queue.purges)
+	}
+}
+
+// TestWorker_Drain_PurgeKeepsTheInboxForItsRetention: the Inbox's retention
+// is the deployment's, not the email queue's (#2906).
+func TestWorker_Drain_PurgeKeepsTheInboxForItsRetention(t *testing.T) {
+	queue := &fakeQueueStore{}
+	r, err := notifyrender.NewRenderer(notifyrender.Branding{Name: "Test Platform"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := New(Config{Queue: queue, Settings: &fakeSettingsStore{}, Renderer: r, Sender: &fakeSender{}, InboxRetention: 14 * 24 * time.Hour})
+	_ = w.drain(context.Background())
+	if queue.retention.Inbox != 14*24*time.Hour || queue.retention.PendingTTL != DefaultPendingTTL {
+		t.Errorf("retention = %+v; want the Inbox kept 14 days and email's window unchanged", queue.retention)
 	}
 }
 

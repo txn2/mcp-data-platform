@@ -44,15 +44,20 @@ const (
 	retryBackoffBase = 30 * time.Second
 	// maxBackoffShift caps the exponential backoff doubling (30s * 2^6 = 32m).
 	maxBackoffShift = 6
-	// DefaultResolvedRetention keeps sent/failed rows for operator
-	// inspection before the purge removes them.
+	// DefaultResolvedRetention keeps a channel destination's sent/failed
+	// rows for operator inspection before the purge removes them. A row
+	// addressed to a person is kept for the Inbox's retention.
 	DefaultResolvedRetention = 30 * 24 * time.Hour
 	// DefaultPendingTTL bounds how long an undelivered row stays relevant.
-	// Beyond it the event is stale (nobody wants a share email from last
-	// month when SMTP is finally configured) and the purge drops it.
+	// Beyond it the email is stale (nobody wants a share email from last
+	// month when SMTP is finally configured): the purge marks a person's row
+	// failed, keeping it in their Inbox, and drops a channel's.
 	DefaultPendingTTL = 7 * 24 * time.Hour
-	// purgeEvery throttles the worker's table-retention pass.
-	purgeEvery = time.Hour
+	// DefaultInboxRetention keeps a row addressed to a person in their
+	// Inbox when notifications.inbox_retention_days is unset (#2906).
+	DefaultInboxRetention = 90 * 24 * time.Hour
+	// DefaultPurgeEvery throttles the worker's table-retention pass.
+	DefaultPurgeEvery = time.Hour
 )
 
 // Config configures the send worker.
@@ -79,11 +84,17 @@ type Config struct {
 	// chose, else their primary (#2883). nil, or an empty answer, sends to the
 	// recipient the row names.
 	Address func(ctx context.Context, recipient string) string
-	// PollEvery, Lease, and MaxAttempts default to the package constants
-	// when zero.
+	// InboxRetention keeps a row addressed to a person, whatever its
+	// status. Zero is DefaultInboxRetention.
+	InboxRetention time.Duration
+	// PollEvery, Lease, MaxAttempts and PurgeEvery default to the package
+	// constants when zero.
 	PollEvery   time.Duration
 	Lease       time.Duration
 	MaxAttempts int
+	// PurgeEvery is how often the retention pass runs at most. A local stack
+	// shortens it so a criterion on what the pass keeps need not wait an hour.
+	PurgeEvery time.Duration
 }
 
 // AttachmentLoader reads one attachment's content. notifyattach.Loader
@@ -112,7 +123,7 @@ type Worker struct {
 	stopOnce sync.Once
 	wg       sync.WaitGroup
 	started  atomic.Bool
-	// lastPurge throttles the retention pass to once per purgeEvery.
+	// lastPurge throttles the retention pass to once per PurgeEvery.
 	// Only the single run goroutine touches it.
 	lastPurge time.Time
 }
@@ -127,6 +138,9 @@ func New(cfg Config) *Worker {
 	}
 	if cfg.MaxAttempts <= 0 {
 		cfg.MaxAttempts = DefaultMaxAttempts
+	}
+	if cfg.PurgeEvery <= 0 {
+		cfg.PurgeEvery = DefaultPurgeEvery
 	}
 	return &Worker{
 		cfg:    cfg,
@@ -198,13 +212,19 @@ func (w *Worker) drain(ctx context.Context) error {
 	return nil
 }
 
-// maybePurge runs the table-retention pass at most once per purgeEvery.
+// maybePurge runs the table-retention pass at most once per PurgeEvery.
 func (w *Worker) maybePurge(ctx context.Context) {
-	if time.Since(w.lastPurge) < purgeEvery {
+	if time.Since(w.lastPurge) < w.cfg.PurgeEvery {
 		return
 	}
 	w.lastPurge = time.Now()
-	purged, err := w.cfg.Queue.PurgeOld(ctx, DefaultResolvedRetention, DefaultPendingTTL)
+	inbox := w.cfg.InboxRetention
+	if inbox <= 0 {
+		inbox = DefaultInboxRetention
+	}
+	purged, err := w.cfg.Queue.PurgeOld(ctx, notification.Retention{
+		Resolved: DefaultResolvedRetention, PendingTTL: DefaultPendingTTL, Inbox: inbox,
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "notification: retention purge failed", logKeyError, err)
 		return

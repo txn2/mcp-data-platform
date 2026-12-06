@@ -86,7 +86,7 @@ export const mockAppDBHealth: AppDBHealthReport = {
 };
 
 export let mockAppDBHealthSettings: AppDBHealthSettings = {
-  channels: [], interval_seconds: 300, history_days: 30, long_running_seconds: 60,
+  recipients: { people: [], personas: [], channels: [] }, interval_seconds: 300, history_days: 30, long_running_seconds: 60,
   transaction_id_age: { warning: 500_000_000, critical: 1_000_000_000 },
   idle_in_transaction_seconds: { warning: 300, critical: 1800 },
   connections_percent: { warning: 80, critical: 95 },

@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { GUEST_TINT, guestNote, MAX_MESSAGE } from "./model";
+import { GUEST_TINT, guestNote, MAX_MESSAGE, tellThem } from "./model";
 import { OptionMark, RecipientSearch, type HasAccess, type Recipient } from "./RecipientSearch";
 
 /** What the Adding view holds while recipients are being chosen. */
@@ -92,11 +92,14 @@ export function AddingPeople({
       <div className="space-y-2">
         <Label className="text-sm font-normal">
           <input type="checkbox" checked={draft.notify} onChange={(e) => onDraft({ ...draft, notify: e.target.checked })} className="rounded border-input" />
-          Send an email
+          Tell them
         </Label>
+        <p className="text-xs text-muted-foreground" data-testid="tell-them">
+          {tellThem(draft.chips.map(toldOf), draft.notify)}
+        </p>
         {draft.notify && (
           <div>
-            <Label className="sr-only" htmlFor="share-note">
+            <Label className="text-xs text-muted-foreground" htmlFor="share-note">
               Message
             </Label>
             <Textarea
@@ -114,6 +117,11 @@ export function AddingPeople({
       </div>
     </div>
   );
+}
+
+/** toldOf is a chip as "Tell them" counts it. */
+export function toldOf(r: Recipient): { name: string; count?: number } {
+  return r.kind === "group" ? { name: r.name, count: r.count ?? 0 } : { name: r.name };
 }
 
 function remove(d: Draft, key: string): Draft {

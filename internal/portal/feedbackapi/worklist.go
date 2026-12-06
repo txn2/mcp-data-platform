@@ -1,25 +1,31 @@
 package feedbackapi
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
+	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
 // Worklists / inbox (Phase 3 / #603). Two self-scoped cross-artifact views so
 // no feedback is dropped:
 //   - practitioner: open threads that require resolution across every artifact
-//     the caller owns or can edit.
+//     the caller owns or can edit, and General threads for a person on the
+//     General feedback list (#2908).
 //   - SME: threads awaiting the caller's validation (validation_state=pending on
 //     threads the caller authored, i.e. the requests routed back to them).
 
 // practitionerWorklist handles GET /api/v1/portal/worklist/practitioner.
 //
 // @Summary      Practitioner worklist
-// @Description  Open, resolution-required feedback threads across every artifact the caller owns or can edit.
+// @Description  Open, resolution-required feedback threads across every artifact the caller owns or can edit, and General threads when the General feedback list reaches the caller. The MCP tool manage_feedback lists these as pending with action=list and no target.
 // @Tags         Feedback
 // @Produce      json
 // @Success      200  {object}  pagedResponse
@@ -34,26 +40,54 @@ func (h *Handler) practitionerWorklist(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
 		return
 	}
-	assetIDs, collIDs, err := h.ownedOrEditableTargets(r.Context(), user)
+	filter, scoped, err := h.practitionerFilter(r.Context(), user)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to resolve your artifacts")
 		return
 	}
-	// No artifacts: nothing to do (do not fall through to an unscoped query).
-	if len(assetIDs) == 0 && len(collIDs) == 0 {
+	// Nothing to act on: nothing to do (do not fall through to an unscoped
+	// query).
+	if !scoped {
 		httpjson.WriteJSON(w, http.StatusOK, pagedResponse{Data: []threads.ThreadWithMeta{}, Limit: threads.DefaultThreadLimit})
 		return
 	}
+	filter.Limit = intParam(r, paramLimit, threads.DefaultThreadLimit)
+	filter.Offset = intParam(r, paramOffset, 0)
+	h.writeWorklist(w, r, filter)
+}
+
+// practitionerFilter is the filter of the threads needing resolution that
+// Waiting on you lists: open threads needing resolution on what the user owns
+// or can edit, and General threads for a person the General feedback list
+// reaches (#2908). scoped is false when
+// there is nothing for the user to act on, which must not fall through to an
+// unscoped query.
+func (h *Handler) practitionerFilter(ctx context.Context, user *access.User) (filter threads.ThreadFilter, scoped bool, err error) {
+	assetIDs, collIDs, err := h.ownedOrEditableTargets(ctx, user)
+	if err != nil {
+		return threads.ThreadFilter{}, false, err
+	}
+	general := h.onGeneralList(ctx, user)
 	requires := true
-	filter := threads.ThreadFilter{
+	return threads.ThreadFilter{
 		TargetAssetIDs:      assetIDs,
 		TargetCollectionIDs: collIDs,
+		IncludeStandalone:   general,
 		Status:              threads.ThreadStatusOpen,
 		RequiresResolution:  &requires,
-		Limit:               intParam(r, paramLimit, threads.DefaultThreadLimit),
-		Offset:              intParam(r, paramOffset, 0),
+		SharedOnly:          h.external(user),
+	}, len(assetIDs) > 0 || len(collIDs) > 0 || general, nil
+}
+
+// smeFilter is the filter of the validations Waiting on you lists: the
+// user's threads a validation request waits on.
+func (h *Handler) smeFilter(user *access.User) threads.ThreadFilter {
+	return threads.ThreadFilter{
+		AuthorID:        user.UserID,
+		AuthorEmail:     user.Email,
+		ValidationState: threads.ValidationStatePending,
+		SharedOnly:      h.external(user),
 	}
-	h.writeWorklist(w, r, filter)
 }
 
 // smeWorklist handles GET /api/v1/portal/worklist/sme.
@@ -74,20 +108,15 @@ func (h *Handler) smeWorklist(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
 		return
 	}
-	filter := threads.ThreadFilter{
-		AuthorID:        user.UserID,
-		AuthorEmail:     user.Email,
-		ValidationState: threads.ValidationStatePending,
-		Limit:           intParam(r, paramLimit, threads.DefaultThreadLimit),
-		Offset:          intParam(r, paramOffset, 0),
-	}
+	filter := h.smeFilter(user)
+	filter.Limit = intParam(r, paramLimit, threads.DefaultThreadLimit)
+	filter.Offset = intParam(r, paramOffset, 0)
 	h.writeWorklist(w, r, filter)
 }
 
 // writeWorklist runs a worklist filter and writes the paginated result, each
 // row labeled with its target the way the activity feed labels it.
 func (h *Handler) writeWorklist(w http.ResponseWriter, r *http.Request, filter threads.ThreadFilter) {
-	filter.SharedOnly = h.external(access.GetUser(r.Context()))
 	found, total, err := h.cfg.Threads.ListThreads(r.Context(), filter)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to load worklist")
@@ -127,4 +156,91 @@ func (h *Handler) targetGatherer(user *access.User) TargetGatherer {
 		UserID:      user.UserID,
 		Email:       user.Email,
 	}
+}
+
+// The feedback half of the Inbox's Waiting on you (#2907): the two Worklist
+// lists, chosen by the same filters and the same area check as their routes.
+
+const (
+	worklistPractitionerRoute = "/api/v1/portal/worklist/practitioner"
+	worklistSMERoute          = "/api/v1/portal/worklist/sme"
+	// knowledgePagesRoute is the knowledge pages' list, whose area decides
+	// whether a page's threads are listed.
+	knowledgePagesRoute = "/api/v1/portal/knowledge-pages"
+	// threadLinkPrefix opens a thread in the Inbox, whatever it is on.
+	threadLinkPrefix = "/portal/feedback#thread-"
+)
+
+// WaitingSources are the threads needing resolution on what the person owns
+// or edits (and General threads for the General feedback list's people), and
+// the threads awaiting their validation. A persona without the Feedback area
+// gets neither.
+func (h *Handler) WaitingSources() []waiting.Source {
+	if h.cfg.Threads == nil {
+		return nil
+	}
+	return []waiting.Source{
+		waiting.From(waiting.KindFeedback, h.waitingResolution),
+		waiting.From(waiting.KindValidation, h.waitingValidation),
+	}
+}
+
+func (h *Handler) waitingResolution(r *http.Request, user *access.User) ([]waiting.Entry, error) {
+	if !portalperm.Admits(r.Context(), http.MethodGet, worklistPractitionerRoute) {
+		return nil, nil
+	}
+	filter, scoped, err := h.practitionerFilter(r.Context(), user)
+	if err != nil {
+		return nil, fmt.Errorf("resolving what you own or edit: %w", err)
+	}
+	if !scoped {
+		return nil, nil
+	}
+	return h.waitingThreads(r.Context(), filter, waiting.KindFeedback)
+}
+
+func (h *Handler) waitingValidation(r *http.Request, user *access.User) ([]waiting.Entry, error) {
+	if !portalperm.Admits(r.Context(), http.MethodGet, worklistSMERoute) {
+		return nil, nil
+	}
+	return h.waitingThreads(r.Context(), h.smeFilter(user), waiting.KindValidation)
+}
+
+// waitingThreads lists filter's threads as entries of kind, each labeled with
+// its target as the Worklist labels it.
+func (h *Handler) waitingThreads(ctx context.Context, filter threads.ThreadFilter, kind string) ([]waiting.Entry, error) {
+	filter.Limit = waiting.PerSource
+	found, _, err := h.cfg.Threads.ListThreads(ctx, filter)
+	if err != nil {
+		return nil, fmt.Errorf("listing threads: %w", err)
+	}
+	items := h.labelActivityThreads(ctx, found)
+	out := make([]waiting.Entry, 0, len(items))
+	for _, it := range items {
+		// A thread needing resolution waits since its latest message; a
+		// validation request since it was asked, which is the thread's last
+		// change.
+		// A validation request is the reader's own feedback: its author is
+		// the reader, not the person asking, so it names nobody.
+		since, askedBy := firstSet(it.LastEventAt, it.CreatedAt), it.AuthorEmail
+		if kind == waiting.KindValidation {
+			since, askedBy = firstSet(it.UpdatedAt, since), ""
+		}
+		out = append(out, waiting.Entry{
+			Kind: kind, ID: it.ID, Title: cmp.Or(it.Title, it.FirstMessage), AskedBy: askedBy,
+			About: &waiting.About{Type: it.TargetType, ID: it.TargetID(), Title: it.TargetLabel},
+			Since: since, Link: threadLinkPrefix + it.ID, Record: it,
+		})
+	}
+	return out, nil
+}
+
+// firstSet is the first time that is set.
+func firstSet(times ...time.Time) time.Time {
+	for _, t := range times {
+		if !t.IsZero() {
+			return t
+		}
+	}
+	return time.Time{}
 }

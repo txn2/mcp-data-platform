@@ -3,6 +3,8 @@
 // stored, and `previous_secret_until` how long the one before a rotation is
 // still accepted.
 
+import type { AlertRecipients } from "../hooks/settings";
+
 export type WebhookAuthMode =
   | "hmac"
   | "header_token"
@@ -459,7 +461,8 @@ export interface WebhookSourceRules {
 
 /** WebhookAlertSettings are the webhook receiver's alerts (#2149). */
 export interface WebhookAlertSettings {
-  channels: string[];
+  /** Who the alerts tell (#2909). */
+  recipients: AlertRecipients;
   spool_fill_percent: WebhookThresholds;
   spool_age_percent: WebhookThresholds;
   drain_failures: WebhookThresholds;

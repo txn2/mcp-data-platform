@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { MessageSquareWarning } from "lucide-react";
 import {
+  NO_RECIPIENTS,
+  recipientsOf,
   usePersonas,
   usePlatformFeedbackSettings,
   useSetPlatformFeedbackSettings,
@@ -11,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { SettingsCard } from "./panels";
-import { ChannelsPicker } from "./ChannelsPicker";
+import { WhoIsTold } from "./WhoIsTold";
 import {
   ErrorBanner,
   ReadOnlyBanner,
@@ -26,7 +28,7 @@ import {
 
 const DEFAULTS: PlatformFeedbackSettings = {
   enabled: false,
-  channels: [],
+  recipients: NO_RECIPIENTS,
   personas: [],
   session_limit: 5,
   persona_daily_limit: 50,
@@ -35,7 +37,7 @@ const DEFAULTS: PlatformFeedbackSettings = {
 function formFrom(v: PlatformFeedbackSettingsView): PlatformFeedbackSettings {
   return {
     enabled: v.enabled,
-    channels: v.channels ?? [],
+    recipients: recipientsOf(v.recipients),
     personas: v.personas ?? [],
     session_limit: v.session_limit || DEFAULTS.session_limit,
     persona_daily_limit: v.persona_daily_limit || DEFAULTS.persona_daily_limit,
@@ -85,7 +87,7 @@ export function PlatformFeedbackCard({ isReadOnly }: { isReadOnly: boolean }) {
     <SettingsCard
       icon={MessageSquareWarning}
       title="Platform feedback"
-      description="What agents report the platform could not do for them, and what they propose would make them faster or more capable. Agents are prompted after a refusal, a missing tool or parameter, a script gate, or a pattern of repeated calls. Posts go to the channels chosen here, for whoever runs the platform."
+      description="What agents report the platform could not do for them, and what they propose would make them faster or more capable. Agents are prompted after a refusal, a missing tool or parameter, a script gate, or a pattern of repeated calls. Posts go to who is chosen here, for whoever runs the platform."
       notices={<Notices view={view} isReadOnly={isReadOnly} loadFailed={!!error} onRetry={() => void refetch()} />}
       feedback={<SaveFeedbackBanners saveError={d.saveError} dirty={d.dirty} />}
       action={
@@ -119,12 +121,13 @@ function Notices({
   loadFailed: boolean;
   onRetry: () => void;
 }) {
-  const nowhere = !!view?.enabled && (view.channels ?? []).length === 0;
+  const to = recipientsOf(view?.recipients);
+  const nobody = !!view?.enabled && to.people.length + to.personas.length + to.channels.length === 0;
   return (
     <>
-      {nowhere && (
+      {nobody && (
         <WarningBanner>
-          <strong>On, with no channel chosen.</strong> Posts are kept on the Platform feedback page and sent nowhere.
+          <strong>On, and nobody is told.</strong> Posts are kept on the Platform feedback page. Choose who is told below.
         </WarningBanner>
       )}
       {isReadOnly && <ReadOnlyBanner />}
@@ -163,10 +166,11 @@ export function PlatformFeedbackForm({
           </span>
         </Label>
       </div>
-      <ChannelsPicker
-        selected={form.channels}
-        onChange={(channels) => edit({ channels })}
-        help="Each new post is sent to every channel chosen. A repeat of an open post adds to its count and is not sent again."
+      <WhoIsTold
+        value={form.recipients}
+        disabled={isReadOnly}
+        channelsHelp="A repeat of an open post adds to its count and is not sent again."
+        onChange={(recipients) => edit({ recipients })}
       />
       <div className="space-y-1.5">
         <p className="text-xs font-medium">Personas that may post</p>

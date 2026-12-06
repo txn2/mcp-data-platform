@@ -10,6 +10,7 @@ vi.mock("@/api/portal/hooks", () => {
   const mutation = { mutate: vi.fn(), isPending: false };
   return {
     useAsset: () => ({ data: asset.value, isLoading: false }),
+    useMarkReadAbout: () => {},
     useAssetContent: () => ({ data: "# x", error: null, refetch: vi.fn() }),
     useUpdateAsset: () => mutation,
     useDeleteAsset: () => mutation,

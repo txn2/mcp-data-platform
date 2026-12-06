@@ -30,17 +30,20 @@ const shareKind = "asset"
 // shareOutput is what the share action reports back: enough for the agent to
 // tell the person what was done and hand them the link.
 type shareOutput struct {
-	ShareID    string     `json:"share_id"`
-	AssetID    string     `json:"asset_id"`
-	ShareURL   string     `json:"share_url,omitempty"`
-	SharedWith string     `json:"shared_with,omitempty"`
+	ShareID    string `json:"share_id"`
+	AssetID    string `json:"asset_id"`
+	ShareURL   string `json:"share_url,omitempty"`
+	SharedWith string `json:"shared_with,omitempty"`
+	// Persona names the persona a share is addressed to (#2906).
+	Persona    string     `json:"persona,omitempty"`
 	Permission string     `json:"permission"`
 	AccessMode string     `json:"access_mode"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
-	// Notified reports whether the recipient was emailed. A link share
-	// addresses nobody, and a deployment with no notification substrate mails
-	// nothing, so the agent must not tell the user "John has been emailed"
-	// unless this says so.
+	// Notified reports whether the recipients were told: an Inbox row each,
+	// and email as their preferences say. A link share addresses nobody, a
+	// share made with notify false tells nobody, and a deployment with no
+	// notification substrate tells nobody, so the agent must not tell the
+	// user "John has been told" unless this says so.
 	Notified bool   `json:"notified"`
 	Message  string `json:"message"`
 }
@@ -71,6 +74,9 @@ func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp
 	if !t.mayShare(ctx) {
 		return toolkit.ErrorResult(access.ErrSharingNotAllowed), nil, nil
 	}
+	if input.Persona != "" {
+		return t.handlePersonaShare(ctx, asset, input)
+	}
 
 	email, lookupErr := t.resolveRecipient(ctx, input.Recipient)
 	if lookupErr != nil {
@@ -95,7 +101,7 @@ func (t *Toolkit) handleShare(ctx context.Context, input manageAssetInput) (*mcp
 		return toolkit.ErrorResult("failed to create share: " + err.Error()), nil, nil
 	}
 
-	notified := t.announceShare(ctx, &share, asset)
+	notified := wantsNotify(input) && t.announceShare(ctx, &share, asset)
 	return toolkit.JSONResultTyped(shareOutput{
 		ShareID:    share.ID,
 		AssetID:    asset.ID,
@@ -367,8 +373,8 @@ func describePeople(people []user.User) []string {
 	return described
 }
 
-// announceShare mails the recipient of a person share and reports whether
-// anything was sent. A link share addresses nobody, and a deployment without
+// announceShare tells the recipient of a person share and reports whether
+// anything was queued. A link share addresses nobody, and a deployment without
 // the notification substrate has no notifier, so both leave the share silent.
 func (t *Toolkit) announceShare(ctx context.Context, share *portal.Share, asset *portal.Asset) bool {
 	if share.SharedWithEmail == "" || t.notifier == nil {
@@ -398,7 +404,12 @@ func shareMessage(share portal.Share, notified bool) string {
 	case share.SharedWithEmail != "":
 		fmt.Fprintf(&b, "Shared with %s as %s.", share.SharedWithEmail, share.Permission)
 		if notified {
-			b.WriteString(" They have been emailed the link.")
+			_, _ = b.WriteString(" They were told in their Inbox, and by email as their preferences say.")
+		}
+	case share.SharedWithPersona != "":
+		fmt.Fprintf(&b, "Shared with everyone in the %s persona as %s.", share.SharedWithPersona, share.Permission)
+		if notified {
+			_, _ = b.WriteString(" Each member was told in their Inbox, and by email as their preferences say.")
 		}
 	case share.AccessMode == portal.AccessModePublic:
 		b.WriteString("Created a public link: anyone holding it can open the asset without signing in.")

@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/api/portal/client";
 import { useFavorites, useRecents, type LibraryItem } from "@/api/portal/hooks/library";
 import { libraryItemPath } from "@/lib/libraryPath";
-import { usePractitionerWorklist, useSMEWorklist } from "@/api/portal/hooks/threads";
-import type { ThreadWithMeta } from "@/api/portal/feedback";
+import { useWaiting, type WaitingEntry } from "@/api/portal/hooks/waiting";
 import type { Asset, PaginatedResponse } from "@/api/portal/types";
 import { formatRelative } from "@/components/feedback/meta";
+import { KIND_LABEL, formatSince, portalPath } from "@/components/inbox/waitingText";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { useAuthStore } from "@/stores/auth";
 import { itemDetail } from "./homeFormat";
@@ -31,9 +31,10 @@ export function HomePage({ onNavigate }: Props) {
   const favorites = useFavorites(8);
   const me = useAuthStore((s) => s.user?.email ?? "");
 
-  const practitioner = usePractitionerWorklist();
-  const sme = useSMEWorklist();
-  const waiting = [...(practitioner.data?.data ?? []), ...(sme.data?.data ?? [])].slice(0, 5);
+  // The same list and count as the Inbox's tab and the rail badge (#2907).
+  const waiting = useWaiting();
+  const shown = (waiting.data?.data ?? []).slice(0, HOME_WAITING);
+  const more = (waiting.data?.total ?? 0) - shown.length;
 
   return (
     <div className="space-y-5">
@@ -75,15 +76,18 @@ export function HomePage({ onNavigate }: Props) {
         <DraftsSection onNavigate={onNavigate} />
         <HomeSection
           title="Waiting on you"
-          link={{ label: "Inbox", path: "/feedback" }}
+          count={waiting.data?.total}
+          link={{ label: "Inbox", path: "/feedback#waiting" }}
           empty="Nothing is waiting on you."
-          loading={practitioner.isLoading || sme.isLoading}
-          items={waiting.map((t: ThreadWithMeta) => ({
-            key: t.id,
-            label: t.target_label || t.title || t.first_message || "Feedback",
-            meta: t.first_message ?? "",
-            path: threadPath(t),
+          loading={waiting.isLoading}
+          items={shown.map((e: WaitingEntry) => ({
+            key: `${e.kind}:${e.id}`,
+            label: e.title,
+            detail: KIND_LABEL[e.kind],
+            meta: formatSince(e.since),
+            path: waitingPath(e),
           }))}
+          more={more > 0 ? { label: `${more} more in your Inbox`, path: "/feedback#waiting" } : undefined}
           onNavigate={onNavigate}
         />
       </div>
@@ -116,11 +120,15 @@ function DraftsSection({ onNavigate }: Props) {
   );
 }
 
-/** Where a waiting thread is answered: on its asset or collection, else the inbox. */
-function threadPath(t: ThreadWithMeta): string {
-  if (t.asset_id) return `/assets/${t.asset_id}`;
-  if (t.collection_id) return `/collections/${t.collection_id}`;
-  return "/feedback";
+/** HOME_WAITING is how many waiting entries Home lists before "more in your Inbox". */
+const HOME_WAITING = 5;
+
+/**
+ * waitingPath is where an entry opens (#2907): where it lives, so a thread on
+ * a knowledge page or in General opens that thread in the Inbox.
+ */
+export function waitingPath(e: WaitingEntry): string {
+  return portalPath(e.link);
 }
 
 interface Row {
@@ -140,20 +148,29 @@ function HomeSection({
   empty,
   loading,
   items,
+  more,
+  count,
   onNavigate,
 }: {
   title: string;
+  /** How many there are in all, beside the title. */
+  count?: number;
   note?: string;
   link?: { label: string; path: string };
   empty: string;
   loading: boolean;
   items: Row[];
+  /** A last line linking to the rest, when the list shows only some. */
+  more?: { label: string; path: string };
   onNavigate: (path: string) => void;
 }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2 rounded-xl border bg-card p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-base font-semibold">
+          {title}
+          {count ? <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">{count}</span> : null}
+        </h2>
         {note && <span className="text-xs text-muted-foreground">{note}</span>}
         {link && (
           <button type="button" className="text-sm text-primary hover:underline" onClick={() => onNavigate(link.path)}>
@@ -185,6 +202,11 @@ function HomeSection({
           </li>
         ))}
       </ul>
+      {more && (
+        <button type="button" className="self-start text-sm text-primary hover:underline" onClick={() => onNavigate(more.path)}>
+          {more.label}
+        </button>
+      )}
     </section>
   );
 }

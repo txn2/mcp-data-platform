@@ -63,7 +63,7 @@ func TestNotifyChannel_EmailKindFansOutPerRecipient(t *testing.T) {
 	// One row per person, not one row for the list: a person on an operator's
 	// list keeps their own opt-out and their own unsubscribe link.
 	e, queue := channelEnqueuer(t, map[string]Prefs{
-		"muted@example.com": {Mode: ModeOff},
+		"muted@example.com": prefsOff(CategoryChannel),
 	})
 	ch := Channel{
 		Name: "ops-email", Kind: ChannelKindEmail, Enabled: true, Mode: ChannelModeImmediate,
@@ -75,11 +75,11 @@ func TestNotifyChannel_EmailKindFansOutPerRecipient(t *testing.T) {
 		t.Fatalf("NotifyChannel: %v", err)
 	}
 	if res.Queued != 2 {
-		t.Fatalf("queued = %d, want 2; the opted-out recipient must be skipped", res.Queued)
+		t.Fatalf("queued = %d, want 2; the opted-out recipient must not be emailed", res.Queued)
 	}
 	for _, n := range queue.enqueued {
-		if n.Recipient == "muted@example.com" {
-			t.Error("a recipient who opted out was queued anyway")
+		if n.Recipient == "muted@example.com" && n.Status != StatusInbox {
+			t.Errorf("a recipient who turned channel email off is emailed: %q", n.Status)
 		}
 		if n.Channel != "ops-email" {
 			t.Errorf("Channel = %q; a fanned-out row still names the channel it came from", n.Channel)
@@ -113,7 +113,7 @@ func TestNotifyChannel_RecipientsOwnDailyModeStillBatches(t *testing.T) {
 	// The channel is immediate, but this person asked for one message a day.
 	// Either side's stated choice is enough to batch.
 	e, queue := channelEnqueuer(t, map[string]Prefs{
-		"daily@example.com": {Mode: ModeDaily},
+		"daily@example.com": allPrefs(ModeDaily),
 	})
 	ch := Channel{
 		Name: "ops-email", Kind: ChannelKindEmail, Enabled: true, Mode: ChannelModeImmediate,
@@ -266,14 +266,12 @@ func TestNotifyChannel_NilEnqueuerDropsSilently(t *testing.T) {
 	}
 }
 
-func TestWantsCategory_ChannelIsAddressedByResponsibility(t *testing.T) {
-	// A person on an operator's channel list has no per-category toggle --
-	// the operator named them -- but ModeOff is still their own opt-out.
-	if !wantsCategory(Prefs{Mode: ModeImmediate}, CategoryChannel) {
-		t.Error("a channel notification was dropped by a default preference")
+func TestPrefs_ChannelIsItsOwnCategory(t *testing.T) {
+	if DefaultPrefs("a@b.io").ModeFor(CategoryChannel) != ModeImmediate {
+		t.Error("a channel notification is not emailed by default")
 	}
-	if wantsCategory(Prefs{Mode: ModeOff}, CategoryChannel) {
-		t.Error("ModeOff did not stop a channel notification")
+	if prefsOff(CategoryChannel).ModeFor(CategoryChannel) != ModeOff {
+		t.Error("turning channel email off did not stop it")
 	}
 }
 
@@ -288,14 +286,14 @@ func TestNotifyChannel_ADailyChannelTakesNoTarget(t *testing.T) {
 	}
 }
 
-// TestNotifyChannel_OptedOutRecipientsAreCounted (#2743): a send that skips a
-// recipient who turned email off says how many it skipped, on the result and
-// on every row it wrote, so the run that sent it can say so; a send every
-// recipient opted out of writes nothing and still counts them.
+// TestNotifyChannel_OptedOutRecipientsAreCounted (#2743): a send that does
+// not email a recipient who turned channel email off says how many, on the
+// result and on every row it wrote, so the run that sent it can say so; each
+// of them still has it in their Inbox (#2906).
 func TestNotifyChannel_OptedOutRecipientsAreCounted(t *testing.T) {
 	e, queue := channelEnqueuer(t, map[string]Prefs{
-		"muted@example.com": {Mode: ModeOff},
-		"quiet@example.com": {Mode: ModeOff},
+		"muted@example.com": allPrefs(ModeOff),
+		"quiet@example.com": prefsOff(CategoryChannel),
 	})
 	ch := Channel{
 		Name: "sales", Kind: ChannelKindEmail, Enabled: true, Mode: ChannelModeImmediate,
@@ -320,6 +318,15 @@ func TestNotifyChannel_OptedOutRecipientsAreCounted(t *testing.T) {
 	if err != nil || res.Queued != 0 || res.OptedOut != 1 {
 		t.Fatalf("a send every recipient opted out of = %+v err %v, want 0 queued and 1 opted out", res, err)
 	}
+	inbox := 0
+	for _, n := range queue.enqueued {
+		if n.Status == StatusInbox {
+			inbox++
+		}
+	}
+	if inbox != 3 {
+		t.Errorf("%d Inbox rows, want one for each opted-out recipient of both sends", inbox)
+	}
 }
 
 // TestNotifyChannel_ADeliveryListSendsToEveryAddress (#2743): a delivery list
@@ -328,8 +335,8 @@ func TestNotifyChannel_OptedOutRecipientsAreCounted(t *testing.T) {
 // email carries no unsubscribe.
 func TestNotifyChannel_ADeliveryListSendsToEveryAddress(t *testing.T) {
 	e, queue := channelEnqueuer(t, map[string]Prefs{
-		"muted@client.example":  {Mode: ModeOff},
-		"digest@client.example": {Mode: ModeDaily},
+		"muted@client.example":  allPrefs(ModeOff),
+		"digest@client.example": allPrefs(ModeDaily),
 	})
 	ch := Channel{
 		Name: "client-feed", Kind: ChannelKindEmail, Enabled: true, Mode: ChannelModeImmediate, DeliveryList: true,

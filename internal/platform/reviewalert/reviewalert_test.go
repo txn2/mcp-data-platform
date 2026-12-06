@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -16,7 +17,7 @@ func TestDefaultSettings(t *testing.T) {
 	assert.True(t, s.Enabled, "the check is on before an operator configures it")
 	assert.Equal(t, DefaultKnowledgeOldestDays, s.OldestPendingDays)
 	assert.Equal(t, DefaultCooldownHours, s.CooldownHours)
-	assert.Empty(t, s.Recipients, "defaults name nobody; the operator supplies the list")
+	assert.True(t, s.Recipients.Empty(), "defaults name nobody; the operator supplies the list")
 	assert.False(t, s.Deliverable(), "with no recipients the default configuration delivers nothing")
 }
 
@@ -99,7 +100,7 @@ func TestSettingsCrossed(t *testing.T) {
 }
 
 func TestSettingsDeliverable(t *testing.T) {
-	full := Settings{Enabled: true, OldestPendingDays: 30, Recipients: []string{"ops@example.com"}}
+	full := Settings{Enabled: true, OldestPendingDays: 30, Recipients: notification.Routing{People: []string{"ops@example.com"}}}
 	assert.True(t, full.Deliverable())
 
 	off := full
@@ -107,7 +108,7 @@ func TestSettingsDeliverable(t *testing.T) {
 	assert.False(t, off.Deliverable(), "a disabled check delivers nothing")
 
 	nobody := full
-	nobody.Recipients = nil
+	nobody.Recipients = notification.Routing{}
 	assert.False(t, nobody.Deliverable(), "an empty recipient list delivers nothing")
 
 	noThreshold := full

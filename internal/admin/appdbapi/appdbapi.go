@@ -485,8 +485,9 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.cfg.Watch.SaveSettings(r.Context(), v, h.cfg.Actor(r))
-	channels := len(v.Channels)
-	h.record(r, toolSettings, sourceAdmin, map[string]any{"channels": channels}, err)
+	h.record(r, toolSettings, sourceAdmin, map[string]any{
+		"people": len(v.Recipients.People), "personas": len(v.Recipients.Personas), "channels": len(v.Recipients.Channels),
+	}, err)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return

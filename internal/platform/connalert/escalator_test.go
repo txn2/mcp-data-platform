@@ -44,7 +44,7 @@ func dueAlert() Alert {
 func TestEscalator_RaisesWhatNobodyActedOn(t *testing.T) {
 	e, queue := escalatorHarness(t, Settings{
 		Enabled: true, EscalateAfterHours: 12,
-		Recipients: []string{"platform-admin@example.com", "oncall@example.com"},
+		Recipients: notification.Routing{People: []string{"platform-admin@example.com", "oncall@example.com"}},
 	}, dueAlert())
 
 	require.NoError(t, e.Sweep(t.Context()))
@@ -72,7 +72,7 @@ func TestEscalator_QuietPaths(t *testing.T) {
 
 	t.Run("a blank recipient is not an address", func(t *testing.T) {
 		e, queue := escalatorHarness(t, Settings{
-			Enabled: true, Recipients: []string{"  ", ""},
+			Enabled: true, Recipients: notification.Routing{People: []string{"  ", ""}},
 		}, dueAlert())
 		require.NoError(t, e.Sweep(t.Context()))
 		assert.Empty(t, queue.all())
@@ -80,7 +80,7 @@ func TestEscalator_QuietPaths(t *testing.T) {
 
 	t.Run("a disabled deployment escalates nothing", func(t *testing.T) {
 		e, queue := escalatorHarness(t, Settings{
-			Enabled: false, Recipients: []string{"admin@example.com"},
+			Enabled: false, Recipients: notification.Routing{People: []string{"admin@example.com"}},
 		}, dueAlert())
 		require.NoError(t, e.Sweep(t.Context()))
 		assert.Empty(t, queue.all())
@@ -88,7 +88,7 @@ func TestEscalator_QuietPaths(t *testing.T) {
 
 	t.Run("nothing due escalates nothing", func(t *testing.T) {
 		e, queue := escalatorHarness(t, Settings{
-			Enabled: true, Recipients: []string{"admin@example.com"},
+			Enabled: true, Recipients: notification.Routing{People: []string{"admin@example.com"}},
 		})
 		require.NoError(t, e.Sweep(t.Context()))
 		assert.Empty(t, queue.all())
@@ -102,7 +102,7 @@ func TestEscalator_QuietPaths(t *testing.T) {
 		t.Cleanup(enq.Close)
 		e := NewEscalator(Config{
 			Settings: stubSettings{settings: &Settings{
-				Enabled: true, Recipients: []string{"admin@example.com"},
+				Enabled: true, Recipients: notification.Routing{People: []string{"admin@example.com"}},
 			}},
 			Alerts:   alerts,
 			Enqueuer: enq,
@@ -150,7 +150,7 @@ func TestEscalator_StartSweepsOnItsTicker(t *testing.T) {
 	e := NewEscalator(Config{
 		Settings: stubSettings{settings: &Settings{
 			Enabled: true, EscalateAfterHours: 1,
-			Recipients: []string{"admin@example.com"},
+			Recipients: notification.Routing{People: []string{"admin@example.com"}},
 		}},
 		Alerts:   alerts,
 		Enqueuer: enq,

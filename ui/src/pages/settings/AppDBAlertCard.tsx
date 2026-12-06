@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { Database } from "lucide-react";
-import { useAppDBHealthSettings, useSaveAppDBHealthSettings, type AppDBHealthSettings } from "@/api/admin/hooks";
+import { recipientsOf, useAppDBHealthSettings, useSaveAppDBHealthSettings, type AppDBHealthSettings } from "@/api/admin/hooks";
 import { Input } from "@/components/ui/input";
-import { ChannelsPicker } from "./ChannelsPicker";
+import { WhoIsTold } from "./WhoIsTold";
 import { SettingsCard } from "./panels";
 import { SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
 import { ThresholdsRow } from "./StorageSettingsCard";
@@ -71,10 +71,11 @@ export function AppDBAlertCard({ isReadOnly }: { isReadOnly: boolean }) {
             onChange={(v) => s.edit({ ...draft, [t.key]: v })}
           />
         ))}
-        <ChannelsPicker
-          selected={draft.channels}
-          onChange={(channels) => s.edit({ ...draft, channels })}
-          help="A condition over a threshold is posted at its level and posted again when it clears."
+        <WhoIsTold
+          value={recipientsOf(draft.recipients)}
+          disabled={isReadOnly}
+          channelsHelp="A condition over a threshold is posted at its level and posted again when it clears."
+          onChange={(recipients) => s.edit({ ...draft, recipients })}
         />
         <div className="flex items-center justify-between gap-3">
           <UpdatedByMeta updatedBy={draft.updated_by} updatedAt={draft.updated_at} />

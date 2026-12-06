@@ -35,6 +35,7 @@ export function ConfigField({
   mono,
   sensitive,
   required,
+  error,
 }: {
   label: string;
   help?: string;
@@ -45,9 +46,12 @@ export function ConfigField({
   mono?: boolean;
   sensitive?: boolean;
   required?: boolean;
+  // error is what is wrong with the value as typed, shown under the field.
+  error?: string | null;
 }) {
   const id = useId();
   const helpID = `${id}-help`;
+  const errorID = `${id}-error`;
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="gap-0.5 text-xs">
@@ -61,15 +65,32 @@ export function ConfigField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoComplete={sensitive ? "off" : undefined}
-        aria-describedby={help ? helpID : undefined}
-        className={cn(mono && "font-mono")}
+        aria-describedby={idsOf([
+          [errorID, error],
+          [helpID, help],
+        ])}
+        aria-invalid={error ? true : undefined}
+        className={cn(mono && "font-mono", error && "border-destructive")}
       />
-      {help && (
-        <p id={helpID} className="text-xs text-muted-foreground">
-          {help}
-        </p>
-      )}
+      <FieldNote id={errorID} text={error} className="text-destructive" />
+      <FieldNote id={helpID} text={help} className="text-muted-foreground" />
     </div>
+  );
+}
+
+/** idsOf joins the ids of the notes a field shows, for aria-describedby. */
+function idsOf(notes: [string, string | null | undefined][]): string | undefined {
+  const ids = notes.filter(([, text]) => Boolean(text)).map(([id]) => id);
+  return ids.length > 0 ? ids.join(" ") : undefined;
+}
+
+/** FieldNote is a line under a field, such as its help or what is wrong with it. */
+function FieldNote({ id, text, className }: { id: string; text?: string | null; className: string }) {
+  if (!text) return null;
+  return (
+    <p id={id} className={cn("text-xs", className)}>
+      {text}
+    </p>
   );
 }
 

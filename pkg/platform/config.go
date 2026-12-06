@@ -1443,6 +1443,11 @@ type NotificationsConfig struct {
 	// DigestHourUTC is the UTC hour of day (0-23) daily digest emails are
 	// scheduled for. Defaults to 13:00 UTC.
 	DigestHourUTC *int `yaml:"digest_hour_utc"`
+
+	// InboxRetentionDays is how long a notification addressed to a person is
+	// kept in their Inbox, whatever was emailed (#2906). Unset or below one
+	// day is 90 (notifydelivery.InboxRetention).
+	InboxRetentionDays *int `yaml:"inbox_retention_days"`
 }
 
 // DefaultDigestHourUTC is the digest send hour applied when unset.

@@ -151,7 +151,7 @@ func (c *Checker) Check(ctx context.Context) error {
 // stamped, so a caller that gave up here would suppress the whole cooldown
 // window over one bad row.
 func (c *Checker) deliver(ctx context.Context, settings Settings, q notification.ReviewQueue) {
-	recipients := settings.Recipients
+	recipients := c.cfg.Channels.People(ctx, settings.Recipients)
 	payload := notification.Payload{
 		Kind:      c.cfg.Target.Kind,
 		ItemTitle: c.cfg.Target.Title,
@@ -179,10 +179,10 @@ func (c *Checker) deliver(ctx context.Context, settings Settings, q notification
 	// notified in the log an operator checks after a silent alert.
 	// The queue's own key: a channel's repeat window applies to a queue that
 	// crosses again soon after its cooldown.
-	channels := c.cfg.Channels.Send(ctx, settings.Channels, c.cfg.Target.Queue, payload)
+	channels := c.cfg.Channels.Send(ctx, settings.Recipients.Channels, c.cfg.Target.Queue, payload)
 	slog.InfoContext(ctx, "review queue alert enqueued",
 		"queue", c.cfg.Target.Queue,
 		"pending", q.Pending, "oldest_age_days", q.OldestAgeDays,
 		"recipients", len(recipients), "queued", queued,
-		"channels", len(settings.Channels), "channels_queued", channels)
+		"channels", len(settings.Recipients.Channels), "channels_queued", channels)
 }

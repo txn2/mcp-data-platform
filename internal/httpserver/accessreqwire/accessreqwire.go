@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourceshare"
+	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -33,6 +34,9 @@ type Deps struct {
 	Notify    *notifydelivery.Handle
 	AdminWrap func(http.Handler) http.Handler
 	Author    func(*http.Request) string
+	// Waiting is the Inbox's Waiting on you (#2907); the requests waiting
+	// on a person are added to it. nil adds nothing.
+	Waiting *waiting.Service
 }
 
 // Mount registers requests for access: the page and the request a person who
@@ -75,6 +79,7 @@ func register(mux *http.ServeMux, db *sql.DB, st stores, base string, d Deps) {
 		deps.NotifyOwner, deps.NotifyRequester = notices(bridge, base)
 	}
 	accessreq.Register(mux, d.Wrap, deps)
+	d.Waiting.Add(accessreq.WaitingSource(deps))
 	if d.AdminWrap != nil {
 		accessreq.RegisterSettings(mux, d.AdminWrap, settings, d.Author)
 	}

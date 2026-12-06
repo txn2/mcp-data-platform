@@ -33,9 +33,13 @@ export function targetMeta(t: TargetRef): TargetMeta {
     case "prompt":
       return { route: t.prompt_id ? `/prompts/${t.prompt_id}` : null, label: "Prompt", Icon: Sparkles };
     case "knowledge_page":
-      // Pages open in-app within the Knowledge hub (no per-page URL); link to the
-      // Knowledge tab as the coarse destination.
-      return { route: "/knowledge#knowledge", label: "Knowledge page", Icon: BookOpen };
+      // A page has its own address under the Knowledge hub; a row without its
+      // id falls back to the pages list.
+      return {
+        route: t.knowledge_page_id ? `/knowledge/pages/${t.knowledge_page_id}` : "/knowledge#knowledge",
+        label: "Knowledge page",
+        Icon: BookOpen,
+      };
     default:
       return { route: null, label: "Channel", Icon: Megaphone };
   }

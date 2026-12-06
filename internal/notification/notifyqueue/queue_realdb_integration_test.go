@@ -104,37 +104,103 @@ func TestQueueStoreRealDB(t *testing.T) {
 	require.Equal(t, 2, reclaimed.Attempts)
 }
 
-// TestQueuePurgeRealDB proves the retention DELETE against real Postgres:
-// old resolved and stale unresolved rows go; fresh rows stay.
+// TestQueuePurgeRealDB proves the retention pass against real Postgres
+// (#2906): a person's email not sent within its window is marked failed and
+// stays in their Inbox, a person's rows go only past the Inbox's retention,
+// and a channel destination's rows go as before.
 func TestQueuePurgeRealDB(t *testing.T) {
 	db := testdb.New(t)
 	store := NewPostgresStore(db)
 	ctx := context.Background()
 
-	seed := func(status string, age time.Duration) int64 {
+	seed := func(recipient, status string, age time.Duration) int64 {
 		var id int64
 		require.NoError(t, db.QueryRowContext(ctx,
 			`INSERT INTO notifications (recipient, category, payload, status, created_at)
-			 VALUES ('p@example.com', 'share', '{}', $1, NOW() - ($2 || ' seconds')::INTERVAL)
-			 RETURNING id`, status, int(age.Seconds())).Scan(&id))
+			 VALUES ($1, 'share', '{}', $2, NOW() - ($3 || ' seconds')::INTERVAL)
+			 RETURNING id`, recipient, status, int(age.Seconds())).Scan(&id))
 		return id
 	}
-	oldSent := seed(notification.StatusSent, 40*24*time.Hour)
-	stalePending := seed(notification.StatusPending, 10*24*time.Hour)
-	freshSent := seed(notification.StatusSent, time.Hour)
-	freshPending := seed(notification.StatusPending, time.Hour)
+	const day = 24 * time.Hour
+	person, channel := "p@example.com", notification.ChannelRecipientPrefix+"ops"
+	oldSent := seed(person, notification.StatusSent, 40*day)
+	stalePending := seed(person, notification.StatusPending, 10*day)
+	oldInbox := seed(person, notification.StatusInbox, 40*day)
+	ancient := seed(person, notification.StatusSent, 100*day)
+	ancientInbox := seed(person, notification.StatusInbox, 100*day)
+	freshPending := seed(person, notification.StatusPending, time.Hour)
+	chanOldSent := seed(channel, notification.StatusSent, 40*day)
+	chanStale := seed(channel, notification.StatusPending, 10*day)
+	chanFresh := seed(channel, notification.StatusPending, time.Hour)
 
-	purged, err := store.PurgeOld(ctx, 30*24*time.Hour, 7*24*time.Hour)
+	purged, err := store.PurgeOld(ctx, notification.Retention{Resolved: 30 * day, PendingTTL: 7 * day, Inbox: 90 * day})
 	require.NoError(t, err)
-	require.Equal(t, int64(2), purged)
+	require.Equal(t, int64(4), purged)
 
-	var remaining int
-	require.NoError(t, db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM notifications WHERE id = ANY($1)`,
-		pq.Array([]int64{oldSent, stalePending})).Scan(&remaining))
-	require.Zero(t, remaining, "aged rows must be purged")
-	require.NoError(t, db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM notifications WHERE id = ANY($1)`,
-		pq.Array([]int64{freshSent, freshPending})).Scan(&remaining))
-	require.Equal(t, 2, remaining, "fresh rows must remain")
+	count := func(ids ...int64) int {
+		var n int
+		require.NoError(t, db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM notifications WHERE id = ANY($1)`, pq.Array(ids)).Scan(&n))
+		return n
+	}
+	require.Zero(t, count(ancient, ancientInbox, chanOldSent, chanStale), "rows past their retention are purged")
+	require.Equal(t, 5, count(oldSent, stalePending, oldInbox, freshPending, chanFresh), "the Inbox keeps a person's rows")
+
+	status := func(id int64) (string, string) {
+		var st, lastErr string
+		require.NoError(t, db.QueryRowContext(ctx,
+			`SELECT status, last_error FROM notifications WHERE id = $1`, id).Scan(&st, &lastErr))
+		return st, lastErr
+	}
+	st, lastErr := status(stalePending)
+	require.Equal(t, notification.StatusFailed, st, "an email not sent within its window is not sent later")
+	require.Equal(t, "not sent within 7 days", lastErr)
+	st, _ = status(freshPending)
+	require.Equal(t, notification.StatusPending, st)
+	st, _ = status(oldInbox)
+	require.Equal(t, notification.StatusInbox, st, "an Inbox row was never to be sent")
+}
+
+// TestInboxRowsAreNeverClaimedRealDB: a row its recipient chose not to have
+// emailed is never claimed, and a row not yet visible is in no Inbox read
+// (#2906).
+func TestInboxRowsAreNeverClaimedRealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+
+	require.NoError(t, store.Enqueue(ctx, notification.Notification{
+		Recipient: "p@example.com", Category: notification.CategoryComment, Status: notification.StatusInbox,
+		Payload: notification.Payload{Kind: notification.KindComment, ItemID: "thr_1"},
+	}))
+	_, err := store.ClaimImmediate(ctx, time.Minute, allTransports)
+	require.ErrorIs(t, err, notification.ErrNoWork)
+	_, err = store.ClaimDigest(ctx, time.Minute, allTransports)
+	require.ErrorIs(t, err, notification.ErrNoWork)
+
+	later := time.Now().Add(10 * time.Minute)
+	require.NoError(t, store.Enqueue(ctx, notification.Notification{
+		Recipient: "p@example.com", Category: notification.CategoryComment, VisibleAt: later, ScheduledFor: later,
+		Payload: notification.Payload{Kind: notification.KindComment, ItemID: "thr_2"},
+	}))
+	_, err = store.ClaimImmediate(ctx, time.Minute, allTransports)
+	require.ErrorIs(t, err, notification.ErrNoWork, "a held notice is not emailed before it is visible")
+	rows, err := store.List(ctx, notification.HistoryFilter{Recipient: "p@example.com", Inbox: true})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "thr_1", rows[0].Payload.ItemID)
+	n, err := store.Count(ctx, notification.HistoryFilter{Recipient: "p@example.com", Unread: true, Inbox: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, n, "a held notice is not counted unread before it is visible")
+
+	delivery, err := store.Count(ctx, notification.HistoryFilter{Recipient: "p@example.com", Emails: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, delivery, "the delivery history leaves the Inbox row out")
+
+	marked, err := store.MarkReadAbout(ctx, "p@example.com", "thr_1")
+	require.NoError(t, err)
+	require.EqualValues(t, 1, marked)
+	marked, err = store.MarkReadAbout(ctx, "other@example.com", "thr_2")
+	require.NoError(t, err)
+	require.Zero(t, marked, "another person's rows are not theirs to mark")
 }

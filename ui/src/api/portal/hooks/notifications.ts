@@ -1,45 +1,65 @@
+import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import { refreshWaiting } from "./waiting";
 
-// --- Email notification preferences (#631) ---
+// --- Email notification preferences (#631, #2906) ---
 
 export type NotificationMode = "off" | "immediate" | "daily";
 
+/** The categories a person chooses email for, in the order Settings lists them (#2906). */
+export const EMAIL_CATEGORIES = [
+  "share",
+  "comment",
+  "mention",
+  "approval",
+  "alert",
+  "script_run",
+  "connection_auth",
+  "review_queue",
+  "verification",
+  "channel",
+] as const;
+
+export type EmailCategory = (typeof EMAIL_CATEGORIES)[number];
+
 export interface NotificationPrefs {
-  mode: NotificationMode;
-  shares_enabled: boolean;
-  comments_enabled: boolean;
-  mentions_enabled: boolean;
+  /** Each category's mode. Account is not among them: it is always emailed. */
+  categories: Record<EmailCategory, NotificationMode>;
   // delivery_available is server-computed and read-only: false when the
-  // platform has no SMTP delivery path, so stored preferences describe an
-  // intent nothing can act on (#1099).
+  // platform has no SMTP delivery path, so nothing is emailed and every
+  // notification still reaches the Inbox (#1099, #2906).
   delivery_available: boolean;
+  /** How long the Inbox keeps a notification, whatever is emailed. */
+  inbox_retention_days: number;
 }
 
-// NotificationPrefsUpdate is the writable subset: delivery_available reports
-// platform state, so it is never sent back.
-export type NotificationPrefsUpdate = Omit<NotificationPrefs, "delivery_available">;
+/** NotificationPrefsUpdate names the categories to change; the rest are left alone. */
+export interface NotificationPrefsUpdate {
+  categories: Partial<Record<EmailCategory, NotificationMode>>;
+}
 
-// --- My notification history (#1016) ---
-
-export type NotificationStatus = "pending" | "sending" | "sent" | "failed";
+// --- My notifications, the Inbox's Notifications tab (#1016, #2906) ---
 
 /**
- * NotificationItem is one notification as its recipient sees it. It carries no
- * delivery-error text: a failed send fails for reasons that belong to the
- * platform's mail infrastructure, which the recipient cannot act on.
+ * NotificationItem is one notification as its recipient sees it in their
+ * Inbox: the kind's sentence, who did it, the item and the excerpt the email
+ * quotes. It carries no delivery state: a notification reaches the Inbox
+ * whatever the person chose for email.
  */
 export interface NotificationItem {
   id: number;
   category: string;
+  kind: string;
   subject: string;
+  item_id?: string;
   item_title?: string;
   actor?: string;
+  /** The persona a share was addressed to, when the reader is one of its members. */
+  persona?: string;
+  excerpt?: string;
   link?: string;
-  digest: boolean;
-  status: NotificationStatus;
-  sent_at?: string;
-  created_at: string;
+  received_at: string;
   /** Not yet read in the portal (#2512). */
   unread: boolean;
 }
@@ -49,14 +69,11 @@ export interface NotificationHistory {
   total: number;
   page: number;
   per_page: number;
-  // retention_days is the window this history covers; the queue purges
-  // resolved rows past it, so the screen shows recent activity rather than a
-  // complete record. Zero means the server reported no window.
+  /** How long the Inbox keeps a notification; zero when the server reported none. */
   retention_days: number;
 }
 
 export interface NotificationHistoryQuery {
-  status?: string;
   category?: string;
   /** Only the notifications not yet read in the portal (#2512). */
   unread?: boolean;
@@ -68,7 +85,6 @@ export interface NotificationHistoryQuery {
 // is self-scoped server-side: there is no recipient parameter to pass.
 export function useMyNotifications(query: NotificationHistoryQuery = {}) {
   const params = new URLSearchParams();
-  if (query.status) params.set("status", query.status);
   if (query.category) params.set("category", query.category);
   if (query.unread) params.set("unread", "true");
   if (query.page && query.page > 1) params.set("page", String(query.page));
@@ -102,8 +118,35 @@ export function useMarkNotificationsRead() {
         method: "POST",
         body: JSON.stringify({ ids }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["my-notifications"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["my-notifications"] });
+      // A mention read leaves Waiting on you (#2907).
+      refreshWaiting(qc);
+    },
   });
+}
+
+// useMarkReadAbout marks the reader's unread notifications about one item or
+// thread read once it has opened (#2906): opening what a notification is
+// about, from the Inbox, an email's link or anywhere in the portal, clears
+// it. id is undefined until the item has loaded, so an item the reader cannot
+// open marks nothing.
+export function useMarkReadAbout(id: string | undefined) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!id) return;
+    apiFetch<{ marked: number }>("/notifications/read", {
+      method: "POST",
+      body: JSON.stringify({ item_id: id }),
+    })
+      .then((res) => {
+        if (res.marked > 0) {
+          void qc.invalidateQueries({ queryKey: ["my-notifications"] });
+          refreshWaiting(qc);
+        }
+      })
+      .catch(() => undefined);
+  }, [id, qc]);
 }
 
 export function useNotificationPrefs() {
@@ -113,13 +156,13 @@ export function useNotificationPrefs() {
   });
 }
 
-// useSetNotificationPrefs accepts a partial update (only the changed fields)
-// and receives the full preference set back; the response seeds the cache so
-// the page reflects the stored state without a refetch round-trip.
+// useSetNotificationPrefs sends the categories that changed and receives the
+// full preference set back; the response seeds the cache so the page reflects
+// the stored state without a refetch round-trip.
 export function useSetNotificationPrefs() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: Partial<NotificationPrefsUpdate>) =>
+    mutationFn: (input: NotificationPrefsUpdate) =>
       apiFetch<NotificationPrefs>("/notification-prefs", {
         method: "PUT",
         body: JSON.stringify(input),

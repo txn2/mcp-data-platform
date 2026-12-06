@@ -18,7 +18,8 @@ import { StatusTiles } from "../notifications/StatusTiles";
 const PER_PAGE = 20;
 
 /**
- * NotificationsTab is the admin read on email delivery: per-status counts,
+ * NotificationsTab is the Dashboard's Delivery history (#2906), the admin read
+ * on delivery by email and channel: per-status counts,
  * a filterable list of recent queue rows, and the failure detail behind a
  * bounced send.
  *
@@ -26,11 +27,11 @@ const PER_PAGE = 20;
  * history rather than an archive. The window is stated in the header instead
  * of being left for an admin to discover by finding nothing.
  */
-export function NotificationsTab() {
+export function NotificationsTab({ initialChannel = "" }: { initialChannel?: string }) {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [category, setCategory] = useState("");
-  const [channel, setChannel] = useState("");
+  const [channel, setChannel] = useState(initialChannel);
   const [recipientInput, setRecipientInput] = useState("");
   const [selected, setSelected] = useState<NotificationRow | null>(null);
   const recipient = useDebounced(recipientInput.trim(), 300);

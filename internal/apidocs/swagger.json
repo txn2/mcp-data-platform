@@ -12803,6 +12803,60 @@
                 }
             }
         },
+        "/admin/settings/alert-recipients/resolve": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Resolves an alert's recipients as they would be sent now (#2909): people is everyone told (the addresses named and each member of the personas named, once each), channels how many named channels exist and are enabled, and persona_options every persona with how many people it reaches. unknown_personas and unknown_channels name recipients that no longer exist, empty_personas personas nobody holds yet, disabled_channels channels turned off, and no_account addresses with no account here, which get email only. Nothing is stored or sent.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Preview who an alert's recipients tell",
+                "parameters": [
+                    {
+                        "description": "The recipients to preview",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/settingsapi.RecipientsView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/settingsapi.problemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/settingsapi.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/settings/api-changes": {
             "get": {
                 "security": [
@@ -12813,14 +12867,14 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the notification channels API catalog change reports and upstream warnings are sent to; none by default.",
+                "description": "Returns who API catalog change reports and upstream warnings are sent to: people, personas and notification channels; nobody by default.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "API Catalogs"
                 ],
-                "summary": "Get where API change reports are sent",
+                "summary": "Get who API change reports are sent to",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -12845,7 +12899,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets the notification channels API catalog change reports and upstream warnings are sent to. Each must name a configured channel.",
+                "description": "Sets who API catalog change reports and upstream warnings are sent to: people by address, each member of a persona when a report is sent, and notification channels. A list left out keeps the stored one and an empty one clears it; a persona or channel that does not exist is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12855,7 +12909,7 @@
                 "tags": [
                     "API Catalogs"
                 ],
-                "summary": "Set where API change reports are sent",
+                "summary": "Set who API change reports are sent to",
                 "parameters": [
                     {
                         "description": "Settings",
@@ -12863,7 +12917,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/apichange.Settings"
+                            "$ref": "#/definitions/apichange.SettingsInput"
                         }
                     }
                 ],
@@ -13592,7 +13646,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns whether agents may post platform feedback (#2820), the notification channels a new post is sent to, the personas that may post (empty is every persona except service accounts), and the per-session and per-persona daily limits. Off by default.",
+                "description": "Returns whether agents may post platform feedback (#2820), who a new post is sent to (people, personas and notification channels), the personas that may post (empty is every persona except service accounts), and the per-session and per-persona daily limits. Off by default.",
                 "produces": [
                     "application/json"
                 ],
@@ -13618,7 +13672,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Saves the settings. channels must name configured notification channels and personas existing personas; session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as GET does.",
+                "description": "Saves the settings whole: a recipients list left out is empty. Each persona, and each persona and channel among the recipients, must exist; session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as GET does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13740,7 +13794,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the notification channels a failed scheduled run of any managed script is posted to, beside the email its owner receives. Empty before an operator has named any.",
+                "description": "Returns who is told of a failed scheduled run of any managed script besides its owner, who is always told: people, personas and notification channels. Empty before an operator has named any.",
                 "produces": [
                     "application/json"
                 ],
@@ -13766,7 +13820,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets the notification channels a failed scheduled run is posted to. An absent channels field keeps the stored list and an empty one clears it; a name no channel is stored under is refused.",
+                "description": "Sets who is told of a failed scheduled run besides the automation's owner, who is always told: people by address, each member of a persona when the alert is sent, and notification channels. A list left out keeps the stored one and an empty one clears it; a persona or channel that does not exist is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -21876,7 +21930,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + active share grantees).",
+                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + the people the item is shared with; a share to a persona adds no one). Only a stakeholder's approval counts.",
                 "produces": [
                     "application/json"
                 ],
@@ -25325,7 +25379,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + active share grantees).",
+                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + the people the item is shared with; a share to a persona adds no one). Only a stakeholder's approval counts.",
                 "produces": [
                     "application/json"
                 ],
@@ -25992,7 +26046,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared), most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.",
+                "description": "Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.",
                 "produces": [
                     "application/json"
                 ],
@@ -28121,7 +28175,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's email notification preferences. Users with no stored preferences get the defaults (immediate delivery, all categories on).",
+                "description": "Returns the calling user's email preferences, one of immediate, daily or off for each category. Users with no stored preferences get immediate for every category. Every notification reaches the Inbox whatever these say; they decide only email.",
                 "produces": [
                     "application/json"
                 ],
@@ -28156,7 +28210,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Updates the calling user's email notification preferences. Omitted fields are left unchanged. Server-side self-scope: only the caller's own preferences are ever written.",
+                "description": "Sets the calling user's email preference for each category named in categories (immediate, daily or off); a category not named is left unchanged. Account email is always sent and has no setting. Server-side self-scope: only the caller's own preferences are ever written.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28216,7 +28270,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's own notification history, newest first: category, subject, delivery status, and send time. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Bounded by the queue's retention window.",
+                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
                 "produces": [
                     "application/json"
                 ],
@@ -28227,13 +28281,7 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by status (pending, sending, sent, failed)",
-                        "name": "status",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Filter by category (share, comment, mention)",
+                        "description": "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -28294,7 +28342,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Marks the calling user's own notifications read: the ones named in ids, or every one when ids is empty. An id that is not the caller's changes nothing.",
+                "description": "Marks the calling user's own notifications read: the ones named in ids, the ones about the item or thread named by item_id (sent when the person opens it), or every one when neither is given. An id that is not the caller's changes nothing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28362,7 +28410,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns how many of the calling user's own notifications they have not read in the portal: mentions, replies and comments on threads they are part of, and shares. Self-scoped server-side. Works with no mail server configured.",
+                "description": "Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. Self-scoped server-side. Works with no mail server configured.",
                 "produces": [
                     "application/json"
                 ],
@@ -35846,7 +35894,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, or target_type=standalone). Standalone threads are visible to any authenticated user; object threads require view access to the target.",
+                "description": "Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.",
                 "produces": [
                     "application/json"
                 ],
@@ -35889,6 +35937,24 @@
                         "type": "string",
                         "description": "Filter by status",
                         "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Knowledge page target id",
+                        "name": "knowledge_page_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by validation state (none, pending, validated, disputed)",
+                        "name": "validation_state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Filter by whether the thread needs resolution",
+                        "name": "requires_resolution",
                         "in": "query"
                     },
                     {
@@ -36071,6 +36137,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns the thread with permissions: what the caller may do with it (change its status, ask its author to validate, answer a validation request), the same decisions the routes that do those things make.",
                 "produces": [
                     "application/json"
                 ],
@@ -36091,7 +36158,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/threads.Thread"
+                            "$ref": "#/definitions/feedbackapi.threadView"
                         }
                     },
                     "401": {
@@ -36185,7 +36252,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes a thread's status, requires_resolution, or validation_state. A status change records a timeline event. Allowed for the thread author, target owner/editor, or an admin.",
+                "description": "Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36218,7 +36285,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/threads.Thread"
+                            "$ref": "#/definitions/feedbackapi.threadUpdateResponse"
                         }
                     },
                     "400": {
@@ -36609,7 +36676,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. Nobody is notified; the audit log records the change and the undo.",
+                "description": "Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. The change's notice, held for those 10 minutes, is withdrawn, so nobody is told of either; the audit log records the change and the undo.",
                 "produces": [
                     "application/json"
                 ],
@@ -36811,6 +36878,73 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/threads/{id}/validation-request": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Asks a thread's author to confirm it was resolved correctly: the thread waits on their validation, is listed in their Inbox under Waiting on you as a validation, and they are told. Allowed for anyone who may change the thread's status other than its author (its target's owner or editor, an administrator, or on a General thread a person on the General feedback list). Refused when the author can no longer open the thread's target. The MCP tool manage_feedback asks through this route with action=request_validation.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "Ask the author to validate",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Thread ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/feedbackapi.threadView"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -37782,6 +37916,54 @@
                 }
             }
         },
+        "/portal/waiting": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show; unavailable names the kinds that could not be read this time. limit is at most 200.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "What is waiting on you",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page start",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/waiting.Result"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/worklist/mentions": {
             "get": {
                 "security": [
@@ -37846,7 +38028,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Open, resolution-required feedback threads across every artifact the caller owns or can edit.",
+                "description": "Open, resolution-required feedback threads across every artifact the caller owns or can edit, and General threads when the General feedback list reaches the caller. The MCP tool manage_feedback lists these as pending with action=list and no target.",
                 "produces": [
                     "application/json"
                 ],
@@ -43076,11 +43258,16 @@
         "apichange.Settings": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                "recipients": {
+                    "$ref": "#/definitions/notification.Routing"
+                }
+            }
+        },
+        "apichange.SettingsInput": {
+            "type": "object",
+            "properties": {
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 }
             }
         },
@@ -45217,13 +45404,6 @@
         "appdbwatch.Settings": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels the alerts are sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "connections_percent": {
                     "description": "ConnectionsPercent is the share of max_connections in use.",
                     "allOf": [
@@ -45269,6 +45449,14 @@
                 "long_running_seconds": {
                     "description": "LongRunningSeconds is how long a statement runs before its session is\nlisted as long-running.",
                     "type": "integer"
+                },
+                "recipients": {
+                    "description": "Recipients is who the alerts are sent to (#2909): people, each member\nof a persona, and channels. The settings are written whole, so a list\nleft out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "transaction_id_age": {
                     "description": "TransactionIDAge is the age of the oldest unfrozen transaction id.",
@@ -45283,13 +45471,6 @@
         "appdbwatch.View": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels the alerts are sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "connections_percent": {
                     "description": "ConnectionsPercent is the share of max_connections in use.",
                     "allOf": [
@@ -45335,6 +45516,14 @@
                 "long_running_seconds": {
                     "description": "LongRunningSeconds is how long a statement runs before its session is\nlisted as long-running.",
                     "type": "integer"
+                },
+                "recipients": {
+                    "description": "Recipients is who the alerts are sent to (#2909): people, each member\nof a persona, and channels. The settings are written whole, so a list\nleft out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "transaction_id_age": {
                     "description": "TransactionIDAge is the age of the oldest unfrozen transaction id.",
@@ -50120,13 +50309,6 @@
         "connalert.SettingsInput": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels names the notification channels a revocation is also posted\nto. Absent keeps the stored list; an empty list clears it.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "type": "boolean",
                     "example": true
@@ -50136,12 +50318,11 @@
                     "example": 24
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "platform-admin@example.com"
+                    "description": "Recipients is who the escalation is sent to (#2909). A list left out\nkeeps the stored one; an empty list clears it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.RoutingInput"
+                        }
                     ]
                 }
             }
@@ -50149,12 +50330,6 @@
         "connalert.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "type": "boolean",
                     "example": true
@@ -50164,10 +50339,7 @@
                     "example": 24
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "$ref": "#/definitions/notification.Routing"
                 },
                 "updated_at": {
                     "type": "string"
@@ -51424,6 +51596,180 @@
                 }
             }
         },
+        "feedbackapi.threadPermissions": {
+            "type": "object",
+            "properties": {
+                "change_status": {
+                    "description": "ChangeStatus: the author, the target's owner or editor, an\nadministrator, or on a General thread a person on the General\nfeedback list.",
+                    "type": "boolean"
+                },
+                "request_validation": {
+                    "description": "RequestValidation: anyone who may change the status, other than the\nauthor, while no request is waiting.",
+                    "type": "boolean"
+                },
+                "respond_validation": {
+                    "description": "RespondValidation: the author, or an administrator, while a request\nis waiting.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "feedbackapi.threadUpdateResponse": {
+            "type": "object",
+            "properties": {
+                "anchor": {
+                    "type": "object"
+                },
+                "asset_id": {
+                    "type": "string"
+                },
+                "author_email": {
+                    "type": "string",
+                    "example": "sme@example.com"
+                },
+                "author_id": {
+                    "type": "string"
+                },
+                "collection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "thr_01HK7R8Z"
+                },
+                "insight_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "correction"
+                },
+                "knowledge_page_id": {
+                    "type": "string"
+                },
+                "prompt_id": {
+                    "type": "string"
+                },
+                "requires_resolution": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "open"
+                },
+                "status_notice": {
+                    "description": "StatusNotice is whether the author is told, how many others are, and\nwhen: the undo window's close.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/threads.StatusTold"
+                        }
+                    ]
+                },
+                "target_type": {
+                    "type": "string",
+                    "example": "asset"
+                },
+                "target_version": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "validation_state": {
+                    "type": "string",
+                    "example": "none"
+                },
+                "visibility": {
+                    "description": "Visibility is internal or shared (#2227): people of an external persona\nnever see an internal thread, and a thread one of them opens is shared.",
+                    "type": "string",
+                    "example": "internal"
+                }
+            }
+        },
+        "feedbackapi.threadView": {
+            "type": "object",
+            "properties": {
+                "anchor": {
+                    "type": "object"
+                },
+                "asset_id": {
+                    "type": "string"
+                },
+                "author_email": {
+                    "type": "string",
+                    "example": "sme@example.com"
+                },
+                "author_id": {
+                    "type": "string"
+                },
+                "collection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "thr_01HK7R8Z"
+                },
+                "insight_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "correction"
+                },
+                "knowledge_page_id": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "$ref": "#/definitions/feedbackapi.threadPermissions"
+                },
+                "prompt_id": {
+                    "type": "string"
+                },
+                "requires_resolution": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "open"
+                },
+                "target_type": {
+                    "type": "string",
+                    "example": "asset"
+                },
+                "target_version": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "validation_state": {
+                    "type": "string",
+                    "example": "none"
+                },
+                "visibility": {
+                    "description": "Visibility is internal or shared (#2227): people of an external persona\nnever see an internal thread, and a thread one of them opens is shared.",
+                    "type": "string",
+                    "example": "internal"
+                }
+            }
+        },
         "feedbackapi.undoStatusResponse": {
             "type": "object",
             "properties": {
@@ -52019,26 +52365,13 @@
                     "description": "AcknowledgeAuthor sends the person who posted an email saying their\npost went to the people who handle feedback, without naming them.",
                     "type": "boolean"
                 },
-                "channels": {
-                    "description": "Channels a new post is also sent to. Replies are not.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "personas": {
-                    "description": "Personas whose people are told: everyone in the user directory whose\nrecorded roles resolve to one of them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "recipients": {
-                    "description": "Recipients are addresses told as well, such as a team list.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "description": "Recipients is who is told (#2909): people by address, such as a team\nlist; each member of a persona (everyone in the user directory whose\nrecorded roles resolve to it); and channels a new post is also sent\nto. Replies are not sent to channels. The list is written whole, so a\nlist left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 }
             }
         },
@@ -52048,13 +52381,6 @@
                 "acknowledge_author": {
                     "description": "AcknowledgeAuthor sends the person who posted an email saying their\npost went to the people who handle feedback, without naming them.",
                     "type": "boolean"
-                },
-                "channels": {
-                    "description": "Channels a new post is also sent to. Replies are not.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
                 },
                 "people": {
                     "description": "People is everyone a new post reaches now, sorted.",
@@ -52070,19 +52396,13 @@
                         "$ref": "#/definitions/generalfeedback.PersonaOption"
                     }
                 },
-                "personas": {
-                    "description": "Personas whose people are told: everyone in the user directory whose\nrecorded roles resolve to one of them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "recipients": {
-                    "description": "Recipients are addresses told as well, such as a team list.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "description": "Recipients is who is told (#2909): people by address, such as a team\nlist; each member of a persona (everyone in the user directory whose\nrecorded roles resolve to it); and channels a new post is also sent\nto. Replies are not sent to channels. The list is written whole, so a\nlist left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "updated_at": {
                     "type": "string"
@@ -54141,6 +54461,52 @@
                 }
             }
         },
+        "notification.Routing": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "notification.RoutingInput": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "notifyapi.notificationListResponse": {
             "type": "object",
             "properties": {
@@ -54271,28 +54637,36 @@
                 "category": {
                     "type": "string"
                 },
-                "created_at": {
+                "excerpt": {
+                    "description": "Excerpt is the message the email quotes, or the start of what it says.",
                     "type": "string"
-                },
-                "digest": {
-                    "type": "boolean"
                 },
                 "id": {
                     "type": "integer"
                 },
+                "item_id": {
+                    "description": "ItemID is the item or thread the notification is about (#2907): a\nmention's thread, which a reply from the Inbox is posted to.",
+                    "type": "string"
+                },
                 "item_title": {
+                    "type": "string"
+                },
+                "kind": {
                     "type": "string"
                 },
                 "link": {
                     "type": "string"
                 },
-                "sent_at": {
+                "persona": {
+                    "description": "Persona names the persona a share was addressed to, when the caller\nwas told of it as one of its members.",
                     "type": "string"
                 },
-                "status": {
+                "received_at": {
+                    "description": "ReceivedAt is when the notification reached the Inbox.",
                     "type": "string"
                 },
                 "subject": {
+                    "description": "Subject is the kind's sentence, the line the email's subject carries.",
                     "type": "string"
                 },
                 "unread": {
@@ -54333,6 +54707,10 @@
                     "items": {
                         "type": "integer"
                     }
+                },
+                "item_id": {
+                    "description": "ItemID marks the rows about one item read: the asset, collection or\nother shared item, or the thread, a notification is about. The portal\nsends it when the person opens one (#2906).",
+                    "type": "string"
                 }
             }
         },
@@ -54347,38 +54725,32 @@
         "notifyhttp.PrefsRequest": {
             "type": "object",
             "properties": {
-                "comments_enabled": {
-                    "type": "boolean"
-                },
-                "mentions_enabled": {
-                    "type": "boolean"
-                },
-                "mode": {
-                    "type": "string"
-                },
-                "shares_enabled": {
-                    "type": "boolean"
+                "categories": {
+                    "description": "Categories maps a category to immediate, daily or off.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         },
         "notifyhttp.PrefsResponse": {
             "type": "object",
             "properties": {
-                "comments_enabled": {
-                    "type": "boolean"
+                "categories": {
+                    "description": "Categories maps each category a person chooses email for to\nimmediate, daily or off (#2906). Account is not among them: it is\nalways emailed.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "delivery_available": {
-                    "description": "DeliveryAvailable reports whether the platform currently has an SMTP\npath that could deliver these notifications. False means stored\npreferences describe an intent nothing can act on: triggers keep\nqueueing rows and those rows expire undelivered.",
+                    "description": "DeliveryAvailable reports whether the platform currently has an SMTP\npath that could deliver these notifications. False means nothing is\nemailed, and every notification still reaches the Inbox.",
                     "type": "boolean"
                 },
-                "mentions_enabled": {
-                    "type": "boolean"
-                },
-                "mode": {
-                    "type": "string"
-                },
-                "shares_enabled": {
-                    "type": "boolean"
+                "inbox_retention_days": {
+                    "description": "InboxRetentionDays is how long the Inbox keeps a notification,\nwhatever is emailed.",
+                    "type": "integer"
                 }
             }
         },
@@ -56194,13 +56566,6 @@
         "platformfeedback.Settings": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels a new post is sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "description": "Enabled lets agents post. Off by default.",
                     "type": "boolean"
@@ -56215,6 +56580,14 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "recipients": {
+                    "description": "Recipients is who a new post is sent to (#2909): people, each member\nof a persona when it is sent, and notification channels. The settings\nare written whole, so a list left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "session_limit": {
                     "description": "SessionLimit is the most posts one session may make.",
@@ -56225,13 +56598,6 @@
         "platformfeedback.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels a new post is sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "description": "Enabled lets agents post. Off by default.",
                     "type": "boolean"
@@ -56246,6 +56612,14 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "recipients": {
+                    "description": "Recipients is who a new post is sent to (#2909): people, each member\nof a persona when it is sent, and notification channels. The settings\nare written whole, so a list left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "session_limit": {
                     "description": "SessionLimit is the most posts one session may make.",
@@ -59087,6 +59461,19 @@
                 "queued_at": {
                     "type": "string"
                 },
+                "reply_to": {
+                    "description": "ReplyTo is the Reply-To an email channel's post carried, and\nReplyToFrom whose it was: \"sender\" (the script's reply_to) or\n\"channel\" (the channel's default). ReplyToRefused is why the script's\nreply_to was not used, completing \"reply_to ...\", such as \"held a line\nbreak\"; it never holds the value (#2903).",
+                    "type": "string",
+                    "example": "dana.reyes@example.org"
+                },
+                "reply_to_from": {
+                    "type": "string",
+                    "example": "sender"
+                },
+                "reply_to_refused": {
+                    "type": "string",
+                    "example": "held a line break"
+                },
                 "sent": {
                     "type": "integer",
                     "example": 1
@@ -60546,13 +60933,6 @@
         "reviewalert.SettingsInput": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels names the notification channels the alert is also sent to.\nAbsent keeps the stored list, so a client that predates channels does\nnot clear them; an empty list clears them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "cooldown_hours": {
                     "type": "integer",
                     "example": 24
@@ -60570,12 +60950,11 @@
                     "example": 25
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "data-admin@example.com"
+                    "description": "Recipients is who the alert is sent to (#2909). A list left out keeps\nthe stored one; an empty list clears it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.RoutingInput"
+                        }
                     ]
                 }
             }
@@ -60583,12 +60962,6 @@
         "reviewalert.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "cooldown_hours": {
                     "type": "integer",
                     "example": 24
@@ -60606,10 +60979,7 @@
                     "example": 25
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "$ref": "#/definitions/notification.Routing"
                 },
                 "updated_at": {
                     "type": "string"
@@ -61539,22 +61909,16 @@
         "scriptalert.SettingsInput": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 }
             }
         },
         "scriptalert.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                "recipients": {
+                    "$ref": "#/definitions/notification.Routing"
                 },
                 "updated_at": {
                     "type": "string"
@@ -63885,6 +64249,11 @@
                     "type": "string",
                     "example": "1h"
                 },
+                "reply_to": {
+                    "description": "ReplyTo is where replies to an email channel's messages go when the\nsender names none (#2903): one plain address, no name. Messages are\nstill sent from the deployment's own address. Refused on any other\nkind; empty clears it.",
+                    "type": "string",
+                    "example": "support@example.com"
+                },
                 "target": {
                     "type": "string",
                     "example": "C0123456789"
@@ -64013,6 +64382,10 @@
                 "repeat_after": {
                     "type": "string"
                 },
+                "reply_to": {
+                    "description": "ReplyTo is an email channel's default Reply-To (#2903); absent when\nit has none, and for the other kinds.",
+                    "type": "string"
+                },
                 "target": {
                     "type": "string"
                 },
@@ -64021,6 +64394,82 @@
                 },
                 "warnings": {
                     "description": "Warnings report a channel that saves cleanly but cannot deliver -- a\nconnection no live toolkit serves. They are warnings rather than\nrefusals so an operator can create the channel and the connection in\neither order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "settingsapi.PersonaOption": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string",
+                    "example": "Operations"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "ops"
+                },
+                "people": {
+                    "type": "integer",
+                    "example": 9
+                }
+            }
+        },
+        "settingsapi.RecipientsView": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "description": "Channels is how many of the channels named exist and are enabled.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "disabled_channels": {
+                    "description": "DisabledChannels are channels named that are turned off.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "empty_personas": {
+                    "description": "EmptyPersonas are personas named that nobody holds yet.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "no_account": {
+                    "description": "NoAccount are addresses named that no account here holds; they get\nemail only.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "description": "People is everyone told now: the addresses named and each member of\nthe personas named, once each.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "persona_options": {
+                    "description": "PersonaOptions is every persona an alert may name, with its people.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/settingsapi.PersonaOption"
+                    }
+                },
+                "unknown_channels": {
+                    "description": "UnknownChannels are channels named that no longer exist.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unknown_personas": {
+                    "description": "UnknownPersonas are personas named that no longer exist.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -67128,12 +67577,6 @@
                         "format": "int64"
                     }
                 },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "database_limit_bytes": {
                     "type": "integer"
                 },
@@ -67142,6 +67585,9 @@
                 },
                 "history_days": {
                     "type": "integer"
+                },
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 },
                 "seaweedfs": {
                     "$ref": "#/definitions/storagecap.SeaweedFS"
@@ -67384,12 +67830,6 @@
                         "format": "int64"
                     }
                 },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "database_limit_bytes": {
                     "description": "DatabaseLimitBytes is the size the database may reach: its volume, or\nthe plan's quota. The platform cannot read the database server's disk,\nso it is the operator's. Zero is unknown.",
                     "type": "integer"
@@ -67399,6 +67839,14 @@
                 },
                 "history_days": {
                     "type": "integer"
+                },
+                "recipients": {
+                    "description": "Recipients is who the storage alerts are sent to (#2909): people,\neach member of a persona, and channels.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "seaweedfs": {
                     "$ref": "#/definitions/storagecap.SeaweedFS"
@@ -67960,6 +68408,20 @@
                     "items": {
                         "$ref": "#/definitions/testreport.Outcome"
                     }
+                }
+            }
+        },
+        "threads.StatusTold": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "author": {
+                    "type": "boolean"
+                },
+                "others": {
+                    "type": "integer"
                 }
             }
         },
@@ -68798,6 +69260,98 @@
                 }
             }
         },
+        "waiting.About": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "col_1"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Q3 forecast"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "collection"
+                }
+            }
+        },
+        "waiting.Entry": {
+            "type": "object",
+            "properties": {
+                "about": {
+                    "description": "About is the item it is about, when it is about one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waiting.About"
+                        }
+                    ]
+                },
+                "asked_by": {
+                    "description": "AskedBy is who asked or wrote it.",
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
+                "id": {
+                    "description": "ID is the record's id in its source: the request, the thread, the\nnotification or the insight.",
+                    "type": "string",
+                    "example": "ar_01HK7R8Z"
+                },
+                "kind": {
+                    "description": "Kind is one of the Kind constants.",
+                    "type": "string",
+                    "example": "access_request"
+                },
+                "link": {
+                    "description": "Link is the portal path where it lives.",
+                    "type": "string",
+                    "example": "/portal/collections/col_1"
+                },
+                "record": {
+                    "description": "Record is the source's own record, as its own route answers it, for\nthe actions taken on the entry in place.",
+                    "type": "object"
+                },
+                "since": {
+                    "description": "Since is when it started waiting on the person.",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is what it is, in a line.",
+                    "type": "string",
+                    "example": "Lee Chen asks to open Q3 forecast"
+                }
+            }
+        },
+        "waiting.Result": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/waiting.Entry"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 6
+                },
+                "unavailable": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "webhookapi.AuthInput": {
             "type": "object",
             "properties": {
@@ -69427,12 +69981,6 @@
         "whalert.Input": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "defaults": {
                     "$ref": "#/definitions/whalert.SourceRules"
                 },
@@ -69444,6 +69992,9 @@
                 },
                 "not_reporting_seconds": {
                     "type": "number"
+                },
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 },
                 "sources": {
                     "type": "object",
@@ -69502,12 +70053,6 @@
         "whalert.View": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "defaults": {
                     "description": "Sources holds the per-source conditions: the defaults every source is\njudged by, and any source's own.",
                     "allOf": [
@@ -69530,6 +70075,14 @@
                 "not_reporting_seconds": {
                     "description": "NotReportingSeconds is how long a replica whose spool holds events\nmay go without reporting before it is critical.",
                     "type": "number"
+                },
+                "recipients": {
+                    "description": "Recipients is who the webhook alerts are sent to (#2909): people,\neach member of a persona, and channels.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "sources": {
                     "type": "object",
@@ -70370,6 +70923,10 @@
             "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."
         },
         {
+            "name": "Inbox",
+            "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."
+        },
+        {
             "name": "Notifications",
             "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."
         },
@@ -70422,6 +70979,7 @@
                 "Data Catalog",
                 "Feedback",
                 "Gateway",
+                "Inbox",
                 "Knowledge",
                 "Library",
                 "Memory",

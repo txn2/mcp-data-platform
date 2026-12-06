@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
@@ -183,9 +184,12 @@ func TestFeedbackActivityPromptResolveError(t *testing.T) {
 }
 
 func TestTargetActivityLabel(t *testing.T) {
-	assets := map[string]string{"a1": "Asset One"}
-	colls := map[string]string{"c1": "Coll One"}
-	prompts := map[string]string{"p1": "Prompt One"}
+	names := targetNames{
+		assets:  map[string]string{"a1": "Asset One"},
+		colls:   map[string]string{"c1": "Coll One"},
+		prompts: map[string]string{"p1": "Prompt One"},
+		pages:   map[string]string{"k1": "Sales regions"},
+	}
 	cases := []struct {
 		name string
 		t    threads.ThreadWithMeta
@@ -196,10 +200,12 @@ func TestTargetActivityLabel(t *testing.T) {
 		{"collection", threads.ThreadWithMeta{Thread: threads.Thread{TargetType: portaldomain.TargetTypeCollection, CollectionID: "c1"}}, "Coll One"},
 		{"prompt", threads.ThreadWithMeta{Thread: threads.Thread{TargetType: portaldomain.TargetTypePrompt, PromptID: "p1"}}, "Prompt One"},
 		{"standalone", threads.ThreadWithMeta{Thread: threads.Thread{TargetType: portaldomain.TargetTypeStandalone}}, "General feedback"},
+		{"knowledge page", threads.ThreadWithMeta{TargetType: portaldomain.TargetTypeKnowledgePage, KnowledgePageID: "k1"}, "Sales regions"},
+		{"knowledge page missing", threads.ThreadWithMeta{TargetType: portaldomain.TargetTypeKnowledgePage, KnowledgePageID: "gone"}, "Knowledge page"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, targetActivityLabel(c.t, assets, colls, prompts))
+			assert.Equal(t, c.want, targetActivityLabel(c.t, names))
 		})
 	}
 }
@@ -219,4 +225,19 @@ func TestFeedbackActivityListError(t *testing.T) {
 
 	w := doThreadReq(t, h, http.MethodGet, "/api/v1/portal/feedback/activity", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// TestPageNames: a knowledge page thread's target is named by the page's
+// title (#2908); a page that cannot be read is left unnamed, and there is
+// nothing to resolve with no store or no ids.
+func TestPageNames(t *testing.T) {
+	ctx := context.Background()
+	named := &Handler{cfg: Config{KnowledgePages: &mockKnowledgePageStore{page: &knowledgepage.Page{ID: "kp1", Title: "Fiscal year"}}}}
+	assert.Equal(t, map[string]string{"kp1": "Fiscal year"}, named.pageNames(ctx, []string{"kp1"}))
+
+	gone := &Handler{cfg: Config{KnowledgePages: &mockKnowledgePageStore{getErr: assert.AnError}}}
+	assert.Empty(t, gone.pageNames(ctx, []string{"kp1"}))
+
+	assert.Nil(t, (&Handler{}).pageNames(ctx, []string{"kp1"}))
+	assert.Nil(t, named.pageNames(ctx, nil))
 }

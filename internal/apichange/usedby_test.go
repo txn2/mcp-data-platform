@@ -151,12 +151,19 @@ type recordingSender struct {
 	key   string
 	p     notification.Payload
 	calls int
+	told  []notification.Routing
 }
 
 func (r *recordingSender) Send(_ context.Context, names []string, key string, p notification.Payload) int {
 	r.names, r.key, r.p = names, key, p
 	r.calls++
 	return len(names)
+}
+
+// Tell records who a report was told to.
+func (r *recordingSender) Tell(_ context.Context, to notification.Routing, _ notification.Payload) int {
+	r.told = append(r.told, to)
+	return len(to.People)
 }
 
 func TestChangeBody_EveryValueIsACodeSpan(t *testing.T) {
@@ -190,15 +197,17 @@ func TestChannelNotifier(t *testing.T) {
 
 	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}))
 	n.Changed(t.Context(), Change{ID: "c1"})
-	assert.Zero(t, s.calls, "nothing is sent while no channel is named")
+	assert.Zero(t, s.calls, "nothing is sent while nobody is named")
 
 	settingsRow := func() *sqlmock.Rows {
-		return sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow([]byte(`{"channels":["ops"]}`), "a", time.Now())
+		return sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).AddRow([]byte(`{"recipients":{"people":["lee@example.com"],"channels":["ops"]}}`), "a", time.Now())
 	}
 	mock.ExpectQuery("FROM platform_settings").WillReturnRows(settingsRow())
 	n.Changed(t.Context(), Change{ID: "c1", CatalogID: "acme", SpecName: "pets", Status: StatusApplied})
 	assert.Equal(t, []string{"ops"}, s.names)
 	assert.Equal(t, "api_change:c1", s.key)
+	require.NotEmpty(t, s.told)
+	assert.Equal(t, []string{"lee@example.com"}, s.told[0].People, "the people named are told as well")
 	assert.Equal(t, "API spec changed: acme/pets", s.p.Document.Title)
 	assert.Equal(t, "https://portal.example/portal/admin/api-catalogs", s.p.Link)
 
@@ -227,7 +236,7 @@ func TestChannelNotifier(t *testing.T) {
 		AddRow([]byte(`{}`), "a", time.Now()))
 	got, err := ReadSettings(t.Context(), NewSettings(db))
 	require.NoError(t, err)
-	assert.Equal(t, []string{}, got.Channels, "an empty list is [], never null")
+	assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, got.Recipients, "an empty list is [], never null")
 }
 
 // TestChangeTitlesAndLabelsSayWhatHappened is #2876: a held or reported
@@ -242,4 +251,17 @@ func TestChangeTitlesAndLabelsSayWhatHappened(t *testing.T) {
 	assert.Equal(t, "something_new", statusLabel("something_new"))
 	assert.Equal(t, "something_new", warningLabel("something_new"))
 	assert.Equal(t, notification.DocumentAPIWarning, document("t", "b", "l", notification.DocumentAPIWarning).Document.Type)
+}
+
+// TestSettingsInputApply is #2909's write shape for API change routing: a
+// list left out keeps the stored one, and a person that is not an address
+// is refused with the stored settings kept.
+func TestSettingsInputApply(t *testing.T) {
+	stored := Settings{Recipients: notification.Routing{People: []string{"lee@example.com"}, Channels: []string{"ops"}}}
+	got, err := SettingsInput{Recipients: &notification.RoutingInput{Channels: &[]string{}}}.Apply(stored)
+	require.NoError(t, err)
+	assert.Equal(t, notification.Routing{People: []string{"lee@example.com"}, Personas: []string{}, Channels: []string{}}, got.Recipients)
+	kept, err := SettingsInput{Recipients: &notification.RoutingInput{People: &[]string{"lee"}}}.Apply(stored)
+	require.Error(t, err)
+	assert.Equal(t, stored, kept)
 }

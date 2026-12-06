@@ -56,14 +56,15 @@ indexes.
 | `history_days` | 180 | How long samples are kept. |
 | `used_percent` | 75 / 90 | Warning and critical, percent of capacity used. |
 | `days_left` | 30 / 7 | Warning and critical, days until the store fills. |
-| `channels` | none | The notification channels the alerts are posted to. |
+| `recipients` | nobody | Who the alerts tell: `people`, `personas` and `channels`, as every alert takes them ([Who an alert tells](notifications.md#who-an-alert-tells), #2909). The `channels` this section named before were carried over on upgrade. |
 
 A field left out of a `PUT` keeps its stored value. 0 turns a threshold off.
 
 ## Alerts
 
-Each store over a threshold is posted at its level to the channels, under the
-key `storage:<store>:used:<level>:<unix time>` or
+Each store over a threshold is told to the people and personas named once
+when it starts or changes level and once when it ends, and posted at its level
+to the channels every pass, under the key `storage:<store>:used:<level>:<unix time>` or
 `storage:<store>:exhaustion:<level>:<unix time>`, the time being when the
 level began. The channel's repeat window holds back repeats of one episode; a
 move from warning to critical, or a condition that clears and returns, posts

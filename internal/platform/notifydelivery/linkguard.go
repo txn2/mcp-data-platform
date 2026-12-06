@@ -1,0 +1,59 @@
+package notifydelivery
+
+import (
+	"context"
+
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
+)
+
+// InboxNotificationsRoute is the Inbox's Notifications tab, where every
+// notification a person was sent is listed with its whole text. Every
+// signed-in person opens it (#2907).
+const InboxNotificationsRoute = "/feedback#notifications"
+
+// InboxWaitingRoute is the Inbox's Waiting on you tab (#2907).
+const InboxWaitingRoute = "/feedback#waiting"
+
+// PersonLookup is the person an address belongs to, with the roles the
+// directory last recorded for it, or nil when the directory holds no record
+// of the address (threadreach.Reach.KnownPerson).
+type PersonLookup func(ctx context.Context, userID, email string) (*access.User, string)
+
+// InstallRecipientGuard makes RecipientGuard the guard every enqueuer in the
+// process writes a person's row through, whichever built it (#2907).
+func InstallRecipientGuard(base string, person PersonLookup, checker *access.Checker) {
+	notification.SetGuard(RecipientGuard(base, person, checker))
+}
+
+// RecipientGuard is the enqueuer's guard over a portal (#2907). A recipient
+// whose persona does not open the page a notification links to is linked to
+// their Inbox's Notifications tab, where the notification is, instead of a
+// page that would refuse them; a recipient who reads no feedback thread is
+// not told about one. A recipient the directory does not know (an API key's
+// identity, an address that has never signed in) reads no thread and keeps
+// the link as written: a link carries nothing, and the portal decides when
+// it is opened. base is the portal's public address; an empty base writes no
+// link, as notification.PortalLink does.
+func RecipientGuard(base string, person PersonLookup, checker *access.Checker) notification.Guard {
+	inbox := notification.PortalLink(base, InboxNotificationsRoute)
+	return func(ctx context.Context, recipient string, p notification.Payload) (string, bool) {
+		if person == nil || checker == nil {
+			return p.Link, true
+		}
+		u, _ := person(ctx, "", recipient)
+		known := u != nil
+		if !known {
+			u = &access.User{Email: recipient}
+		}
+		portal, admin := checker.Portal(u), checker.IsAdmin(u)
+		if notification.IsThreadKind(p.Kind) && !portalperm.ReadsThreads(portal, admin) {
+			return "", false
+		}
+		if !known || p.Link == "" || portalperm.PageOpens(portal, admin, p.Link) {
+			return p.Link, true
+		}
+		return inbox, true
+	}
+}

@@ -31,8 +31,8 @@ import (
 // and false and absent, external_files as the strings "view" and "manage" and
 // absent, and uploads as the boolean true; the share bodies with
 // shared_with_persona and shared_with_email strings and permission "editor";
-// the thread body as a JSON object; the notification body's mode as the
-// string "daily"; the upload as a multipart form with the file part last;
+// the thread body as a JSON object; the notification body's categories as a
+// JSON object mapping comment to the string "daily" (#2906); the upload as a multipart form with the file part last;
 // the external people's requests as a Keycloak browser session with its CSRF
 // token, and their MCP session with the identity provider's id_token as the
 // bearer.
@@ -359,11 +359,11 @@ func TestIssue2290_AnExternalUserOpensWhatIsSharedCommentsAndSetsPrefs(t *testin
 		t.Errorf("the comment's thread is %v, want shared", thread["visibility"])
 	}
 
-	if status, out := s.do(t, http.MethodPut, "/api/v1/portal/notification-prefs", map[string]any{"mode": "daily"}); status != http.StatusOK {
+	if status, out := s.do(t, http.MethodPut, "/api/v1/portal/notification-prefs", map[string]any{"categories": map[string]any{"comment": "daily"}}); status != http.StatusOK {
 		t.Fatalf("changing the notification preferences: %d %v", status, out)
 	}
-	if _, prefs := s.do(t, http.MethodGet, "/api/v1/portal/notification-prefs", nil); prefs["mode"] != "daily" {
-		t.Errorf("the preferences read back %v, want mode daily", prefs)
+	if _, prefs := s.do(t, http.MethodGet, "/api/v1/portal/notification-prefs", nil); fmt.Sprint(prefs["categories"].(map[string]any)["comment"]) != "daily" {
+		t.Errorf("the preferences read back %v, want Feedback daily", prefs)
 	}
 }
 

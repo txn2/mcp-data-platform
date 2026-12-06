@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -31,6 +32,9 @@ type Deps struct {
 	Wrap    func(http.Handler) http.Handler
 	IsAdmin func([]string) bool
 	Notify  *notifydelivery.Handle
+	// Waiting is the Inbox's Waiting on you (#2907); the requests a person
+	// can decide are added to it. nil adds nothing.
+	Waiting *waiting.Service
 }
 
 // Mount registers the preview route and the Approvals routes, and points the
@@ -114,7 +118,9 @@ func recentCalls(rt *callrun.Runtime, db *sql.DB) func(ctx context.Context, r *a
 // register mounts the preview route and the Approvals routes behind d.Wrap.
 func register(mux *http.ServeMux, d Deps, r routes) {
 	(&eppreview.Portal{Previews: r.previews, Scripts: scriptstore.New(r.db), Opener: Opener(d.IsAdmin)}).Register(mux, d.Wrap)
-	apprhttp.Register(mux, d.Wrap, apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent})
+	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent}
+	apprhttp.Register(mux, d.Wrap, cfg)
+	d.Waiting.Add(apprhttp.WaitingSource(cfg))
 }
 
 // Opener is the portal caller as the opener of a preview, nil when signed out.
@@ -188,7 +194,7 @@ type Notifier struct{ Bridge Bridge }
 // Requested tells each approver a request waits.
 func (n Notifier) Requested(ctx context.Context, r *approval.Request, approvers []string) {
 	n.Bridge.NotifyApprovalRequest(ctx, approvers, notifydelivery.AccessNotice{
-		Actor: r.RequesterEmail, ItemID: r.ID, ItemTitle: subject(r), Message: r.Reason,
+		Actor: r.RequesterEmail, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: r.Reason,
 	})
 }
 
@@ -200,48 +206,11 @@ func (n Notifier) Withdraw(ctx context.Context, r *approval.Request) {
 
 // Decided tells the requester how their request was decided.
 func (n Notifier) Decided(ctx context.Context, r *approval.Request) {
-	msg := fmt.Sprintf("%s %s it.", r.DecidedBy, r.Status)
+	msg := fmt.Sprintf("%s %s it.", r.DecidedBy, approval.Said(r.Status))
 	if r.DecisionComment != "" {
 		msg += " " + r.DecisionComment
 	}
 	n.Bridge.NotifyApprovalDecision(ctx, notifydelivery.AccessNotice{
-		To: r.RequesterEmail, Actor: r.DecidedBy, ItemID: r.ID, ItemTitle: subject(r), Message: msg,
+		To: r.RequesterEmail, Actor: r.DecidedBy, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: msg,
 	})
-}
-
-// subject names what a request asks for, in a sentence's words: one per
-// purpose (#2873), from the request's own fields. A purpose with no sentence
-// of its own is named as it is, never given another purpose's words: a site
-// promotion once read as a form opened to callers with no session.
-func subject(r *approval.Request) string {
-	switch r.Purpose {
-	case approval.PurposeCallAllowance:
-		op := r.CallOperation
-		if op == "" {
-			op = r.CallTool
-		}
-		return fmt.Sprintf("%d %s call(s) on %s, which a policy held", r.CallsAsked, op, r.CallConnection)
-	case approval.PurposeCallHandler:
-		return fmt.Sprintf("version %d of %s to run as a policy, transform or watch", r.Version, r.ScriptName)
-	case approval.PurposeFormPublic:
-		return fmt.Sprintf("version %d of the form %s for use without signing in", r.Version, r.ScriptName)
-	case approval.PurposeSitePromote:
-		return fmt.Sprintf("release %d of site %s to be served in %s", r.Version, r.SiteName, r.Target)
-	case approval.PurposeSitePublic:
-		// Target is the domain asked for (sitesvc.requestPublic).
-		return fmt.Sprintf("the address %s of site %s to be opened to anyone, without signing in", r.Target, r.SiteName)
-	case approval.PurposeSiteRedirect:
-		// Target is the environment (siteenv's redirect request).
-		return fmt.Sprintf("environment %s of site %s to redirect to another website", r.Target, r.SiteName)
-	case approval.PurposeSiteApplication:
-		return fmt.Sprintf("environment %s of site %s to be opened to anyone %s's identity provider signs in", r.Target, r.SiteName, r.ApplicationName)
-	case approval.PurposeApplicationIdentity:
-		return fmt.Sprintf("the identity provider %s for environment %s of application %s", r.Rendering, r.Target, r.ApplicationName)
-	case approval.PurposeApplicationRename:
-		// Rendering is the name it had when asked (approval.SubmitRename).
-		return fmt.Sprintf("application %s to be renamed %s", r.Rendering, r.Target)
-	case approval.PurposeScriptRename:
-		return fmt.Sprintf("automation %s to be renamed %s", r.Rendering, r.Target)
-	}
-	return fmt.Sprintf("a request of purpose %q", r.Purpose)
 }

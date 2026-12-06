@@ -19,13 +19,21 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
-type recordingSender struct{ keys []string }
+type recordingSender struct{ keys, told []string }
 
 // Send records the key without its episode, the time the level began.
 func (r *recordingSender) Send(_ context.Context, _ []string, key string, _ notification.Payload) int {
 	r.keys = append(r.keys, key[:strings.LastIndex(key, ":")])
 	return 1
 }
+
+// Tell records each notice told to people, by its title.
+func (r *recordingSender) Tell(_ context.Context, to notification.Routing, p notification.Payload) int {
+	r.told = append(r.told, p.ItemTitle)
+	return len(to.People)
+}
+
+func (*recordingSender) Check(context.Context, notification.Routing) error { return nil }
 
 type memAlerts struct{ rows map[string]levelalert.Record }
 
@@ -109,7 +117,7 @@ func TestPassSamplesAndAlerts(t *testing.T) {
 	ctx := context.Background()
 	v := volumeServer(t, 1000, 960, 40)
 	settings := &fakeSettings{stored: &settingsjson.Stored[Settings]{Value: Settings{
-		Channels: []string{"ops"}, DatabaseLimitBytes: 1000, Budgets: map[string]int64{"portal": 100},
+		Recipients: notification.Routing{Channels: []string{"ops"}}, DatabaseLimitBytes: 1000, Budgets: map[string]int64{"portal": 100},
 		SeaweedFS:   SeaweedFS{MasterURL: "http://unused", VolumeURLs: []string{v.URL}},
 		UsedPercent: DefaultUsedPercent, DaysLeft: DefaultDaysLeft,
 	}}}

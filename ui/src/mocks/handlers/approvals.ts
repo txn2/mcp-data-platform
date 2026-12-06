@@ -161,6 +161,9 @@ const requests: ApprovalRequest[] = [
 ];
 
 // recentCalls are a held call's requester's calls of its operation.
+/** mockApprovalRequests is the queue the Inbox's Waiting on you reads (#2907). */
+export const mockApprovalRequests = requests;
+
 const recentCalls: Record<string, RecentCall[]> = {
   apr_call_subscribers: [
     { at: "2026-11-13T15:41:00Z", items: 5, outcome: "held" },

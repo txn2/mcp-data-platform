@@ -647,7 +647,7 @@ func issue1734AlertTo(t *testing.T, c *client, recipient string) {
 		}))
 	})
 	status, body := c.rest(http.MethodPut, issue1734AlertAPI, jsonBody(t, map[string]any{
-		"enabled": true, "escalate_after_hours": 24, "recipients": []string{recipient},
+		"enabled": true, "escalate_after_hours": 24, "recipients": map[string]any{"people": []string{recipient}},
 	}))
 	if status != http.StatusOK {
 		t.Fatalf("writing the alert settings: HTTP %d (%v)", status, body)

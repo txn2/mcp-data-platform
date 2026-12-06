@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,15 @@ func (s *sender) Send(_ context.Context, _ []string, key string, p notification.
 	raw, _ := json.Marshal(p)
 	s.docs = append(s.docs, key+" "+string(raw))
 	return 1
+}
+
+func (*sender) Tell(context.Context, notification.Routing, notification.Payload) int { return 0 }
+
+func (*sender) Check(_ context.Context, to notification.Routing) error {
+	if slices.Contains(to.Channels, "nope") {
+		return errors.New("no channel nope")
+	}
+	return nil
 }
 
 type memAlerts struct{ rows map[string]levelalert.Record }
@@ -127,10 +137,10 @@ func TestSettings(t *testing.T) {
 	n := Settings{}.normalized()
 	assert.Equal(t, DefaultIntervalSeconds, n.IntervalSeconds)
 	assert.Equal(t, DefaultHistoryDays, n.HistoryDays)
-	assert.Equal(t, []string{}, n.Channels)
+	assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, n.Recipients)
 
 	for name, s := range map[string]Settings{
-		"empty channel":  {Channels: []string{" "}},
+		"not an address": {Recipients: notification.Routing{People: []string{"lee"}}},
 		"interval":       {IntervalSeconds: 5},
 		"history":        {HistoryDays: MaxHistoryDays + 1},
 		"long running":   {LongRunningSeconds: -1},
@@ -144,7 +154,7 @@ func TestSettings(t *testing.T) {
 	v, err := Read(context.Background(), f)
 	require.NoError(t, err)
 	assert.Equal(t, Defaults(), v.Settings)
-	require.NoError(t, f.Set(context.Background(), Settings{Channels: []string{"ops"}}, "a@example.com"))
+	require.NoError(t, f.Set(context.Background(), Settings{Recipients: notification.Routing{Channels: []string{"ops"}}}, "a@example.com"))
 	v, err = Read(context.Background(), f)
 	require.NoError(t, err)
 	assert.Equal(t, "a@example.com", v.UpdatedBy)
@@ -220,7 +230,7 @@ const recentQ = `SELECT EXISTS \(SELECT 1 FROM appdb_health_samples WHERE sample
 
 func TestPass(t *testing.T) {
 	settings := &fakeSettings{stored: &settingsjson.Stored[Settings]{Value: Settings{
-		Channels:                 []string{"ops"},
+		Recipients:               notification.Routing{Channels: []string{"ops"}},
 		IdleInTransactionSeconds: levelalert.Thresholds{Warning: 60}, DriftObjects: DefaultDriftObjects,
 	}}}
 	kit := &fakeKit{conns: []string{"shop", "down"}}
@@ -334,7 +344,9 @@ func TestSaveSettings(t *testing.T) {
 	r := newSvc(t, &fakeKit{}, f, nil)
 	svc := r.svc
 	require.Error(t, svc.SaveSettings(ctx, Settings{IntervalSeconds: 1}, "a"))
-	require.NoError(t, svc.SaveSettings(ctx, Settings{Channels: []string{"ops"}}, "a"))
+	require.NoError(t, svc.SaveSettings(ctx, Settings{Recipients: notification.Routing{Channels: []string{"ops"}}}, "a"))
+	require.Error(t, svc.SaveSettings(ctx, Settings{Recipients: notification.Routing{Channels: []string{"nope"}}}, "a"),
+		"a channel that does not exist is refused")
 	v, err := svc.Settings(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, DefaultIntervalSeconds, v.IntervalSeconds, "a saved setting is filled where it left a value empty")

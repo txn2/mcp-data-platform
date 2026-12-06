@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import {
+  recipientsOf,
   useAppDBHealth,
   useAppDBHealthHistory,
   useAppDBHealthSettings,
+  type AlertRecipients,
   type AppDBHealthReport,
   type AppDBHealthSettings,
 } from "@/api/admin/hooks";
@@ -253,12 +255,17 @@ function latestOf(a?: string, b?: string): string | undefined {
   return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
 }
 
+/** sentText says where the health alerts go, from the recipients Alert settings chose (#2909). */
+export function sentText(to: AlertRecipients): string {
+  const named = to.people.length + to.personas.length;
+  if (named + to.channels.length === 0) return "Alerts are not sent to anyone yet.";
+  if (to.channels.length === 0) return "Alerts tell the people chosen in Alert settings.";
+  const people = named > 0 ? " and tell the people chosen" : "";
+  return `Alerts post to ${to.channels.map((c) => `#${c}`).join(", ")}${people}.`;
+}
+
 function Footer({ r, settings }: { r: AppDBHealthReport; settings: AppDBHealthSettings | undefined }) {
-  const channels = settings?.channels ?? [];
-  const posted =
-    channels.length === 0
-      ? "Alerts are not posted anywhere yet."
-      : `Alerts post to ${channels.map((c) => `#${c}`).join(", ")}.`;
+  const posted = sentText(recipientsOf(settings?.recipients));
   return (
     <div className="-mx-4 -mb-4 space-y-1 border-t bg-muted/30 px-4 py-3 text-[13px] text-muted-foreground">
       <div className="flex flex-wrap items-center justify-between gap-3">

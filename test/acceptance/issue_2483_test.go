@@ -32,7 +32,8 @@ import (
 // Wire forms: PUT .../watch takes {"refresh_interval": "<duration>" or "",
 // "hold_changes": bool, "upstream_url": "<url>" or ""}, each sent both set
 // and empty; the refresh, apply and discard routes take no body; PUT
-// /api/v1/admin/settings/api-changes takes {"channels": ["<name>"]}.
+// /api/v1/admin/settings/api-changes takes {"recipients": {"channels":
+// ["<name>"]}} (#2909).
 // api_discover takes literal tools/call params.
 
 const issue2483Purpose = "Acceptance for #2483: a catalog spec kept current."
@@ -342,7 +343,7 @@ func TestIssue2483_AHeldChangeWaitsUntilApplied(t *testing.T) {
 func TestIssue2483_AScheduledCheckRunsWhenDueAndReachesTheChannel(t *testing.T) {
 	admin := connect(t)
 	env := alertChannel(t, admin)
-	putSettings(t, admin, "/api/v1/admin/settings/api-changes", map[string]any{"channels": []string{chanAlerts}})
+	putSettings(t, admin, "/api/v1/admin/settings/api-changes", alertChannels(chanAlerts))
 	up := newIssue2483Upstream(t, admin, "acc-2483-sched", issue2483V1, `"v1"`)
 	catalog := issue2483Catalog(t, admin, "acc-2483-sched", map[string]any{"source_kind": "url", "source_url": up.url})
 	issue2483Watch(t, admin, catalog, map[string]any{"refresh_interval": "168h", "hold_changes": false, "upstream_url": ""})

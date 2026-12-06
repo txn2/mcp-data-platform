@@ -105,7 +105,7 @@ func (s *Service) Pass(ctx context.Context) error {
 		return err
 	}
 	pass := levelalert.Pass{Findings: Evaluate(view.Settings, r), Stopped: Stopped(r), SettingsSavedAt: savedAt(view.UpdatedAt)}
-	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, view.Channels, pass); err != nil {
+	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, view.Recipients, pass); err != nil {
 		return fmt.Errorf("routing webhook alerts: %w", err)
 	}
 	return nil

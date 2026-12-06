@@ -74,7 +74,7 @@ describe("ActivityFeed", () => {
   it("shows the empty state when there is no feedback", () => {
     mockActivity.mockReturnValue(result([], 0));
     render(<ActivityFeed onOpenThread={vi.fn()} onNavigate={vi.fn()} />);
-    expect(screen.getByText(/no feedback yet/i)).toBeInTheDocument();
+    expect(screen.getByText("No feedback activity yet")).toBeInTheDocument();
   });
 
   // #2513: a thread without a title is shown by its first message.

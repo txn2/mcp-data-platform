@@ -20,9 +20,10 @@ import (
 //
 // Wire forms: PUT /api/v1/portal/sites/{site}/access takes email and level as
 // strings and notify as a boolean, true; PUT /api/v1/portal/notification-prefs
-// takes shares_enabled as a boolean, false and then the value read back;
+// takes categories as a JSON object, share "off" and then the object read
+// back (#2906);
 // PUT /api/v1/admin/settings/webhook-alert and .../api-changes take one JSON
-// object each (thresholds as numbers, channels as an array of strings);
+// object each (thresholds as numbers, recipients' channels as an array of strings);
 // PUT /api/v1/admin/webhooks/sources/{name} takes enabled as a boolean, false;
 // /hooks/{source} takes a raw JSON body with a signature that does not verify;
 // notify send takes action, channel, title and body as strings, sent as
@@ -94,10 +95,10 @@ func TestIssue2876_ApprovalEmailsReachAnAdministratorWithSharesOff(t *testing.T)
 		t.Fatalf("reading the administrator's preferences: %d %v", status, before)
 	}
 	t.Cleanup(func() {
-		_, _ = admin.rest(http.MethodPut, prefs, jsonBody(t, map[string]any{"shares_enabled": before["shares_enabled"], "mode": before["mode"]}))
+		_, _ = admin.rest(http.MethodPut, prefs, jsonBody(t, map[string]any{"categories": before["categories"]}))
 	})
-	status, off := admin.rest(http.MethodPut, prefs, jsonBody(t, map[string]any{"shares_enabled": false, "mode": "immediate"}))
-	if status != http.StatusOK || off["shares_enabled"] != false {
+	status, off := admin.rest(http.MethodPut, prefs, jsonBody(t, map[string]any{"categories": map[string]any{"share": "off", "approval": "immediate"}}))
+	if categories, _ := off["categories"].(map[string]any); status != http.StatusOK || categories["share"] != "off" {
 		t.Fatalf("turning shares off: %d %v", status, off)
 	}
 
@@ -131,7 +132,7 @@ func TestIssue2876_ADisabledSourcesConditionIsNoLongerChecked(t *testing.T) {
 
 	src := issue2121Source(t, c, "acc2876-off")
 	body := issue2149Quiet(mm)
-	body["channels"] = []string{mm, jsonCh}
+	body["recipients"] = map[string]any{"channels": []string{mm, jsonCh}}
 	body["sources"] = map[string]any{src: map[string]any{"unauthorized_percent": map[string]any{"warning": 50, "critical": 0}}}
 	putSettings(t, c, issue2149Path, body)
 
@@ -175,7 +176,7 @@ func TestIssue2876_ADisabledSourcesConditionIsNoLongerChecked(t *testing.T) {
 func TestIssue2876_AHeldAPIChangeIsNotCalledChanged(t *testing.T) {
 	admin := connect(t)
 	env := alertChannel(t, admin)
-	putSettings(t, admin, "/api/v1/admin/settings/api-changes", map[string]any{"channels": []string{chanAlerts}})
+	putSettings(t, admin, "/api/v1/admin/settings/api-changes", alertChannels(chanAlerts))
 	up := newIssue2483Upstream(t, admin, "acc-2876-hold", issue2483V1, `"v1"`)
 	catalog := issue2483Catalog(t, admin, "acc-2876-hold", map[string]any{"source_kind": "url", "source_url": up.url})
 	issue2483Watch(t, admin, catalog, map[string]any{"refresh_interval": "24h", "hold_changes": true, "upstream_url": ""})

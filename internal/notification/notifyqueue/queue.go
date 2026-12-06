@@ -46,20 +46,35 @@ func NewPostgresStore(db *sql.DB) *PostgresStore {
 	return &PostgresStore{db: db}
 }
 
-// Enqueue inserts a pending notification row and fires a best-effort
-// pg_notify so a listening worker wakes without waiting for the next poll.
+// Enqueue inserts a notification row and, for a row to be emailed, fires a
+// best-effort pg_notify so a listening worker wakes without waiting for the
+// next poll. A row of StatusInbox reaches the recipient's Inbox and is never
+// claimed (#2906).
 func (s *PostgresStore) Enqueue(ctx context.Context, n notification.Notification) error {
 	payload, err := json.Marshal(n.Payload)
 	if err != nil {
 		return fmt.Errorf("encoding notification payload: %w", err)
 	}
-	// A zero ScheduledFor means "now": stamp it with the database clock,
-	// not the Go clock, so the claim predicate (scheduled_for <= NOW())
-	// sees the row immediately regardless of host/DB clock skew.
-	var scheduled any
-	if !n.ScheduledFor.IsZero() {
-		scheduled = n.ScheduledFor
+	if _, err = s.db.ExecContext(ctx, insertNotification, insertArgs(n, payload)...); err != nil {
+		return fmt.Errorf("enqueueing notification: %w", err)
 	}
+	if n.Status != notification.StatusInbox {
+		// Best-effort wakeup; the worker's poll ticker is the fallback.
+		_, _ = s.db.ExecContext(ctx, `SELECT pg_notify($1, '')`, NotifyChannel)
+	}
+	return nil
+}
+
+// insertNotification writes one row. A zero scheduled_for or visible_at means
+// "now" by the database clock, not the Go clock, so the claim predicate
+// (scheduled_for <= NOW()) and the Inbox (visible_at <= NOW()) see the row at
+// once regardless of host/DB clock skew.
+const insertNotification = `INSERT INTO notifications
+	(recipient, category, payload, digest, scheduled_for, channel, status, visible_at)
+	VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), $6, $7, COALESCE($8, NOW()))`
+
+// insertArgs binds insertNotification's parameters for n.
+func insertArgs(n notification.Notification, payload []byte) []any {
 	// An empty channel is stored as NULL rather than as '': the claim's
 	// transport predicate and the partial index both read "addressed to a
 	// channel" as "channel IS NOT NULL", and an empty string would be a
@@ -68,21 +83,24 @@ func (s *PostgresStore) Enqueue(ctx context.Context, n notification.Notification
 	if n.Channel != "" {
 		channel = n.Channel
 	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO notifications (recipient, category, payload, digest, scheduled_for, channel)
-		 VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), $6)`,
-		n.Recipient, n.Category, payload, n.Digest, scheduled, channel)
-	if err != nil {
-		return fmt.Errorf("enqueueing notification: %w", err)
+	status := n.Status
+	if status == "" {
+		status = notification.StatusPending
 	}
-	// Best-effort wakeup; the worker's poll ticker is the fallback.
-	_, _ = s.db.ExecContext(ctx, `SELECT pg_notify($1, '')`, NotifyChannel)
-	return nil
+	return []any{n.Recipient, n.Category, payload, n.Digest, nullTime(n.ScheduledFor), channel, status, nullTime(n.VisibleAt)}
+}
+
+// nullTime is nil for the zero time, which the insert reads as NOW().
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t
 }
 
 // notificationColumns is the scan list shared by the claim queries.
 const notificationColumns = `id, recipient, category, payload, digest, status,
-	attempts, last_error, scheduled_for, sent_at, created_at, channel`
+	attempts, last_error, scheduled_for, sent_at, created_at, channel, visible_at`
 
 // channelRowClause matches a row addressed to a channel destination rather
 // than to a person: the recipient carries the channel prefix. An email
@@ -215,14 +233,27 @@ func (s *PostgresStore) Fail(ctx context.Context, ids []int64, sendErr string) e
 	return nil
 }
 
-// PurgeOld deletes resolved rows past retention and unresolved rows past
-// their delivery-relevance window.
-func (s *PostgresStore) PurgeOld(ctx context.Context, resolvedRetention, pendingTTL time.Duration) (int64, error) {
+// PurgeOld marks a person's email not sent within r.PendingTTL failed, so it
+// stays in their Inbox, then deletes a person's rows past the Inbox's
+// retention and a channel destination's rows past theirs. Two statements:
+// one statement that updated and deleted the same row would leave which one
+// won unspecified.
+func (s *PostgresStore) PurgeOld(ctx context.Context, r notification.Retention) (int64, error) {
+	pending := int(r.PendingTTL.Seconds())
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE notifications
+		    SET status = 'failed', locked_until = NULL, last_error = $2
+		  WHERE status IN ('pending', 'sending') AND `+personRowClause+`
+		    AND created_at < NOW() - ($1 || ' seconds')::INTERVAL`,
+		pending, fmt.Sprintf("not sent within %d days", pending/secondsPerDay)); err != nil {
+		return 0, fmt.Errorf("marking unsent notifications failed: %w", err)
+	}
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM notifications
-		  WHERE (status IN ('sent', 'failed') AND created_at < NOW() - ($1 || ' seconds')::INTERVAL)
-		     OR (status IN ('pending', 'sending') AND created_at < NOW() - ($2 || ' seconds')::INTERVAL)`,
-		int(resolvedRetention.Seconds()), int(pendingTTL.Seconds()))
+		  WHERE (`+personRowClause+` AND created_at < NOW() - ($3 || ' seconds')::INTERVAL)
+		     OR (`+channelRowClause+` AND status IN ('sent', 'failed') AND created_at < NOW() - ($1 || ' seconds')::INTERVAL)
+		     OR (`+channelRowClause+` AND status IN ('pending', 'sending') AND created_at < NOW() - ($2 || ' seconds')::INTERVAL)`,
+		int(r.Resolved.Seconds()), pending, int(r.Inbox.Seconds()))
 	if err != nil {
 		return 0, fmt.Errorf("purging notifications: %w", err)
 	}
@@ -233,6 +264,14 @@ func (s *PostgresStore) PurgeOld(ctx context.Context, resolvedRetention, pending
 	return n, nil
 }
 
+// personRowClause matches a row addressed to a person: everything that is
+// not a channel destination's row, an email channel's fanned-out rows
+// included.
+const personRowClause = `recipient NOT LIKE 'channel:%'`
+
+// secondsPerDay converts the pending window to the days its error names.
+const secondsPerDay = 24 * 60 * 60
+
 // scanNotification reads a full notifications row.
 func scanNotification(row interface{ Scan(dest ...any) error }) (*notification.Notification, error) {
 	var n notification.Notification
@@ -240,7 +279,7 @@ func scanNotification(row interface{ Scan(dest ...any) error }) (*notification.N
 	var sentAt sql.NullTime
 	var channel sql.NullString
 	if err := row.Scan(&n.ID, &n.Recipient, &n.Category, &payload, &n.Digest,
-		&n.Status, &n.Attempts, &n.LastError, &n.ScheduledFor, &sentAt, &n.CreatedAt, &channel); err != nil {
+		&n.Status, &n.Attempts, &n.LastError, &n.ScheduledFor, &sentAt, &n.CreatedAt, &channel, &n.VisibleAt); err != nil {
 		return nil, err //nolint:wrapcheck // callers add context per call site
 	}
 	if err := json.Unmarshal(payload, &n.Payload); err != nil {

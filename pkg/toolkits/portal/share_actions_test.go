@@ -190,7 +190,7 @@ func TestShareByName(t *testing.T) {
 	}}
 	tk := shareToolkit(t, shares, dir)
 	notifier := &recordingShareNotifier{}
-	tk.SetFeedbackNotifications(notifier, nil)
+	tk.SetFeedbackNotifications(notifier)
 
 	res := callManage(ownerCtx(), t, tk, manageAssetInput{
 		Action: actionShare, AssetID: shareAssetID, Recipient: "John",
@@ -384,7 +384,7 @@ func TestShareLinkDefaultsToAuthenticatedAndNeverExpires(t *testing.T) {
 	shares := &recordingShareStore{}
 	notifier := &recordingShareNotifier{}
 	tk := shareToolkit(t, shares, nil)
-	tk.SetFeedbackNotifications(notifier, nil)
+	tk.SetFeedbackNotifications(notifier)
 
 	res := callManage(ownerCtx(), t, tk, manageAssetInput{Action: actionShare, AssetID: shareAssetID})
 	assert.False(t, res.IsError, resultText(t, res))

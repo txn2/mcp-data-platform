@@ -63,13 +63,21 @@ type fakeSources struct {
 
 func (f *fakeSources) List(context.Context) ([]whsource.Source, error) { return f.list, f.err }
 
-type sender struct{ keys []string }
+type sender struct{ keys, told []string }
 
 // Send records the key without its episode, the time the level began.
 func (s *sender) Send(_ context.Context, _ []string, key string, _ notification.Payload) int {
 	s.keys = append(s.keys, key[:strings.LastIndex(key, ":")])
 	return 1
 }
+
+// Tell records each notice told to people, by its title.
+func (s *sender) Tell(_ context.Context, to notification.Routing, p notification.Payload) int {
+	s.told = append(s.told, p.ItemTitle)
+	return len(to.People)
+}
+
+func (*sender) Check(context.Context, notification.Routing) error { return nil }
 
 type memStore struct{ rows map[string]levelalert.Record }
 
@@ -112,7 +120,7 @@ func newService(t *testing.T, settings *fakeSettings, reader *fakeReader, source
 func TestPassWalksSpoolAgeAndResolves(t *testing.T) {
 	ctx := context.Background()
 	settings := &fakeSettings{stored: &settingsjson.Stored[Settings]{Value: Defaults()}}
-	settings.stored.Value.Channels = []string{"ops"}
+	settings.stored.Value.Recipients = notification.Routing{Channels: []string{"ops"}}
 	reader := &fakeReader{}
 	svc, s := newService(t, settings, reader, &fakeSources{list: []whsource.Source{{Name: "esp", Enabled: true}}})
 	at := func(age time.Duration) []whstore.SpoolState {

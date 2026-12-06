@@ -32,6 +32,8 @@ func (h *Handler) registerSettingsRoutes() {
 		Storage:          h.deps.StorageSettings,
 		WebhookAlert:     h.deps.WebhookAlert,
 		Channels:         h.deps.NotificationChannels,
+		Recipients:       h.deps.AlertRecipients,
+		Directory:        h.deps.AlertDirectory,
 		SendChannelTest:  h.deps.SendChannelTest,
 		ChannelActivity:  h.deps.ChannelActivity,
 		ConnectionExists: h.deps.APIConnectionExists,

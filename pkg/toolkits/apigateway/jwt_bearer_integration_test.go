@@ -168,7 +168,7 @@ func (*mailQueue) ClaimDigest(context.Context, time.Duration, notification.Trans
 func (*mailQueue) MarkSent(context.Context, []int64) error                     { return nil }
 func (*mailQueue) Retry(context.Context, []int64, string, time.Duration) error { return nil }
 func (*mailQueue) Fail(context.Context, []int64, string) error                 { return nil }
-func (*mailQueue) PurgeOld(context.Context, time.Duration, time.Duration) (int64, error) {
+func (*mailQueue) PurgeOld(context.Context, notification.Retention) (int64, error) {
 	return 0, nil
 }
 
@@ -220,7 +220,7 @@ func TestJWTBearerRefusalReachesTheAlert_Integration(t *testing.T) {
 	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
 	t.Cleanup(enq.Close)
 	alerter := connalert.NewAlerter(connalert.Config{
-		Settings: fixedSettings{s: connalert.Settings{Enabled: true, Recipients: []string{"oncall@example.com"}}},
+		Settings: fixedSettings{s: connalert.Settings{Enabled: true, Recipients: notification.Routing{People: []string{"oncall@example.com"}}}},
 		Alerts:   alerts,
 		Enqueuer: enq,
 		BaseURL:  "https://platform.example.com",

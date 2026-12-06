@@ -50,7 +50,7 @@ type mockThreadStore struct {
 	respondedThreadID string
 	respondedResult   string
 	respondErr        error
-	signoffCount      int
+	signers           []threads.Signer
 	signoffErr        error
 	lastCreated       *threads.Thread
 	lastFirstEvent    *threads.ThreadEvent
@@ -105,8 +105,8 @@ func (m *mockThreadStore) CountOpenByTargets(_ context.Context, _ string, ids []
 	return m.counts, m.countErr
 }
 
-func (m *mockThreadStore) CountSignoffs(_ context.Context, _, _ string, _ bool) (int, error) {
-	return m.signoffCount, m.signoffErr
+func (m *mockThreadStore) Signoffs(_ context.Context, _, _ string, _ bool) ([]threads.Signer, error) {
+	return m.signers, m.signoffErr
 }
 
 func (m *mockThreadStore) LinkInsight(_ context.Context, threadIDs []string, insightID, _, _ string) ([]string, error) {

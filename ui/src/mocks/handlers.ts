@@ -39,7 +39,7 @@ import { appdbHandlers } from "./handlers/appdb";
 import { applicationHandlers } from "./handlers/applications";
 import { applicationIdentityHandlers } from "./handlers/applicationIdentity";
 import { siteHandlers } from "./handlers/sites";
-import { approvalHandlers } from "./handlers/approvals";
+import { approvalHandlers, mockApprovalRequests } from "./handlers/approvals";
 import { scriptHandlers } from "./handlers/scripts";
 import { handlerRouteMocks } from "./handlers/handlerRoutes";
 import { sessionHandlers } from "./handlers/sessions";
@@ -172,11 +172,41 @@ function promptAttachmentList(promptId: string) {
 
 const ADMIN_BASE = "/api/v1/admin";
 
+// Routing is who one alert tells (#2909), as every alert's settings carry it.
+type Routing = { people: string[]; personas: string[]; channels: string[] };
+
+const routingEmpty = (r: Routing) => r.people.length + r.personas.length + r.channels.length === 0;
+
+// applyRouting writes a PUT's recipients over the stored ones as the server
+// does: a list left out keeps the stored one, addresses are lowercased.
+function applyRouting(stored: Routing, input: unknown): Routing {
+  const inp = (input ?? {}) as Partial<Record<keyof Routing, unknown>>;
+  const list = (v: unknown, keep: string[], lower = false) =>
+    Array.isArray(v) ? v.map((x) => String(x).trim()).map((x) => (lower ? x.toLowerCase() : x)).filter(Boolean) : keep;
+  return {
+    people: list(inp.people, stored.people, true),
+    personas: list(inp.personas, stored.personas),
+    channels: list(inp.channels, stored.channels),
+  };
+}
+
+// The personas an alert may name in the mock admin API, with their people.
+const mockAlertPersonas = [
+  { name: "admin", display_name: "Administrator", people: 2 },
+  { name: "analyst", display_name: "Data Analyst", people: 24 },
+  { name: "data-engineer", display_name: "Data Engineer", people: 0 },
+];
+
+// mockPersonaPeople is who each mock persona reaches now.
+const mockPersonaPeople: Record<string, string[]> = {
+  admin: ["admin@example.com", "sarah.chen@example.com"],
+  analyst: Array.from({ length: 24 }, (_, i) => `analyst${i + 1}@example.com`),
+  "data-engineer": [],
+};
+
 // The General feedback list the mock admin API answers (#2603).
 const mockGeneralFeedback = {
-  personas: ["admin"],
-  recipients: ["data-requests@example.com"],
-  channels: [],
+  recipients: { people: ["data-requests@example.com"], personas: ["admin"], channels: [] } as Routing,
   acknowledge_author: false,
   people: ["admin@example.com", "data-requests@example.com", "ops@example.com"],
   persona_options: [
@@ -1071,8 +1101,7 @@ type ReviewQueueAlertState = {
   pending_threshold: number;
   oldest_pending_days: number;
   cooldown_hours: number;
-  recipients: string[];
-  channels: string[];
+  recipients: Routing;
   updated_by: string;
   updated_at: string;
   warnings: string[];
@@ -1083,8 +1112,7 @@ const reviewQueueAlerts: Record<string, ReviewQueueAlertState> = {
     pending_threshold: 25,
     oldest_pending_days: 30,
     cooldown_hours: 24,
-    recipients: ["sarah.chen@example.com"],
-    channels: [],
+    recipients: { people: ["sarah.chen@example.com"], personas: [], channels: [] },
     updated_by: "sarah.chen@example.com",
     updated_at: "2026-07-28T09:15:00Z",
     warnings: [],
@@ -1094,8 +1122,7 @@ const reviewQueueAlerts: Record<string, ReviewQueueAlertState> = {
     pending_threshold: 5,
     oldest_pending_days: 2,
     cooldown_hours: 12,
-    recipients: ["sarah.chen@example.com"],
-    channels: [],
+    recipients: { people: ["sarah.chen@example.com"], personas: ["admin"], channels: [] },
     updated_by: "sarah.chen@example.com",
     updated_at: "2026-11-13T09:15:00Z",
     warnings: [],
@@ -1107,10 +1134,8 @@ const reviewQueueAlerts: Record<string, ReviewQueueAlertState> = {
 function reviewQueueAlertWarnings(alert: ReviewQueueAlertState): string[] {
   if (!alert.enabled) return [];
   const out: string[] = [];
-  if (alert.recipients.length === 0 && alert.channels.length === 0) {
-    out.push(
-      "no recipients or channels are configured, so no alert will be delivered; add an address or a channel",
-    );
+  if (routingEmpty(alert.recipients)) {
+    out.push("no people, personas or channels are configured, so no alert will be delivered; add a recipient");
   }
   if (alert.pending_threshold <= 0 && alert.oldest_pending_days <= 0) {
     out.push(
@@ -1126,17 +1151,16 @@ function reviewQueueAlertWarnings(alert: ReviewQueueAlertState): string[] {
 const connectionAlert = {
   enabled: true,
   escalate_after_hours: 24,
-  recipients: ["platform-admin@example.com"],
-  channels: ["ops-alerts"],
+  recipients: { people: ["platform-admin@example.com"], personas: [], channels: ["ops-alerts"] } as Routing,
   updated_by: "sarah.chen@example.com",
   updated_at: "2026-09-11T16:40:00Z",
   warnings: [] as string[],
 };
 
-// scriptRunAlert names the channels a failed scheduled run is posted to
-// (#1724).
+// scriptRunAlert names who else is told of a failed scheduled run (#1724,
+// #2909); the automation's owner always is.
 const scriptRunAlert = {
-  channels: ["ops-alerts"],
+  recipients: { people: [], personas: [], channels: ["ops-alerts"] } as Routing,
   updated_by: "sarah.chen@example.com",
   updated_at: "2026-10-10T09:00:00Z",
 };
@@ -1144,13 +1168,10 @@ const scriptRunAlert = {
 // connectionAlertWarnings mirrors the server's check for an enabled alert that
 // escalates nowhere.
 function connectionAlertWarnings(): string[] {
-  if (!connectionAlert.enabled || connectionAlert.recipients.length > 0 || connectionAlert.channels.length > 0) {
+  if (!connectionAlert.enabled || !routingEmpty(connectionAlert.recipients)) {
     return [];
   }
-  return [
-    "no escalation recipients or channels are configured, so only the person who authorized a " +
-      "connection is told when it is revoked",
-  ];
+  return ["no people, personas or channels are configured, so only the person who authorized a connection is told when it is revoked"];
 }
 
 // mockNotificationRows backs both delivery-history surfaces: the admin
@@ -1234,15 +1255,48 @@ const mockNotificationRows = [
   },
 ];
 
+// Each kind's email choice (#2906); everything reaches the Inbox whatever it is.
 const notificationPrefs = {
-  mode: "immediate",
-  shares_enabled: true,
-  comments_enabled: true,
-  mentions_enabled: true,
+  categories: {
+    share: "immediate",
+    comment: "daily",
+    mention: "immediate",
+    approval: "immediate",
+    alert: "immediate",
+    script_run: "immediate",
+    connection_auth: "immediate",
+    review_queue: "off",
+    verification: "immediate",
+    channel: "immediate",
+  } as Record<string, string>,
   // Server-computed from the stored SMTP settings; the mock SMTP section is
   // enabled with a host, so delivery is available here.
   delivery_available: true,
+  inbox_retention_days: 90,
 };
+
+// What a person reads in their Inbox's Notifications tab (#2906): no delivery
+// state, an excerpt of what was said.
+const EXCERPTS: Record<number, string> = {
+  5121: "Use the March tab for the board numbers.",
+  5120: "@marcus can you confirm the EMEA split before I publish?",
+  5119: "Fixed the join on billing month; refunds are counted once now.",
+};
+const inboxRows = () =>
+  mockNotificationRows
+    .filter((n) => !n.recipient.startsWith("channel:"))
+    .map((n) => ({
+      id: n.id,
+      category: n.category,
+      kind: n.category,
+      subject: n.subject,
+      item_title: n.item_title,
+      actor: n.actor,
+      excerpt: EXCERPTS[n.id],
+      link: n.link,
+      received_at: n.created_at,
+      unread: n.id >= 5120,
+    }));
 
 function parseDuration(s: string): number {
   const match = s.match(/^(\d+)(h|m|s)$/);
@@ -2987,6 +3041,86 @@ export const handlers = [
     return HttpResponse.json({ data, total: data.length, limit: 50, offset: 0 });
   }),
 
+  // Waiting on you (#2907): every source's entries, newest first.
+  http.get(`${PORTAL_BASE}/waiting`, () => {
+    const labels: Record<string, string> = { "ast-001": "Q4 Revenue Dashboard", "col-001": "Q4 Performance Review" };
+    const about = (t: (typeof portalThreads)[number]) => ({
+      type: t.target_type,
+      id: t.asset_id ?? t.collection_id ?? t.prompt_id ?? "",
+      title: labels[t.asset_id ?? t.collection_id ?? t.prompt_id ?? ""],
+    });
+    const threads = (kind: "feedback" | "validation", keep: (t: (typeof portalThreads)[number]) => boolean) =>
+      portalThreads
+        .filter((t) => keep(t) && !t.deleted_at)
+        .map((t) => ({
+          kind,
+          id: t.id,
+          title: t.title || "Feedback",
+          asked_by: kind === "feedback" ? t.author_email : undefined,
+          about: about(t),
+          since: t.updated_at,
+          link: `/portal/feedback#thread-${t.id}`,
+          record: { ...t, target_label: about(t).title, event_count: 2, last_event_at: t.updated_at },
+        }));
+    const data = [
+      ...mockApprovalRequests
+        .filter((r) => r.status === "pending")
+        .map((r) => ({
+          kind: "approval",
+          id: r.id,
+          title: `Make ${r.script_name ?? r.site_name ?? "it"} public`,
+          asked_by: r.requester_email,
+          since: r.created_at,
+          link: `/portal/approvals/${r.id}`,
+          record: r,
+        })),
+      ...mockAccessRequests
+        .filter((r) => r.status === "pending")
+        .map((r) => ({
+          kind: "access_request",
+          id: r.id,
+          title: `${r.requester_email} asks to open ${r.target_name ?? "an item of yours"}`,
+          asked_by: r.requester_email,
+          about: { type: r.target_type, id: r.target_id, title: r.target_name },
+          since: r.created_at,
+          link: `/portal/${r.target_type}s/${r.target_id}`,
+          record: r,
+        })),
+      ...threads("feedback", (t) => t.status === "open" && t.requires_resolution),
+      ...threads("validation", (t) => t.validation_state === "pending"),
+      // An unread mention is the notification that named the reader, as the
+      // server's mention source lists it.
+      ...portalThreads
+        .filter((t) => mentionedThreadIDs.has(t.id) && !t.deleted_at)
+        .map((t, i) => {
+          const title = about(t).title ?? "a thread";
+          const record = {
+            id: 6100 + i,
+            category: "mention",
+            kind: "mention",
+            subject: `${t.author_email} mentioned you on "${title}"`,
+            item_id: t.id,
+            item_title: title,
+            actor: t.author_email,
+            excerpt: t.first_message,
+            received_at: t.updated_at,
+            unread: true,
+          };
+          return {
+            kind: "mention",
+            id: String(record.id),
+            title: record.subject,
+            asked_by: t.author_email,
+            about: { type: "thread", id: t.id, title },
+            since: t.updated_at,
+            link: `/portal/feedback#thread-${t.id}`,
+            record,
+          };
+        }),
+    ].sort((a, b) => b.since.localeCompare(a.since));
+    return HttpResponse.json({ data, total: data.length, unavailable: [], limit: 50, offset: 0 });
+  }),
+
   // Mentions inbox (#627): threads whose timeline named the caller.
   http.get(`${PORTAL_BASE}/worklist/mentions`, () => {
     const data = portalThreads.filter((t) => mentionedThreadIDs.has(t.id) && !t.deleted_at);
@@ -3189,6 +3323,23 @@ export const handlers = [
   http.put(`${ADMIN_BASE}/settings/embed-hosts`, async ({ request }) => {
     const body = (await request.json()) as { hosts: string[] };
     return HttpResponse.json({ hosts: body.hosts.map((h) => (h.startsWith("https://") ? h : `https://${h}`)), configured: mockEmbedHosts });
+  }),
+  // Who an alert's recipients tell now (#2909), resolved as the server does.
+  http.post(`${ADMIN_BASE}/settings/alert-recipients/resolve`, async ({ request }) => {
+    const to = applyRouting({ people: [], personas: [], channels: [] }, await request.json());
+    const known = new Set(mockAlertPersonas.map((p) => p.name));
+    const people = [...new Set([...to.people, ...to.personas.flatMap((p) => mockPersonaPeople[p] ?? [])])];
+    const channels = ["ops-alerts", "ops-email"];
+    return HttpResponse.json({
+      people,
+      channels: to.channels.filter((c) => channels.includes(c)).length,
+      persona_options: mockAlertPersonas,
+      unknown_personas: to.personas.filter((p) => !known.has(p)),
+      empty_personas: to.personas.filter((p) => known.has(p) && (mockPersonaPeople[p] ?? []).length === 0),
+      unknown_channels: to.channels.filter((c) => !channels.includes(c)),
+      disabled_channels: [],
+      no_account: to.people.filter((p) => !p.endsWith("@example.com")),
+    });
   }),
   // Who hears about a General feedback post (#2603): the administrator
   // persona and a team address, before anyone has saved the list.
@@ -4570,13 +4721,7 @@ export const handlers = [
     const body = (await request.json()) as Record<string, unknown>;
     connectionAlert.enabled = Boolean(body.enabled);
     connectionAlert.escalate_after_hours = Number(body.escalate_after_hours ?? 24);
-    // The server normalizes recipients to the bare, lowercased address.
-    connectionAlert.recipients = (Array.isArray(body.recipients) ? body.recipients : [])
-      .map((r) => String(r).trim().toLowerCase());
-    // An absent channels field keeps the stored list, as the server does.
-    if (Array.isArray(body.channels)) {
-      connectionAlert.channels = body.channels.map((c) => String(c).trim()).filter(Boolean);
-    }
+    connectionAlert.recipients = applyRouting(connectionAlert.recipients, body.recipients);
     connectionAlert.updated_by = "sarah.chen@example.com";
     connectionAlert.updated_at = new Date().toISOString();
     connectionAlert.warnings = connectionAlertWarnings();
@@ -4591,9 +4736,7 @@ export const handlers = [
 
   http.put(`${ADMIN_BASE}/settings/script-run-alert`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
-    if (Array.isArray(body.channels)) {
-      scriptRunAlert.channels = body.channels.map((c) => String(c).trim()).filter(Boolean);
-    }
+    scriptRunAlert.recipients = applyRouting(scriptRunAlert.recipients, body.recipients);
     scriptRunAlert.updated_by = "sarah.chen@example.com";
     scriptRunAlert.updated_at = new Date().toISOString();
     return HttpResponse.json(scriptRunAlert);
@@ -4614,13 +4757,7 @@ export const handlers = [
       alert.pending_threshold = Number(body.pending_threshold ?? 0);
       alert.oldest_pending_days = Number(body.oldest_pending_days ?? 0);
       alert.cooldown_hours = Number(body.cooldown_hours ?? 24);
-      // The server normalizes recipients to the bare, lowercased address.
-      alert.recipients = (Array.isArray(body.recipients) ? body.recipients : [])
-        .map((r) => String(r).trim().toLowerCase());
-      // An absent channels field keeps the stored list, as the server does.
-      if (Array.isArray(body.channels)) {
-        alert.channels = body.channels.map((c) => String(c).trim()).filter(Boolean);
-      }
+      alert.recipients = applyRouting(alert.recipients, body.recipients);
       alert.updated_by = "sarah.chen@example.com";
       alert.updated_at = new Date().toISOString();
       alert.warnings = reviewQueueAlertWarnings(alert);
@@ -4711,18 +4848,9 @@ export const handlers = [
   }),
 
   http.put(`${PORTAL_BASE}/notification-prefs`, async ({ request }) => {
-    const body = (await request.json()) as Record<string, unknown>;
-    // Partial update: omitted fields are left unchanged.
-    if (typeof body.mode === "string") notificationPrefs.mode = body.mode;
-    if (typeof body.shares_enabled === "boolean") {
-      notificationPrefs.shares_enabled = body.shares_enabled;
-    }
-    if (typeof body.mentions_enabled === "boolean") {
-      notificationPrefs.mentions_enabled = body.mentions_enabled;
-    }
-    if (typeof body.comments_enabled === "boolean") {
-      notificationPrefs.comments_enabled = body.comments_enabled;
-    }
+    const body = (await request.json()) as { categories?: Record<string, string> };
+    // A category not named is left unchanged.
+    Object.assign(notificationPrefs.categories, body.categories ?? {});
     return HttpResponse.json(notificationPrefs);
   }),
 
@@ -4779,25 +4907,18 @@ export const handlers = [
 
   // The portal endpoint is self-scoped server-side: it takes no recipient, so
   // the mock returns the same rows regardless of who asks.
-  http.get(`${PORTAL_BASE}/notifications`, () => {
-    return HttpResponse.json({
-      // A row addressed to a channel destination is nobody's own history.
-      data: mockNotificationRows
-        .filter((n) => !n.recipient.startsWith("channel:"))
-        .map(
-          ({ recipient: _recipient, attempts: _attempts, last_error: _lastError, scheduled_for: _scheduled, ...item }) =>
-            item,
-        ),
-      total: mockNotificationRows.filter((n) => !n.recipient.startsWith("channel:")).length,
-      page: 1,
-      per_page: 20,
-      retention_days: 30,
-    });
+  http.get(`${PORTAL_BASE}/notifications`, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    // A row addressed to a channel destination is nobody's own Inbox.
+    const data = inboxRows().filter(
+      (n) => (!q.get("category") || n.category === q.get("category")) && (q.get("unread") !== "true" || n.unread),
+    );
+    return HttpResponse.json({ data, total: data.length, page: 1, per_page: 20, retention_days: 90 });
   }),
 
   // The portal's unread notifications (#2512), self-scoped like the list.
   http.get(`${PORTAL_BASE}/notifications/unread-count`, () =>
-    HttpResponse.json({ unread: mockNotificationRows.filter((n) => !n.recipient.startsWith("channel:")).length > 0 ? 1 : 0 }),
+    HttpResponse.json({ unread: inboxRows().filter((n) => n.unread).length }),
   ),
   http.post(`${PORTAL_BASE}/notifications/read`, () => HttpResponse.json({ marked: 1 })),
 

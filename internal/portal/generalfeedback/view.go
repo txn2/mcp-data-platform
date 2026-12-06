@@ -38,12 +38,12 @@ type View struct {
 // View reads the list with what it resolves to.
 func (s *Service) View(ctx context.Context) View {
 	st := s.stored(ctx)
-	v := View{Settings: st.Value, People: s.people(ctx, st.Value), Warnings: []string{}, PersonaOptions: []PersonaOption{}}
+	v := View{Settings: st.Value.normalized(), People: s.people(ctx, st.Value), Warnings: []string{}, PersonaOptions: []PersonaOption{}}
 	slices.Sort(v.People)
 	if v.People == nil {
 		v.People = []string{}
 	}
-	if len(v.People) == 0 && len(st.Value.Channels) == 0 {
+	if len(v.People) == 0 && len(st.Value.Recipients.Channels) == 0 {
 		v.Warnings = append(v.Warnings, WarningReachesNobody)
 	}
 	if s.d.Personas != nil {
@@ -59,19 +59,6 @@ func (s *Service) View(ctx context.Context) View {
 		at := st.UpdatedAt
 		v.UpdatedAt = &at
 	}
-	ensureLists(&v.Settings)
+	v.Settings = v.normalized()
 	return v
-}
-
-// ensureLists writes an empty list as [] rather than null.
-func ensureLists(s *Settings) {
-	if s.Personas == nil {
-		s.Personas = []string{}
-	}
-	if s.Recipients == nil {
-		s.Recipients = []string{}
-	}
-	if s.Channels == nil {
-		s.Channels = []string{}
-	}
 }

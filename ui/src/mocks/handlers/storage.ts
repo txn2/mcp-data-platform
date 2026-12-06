@@ -14,7 +14,7 @@ const ADMIN_BASE = "/api/v1/admin";
 const storageSettings: StorageSettings = structuredClone(mockStorageSettings);
 
 const webhookAlert: WebhookAlertSettings = {
-  channels: ["ops-alerts"],
+  recipients: { people: [], personas: [], channels: ["ops-alerts"] },
   spool_fill_percent: { warning: 50, critical: 80 },
   spool_age_percent: { warning: 25, critical: 60 },
   drain_failures: { warning: 3, critical: 10 },

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useId } from "react";
+import { Fragment, useState, useEffect, useCallback, useId } from "react";
 import {
   useSMTPSettings,
   useIntegrations,
@@ -30,6 +30,7 @@ import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { DetailList, DetailListGroupLabel, DetailListItem, MasterDetail } from "./MasterDetail";
 import {
   SECTION_GROUPS,
+  SETTINGS_LINKS,
   SETTINGS_SECTIONS,
   isSettingsSection,
   settingsSectionFor,
@@ -346,18 +347,25 @@ export function AdminSettingsPage({
               <div key={group}>
                 <DetailListGroupLabel>{group}</DetailListGroupLabel>
                 {SETTINGS_SECTIONS.filter((sec) => sec.group === group).map((sec) => (
-                  <DetailListItem key={sec.id} selected={sec.id === current} onClick={() => go(sec.id)}>
-                    <span className="flex items-center justify-between gap-2 text-sm font-medium">
-                      {sec.label}
-                      {status[sec.id] && (
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
-                          title={status[sec.id]}
-                          aria-label={status[sec.id]}
-                        />
-                      )}
-                    </span>
-                  </DetailListItem>
+                  <Fragment key={sec.id}>
+                    <DetailListItem selected={sec.id === current} onClick={() => go(sec.id)}>
+                      <span className="flex items-center justify-between gap-2 text-sm font-medium">
+                        {sec.label}
+                        {status[sec.id] && (
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                            title={status[sec.id]}
+                            aria-label={status[sec.id]}
+                          />
+                        )}
+                      </span>
+                    </DetailListItem>
+                    {SETTINGS_LINKS.filter((l) => l.after === sec.id).map((l) => (
+                      <DetailListItem key={l.path} selected={false} onClick={() => onNavigate(l.path)}>
+                        <span className="text-sm font-medium">{l.label}</span>
+                      </DetailListItem>
+                    ))}
+                  </Fragment>
                 ))}
               </div>
             ))}
@@ -375,17 +383,24 @@ export function AdminSettingsPage({
             className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             value={current}
             onChange={(e) => {
-              if (isSettingsSection(e.target.value)) go(e.target.value);
+              const link = SETTINGS_LINKS.find((l) => l.path === e.target.value);
+              if (link) onNavigate(link.path);
+              else if (isSettingsSection(e.target.value)) go(e.target.value);
             }}
           >
             {SECTION_GROUPS.map((group) => (
               <optgroup key={group} label={group}>
-                {SETTINGS_SECTIONS.filter((sec) => sec.group === group).map((sec) => (
+                {SETTINGS_SECTIONS.filter((sec) => sec.group === group).flatMap((sec) => [
                   <option key={sec.id} value={sec.id}>
                     {sec.label}
                     {status[sec.id] ? ` (${status[sec.id]})` : ""}
-                  </option>
-                ))}
+                  </option>,
+                  ...SETTINGS_LINKS.filter((l) => l.after === sec.id).map((l) => (
+                    <option key={l.path} value={l.path}>
+                      {l.label}
+                    </option>
+                  )),
+                ])}
               </optgroup>
             ))}
           </select>

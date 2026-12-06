@@ -18,6 +18,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -25,6 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -85,8 +87,10 @@ func TestRealDB_FeedbackBridge_CaptureLinksThreadAndChain(t *testing.T) {
 	require.NoError(t, err)
 
 	// Assemble the real MCP server with capture_insight, wired to the real
-	// portal toolkit as the bridge so thread linking is gated by the same
-	// owns-or-edit access check as resolve_thread.
+	// portal toolkit as the bridge. A thread is linked only when the portal
+	// lets the caller change its status (#2908), so the toolkit is handed the
+	// real portal handler over the same stores, as the platform hands it its
+	// own HTTP handler, and the portal reads the caller off the self call.
 	portalTk := portalkit.New(portalkit.Config{
 		Name: "test", S3Bucket: "b",
 		AssetStore:      assetStore,
@@ -94,17 +98,37 @@ func TestRealDB_FeedbackBridge_CaptureLinksThreadAndChain(t *testing.T) {
 		ShareStore:      portal.NewNoopShareStore(),
 		CollectionStore: portal.NewNoopCollectionStore(),
 	})
+	selfAuth := portal.NewAuthenticator(nil)
+	portalTk.SetSelfHandler(portal.NewHandler(portal.Deps{
+		AssetStore:      assetStore,
+		ThreadStore:     threadStore,
+		ShareStore:      portal.NewNoopShareStore(),
+		CollectionStore: portal.NewNoopCollectionStore(),
+	}, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, err := selfAuth.Authenticate(r)
+			if err != nil || user == nil {
+				http.Error(w, "unauthenticated", http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(portal.ContextWithUser(r.Context(), user)))
+		})
+	}))
 	tk, err := memorykit.New("test", memStore, nil)
 	require.NoError(t, err)
 	tk.SetThreadLinker(portalTk)
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0"}, nil)
 	// Inject the asset owner's identity the way the real MCP auth middleware
-	// would, so the bridge's per-thread authorization can run.
+	// does, as the platform context and as the caller a self call carries,
+	// so the bridge's per-thread authorization can run.
 	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			ctx = middleware.WithPlatformContext(ctx, &middleware.PlatformContext{
 				UserID: owner, UserEmail: "owner@example.com",
+			})
+			ctx = mcpcontext.WithCaller(ctx, mcpcontext.Caller{
+				UserID: owner, Email: "owner@example.com", AuthType: middleware.AuthTypeAPIKey,
 			})
 			return next(ctx, method, req)
 		}

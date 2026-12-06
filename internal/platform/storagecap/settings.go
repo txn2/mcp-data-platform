@@ -16,9 +16,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 // SettingsSection is the platform_settings section holding the settings. It
@@ -56,7 +56,9 @@ type SeaweedFS struct {
 
 // Settings is the stored configuration.
 type Settings struct {
-	Channels []string `json:"channels"`
+	// Recipients is who the storage alerts are sent to (#2909): people,
+	// each member of a persona, and channels.
+	Recipients notification.Routing `json:"recipients"`
 	// DatabaseLimitBytes is the size the database may reach: its volume, or
 	// the plan's quota. The platform cannot read the database server's disk,
 	// so it is the operator's. Zero is unknown.
@@ -74,7 +76,7 @@ type Settings struct {
 // Defaults is the configuration before anything is written.
 func Defaults() Settings {
 	return Settings{
-		Channels: []string{}, Budgets: map[string]int64{}, HistoryDays: DefaultHistoryDays,
+		Recipients: notification.Routing{}.Normalized(), Budgets: map[string]int64{}, HistoryDays: DefaultHistoryDays,
 		UsedPercent: DefaultUsedPercent, DaysLeft: DefaultDaysLeft,
 	}
 }
@@ -82,9 +84,7 @@ func Defaults() Settings {
 // normalized fills what a stored value leaves empty and marks the days-left
 // thresholds as lower-is-worse, which JSON does not carry.
 func (s Settings) normalized() Settings {
-	if s.Channels == nil {
-		s.Channels = []string{}
-	}
+	s.Recipients = s.Recipients.Normalized()
 	if s.Budgets == nil {
 		s.Budgets = map[string]int64{}
 	}
@@ -100,26 +100,24 @@ func (s Settings) normalized() Settings {
 
 // Input is the write shape. An absent field keeps the stored value.
 type Input struct {
-	Channels           *[]string              `json:"channels,omitempty"`
-	DatabaseLimitBytes *int64                 `json:"database_limit_bytes,omitempty"`
-	Budgets            *map[string]int64      `json:"budgets,omitempty"`
-	SeaweedFS          *SeaweedFS             `json:"seaweedfs,omitempty"`
-	HistoryDays        *int                   `json:"history_days,omitempty"`
-	UsedPercent        *levelalert.Thresholds `json:"used_percent,omitempty"`
-	DaysLeft           *levelalert.Thresholds `json:"days_left,omitempty"`
+	Recipients         *notification.RoutingInput `json:"recipients,omitempty"`
+	DatabaseLimitBytes *int64                     `json:"database_limit_bytes,omitempty"`
+	Budgets            *map[string]int64          `json:"budgets,omitempty"`
+	SeaweedFS          *SeaweedFS                 `json:"seaweedfs,omitempty"`
+	HistoryDays        *int                       `json:"history_days,omitempty"`
+	UsedPercent        *levelalert.Thresholds     `json:"used_percent,omitempty"`
+	DaysLeft           *levelalert.Thresholds     `json:"days_left,omitempty"`
 }
 
 // Apply returns stored with in written over it, or the first reason in is
-// invalid. Whether each channel exists is checked by the route.
+// invalid. Whether each persona and channel exists is checked by the route.
 func (in Input) Apply(stored Settings) (Settings, error) {
 	out := stored.normalized()
-	if in.Channels != nil {
-		names := notifyalert.Normalize(*in.Channels)
-		if len(names) > notifyalert.MaxChannels {
-			return out, fmt.Errorf("at most %d channels may be configured", notifyalert.MaxChannels)
-		}
-		out.Channels = names
+	recipients, err := in.Recipients.Apply(out.Recipients)
+	if err != nil {
+		return out, err //nolint:wrapcheck // the message is the refusal the route answers with
 	}
+	out.Recipients = recipients
 	if err := in.applyStores(&out); err != nil {
 		return out, err
 	}

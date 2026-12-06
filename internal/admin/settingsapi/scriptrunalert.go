@@ -19,7 +19,7 @@ func registerScriptRunAlert(mux *http.ServeMux, h *handler) {
 // setScriptRunAlert handles PUT /api/v1/admin/settings/script-run-alert.
 //
 // @Summary      Update scheduled-run failure alert settings
-// @Description  Sets the notification channels a failed scheduled run is posted to. An absent channels field keeps the stored list and an empty one clears it; a name no channel is stored under is refused.
+// @Description  Sets who is told of a failed scheduled run besides the automation's owner, who is always told: people by address, each member of a persona when the alert is sent, and notification channels. A list left out keeps the stored one and an empty one clears it; a persona or channel that does not exist is refused.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -35,20 +35,17 @@ func (h *handler) setScriptRunAlert(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if msg := req.Validate(); msg != "" {
-		writeError(w, http.StatusBadRequest, msg)
-		return
-	}
 	stored, err := scriptalert.SettingsOf(r.Context(), h.cfg.ScriptRunAlert)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "reading scheduled-run failure alert settings failed")
 		return
 	}
-	next := req.Settings()
-	if req.Channels == nil {
-		next.Channels = stored.Channels
+	next, err := req.Settings(stored.Recipients)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
-	if !h.channelsExist(w, r, next.Channels) {
+	if !h.routingValid(w, r, next.Recipients) {
 		return
 	}
 	author := h.cfg.Author(r)
@@ -63,7 +60,7 @@ func (h *handler) setScriptRunAlert(w http.ResponseWriter, r *http.Request) {
 // getScriptRunAlert handles GET /api/v1/admin/settings/script-run-alert.
 //
 // @Summary      Get scheduled-run failure alert settings
-// @Description  Returns the notification channels a failed scheduled run of any managed script is posted to, beside the email its owner receives. Empty before an operator has named any.
+// @Description  Returns who is told of a failed scheduled run of any managed script besides its owner, who is always told: people, personas and notification channels. Empty before an operator has named any.
 // @Tags         Settings
 // @Produce      json
 // @Success      200  {object}  scriptalert.SettingsView

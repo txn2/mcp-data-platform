@@ -297,6 +297,7 @@ func TestIssue1648_SignedJWTPresentsTheConfiguredAssertion(t *testing.T) {
 
 	before := time.Now()
 	seen := issue1648Claims(t, c, conn, nil)
+	after := time.Now()
 
 	if seen["iss"] != issue1648Issuer {
 		t.Errorf("iss = %v, want %q", seen["iss"], issue1648Issuer)
@@ -311,8 +312,11 @@ func TestIssue1648_SignedJWTPresentsTheConfiguredAssertion(t *testing.T) {
 	if got := exp - iat; got != 300 {
 		t.Errorf("exp - iat = %v, want the configured 300s lifetime", got)
 	}
-	if want := before.Add(-30 * time.Second).Unix(); int64(iat) > want {
-		t.Errorf("iat = %v, want at or before %v (30s of configured skew)", int64(iat), want)
+	// The platform minted iat from its own clock during the call, so it lies
+	// 30s before some instant between before and after; a call that crossed
+	// a second boundary sets it one second past before-30s.
+	if lo, hi := before.Add(-30*time.Second).Unix(), after.Add(-30*time.Second).Unix(); int64(iat) < lo || int64(iat) > hi {
+		t.Errorf("iat = %v, want between %v and %v (30s of configured skew before the call)", int64(iat), lo, hi)
 	}
 	if seen["alg"] != "HS256" {
 		t.Errorf("alg = %v, want HS256", seen["alg"])
@@ -449,9 +453,11 @@ func TestIssue1648_UpstreamRefusalsReachTheModelUnchanged(t *testing.T) {
 
 // TestIssue1648_SignedJWTReusesTheTokenUntilItNearsExpiry is the caching
 // criterion, observed where it matters: in the tokens the upstream actually
-// received.
+// received. The cache is each process's own, so every call goes to one
+// replica: through the proxy the two calls reach two replicas, and they
+// matched only when both minted within one second.
 func TestIssue1648_SignedJWTReusesTheTokenUntilItNearsExpiry(t *testing.T) {
-	c := connect(t)
+	c := connectAt(t, replicas(t)[0].base, devAPIKey())
 	f := issue1648StartFixture(t)
 	base := f.register("cache", issue1648Expect{
 		key: []byte(issue1648Secret), iss: issue1648Issuer, requires: "HS256",

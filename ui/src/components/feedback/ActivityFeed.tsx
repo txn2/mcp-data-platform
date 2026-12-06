@@ -134,9 +134,9 @@ function ActivityRow({
 function NoActivity() {
   return (
     <EmptyState icon={MessageSquare} className="m-4">
-      <p className="font-medium text-foreground">No feedback yet</p>
+      <p className="font-medium text-foreground">No feedback activity yet</p>
       <p className="mt-1 max-w-sm text-xs">
-        Feedback on assets, collections, and prompts you own or can access shows up here, newest first.
+        Threads on things you own, follow or can open appear here as people write.
       </p>
     </EmptyState>
   );

@@ -146,7 +146,11 @@ func (s *Service) SaveSettings(ctx context.Context, v Settings, author string) e
 	if err := v.Validate(); err != nil {
 		return err
 	}
-	if err := s.d.Settings.Set(ctx, v.normalized(), author); err != nil {
+	v = v.normalized()
+	if err := s.d.Engine.Check(ctx, v.Recipients); err != nil {
+		return err //nolint:wrapcheck // the message names the persona or channel
+	}
+	if err := s.d.Settings.Set(ctx, v, author); err != nil {
 		return fmt.Errorf("saving application database health settings: %w", err)
 	}
 	return nil
@@ -195,7 +199,7 @@ func (s *Service) Pass(ctx context.Context) error {
 	pass := levelalert.Pass{
 		Findings: findings, Unknown: unjudged, Stopped: Stopped(conns, samples), SettingsSavedAt: savedAt(view.UpdatedAt),
 	}
-	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Channels, pass); err != nil {
+	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Recipients, pass); err != nil {
 		return fmt.Errorf("evaluating application database alerts: %w", err)
 	}
 	return nil

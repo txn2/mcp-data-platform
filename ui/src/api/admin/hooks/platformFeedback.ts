@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw } from "../client";
+import type { AlertRecipients } from "./settings";
 
 // Platform feedback (#2820, #2885): what agents report the platform could not
 // do for them (blocked) and what they propose would make them faster or more
@@ -21,8 +22,8 @@ export const PLATFORM_FEEDBACK_PROMPT_PERIODS = [7, 30, 90] as const;
 
 export interface PlatformFeedbackSettings {
   enabled: boolean;
-  /** The notification channels a new post is sent to. */
-  channels: string[];
+  /** Who a new post is sent to (#2909). */
+  recipients: AlertRecipients;
   /** Personas that may post; empty is every persona except service accounts. */
   personas: string[];
   session_limit: number;

@@ -35,7 +35,20 @@ func TestRefusedNamesTheAreaAPersonaLacks(t *testing.T) {
 		{http.MethodGet, "/api/v1/portal/scripts", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/applications", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/application-databases", AreaAutomations},
-		{http.MethodPost, "/api/v1/portal/approvals/apr_1/decide", AreaAutomations},
+		// The queue and filing a request are Automations'; one request is
+		// open to the people it names, whatever their areas (#2907), and the
+		// approval service refuses everyone else.
+		{http.MethodGet, "/api/v1/portal/approvals", AreaAutomations},
+		{http.MethodPost, "/api/v1/portal/approvals", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1", ""},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/calls", ""},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/decide", ""},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/decide", AreaAutomations},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/calls", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/approvals//calls", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/other", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/waiting", ""},
 		{http.MethodGet, "/api/v1/portal/sites", AreaSites},
 		{http.MethodPost, "/api/v1/portal/sites", AreaSites},
 		{http.MethodGet, "/api/v1/portal/sites/marketing/releases", AreaSites},
@@ -91,6 +104,8 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/recents", "/api/v1/portal/favorites", "/api/v1/portal/shared-sites",
 		// #2505: the views shared with their persona or address.
 		"/api/v1/portal/views", "/api/v1/portal/views/v1/run",
+		// #2907: what is waiting on them, each source applying their areas.
+		"/api/v1/portal/waiting",
 	} {
 		assert.Empty(t, Refused(ext, http.MethodGet, path), path)
 	}
@@ -103,6 +118,7 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/portal/calls", "/api/v1/portal/sessions", "/api/v1/portal/events/e1", "/api/v1/portal/activity/overview",
 		"/api/v1/portal/access-requests", "/api/v1/portal/share-personas", "/api/v1/portal/resources/r1/producers",
+		"/api/v1/portal/approvals/apr_1", "/api/v1/portal/approvals/apr_1/calls",
 		"/api/v1/portal/a-route-added-later",
 	} {
 		assert.Equal(t, AreaExternal, Refused(ext, http.MethodGet, path), path)
@@ -156,4 +172,21 @@ func TestAdmits(t *testing.T) {
 	noAutomations := WithAccess(ctx, persona.PortalAccess{Automations: &off})
 	assert.False(t, Admits(noAutomations, http.MethodGet, "/api/v1/portal/applications"),
 		"applications are opened in the Automations area")
+}
+
+// TestReadsThreads: a persona reads feedback threads with the Feedback area,
+// and an administrator always does (#2907).
+func TestReadsThreads(t *testing.T) {
+	off := false
+	without := persona.FullPortalAccess()
+	without.Feedback = &off
+	if !ReadsThreads(persona.FullPortalAccess(), false) {
+		t.Error("full access reads threads")
+	}
+	if ReadsThreads(without, false) {
+		t.Error("a persona without Feedback reads no thread")
+	}
+	if !ReadsThreads(without, true) {
+		t.Error("an administrator reads threads")
+	}
 }

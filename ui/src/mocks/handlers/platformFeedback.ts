@@ -22,7 +22,7 @@ const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
 let settings: PlatformFeedbackSettingsView = {
   enabled: true,
-  channels: [],
+  recipients: { people: [], personas: [], channels: [] },
   personas: [],
   session_limit: 5,
   persona_daily_limit: 50,

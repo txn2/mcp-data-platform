@@ -235,3 +235,68 @@ func (p *PostgresStore) Spend(ctx context.Context, requester, connection, operat
 	}
 	return id, true, nil
 }
+
+// Describe names what a request asks for, in a sentence's words: one per
+// purpose (#2873), from the request's own fields, the subject of the email
+// its approvers are sent and the line the Inbox lists it by (#2907). A
+// purpose with no sentence of its own is named as it is, never given another
+// purpose's words: a site promotion once read as a form opened to callers
+// with no session.
+func Describe(r *Request) string {
+	if say, ok := purposeSentences[r.Purpose]; ok {
+		return say(r)
+	}
+	return fmt.Sprintf("a request of purpose %q", r.Purpose)
+}
+
+// purposeSentences are Describe's sentence for each purpose that has one.
+var purposeSentences = map[string]func(r *Request) string{
+	PurposeCallAllowance: func(r *Request) string {
+		op := r.CallOperation
+		if op == "" {
+			op = r.CallTool
+		}
+		return fmt.Sprintf("%d %s call(s) on %s, which a policy held", r.CallsAsked, op, r.CallConnection)
+	},
+	PurposeCallHandler: func(r *Request) string {
+		return fmt.Sprintf("version %d of %s to run as a policy, transform or watch", r.Version, r.ScriptName)
+	},
+	PurposeFormPublic: func(r *Request) string {
+		return fmt.Sprintf("version %d of the form %s for use without signing in", r.Version, r.ScriptName)
+	},
+	PurposeSitePromote: func(r *Request) string {
+		return fmt.Sprintf("release %d of site %s to be served in %s", r.Version, r.SiteName, r.Target)
+	},
+	// Target is the domain asked for (sitesvc.requestPublic).
+	PurposeSitePublic: func(r *Request) string {
+		return fmt.Sprintf("the address %s of site %s to be opened to anyone, without signing in", r.Target, r.SiteName)
+	},
+	// Target is the environment (siteenv's redirect request).
+	PurposeSiteRedirect: func(r *Request) string {
+		return fmt.Sprintf("environment %s of site %s to redirect to another website", r.Target, r.SiteName)
+	},
+	PurposeSiteApplication: func(r *Request) string {
+		return fmt.Sprintf("environment %s of site %s to be opened to anyone %s's identity provider signs in", r.Target, r.SiteName, r.ApplicationName)
+	},
+	PurposeApplicationIdentity: func(r *Request) string {
+		return fmt.Sprintf("the identity provider %s for environment %s of application %s", r.Rendering, r.Target, r.ApplicationName)
+	},
+	// Rendering is the name it had when asked (SubmitRename).
+	PurposeApplicationRename: func(r *Request) string {
+		return fmt.Sprintf("application %s to be renamed %s", r.Rendering, r.Target)
+	},
+	PurposeScriptRename: func(r *Request) string {
+		return fmt.Sprintf("automation %s to be renamed %s", r.Rendering, r.Target)
+	},
+}
+
+// MayDecide reports whether actor may decide r (#2907): a call request is
+// decided by the approvers its policies name or an administrator, never by
+// its requester unless an administrator (mayDecideCall); every other request
+// by an administrator.
+func MayDecide(actor Actor, r *Request) bool {
+	if r.SubjectKind == SubjectCall {
+		return mayDecideCall(actor, r) == nil
+	}
+	return actor.Admin
+}

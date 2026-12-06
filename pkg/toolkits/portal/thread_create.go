@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -356,17 +355,4 @@ func portalRefusal(what string, status int, body []byte) string {
 		}
 	}
 	return fmt.Sprintf("the portal refused to %s: %s (HTTP %d)", what, reason, status)
-}
-
-// portalReaches reports whether the portal lets caller read the thread: its
-// own view check, run inside this process. It is how the author of a thread
-// the tool's owner-or-editor rule does not reach is let read and reply to it,
-// on exactly the terms the portal sets (#2371).
-func (t *Toolkit) portalReaches(ctx context.Context, threadID string) bool {
-	caller, ok := mcpcontext.GetCaller(ctx)
-	if !ok || caller.UserID == "" || threadID == "" {
-		return false
-	}
-	status, _, err := t.servePortal(ctx, caller, http.MethodGet, threadsRoute+"/"+url.PathEscape(threadID), nil)
-	return err == nil && status == http.StatusOK
 }

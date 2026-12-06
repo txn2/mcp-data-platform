@@ -16,6 +16,7 @@ import { WebhookAlertCard } from "./WebhookAlertCard";
 import { IntegrationsCard } from "./IntegrationsCard";
 import { ReferencesCard } from "./ReferencesCard";
 import { PersonasSettingsCard } from "./PersonasSettingsCard";
+import { ChangeNotificationsCard } from "./catalogs/ChangeNotificationsCard";
 import type { SettingsSectionId } from "./settingsSections";
 
 // OTHER_SECTION_CARDS is the card every settings section but Email shows
@@ -25,6 +26,7 @@ export const OTHER_SECTION_CARDS: Record<Exclude<SettingsSectionId, "email">, (i
   channels: (ro) => <NotificationChannelsCard isReadOnly={ro} />,
   "general-feedback": (ro) => <GeneralFeedbackCard isReadOnly={ro} />,
   "platform-feedback": (ro) => <PlatformFeedbackCard isReadOnly={ro} />,
+  "api-changes": (ro) => <ChangeNotificationsCard isReadOnly={ro} />,
   "knowledge-review": (ro) => (
     <ReviewAlertCard
       queue="review-queue-alert"

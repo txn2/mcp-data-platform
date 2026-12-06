@@ -12,7 +12,7 @@ Home has up to five sections, one column on a phone:
 - **Recent** — The assets and collections you opened in the portal, newest first. Opening an asset or collection page records it; an open is counted once even if the page reports it twice while it loads.
 - **Favorites** — What you starred. The same list sits at the bottom of the sidebar (and of the menu drawer on a phone).
 - **My drafts** — Your assets whose status is Draft, with a link to all of them in Assets. A person who owns no assets (an external person, whose assets are the ones shared with them) does not get this section (#2724).
-- **Waiting on you** — The feedback threads that need your answer or your sign-off, from the same lists as the Inbox.
+- **Waiting on you** — The newest of what needs you to act (approval and access requests, feedback, mentions, validations, insights to review), with the Inbox's count, read from the same list as the Inbox's Waiting on you tab (#2907). Each opens where it lives (a thread in the Inbox) and **Inbox** opens the rest.
 
 Each section says what belongs in it when it is empty.
 

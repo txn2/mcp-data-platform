@@ -176,6 +176,14 @@ var manageAssetSchemaBase = json.RawMessage(`{
       "type": "string",
       "description": "Who to share the asset with (share action): an email address, or a person's name resolved against the platform's user directory. A name that matches nobody, or more than one person, is reported with the candidates and no share is created. Omit it to create a link instead of addressing a person."
     },
+    "persona": {
+      "type": "string",
+      "description": "Share with a persona instead of a person (share action): everyone whose roles resolve to it when they open the asset. Exclusive with recipient. Each member is told in their Inbox, and by email as their own preferences say, unless notify is false."
+    },
+    "notify": {
+      "type": "boolean",
+      "description": "Whether the share's recipient, or each member of its persona, is told (share action). Defaults to true, as in the portal's share dialog; false shares quietly. A link share tells nobody."
+    },
     "permission": {
       "type": "string",
       "enum": ["viewer", "editor"],
@@ -322,7 +330,7 @@ var manageFeedbackSchema = json.RawMessage(`{
     "action": {
       "type": "string",
       "enum": ["list", "create", "get", "reply", "resolve", "request_validation", "respond_validation", "edit", "delete", "report"],
-      "description": "Action to perform. report (to the platform's operator, never a thread: kind=blocked, the default, is what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error stops you, and takes trying_to and blocked_by (required), tool, suggestion; kind=improvement is what would have made you faster or more capable, and takes observed, proposal and benefit (required), benefit_kind, tool; both take calls, and no body or target. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in a report: one holding either is refused). list (with NO target = your pending feedback across the assets and collections you own or can edit AND the general channel, newest first, excluding your own threads, plus threads awaiting your validation; with a target = threads on that one asset/collection/prompt or the standalone channel). create (open a new thread with body as its first comment, on exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone; anyone who can view the target may, and you are the author). get (one thread + its timeline). reply (post a comment). resolve (mark resolved). request_validation (route a validation request to the thread author). respond_validation (the thread author records validated/disputed via validation_result). edit (replace the text of a message you wrote; thread_id, event_id and body). delete (remove a message you wrote, or any message on a target you own or edit; thread_id and event_id). Only comments and replies can be edited or deleted; an approval, rejection, rating, status change or validation result cannot."
+      "description": "Action to perform. report (to the platform's operator, never a thread: kind=blocked, the default, is what the platform could not do for you, the first time a refusal you cannot fix by correcting your arguments, a missing tool, parameter or action, a limit or gate that forces a workaround, or a wrong or unclear error stops you, and takes trying_to and blocked_by (required), tool, suggestion; kind=improvement is what would have made you faster or more capable, and takes observed, proposal and benefit (required), benefit_kind, tool; both take calls, and no body or target. A fact about the data goes to memory_capture instead. Never put data a tool returned, or a credential, in a report: one holding either is refused). list (with NO target = the feedback waiting on you, as your portal Worklist shows it: open threads needing resolution on the assets and collections you own or can edit, General threads when the General feedback list reaches you, and threads awaiting your validation; with a target = threads on that one asset, collection, prompt, knowledge page or the standalone channel). Every thread action is the portal's own route served as you, so you may do exactly what you could do in the portal. create (open a new thread with body as its first comment, on exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone; anyone who can view the target may, and you are the author). get (one thread + its timeline). reply (post a comment). resolve (mark resolved). request_validation (route a validation request to the thread author). respond_validation (the thread author records validated/disputed via validation_result). edit (replace the text of a message you wrote; thread_id, event_id and body). delete (remove a message you wrote, or any message on a target you own or edit; thread_id and event_id). Only comments and replies can be edited or deleted; an approval, rejection, rating, status change or validation result cannot."
     },
     "asset_id": {
       "type": "string",
@@ -338,11 +346,11 @@ var manageFeedbackSchema = json.RawMessage(`{
     },
     "knowledge_page_id": {
       "type": "string",
-      "description": "For create: the knowledge page to open a thread on"
+      "description": "Scope list to one knowledge page, or the knowledge page create opens a thread on"
     },
     "target_type": {
       "type": "string",
-      "description": "Use 'standalone' to scope list to, or create a thread on, the general channel (feedback not tied to an asset, collection, prompt or knowledge page)"
+      "description": "asset, collection, prompt or knowledge_page with that target's id, or 'standalone' to scope list to, or create a thread on, the general channel (feedback not tied to an asset, collection, prompt or knowledge page)"
     },
     "trying_to": {
       "type": "string",

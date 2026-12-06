@@ -19,7 +19,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuthStore } from "@/stores/auth";
 import { PreviewButton } from "@/pages/scripts/endpoints/FormPublish";
 import { formatWhen } from "@/pages/scripts/runFormat";
-import { AllRequestsLink, DecidedNote, FromAgent, NothingPending, StatusBadges, fromAgent } from "./ApprovalViews";
+import {
+  APPROVAL_STATUS_LABEL,
+  AllRequestsLink,
+  DecidedNote,
+  FromAgent,
+  NothingPending,
+  StatusBadges,
+  fromAgent,
+} from "./ApprovalViews";
 import { ApplicationAccessRequest, ApplicationIdentityRequest, RenameRequest } from "./ApplicationRequests";
 
 // ApprovalsPage is the Approvals queue (#2437, #2494). An administrator reads
@@ -30,11 +38,13 @@ import { ApplicationAccessRequest, ApplicationIdentityRequest, RenameRequest } f
 // release, or a call a policy held, with the platform's reading of it and the
 // requester's recent calls of the same operation.
 
+// A denied request reads Declined (#2907); the value sent stays "denied".
 const FILTERS: { value: ApprovalStatus | ""; label: string }[] = [
-  { value: "pending", label: "Pending" },
-  { value: "approved", label: "Approved" },
-  { value: "denied", label: "Denied" },
   { value: "", label: "All" },
+  { value: "pending", label: APPROVAL_STATUS_LABEL.pending },
+  { value: "approved", label: APPROVAL_STATUS_LABEL.approved },
+  { value: "denied", label: APPROVAL_STATUS_LABEL.denied },
+  { value: "withdrawn", label: APPROVAL_STATUS_LABEL.withdrawn },
 ];
 
 const KINDS: { value: ApprovalKind | ""; label: string }[] = [
@@ -47,27 +57,33 @@ const KINDS: { value: ApprovalKind | ""; label: string }[] = [
 
 export function ApprovalsPage({ onNavigate }: { onNavigate: (path: string) => void }) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
-  // An approval email opens one request (#2725): /approvals?request=<id>.
+  // An email sent before #2907 links to /approvals?request=<id>.
   const requestId = new URLSearchParams(window.location.search).get("request") ?? "";
-  if (requestId) return <OneRequest id={requestId} isAdmin={isAdmin} onNavigate={onNavigate} />;
+  if (requestId) return <ApprovalOpenPage id={requestId} onNavigate={onNavigate} />;
   return <RequestList isAdmin={isAdmin} onNavigate={onNavigate} />;
 }
 
-// OneRequest is the request an approval email links to, whatever its status:
-// pending with its decision controls, or decided with who decided it and
-// nothing left to do (#2725).
-function OneRequest({ id, isAdmin, onNavigate }: { id: string; isAdmin: boolean; onNavigate: (path: string) => void }) {
+/**
+ * ApprovalOpenPage is one request at /approvals/<id> (#2725, #2907), the page
+ * an approval email and the Inbox open, whatever the reader's areas: pending
+ * with its decision controls for someone it names, or decided with who
+ * decided it and nothing left to do. A request the reader may not read
+ * answers as one that does not exist.
+ */
+export function ApprovalOpenPage({ id, onNavigate }: { id: string; onNavigate: (path: string) => void }) {
+  const isAdmin = useAuthStore((s) => s.isAdmin());
   const { data, isLoading, error } = useApproval(id);
   return (
     <div className="space-y-4">
       <AllRequestsLink onNavigate={onNavigate} />
       {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
       {error && (
-        <div className="max-w-xl space-y-1 rounded-md border p-4" data-testid="approval-unavailable">
+        <div className="max-w-xl space-y-2 rounded-md border p-4" data-testid="approval-unavailable">
           <p className="font-medium">This request can&apos;t be shown.</p>
-          <p className="text-sm text-muted-foreground">
-            It was deleted, or it is not one you can read. Requests you can read are under All requests.
-          </p>
+          <p className="text-sm text-muted-foreground">It may have been removed, or it is for someone else to decide.</p>
+          <Button size="sm" variant="outline" onClick={() => onNavigate("/feedback#waiting")}>
+            Open your Inbox
+          </Button>
         </div>
       )}
       {data && <RequestCard request={data} isAdmin={isAdmin} onNavigate={onNavigate} standalone />}
@@ -310,7 +326,7 @@ function Decided({ request: r, standalone }: { request: ApprovalRequest; standal
   if (!r.decided_by) return null;
   return (
         <p className="text-xs text-muted-foreground">
-          {r.status} by {r.decided_by} {r.decided_at ? formatWhen(r.decided_at) : ""}
+          {APPROVAL_STATUS_LABEL[r.status]} by {r.decided_by} {r.decided_at ? formatWhen(r.decided_at) : ""}
           {r.decision_comment ? `: ${r.decision_comment}` : ""}
         </p>
   );
@@ -565,9 +581,10 @@ function Decide({ request: r }: { request: ApprovalRequest }) {
           Approve
         </Button>
         <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => send("deny")}>
-          Deny
+          Decline
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">Your decision is recorded with your name.</p>
       {decide.error && (
         <Alert variant="destructive">
           <AlertDescription>{decide.error.message}</AlertDescription>

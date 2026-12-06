@@ -12809,6 +12809,60 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/settings/alert-recipients/resolve": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Resolves an alert's recipients as they would be sent now (#2909): people is everyone told (the addresses named and each member of the personas named, once each), channels how many named channels exist and are enabled, and persona_options every persona with how many people it reaches. unknown_personas and unknown_channels name recipients that no longer exist, empty_personas personas nobody holds yet, disabled_channels channels turned off, and no_account addresses with no account here, which get email only. Nothing is stored or sent.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Preview who an alert's recipients tell",
+                "parameters": [
+                    {
+                        "description": "The recipients to preview",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/settingsapi.RecipientsView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/settingsapi.problemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/settingsapi.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/settings/api-changes": {
             "get": {
                 "security": [
@@ -12819,14 +12873,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the notification channels API catalog change reports and upstream warnings are sent to; none by default.",
+                "description": "Returns who API catalog change reports and upstream warnings are sent to: people, personas and notification channels; nobody by default.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "API Catalogs"
                 ],
-                "summary": "Get where API change reports are sent",
+                "summary": "Get who API change reports are sent to",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -12851,7 +12905,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets the notification channels API catalog change reports and upstream warnings are sent to. Each must name a configured channel.",
+                "description": "Sets who API catalog change reports and upstream warnings are sent to: people by address, each member of a persona when a report is sent, and notification channels. A list left out keeps the stored one and an empty one clears it; a persona or channel that does not exist is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12861,7 +12915,7 @@ const docTemplate = `{
                 "tags": [
                     "API Catalogs"
                 ],
-                "summary": "Set where API change reports are sent",
+                "summary": "Set who API change reports are sent to",
                 "parameters": [
                     {
                         "description": "Settings",
@@ -12869,7 +12923,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/apichange.Settings"
+                            "$ref": "#/definitions/apichange.SettingsInput"
                         }
                     }
                 ],
@@ -13598,7 +13652,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns whether agents may post platform feedback (#2820), the notification channels a new post is sent to, the personas that may post (empty is every persona except service accounts), and the per-session and per-persona daily limits. Off by default.",
+                "description": "Returns whether agents may post platform feedback (#2820), who a new post is sent to (people, personas and notification channels), the personas that may post (empty is every persona except service accounts), and the per-session and per-persona daily limits. Off by default.",
                 "produces": [
                     "application/json"
                 ],
@@ -13624,7 +13678,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Saves the settings. channels must name configured notification channels and personas existing personas; session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as GET does.",
+                "description": "Saves the settings whole: a recipients list left out is empty. Each persona, and each persona and channel among the recipients, must exist; session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as GET does.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13746,7 +13800,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the notification channels a failed scheduled run of any managed script is posted to, beside the email its owner receives. Empty before an operator has named any.",
+                "description": "Returns who is told of a failed scheduled run of any managed script besides its owner, who is always told: people, personas and notification channels. Empty before an operator has named any.",
                 "produces": [
                     "application/json"
                 ],
@@ -13772,7 +13826,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets the notification channels a failed scheduled run is posted to. An absent channels field keeps the stored list and an empty one clears it; a name no channel is stored under is refused.",
+                "description": "Sets who is told of a failed scheduled run besides the automation's owner, who is always told: people by address, each member of a persona when the alert is sent, and notification channels. A list left out keeps the stored one and an empty one clears it; a persona or channel that does not exist is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -21882,7 +21936,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + active share grantees).",
+                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + the people the item is shared with; a share to a persona adds no one). Only a stakeholder's approval counts.",
                 "produces": [
                     "application/json"
                 ],
@@ -25331,7 +25385,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + active share grantees).",
+                "description": "Count of stakeholders who signed off (N) out of the total stakeholders (M = owner + the people the item is shared with; a share to a persona adds no one). Only a stakeholder's approval counts.",
                 "produces": [
                     "application/json"
                 ],
@@ -25998,7 +26052,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared), most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.",
+                "description": "Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.",
                 "produces": [
                     "application/json"
                 ],
@@ -28127,7 +28181,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's email notification preferences. Users with no stored preferences get the defaults (immediate delivery, all categories on).",
+                "description": "Returns the calling user's email preferences, one of immediate, daily or off for each category. Users with no stored preferences get immediate for every category. Every notification reaches the Inbox whatever these say; they decide only email.",
                 "produces": [
                     "application/json"
                 ],
@@ -28162,7 +28216,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Updates the calling user's email notification preferences. Omitted fields are left unchanged. Server-side self-scope: only the caller's own preferences are ever written.",
+                "description": "Sets the calling user's email preference for each category named in categories (immediate, daily or off); a category not named is left unchanged. Account email is always sent and has no setting. Server-side self-scope: only the caller's own preferences are ever written.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28222,7 +28276,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's own notification history, newest first: category, subject, delivery status, and send time. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Bounded by the queue's retention window.",
+                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
                 "produces": [
                     "application/json"
                 ],
@@ -28233,13 +28287,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by status (pending, sending, sent, failed)",
-                        "name": "status",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Filter by category (share, comment, mention)",
+                        "description": "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -28300,7 +28348,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Marks the calling user's own notifications read: the ones named in ids, or every one when ids is empty. An id that is not the caller's changes nothing.",
+                "description": "Marks the calling user's own notifications read: the ones named in ids, the ones about the item or thread named by item_id (sent when the person opens it), or every one when neither is given. An id that is not the caller's changes nothing.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28368,7 +28416,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns how many of the calling user's own notifications they have not read in the portal: mentions, replies and comments on threads they are part of, and shares. Self-scoped server-side. Works with no mail server configured.",
+                "description": "Returns how many of the calling user's own notifications they have not read in the portal, counted as the Inbox lists them: a caller whose persona has no Feedback area is not counted notifications about feedback threads. Self-scoped server-side. Works with no mail server configured.",
                 "produces": [
                     "application/json"
                 ],
@@ -35852,7 +35900,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, or target_type=standalone). Standalone threads are visible to any authenticated user; object threads require view access to the target.",
+                "description": "Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.",
                 "produces": [
                     "application/json"
                 ],
@@ -35895,6 +35943,24 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Filter by status",
                         "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Knowledge page target id",
+                        "name": "knowledge_page_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by validation state (none, pending, validated, disputed)",
+                        "name": "validation_state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Filter by whether the thread needs resolution",
+                        "name": "requires_resolution",
                         "in": "query"
                     },
                     {
@@ -36077,6 +36143,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns the thread with permissions: what the caller may do with it (change its status, ask its author to validate, answer a validation request), the same decisions the routes that do those things make.",
                 "produces": [
                     "application/json"
                 ],
@@ -36097,7 +36164,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/threads.Thread"
+                            "$ref": "#/definitions/feedbackapi.threadView"
                         }
                     },
                     "401": {
@@ -36191,7 +36258,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes a thread's status, requires_resolution, or validation_state. A status change records a timeline event. Allowed for the thread author, target owner/editor, or an admin.",
+                "description": "Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36224,7 +36291,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/threads.Thread"
+                            "$ref": "#/definitions/feedbackapi.threadUpdateResponse"
                         }
                     },
                     "400": {
@@ -36615,7 +36682,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. Nobody is notified; the audit log records the change and the undo.",
+                "description": "Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. The change's notice, held for those 10 minutes, is withdrawn, so nobody is told of either; the audit log records the change and the undo.",
                 "produces": [
                     "application/json"
                 ],
@@ -36817,6 +36884,73 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/threads/{id}/validation-request": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Asks a thread's author to confirm it was resolved correctly: the thread waits on their validation, is listed in their Inbox under Waiting on you as a validation, and they are told. Allowed for anyone who may change the thread's status other than its author (its target's owner or editor, an administrator, or on a General thread a person on the General feedback list). Refused when the author can no longer open the thread's target. The MCP tool manage_feedback asks through this route with action=request_validation.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Feedback"
+                ],
+                "summary": "Ask the author to validate",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Thread ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/feedbackapi.threadView"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -37788,6 +37922,54 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/waiting": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everything that needs the signed-in person to act, newest first: threads needing resolution on items they own or edit and threads awaiting their validation (with the Feedback area), unread mentions of them (with the Feedback area), access requests on their items, approval requests they can decide (a request that names them, whatever their areas), and insights awaiting review (administrators). Each entry carries its source's own record for acting on it in place. total is the one count the rail badge, the Inbox's Waiting on you tab and Home show; unavailable names the kinds that could not be read this time. limit is at most 200.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "What is waiting on you",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page start",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/waiting.Result"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/worklist/mentions": {
             "get": {
                 "security": [
@@ -37852,7 +38034,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Open, resolution-required feedback threads across every artifact the caller owns or can edit.",
+                "description": "Open, resolution-required feedback threads across every artifact the caller owns or can edit, and General threads when the General feedback list reaches the caller. The MCP tool manage_feedback lists these as pending with action=list and no target.",
                 "produces": [
                     "application/json"
                 ],
@@ -43082,11 +43264,16 @@ const docTemplate = `{
         "apichange.Settings": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                "recipients": {
+                    "$ref": "#/definitions/notification.Routing"
+                }
+            }
+        },
+        "apichange.SettingsInput": {
+            "type": "object",
+            "properties": {
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 }
             }
         },
@@ -45223,13 +45410,6 @@ const docTemplate = `{
         "appdbwatch.Settings": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels the alerts are sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "connections_percent": {
                     "description": "ConnectionsPercent is the share of max_connections in use.",
                     "allOf": [
@@ -45275,6 +45455,14 @@ const docTemplate = `{
                 "long_running_seconds": {
                     "description": "LongRunningSeconds is how long a statement runs before its session is\nlisted as long-running.",
                     "type": "integer"
+                },
+                "recipients": {
+                    "description": "Recipients is who the alerts are sent to (#2909): people, each member\nof a persona, and channels. The settings are written whole, so a list\nleft out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "transaction_id_age": {
                     "description": "TransactionIDAge is the age of the oldest unfrozen transaction id.",
@@ -45289,13 +45477,6 @@ const docTemplate = `{
         "appdbwatch.View": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels the alerts are sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "connections_percent": {
                     "description": "ConnectionsPercent is the share of max_connections in use.",
                     "allOf": [
@@ -45341,6 +45522,14 @@ const docTemplate = `{
                 "long_running_seconds": {
                     "description": "LongRunningSeconds is how long a statement runs before its session is\nlisted as long-running.",
                     "type": "integer"
+                },
+                "recipients": {
+                    "description": "Recipients is who the alerts are sent to (#2909): people, each member\nof a persona, and channels. The settings are written whole, so a list\nleft out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "transaction_id_age": {
                     "description": "TransactionIDAge is the age of the oldest unfrozen transaction id.",
@@ -50126,13 +50315,6 @@ const docTemplate = `{
         "connalert.SettingsInput": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels names the notification channels a revocation is also posted\nto. Absent keeps the stored list; an empty list clears it.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "type": "boolean",
                     "example": true
@@ -50142,12 +50324,11 @@ const docTemplate = `{
                     "example": 24
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "platform-admin@example.com"
+                    "description": "Recipients is who the escalation is sent to (#2909). A list left out\nkeeps the stored one; an empty list clears it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.RoutingInput"
+                        }
                     ]
                 }
             }
@@ -50155,12 +50336,6 @@ const docTemplate = `{
         "connalert.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "type": "boolean",
                     "example": true
@@ -50170,10 +50345,7 @@ const docTemplate = `{
                     "example": 24
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "$ref": "#/definitions/notification.Routing"
                 },
                 "updated_at": {
                     "type": "string"
@@ -51430,6 +51602,180 @@ const docTemplate = `{
                 }
             }
         },
+        "feedbackapi.threadPermissions": {
+            "type": "object",
+            "properties": {
+                "change_status": {
+                    "description": "ChangeStatus: the author, the target's owner or editor, an\nadministrator, or on a General thread a person on the General\nfeedback list.",
+                    "type": "boolean"
+                },
+                "request_validation": {
+                    "description": "RequestValidation: anyone who may change the status, other than the\nauthor, while no request is waiting.",
+                    "type": "boolean"
+                },
+                "respond_validation": {
+                    "description": "RespondValidation: the author, or an administrator, while a request\nis waiting.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "feedbackapi.threadUpdateResponse": {
+            "type": "object",
+            "properties": {
+                "anchor": {
+                    "type": "object"
+                },
+                "asset_id": {
+                    "type": "string"
+                },
+                "author_email": {
+                    "type": "string",
+                    "example": "sme@example.com"
+                },
+                "author_id": {
+                    "type": "string"
+                },
+                "collection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "thr_01HK7R8Z"
+                },
+                "insight_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "correction"
+                },
+                "knowledge_page_id": {
+                    "type": "string"
+                },
+                "prompt_id": {
+                    "type": "string"
+                },
+                "requires_resolution": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "open"
+                },
+                "status_notice": {
+                    "description": "StatusNotice is whether the author is told, how many others are, and\nwhen: the undo window's close.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/threads.StatusTold"
+                        }
+                    ]
+                },
+                "target_type": {
+                    "type": "string",
+                    "example": "asset"
+                },
+                "target_version": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "validation_state": {
+                    "type": "string",
+                    "example": "none"
+                },
+                "visibility": {
+                    "description": "Visibility is internal or shared (#2227): people of an external persona\nnever see an internal thread, and a thread one of them opens is shared.",
+                    "type": "string",
+                    "example": "internal"
+                }
+            }
+        },
+        "feedbackapi.threadView": {
+            "type": "object",
+            "properties": {
+                "anchor": {
+                    "type": "object"
+                },
+                "asset_id": {
+                    "type": "string"
+                },
+                "author_email": {
+                    "type": "string",
+                    "example": "sme@example.com"
+                },
+                "author_id": {
+                    "type": "string"
+                },
+                "collection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "thr_01HK7R8Z"
+                },
+                "insight_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "correction"
+                },
+                "knowledge_page_id": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "$ref": "#/definitions/feedbackapi.threadPermissions"
+                },
+                "prompt_id": {
+                    "type": "string"
+                },
+                "requires_resolution": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "open"
+                },
+                "target_type": {
+                    "type": "string",
+                    "example": "asset"
+                },
+                "target_version": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "validation_state": {
+                    "type": "string",
+                    "example": "none"
+                },
+                "visibility": {
+                    "description": "Visibility is internal or shared (#2227): people of an external persona\nnever see an internal thread, and a thread one of them opens is shared.",
+                    "type": "string",
+                    "example": "internal"
+                }
+            }
+        },
         "feedbackapi.undoStatusResponse": {
             "type": "object",
             "properties": {
@@ -52025,26 +52371,13 @@ const docTemplate = `{
                     "description": "AcknowledgeAuthor sends the person who posted an email saying their\npost went to the people who handle feedback, without naming them.",
                     "type": "boolean"
                 },
-                "channels": {
-                    "description": "Channels a new post is also sent to. Replies are not.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "personas": {
-                    "description": "Personas whose people are told: everyone in the user directory whose\nrecorded roles resolve to one of them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "recipients": {
-                    "description": "Recipients are addresses told as well, such as a team list.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "description": "Recipients is who is told (#2909): people by address, such as a team\nlist; each member of a persona (everyone in the user directory whose\nrecorded roles resolve to it); and channels a new post is also sent\nto. Replies are not sent to channels. The list is written whole, so a\nlist left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 }
             }
         },
@@ -52054,13 +52387,6 @@ const docTemplate = `{
                 "acknowledge_author": {
                     "description": "AcknowledgeAuthor sends the person who posted an email saying their\npost went to the people who handle feedback, without naming them.",
                     "type": "boolean"
-                },
-                "channels": {
-                    "description": "Channels a new post is also sent to. Replies are not.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
                 },
                 "people": {
                     "description": "People is everyone a new post reaches now, sorted.",
@@ -52076,19 +52402,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/generalfeedback.PersonaOption"
                     }
                 },
-                "personas": {
-                    "description": "Personas whose people are told: everyone in the user directory whose\nrecorded roles resolve to one of them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "recipients": {
-                    "description": "Recipients are addresses told as well, such as a team list.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "description": "Recipients is who is told (#2909): people by address, such as a team\nlist; each member of a persona (everyone in the user directory whose\nrecorded roles resolve to it); and channels a new post is also sent\nto. Replies are not sent to channels. The list is written whole, so a\nlist left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "updated_at": {
                     "type": "string"
@@ -54147,6 +54467,52 @@ const docTemplate = `{
                 }
             }
         },
+        "notification.Routing": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "notification.RoutingInput": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "notifyapi.notificationListResponse": {
             "type": "object",
             "properties": {
@@ -54277,28 +54643,36 @@ const docTemplate = `{
                 "category": {
                     "type": "string"
                 },
-                "created_at": {
+                "excerpt": {
+                    "description": "Excerpt is the message the email quotes, or the start of what it says.",
                     "type": "string"
-                },
-                "digest": {
-                    "type": "boolean"
                 },
                 "id": {
                     "type": "integer"
                 },
+                "item_id": {
+                    "description": "ItemID is the item or thread the notification is about (#2907): a\nmention's thread, which a reply from the Inbox is posted to.",
+                    "type": "string"
+                },
                 "item_title": {
+                    "type": "string"
+                },
+                "kind": {
                     "type": "string"
                 },
                 "link": {
                     "type": "string"
                 },
-                "sent_at": {
+                "persona": {
+                    "description": "Persona names the persona a share was addressed to, when the caller\nwas told of it as one of its members.",
                     "type": "string"
                 },
-                "status": {
+                "received_at": {
+                    "description": "ReceivedAt is when the notification reached the Inbox.",
                     "type": "string"
                 },
                 "subject": {
+                    "description": "Subject is the kind's sentence, the line the email's subject carries.",
                     "type": "string"
                 },
                 "unread": {
@@ -54339,6 +54713,10 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                },
+                "item_id": {
+                    "description": "ItemID marks the rows about one item read: the asset, collection or\nother shared item, or the thread, a notification is about. The portal\nsends it when the person opens one (#2906).",
+                    "type": "string"
                 }
             }
         },
@@ -54353,38 +54731,32 @@ const docTemplate = `{
         "notifyhttp.PrefsRequest": {
             "type": "object",
             "properties": {
-                "comments_enabled": {
-                    "type": "boolean"
-                },
-                "mentions_enabled": {
-                    "type": "boolean"
-                },
-                "mode": {
-                    "type": "string"
-                },
-                "shares_enabled": {
-                    "type": "boolean"
+                "categories": {
+                    "description": "Categories maps a category to immediate, daily or off.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         },
         "notifyhttp.PrefsResponse": {
             "type": "object",
             "properties": {
-                "comments_enabled": {
-                    "type": "boolean"
+                "categories": {
+                    "description": "Categories maps each category a person chooses email for to\nimmediate, daily or off (#2906). Account is not among them: it is\nalways emailed.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "delivery_available": {
-                    "description": "DeliveryAvailable reports whether the platform currently has an SMTP\npath that could deliver these notifications. False means stored\npreferences describe an intent nothing can act on: triggers keep\nqueueing rows and those rows expire undelivered.",
+                    "description": "DeliveryAvailable reports whether the platform currently has an SMTP\npath that could deliver these notifications. False means nothing is\nemailed, and every notification still reaches the Inbox.",
                     "type": "boolean"
                 },
-                "mentions_enabled": {
-                    "type": "boolean"
-                },
-                "mode": {
-                    "type": "string"
-                },
-                "shares_enabled": {
-                    "type": "boolean"
+                "inbox_retention_days": {
+                    "description": "InboxRetentionDays is how long the Inbox keeps a notification,\nwhatever is emailed.",
+                    "type": "integer"
                 }
             }
         },
@@ -56200,13 +56572,6 @@ const docTemplate = `{
         "platformfeedback.Settings": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels a new post is sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "description": "Enabled lets agents post. Off by default.",
                     "type": "boolean"
@@ -56221,6 +56586,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "recipients": {
+                    "description": "Recipients is who a new post is sent to (#2909): people, each member\nof a persona when it is sent, and notification channels. The settings\nare written whole, so a list left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "session_limit": {
                     "description": "SessionLimit is the most posts one session may make.",
@@ -56231,13 +56604,6 @@ const docTemplate = `{
         "platformfeedback.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels are the notification channels a new post is sent to.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "enabled": {
                     "description": "Enabled lets agents post. Off by default.",
                     "type": "boolean"
@@ -56252,6 +56618,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "recipients": {
+                    "description": "Recipients is who a new post is sent to (#2909): people, each member\nof a persona when it is sent, and notification channels. The settings\nare written whole, so a list left out is empty.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "session_limit": {
                     "description": "SessionLimit is the most posts one session may make.",
@@ -59093,6 +59467,19 @@ const docTemplate = `{
                 "queued_at": {
                     "type": "string"
                 },
+                "reply_to": {
+                    "description": "ReplyTo is the Reply-To an email channel's post carried, and\nReplyToFrom whose it was: \"sender\" (the script's reply_to) or\n\"channel\" (the channel's default). ReplyToRefused is why the script's\nreply_to was not used, completing \"reply_to ...\", such as \"held a line\nbreak\"; it never holds the value (#2903).",
+                    "type": "string",
+                    "example": "dana.reyes@example.org"
+                },
+                "reply_to_from": {
+                    "type": "string",
+                    "example": "sender"
+                },
+                "reply_to_refused": {
+                    "type": "string",
+                    "example": "held a line break"
+                },
                 "sent": {
                     "type": "integer",
                     "example": 1
@@ -60552,13 +60939,6 @@ const docTemplate = `{
         "reviewalert.SettingsInput": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "description": "Channels names the notification channels the alert is also sent to.\nAbsent keeps the stored list, so a client that predates channels does\nnot clear them; an empty list clears them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "cooldown_hours": {
                     "type": "integer",
                     "example": 24
@@ -60576,12 +60956,11 @@ const docTemplate = `{
                     "example": 25
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "data-admin@example.com"
+                    "description": "Recipients is who the alert is sent to (#2909). A list left out keeps\nthe stored one; an empty list clears it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.RoutingInput"
+                        }
                     ]
                 }
             }
@@ -60589,12 +60968,6 @@ const docTemplate = `{
         "reviewalert.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "cooldown_hours": {
                     "type": "integer",
                     "example": 24
@@ -60612,10 +60985,7 @@ const docTemplate = `{
                     "example": 25
                 },
                 "recipients": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                    "$ref": "#/definitions/notification.Routing"
                 },
                 "updated_at": {
                     "type": "string"
@@ -61545,22 +61915,16 @@ const docTemplate = `{
         "scriptalert.SettingsInput": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 }
             }
         },
         "scriptalert.SettingsView": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
+                "recipients": {
+                    "$ref": "#/definitions/notification.Routing"
                 },
                 "updated_at": {
                     "type": "string"
@@ -63891,6 +64255,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "1h"
                 },
+                "reply_to": {
+                    "description": "ReplyTo is where replies to an email channel's messages go when the\nsender names none (#2903): one plain address, no name. Messages are\nstill sent from the deployment's own address. Refused on any other\nkind; empty clears it.",
+                    "type": "string",
+                    "example": "support@example.com"
+                },
                 "target": {
                     "type": "string",
                     "example": "C0123456789"
@@ -64019,6 +64388,10 @@ const docTemplate = `{
                 "repeat_after": {
                     "type": "string"
                 },
+                "reply_to": {
+                    "description": "ReplyTo is an email channel's default Reply-To (#2903); absent when\nit has none, and for the other kinds.",
+                    "type": "string"
+                },
                 "target": {
                     "type": "string"
                 },
@@ -64027,6 +64400,82 @@ const docTemplate = `{
                 },
                 "warnings": {
                     "description": "Warnings report a channel that saves cleanly but cannot deliver -- a\nconnection no live toolkit serves. They are warnings rather than\nrefusals so an operator can create the channel and the connection in\neither order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "settingsapi.PersonaOption": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string",
+                    "example": "Operations"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "ops"
+                },
+                "people": {
+                    "type": "integer",
+                    "example": 9
+                }
+            }
+        },
+        "settingsapi.RecipientsView": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "description": "Channels is how many of the channels named exist and are enabled.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "disabled_channels": {
+                    "description": "DisabledChannels are channels named that are turned off.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "empty_personas": {
+                    "description": "EmptyPersonas are personas named that nobody holds yet.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "no_account": {
+                    "description": "NoAccount are addresses named that no account here holds; they get\nemail only.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people": {
+                    "description": "People is everyone told now: the addresses named and each member of\nthe personas named, once each.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "persona_options": {
+                    "description": "PersonaOptions is every persona an alert may name, with its people.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/settingsapi.PersonaOption"
+                    }
+                },
+                "unknown_channels": {
+                    "description": "UnknownChannels are channels named that no longer exist.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unknown_personas": {
+                    "description": "UnknownPersonas are personas named that no longer exist.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -67134,12 +67583,6 @@ const docTemplate = `{
                         "format": "int64"
                     }
                 },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "database_limit_bytes": {
                     "type": "integer"
                 },
@@ -67148,6 +67591,9 @@ const docTemplate = `{
                 },
                 "history_days": {
                     "type": "integer"
+                },
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 },
                 "seaweedfs": {
                     "$ref": "#/definitions/storagecap.SeaweedFS"
@@ -67390,12 +67836,6 @@ const docTemplate = `{
                         "format": "int64"
                     }
                 },
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "database_limit_bytes": {
                     "description": "DatabaseLimitBytes is the size the database may reach: its volume, or\nthe plan's quota. The platform cannot read the database server's disk,\nso it is the operator's. Zero is unknown.",
                     "type": "integer"
@@ -67405,6 +67845,14 @@ const docTemplate = `{
                 },
                 "history_days": {
                     "type": "integer"
+                },
+                "recipients": {
+                    "description": "Recipients is who the storage alerts are sent to (#2909): people,\neach member of a persona, and channels.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "seaweedfs": {
                     "$ref": "#/definitions/storagecap.SeaweedFS"
@@ -67966,6 +68414,20 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/testreport.Outcome"
                     }
+                }
+            }
+        },
+        "threads.StatusTold": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "author": {
+                    "type": "boolean"
+                },
+                "others": {
+                    "type": "integer"
                 }
             }
         },
@@ -68804,6 +69266,98 @@ const docTemplate = `{
                 }
             }
         },
+        "waiting.About": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "col_1"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Q3 forecast"
+                },
+                "type": {
+                    "type": "string",
+                    "example": "collection"
+                }
+            }
+        },
+        "waiting.Entry": {
+            "type": "object",
+            "properties": {
+                "about": {
+                    "description": "About is the item it is about, when it is about one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/waiting.About"
+                        }
+                    ]
+                },
+                "asked_by": {
+                    "description": "AskedBy is who asked or wrote it.",
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
+                "id": {
+                    "description": "ID is the record's id in its source: the request, the thread, the\nnotification or the insight.",
+                    "type": "string",
+                    "example": "ar_01HK7R8Z"
+                },
+                "kind": {
+                    "description": "Kind is one of the Kind constants.",
+                    "type": "string",
+                    "example": "access_request"
+                },
+                "link": {
+                    "description": "Link is the portal path where it lives.",
+                    "type": "string",
+                    "example": "/portal/collections/col_1"
+                },
+                "record": {
+                    "description": "Record is the source's own record, as its own route answers it, for\nthe actions taken on the entry in place.",
+                    "type": "object"
+                },
+                "since": {
+                    "description": "Since is when it started waiting on the person.",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is what it is, in a line.",
+                    "type": "string",
+                    "example": "Lee Chen asks to open Q3 forecast"
+                }
+            }
+        },
+        "waiting.Result": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/waiting.Entry"
+                    }
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 6
+                },
+                "unavailable": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "webhookapi.AuthInput": {
             "type": "object",
             "properties": {
@@ -69433,12 +69987,6 @@ const docTemplate = `{
         "whalert.Input": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "defaults": {
                     "$ref": "#/definitions/whalert.SourceRules"
                 },
@@ -69450,6 +69998,9 @@ const docTemplate = `{
                 },
                 "not_reporting_seconds": {
                     "type": "number"
+                },
+                "recipients": {
+                    "$ref": "#/definitions/notification.RoutingInput"
                 },
                 "sources": {
                     "type": "object",
@@ -69508,12 +70059,6 @@ const docTemplate = `{
         "whalert.View": {
             "type": "object",
             "properties": {
-                "channels": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "defaults": {
                     "description": "Sources holds the per-source conditions: the defaults every source is\njudged by, and any source's own.",
                     "allOf": [
@@ -69536,6 +70081,14 @@ const docTemplate = `{
                 "not_reporting_seconds": {
                     "description": "NotReportingSeconds is how long a replica whose spool holds events\nmay go without reporting before it is critical.",
                     "type": "number"
+                },
+                "recipients": {
+                    "description": "Recipients is who the webhook alerts are sent to (#2909): people,\neach member of a persona, and channels.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/notification.Routing"
+                        }
+                    ]
                 },
                 "sources": {
                     "type": "object",
@@ -70224,7 +70777,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

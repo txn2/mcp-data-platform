@@ -128,7 +128,10 @@ func TestIssue2528_StatementsAreTheApplicationsAndUnreadableOnesAreCounted(t *te
 func TestIssue2528_AnIdleSessionPastTheThresholdIsAWarning(t *testing.T) {
 	admin := connectFor(t, 5*time.Minute)
 	d := newDB2528(t, admin)
-	body := quietHealth("acc-2528-" + unique1579())
+	// The finding is the criterion, not a delivery: the alert names nobody,
+	// since a channel that does not exist is refused (#2909).
+	body := quietHealth("")
+	body["recipients"] = map[string]any{"people": []string{}, "personas": []string{}, "channels": []string{}}
 	body["idle_in_transaction_seconds"] = map[string]any{"warning": 3, "critical": 0}
 	putSettings(t, admin, healthSettings2406, body)
 

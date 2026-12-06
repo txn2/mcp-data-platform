@@ -40,7 +40,7 @@ follows in alphabetical order.
 | [Activity](activity.md) | Your sessions, the calls they made, and what each one was for |
 | [APIs](apis.md) | The operations a caller may invoke, and the gateway call each one produces |
 | [Automations](scripts.md) | Work that runs on a schedule or on request, built as scripts: a script's schedule, source, versions, runs, and state |
-| [Inbox](feedback.md) | Everything addressed to you: threads on your work, and the notifications the platform has sent you |
+| [Inbox](feedback.md) | Everything addressed to you: what is waiting on you, the feedback you take part in, and every notification, emailed or not |
 | [Knowledge and Memory](knowledge.md) | Promoted pages, the catalog, the graph, insights, and captured memory |
 | [Prompts](prompts.md) | The prompt library, collections, authoring, versions, and diffs |
 | [Scratch Tables](scratch-tables.md) | What is registered, whether it is current, and what a failed follow looks like |

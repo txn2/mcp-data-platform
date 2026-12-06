@@ -73,6 +73,11 @@ type ChannelInput struct {
 	// notification preferences, with no preferences or unsubscribe link and
 	// no List-Unsubscribe header. Refused on any other kind.
 	DeliveryList bool `json:"delivery_list,omitempty" example:"false"`
+	// ReplyTo is where replies to an email channel's messages go when the
+	// sender names none (#2903): one plain address, no name. Messages are
+	// still sent from the deployment's own address. Refused on any other
+	// kind; empty clears it.
+	ReplyTo string `json:"reply_to,omitempty" example:"support@example.com"`
 }
 
 // ChannelView is the read shape. It carries no credential because a channel
@@ -94,6 +99,9 @@ type ChannelView struct {
 	Format string `json:"format,omitempty"`
 	// DeliveryList is an email channel kept as a fixed list (#2743).
 	DeliveryList bool `json:"delivery_list"`
+	// ReplyTo is an email channel's default Reply-To (#2903); absent when
+	// it has none, and for the other kinds.
+	ReplyTo string `json:"reply_to,omitempty"`
 	// OptedOut lists the recipients of an email channel that is not a
 	// delivery list who turned email notifications off, so are sent nothing
 	// it carries (#2743); empty for every other channel.
@@ -183,6 +191,7 @@ func (h *handler) getChannel(w http.ResponseWriter, r *http.Request) {
 func (h *handler) setChannel(w http.ResponseWriter, r *http.Request) {
 	var in ChannelInput
 	if err := h.cfg.Decode(w, r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	ch, err := channelFrom(r.PathValue(channelNameParam), in)
@@ -296,6 +305,7 @@ func channelFrom(name string, in ChannelInput) (notification.Channel, error) {
 		MaxPerHour:   in.MaxPerHour,
 		Format:       strings.TrimSpace(in.Format),
 		DeliveryList: in.DeliveryList,
+		ReplyTo:      strings.TrimSpace(in.ReplyTo),
 	}
 	if ch.Mode == "" {
 		ch.Mode = notification.ChannelModeImmediate
@@ -342,6 +352,7 @@ func (h *handler) channelView(ctx context.Context, ch notification.Channel) Chan
 		CreatedBy:    ch.CreatedBy,
 		Warnings:     h.channelWarnings(ctx, ch),
 		DeliveryList: ch.DeliveryList,
+		ReplyTo:      ch.ReplyTo,
 		OptedOut:     h.optedOut(ctx, ch),
 	}
 	if ch.Kind == notification.ChannelKindWebhook {
@@ -366,7 +377,7 @@ func (h *handler) optedOut(ctx context.Context, ch notification.Channel) []strin
 	for _, addr := range ch.Recipients {
 		recipient := notification.NormalizeAddress(addr)
 		prefs, err := h.cfg.Prefs.Get(ctx, recipient)
-		if err == nil && prefs.Mode == notification.ModeOff {
+		if err == nil && prefs.ModeFor(notification.CategoryChannel) == notification.ModeOff {
 			out = append(out, recipient)
 		}
 	}

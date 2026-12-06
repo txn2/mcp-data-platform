@@ -905,14 +905,16 @@ per-user preferences, delivery semantics).
 
 ```yaml
 notifications:
-  enabled: true         # default: on when a database is available
-  digest_hour_utc: 13   # UTC hour daily digests are sent
+  enabled: true             # default: on when a database is available
+  digest_hour_utc: 13       # UTC hour daily digests are sent
+  inbox_retention_days: 90  # how long a person's notifications stay in their Inbox
 ```
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `enabled` | bool | `true` | Enable email notifications. Set `false` to disable enqueue and delivery entirely. |
 | `digest_hour_utc` | int | `13` | UTC hour of day (0-23) at which daily-digest emails are scheduled. Out-of-range values fall back to the default. |
+| `inbox_retention_days` | int | `90` | How long a notification addressed to a person is kept in their Inbox, emailed or not (#2906). Unset or below one day is 90. A channel's posts keep the 30-day delivery retention. |
 
 !!! note "Requires database"
     Email notifications require `database.dsn`. The SMTP connection itself

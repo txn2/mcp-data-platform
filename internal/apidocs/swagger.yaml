@@ -1858,10 +1858,13 @@ definitions:
     type: object
   apichange.Settings:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
+      recipients:
+        $ref: '#/definitions/notification.Routing'
+    type: object
+  apichange.SettingsInput:
+    properties:
+      recipients:
+        $ref: '#/definitions/notification.RoutingInput'
     type: object
   apichange.Warning:
     properties:
@@ -3424,11 +3427,6 @@ definitions:
     type: object
   appdbwatch.Settings:
     properties:
-      channels:
-        description: Channels are the notification channels the alerts are sent to.
-        items:
-          type: string
-        type: array
       connections_percent:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
@@ -3463,6 +3461,13 @@ definitions:
           LongRunningSeconds is how long a statement runs before its session is
           listed as long-running.
         type: integer
+      recipients:
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who the alerts are sent to (#2909): people, each member
+          of a persona, and channels. The settings are written whole, so a list
+          left out is empty.
       transaction_id_age:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
@@ -3471,11 +3476,6 @@ definitions:
     type: object
   appdbwatch.View:
     properties:
-      channels:
-        description: Channels are the notification channels the alerts are sent to.
-        items:
-          type: string
-        type: array
       connections_percent:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
@@ -3510,6 +3510,13 @@ definitions:
           LongRunningSeconds is how long a statement runs before its session is
           listed as long-running.
         type: integer
+      recipients:
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who the alerts are sent to (#2909): people, each member
+          of a persona, and channels. The settings are written whole, so a list
+          left out is empty.
       transaction_id_age:
         allOf:
         - $ref: '#/definitions/levelalert.Thresholds'
@@ -7318,13 +7325,6 @@ definitions:
     type: object
   connalert.SettingsInput:
     properties:
-      channels:
-        description: |-
-          Channels names the notification channels a revocation is also posted
-          to. Absent keeps the stored list; an empty list clears it.
-        items:
-          type: string
-        type: array
       enabled:
         example: true
         type: boolean
@@ -7332,18 +7332,14 @@ definitions:
         example: 24
         type: integer
       recipients:
-        example:
-        - platform-admin@example.com
-        items:
-          type: string
-        type: array
+        allOf:
+        - $ref: '#/definitions/notification.RoutingInput'
+        description: |-
+          Recipients is who the escalation is sent to (#2909). A list left out
+          keeps the stored one; an empty list clears it.
     type: object
   connalert.SettingsView:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
       enabled:
         example: true
         type: boolean
@@ -7351,9 +7347,7 @@ definitions:
         example: 24
         type: integer
       recipients:
-        items:
-          type: string
-        type: array
+        $ref: '#/definitions/notification.Routing'
       updated_at:
         type: string
       updated_by:
@@ -8326,6 +8320,139 @@ definitions:
       thread_id:
         type: string
     type: object
+  feedbackapi.threadPermissions:
+    properties:
+      change_status:
+        description: |-
+          ChangeStatus: the author, the target's owner or editor, an
+          administrator, or on a General thread a person on the General
+          feedback list.
+        type: boolean
+      request_validation:
+        description: |-
+          RequestValidation: anyone who may change the status, other than the
+          author, while no request is waiting.
+        type: boolean
+      respond_validation:
+        description: |-
+          RespondValidation: the author, or an administrator, while a request
+          is waiting.
+        type: boolean
+    type: object
+  feedbackapi.threadUpdateResponse:
+    properties:
+      anchor:
+        type: object
+      asset_id:
+        type: string
+      author_email:
+        example: sme@example.com
+        type: string
+      author_id:
+        type: string
+      collection_id:
+        type: string
+      created_at:
+        type: string
+      deleted_at:
+        type: string
+      id:
+        example: thr_01HK7R8Z
+        type: string
+      insight_id:
+        type: string
+      kind:
+        example: correction
+        type: string
+      knowledge_page_id:
+        type: string
+      prompt_id:
+        type: string
+      requires_resolution:
+        type: boolean
+      status:
+        example: open
+        type: string
+      status_notice:
+        allOf:
+        - $ref: '#/definitions/threads.StatusTold'
+        description: |-
+          StatusNotice is whether the author is told, how many others are, and
+          when: the undo window's close.
+      target_type:
+        example: asset
+        type: string
+      target_version:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+      validation_state:
+        example: none
+        type: string
+      visibility:
+        description: |-
+          Visibility is internal or shared (#2227): people of an external persona
+          never see an internal thread, and a thread one of them opens is shared.
+        example: internal
+        type: string
+    type: object
+  feedbackapi.threadView:
+    properties:
+      anchor:
+        type: object
+      asset_id:
+        type: string
+      author_email:
+        example: sme@example.com
+        type: string
+      author_id:
+        type: string
+      collection_id:
+        type: string
+      created_at:
+        type: string
+      deleted_at:
+        type: string
+      id:
+        example: thr_01HK7R8Z
+        type: string
+      insight_id:
+        type: string
+      kind:
+        example: correction
+        type: string
+      knowledge_page_id:
+        type: string
+      permissions:
+        $ref: '#/definitions/feedbackapi.threadPermissions'
+      prompt_id:
+        type: string
+      requires_resolution:
+        type: boolean
+      status:
+        example: open
+        type: string
+      target_type:
+        example: asset
+        type: string
+      target_version:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+      validation_state:
+        example: none
+        type: string
+      visibility:
+        description: |-
+          Visibility is internal or shared (#2227): people of an external persona
+          never see an internal thread, and a thread one of them opens is shared.
+        example: internal
+        type: string
+    type: object
   feedbackapi.undoStatusResponse:
     properties:
       status:
@@ -8800,23 +8927,15 @@ definitions:
           AcknowledgeAuthor sends the person who posted an email saying their
           post went to the people who handle feedback, without naming them.
         type: boolean
-      channels:
-        description: Channels a new post is also sent to. Replies are not.
-        items:
-          type: string
-        type: array
-      personas:
-        description: |-
-          Personas whose people are told: everyone in the user directory whose
-          recorded roles resolve to one of them.
-        items:
-          type: string
-        type: array
       recipients:
-        description: Recipients are addresses told as well, such as a team list.
-        items:
-          type: string
-        type: array
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who is told (#2909): people by address, such as a team
+          list; each member of a persona (everyone in the user directory whose
+          recorded roles resolve to it); and channels a new post is also sent
+          to. Replies are not sent to channels. The list is written whole, so a
+          list left out is empty.
     type: object
   generalfeedback.View:
     properties:
@@ -8825,11 +8944,6 @@ definitions:
           AcknowledgeAuthor sends the person who posted an email saying their
           post went to the people who handle feedback, without naming them.
         type: boolean
-      channels:
-        description: Channels a new post is also sent to. Replies are not.
-        items:
-          type: string
-        type: array
       people:
         description: People is everyone a new post reaches now, sorted.
         items:
@@ -8841,18 +8955,15 @@ definitions:
         items:
           $ref: '#/definitions/generalfeedback.PersonaOption'
         type: array
-      personas:
-        description: |-
-          Personas whose people are told: everyone in the user directory whose
-          recorded roles resolve to one of them.
-        items:
-          type: string
-        type: array
       recipients:
-        description: Recipients are addresses told as well, such as a team list.
-        items:
-          type: string
-        type: array
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who is told (#2909): people by address, such as a team
+          list; each member of a persona (everyone in the user directory whose
+          recorded roles resolve to it); and channels a new post is also sent
+          to. Replies are not sent to channels. The list is written whole, so a
+          list left out is empty.
       updated_at:
         type: string
       updated_by:
@@ -10419,6 +10530,36 @@ definitions:
         example: 42
         type: integer
     type: object
+  notification.Routing:
+    properties:
+      channels:
+        items:
+          type: string
+        type: array
+      people:
+        items:
+          type: string
+        type: array
+      personas:
+        items:
+          type: string
+        type: array
+    type: object
+  notification.RoutingInput:
+    properties:
+      channels:
+        items:
+          type: string
+        type: array
+      people:
+        items:
+          type: string
+        type: array
+      personas:
+        items:
+          type: string
+        type: array
+    type: object
   notifyapi.notificationListResponse:
     properties:
       data:
@@ -10519,21 +10660,34 @@ definitions:
         type: string
       category:
         type: string
-      created_at:
+      excerpt:
+        description: Excerpt is the message the email quotes, or the start of what
+          it says.
         type: string
-      digest:
-        type: boolean
       id:
         type: integer
+      item_id:
+        description: |-
+          ItemID is the item or thread the notification is about (#2907): a
+          mention's thread, which a reply from the Inbox is posted to.
+        type: string
       item_title:
+        type: string
+      kind:
         type: string
       link:
         type: string
-      sent_at:
+      persona:
+        description: |-
+          Persona names the persona a share was addressed to, when the caller
+          was told of it as one of its members.
         type: string
-      status:
+      received_at:
+        description: ReceivedAt is when the notification reached the Inbox.
         type: string
       subject:
+        description: Subject is the kind's sentence, the line the email's subject
+          carries.
         type: string
       unread:
         description: Unread reports a row the caller has not read in the portal (#2512).
@@ -10563,6 +10717,12 @@ definitions:
         items:
           type: integer
         type: array
+      item_id:
+        description: |-
+          ItemID marks the rows about one item read: the asset, collection or
+          other shared item, or the thread, a notification is about. The portal
+          sends it when the person opens one (#2906).
+        type: string
     type: object
   notifyhttp.MarkReadResponse:
     properties:
@@ -10571,32 +10731,33 @@ definitions:
     type: object
   notifyhttp.PrefsRequest:
     properties:
-      comments_enabled:
-        type: boolean
-      mentions_enabled:
-        type: boolean
-      mode:
-        type: string
-      shares_enabled:
-        type: boolean
+      categories:
+        additionalProperties:
+          type: string
+        description: Categories maps a category to immediate, daily or off.
+        type: object
     type: object
   notifyhttp.PrefsResponse:
     properties:
-      comments_enabled:
-        type: boolean
+      categories:
+        additionalProperties:
+          type: string
+        description: |-
+          Categories maps each category a person chooses email for to
+          immediate, daily or off (#2906). Account is not among them: it is
+          always emailed.
+        type: object
       delivery_available:
         description: |-
           DeliveryAvailable reports whether the platform currently has an SMTP
-          path that could deliver these notifications. False means stored
-          preferences describe an intent nothing can act on: triggers keep
-          queueing rows and those rows expire undelivered.
+          path that could deliver these notifications. False means nothing is
+          emailed, and every notification still reaches the Inbox.
         type: boolean
-      mentions_enabled:
-        type: boolean
-      mode:
-        type: string
-      shares_enabled:
-        type: boolean
+      inbox_retention_days:
+        description: |-
+          InboxRetentionDays is how long the Inbox keeps a notification,
+          whatever is emailed.
+        type: integer
     type: object
   notifyhttp.UnreadCountResponse:
     properties:
@@ -11921,11 +12082,6 @@ definitions:
     type: object
   platformfeedback.Settings:
     properties:
-      channels:
-        description: Channels are the notification channels a new post is sent to.
-        items:
-          type: string
-        type: array
       enabled:
         description: Enabled lets agents post. Off by default.
         type: boolean
@@ -11938,17 +12094,19 @@ definitions:
         items:
           type: string
         type: array
+      recipients:
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who a new post is sent to (#2909): people, each member
+          of a persona when it is sent, and notification channels. The settings
+          are written whole, so a list left out is empty.
       session_limit:
         description: SessionLimit is the most posts one session may make.
         type: integer
     type: object
   platformfeedback.SettingsView:
     properties:
-      channels:
-        description: Channels are the notification channels a new post is sent to.
-        items:
-          type: string
-        type: array
       enabled:
         description: Enabled lets agents post. Off by default.
         type: boolean
@@ -11961,6 +12119,13 @@ definitions:
         items:
           type: string
         type: array
+      recipients:
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who a new post is sent to (#2909): people, each member
+          of a persona when it is sent, and notification channels. The settings
+          are written whole, so a list left out is empty.
       session_limit:
         description: SessionLimit is the most posts one session may make.
         type: integer
@@ -14305,6 +14470,21 @@ definitions:
         type: integer
       queued_at:
         type: string
+      reply_to:
+        description: |-
+          ReplyTo is the Reply-To an email channel's post carried, and
+          ReplyToFrom whose it was: "sender" (the script's reply_to) or
+          "channel" (the channel's default). ReplyToRefused is why the script's
+          reply_to was not used, completing "reply_to ...", such as "held a line
+          break"; it never holds the value (#2903).
+        example: dana.reyes@example.org
+        type: string
+      reply_to_from:
+        example: sender
+        type: string
+      reply_to_refused:
+        example: held a line break
+        type: string
       sent:
         example: 1
         type: integer
@@ -15515,14 +15695,6 @@ definitions:
     type: object
   reviewalert.SettingsInput:
     properties:
-      channels:
-        description: |-
-          Channels names the notification channels the alert is also sent to.
-          Absent keeps the stored list, so a client that predates channels does
-          not clear them; an empty list clears them.
-        items:
-          type: string
-        type: array
       cooldown_hours:
         example: 24
         type: integer
@@ -15536,18 +15708,14 @@ definitions:
         example: 25
         type: integer
       recipients:
-        example:
-        - data-admin@example.com
-        items:
-          type: string
-        type: array
+        allOf:
+        - $ref: '#/definitions/notification.RoutingInput'
+        description: |-
+          Recipients is who the alert is sent to (#2909). A list left out keeps
+          the stored one; an empty list clears it.
     type: object
   reviewalert.SettingsView:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
       cooldown_hours:
         example: 24
         type: integer
@@ -15561,9 +15729,7 @@ definitions:
         example: 25
         type: integer
       recipients:
-        items:
-          type: string
-        type: array
+        $ref: '#/definitions/notification.Routing'
       updated_at:
         type: string
       updated_by:
@@ -16422,17 +16588,13 @@ definitions:
     type: object
   scriptalert.SettingsInput:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
+      recipients:
+        $ref: '#/definitions/notification.RoutingInput'
     type: object
   scriptalert.SettingsView:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
+      recipients:
+        $ref: '#/definitions/notification.Routing'
       updated_at:
         type: string
       updated_by:
@@ -18384,6 +18546,14 @@ definitions:
           platform default.
         example: 1h
         type: string
+      reply_to:
+        description: |-
+          ReplyTo is where replies to an email channel's messages go when the
+          sender names none (#2903): one plain address, no name. Messages are
+          still sent from the deployment's own address. Refused on any other
+          kind; empty clears it.
+        example: support@example.com
+        type: string
       target:
         example: C0123456789
         type: string
@@ -18487,6 +18657,11 @@ definitions:
         type: array
       repeat_after:
         type: string
+      reply_to:
+        description: |-
+          ReplyTo is an email channel's default Reply-To (#2903); absent when
+          it has none, and for the other kinds.
+        type: string
       target:
         type: string
       updated_at:
@@ -18497,6 +18672,64 @@ definitions:
           connection no live toolkit serves. They are warnings rather than
           refusals so an operator can create the channel and the connection in
           either order.
+        items:
+          type: string
+        type: array
+    type: object
+  settingsapi.PersonaOption:
+    properties:
+      display_name:
+        example: Operations
+        type: string
+      name:
+        example: ops
+        type: string
+      people:
+        example: 9
+        type: integer
+    type: object
+  settingsapi.RecipientsView:
+    properties:
+      channels:
+        description: Channels is how many of the channels named exist and are enabled.
+        example: 1
+        type: integer
+      disabled_channels:
+        description: DisabledChannels are channels named that are turned off.
+        items:
+          type: string
+        type: array
+      empty_personas:
+        description: EmptyPersonas are personas named that nobody holds yet.
+        items:
+          type: string
+        type: array
+      no_account:
+        description: |-
+          NoAccount are addresses named that no account here holds; they get
+          email only.
+        items:
+          type: string
+        type: array
+      people:
+        description: |-
+          People is everyone told now: the addresses named and each member of
+          the personas named, once each.
+        items:
+          type: string
+        type: array
+      persona_options:
+        description: PersonaOptions is every persona an alert may name, with its people.
+        items:
+          $ref: '#/definitions/settingsapi.PersonaOption'
+        type: array
+      unknown_channels:
+        description: UnknownChannels are channels named that no longer exist.
+        items:
+          type: string
+        type: array
+      unknown_personas:
+        description: UnknownPersonas are personas named that no longer exist.
         items:
           type: string
         type: array
@@ -20976,16 +21209,14 @@ definitions:
           format: int64
           type: integer
         type: object
-      channels:
-        items:
-          type: string
-        type: array
       database_limit_bytes:
         type: integer
       days_left:
         $ref: '#/definitions/levelalert.Thresholds'
       history_days:
         type: integer
+      recipients:
+        $ref: '#/definitions/notification.RoutingInput'
       seaweedfs:
         $ref: '#/definitions/storagecap.SeaweedFS'
       used_percent:
@@ -21175,10 +21406,6 @@ definitions:
           read capacity from (cloud S3). It overrides MCP_PLATFORM_STORAGE_BUDGETS
           for every bucket it names.
         type: object
-      channels:
-        items:
-          type: string
-        type: array
       database_limit_bytes:
         description: |-
           DatabaseLimitBytes is the size the database may reach: its volume, or
@@ -21189,6 +21416,12 @@ definitions:
         $ref: '#/definitions/levelalert.Thresholds'
       history_days:
         type: integer
+      recipients:
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who the storage alerts are sent to (#2909): people,
+          each member of a persona, and channels.
       seaweedfs:
         $ref: '#/definitions/storagecap.SeaweedFS'
       updated_at:
@@ -21701,6 +21934,15 @@ definitions:
         items:
           $ref: '#/definitions/testreport.Outcome'
         type: array
+    type: object
+  threads.StatusTold:
+    properties:
+      at:
+        type: string
+      author:
+        type: boolean
+      others:
+        type: integer
     type: object
   threads.Thread:
     properties:
@@ -22306,6 +22548,75 @@ definitions:
           $ref: '#/definitions/views.View'
         type: array
     type: object
+  waiting.About:
+    properties:
+      id:
+        example: col_1
+        type: string
+      title:
+        example: Q3 forecast
+        type: string
+      type:
+        example: collection
+        type: string
+    type: object
+  waiting.Entry:
+    properties:
+      about:
+        allOf:
+        - $ref: '#/definitions/waiting.About'
+        description: About is the item it is about, when it is about one.
+      asked_by:
+        description: AskedBy is who asked or wrote it.
+        example: lee@example.com
+        type: string
+      id:
+        description: |-
+          ID is the record's id in its source: the request, the thread, the
+          notification or the insight.
+        example: ar_01HK7R8Z
+        type: string
+      kind:
+        description: Kind is one of the Kind constants.
+        example: access_request
+        type: string
+      link:
+        description: Link is the portal path where it lives.
+        example: /portal/collections/col_1
+        type: string
+      record:
+        description: |-
+          Record is the source's own record, as its own route answers it, for
+          the actions taken on the entry in place.
+        type: object
+      since:
+        description: Since is when it started waiting on the person.
+        type: string
+      title:
+        description: Title is what it is, in a line.
+        example: Lee Chen asks to open Q3 forecast
+        type: string
+    type: object
+  waiting.Result:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/waiting.Entry'
+        type: array
+      limit:
+        example: 50
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      total:
+        example: 6
+        type: integer
+      unavailable:
+        items:
+          type: string
+        type: array
+    type: object
   webhookapi.AuthInput:
     properties:
       algorithm:
@@ -22815,10 +23126,6 @@ definitions:
     type: object
   whalert.Input:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
       defaults:
         $ref: '#/definitions/whalert.SourceRules'
       drain_failing_minutes:
@@ -22827,6 +23134,8 @@ definitions:
         $ref: '#/definitions/levelalert.Thresholds'
       not_reporting_seconds:
         type: number
+      recipients:
+        $ref: '#/definitions/notification.RoutingInput'
       sources:
         additionalProperties:
           $ref: '#/definitions/whalert.SourceRules'
@@ -22872,10 +23181,6 @@ definitions:
     type: object
   whalert.View:
     properties:
-      channels:
-        items:
-          type: string
-        type: array
       defaults:
         allOf:
         - $ref: '#/definitions/whalert.SourceRules'
@@ -22895,6 +23200,12 @@ definitions:
           NotReportingSeconds is how long a replica whose spool holds events
           may go without reporting before it is critical.
         type: number
+      recipients:
+        allOf:
+        - $ref: '#/definitions/notification.Routing'
+        description: |-
+          Recipients is who the webhook alerts are sent to (#2909): people,
+          each member of a persona, and channels.
       sources:
         additionalProperties:
           $ref: '#/definitions/whalert.SourceRules'
@@ -32134,10 +32445,50 @@ paths:
       summary: Update the access request settings
       tags:
       - Settings
+  /admin/settings/alert-recipients/resolve:
+    post:
+      consumes:
+      - application/json
+      description: 'Resolves an alert''s recipients as they would be sent now (#2909):
+        people is everyone told (the addresses named and each member of the personas
+        named, once each), channels how many named channels exist and are enabled,
+        and persona_options every persona with how many people it reaches. unknown_personas
+        and unknown_channels name recipients that no longer exist, empty_personas
+        personas nobody holds yet, disabled_channels channels turned off, and no_account
+        addresses with no account here, which get email only. Nothing is stored or
+        sent.'
+      parameters:
+      - description: The recipients to preview
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/notification.Routing'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/settingsapi.RecipientsView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/settingsapi.problemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/settingsapi.problemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Preview who an alert's recipients tell
+      tags:
+      - Settings
   /admin/settings/api-changes:
     get:
-      description: Returns the notification channels API catalog change reports and
-        upstream warnings are sent to; none by default.
+      description: 'Returns who API catalog change reports and upstream warnings are
+        sent to: people, personas and notification channels; nobody by default.'
       produces:
       - application/json
       responses:
@@ -32152,21 +32503,23 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Get where API change reports are sent
+      summary: Get who API change reports are sent to
       tags:
       - API Catalogs
     put:
       consumes:
       - application/json
-      description: Sets the notification channels API catalog change reports and upstream
-        warnings are sent to. Each must name a configured channel.
+      description: 'Sets who API catalog change reports and upstream warnings are
+        sent to: people by address, each member of a persona when a report is sent,
+        and notification channels. A list left out keeps the stored one and an empty
+        one clears it; a persona or channel that does not exist is refused.'
       parameters:
       - description: Settings
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/apichange.Settings'
+          $ref: '#/definitions/apichange.SettingsInput'
       produces:
       - application/json
       responses:
@@ -32185,7 +32538,7 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: Set where API change reports are sent
+      summary: Set who API change reports are sent to
       tags:
       - API Catalogs
   /admin/settings/approval-queue-alert:
@@ -32663,10 +33016,10 @@ paths:
       - People
   /admin/settings/platform-feedback:
     get:
-      description: Returns whether agents may post platform feedback (#2820), the
-        notification channels a new post is sent to, the personas that may post (empty
-        is every persona except service accounts), and the per-session and per-persona
-        daily limits. Off by default.
+      description: Returns whether agents may post platform feedback (#2820), who
+        a new post is sent to (people, personas and notification channels), the personas
+        that may post (empty is every persona except service accounts), and the per-session
+        and per-persona daily limits. Off by default.
       produces:
       - application/json
       responses:
@@ -32683,10 +33036,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: Saves the settings. channels must name configured notification
-        channels and personas existing personas; session_limit is 1 to 100 and persona_daily_limit
-        1 to 10000 (0 keeps the default of 5 and 50). Answers the saved settings as
-        GET does.
+      description: 'Saves the settings whole: a recipients list left out is empty.
+        Each persona, and each persona and channel among the recipients, must exist;
+        session_limit is 1 to 100 and persona_daily_limit 1 to 10000 (0 keeps the
+        default of 5 and 50). Answers the saved settings as GET does.'
       parameters:
       - description: The settings
         in: body
@@ -32761,9 +33114,9 @@ paths:
       - Settings
   /admin/settings/script-run-alert:
     get:
-      description: Returns the notification channels a failed scheduled run of any
-        managed script is posted to, beside the email its owner receives. Empty before
-        an operator has named any.
+      description: 'Returns who is told of a failed scheduled run of any managed script
+        besides its owner, who is always told: people, personas and notification channels.
+        Empty before an operator has named any.'
       produces:
       - application/json
       responses:
@@ -32780,9 +33133,11 @@ paths:
     put:
       consumes:
       - application/json
-      description: Sets the notification channels a failed scheduled run is posted
-        to. An absent channels field keeps the stored list and an empty one clears
-        it; a name no channel is stored under is refused.
+      description: 'Sets who is told of a failed scheduled run besides the automation''s
+        owner, who is always told: people by address, each member of a persona when
+        the alert is sent, and notification channels. A list left out keeps the stored
+        one and an empty one clears it; a persona or channel that does not exist is
+        refused.'
       parameters:
       - description: Scheduled-run failure alert settings
         in: body
@@ -38008,7 +38363,8 @@ paths:
   /portal/assets/{id}/signoff:
     get:
       description: Count of stakeholders who signed off (N) out of the total stakeholders
-        (M = owner + active share grantees).
+        (M = owner + the people the item is shared with; a share to a persona adds
+        no one). Only a stakeholder's approval counts.
       parameters:
       - description: Asset ID
         in: path
@@ -40495,7 +40851,8 @@ paths:
   /portal/collections/{id}/signoff:
     get:
       description: Count of stakeholders who signed off (N) out of the total stakeholders
-        (M = owner + active share grantees).
+        (M = owner + the people the item is shared with; a share to a persona adds
+        no one). Only a stakeholder's approval counts.
       parameters:
       - description: Collection ID
         in: path
@@ -41048,10 +41405,10 @@ paths:
   /portal/feedback/activity:
     get:
       description: Lists feedback threads across every asset, collection, and prompt
-        the caller can view (owned or shared), most recent activity first. Each row
-        carries the target's display label so the client can link back to it. Scoped
-        server-side to the caller's accessible items, so it never discloses feedback
-        on items the caller cannot see.
+        the caller can view (owned or shared) and every knowledge page, most recent
+        activity first. Each row carries the target's display label so the client
+        can link back to it. Scoped server-side to the caller's accessible items,
+        so it never discloses feedback on items the caller cannot see.
       parameters:
       - description: Page size
         in: query
@@ -42449,9 +42806,10 @@ paths:
       - Feedback
   /portal/notification-prefs:
     get:
-      description: Returns the calling user's email notification preferences. Users
-        with no stored preferences get the defaults (immediate delivery, all categories
-        on).
+      description: Returns the calling user's email preferences, one of immediate,
+        daily or off for each category. Users with no stored preferences get immediate
+        for every category. Every notification reaches the Inbox whatever these say;
+        they decide only email.
       produces:
       - application/json
       responses:
@@ -42474,9 +42832,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Updates the calling user''s email notification preferences. Omitted
-        fields are left unchanged. Server-side self-scope: only the caller''s own
-        preferences are ever written.'
+      description: 'Sets the calling user''s email preference for each category named
+        in categories (immediate, daily or off); a category not named is left unchanged.
+        Account email is always sent and has no setting. Server-side self-scope: only
+        the caller''s own preferences are ever written.'
       parameters:
       - description: Preference changes
         in: body
@@ -42511,16 +42870,17 @@ paths:
       - Notifications
   /portal/notifications:
     get:
-      description: 'Returns the calling user''s own notification history, newest first:
-        category, subject, delivery status, and send time. Server-side self-scoped
-        -- the caller''s address is the only recipient queried, and there is no parameter
-        to widen it. Bounded by the queue''s retention window.'
+      description: 'Returns the calling user''s Inbox notifications, newest first:
+        the kind''s sentence, actor, item, message excerpt and read state. Every notification
+        addressed to the caller is here, whatever they chose for email and whether
+        or not a mail server is configured; delivery state is not shown. A caller
+        whose persona has no Feedback area is shown no notification about a feedback
+        thread. Server-side self-scoped -- the caller''s address is the only recipient
+        queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days
+        (90 by default).'
       parameters:
-      - description: Filter by status (pending, sending, sent, failed)
-        in: query
-        name: status
-        type: string
-      - description: Filter by category (share, comment, mention)
+      - description: Filter by category (share, comment, mention, approval, alert,
+          script_run, connection_auth, review_queue, verification, channel, account)
         in: query
         name: category
         type: string
@@ -42566,8 +42926,9 @@ paths:
       consumes:
       - application/json
       description: 'Marks the calling user''s own notifications read: the ones named
-        in ids, or every one when ids is empty. An id that is not the caller''s changes
-        nothing.'
+        in ids, the ones about the item or thread named by item_id (sent when the
+        person opens it), or every one when neither is given. An id that is not the
+        caller''s changes nothing.'
       parameters:
       - description: Rows to mark read
         in: body
@@ -42608,9 +42969,9 @@ paths:
   /portal/notifications/unread-count:
     get:
       description: 'Returns how many of the calling user''s own notifications they
-        have not read in the portal: mentions, replies and comments on threads they
-        are part of, and shares. Self-scoped server-side. Works with no mail server
-        configured.'
+        have not read in the portal, counted as the Inbox lists them: a caller whose
+        persona has no Feedback area is not counted notifications about feedback threads.
+        Self-scoped server-side. Works with no mail server configured.'
       produces:
       - application/json
       responses:
@@ -47736,8 +48097,10 @@ paths:
   /portal/threads:
     get:
       description: Lists feedback threads scoped to a single target (asset_id, collection_id,
-        prompt_id, or target_type=standalone). Standalone threads are visible to any
-        authenticated user; object threads require view access to the target.
+        prompt_id, knowledge_page_id, or target_type=standalone). Standalone threads
+        and knowledge-page threads are visible to any authenticated user; other object
+        threads require view access to the target. The MCP tool manage_feedback lists
+        through this route with action=list and a target.
       parameters:
       - description: Target type (use 'standalone' for the shared channel)
         in: query
@@ -47763,6 +48126,18 @@ paths:
         in: query
         name: status
         type: string
+      - description: Knowledge page target id
+        in: query
+        name: knowledge_page_id
+        type: string
+      - description: Filter by validation state (none, pending, validated, disputed)
+        in: query
+        name: validation_state
+        type: string
+      - description: Filter by whether the thread needs resolution
+        in: query
+        name: requires_resolution
+        type: boolean
       - description: Page size
         in: query
         name: limit
@@ -47886,6 +48261,9 @@ paths:
       tags:
       - Feedback
     get:
+      description: 'Returns the thread with permissions: what the caller may do with
+        it (change its status, ask its author to validate, answer a validation request),
+        the same decisions the routes that do those things make.'
       parameters:
       - description: Thread ID
         in: path
@@ -47898,7 +48276,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/threads.Thread'
+            $ref: '#/definitions/feedbackapi.threadView'
         "401":
           description: Unauthorized
           schema:
@@ -47920,9 +48298,13 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Changes a thread's status, requires_resolution, or validation_state.
-        A status change records a timeline event. Allowed for the thread author, target
-        owner/editor, or an admin.
+      description: 'Changes a thread''s status, requires_resolution, or visibility.
+        A status change records a timeline event, and its notice reaches the thread''s
+        author and participants who can open it when the 10-minute undo window closes;
+        status_notice says who it reaches and when. Allowed for the thread author,
+        target owner/editor, or an admin; on a General thread a person on the General
+        feedback list changes its status and nothing else. validation_state is refused:
+        it is asked for with POST .../validation-request and answered with POST .../validation.'
       parameters:
       - description: Thread ID
         in: path
@@ -47941,7 +48323,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/threads.Thread'
+            $ref: '#/definitions/feedbackapi.threadUpdateResponse'
         "400":
           description: Bad Request
           schema:
@@ -48200,7 +48582,8 @@ paths:
       description: Restores the status a status change replaced and removes the line
         it wrote, as if the change never happened. Only the person who made the change,
         within 10 minutes of it, and only until someone else adds an event to the
-        thread. Nobody is notified; the audit log records the change and the undo.
+        thread. The change's notice, held for those 10 minutes, is withdrawn, so nobody
+        is told of either; the audit log records the change and the undo.
       parameters:
       - description: Thread ID
         in: path
@@ -48340,6 +48723,54 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Respond to a validation request
+      tags:
+      - Feedback
+  /portal/threads/{id}/validation-request:
+    post:
+      description: 'Asks a thread''s author to confirm it was resolved correctly:
+        the thread waits on their validation, is listed in their Inbox under Waiting
+        on you as a validation, and they are told. Allowed for anyone who may change
+        the thread''s status other than its author (its target''s owner or editor,
+        an administrator, or on a General thread a person on the General feedback
+        list). Refused when the author can no longer open the thread''s target. The
+        MCP tool manage_feedback asks through this route with action=request_validation.'
+      parameters:
+      - description: Thread ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/feedbackapi.threadView'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Ask the author to validate
       tags:
       - Feedback
   /portal/threads/counts:
@@ -49026,6 +49457,43 @@ paths:
       summary: Stop sharing a view
       tags:
       - Views
+  /portal/waiting:
+    get:
+      description: 'Everything that needs the signed-in person to act, newest first:
+        threads needing resolution on items they own or edit and threads awaiting
+        their validation (with the Feedback area), unread mentions of them (with the
+        Feedback area), access requests on their items, approval requests they can
+        decide (a request that names them, whatever their areas), and insights awaiting
+        review (administrators). Each entry carries its source''s own record for acting
+        on it in place. total is the one count the rail badge, the Inbox''s Waiting
+        on you tab and Home show; unavailable names the kinds that could not be read
+        this time. limit is at most 200.'
+      parameters:
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Page start
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/waiting.Result'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: What is waiting on you
+      tags:
+      - Inbox
   /portal/worklist/mentions:
     get:
       description: Feedback threads where a comment @-mentioned the caller, most recently
@@ -49063,7 +49531,9 @@ paths:
   /portal/worklist/practitioner:
     get:
       description: Open, resolution-required feedback threads across every artifact
-        the caller owns or can edit.
+        the caller owns or can edit, and General threads when the General feedback
+        list reaches the caller. The MCP tool manage_feedback lists these as pending
+        with action=list and no target.
       produces:
       - application/json
       responses:
@@ -51075,6 +51545,8 @@ tags:
     description: "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."
   - name: "Feedback"
     description: "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."
+  - name: "Inbox"
+    description: "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."
   - name: "Notifications"
     description: "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."
   - name: "Settings"
@@ -51109,6 +51581,7 @@ x-tagGroups:
       - "Data Catalog"
       - "Feedback"
       - "Gateway"
+      - "Inbox"
       - "Knowledge"
       - "Library"
       - "Memory"

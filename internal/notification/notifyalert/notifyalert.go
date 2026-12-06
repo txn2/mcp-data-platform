@@ -1,13 +1,14 @@
 // Package notifyalert sends the platform's own alerts -- a review queue past
 // its threshold, a connection whose credential was revoked, a scheduled run
-// that failed -- to the notification channels an operator named for each,
-// beside the email recipients those alerts already reach (#1724).
+// that failed, a storage or webhook condition -- to the people, personas and
+// notification channels an operator named for each (#1724, #2909).
 //
-// An alert sent to a channel is authorized as the platform. The operator who
-// named the channel in the alert's settings is the authorization, as naming a
-// recipient is: no persona is consulted, and the send is charged to no actor.
-// Each alert passes its own key, so the channel's repeat window applies to an
-// alert that keeps firing.
+// An alert is authorized as the platform. The operator who named a person,
+// persona or channel in the alert's settings is the authorization: no
+// persona is consulted for the send, and it is charged to no actor. Each
+// channel send passes its own key, so the channel's repeat window applies to
+// an alert that keeps firing. A person is told through the Inbox, and by
+// email as their preference for the alert's category says.
 package notifyalert
 
 import (
@@ -25,21 +26,90 @@ import (
 
 // MaxChannels bounds the channels one alert names, as
 // notification.MaxChannelRecipients bounds an email list.
-const MaxChannels = 10
+const MaxChannels = notification.MaxRoutingChannels
 
-// Sender sends an alert to channels. A nil Sender sends nothing, which is how
-// a deployment with no channels is wired.
+// Personas is what an alert needs to know of personas: whether one exists,
+// and the people it reaches when the alert is sent (the confirmed people in
+// the user directory whose recorded roles resolve to it). A nil func knows
+// no persona and reaches nobody.
+type Personas struct {
+	Known   func(name string) bool
+	Members func(ctx context.Context, name string) []string
+}
+
+// Sender sends an alert to people, personas and channels. A nil Sender sends
+// nothing, which is how a deployment with no database is wired.
 type Sender struct {
 	channels notification.ChannelStore
 	enqueuer *notification.Enqueuer
+	personas Personas
 }
 
-// New builds a Sender, or nil when either dependency is absent.
-func New(channels notification.ChannelStore, enqueuer *notification.Enqueuer) *Sender {
-	if channels == nil || enqueuer == nil {
+// New builds a Sender, or nil when there is no enqueuer. With no channel
+// store the alert reaches people only.
+func New(channels notification.ChannelStore, enqueuer *notification.Enqueuer, personas Personas) *Sender {
+	if enqueuer == nil {
 		return nil
 	}
-	return &Sender{channels: channels, enqueuer: enqueuer}
+	return &Sender{channels: channels, enqueuer: enqueuer, personas: personas}
+}
+
+// Check refuses a routing naming a persona or channel that does not exist.
+// A nil Sender refuses any persona or channel.
+func (s *Sender) Check(ctx context.Context, r notification.Routing) error {
+	if s == nil {
+		return ValidateRouting(ctx, nil, nil, r)
+	}
+	return ValidateRouting(ctx, s.channels, s.personas.Known, r)
+}
+
+// Reach is how many people and channels an alert was queued for.
+type Reach struct {
+	People   int
+	Channels int
+}
+
+// Route tells the people r reaches and posts to its channels under key, and
+// reports how many of each it queued for.
+func (s *Sender) Route(ctx context.Context, r notification.Routing, key string, p notification.Payload) Reach {
+	if s == nil {
+		return Reach{}
+	}
+	return Reach{People: s.Tell(ctx, r, p), Channels: s.Send(ctx, r.Channels, key, p)}
+}
+
+// Tell writes the alert to the Inbox of each person r reaches, emailed by
+// their preference for its kind's category, and returns how many it reached.
+// A kind that names no category is filed under Alerts. The platform raised
+// it, so no actor is named.
+func (s *Sender) Tell(ctx context.Context, r notification.Routing, p notification.Payload) int {
+	if s == nil {
+		return 0
+	}
+	people := s.People(ctx, r)
+	if len(people) == 0 {
+		return 0
+	}
+	// A channel document told to a person is an alert, filed under Alerts
+	// rather than under the Channels category of a channel's own email.
+	category, ok := notification.KindCategory(p.Kind)
+	if !ok || p.Kind == notification.KindChannel {
+		p.Kind, category = notification.KindAlert, notification.CategoryAlert
+	}
+	p.Actor = ""
+	return len(s.enqueuer.NotifyFanout(ctx, people, category, p))
+}
+
+// People is who r reaches now: its addresses and each member of its
+// personas, deduplicated, in that order. A nil Sender resolves no persona.
+func (s *Sender) People(ctx context.Context, r notification.Routing) []string {
+	all := append([]string{}, r.People...)
+	if s != nil && s.personas.Members != nil {
+		for _, persona := range r.Personas {
+			all = append(all, s.personas.Members(ctx, persona)...)
+		}
+	}
+	return notification.Routing{People: all}.Normalized().People
 }
 
 // Send queues the alert's payload for each named channel under key and
@@ -47,7 +117,7 @@ func New(channels notification.ChannelStore, enqueuer *notification.Enqueuer) *S
 // disabled, over its cap or failing is logged and the rest still go out: one
 // bad entry must not silence the alert for every other channel.
 func (s *Sender) Send(ctx context.Context, names []string, key string, p notification.Payload) int {
-	if s == nil || len(names) == 0 {
+	if s == nil || s.channels == nil || len(names) == 0 {
 		return 0
 	}
 	doc := notifyrender.AlertDocument(p)
@@ -108,6 +178,10 @@ func Normalize(names []string) []string {
 	return out
 }
 
+// ErrNoChannelStore is returned by Validate for a channel named on a
+// deployment that stores no channels.
+var ErrNoChannelStore = errors.New("this deployment has no notification channels to name")
+
 // ErrUnknownChannel is wrapped by Validate for a name no channel is stored
 // under.
 var ErrUnknownChannel = errors.New("no notification channel has that name")
@@ -124,7 +198,7 @@ func Validate(ctx context.Context, store notification.ChannelStore, names []stri
 		return nil
 	}
 	if store == nil {
-		return errors.New("this deployment has no notification channels to name")
+		return ErrNoChannelStore
 	}
 	for _, name := range names {
 		_, err := store.Get(ctx, name)
@@ -137,3 +211,18 @@ func Validate(ctx context.Context, store notification.ChannelStore, names []stri
 	}
 	return nil
 }
+
+// ValidateRouting refuses a routing naming a persona known does not report
+// or a channel no channel is stored under. Its bounds and addresses are
+// checked by notification.RoutingInput.Apply. known nil refuses any persona.
+func ValidateRouting(ctx context.Context, store notification.ChannelStore, known func(persona string) bool, r notification.Routing) error {
+	for _, name := range r.Personas {
+		if known == nil || !known(name) {
+			return fmt.Errorf("persona %q: %w", name, ErrUnknownPersona)
+		}
+	}
+	return Validate(ctx, store, r.Channels)
+}
+
+// ErrUnknownPersona is wrapped by ValidateRouting for a name no persona has.
+var ErrUnknownPersona = errors.New("no persona has that name")

@@ -31,6 +31,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/reachapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/sharelink"
 	"github.com/txn2/mcp-data-platform/internal/portal/viewerlimit"
+	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/sourcecheck"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -308,6 +309,9 @@ type Deps struct {
 	// (#2092): such a person is never mentioned in an internal thread (#2227).
 	// nil treats no address as one.
 	ExternalAddress func(ctx context.Context, email string) bool
+	// GeneralFeedbackPeople is who the General feedback list reaches now
+	// (#2603); they change a General thread's status (#2908).
+	GeneralFeedbackPeople func(ctx context.Context) []string
 	// Personas lists every persona a share can be addressed to (#2089); nil
 	// offers none.
 	Personas func() []SharePersona
@@ -338,6 +342,8 @@ type Deps struct {
 	// (#2511) onto the authenticated mux with this handler's authorization
 	// core, so each decides access with the rule every portal route uses.
 	Mounts []func(*http.ServeMux, *access.Checker)
+	// Waiting is the Inbox's Waiting on you (#2907); nil serves none.
+	Waiting *waiting.Service
 
 	// ContentRefs records the managed resources an asset's content
 	// references (#1474). Every content read this handler serves rewrites the
@@ -426,7 +432,7 @@ func NewHandler(deps Deps, authMiddle func(http.Handler) http.Handler) *Handler 
 		publicMux:   http.NewServeMux(),
 		deps:        deps,
 		rateLimiter: viewerlimit.New(deps.RateLimit, deps.RateLimitResolver, httpobs.LimiterPortalViewer),
-		access:      newAccessChecker(deps),
+		access:      deps.AccessChecker(),
 	}
 	h.reach = reachapi.New(reachapi.Config{
 		Assets: deps.AssetStore, Collections: deps.CollectionStore, Shares: deps.ShareStore, Access: h.access,
@@ -449,11 +455,11 @@ func NewHandler(deps Deps, authMiddle func(http.Handler) http.Handler) *Handler 
 	return h
 }
 
-// newAccessChecker builds the portal's authorization core from the wired
-// dependencies. Both this package and the handler seams under internal/portal
-// answer every permission question through it, so a check cannot come to mean
-// two different things in two places.
-func newAccessChecker(deps Deps) *access.Checker {
+// AccessChecker builds the portal's authorization core from the wired
+// dependencies. This package, the seams under internal/portal and what judges
+// a person outside a request (a notification, #2907) all ask it, so a check
+// cannot come to mean two different things in two places.
+func (deps Deps) AccessChecker() *access.Checker {
 	cfg := access.Config{
 		Assets:      deps.AssetStore,
 		Collections: deps.CollectionStore,
@@ -494,6 +500,7 @@ func (h *Handler) feedbackConfig() feedbackapi.Config {
 		Notifier:        h.deps.Notifier,
 		Access:          h.access,
 		ExternalAddress: h.deps.ExternalAddress,
+		GeneralPeople:   h.deps.GeneralFeedbackPeople,
 		Audit:           h.deps.AuditLogger,
 	}
 	if h.deps.PersonaResolver != nil {
@@ -649,6 +656,7 @@ func (h *Handler) registerRoutes() {
 	feedback := feedbackapi.New(h.feedbackConfig())
 	feedback.Register(h.mux)
 	feedback.RegisterInsightCapture(h.mux)
+	h.deps.Waiting.Register(h.mux, feedback.WaitingSources()...)
 
 	// Who is behind an asset and whom it is shared with (#2531) live in
 	// internal/portal/peopleapi.

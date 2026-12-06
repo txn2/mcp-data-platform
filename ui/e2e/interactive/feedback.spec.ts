@@ -122,18 +122,19 @@ test.describe("Feedback panel", () => {
 
 });
 
-// The Inbox (#617, renamed from Feedback by #1798): full-width, with a Recent activity
-// feed, a Worklist, and the General standalone channel under tabs.
+// The Inbox (#617, renamed from Feedback by #1798): full-width, opening on
+// Waiting on you (#2907), with the Recent activity feed and the General
+// standalone channel under tabs.
 test.describe("Inbox page", () => {
   test("Recent tab lists activity across my items", async ({ page }) => {
     await authenticate(page);
-    await page.goto("/portal/feedback");
+    await page.goto("/portal/feedback#recent");
     // The page's positioning line is the section intro's now (#1570).
     await expect(page.getByTestId("section-intro")).toContainText(
       sectionIntroFor("/feedback")!.summary,
     );
-    // Recent is the default tab: rows carry the target's display label and the
-    // thread's title, or for a thread without one its first message (#2513).
+    // Recent's rows carry the target's display label and the thread's title,
+    // or for a thread without one its first message (#2513).
     await expect(page.getByText("Q4 Revenue Dashboard").first()).toBeVisible();
     await expect(page.getByText("We don't use that term")).toBeVisible();
     await expect(page.getByText("A glossary up front would help new readers.")).toBeVisible();
@@ -141,14 +142,14 @@ test.describe("Inbox page", () => {
 
   test("opens a thread in the slide-over with a link back to the item", async ({ page }) => {
     await authenticate(page);
-    await page.goto("/portal/feedback");
+    await page.goto("/portal/feedback#recent");
     await page.getByText("We don't use that term").click();
     await expect(page.getByRole("button", { name: /Go to asset/i })).toBeVisible();
   });
 
   test("navigates to the target item from the activity row", async ({ page }) => {
     await authenticate(page);
-    await page.goto("/portal/feedback");
+    await page.goto("/portal/feedback#recent");
     await page.getByText("A glossary up front would help new readers.").click();
     await page.getByRole("button", { name: /Go to collection/i }).click();
     await expect(page).toHaveURL(/\/collections\/col-001/);
@@ -161,17 +162,15 @@ test.describe("Inbox page", () => {
     await expect(page.getByText("The Monday refresh landed Tuesday again this week.")).toBeVisible();
   });
 
-  // The three worklists are selected by CHIPS, not by a second tab strip
-  // under the Inbox's own (#1798): two levels of the same control read as
-  // competing, and chips are how the other portal lists select a subset.
-  test("Worklist selects its lists with chips, not a second tab strip", async ({ page }) => {
+  // What needs the reader is one list, not a second tab strip under the
+  // Inbox's own (#1798, #2907): each entry says what kind it is.
+  test("Waiting on you lists feedback and mentions in one list", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/feedback");
-    await page.getByRole("tab", { name: /Worklist/ }).click();
 
-    await expect(page.getByRole("button", { name: /Needs resolution/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Awaiting my validation/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Mentions of me/ })).toBeVisible();
+    const list = page.getByRole("list", { name: "Waiting on you" });
+    await expect(list.getByText("Feedback", { exact: true }).first()).toBeVisible();
+    await expect(list.getByText("Mention", { exact: true }).first()).toBeVisible();
     // One tab strip on the page: the Inbox's own.
     await expect(page.getByRole("tablist")).toHaveCount(1);
   });
@@ -228,11 +227,10 @@ test.describe("Mentions", () => {
     await expect(page.getByTestId("comment-body").getByTitle("sarah.chen@example.com")).toHaveText("@Sarah Chen");
   });
 
-  test("the mentions list shows threads that named me", async ({ page }) => {
+  test("a thread that named me waits on me as a mention", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/feedback");
-    await page.getByRole("tab", { name: /Worklist/ }).click();
-    await page.getByRole("button", { name: /Mentions of me/ }).click();
-    await expect(page.getByText("We don't use that term")).toBeVisible();
+    const list = page.getByRole("list", { name: "Waiting on you" });
+    await expect(list.getByText(/mentioned you on "Q4 Revenue Dashboard"/)).toBeVisible();
   });
 });

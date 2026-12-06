@@ -40,7 +40,7 @@ func TestPersonaMembersReadsEveryPage(t *testing.T) {
 		}
 		all = append(all, user.User{Email: "p" + string(rune('a'+i%26)) + string(rune('0'+i/26)) + "@example.com", Roles: roles})
 	}
-	members := members(context.Background(), pr, pagedUsers{all: all}, "finance")
+	members := pr.Members(context.Background(), pagedUsers{all: all}, "finance")
 	assert.Len(t, members, (user.MaxListLimit+5+1)/2)
 
 	var deps portal.Deps

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -21,9 +22,9 @@ const (
 	actorBurst = 30
 )
 
-// Enqueuer is the trigger-side entry point: it consults the recipient's
-// preferences and either drops the event, queues it for immediate delivery,
-// or schedules it into the recipient's next daily digest window.
+// Enqueuer is the trigger-side entry point: it writes the row that puts a
+// notification in the recipient's Inbox, and consults their preferences for
+// whether, and when, it is also emailed (#2906).
 //
 // Enqueue is a single cheap DB insert; callers on a request path must log a
 // returned error and continue — a share or comment never fails because its
@@ -37,6 +38,30 @@ type Enqueuer struct {
 	// an unbounded outbound-mail primitive. Per-process; multi-replica
 	// deployments multiply the cap by replica count, which still bounds it.
 	limiter *ratelimit.Limiter
+}
+
+// Guard decides what recipient is given of p (#2907): the link they are
+// given in place of p.Link, a page they open, and whether they are told at
+// all. Every notification's link must open a page its recipient can open,
+// and a person is not told about what their portal areas keep from them.
+type Guard func(ctx context.Context, recipient string, p Payload) (link string, tell bool)
+
+// guard is the Guard every Enqueuer in the process writes a person's row
+// through; nil writes every row as the caller made it. It is one per process
+// rather than one per Enqueuer because an Enqueuer is built where it is used,
+// the script worker's and the notify tool's before the portal the guard
+// judges by exists, so each reads it at every write.
+var guard atomic.Pointer[Guard]
+
+// SetGuard installs the guard every Enqueuer in the process writes a
+// person's row through, those built before it included. A nil guard removes
+// it.
+func SetGuard(g Guard) {
+	if g == nil {
+		guard.Store(nil)
+		return
+	}
+	guard.Store(&g)
 }
 
 // NewEnqueuer creates an Enqueuer. digestHourUTC is the hour of day (0-23,
@@ -60,37 +85,66 @@ func (e *Enqueuer) Close() {
 	e.limiter.Close()
 }
 
-// Notify queues one notification for recipient according to their
-// preferences and reports whether a row was written. Events targeting nobody
-// (empty recipient) or the actor themselves are dropped silently, as are
-// events the recipient opted out of and events over the actor's rate limit;
-// all of those return queued=false with a nil error. A nil Enqueuer (feature
-// not wired, e.g. no database) drops everything.
+// Notify writes one notification for recipient and reports whether a row was
+// written. The row reaches the recipient's Inbox; their preference for its
+// category decides whether it is also emailed. Events targeting nobody (empty
+// recipient), the actor themselves, or an address that is not a mailbox are
+// dropped silently, as are events over the actor's rate limit; all of those
+// return queued=false with a nil error. A nil Enqueuer (feature not wired,
+// e.g. no database) drops everything.
 //
 // Callers that fan one event out across several categories must branch on
 // queued rather than on the error: a recipient who was dropped here has been
 // told nothing, so the caller may still owe them a different notification.
 func (e *Enqueuer) Notify(ctx context.Context, recipient, category string, p Payload) (queued bool, err error) {
+	return e.NotifyAt(ctx, recipient, category, p, time.Time{})
+}
+
+// NotifyAt is Notify for a notification the Inbox shows, and email sends, no
+// sooner than visibleAt: a status change's notice waits out the window in
+// which the change can be undone (#2908). A zero visibleAt is now.
+func (e *Enqueuer) NotifyAt(ctx context.Context, recipient, category string, p Payload, visibleAt time.Time) (queued bool, err error) {
 	if e == nil {
 		return false, nil
 	}
 	if !e.allowActor(p.Actor, recipient) {
 		return false, nil
 	}
-	return e.enqueue(ctx, recipient, category, p)
+	return e.enqueue(ctx, recipient, category, p, row{email: true, visibleAt: visibleAt})
 }
 
-// NotifyFanout queues p for every recipient of an audience the actor did not
-// choose -- the people a target is already shared with -- and returns the
-// recipients a row was written for.
+// NotifyEither is Notify for a row that is emailed when the recipient wants
+// either category emailed: a mention of a person the comment would reach
+// anyway is one Inbox row, "mentioned you", and turning Mention email off
+// must not cost them the Feedback email they would have had without being
+// named.
+func (e *Enqueuer) NotifyEither(ctx context.Context, recipient, category, orCategory string, p Payload) (queued bool, err error) {
+	if e == nil {
+		return false, nil
+	}
+	if !e.allowActor(p.Actor, recipient) {
+		return false, nil
+	}
+	return e.enqueue(ctx, recipient, category, p, row{email: true, orCategory: orCategory})
+}
+
+// NotifyFanout writes p for every recipient of an audience the actor did not
+// choose one by one -- the people a target is already shared with, the
+// members of a persona -- and returns the recipients a row was written for.
 //
 // It charges the actor's rate limit once for the whole fan-out rather than
-// once per recipient: the size of this audience is a property of the item, not
-// something the actor picked, so a comment on a widely-shared asset must not
-// exhaust the budget that bounds the addresses they DO pick (shares and
-// mentions). The recipient count is bounded instead by maxFanout, and a
-// truncated fan-out is logged with both counts rather than silently trimmed.
+// once per recipient: the size of this audience is a property of the item,
+// not something the actor picked, so a comment on a widely-shared asset must
+// not exhaust the budget that bounds the addresses they DO pick. Email is
+// bounded instead by maxFanout: past it a recipient gets the Inbox row only,
+// and the cut is logged with both counts (#2906).
 func (e *Enqueuer) NotifyFanout(ctx context.Context, recipients []string, category string, p Payload) []string {
+	return e.NotifyFanoutAt(ctx, recipients, category, p, time.Time{})
+}
+
+// NotifyFanoutAt is NotifyFanout for rows the Inbox shows, and email sends,
+// no sooner than visibleAt (#2908). A zero visibleAt is now.
+func (e *Enqueuer) NotifyFanoutAt(ctx context.Context, recipients []string, category string, p Payload, visibleAt time.Time) []string {
 	if e == nil || len(recipients) == 0 {
 		return nil
 	}
@@ -98,13 +152,12 @@ func (e *Enqueuer) NotifyFanout(ctx context.Context, recipients []string, catego
 		return nil
 	}
 	if len(recipients) > maxFanout {
-		slog.Warn("notification: fan-out truncated", // #nosec G706 -- structured slog call; counts only
-			"category", category, "recipients", len(recipients), "sent", maxFanout)
-		recipients = recipients[:maxFanout]
+		slog.Warn("notification: fan-out past the email cap; the rest reach the Inbox only", // #nosec G706 -- structured slog call; counts only
+			"category", category, "recipients", len(recipients), "emailed", maxFanout)
 	}
 	var sent []string
-	for _, recipient := range recipients {
-		queued, err := e.enqueue(ctx, recipient, category, p)
+	for i, recipient := range recipients {
+		queued, err := e.enqueue(ctx, recipient, category, p, row{email: i < maxFanout, visibleAt: visibleAt})
 		if err != nil {
 			slog.Warn("notification: fan-out enqueue failed", // #nosec G706 -- structured slog call; error sanitized
 				"error", logsan.SanitizeForLog(err.Error()))
@@ -117,15 +170,24 @@ func (e *Enqueuer) NotifyFanout(ctx context.Context, recipients []string, catego
 	return sent
 }
 
-// maxFanout bounds how many people one event may notify through NotifyFanout.
+// maxFanout bounds how many people one event may email through NotifyFanout.
 // It is far above a normal share list and exists so a single comment cannot
-// become an unbounded mail amplifier; crossing it is logged.
+// become an unbounded mail amplifier; past it the rest reach the Inbox only.
 const maxFanout = 200
 
-// enqueue applies the recipient's preferences and writes the queue row,
-// reporting whether one was written. It performs no rate limiting: that is the
-// caller's choice of per-recipient (Notify) or per-event (NotifyFanout).
-func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Payload) (bool, error) {
+// row is how one recipient's row is written: whether it may be emailed at all
+// (a fan-out past maxFanout may not), when the Inbox shows it, and a second
+// category whose email choice also sends it.
+type row struct {
+	email      bool
+	visibleAt  time.Time
+	orCategory string
+}
+
+// enqueue writes the recipient's row, reporting whether one was written. It
+// performs no rate limiting: that is the caller's choice of per-recipient
+// (Notify) or per-event (NotifyFanout).
+func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Payload, how row) (bool, error) {
 	// Normalize both sides of the self-check to the bare address: the
 	// candidate came from whatever shape a store holds ("Display Name
 	// <addr>" is accepted at rest), while the actor is the signed-in
@@ -141,32 +203,71 @@ func (e *Enqueuer) enqueue(ctx context.Context, recipient, category string, p Pa
 	// a mailbox (#1345). The check lives here rather than at the trigger sites
 	// so it holds for every category -- share, comment, mention, script run,
 	// review alert -- through the one seam they all pass through. The drop is
-	// silent, like the opted-out and self-notification drops above: the owner
-	// of an agent-saved asset is a recipient of every comment on it, so a
-	// warning per event would be its own noise.
+	// silent, like the self-notification drop above: the owner of an
+	// agent-saved asset is a recipient of every comment on it, so a warning
+	// per event would be its own noise.
 	if !Deliverable(recipient) {
 		return false, nil
 	}
-	prefs, err := e.prefs.Get(ctx, recipient)
-	if err != nil {
-		// The recipient is request-supplied and these errors are logged by
-		// the trigger sites, so strip control characters before embedding.
-		return false, fmt.Errorf("reading notification prefs for %s: %w", logsan.SanitizeForLog(recipient), err)
+	if g := guard.Load(); g != nil {
+		link, tell := (*g)(ctx, recipient, p)
+		if !tell {
+			return false, nil
+		}
+		p.Link = link
 	}
-	if !wantsCategory(prefs, category) {
-		return false, nil
-	}
-
-	n := Notification{Recipient: recipient, Category: category, Payload: p}
-	if prefs.Mode == ModeDaily {
-		n.Digest = true
-		n.ScheduledFor = NextDigestTime(e.now().UTC(), e.digestHourUTC)
+	category = categoryFor(p, category)
+	n := Notification{Recipient: recipient, Category: category, Payload: p, Status: StatusInbox, VisibleAt: how.visibleAt}
+	if how.email {
+		mode, err := e.emailMode(ctx, recipient, category, how.orCategory)
+		if err != nil {
+			return false, err
+		}
+		e.schedule(&n, mode)
 	}
 	if err := e.queue.Enqueue(ctx, n); err != nil {
 		return false, fmt.Errorf("enqueueing %s notification for %s: %w",
 			category, logsan.SanitizeForLog(recipient), err)
 	}
 	return true, nil
+}
+
+// emailMode is how recipient chose to be emailed category, or orCategory
+// when category is off and orCategory is named.
+func (e *Enqueuer) emailMode(ctx context.Context, recipient, category, orCategory string) (string, error) {
+	prefs, err := e.prefs.Get(ctx, recipient)
+	if err != nil {
+		// The recipient is request-supplied and these errors are logged by
+		// the trigger sites, so strip control characters before embedding.
+		return "", fmt.Errorf("reading notification prefs for %s: %w", logsan.SanitizeForLog(recipient), err)
+	}
+	mode := prefs.ModeFor(category)
+	if mode == ModeOff && orCategory != "" {
+		mode = prefs.ModeFor(orCategory)
+	}
+	return mode, nil
+}
+
+// schedule makes n an email by mode: at once (after it becomes visible), in
+// the next digest, or not at all.
+func (e *Enqueuer) schedule(n *Notification, mode string) {
+	switch mode {
+	case ModeImmediate:
+		n.Status = StatusPending
+		n.ScheduledFor = n.VisibleAt
+	case ModeDaily:
+		n.Status = StatusPending
+		n.Digest = true
+		n.ScheduledFor = NextDigestTime(laterOf(e.now().UTC(), n.VisibleAt), e.digestHourUTC)
+	}
+}
+
+// laterOf returns the later of two times.
+func laterOf(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // firstOf returns the first entry of a non-empty slice, used as the rate-limit
@@ -194,32 +295,6 @@ func (e *Enqueuer) allowActor(actor, recipient string) bool {
 	slog.Warn("notification: per-actor rate limit exceeded; dropping", // #nosec G706 -- structured slog call; actor sanitized
 		"actor", logsan.SanitizeForLog(key))
 	return false
-}
-
-// wantsCategory reports whether prefs accept a notification of category.
-func wantsCategory(prefs Prefs, category string) bool {
-	if prefs.Mode == ModeOff {
-		return false
-	}
-	switch category {
-	case CategoryShare:
-		return prefs.SharesEnabled
-	case CategoryComment:
-		return prefs.CommentsEnabled
-	case CategoryMention:
-		return prefs.MentionsEnabled
-	case CategoryReviewQueue, CategoryScriptRun, CategoryConnectionAuth, CategoryChannel, CategoryVerification, CategoryApproval, CategoryAccount:
-		// Addressed by responsibility rather than by interest, so none has a
-		// per-user category toggle: the recipients are named by the admin
-		// settings (the review queue), by owning the automation (script run),
-		// by having authorized the connection (connection auth), by being
-		// on an operator's channel list (channel), or by being the one to
-		// decide or the one who asked (approval), and Mode (checked above)
-		// is the recipient's own opt-out.
-		return true
-	default:
-		return false
-	}
 }
 
 // NextDigestTime returns the next occurrence of hourUTC:00 strictly after

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
@@ -35,28 +36,31 @@ type PrefsAPI struct {
 	// UserEmail resolves the authenticated user's email from the request,
 	// returning "" when unauthenticated.
 	UserEmail func(*http.Request) string
+	// InboxRetention is how long the Inbox keeps a notification, said on
+	// the settings page.
+	InboxRetention time.Duration
 }
 
 // PrefsResponse is the user-facing preferences shape.
 type PrefsResponse struct {
-	Mode            string `json:"mode"`
-	SharesEnabled   bool   `json:"shares_enabled"`
-	CommentsEnabled bool   `json:"comments_enabled"`
-	MentionsEnabled bool   `json:"mentions_enabled"`
+	// Categories maps each category a person chooses email for to
+	// immediate, daily or off (#2906). Account is not among them: it is
+	// always emailed.
+	Categories map[string]string `json:"categories"`
 	// DeliveryAvailable reports whether the platform currently has an SMTP
-	// path that could deliver these notifications. False means stored
-	// preferences describe an intent nothing can act on: triggers keep
-	// queueing rows and those rows expire undelivered.
+	// path that could deliver these notifications. False means nothing is
+	// emailed, and every notification still reaches the Inbox.
 	DeliveryAvailable bool `json:"delivery_available"`
+	// InboxRetentionDays is how long the Inbox keeps a notification,
+	// whatever is emailed.
+	InboxRetentionDays int `json:"inbox_retention_days"`
 }
 
-// PrefsRequest is the body for updating the caller's preferences. Omitted
-// fields are left unchanged.
+// PrefsRequest is the body for updating the caller's preferences. A category
+// it does not name is left unchanged.
 type PrefsRequest struct {
-	Mode            *string `json:"mode,omitempty"`
-	SharesEnabled   *bool   `json:"shares_enabled,omitempty"`
-	CommentsEnabled *bool   `json:"comments_enabled,omitempty"`
-	MentionsEnabled *bool   `json:"mentions_enabled,omitempty"`
+	// Categories maps a category to immediate, daily or off.
+	Categories map[string]string `json:"categories"`
 }
 
 // Register mounts the preference endpoints on mux.
@@ -68,7 +72,7 @@ func (a *PrefsAPI) Register(mux *http.ServeMux) {
 // getPrefs handles GET /api/v1/portal/notification-prefs.
 //
 // @Summary      Get my notification preferences
-// @Description  Returns the calling user's email notification preferences. Users with no stored preferences get the defaults (immediate delivery, all categories on).
+// @Description  Returns the calling user's email preferences, one of immediate, daily or off for each category. Users with no stored preferences get immediate for every category. Every notification reaches the Inbox whatever these say; they decide only email.
 // @Tags         Notifications
 // @Produce      json
 // @Success      200  {object}  PrefsResponse
@@ -86,13 +90,13 @@ func (a *PrefsAPI) getPrefs(w http.ResponseWriter, r *http.Request) {
 		writePrefsError(w, http.StatusInternalServerError, "reading notification preferences failed")
 		return
 	}
-	writePrefsJSON(w, prefsResponse(prefs, a.deliveryAvailable(r.Context())))
+	writePrefsJSON(w, a.prefsResponse(r.Context(), prefs))
 }
 
 // putPrefs handles PUT /api/v1/portal/notification-prefs.
 //
 // @Summary      Update my notification preferences
-// @Description  Updates the calling user's email notification preferences. Omitted fields are left unchanged. Server-side self-scope: only the caller's own preferences are ever written.
+// @Description  Sets the calling user's email preference for each category named in categories (immediate, daily or off); a category not named is left unchanged. Account email is always sent and has no setting. Server-side self-scope: only the caller's own preferences are ever written.
 // @Tags         Notifications
 // @Accept       json
 // @Produce      json
@@ -113,16 +117,17 @@ func (a *PrefsAPI) putPrefs(w http.ResponseWriter, r *http.Request) {
 		writePrefsError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.Mode != nil && !notification.ValidMode(*req.Mode) {
-		writePrefsError(w, http.StatusBadRequest, "mode must be off, immediate, or daily")
+	update := notification.PrefsUpdate(req)
+	if err := update.Validate(); err != nil {
+		writePrefsError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	prefs, err := a.Store.Set(r.Context(), email, notification.PrefsUpdate(req))
+	prefs, err := a.Store.Set(r.Context(), email, update)
 	if err != nil {
 		writePrefsError(w, http.StatusInternalServerError, "storing notification preferences failed")
 		return
 	}
-	writePrefsJSON(w, prefsResponse(prefs, a.deliveryAvailable(r.Context())))
+	writePrefsJSON(w, a.prefsResponse(r.Context(), prefs))
 }
 
 // deliveryAvailable reports whether a queued notification currently has a
@@ -160,13 +165,11 @@ func (a *PrefsAPI) callerEmail(w http.ResponseWriter, r *http.Request) string {
 }
 
 // prefsResponse maps store preferences to the API shape.
-func prefsResponse(p notification.Prefs, deliveryAvailable bool) PrefsResponse {
+func (a *PrefsAPI) prefsResponse(ctx context.Context, p notification.Prefs) PrefsResponse {
 	return PrefsResponse{
-		Mode:              p.Mode,
-		SharesEnabled:     p.SharesEnabled,
-		CommentsEnabled:   p.CommentsEnabled,
-		MentionsEnabled:   p.MentionsEnabled,
-		DeliveryAvailable: deliveryAvailable,
+		Categories:         p.Normalized().Categories,
+		DeliveryAvailable:  a.deliveryAvailable(ctx),
+		InboxRetentionDays: int(a.InboxRetention / (24 * time.Hour)),
 	}
 }
 

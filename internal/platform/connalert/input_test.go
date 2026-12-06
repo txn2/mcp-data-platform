@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
 func TestSettingsInput_Validate(t *testing.T) {
@@ -23,54 +25,37 @@ func TestSettingsInput_Validate(t *testing.T) {
 		assert.Contains(t, over.Validate(), "escalate_after_hours must be between")
 	})
 
-	t.Run("recipients are normalized and de-duplicated", func(t *testing.T) {
-		in := SettingsInput{Recipients: []string{
-			"Ops <OPS@Example.com>", "ops@example.com", "oncall@example.com",
-		}}
-		require.Empty(t, in.Validate())
-		assert.Equal(t, []string{"ops@example.com", "oncall@example.com"}, in.Recipients,
-			"one person listed in two shapes is one recipient")
-	})
-
-	t.Run("an unparseable address is refused", func(t *testing.T) {
-		in := SettingsInput{Recipients: []string{"not-an-address"}}
-		assert.Contains(t, in.Validate(), "is not a valid email address")
-	})
-
-	t.Run("too many recipients are refused", func(t *testing.T) {
-		in := SettingsInput{Recipients: make([]string, MaxRecipients+1)}
-		assert.Contains(t, in.Validate(), "at most")
-	})
-
-	t.Run("the validated input becomes the stored settings", func(t *testing.T) {
+	t.Run("the input becomes the stored settings over the stored recipients", func(t *testing.T) {
+		stored := notification.Routing{People: []string{"old@example.com"}, Channels: []string{"ops"}}
 		in := SettingsInput{
 			Enabled: true, EscalateAfterHours: 6,
-			Recipients: []string{"ops@example.com"},
+			Recipients: &notification.RoutingInput{People: &[]string{"Ops <OPS@Example.com>", "ops@example.com", "oncall@example.com"}},
 		}
 		require.Empty(t, in.Validate())
+		got, err := in.Settings(stored)
+		require.NoError(t, err)
 		assert.Equal(t, Settings{
 			Enabled: true, EscalateAfterHours: 6,
-			Recipients: []string{"ops@example.com"}, Channels: []string{},
-		}, in.Settings())
+			Recipients: notification.Routing{People: []string{"ops@example.com", "oncall@example.com"}, Personas: []string{}, Channels: []string{"ops"}},
+		}, got, "one person listed in two shapes is one recipient, and the channels left out are kept")
 	})
 
-	t.Run("channels are trimmed, de-duplicated and bounded", func(t *testing.T) {
-		names := []string{" ops ", "ops", "", "pager"}
-		in := SettingsInput{Channels: &names}
-		require.Empty(t, in.Validate())
-		assert.Equal(t, []string{"ops", "pager"}, in.Settings().Channels)
+	t.Run("an unparseable address or too many people is refused", func(t *testing.T) {
+		_, err := (&SettingsInput{Recipients: &notification.RoutingInput{People: &[]string{"not-an-address"}}}).Settings(notification.Routing{})
+		require.ErrorContains(t, err, "is not an email address")
 		many := make([]string, 11)
 		for i := range many {
 			many[i] = string(rune('a' + i))
 		}
-		assert.Contains(t, (&SettingsInput{Channels: &many}).Validate(), "at most 10 channels")
+		_, err = (&SettingsInput{Recipients: &notification.RoutingInput{Channels: &many}}).Settings(notification.Routing{})
+		require.ErrorContains(t, err, "at most 10 channels")
 	})
 
 	t.Run("channels alone keep the escalation from going nowhere", func(t *testing.T) {
-		s := Settings{Enabled: true, Channels: []string{"ops"}}
+		s := Settings{Enabled: true, Recipients: notification.Routing{Channels: []string{"ops"}}}
 		assert.Empty(t, s.View().Warnings)
-		assert.Equal(t, []string{"ops"}, s.View().Channels)
-		assert.Equal(t, []string{}, Settings{}.View().Channels)
+		assert.Equal(t, []string{"ops"}, s.View().Recipients.Channels)
+		assert.Equal(t, []string{}, Settings{}.View().Recipients.Channels)
 	})
 }
 
@@ -78,11 +63,12 @@ func TestSettings_View(t *testing.T) {
 	t.Run("an enabled configuration with nobody to escalate to warns", func(t *testing.T) {
 		view := Settings{Enabled: true, EscalateAfterHours: 24}.View()
 		assert.Equal(t, []string{NoRecipientsWarning}, view.Warnings)
-		assert.Equal(t, []string{}, view.Recipients, "never null, so the editor has one empty state")
+		assert.Equal(t, notification.Routing{People: []string{}, Personas: []string{}, Channels: []string{}}, view.Recipients,
+			"never null, so the editor has one empty state")
 	})
 
 	t.Run("a configured escalation does not warn", func(t *testing.T) {
-		view := Settings{Enabled: true, Recipients: []string{"ops@example.com"}}.View()
+		view := Settings{Enabled: true, Recipients: notification.Routing{Personas: []string{"ops"}}}.View()
 		assert.Empty(t, view.Warnings)
 	})
 
