@@ -1,10 +1,42 @@
 package knowledge
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
+)
+
+// withPageEdits adds the shared anchored-edit grammar to the page payload
+// (#2917), so an edit reads the same here as on every tool that takes one. It
+// panics on a schema it cannot read, a build-time authoring error.
+func withPageEdits(base json.RawMessage) json.RawMessage {
+	var schema struct {
+		Type                 string                     `json:"type"`
+		Required             []string                   `json:"required"`
+		AdditionalProperties bool                       `json:"additionalProperties"`
+		Properties           map[string]json.RawMessage `json:"properties"`
+	}
+	var page map[string]any
+	if err := json.Unmarshal(base, &schema); err != nil {
+		panic(fmt.Sprintf("knowledge: apply_knowledge schema is not valid JSON: %v", err))
+	}
+	if err := json.Unmarshal(schema.Properties["page"], &page); err != nil {
+		panic(fmt.Sprintf("knowledge: apply_knowledge page schema is not valid JSON: %v", err))
+	}
+	props, _ := page["properties"].(map[string]any)
+	shared := textpatch.PropertiesMap()
+	for _, name := range []string{"edits", "base_version"} {
+		props[name] = shared[name]
+	}
+	schema.Properties["page"], _ = json.Marshal(page) // decoded from JSON above
+	merged, _ := json.Marshal(schema)
+	return merged
+}
 
 // applyKnowledgeSchema is the JSON Schema for the apply_knowledge tool input.
 // Enum constraints are omitted; server-side validation produces descriptive errors.
-var applyKnowledgeSchema = json.RawMessage(`{
+var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
   "type": "object",
   "required": ["action"],
   "additionalProperties": false,
@@ -101,16 +133,17 @@ var applyKnowledgeSchema = json.RawMessage(`{
     },
     "page": {
       "type": "object",
-      "description": "Curated page payload for sink=knowledge_page. The page is found-or-created by slug (so repeated promotions on the same slug consolidate into one living page), and the promotion is recorded as a changeset that can be rolled back.",
+      "description": "Curated page payload for sink=knowledge_page. To change part of a page that exists, send id and edits (nothing else is needed): fields not sent keep their values. Otherwise send slug, title and body: the page is found-or-created by slug (so repeated promotions on the same slug consolidate into one living page), and the promotion is recorded as a changeset that can be rolled back.",
       "properties": {
-        "slug": {"type": "string", "description": "Stable topic slug; find-or-create key (required)"},
-        "title": {"type": "string", "description": "Page title (required)"},
+        "id": {"type": "string", "description": "An existing page to change, by id, slug or mcp:knowledge_page reference. Send the fields to change; the rest keep their values."},
+        "slug": {"type": "string", "description": "Stable topic slug; find-or-create key (required unless id names the page)"},
+        "title": {"type": "string", "description": "Page title (required unless id names the page)"},
         "summary": {"type": "string", "description": "One-line summary (optional)"},
-        "body": {"type": "string", "description": "Markdown body (required). Every persona reads it, including those that cannot query the sources it was written from: state facts about the data (meaning, method, traps, definitions), never figures or row values, and keep a number only when it is a stable definition (a divisor, a code, a threshold)."},
+        "body": {"type": "string", "description": "Markdown body (required unless id names the page). Every persona reads it, including those that cannot query the sources it was written from: state facts about the data (meaning, method, traps, definitions), never figures or row values, and keep a number only when it is a stable definition (a divisor, a code, a threshold)."},
         "tags": {"type": "array", "items": {"type": "string"}, "description": "Tags; the origin sink-class is added automatically so operational rules stay filterable"},
-        "references": {"type": "array", "maxItems": 50, "items": {"type": "string"}, "description": "Optional entity references to attach to the page, independent of the body text: each a self-validating reference string (mcp:asset:<id>, mcp:prompt:<uuid>, mcp:collection:<id>, mcp:knowledge_page:<id>, mcp:connection:(kind,name), mcp:script:<uuid>, or a catalog entity such as mcp:dataset:(kind,connection,path)). Each reference is existence-checked; a reference to a missing entity rejects the apply. The per-user forms (mcp:memory:<id>, mcp:insight:<id>) are fetchable but NOT citable here: they are private to their owner, so a shared-page citation would resolve for no one else and is rejected with a clear error (promote an insight to the catalog and cite the catalog entity's mcp: reference instead). A managed script is citable: a page that says which script maintains a dataset cites it here, and the citation shows to the script's owner and administrators while other readers read the page without it. Max 50. Use this for reliable citation rather than relying on body formatting. References also written inline in the body (plain text or markdown link, not in backticks) are picked up automatically. Cite other knowledge pages (mcp:knowledge_page:<id>) to build a navigable graph: prefer several focused, cross-linked pages over one large page, with a thin index page that links to the focused ones."},
+        "references": {"type": "array", "maxItems": 50, "items": {"type": "string"}, "description": "Optional entity references to attach to the page, independent of the body text: each a self-validating reference string (mcp:asset:<id>, mcp:prompt:<uuid>, mcp:collection:<id>, mcp:knowledge_page:<id or slug>, mcp:connection:(kind,name), mcp:script:<uuid>, or a catalog entity such as mcp:dataset:(kind,connection,path)). Each reference is existence-checked; a reference to a missing entity rejects the apply. The per-user forms (mcp:memory:<id>, mcp:insight:<id>) are fetchable but NOT citable here: they are private to their owner, so a shared-page citation would resolve for no one else and is rejected with a clear error (promote an insight to the catalog and cite the catalog entity's mcp: reference instead). A managed script is citable: a page that says which script maintains a dataset cites it here, and the citation shows to the script's owner and administrators while other readers read the page without it. Max 50. Use this for reliable citation rather than relying on body formatting. References also written inline in the body (plain text or markdown link, not in backticks) are picked up automatically. Cite other knowledge pages (mcp:knowledge_page:<id>) to build a navigable graph: prefer several focused, cross-linked pages over one large page, with a thin index page that links to the focused ones."},
         "force_new": {"type": "boolean", "description": "Override the create-time duplicate gate. When the slug does not yet exist but the content is highly similar to an existing page, the apply is rejected and the candidate pages are returned (so you can re-apply against a candidate's slug to update it). Set force_new: true only after deciding the new page is genuinely distinct; it is a deliberate, auditable choice, separate from confirm."}
       }
     }
   }
-}`)
+}`))

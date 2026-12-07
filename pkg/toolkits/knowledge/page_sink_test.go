@@ -19,6 +19,7 @@ var errKP = errors.New("kp boom")
 
 // fakePageWriter is an in-memory pageWriter for sink-router tests.
 type fakePageWriter struct {
+	moved            bool                                 // another save lands between the read and the write
 	pages            map[string]*knowledgepage.Page       // slug -> page
 	refs             map[string][]knowledgepage.EntityRef // pageID -> refs
 	inserted         []string
@@ -133,6 +134,18 @@ func (f *fakePageWriter) ReplaceEntityRefsBySource(_ context.Context, pageID, so
 	return nil
 }
 
+func (f *fakePageWriter) Get(_ context.Context, id string) (*knowledgepage.Page, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	for _, p := range f.pages {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return nil, knowledgepage.ErrNotFound
+}
+
 func (f *fakePageWriter) GetBySlug(_ context.Context, slug string) (*knowledgepage.Page, error) {
 	if f.getErr != nil {
 		return nil, f.getErr
@@ -159,6 +172,11 @@ func (f *fakePageWriter) Insert(_ context.Context, p knowledgepage.Page) error {
 func (f *fakePageWriter) Update(_ context.Context, id string, u knowledgepage.Update) error {
 	if f.updateErr != nil {
 		return f.updateErr
+	}
+	for _, p := range f.pages {
+		if p.ID == id && u.BaseVersion != 0 && (f.moved || u.BaseVersion != p.CurrentVersion) {
+			return knowledgepage.ErrVersionMoved
+		}
 	}
 	f.updated = append(f.updated, id)
 	for _, p := range f.pages {

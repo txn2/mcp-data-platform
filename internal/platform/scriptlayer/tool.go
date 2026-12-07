@@ -138,6 +138,8 @@ type manageScriptInput struct {
 	// while this selects runs already recorded.
 	RunID     string `json:"run_id,omitempty"`
 	RunStatus string `json:"run_status,omitempty"`
+	// IncludeState is get_run's: "full" returns the state objects (#2918).
+	IncludeState string `json:"include_state,omitempty"`
 
 	// StateAction selects what the state command does — get, set or clear —
 	// and State carries the whole object a set replaces the state with
@@ -458,6 +460,7 @@ func manageScriptSchema() any {
 			keyType:        valString,
 			keyDescription: "IANA timezone the cron expression is read in (default UTC), for example America/Los_Angeles.",
 		},
+		"include_state": includeStateSchema(),
 		"run_id": map[string]any{
 			keyType:        valString,
 			keyDescription: "Identifies one run for get_run, cancel_run and recording; run_script, run_draft and the runs listing report it.",

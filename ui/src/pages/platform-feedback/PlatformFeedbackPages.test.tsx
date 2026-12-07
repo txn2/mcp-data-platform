@@ -62,10 +62,18 @@ import { PlatformFeedbackPage } from "./PlatformFeedbackPage";
 import { PlatformFeedbackDetailPage } from "./PlatformFeedbackDetailPage";
 import { AdminPlatformFeedbackRoutes } from "./AdminPlatformFeedbackRoutes";
 import { statusProblem } from "./PlatformFeedbackStatusDialog";
-import { benefitLabel, closedLabel, postTitle, postsPerPrompt } from "./platformFeedbackFormat";
+import { benefitLabel, closedLabel, plural, postHeading, postTitle, postsPerPrompt } from "./platformFeedbackFormat";
 
-const stats = { open: 6, improvements_open: 4, reports_this_week: 19, refused_this_week: 2, delivery_failures: 1, prompts_this_week: 212 };
-const zero = { open: 0, improvements_open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0, prompts_this_week: 0 };
+const stats = { open: 6, improvements_open: 4, reports_this_week: 19, refused_this_week: 2, delivery_failures: 1, blocked_failed: 1, improvements_failed: 0, prompts_this_week: 212 };
+const zero = { open: 0, improvements_open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0, blocked_failed: 0, improvements_failed: 0, prompts_this_week: 0 };
+const facets = { open: 6, planned: 2, done: 30, declined: 4, tools: ["manage_asset", "notify"] };
+const noFacets = { open: 0, planned: 0, done: 0, declined: 0, tools: [] };
+
+// choose picks an option of one of the page's filters.
+function choose(label: string, option: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: option }));
+}
 
 function openTab(name: RegExp) {
   // Radix tabs switch on mouse down, as a pointer does.
@@ -79,7 +87,7 @@ describe("Platform feedback pages (#2820, #2885)", () => {
     statusError = null;
     enabled = true;
     detail = post;
-    list = { posts: [post], total: 1, stats };
+    list = { posts: [post], total: 1, stats, facets };
     prompts = {
       data: {
         days: 7,
@@ -94,70 +102,138 @@ describe("Platform feedback pages (#2820, #2885)", () => {
     lastDays = undefined;
   });
 
-  it("lists blocked posts with their count and status, and opens one", () => {
+  it("lists open blocked posts with their count and status, and opens one", () => {
     const onNavigate = vi.fn();
     render(<PlatformFeedbackPage onNavigate={onNavigate} />);
-    expect(lastFilter).toMatchObject({ kind: "blocked", rank: false });
-    expect(screen.getByText("19")).toBeInTheDocument();
-    expect(screen.getByText("7")).toBeInTheDocument();
-    expect(screen.getByText("Open", { selector: "[data-slot=badge]" })).toBeInTheDocument();
+    expect(lastFilter).toMatchObject({ kind: "blocked", status: "open", rank: false });
+    expect(screen.getByText("19 reports this week")).toBeInTheDocument();
+    expect(screen.getByText("7 reports")).toBeInTheDocument();
+    expect(screen.getByText("1 post")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "List the assets shared with me" }));
     expect(onNavigate).toHaveBeenCalledWith("/admin/platform-feedback/pfb_1");
   });
 
-  it("shows the improvements and prompts figures and counts each kind on its tab", () => {
+  it("counts each kind on its tab and each status on its button", () => {
     render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
-    expect(screen.getByText("Improvements open")).toBeInTheDocument();
-    expect(screen.getByText("212")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Blocked 6" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Improvements 4" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open 6" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Planned 2" }));
+    expect(lastFilter).toMatchObject({ status: "planned" });
+    fireEvent.click(screen.getByRole("button", { name: "All 42" }));
+    expect(lastFilter).toMatchObject({ status: "" });
   });
 
-  it("filters by status", () => {
+  it("shows refusals and failed deliveries only when there are any", () => {
+    const { unmount } = render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(screen.getByText("2 refused this week")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1 delivery failed" }));
+    expect(lastFilter).toMatchObject({ kind: "blocked", deliveryFailed: true, status: "" });
+    fireEvent.click(screen.getByRole("button", { name: /Delivery failed, remove/ }));
+    expect(lastFilter).toMatchObject({ deliveryFailed: false });
+    unmount();
+    list = { ...list, stats: { ...stats, blocked_failed: 0, improvements_failed: 2, delivery_failures: 2 } };
+    const other = render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "2 deliveries failed" }));
+    expect(lastFilter).toMatchObject({ kind: "improvement", deliveryFailed: true });
+    other.unmount();
+    list = { ...list, stats: zero };
     render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "planned" } });
-    expect(lastFilter).toMatchObject({ status: "planned" });
+    expect(screen.queryByText(/refused/)).toBeNull();
+    expect(screen.queryByText(/deliver/)).toBeNull();
+  });
+
+  it("offers every tool the server names", async () => {
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    choose("Tool", "notify");
+    expect(lastFilter).toMatchObject({ tool: "notify" });
+    fireEvent.click(screen.getByRole("combobox", { name: "Tool" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All tools", "manage_asset", "notify"]);
+  });
+
+  it("pages when there is more than one page, and leaves a page that emptied", () => {
+    list = { ...list, total: 51 };
+    const { rerender } = render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(lastFilter).toMatchObject({ offset: 50 });
+    list = { ...list, posts: [], total: 0 };
+    rerender(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(lastFilter).toMatchObject({ offset: 0 });
+  });
+
+  it("changes a status from the list, asking for a release or a reason", () => {
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    const pick = (name: RegExp) => {
+      fireEvent.keyDown(screen.getByRole("button", { name: /Change status/ }), { key: "Enter" });
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+    };
+    pick(/^Open/);
+    expect(setStatus).not.toHaveBeenCalled();
+    pick(/Planned/);
+    expect(setStatus).toHaveBeenCalledWith({ status: "planned" });
+    pick(/Shipped/);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /Shipped/ })).toBeChecked();
+    fireEvent.change(within(dialog).getByLabelText("Release"), { target: { value: "v1.176.0" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save status" }));
+    expect(setStatus).toHaveBeenLastCalledWith({ status: "done", release: "v1.176.0" }, expect.anything());
+  });
+
+  it("shows a status the server refused on its row", () => {
+    statusError = new Error("the change could not be made");
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("the change could not be made");
   });
 
   it("lists improvements ranked by demand, with their benefit, personas and sessions", () => {
-    list = { posts: [improvement, shipped], total: 2, stats };
+    list = { posts: [improvement, shipped, { ...improvement, id: "pfb_4", benefit_kind: "", personas: 1, sessions: 1 }], total: 3, stats, facets };
     const onNavigate = vi.fn();
     render(<PlatformFeedbackPage onNavigate={onNavigate} />);
     openTab(/^Improvements/);
-    expect(lastFilter).toMatchObject({ kind: "improvement", rank: true });
-    const table = screen.getByRole("table");
-    expect(within(table).getByText("Observed")).toBeInTheDocument();
-    expect(within(table).getByText("An offset or cursor on trino_query")).toBeInTheDocument();
-    expect(within(table).getAllByText("fewer calls")).toHaveLength(2);
-    expect(within(table).getByText("Shipped in v1.172.0")).toBeInTheDocument();
-    expect(within(table).getByText("4")).toBeInTheDocument();
-    expect(screen.getByText(/Ranked by reports, then personas, then sessions/)).toBeInTheDocument();
-    expect(screen.getByText(/9 reports · 4 personas · 7 sessions · Open/)).toBeInTheDocument();
-    fireEvent.click(within(table).getByRole("button", { name: improvement.observed }));
+    expect(lastFilter).toMatchObject({ kind: "improvement", status: "open", rank: true });
+    const row = within(screen.getByTestId("post-pfb_2"));
+    expect(row.getByText("An offset or cursor on trino_query")).toBeInTheDocument();
+    expect(row.getByText("Benefit: fewer calls · 4 personas, 7 sessions")).toBeInTheDocument();
+    expect(within(screen.getByTestId("post-pfb_4")).getByText("1 persona, 1 session")).toBeInTheDocument();
+    expect(screen.getByText("Shipped in v1.172.0")).toBeInTheDocument();
+    fireEvent.click(row.getByRole("button", { name: improvement.observed }));
     expect(onNavigate).toHaveBeenCalledWith("/admin/platform-feedback/pfb_2");
-  });
-
-  it("orders improvements by when they were last reported when asked", () => {
-    list = { posts: [improvement], total: 1, stats };
-    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
-    openTab(/^Improvements/);
-    fireEvent.change(screen.getByLabelText("Order"), { target: { value: "recent" } });
+    choose("Order", "Last reported");
     expect(lastFilter).toMatchObject({ kind: "improvement", rank: false });
-    expect(screen.queryByText(/Ranked by reports/)).toBeNull();
   });
 
-  it("says when no improvement was proposed yet", () => {
-    list = { posts: [], total: 0, stats: zero };
+  it("says nothing is open and offers what is shipped", () => {
+    list = { posts: [], total: 0, stats: zero, facets: { ...noFacets, done: 6, declined: 1 } };
     render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(screen.getByText("Nothing is open.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show all 7" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 6 shipped" }));
+    expect(lastFilter).toMatchObject({ status: "done" });
+  });
+
+  it("says when no post matches, and clears the filters", () => {
+    list = { posts: [], total: 0, stats, facets };
+    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Search posts"), { target: { value: "workbook" } });
+    expect(screen.getByText("No open post matches.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(lastFilter).toMatchObject({ q: "", status: "open" });
+  });
+
+  it("says when nothing was posted yet, or the feature is off", () => {
+    list = { posts: [], total: 0, stats: zero, facets: noFacets };
+    const { unmount } = render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    expect(screen.getByText("No agent has reported anything yet.")).toBeInTheDocument();
     openTab(/^Improvements/);
     expect(screen.getByText(/No agent has proposed an improvement yet/)).toBeInTheDocument();
-  });
-
-  it("says when nothing is posted because the feature is off", () => {
+    unmount();
     enabled = false;
-    list = { posts: [], total: 0, stats: zero };
-    render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
+    const onNavigate = vi.fn();
+    render(<PlatformFeedbackPage onNavigate={onNavigate} />);
     expect(screen.getByText(/Platform feedback is off: agents are not told about it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Turn it on in Settings" }));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/settings/platform-feedback");
   });
 
   it("shows prompts and posts per persona for the period chosen", () => {
@@ -173,13 +249,13 @@ describe("Platform feedback pages (#2820, #2885)", () => {
     const ingest = within(table).getByText("ingest-service").closest("tr")!;
     expect(within(ingest).getByText("-")).toBeInTheDocument();
     expect(screen.getByText(/112 prompts · 14 posts · 13%/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "30" } });
+    choose("Period", "Last 30 days");
     expect(lastDays).toBe(30);
   });
 
   it("opens Prompts and posts from its figure", () => {
     render(<PlatformFeedbackPage onNavigate={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Prompts shown this week/ }));
+    fireEvent.click(screen.getByRole("button", { name: "212 prompts this week" }));
     expect(screen.getByLabelText("Period")).toBeInTheDocument();
   });
 
@@ -217,12 +293,12 @@ describe("Platform feedback pages (#2820, #2885)", () => {
   it("shows an improvement's observation, proposal and benefit", () => {
     detail = improvement;
     render(<PlatformFeedbackDetailPage id="pfb_2" onBack={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: improvement.observed })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Improvement to trino_query" })).toBeInTheDocument();
+    expect(screen.getAllByText(improvement.observed!)).toHaveLength(1);
     expect(screen.getByText("Proposal")).toBeInTheDocument();
     expect(screen.getByText("An offset or cursor on trino_query")).toBeInTheDocument();
     expect(screen.getByText("fewer calls")).toBeInTheDocument();
     expect(screen.getByText("One call in place of twelve")).toBeInTheDocument();
-    expect(screen.getByText("Improvement", { selector: "[data-slot=badge]" })).toBeInTheDocument();
   });
 
   it("shows what closed a post", () => {
@@ -313,6 +389,10 @@ describe("platform feedback wording (#2885)", () => {
     expect(closedLabel({ status: "declined" })).toBe("Declined");
     expect(postTitle({ kind: "improvement", observed: "Saw it", trying_to: "" })).toBe("Saw it");
     expect(postTitle({ kind: "blocked", trying_to: "Do it" })).toBe("Do it");
+    expect(postHeading({ kind: "improvement", tool: "" })).toBe("Improvement");
+    expect(postHeading({ kind: "blocked", tool: "fetch" })).toBe("Blocked on fetch");
+    expect(postHeading({ kind: "blocked", tool: "" })).toBe("Blocked");
+    expect(plural(1, "post")).toBe("1 post");
     expect(postsPerPrompt(14, 112)).toBe("13%");
     expect(postsPerPrompt(0, 0)).toBe("");
   });

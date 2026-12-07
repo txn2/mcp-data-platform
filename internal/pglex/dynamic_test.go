@@ -110,7 +110,7 @@ func TestStringLiteralsAndWords(t *testing.T) {
 	if words != "execute alter role r password" {
 		t.Errorf("Words = %q", words)
 	}
-	if got := requote(unquote(`E'it\'s'`, lexeme{literal: true, start: 1, end: 8})); got != `'it''s'` {
+	if got := requote(unquote(`E'it\'s'`, lexeme{literal: true, start: 1, end: 8}), true); got != `'it''s'` {
 		t.Errorf("requote(unquote) = %q", got)
 	}
 }

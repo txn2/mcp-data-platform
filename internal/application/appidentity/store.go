@@ -124,18 +124,20 @@ func (s *PostgresStore) Providers(ctx context.Context, appID string) ([]Provider
 	return out, nil
 }
 
-// PutProvider stores an environment's provider, replacing the one it had.
+// PutProvider stores an environment's provider, replacing the one it had,
+// and sets p's UpdatedAt to the time stored.
 func (s *PostgresStore) PutProvider(ctx context.Context, p *Provider) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO application_identity_providers (`+providerColumns+`)
+	err := s.db.QueryRowContext(ctx, `INSERT INTO application_identity_providers (`+providerColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
 		ON CONFLICT (application_id, environment) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id,
 			client_secret_ref = EXCLUDED.client_secret_ref, scopes = EXCLUDED.scopes, claim_subject = EXCLUDED.claim_subject,
 			claim_email = EXCLUDED.claim_email, claim_name = EXCLUDED.claim_name, claim_roles = EXCLUDED.claim_roles,
 			require_verified_email = EXCLUDED.require_verified_email, session_seconds = EXCLUDED.session_seconds,
 			idle_seconds = EXCLUDED.idle_seconds, signed_out_redirect = EXCLUDED.signed_out_redirect,
-			updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+			updated_by = EXCLUDED.updated_by, updated_at = NOW()
+		RETURNING updated_at`,
 		p.ApplicationID, p.Environment, p.Issuer, p.ClientID, p.ClientSecret, pq.Array(p.Scopes), p.ClaimSubject, p.ClaimEmail,
-		p.ClaimName, p.ClaimRoles, p.RequireVerifiedEmail, p.SessionSeconds, p.IdleSeconds, p.SignedOutRedirect, p.UpdatedBy)
+		p.ClaimName, p.ClaimRoles, p.RequireVerifiedEmail, p.SessionSeconds, p.IdleSeconds, p.SignedOutRedirect, p.UpdatedBy).Scan(&p.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("storing the identity provider: %w", err)
 	}

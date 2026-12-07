@@ -2443,9 +2443,13 @@ def main():
 example.
 
 **What a run reads.** `run.state` is the state as it stood when the run was
-*created*, a frozen dict, `{}` for a script that has never saved any. It is
-read once, at creation, with the state's revision, and both are recorded on
-the run row beside `params` (`state_revision`, `state_read`). The state read
+*created*, a frozen dict, `{}` for a script that has never saved any. A run of a
+script set to `exclusive="queue"` reads it when a worker starts the run, so a run
+that waited sees what the run ahead of it saved (#2913). It is read once, with the
+state's revision, and both are recorded on the run row beside `params`
+(`state_revision`, `state_read`). `run_script` and `get_run` answer with the
+revisions and each state's size (`state_read_bytes`, `state_written_bytes`);
+`include_state="full"` returns the objects (#2918). The state read
 is an input of the run exactly as the parameters are, so the determinism
 contract reads:
 

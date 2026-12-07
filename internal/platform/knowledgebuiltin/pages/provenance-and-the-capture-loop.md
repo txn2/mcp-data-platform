@@ -90,6 +90,8 @@ flowchart LR
    curation changes (recorded as changesets, so they can be rolled back), or to
    a knowledge page (find-or-create by slug, so a topic consolidates onto one
    living page instead of accumulating near-duplicates).
+   To change part of a page that exists, send `page` with its `id` and `edits`; what you
+   do not send stays as it is.
 
 Promoted knowledge is then found the way everything is found: `search` fans
 across knowledge pages, memory, insights, the technical catalog, assets, and

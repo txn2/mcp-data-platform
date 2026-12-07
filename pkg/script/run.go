@@ -292,8 +292,9 @@ type Run struct {
 	CancelRequestedBy string     `json:"cancel_requested_by,omitempty"`
 
 	// StateRevision and StateRead are the script's state as it stood when the
-	// run was created (#1537): the revision, and the object handed to the
-	// script as run.state. Both are pinned at creation exactly as Params are,
+	// run was created, or claimed when it waited its turn behind another run
+	// of the script (#1537, #2913): the revision, and the object handed to the
+	// script as run.state. Both are pinned on the row as Params are,
 	// because the state read is an input of the run: a re-read of the row
 	// explains the run, and a run delayed past a reset still executes against
 	// what it recorded and then fails at its write.

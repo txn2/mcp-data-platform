@@ -562,6 +562,16 @@ func (s *Service) checkEnvironment(ctx context.Context, sc *script.Script, env s
 	return nil
 }
 
+// RunVersion is the version a run of sc started by hand executes: the one
+// its application's last environment runs. A nil service resolves no
+// environment.
+func (s *Service) RunVersion(ctx context.Context, sc *script.Script) (int, error) {
+	if s == nil {
+		return sc.RunVersion(), nil
+	}
+	return appenv.RunVersionIn(ctx, s.Environments, sc, "") //nolint:wrapcheck // the resolver's sentence is the refusal
+}
+
 // environmentLister lists the environments of the application holding a
 // script (appstore.Store).
 type environmentLister interface {

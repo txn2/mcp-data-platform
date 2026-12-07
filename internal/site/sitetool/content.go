@@ -67,6 +67,9 @@ func (c *Content) Handle(ctx context.Context, in portalkit.SiteContentInput) (*m
 	if err != nil {
 		return errorResult(err.Error())
 	}
+	if ref.Rendered = in.Rendered; ref.Rendered && in.Action == actionDiff {
+		return errorResult("diff compares source; rendered applies to get_content, outline, locate and stats")
+	}
 	if in.Action == actionPatch && !c.mayWrite(ctx) {
 		return middleware.UnauthorizedResult("your persona does not hold manage_site, so it cannot change a site",
 			"Ask an administrator to add manage_site to your persona."), nil, nil
@@ -176,7 +179,7 @@ func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // read by fail
 	}
-	fields := textpatch.PatchFields(done.Result)
+	fields := textpatch.PatchFields(done.Result, q.in.Verbose)
 	maps.Copy(fields, map[string]any{fieldVersion: done.Release, fieldType: done.ContentType, "change_summary": summary, "address": done.Address})
 	if len(done.Builds) > 0 {
 		fields[fieldBuilds] = done.Builds
@@ -184,6 +187,7 @@ func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall)
 	switch {
 	case q.in.DryRun:
 		fields["dry_run"], fields["message"], fields["outputs_changed"] = true, "Dry run: no release was created.", done.OutputsChanged
+		fields["outputs"] = done.Outputs
 	case done.Unchanged:
 		fields["unchanged"], fields["message"] = true, "The edits left the file as it was, so no release was created."
 	default:

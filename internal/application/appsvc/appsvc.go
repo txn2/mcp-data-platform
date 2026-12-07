@@ -227,6 +227,9 @@ func (s *Service) Delete(ctx context.Context, actor application.Actor, ref strin
 	if err != nil {
 		return err
 	}
+	if err := approvedLast(actor, a); err != nil {
+		return err
+	}
 	// Deleting a released application puts each pinned part's newest version
 	// live, which is what a release does.
 	if a.CurrentRelease > 0 && !actor.Admin {
@@ -423,6 +426,9 @@ func (s *Service) asset(ctx context.Context, id string) (*portaldomain.Asset, er
 func (s *Service) RemovePart(ctx context.Context, actor application.Actor, ref, kind, id string) (*application.Application, error) {
 	a, err := s.editable(ctx, actor, ref)
 	if err != nil {
+		return nil, err
+	}
+	if err := approvedLast(actor, a); err != nil {
 		return nil, err
 	}
 	// Removing a part the current release pins puts its newest version live,
@@ -643,6 +649,11 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	a, err := s.Find(ctx, ref)
 	if err != nil {
 		return nil, err
+	}
+	if len(a.Environments) > 0 {
+		if err := approved(actor, a, &a.Environments[0]); err != nil {
+			return nil, err
+		}
 	}
 	plan, err := s.releasePins(ctx, a, o)
 	if err != nil {

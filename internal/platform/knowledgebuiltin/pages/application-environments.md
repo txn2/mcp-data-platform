@@ -214,7 +214,11 @@ environment runs in, when each has a down migration.
 An environment with `requires_approval` refuses an agent's promote or rollback
 into it however the agent calls (`manage_application`, the portal API through
 the platform-admin connection, or a managed script calling the platform): a
-person carries it out on the application's page.
+person carries it out on the application's page. That environment runs only the
+versions its release holds: one you save or release since does not run there, and
+with no release it runs nothing. You also cannot take the approval off, and, when
+it is the last environment, remove a part or delete the application. Ask the
+person to promote.
 
 ## 7. Bringing an existing application to two environments
 

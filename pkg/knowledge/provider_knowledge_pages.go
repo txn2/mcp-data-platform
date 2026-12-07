@@ -179,6 +179,8 @@ func (p *PagesProvider) Fetch(ctx context.Context, ref string, caller Caller) (*
 		Reference:          ref,
 		Source:             SourceKnowledgePages,
 		Title:              page.Title,
+		Slug:               page.Slug,
+		Version:            page.CurrentVersion,
 		Body:               page.Body,
 		References:         refs,
 		ReferencesWithheld: withheld,

@@ -303,7 +303,7 @@ func (t *Toolkit) writeInstructionsPage(ctx context.Context, page pagePromotionI
 		return nil, fmt.Errorf("slug %q is a built-in platform documentation page and is read-only; "+
 			"promote under a different slug by naming instructions.slug", page.Slug)
 	}
-	explicit, err := parsePageReferences(page.References)
+	explicit, err := t.parsePageReferences(ctx, page.References)
 	if err != nil {
 		return nil, fmt.Errorf("invalid page reference: %w", err)
 	}

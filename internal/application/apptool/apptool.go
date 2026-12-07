@@ -183,7 +183,7 @@ const description = "Applications: one record naming what a system built on the 
 	"names its schema: run prepare and save its change (save=true) before add_environment. The last environment is what " +
 	"/endpoints/<name> and handlers with no environment run; another answers at /environments/<env>/endpoints/<name>, and a " +
 	"schedule or webhook handler names one with manage_script handler_environment. An environment with requires_approval " +
-	"refuses an agent's promote or rollback into it, however the agent calls: a person does it on the application's page. " +
+	"refuses an agent's promote or rollback into it, however the agent calls, and runs only what its release holds: a person promotes on the application's page. " +
 	"Before building or changing an application, read mcp:knowledge_page:platform-application-environments. " +
 	"VARIABLES: set_variable variable=NAME value=... environment=<name> (omit for the application-wide default); scripts read " +
 	"platform.env(\"NAME\") and platform.environment(). A value is plain text; to use a stored secret write {{secret:<name>}}, " +
@@ -250,7 +250,7 @@ func baseSchema() map[string]any {
 				"add_environment, remove_environment, set_environment: the environment. set_variable, delete_variable: the environment the variable " +
 				"belongs to, omitted for the application-wide default."),
 			"after":             str("add_environment: the environment the new one follows; omitted puts it first. It cannot follow the last."),
-			"requires_approval": map[string]any{keyType: typBool, keyDesc: "add_environment, set_environment: an agent's promote or rollback into it is refused; a person carries it out in the portal."},
+			"requires_approval": map[string]any{keyType: typBool, keyDesc: "add_environment, set_environment: only the versions its release holds run there, and an agent's promote or rollback into it, or turning this off, is refused; a person does it in the portal."},
 			keyVariable:         str("set_variable, delete_variable: the variable's NAME (uppercase letters, digits and underscores)."),
 			"value":             str("set_variable: the value, plain text up to 8 KiB; {{secret:<name>}} references a stored secret."),
 			"release":           num("export: the release to export; the current release when omitted."),

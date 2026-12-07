@@ -99,7 +99,7 @@ export function SiteHistoryTab({ site }: { site: Site }) {
                     </TableCell>
                     <TableCell>{d.from_release > 0 && d.from_release !== d.to_release ? `${d.from_release} to ${d.to_release}` : d.to_release}</TableCell>
                     <TableCell>{d.actor}</TableCell>
-                    <TableCell className="max-w-72 text-xs text-muted-foreground">{details(d)}</TableCell>
+                    <TableCell className="max-w-72 text-xs break-words whitespace-normal text-muted-foreground">{details(d)}</TableCell>
                   </TableRow>
                 );
               })}

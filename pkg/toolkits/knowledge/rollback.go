@@ -205,6 +205,10 @@ func revertPageChangeset(ctx context.Context, deps RollbackDeps, cs *Changeset, 
 	slug := strings.TrimPrefix(cs.TargetURN, pageTargetPrefix)
 	page, err := deps.Pages.GetBySlug(ctx, slug)
 	if errors.Is(err, knowledgepage.ErrNotFound) {
+		// A page with no slug is recorded under its id (#2917).
+		page, err = deps.Pages.Get(ctx, slug)
+	}
+	if errors.Is(err, knowledgepage.ErrNotFound) || (err == nil && page.DeletedAt != nil) {
 		return nil, fmt.Errorf("knowledge page no longer exists: %s", slug)
 	}
 	if err != nil {

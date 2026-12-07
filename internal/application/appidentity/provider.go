@@ -86,7 +86,7 @@ type Provider struct {
 	// "" for the platform's signed-out page.
 	SignedOutRedirect string    `json:"signed_out_redirect,omitempty" example:"/"`
 	UpdatedBy         string    `json:"updated_by,omitempty"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	UpdatedAt         time.Time `json:"updated_at,omitzero"`
 }
 
 // Normalize fills the defaults and trims what a paste brings.

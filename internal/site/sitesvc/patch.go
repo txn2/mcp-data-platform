@@ -8,6 +8,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
@@ -34,6 +35,8 @@ type Patched struct {
 	Unchanged bool
 	// OutputsChanged is how many served files a dry run would change.
 	OutputsChanged int
+	// Outputs lists them.
+	Outputs *sitetree.Outputs
 	// Builds is each compiled entry's report (#2783).
 	Builds []sitebuild.Report
 }
@@ -57,6 +60,9 @@ func (s *Service) PatchFile(ctx context.Context, actor Actor, req PatchRequest) 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseRendered(ctx, tree, req.Ref, name); err != nil {
+		return nil, err
+	}
 	body, contentType, err := s.textOf(ctx, st.ID, tree.rel, tree.byPath, name)
 	if err != nil {
 		return nil, err
@@ -76,7 +82,7 @@ func (s *Service) PatchFile(ctx context.Context, actor Actor, req PatchRequest) 
 	}
 	return &Patched{
 		Result: res, Path: name, ContentType: contentType, Release: pub.Release.Number, Address: pub.Address,
-		Unchanged: pub.Unchanged, OutputsChanged: pub.OutputsChanged, Builds: pub.Builds,
+		Unchanged: pub.Unchanged, OutputsChanged: pub.OutputsChanged, Outputs: pub.Outputs, Builds: pub.Builds,
 	}, nil
 }
 
@@ -91,6 +97,30 @@ func (s *Service) patchTarget(ctx context.Context, st *site.Site, req PatchReque
 		return nil, textpatch.StaleBaseError(req.Base, env.Release)
 	}
 	return s.treeOf(ctx, st, env.Name, site.TreeSource)
+}
+
+// refuseRendered refuses an edit of a file a release renders, naming the source
+// it is rendered from (#2920).
+func (s *Service) refuseRendered(ctx context.Context, tree *sourceTree, ref site.Ref, name string) error {
+	_, source := tree.byPath[name]
+	if !tree.rel.Rendered || (!ref.Rendered && (source || site.IsDataFile(name))) {
+		return nil
+	}
+	index, err := s.readIndex(ctx, tree.st.ID, tree.rel)
+	if err != nil {
+		return err
+	}
+	from := index.SourceOf(name)
+	if from == "" && source {
+		from = name
+	}
+	switch {
+	case from != "":
+		return refused("%q is what release %d renders, so it is not edited: edit its source, mcp:site:%s/%s/%s, without rendered", name, tree.rel.Number, ref.Site, ref.Environment, from)
+	case ref.Rendered:
+		return refused("%q is what release %d renders, so it is not edited: edit the source it is rendered from, without rendered", name, tree.rel.Number)
+	}
+	return nil
 }
 
 // Diffed compares two releases: a unified diff of one file, or the paths that

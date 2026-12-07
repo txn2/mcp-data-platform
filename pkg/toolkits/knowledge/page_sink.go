@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -67,6 +69,7 @@ const (
 // It matches portal/knowledgepage.Store; declared locally so apply_knowledge
 // depends on the capability and tests can supply a fake.
 type pageWriter interface {
+	Get(ctx context.Context, id string) (*knowledgepage.Page, error)
 	GetBySlug(ctx context.Context, slug string) (*knowledgepage.Page, error)
 	// SemanticSearch ranks existing pages by pure cosine for the create-time
 	// duplicate gate (#705). The postgres store implements it
@@ -94,6 +97,8 @@ type pageWriter interface {
 // Store, and is exported so the admin REST rollback (pkg/admin) can supply it via
 // RollbackDeps.Pages.
 type PageReverter interface {
+	// Get reads a page with no slug, whose changesets are recorded under its id.
+	Get(ctx context.Context, id string) (*knowledgepage.Page, error)
 	GetBySlug(ctx context.Context, slug string) (*knowledgepage.Page, error)
 	Update(ctx context.Context, id string, updates knowledgepage.Update) error
 	SoftDelete(ctx context.Context, id string) error
@@ -124,6 +129,13 @@ func (e *PageEditedError) Error() string {
 // the source insight) supplies the markdown body and a slug for find-or-create
 // consolidation.
 type pagePromotionInput struct {
+	// ID names an existing page to change, by id, slug or reference (#2917).
+	ID string `json:"id,omitempty"`
+	// Edits change parts of an existing page's body; BaseVersion is the version
+	// they were composed against.
+	Edits       []textpatch.Edit `json:"edits,omitempty"`
+	BaseVersion int              `json:"base_version,omitempty"`
+
 	Slug    string   `json:"slug,omitempty"`
 	Title   string   `json:"title,omitempty"`
 	Summary string   `json:"summary,omitempty"`
@@ -190,13 +202,15 @@ func (t *Toolkit) promoteToPage(ctx context.Context, input applyKnowledgeInput) 
 	if t.pageWriter == nil {
 		return toolkit.ErrorResult("knowledge-page promotion is not configured on this deployment"), nil, nil
 	}
-	page := input.Page
-	if page == nil {
+	if input.Page == nil {
 		return toolkit.ErrorResult("page object (slug, title, body) is required for sink=knowledge_page"), nil, nil
 	}
-	if msg := validatePagePromotion(*page); msg != "" {
-		return toolkit.ErrorResult(msg), nil, nil
+	target, err := t.pageTargetOf(ctx, *input.Page)
+	if err != nil {
+		return pageErrorResult(err), nil, nil
 	}
+	page, existing := &target.page, target.existing
+	input.Page = page
 
 	// Mis-routing guard: every source insight must be page-class. This also
 	// collects the references the source insights carried, so they survive
@@ -209,27 +223,9 @@ func (t *Toolkit) promoteToPage(ctx context.Context, input applyKnowledgeInput) 
 	// Parse the caller's explicit references (independent of body text, #690). A
 	// malformed or cross-namespace reference is a clean client error here rather
 	// than a silently dropped citation.
-	explicitRefs, err := parsePageReferences(page.References)
+	explicitRefs, err := t.parsePageReferences(ctx, page.References)
 	if err != nil {
 		return toolkit.ErrorResult("invalid page reference: " + err.Error()), nil, nil
-	}
-
-	// Look up the slug once: both the dedup gate (create vs update) and the
-	// find-or-create write below consult this single result (#705).
-	existing, err := t.lookupExistingPage(ctx, page.Slug)
-	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
-	}
-
-	// A builtin page is the platform's own documentation, reconciled from the
-	// binary at startup: a promotion onto its slug would be overwritten by the
-	// next start, so it is refused here — before the dedup and confirmation
-	// gates ask the caller questions about a write that cannot happen. The
-	// store refuses the same write (ErrBuiltinReadOnly); this earlier check
-	// exists to name the way forward.
-	if existing != nil && existing.Builtin {
-		return toolkit.ErrorResult(fmt.Sprintf("slug %q is a built-in platform documentation page and is read-only; "+
-			"promote under a different slug (or hide the built-in page in the portal and create your own)", page.Slug)), nil, nil
 	}
 
 	// Create-time duplicate gate (#705): on a slug miss, block a near-duplicate
@@ -252,11 +248,15 @@ func (t *Toolkit) promoteToPage(ctx context.Context, input applyKnowledgeInput) 
 	}
 
 	if t.requireConfirmation && !input.Confirm {
-		return toolkit.JSONResultTyped(map[string]any{
+		out := map[string]any{
 			"confirmation_required": true,
 			"slug":                  page.Slug,
 			fieldMessage:            "Set confirm: true to promote this knowledge to a page.",
-		})
+		}
+		if target.patch != nil {
+			maps.Copy(out, textpatch.PatchFields(*target.patch, false))
+		}
+		return toolkit.JSONResultTyped(out)
 	}
 
 	appliedBy := authorFromContext(ctx)
@@ -277,8 +277,9 @@ func (t *Toolkit) promoteToPage(ctx context.Context, input applyKnowledgeInput) 
 		input: *page, tags: tags, appliedBy: appliedBy, plan: plan, existing: existing,
 	})
 	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
+		return pageErrorResult(err), nil, nil
 	}
+	prom.patch = target.patch
 
 	return t.recordPageChangesetAndMarkApplied(ctx, input, prom, appliedBy)
 }
@@ -451,8 +452,9 @@ type pagePromotion struct {
 	changeType string // changeCreatePage | changeUpdatePage
 	prev       map[string]any
 	next       map[string]any
-	dropped    []string // insight-carried / inline references dropped as non-existent (#696)
-	attached   int      // distinct references this apply attached to the page (#696)
+	dropped    []string          // insight-carried / inline references dropped as non-existent (#696)
+	attached   int               // distinct references this apply attached to the page (#696)
+	patch      *textpatch.Result // the edits that made the page's body, nil for a whole body (#2917)
 }
 
 // applyPagePromotion find-or-creates the page by slug, writes the prepared
@@ -513,8 +515,10 @@ func (t *Toolkit) updatePromotedPage(ctx context.Context, w pageWrite) (*pagePro
 	prev := pageImageWithRefs(pageSnapshot{existing.Title, existing.Summary, existing.Body, existing.Tags, existing.CurrentVersion, prevURNs})
 	if uErr := t.pageWriter.Update(ctx, existing.ID, knowledgepage.Update{
 		Title: &w.input.Title, Summary: &w.input.Summary, Body: &w.input.Body, Tags: &w.tags,
-		UpdatedBy: w.appliedBy, ChangeSummary: "promoted from capture",
-	}); uErr != nil {
+		UpdatedBy: w.appliedBy, ChangeSummary: pageChangeSummary(w.input), BaseVersion: w.input.BaseVersion,
+	}); errors.Is(uErr, knowledgepage.ErrVersionMoved) {
+		return nil, stalePage(textpatch.ConcurrentWriteError())
+	} else if uErr != nil {
 		return nil, fmt.Errorf("updating knowledge page: %w", uErr)
 	}
 	nextURNs, err := t.writePageRefs(ctx, existing.ID, w.plan)
@@ -577,7 +581,9 @@ func (t *Toolkit) pageEntityURNs(ctx context.Context, pageID string) ([]string, 
 // scan, which silently skips an unparseable token, an explicit reference that does
 // not parse (or crosses the urn:/mcp: namespaces) is a clean error so the caller
 // learns the citation was rejected rather than silently dropped.
-func parsePageReferences(raw []string) ([]knowledgepage.EntityRef, error) {
+//
+// A page is named by its id or its slug, as fetch takes it, and stored by id.
+func (t *Toolkit) parsePageReferences(ctx context.Context, raw []string) ([]knowledgepage.EntityRef, error) {
 	refs := make([]knowledgepage.EntityRef, 0, len(raw))
 	for _, s := range raw {
 		// ParseCitableRef, not ParseEntityRef: a personal-memory reference parses and
@@ -585,6 +591,9 @@ func parsePageReferences(raw []string) ([]knowledgepage.EntityRef, error) {
 		// (#699).
 		ref, err := knowledgepage.ParseCitableRef(s)
 		if err != nil {
+			return nil, fmt.Errorf("reference %q: %w", s, err)
+		}
+		if err := t.pageRefID(ctx, &ref); err != nil {
 			return nil, fmt.Errorf("reference %q: %w", s, err)
 		}
 		ref.Source = knowledgepage.RefSourcePromoted
@@ -669,6 +678,10 @@ func (t *Toolkit) recordPageChangesetAndMarkApplied(ctx context.Context, input a
 		// references_attached is always present (a count, 0 when this apply attached
 		// none) so a consumer can read it unconditionally.
 		"references_attached": prom.attached,
+		pageFieldVersion:      prom.next[pageFieldVersion],
+	}
+	if prom.patch != nil {
+		maps.Copy(result, textpatch.PatchFields(*prom.patch, false))
 	}
 	if portalURL != "" {
 		result["portal_url"] = portalURL

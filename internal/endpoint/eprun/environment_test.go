@@ -128,3 +128,29 @@ func TestResolveIn_TheLastEnvironmentNamedRunsAsTheBareName(t *testing.T) {
 	_, err = f.runner.ResolveIn(ctx, "orders", "dev")
 	require.ErrorIs(t, err, ErrNoEnvironment, "an earlier environment with no release still answers nothing")
 }
+
+// An environment that requires approval answers with its release alone,
+// however the endpoint is addressed.
+func TestResolveIn_ApprovalServesTheRelease(t *testing.T) {
+	f := newFixture(t, envSource[:len(envSource)-1]+"\n")
+	f.scripts.save(envSource)
+	st := f.bindings.stamps["orders"]
+	st.Application = "app_1"
+	f.bindings.stamps["orders"] = st
+	ctx := context.Background()
+	serve := func(version int) (*Target, error) {
+		f.runner.Environments = envResolver{envs: map[string]appenv.Script{
+			"prod": {OK: true, Environment: "prod", Last: true, RequiresApproval: true, Version: version},
+		}}
+		return f.runner.ResolveIn(ctx, "orders", "")
+	}
+	tg, err := serve(1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, tg.Version.Version, "a version saved since the release is not served")
+	assert.Equal(t, "prod", tg.Environment)
+	tg, err = serve(2)
+	require.NoError(t, err)
+	assert.Equal(t, 2, tg.Version.Version)
+	_, err = serve(0)
+	require.ErrorIs(t, err, ErrNoEnvironment, "with no release it answers nothing")
+}

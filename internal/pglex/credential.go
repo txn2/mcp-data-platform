@@ -154,7 +154,7 @@ func redactedLiteral(sql string, l lexeme, depth int) (replacement, bool) {
 	if sql[l.start] != '$' {
 		inner := unquote(sql, l)
 		redacted := redactAt(inner, depth+1)
-		return replacement{start: l.start, end: l.end, text: requote(redacted)}, redacted != inner
+		return replacement{start: l.start, end: l.end, text: requote(redacted, IsEString(sql, l.start))}, redacted != inner
 	}
 	bodies := dollarBodies(sql, l.start, l.end)
 	if len(bodies) == 0 {

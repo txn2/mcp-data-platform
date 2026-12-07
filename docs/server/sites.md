@@ -676,6 +676,14 @@ it is not in the tree that is served. The record of what each output read is sto
 with the release, and a patch re-renders only the outputs that read a changed file;
 a change to a layout renders every page using it, in one release.
 
+`manage_asset` with `rendered: true` reads the output instead (#2920):
+`get_content`, `outline`, `locate` and `stats` on
+`mcp:site:<site>/<environment>/<path>` answer with what the environment serves, for
+anyone who may read its source. It is read-only: a `patch` of a rendered file is
+refused naming the source it comes from. A publish or patch with `dry_run` lists the
+outputs it would add, change and remove (`outputs`, up to 100 paths in all, with
+`outputs_changed` the total).
+
 Templates are written by the people who manage a site and their agents, and they run
 in the platform's process, so each render is bounded: one render at a time per
 replica, a five-minute deadline, and limits on loop iterations (50,000,000), include
@@ -1100,7 +1108,7 @@ is left out.
 | `grant` | `email` or `persona`, `level` (`view`; `manage` is for a person, site-wide), and `environments` the view grant opens (none is every private environment) |
 | `revoke` | `email` or `persona` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates, and `requires_approval` applies to the environment whether it creates it or it exists |
-| `crawl` | Copies an existing site into `dev` |
+| `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 

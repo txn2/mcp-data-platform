@@ -359,8 +359,14 @@ func (s *Service) SetEnvironmentApproval(ctx context.Context, actor application.
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := environment(a, env); err != nil {
+	e, _, err := environment(a, env)
+	if err != nil {
 		return nil, err
+	}
+	if !requires {
+		if err := approved(actor, a, e); err != nil {
+			return nil, err
+		}
 	}
 	if err := store.SetEnvironmentApproval(ctx, a.ID, env, requires, actor.Email); err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
@@ -513,6 +519,14 @@ func lastName(a *application.Application) string {
 	return ""
 }
 
+// approvedLast is approved of what changes what /endpoints serves.
+func approvedLast(actor application.Actor, a *application.Application) error {
+	if last := a.Last(); last != nil {
+		return approved(actor, a, last)
+	}
+	return nil
+}
+
 // approved refuses an agent's move into an environment that requires
 // approval (#2706, #2709). It is the one check every surface reaches: the
 // tool, the portal API a platform-admin connection or a managed script calls,
@@ -521,7 +535,7 @@ func approved(actor application.Actor, a *application.Application, target *appli
 	if !actor.Agent || !target.RequiresApproval {
 		return nil
 	}
-	return fmt.Errorf("%w: environment %s of application %s requires approval, so an agent does not move it: a person "+
-		"promotes or rolls it back on the application's page in the portal (Applications > %s > Environments)",
+	return fmt.Errorf("%w: environment %s of application %s requires approval, so an agent does not change what it runs or take the approval off: a person "+
+		"does, on the application's page in the portal (Applications > %s > Environments)",
 		application.ErrApprovalRequired, target.Name, a.Name, a.Name)
 }

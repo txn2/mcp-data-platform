@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MessageSquareWarning } from "lucide-react";
 import { PLATFORM_FEEDBACK_PROMPT_PERIODS, usePlatformFeedbackPrompts } from "@/api/admin/hooks";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { FilterSelect } from "@/components/patterns/FilterSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -88,18 +89,12 @@ export function PlatformFeedbackPrompts({ enabled, onSettings }: { enabled: bool
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="Period"
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-        >
-          {PLATFORM_FEEDBACK_PROMPT_PERIODS.map((d) => (
-            <option key={d} value={d}>
-              Last {d} days
-            </option>
-          ))}
-        </select>
+        <FilterSelect
+          label="Period"
+          value={String(days)}
+          onChange={(v) => setDays(Number(v))}
+          options={PLATFORM_FEEDBACK_PROMPT_PERIODS.map((d) => ({ value: String(d), label: `Last ${d} days` }))}
+        />
       </div>
       {body}
       <div className="space-y-1 text-xs text-muted-foreground">

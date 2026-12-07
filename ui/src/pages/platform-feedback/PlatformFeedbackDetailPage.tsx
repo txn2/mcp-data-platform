@@ -25,7 +25,7 @@ import {
   benefitLabel,
   closedLabel,
   deliveryLabel,
-  postTitle,
+  postHeading,
   statusVariant,
 } from "./platformFeedbackFormat";
 
@@ -66,7 +66,7 @@ export function PlatformFeedbackDetailPage({
         backLabel="Platform feedback"
         onBack={onBack}
         icon={MessageSquareWarning}
-        title={postTitle(data)}
+        title={postHeading(data)}
         subtitle={<Subtitle post={data} />}
         actions={
           <Button size="sm" variant="outline" onClick={() => setChanging(true)}>
@@ -81,9 +81,9 @@ export function PlatformFeedbackDetailPage({
         />
       )}
       <Closed post={data} />
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <SectionCard
-          title={data.kind === "improvement" ? "Improvement" : "Post"}
+          title="Post"
         >
           {data.kind === "improvement" ? (
             <ImprovementFields post={data} />
@@ -133,8 +133,9 @@ function ToolField({ tool }: { tool: string }) {
 function BlockedFields({ post: data }: { post: PlatformFeedbackDetail }) {
   return (
     <dl className="grid gap-4 sm:grid-cols-2">
-      <Field label="Trying to">{data.trying_to}</Field>
-      <ToolField tool={data.tool} />
+      <Field label="Trying to" wide>
+        {data.trying_to}
+      </Field>
       <Field label="Blocked by" wide>
         {data.blocked_by}
       </Field>
@@ -143,6 +144,7 @@ function BlockedFields({ post: data }: { post: PlatformFeedbackDetail }) {
           {data.suggestion}
         </Field>
       )}
+      <ToolField tool={data.tool} />
     </dl>
   );
 }
@@ -179,9 +181,6 @@ function Subtitle({ post }: { post: PlatformFeedbackDetail }) {
       : post.created_at;
   return (
     <span className="flex flex-wrap items-center gap-2">
-      {post.kind === "improvement" && (
-        <Badge variant="outline">Improvement</Badge>
-      )}
       <Badge variant={statusVariant(post.status)}>{closedLabel(post)}</Badge>
       <span>
         Reported {post.report_count} time{post.report_count === 1 ? "" : "s"}{" "}
@@ -213,7 +212,7 @@ function Reports({ post: data }: { post: PlatformFeedbackDetail }) {
                   {relativeTime(r.reported_at)}
                 </TableCell>
                 <TableCell>{r.persona || "Unknown"}</TableCell>
-                <TableCell className="font-mono text-xs">
+                <TableCell className="font-mono text-xs wrap-anywhere whitespace-normal">
                   {(r.calls ?? []).length > 0 ? (
                     (r.calls ?? []).join(", ")
                   ) : (
@@ -268,7 +267,7 @@ function Field({
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm">{children}</dd>
+      <dd className="mt-1 text-sm wrap-anywhere">{children}</dd>
     </div>
   );
 }

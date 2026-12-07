@@ -70,9 +70,28 @@ func unquoteAt(content string, i int, escape bool) (text string, skip int) {
 
 // requote writes text back as a single-quoted literal's content: each quote
 // doubled. A backslash sequence unquote kept is kept, so an E'...' literal
-// reads as it did.
-func requote(text string) string {
-	return quote + strings.ReplaceAll(text, quote, quote+quote) + quote
+// (escape) reads as it did; a backslash left there with nothing to escape,
+// because what it escaped was redacted, is doubled so it cannot escape a quote.
+func requote(text string, escape bool) string {
+	var b strings.Builder
+	_, _ = b.WriteString(quote)
+	alone := false // a backslash of an E'...' literal that escapes what follows
+	for i := range len(text) {
+		c := text[i]
+		if c == '\'' {
+			if alone {
+				_ = b.WriteByte('\\')
+			}
+			_, _ = b.WriteString(quote)
+		}
+		_ = b.WriteByte(c)
+		alone = escape && c == '\\' && !alone
+	}
+	if alone {
+		_ = b.WriteByte('\\')
+	}
+	_, _ = b.WriteString(quote)
+	return b.String()
 }
 
 // BuildsSQL reports whether unit runs SQL it builds at run time: an EXECUTE

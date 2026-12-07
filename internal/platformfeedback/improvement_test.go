@@ -165,10 +165,11 @@ func TestList_RankAndKind(t *testing.T) {
 	}
 	svc, mock, _ := wired(t, nil)
 	now := time.Now()
-	mock.ExpectQuery("ORDER BY f.report_count DESC").WithArgs("", "", "", 50, 0, KindImprovement).WillReturnRows(
+	mock.ExpectQuery("ORDER BY f.report_count DESC").WithArgs("", "", "", 50, 0, KindImprovement, false).WillReturnRows(
 		sqlmock.NewRows(append(itemCols, "total")).
 			AddRow("pfb_i", KindImprovement, "", "", "manage_asset", "", "o", "p", "b", BenefitPossible, StatusDone, "v1.2.0", "", 4, 3, 4, now, now, 1))
-	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "p"}).AddRow(0, 1, 0, 0, 0, 0))
+	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(0, 1, 0, 0, 0, 0, 0, 0))
+	mock.ExpectQuery(qFacets).WillReturnRows(sqlmock.NewRows([]string{"o", "p", "d", "x", "t"}).AddRow(1, 2, 3, 4, "{}"))
 	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?kind=improvement&rank=true", "")
 	var page ListResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK || len(page.Posts) != 1 {

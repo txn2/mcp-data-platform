@@ -255,7 +255,7 @@ type formTargets struct{ runner *eprun.Runner }
 // Form reads the form endpoint serves.
 func (f formTargets) Form(ctx context.Context, endpoint string) (assetrefs.Form, error) {
 	t, err := f.runner.Resolve(ctx, endpoint)
-	if errors.Is(err, epbinding.ErrNotFound) {
+	if errors.Is(err, epbinding.ErrNotFound) || errors.Is(err, eprun.ErrNoEnvironment) {
 		return assetrefs.Form{}, assetrefs.ErrNoForm
 	}
 	if err != nil {

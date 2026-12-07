@@ -30,6 +30,9 @@ let settings: PlatformFeedbackSettingsView = {
   updated_at: ago(2 * 24 * 60),
 };
 
+// A 120-character word, which nothing but breaking it can fit in a column.
+const WORD = "warehouse_exports_2026_11_regional_revenue_reconciliation_final_".repeat(2).slice(0, 120);
+
 const posts: PlatformFeedbackDetail[] = [
   {
     id: "pfb_shared", kind: "blocked", personas: 2, sessions: 3, trying_to: "List the assets shared with me",
@@ -98,6 +101,39 @@ const posts: PlatformFeedbackDetail[] = [
     reports: [{ persona: "analyst", calls: [], reported_at: ago(2 * 24 * 60) }],
     deliveries: [],
   },
+  {
+    id: "pfb_long", kind: "blocked", personas: 2, sessions: 4,
+    trying_to: "Compare the totals in a quarterly revenue workbook saved as a managed resource with the same totals in the warehouse, without downloading the workbook, because the person asked which of its 14 sheets disagree and by how much for each region, and expects to see the query behind every figure in the answer.",
+    blocked_by: "manage_table registers only the first sheet of a workbook and has no parameter that names another one, so the other 13 sheets cannot be queried; fetch returns the workbook's metadata rather than its cells, and a script can open it but is stopped at the run memory limit on a file of this size and shape.",
+    tool: "manage_table", suggestion: `A sheet parameter on manage_table, by name or by number, and a page of cells from ${WORD}.`,
+    status: "open", report_count: 5, created_at: ago(2 * 24 * 60), last_reported_at: ago(20),
+    reports: [{ persona: "analyst", calls: ["mcp:call:9f3d01", "mcp:call:9f3d02"], reported_at: ago(20) }],
+    deliveries: [{ channel: "ops-webhook", status: "sent", attempts: 1, sent_at: ago(2 * 24 * 60) }],
+  },
+  {
+    id: "pfb_word", kind: "blocked", personas: 1, sessions: 1, trying_to: `Read ${WORD} one row group at a time`,
+    blocked_by: `s3_object returns all of ${WORD} or nothing past the size limit`,
+    tool: "s3_object", suggestion: "", status: "open", report_count: 2, created_at: ago(30 * 60), last_reported_at: ago(90),
+    reports: [{ persona: "engineer", calls: [], reported_at: ago(90) }],
+    deliveries: [],
+  },
+  {
+    id: "pfb_cursor", kind: "improvement", trying_to: "", blocked_by: "", tool: "trino_describe_table", suggestion: "",
+    observed: `Described ${WORD} to find the three columns that hold dates, and read the names, types and comments of ninety columns each time, because the description has no filter and the session had to read all of it again after the table changed, four times in one afternoon while answering one question about dates.`,
+    proposal: "A filter on trino_describe_table by column name or type, and a short form that lists only names and types, so a session that needs three columns reads three, and one that has read the table before can ask for only what changed since the description it already holds in the conversation, by version number.",
+    benefit: "Ninety columns of comments are not read four times: about eleven thousand tokens in the session this was observed in, and the answer arrives sooner because the model does not pick the date columns out of a list that is mostly measures, keys and audit fields nobody asked about in the first place here.",
+    benefit_kind: "fewer_tokens", status: "open", report_count: 4, personas: 2, sessions: 3, created_at: ago(3 * 24 * 60), last_reported_at: ago(50),
+    reports: [{ persona: "analyst", calls: [], reported_at: ago(50) }],
+    deliveries: [],
+  },
+  // Enough shipped posts for a second page, the only one naming notify on it.
+  ...Array.from({ length: 60 }, (_, i): PlatformFeedbackDetail => ({
+    id: `pfb_shipped_${i}`, kind: "blocked", personas: 1, sessions: 1, trying_to: `Schedule report ${i + 1} for a person in another time zone`,
+    blocked_by: "A schedule fires in the deployment's time zone.", tool: i === 59 ? "notify" : "manage_script", suggestion: "",
+    status: "done", status_release: "v1.170.0", report_count: 1, created_at: ago((20 + i) * 24 * 60), last_reported_at: ago((20 + i) * 24 * 60),
+    reports: [{ persona: "analyst", calls: [], reported_at: ago((20 + i) * 24 * 60) }],
+    deliveries: [],
+  })),
 ];
 
 const BENEFIT_ORDER = ["possible", "fewer_steps", "fewer_calls", "fewer_tokens"];
@@ -134,6 +170,10 @@ function item(p: PlatformFeedbackDetail): PlatformFeedbackItem {
   return rest;
 }
 
+function failing(p: PlatformFeedbackDetail): boolean {
+  return p.deliveries.some((d) => d.status === "failed");
+}
+
 function emptied(): boolean {
   return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("feedback") === "empty";
 }
@@ -160,24 +200,37 @@ export const platformFeedbackHandlers = [
             p.kind === kind &&
             (!status || p.status === status) &&
             (!tool || p.tool === tool) &&
+            (q.get("delivery") !== "failed" || failing(p)) &&
             (!text ||
               `${p.trying_to} ${p.blocked_by} ${p.suggestion} ${p.observed ?? ""} ${p.proposal ?? ""} ${p.benefit ?? ""}`
                 .toLowerCase()
                 .includes(text)),
         );
+    const ofKind = emptied() ? [] : posts.filter((p) => p.kind === kind);
+    const having = (s: string) => ofKind.filter((p) => p.status === s).length;
+    const offset = Number(q.get("offset") || 0);
     if (q.get("rank") === "true") shown.sort(ranked);
     else shown.sort((a, b) => b.last_reported_at.localeCompare(a.last_reported_at));
     return HttpResponse.json({
-      posts: shown.map(item),
+      posts: shown.slice(offset, offset + Number(q.get("limit") || 50)).map(item),
       total: shown.length,
+      facets: {
+        open: having("open"),
+        planned: having("planned"),
+        done: having("done"),
+        declined: having("declined"),
+        tools: [...new Set(ofKind.map((p) => p.tool).filter(Boolean))].sort(),
+      },
       stats: emptied()
-        ? { open: 0, improvements_open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0, prompts_this_week: 0 }
+        ? { open: 0, improvements_open: 0, reports_this_week: 0, refused_this_week: 0, delivery_failures: 0, blocked_failed: 0, improvements_failed: 0, prompts_this_week: 0 }
         : {
             open: posts.filter((p) => p.kind === "blocked" && p.status === "open").length,
             improvements_open: posts.filter((p) => p.kind === "improvement" && p.status === "open").length,
             reports_this_week: 19,
             refused_this_week: 2,
-            delivery_failures: 2,
+            delivery_failures: posts.flatMap((p) => p.deliveries).filter((d) => d.status === "failed").length,
+            blocked_failed: posts.filter((p) => p.kind === "blocked" && failing(p)).length,
+            improvements_failed: posts.filter((p) => p.kind === "improvement" && failing(p)).length,
             prompts_this_week: 55,
           },
     });

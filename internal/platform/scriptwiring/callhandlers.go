@@ -29,7 +29,8 @@ func wireCallHandlers(deps Deps, endpoints *epwire.Endpoints, layer *scriptlayer
 	}
 	store := callhandler.NewStore(deps.DB)
 	e := &callrun.Evaluator{
-		Index: &callhandler.Index{Reader: store}, Store: store, Scripts: scriptstore.New(deps.DB),
+		Environments: environments(deps.DB),
+		Index:        &callhandler.Index{Reader: store}, Store: store, Scripts: scriptstore.New(deps.DB),
 		Approvals: endpoints.Approvals, Limits: runLimits(deps.Worker, deps.SQL),
 		Watches: callrun.NewWatchQueue(deps.DB, 0),
 		Shapes:  shapesFrom(deps.Toolkits),

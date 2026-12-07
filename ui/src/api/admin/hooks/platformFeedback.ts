@@ -66,7 +66,10 @@ export interface PlatformFeedbackStats {
   improvements_open: number;
   reports_this_week: number;
   refused_this_week: number;
+  /** Deliveries that failed and have not been made since, and the posts they are of. */
   delivery_failures: number;
+  blocked_failed: number;
+  improvements_failed: number;
   /** Results that carried a prompt to post, this week. */
   prompts_this_week: number;
 }
@@ -103,6 +106,12 @@ export interface PlatformFeedbackList {
   posts: PlatformFeedbackItem[];
   total: number;
   stats: PlatformFeedbackStats;
+  facets: PlatformFeedbackFacets;
+}
+
+/** A kind's posts by status and every tool they name, whatever the filter (#2923). */
+export interface PlatformFeedbackFacets extends Record<PlatformFeedbackStatus, number> {
+  tools: string[];
 }
 
 export interface PlatformFeedbackReport {
@@ -132,6 +141,8 @@ export interface PlatformFeedbackFilter {
   status?: string;
   tool?: string;
   q?: string;
+  /** Only posts with a delivery that has not been made. */
+  deliveryFailed?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -178,6 +189,7 @@ export function usePlatformFeedbackList(filter: PlatformFeedbackFilter = {}) {
   if (filter.status) params.set("status", filter.status);
   if (filter.tool) params.set("tool", filter.tool);
   if (filter.q) params.set("q", filter.q);
+  if (filter.deliveryFailed) params.set("delivery", "failed");
   if (filter.limit) params.set("limit", String(filter.limit));
   if (filter.offset) params.set("offset", String(filter.offset));
   const qs = params.toString();

@@ -59,6 +59,12 @@ func optionalJSON(raw []byte, into any, what string) error {
 const StateAtCreation = `COALESCE((SELECT revision FROM script_state WHERE script_id = $2), 0),
 		        COALESCE((SELECT state FROM script_state WHERE script_id = $2), '{}'::jsonb)`
 
+// stateAtClaim replaces it on a queued run a worker starts, with the state the
+// run ahead of it left (#2913). A run taken over from a dead worker keeps its.
+const stateAtClaim = `, (state_revision, state_read) = (
+		    SELECT CASE WHEN fresh THEN COALESCE(st.revision, 0) ELSE state_revision END, CASE WHEN fresh THEN COALESCE(st.state, '{}'::jsonb) ELSE state_read END
+		      FROM (SELECT queued AND due.prior_status = 'pending') f(fresh) LEFT JOIN script_state st ON st.script_id = script_runs.script_id)`
+
 // runSelect is the base SELECT for the run columns.
 const runSelect = "SELECT " + runColumns + " FROM script_runs"
 
@@ -415,7 +421,7 @@ func (s *Store) Claim(ctx context.Context, worker string, lease time.Duration, m
 		                       THEN attempts || `+leaseExpiredEntry+`
 		                       ELSE attempts END,
 		       claimed_at = NOW(), heartbeat_at = NOW(),
-		       started_at = COALESCE(started_at, NOW()), updated_at = NOW()
+		       started_at = COALESCE(started_at, NOW()), updated_at = NOW()`+stateAtClaim+`
 		  FROM due
 		 WHERE id = due.due_id
 		 RETURNING `+runColumns+`, due.prior_status = 'running'`, worker, int(lease.Seconds()), maxReclaims),

@@ -31,6 +31,29 @@ type Script struct {
 	// Last is true when Environment is the application's last, which runs
 	// what "" does: the script's released version (#2709).
 	Last bool
+	// RequiresApproval is true when only a person moves the environment to
+	// another release, so only what its release pins runs there.
+	RequiresApproval bool
+}
+
+// ErrNotReleased is a version an environment that requires approval does not
+// run: its release does not hold it.
+var ErrNotReleased = errors.New("not in the environment's release")
+
+// Admit refuses version in an environment that requires approval when the
+// environment's release pins none, or an earlier one. An earlier version than
+// the pinned one is admitted: a run queued before a promote, and the version
+// approved for callers with no session.
+func (s *Script) Admit(version int) error {
+	if !s.OK || !s.RequiresApproval || (s.Version > 0 && version <= s.Version) {
+		return nil
+	}
+	return s.notReleased()
+}
+
+func (s *Script) notReleased() error {
+	return fmt.Errorf("%w: environment %s requires approval and its release holds no such version of the script; "+
+		"release the application and have a person promote it", ErrNotReleased, s.Environment)
 }
 
 // Resolver resolves a script's environment ("" for the last).
@@ -39,18 +62,22 @@ type Resolver interface {
 }
 
 // RunVersionIn is the version a run of sc in env executes. The last
-// environment, named "", is what the script's released version already
-// holds, read with no lookup, and so is the last named; any other is the version that environment's
-// release pins, refused when sc belongs to no application, the application
-// has no such environment, or its release pins no version of sc.
+// environment, named "" or by name, runs the script's released version or
+// else its newest, unless it requires approval. That environment, and any
+// other, runs the version its release pins, refused when sc belongs to no
+// application, the application has no such environment, or its release pins
+// no version of sc.
 func RunVersionIn(ctx context.Context, r Resolver, sc *script.Script, env string) (int, error) {
-	if env == "" {
-		return sc.RunVersion(), nil
-	}
 	if r == nil {
+		if env == "" {
+			return sc.RunVersion(), nil
+		}
 		return 0, fmt.Errorf("environment %q: this deployment keeps no application environments", env)
 	}
 	res, err := r.ForScript(ctx, sc.ID, env)
+	if env == "" && (errors.Is(err, ErrNoEnvironment) || (err == nil && !res.OK)) {
+		return sc.RunVersion(), nil
+	}
 	if errors.Is(err, ErrNoEnvironment) {
 		return 0, fmt.Errorf("the application holding script %s has no environment %q", sc.Name, env)
 	}
@@ -60,26 +87,37 @@ func RunVersionIn(ctx context.Context, r Resolver, sc *script.Script, env string
 	if !res.OK {
 		return 0, fmt.Errorf("script %s belongs to no application, so it has no environment %q", sc.Name, env)
 	}
-	if res.Last {
-		return sc.RunVersion(), nil
-	}
-	if res.Version == 0 {
-		return 0, fmt.Errorf("environment %s runs no release that holds script %s; release or promote one to it", res.Environment, sc.Name)
-	}
-	return res.Version, nil
+	return res.runVersion(sc)
 }
 
-// ForRun is the environment a run of scriptID in env ("" for the last)
-// executes in and its variables, read when the run executes so a variable
+// runVersion is the version of sc that runs in the resolved environment.
+func (s *Script) runVersion(sc *script.Script) (int, error) {
+	switch {
+	case s.RequiresApproval && s.Version == 0:
+		return 0, fmt.Errorf("script %s does not run: %w", sc.Name, s.notReleased())
+	case s.Last && !s.RequiresApproval:
+		return sc.RunVersion(), nil
+	case s.Version == 0:
+		return 0, fmt.Errorf("environment %s runs no release that holds script %s; release or promote one to it", s.Environment, sc.Name)
+	}
+	return s.Version, nil
+}
+
+// ForRun is the environment run executes in and its variables, read when the run executes so a variable
 // changed since it was queued is the one it sees. A script no application
-// holds runs in none; a nil resolver resolves nothing.
-func ForRun(ctx context.Context, r Resolver, scriptID, env string) (name string, vars map[string]string, err error) {
+// holds runs in none; a nil resolver resolves nothing. A version the
+// environment does not admit is ErrNotReleased, read here too because a run
+// may be queued before its script joins the application.
+func ForRun(ctx context.Context, r Resolver, run *script.Run) (name string, vars map[string]string, err error) {
 	if r == nil {
 		return "", nil, nil
 	}
-	res, err := r.ForScript(ctx, scriptID, env)
+	res, err := r.ForScript(ctx, run.ScriptID, run.Environment)
 	if err != nil || !res.OK {
 		return "", nil, err //nolint:wrapcheck // read by identity
+	}
+	if err := res.Admit(run.Version); err != nil {
+		return "", nil, err
 	}
 	return res.Environment, res.Variables, nil
 }

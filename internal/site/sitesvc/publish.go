@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitepath"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
@@ -376,6 +377,8 @@ type Published struct {
 	// OutputsChanged is how many served files a dry run would add, change or
 	// remove.
 	OutputsChanged int `json:"outputs_changed,omitempty"`
+	// Outputs lists the first of them (#2920).
+	Outputs *sitetree.Outputs `json:"outputs,omitempty"`
 	// Builds is each compiled entry's report (#2783): its outputs' sizes and
 	// their change from the release before, its largest inputs, the URLs it
 	// loads at start, and any budget it exceeds.

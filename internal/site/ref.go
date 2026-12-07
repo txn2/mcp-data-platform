@@ -19,6 +19,9 @@ type Ref struct {
 	Site        string
 	Environment string
 	Path        string
+	// Rendered reads what a release serves rather than the source it was
+	// rendered from (#2920). It is no part of the reference.
+	Rendered bool
 }
 
 // IsFile reports whether the reference names one file.

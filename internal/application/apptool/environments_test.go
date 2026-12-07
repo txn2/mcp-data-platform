@@ -98,7 +98,9 @@ func TestTool_EnvironmentsAndVariables(t *testing.T) {
 	require.True(t, isErr)
 	assert.Contains(t, text, "requires_approval")
 	text, isErr = call(t, adm, map[string]any{"command": "set_environment", "application": "shop", "environment": "stage", "requires_approval": false})
-	require.False(t, isErr, text)
+	require.True(t, isErr)
+	assert.Contains(t, text, "APPROVAL_REQUIRED")
+	st.apps["shop"].Environments[1].RequiresApproval = false // a person, in the portal
 	text, isErr = call(t, adm, map[string]any{"command": "promote", "application": "shop", "environment": "dev"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"to":"stage"`)

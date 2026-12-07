@@ -53,7 +53,7 @@ func app2875(t *testing.T, admin *client, prefix string, prodRequiresApproval bo
 		t.Fatalf("create %s carried no id: %v", name, created)
 	}
 	t.Cleanup(func() {
-		_, _, _ = admin.callRaw("manage_application", map[string]any{"command": "delete", "application": id})
+		_, _ = admin.rest(http.MethodDelete, "/api/v1/portal/applications/"+id, http.NoBody)
 	})
 	admin.call("manage_application", map[string]any{"command": "add_environment", "application": id, "environment": "dev"})
 	if prodRequiresApproval {

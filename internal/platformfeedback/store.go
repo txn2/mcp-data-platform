@@ -197,6 +197,8 @@ type ListFilter struct {
 	Status string
 	Tool   string
 	Query  string
+	// DeliveryFailed is the posts with a delivery that has not been made.
+	DeliveryFailed bool
 	// Rank orders by how wanted a post is (reports, then distinct personas,
 	// then sessions, then the benefit it claims) instead of by its newest
 	// report (#2885).
@@ -240,12 +242,25 @@ func listOrder(rank bool) string {
 		      WHEN 'fewer_tokens' THEN 3 ELSE 4 END, f.last_reported_at DESC`
 }
 
+// failedDeliveries is the post of each delivery that failed and has not been
+// made since, one row a delivery.
+const failedDeliveries = `SELECT split_part(n.payload -> 'document' ->> 'key', ':', 2)
+		  FROM notifications n
+		 WHERE n.status = 'failed' AND n.payload -> 'document' ->> 'key' LIKE 'platform_feedback:%'
+		   AND NOT EXISTS (SELECT 1 FROM notifications s
+		                    WHERE s.status = 'sent' AND s.channel IS NOT DISTINCT FROM n.channel
+		                      AND s.recipient = n.recipient AND s.id > n.id
+		                      AND s.payload -> 'document' ->> 'key' LIKE 'platform_feedback:%'
+		                      AND split_part(s.payload -> 'document' ->> 'key', ':', 2) =
+		                          split_part(n.payload -> 'document' ->> 'key', ':', 2))`
+
 // listQuery is the list statement in one of its two orders.
 func listQuery(rank bool) string {
 	return `
 		SELECT ` + itemColumns + `, COUNT(*) OVER ()
 		  FROM platform_feedback f ` + reportCounts + `
 		 WHERE ($1 = '' OR f.status = $1) AND ($2 = '' OR f.tool = $2) AND ($6 = '' OR f.kind = $6)
+		   AND (NOT $7::boolean OR f.id IN (` + failedDeliveries + `))
 		   AND ($3 = '' OR f.trying_to ILIKE $3 OR f.blocked_by ILIKE $3 OR f.suggestion ILIKE $3
 		        OR f.observed ILIKE $3 OR f.proposal ILIKE $3 OR f.benefit ILIKE $3)
 		 ORDER BY ` + listOrder(rank) + `
@@ -261,7 +276,7 @@ func (s pgStore) list(ctx context.Context, f ListFilter) ([]Item, int, error) {
 	if f.Query != "" {
 		like = "%" + f.Query + "%"
 	}
-	rows, err := s.db.QueryContext(ctx, listQuery(f.Rank), f.Status, f.Tool, like, limit, max(f.Offset, 0), f.Kind)
+	rows, err := s.db.QueryContext(ctx, listQuery(f.Rank), f.Status, f.Tool, like, limit, max(f.Offset, 0), f.Kind, f.DeliveryFailed)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing platform feedback: %w", err)
 	}
@@ -370,7 +385,11 @@ type Stats struct {
 	ImprovementsOpen int `json:"improvements_open"`
 	ReportsThisWeek  int `json:"reports_this_week"`
 	RefusedThisWeek  int `json:"refused_this_week"`
-	DeliveryFailures int `json:"delivery_failures"`
+	// DeliveryFailures is the deliveries that failed and have not been made
+	// since; BlockedFailed and ImprovementsFailed are the posts they are of.
+	DeliveryFailures   int `json:"delivery_failures"`
+	BlockedFailed      int `json:"blocked_failed"`
+	ImprovementsFailed int `json:"improvements_failed"`
 	// PromptsThisWeek is how many tool results told an agent to post platform
 	// feedback this week (#2885).
 	PromptsThisWeek int `json:"prompts_this_week"`
@@ -378,19 +397,44 @@ type Stats struct {
 
 func (s pgStore) stats(ctx context.Context, since time.Time) (Stats, error) {
 	var st Stats
-	err := s.db.QueryRowContext(ctx, `
+	err := s.db.QueryRowContext(ctx, `WITH failed(id) AS (`+failedDeliveries+`)
 		SELECT (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open' AND kind = 'blocked'),
 		       (SELECT COUNT(*) FROM platform_feedback WHERE status = 'open' AND kind = 'improvement'),
 		       (SELECT COUNT(*) FROM platform_feedback_reports WHERE reported_at >= $1),
 		       (SELECT COUNT(*) FROM platform_feedback_refusals WHERE refused_at >= $1),
-		       (SELECT COUNT(*) FROM notifications
-		         WHERE status = 'failed' AND payload -> 'document' ->> 'key' LIKE 'platform_feedback:%'),
+		       (SELECT COUNT(*) FROM failed WHERE id IN (SELECT id FROM platform_feedback)),
+		       (SELECT COUNT(*) FROM platform_feedback WHERE kind = 'blocked' AND id IN (SELECT id FROM failed)),
+		       (SELECT COUNT(*) FROM platform_feedback WHERE kind = 'improvement' AND id IN (SELECT id FROM failed)),
 		       (SELECT COUNT(*) FROM audit_logs
 		         WHERE timestamp >= $1 AND feedback_prompt IS NOT NULL AND feedback_prompt <> $2)`,
 		since, promptQueryCorrected).Scan(&st.Open, &st.ImprovementsOpen, &st.ReportsThisWeek, &st.RefusedThisWeek,
-		&st.DeliveryFailures, &st.PromptsThisWeek)
+		&st.DeliveryFailures, &st.BlockedFailed, &st.ImprovementsFailed, &st.PromptsThisWeek)
 	if err != nil {
 		return st, fmt.Errorf("counting platform feedback: %w", err)
 	}
 	return st, nil
+}
+
+// Facets is what a kind's list is narrowed by: how many posts have each
+// status, and every tool a post names (#2923).
+type Facets struct {
+	Open     int      `json:"open"`
+	Planned  int      `json:"planned"`
+	Done     int      `json:"done"`
+	Declined int      `json:"declined"`
+	Tools    []string `json:"tools"`
+}
+
+func (s pgStore) facets(ctx context.Context, kind string) (Facets, error) {
+	f := Facets{Tools: []string{}}
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE status = 'open'), COUNT(*) FILTER (WHERE status = 'planned'),
+		       COUNT(*) FILTER (WHERE status = 'done'), COUNT(*) FILTER (WHERE status = 'declined'),
+		       COALESCE(array_agg(DISTINCT tool) FILTER (WHERE tool <> ''), '{}')
+		  FROM platform_feedback WHERE $1 = '' OR kind = $1`, kind).
+		Scan(&f.Open, &f.Planned, &f.Done, &f.Declined, (*pq.StringArray)(&f.Tools))
+	if err != nil {
+		return f, fmt.Errorf("counting platform feedback by status: %w", err)
+	}
+	return f, nil
 }

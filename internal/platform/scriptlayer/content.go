@@ -88,8 +88,7 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 		return patchmcp.ErrorResult(err), nil, nil
 	}
 
-	report := textpatch.PatchFields(res)
-	report[textpatch.FieldDiff] = shortened(res.Diff, input)
+	report := textpatch.PatchFields(res, input.Verbose)
 	if input.DryRun {
 		maps.Copy(report, identity(existing))
 		report["dry_run"] = true

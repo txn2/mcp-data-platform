@@ -733,7 +733,7 @@ type portalRunDetail struct {
 	LogTruncated bool               `json:"log_truncated,omitempty"`
 	Metrics      script.RunMetrics  `json:"metrics"`
 	Outputs      []script.RunOutput `json:"outputs,omitempty"`
-	// StateRevision and StateRead are the state the run read at creation, an
+	// StateRevision and StateRead are the state the run read, an
 	// input of the run beside its parameters (#1537). StateWritten and
 	// StateRevisionWritten are what a succeeded run saved and the revision
 	// that produced, absent on a run that saved nothing.

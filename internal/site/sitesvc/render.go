@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefs"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 )
 
 const (
@@ -156,7 +157,7 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 	}
 	fsys := s.treeFS(ctx, p.st.ID, whole, p.built.inputs)
 	if !siterender.Active(fsys) {
-		out.OutputsChanged = len(p.built.inputs) + len(p.built.removed)
+		out.changes(p.base.output, whole)
 		return out, nil
 	}
 	sink := s.newOutputSink(ctx, p, whole, true)
@@ -164,9 +165,15 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 	if err != nil {
 		return nil, err
 	}
-	changed, removed := deltaOf(p.base.output, sink.output())
-	out.OutputsChanged, out.Builds = len(changed)+len(removed), index.Builds
+	out.changes(p.base.output, sink.output())
+	out.Builds = index.Builds
 	return out, nil
+}
+
+// changes records what a dry run's output differs in from what is served.
+func (p *Published) changes(before, after []site.File) {
+	changed, removed := deltaOf(before, after)
+	p.OutputsChanged, p.Outputs = len(changed)+len(removed), sitetree.NewOutputs(before, changed, removed)
 }
 
 // ReleaseBuild is a release as its build tools read it (#2783-#2785); Index is

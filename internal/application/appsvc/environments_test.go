@@ -376,3 +376,32 @@ func TestARelease_NeedsNoStepOfALaterSitePart(t *testing.T) {
 	}
 	assert.Equal(t, map[string]int{"shop-web/dev": 5, "shop-web/prod": 5}, map[string]int{"shop-web/dev": pins["shop-web/dev"], "shop-web/prod": pins["shop-web/prod"]})
 }
+
+// What an environment that requires approval runs is changed by a person.
+func TestAnAgentDoesNotChangeAnApprovedEnvironment(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := envFixture(t)
+	agent := admin
+	agent.Agent = true
+	_, err := svc.SetEnvironmentApproval(ctx, agent, "shop", "prod", true)
+	require.NoError(t, err, "an agent may ask for approval")
+
+	_, err = svc.SetEnvironmentApproval(ctx, agent, "shop", "prod", false)
+	require.ErrorIs(t, err, application.ErrApprovalRequired)
+	_, err = svc.RemovePart(ctx, agent, "shop", application.KindScript, scriptA)
+	require.ErrorIs(t, err, application.ErrApprovalRequired)
+	require.ErrorIs(t, svc.Delete(ctx, agent, "shop"), application.ErrApprovalRequired)
+	_, err = svc.Release(ctx, agent, "shop", "")
+	require.NoError(t, err, "a release lands in dev, which needs none")
+
+	_, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "dev", true)
+	require.NoError(t, err)
+	_, err = svc.Release(ctx, agent, "shop", "")
+	require.ErrorIs(t, err, application.ErrApprovalRequired)
+
+	_, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "prod", false)
+	require.NoError(t, err, "a person does")
+	_, err = svc.RemovePart(ctx, agent, "shop", application.KindScript, scriptA)
+	require.NoError(t, err)
+	require.NoError(t, svc.Delete(ctx, agent, "shop"))
+}

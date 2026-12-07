@@ -232,7 +232,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 				"reject an insight that is only figures, and keep a number only when it is a stable definition (a divisor, a code, a threshold); " +
 				"(4) synthesize: merge related insights into one coherent statement and resolve contradictions, rather than writing one record per raw insight; " +
 				"(5) route: entity-tied facts update the catalog entity (description, tags, glossary terms, curated queries); business or domain knowledge promotes to a knowledge page " +
-				"via sink=knowledge_page with a 'page' object, found-or-created by slug so repeat promotions consolidate and references accumulate; " +
+				"via sink=knowledge_page with a 'page' object, found-or-created by slug so repeat promotions consolidate and references accumulate, or with page.id and page.edits to change part of a page that exists; " +
 				"(6) update in place over duplicating, and create only when genuinely new: a create whose content closely matches an existing page is blocked and the candidate pages are returned, " +
 				"so re-apply against a candidate's slug to update it, or set page.force_new only when the new page is genuinely distinct; " +
 				"(7) prefer several focused, cross-linked pages over one large page, citing related pages with mcp:knowledge_page: references and building a thin index page that links to the focused ones; an oversized page is flagged with a non-blocking split suggestion; " +

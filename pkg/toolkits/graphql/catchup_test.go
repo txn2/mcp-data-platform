@@ -512,7 +512,8 @@ func TestAReadThatFinishesAfterItsConnectionWasReplacedInstallsNothing(t *testin
 	})
 	puts := store.putCalls
 
-	if err := tk.RefreshSchema(context.Background(), "gql"); err != nil {
+	c, _, _ := tk.lookup("gql")
+	if err := tk.refresh(context.Background(), c); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 	if info, _ := tk.SchemaInfo("gql"); info.Hash != hash {
@@ -606,5 +607,78 @@ func TestARequestAnswersFromTheConnectionItBroughtUpToDate(t *testing.T) {
 	}
 	if _, err := tk.CurrentSchemaInfo(context.Background(), "missing"); err == nil {
 		t.Error("a connection served nowhere was reported")
+	}
+}
+
+// A re-read whose connection was replaced while it ran is made of the
+// replacement: the refusal is recorded beside the uploaded schema, and that is
+// what this replica reports (#1714).
+func TestARefusedReReadOfAReplacedConnectionIsRecorded(t *testing.T) {
+	u := newUpstream(t)
+	u.introspection = `{"errors":[{"message":"introspection disabled"}]}`
+	mem := newMemorySchemaStore()
+	store := &replacingStore{memorySchemaStore: mem}
+	tk := NewMulti(MultiConfig{DefaultName: "other"})
+	tk.SetSchemaStore(store)
+	config := map[string]any{"endpoint_url": u.server.URL}
+	if err := tk.AdoptConnection("gql", config); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	first, _, _ := tk.lookup("gql")
+	var uploaded string
+	store.replace = func() {
+		if err := tk.AdoptConnection("gql", config); err != nil {
+			t.Errorf("announcement: %v", err)
+		}
+		uploaded = storedUpload(t, mem, u, "flat")
+	}
+
+	if err := tk.RefreshSchema(context.Background(), "gql"); err == nil {
+		t.Fatal("the endpoint's refusal was not returned")
+	}
+	if first.phase.Load() != phaseRetired {
+		t.Fatal("the announcement did not replace the connection the re-read looked up")
+	}
+	info, err := tk.SchemaInfo("gql")
+	if err != nil {
+		t.Fatalf("schema info: %v", err)
+	}
+	if info.Hash != uploaded || info.Error == "" {
+		t.Errorf("info = %+v; want the upload %q with the refusal beside it", info, uploaded)
+	}
+	if stored, _ := mem.GetSchema(context.Background(), "gql"); stored.ReadError != info.Error {
+		t.Errorf("stored refusal = %q; want %q", stored.ReadError, info.Error)
+	}
+}
+
+// The same, replaced while the endpoint is being read rather than before.
+func TestAReReadReplacedMidFlightReadsTheReplacement(t *testing.T) {
+	u := newUpstream(t)
+	u.introspection = flatIntrospectionResult
+	mem := newMemorySchemaStore()
+	storedUpload(t, mem, u, "namespaced")
+	tk := NewMulti(MultiConfig{DefaultName: "other"})
+	tk.SetSchemaStore(mem)
+	config := map[string]any{"endpoint_url": u.server.URL}
+	if err := tk.AdoptConnection("gql", config); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	var reads atomic.Int32
+	u.onIntrospection = func() {
+		if reads.Add(1) == 1 {
+			if err := tk.AdoptConnection("gql", config); err != nil {
+				t.Errorf("announcement: %v", err)
+			}
+		}
+	}
+
+	if err := tk.RefreshSchema(context.Background(), "gql"); err != nil {
+		t.Fatalf("re-read: %v", err)
+	}
+	if reads.Load() != 2 {
+		t.Errorf("the endpoint was read %d times; want the replacement read after the retired one", reads.Load())
+	}
+	if info, _ := tk.SchemaInfo("gql"); info.Source != SchemaSourceIntrospection {
+		t.Errorf("info = %+v; want the schema the re-read found", info)
 	}
 }

@@ -148,7 +148,7 @@ func (t *Toolkit) handlePatch(ctx context.Context, input manageAssetInput) (*mcp
 	}
 
 	summary := patchChangeSummary(input.ChangeSummary, len(input.Edits))
-	result := patchResponse(asset, res, summary)
+	result := patchResponse(asset, res, summary, input.Verbose)
 	undeclared := t.undeclaredRefs(ctx, asset.ID, res.Body, input.References)
 	if input.DryRun {
 		result["dry_run"] = true
@@ -186,8 +186,8 @@ func (t *Toolkit) handlePatch(ctx context.Context, input manageAssetInput) (*mcp
 
 // patchResponse builds the per-edit report and diff shared by a dry run and a
 // real patch, so a dry run reports exactly what the write would.
-func patchResponse(asset *portal.Asset, res textpatch.Result, summary string) map[string]any {
-	fields := textpatch.PatchFields(res)
+func patchResponse(asset *portal.Asset, res textpatch.Result, summary string, verbose bool) map[string]any {
+	fields := textpatch.PatchFields(res, verbose)
 	fields[fieldAssetID] = asset.ID
 	fields[fieldContentType] = asset.ContentType
 	fields["change_summary"] = summary

@@ -20,7 +20,7 @@ type SiteContentInput struct {
 	LineStart, LineEnd, ContextBytes int
 	Limit, Offset, BaseVersion       int
 	FromVersion, ToVersion           int
-	DryRun                           bool
+	DryRun, Verbose, Rendered        bool
 	Edits                            []textpatch.Edit
 }
 
@@ -49,7 +49,7 @@ func (t *Toolkit) handleSiteTarget(ctx context.Context, input manageAssetInput) 
 		Occurrence: input.Occurrence, ChangeSummary: input.ChangeSummary,
 		LineStart: input.LineStart, LineEnd: input.LineEnd, ContextBytes: input.ContextBytes,
 		Limit: input.Limit, Offset: input.Offset, BaseVersion: input.BaseVersion,
-		FromVersion: input.FromVersion, ToVersion: input.ToVersion, DryRun: input.DryRun, Edits: input.Edits,
+		FromVersion: input.FromVersion, ToVersion: input.ToVersion, DryRun: input.DryRun, Verbose: input.Verbose, Rendered: input.Rendered, Edits: input.Edits,
 	})
 }
 
