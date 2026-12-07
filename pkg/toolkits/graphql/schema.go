@@ -235,16 +235,29 @@ func (t *Toolkit) CurrentSchemaInfo(ctx context.Context, name string) (SchemaInf
 // saying so; that message is recorded on the connection and reported by
 // SchemaInfo, so the state is a named cause rather than an operation
 // index that is silently empty.
+//
+// A connection a peer's announcement replaced while it was read has retired,
+// and a read of a retired connection is kept nowhere, so its replacement is
+// read instead (#1714). One deleted meanwhile has none.
 func (t *Toolkit) RefreshSchema(ctx context.Context, name string) error {
-	c, _, ok := t.lookup(name)
-	if !ok {
-		return notFound(name)
+	var err error
+	for try := range maxCurrentTries {
+		// A refusal is recorded beside the version the read began from, so
+		// that version is the store's, not the one this instance was last
+		// told of (#1714).
+		c, _, ok := t.current(ctx, name)
+		if !ok {
+			if try == 0 {
+				return notFound(name)
+			}
+			return err
+		}
+		err = t.refresh(ctx, c)
+		if c.phase.Load() != phaseRetired {
+			return err
+		}
 	}
-	// A refusal is recorded beside the version the read began from, so
-	// that version is the store's, not the one this instance was last
-	// told of (#1714).
-	t.syncStored(ctx, c)
-	return t.refresh(ctx, c)
+	return err
 }
 
 // refresh is RefreshSchema for a connection in hand, served or not yet.
