@@ -9,7 +9,7 @@ require (
 	github.com/Masterminds/squirrel v1.5.4
 	github.com/XSAM/otelsql v0.44.0
 	github.com/andybalholm/brotli v1.3.0
-	github.com/aws/smithy-go v1.28.10
+	github.com/aws/smithy-go v1.28.13
 	github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423
 	github.com/coder/websocket v1.8.15
 	github.com/dop251/goja v0.0.0-20261122185237-35fdc4b88e39
