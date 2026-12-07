@@ -87,7 +87,7 @@
     "topojson-client": "3.1.0",
     "us-atlas": "3.0.1",
     "vega": "^6.4.0",
-    "vega-embed": "^7.3.0",
+    "vega-embed": "^7.4.0",
     "vega-interpreter": "^2.3.2",
     "vega-lite": "^6.5.0",
     "zustand": "^5.1.0"
