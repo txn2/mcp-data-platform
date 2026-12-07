@@ -107,15 +107,16 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 
 // ListResponse is a page of posts and the page's counts.
 type ListResponse struct {
-	Posts []Item `json:"posts"`
-	Total int    `json:"total"`
-	Stats Stats  `json:"stats"`
+	Posts  []Item `json:"posts"`
+	Total  int    `json:"total"`
+	Stats  Stats  `json:"stats"`
+	Facets Facets `json:"facets"`
 }
 
 // list handles GET /api/v1/admin/platform-feedback.
 //
 // @Summary      List platform feedback
-// @Description  Lists what agents reported the platform could not do for them (#2820) and the improvements they proposed (#2885), newest report first or ranked by how wanted each post is (reports, distinct personas, sessions, then the benefit it claims), with how many reports, personas and sessions each post has and the counts the page opens on: open posts and improvements, reports and refusals this week, failed deliveries, and prompts shown this week.
+// @Description  Lists what agents reported the platform could not do for them (#2820) and the improvements they proposed (#2885), newest report first or ranked by how wanted each post is (reports, distinct personas, sessions, then the benefit it claims), with how many reports, personas and sessions each post has and the counts the page opens on: open posts and improvements, reports and refusals this week, failed deliveries, and prompts shown this week. facets counts the kind's posts by status and lists every tool they name, whatever the other filters (#2923).
 // @Tags         Platform feedback
 // @Produce      json
 // @Param        kind    query  string  false  "blocked or improvement"
@@ -123,6 +124,7 @@ type ListResponse struct {
 // @Param        status  query  string  false  "open, planned, done or declined"
 // @Param        tool    query  string  false  "The tool a post names"
 // @Param        q       query  string  false  "Text in what it was trying to do, what blocked it, or its suggestion"
+// @Param        delivery  query  string  false  "failed: posts with a delivery that has not been made"
 // @Param        limit   query  int     false  "At most 200 (default 50)"
 // @Param        offset  query  int     false  "Posts to skip"
 // @Success      200  {object}  ListResponse
@@ -135,7 +137,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	page, err := h.svc.List(r.Context(), ListFilter{
 		Kind: q.Get("kind"), Status: q.Get("status"), Tool: q.Get("tool"), Query: q.Get("q"),
-		Rank: q.Get("rank") == "true", Limit: limit, Offset: offset,
+		Rank: q.Get("rank") == "true", DeliveryFailed: q.Get("delivery") == "failed", Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		reqlog.Failed(r, "platform feedback: listing failed", err)

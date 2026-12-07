@@ -90,7 +90,7 @@ func TestPatchFieldsNeverCarryTheBody(t *testing.T) {
 	res, err := Apply(report, []Edit{{Find: "Revenue grew 12%", Replace: "Revenue grew 14%"}}, Options{})
 	require.NoError(t, err)
 
-	got := PatchFields(res)
+	got := PatchFields(res, false)
 	assert.Equal(t, res.Edits, got[FieldEdits])
 	assert.Equal(t, res.Diff, got[FieldDiff])
 	assert.Equal(t, res.SizeBytes, got[FieldSizeBytes])

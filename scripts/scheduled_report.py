@@ -49,6 +49,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,6 +57,7 @@ TITLE_SUFFIX = " is failing"
 FLAKY_TITLE = "Flaky criteria"
 WINDOW_DAYS = 14
 FAILED = {"failure", "timed_out"}
+LOG_ATTEMPTS = 7  # a minute, REPORT_LOG_WAIT seconds apart
 
 # What a failed run's output names as failing, one pattern per kind of output.
 CRITERION_RES = [
@@ -142,6 +144,22 @@ class FailedJob:
     log: str = ""
 
 
+def job_log(job_id: int) -> str:
+    """A finished job's log, "" when it cannot be read. GitHub serves it some
+    seconds after the job ends, and the report job starts within five of it, so
+    a log that is not there yet is asked for again."""
+    for attempt in range(LOG_ATTEMPTS):
+        if attempt:
+            time.sleep(float(os.environ.get("REPORT_LOG_WAIT", "10")))
+        try:
+            log = gh("api", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs")
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        if log.strip():
+            return log
+    return ""
+
+
 def failed_jobs(run_id: str) -> list[FailedJob]:
     """The run's jobs that failed, with their failed steps and their logs. The
     report job runs before its own run completes, so each finished job's log is
@@ -154,12 +172,7 @@ def failed_jobs(run_id: str) -> list[FailedJob]:
         if job.get("conclusion") not in FAILED:
             continue
         steps = [s.get("name", "") for s in job.get("steps", []) if s.get("conclusion") in FAILED]
-        log = ""
-        if job.get("databaseId"):
-            try:
-                log = gh("api", f"repos/{{owner}}/{{repo}}/actions/jobs/{job['databaseId']}/logs")
-            except (OSError, subprocess.CalledProcessError):
-                log = ""
+        log = job_log(job["databaseId"]) if job.get("databaseId") else ""
         out.append(FailedJob(name=job.get("name", ""), steps=steps, log=log))
     return out
 

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
@@ -215,7 +216,16 @@ func (h *Handler) admittedVersion(w http.ResponseWriter, r *http.Request, sc *sc
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return nil, false
 	}
-	v, err := h.deps.Versions.GetVersion(r.Context(), sc.ID, sc.RunVersion())
+	number, err := h.deps.Handlers.RunVersion(r.Context(), sc)
+	if errors.Is(err, appenv.ErrNotReleased) {
+		httpjson.WriteError(w, http.StatusConflict, err.Error())
+		return nil, false
+	}
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to read the script's environment")
+		return nil, false
+	}
+	v, err := h.deps.Versions.GetVersion(r.Context(), sc.ID, number)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to read the script's current version")
 		return nil, false

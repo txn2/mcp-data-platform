@@ -28,6 +28,7 @@ const (
 	qRefusal      = "INSERT INTO platform_feedback_refusals"
 	qList         = "COUNT\\(\\*\\) OVER \\(\\)"
 	qStats        = "SELECT \\(SELECT COUNT"
+	qFacets       = "array_agg"
 	qGet          = "WHERE f.id = \\$1"
 	qReports      = "SELECT persona, calls, reported_at"
 	qDeliveries   = "FROM notifications"

@@ -1199,7 +1199,7 @@ It is not "identical forever." The warehouse changes between runs, and that is
 the point of re-running. What the platform eliminates is every source of
 variation it controls: no clock or randomness is reachable, the fire time is a
 pinned value on `run.fire_time` rather than a clock read, the state a run reads
-is pinned on its row at creation rather than read fresh at execution,
+is pinned on its row at creation (for a run that queues behind another, when a worker starts it) rather than read again during it,
 enrichment is off, and map keys are converted in a fixed order: a query
 row's in the SELECT's column order, every other object's sorted
 (`internal/platform/starlarkconv`).
@@ -1215,7 +1215,7 @@ script's row.
 
 The write is applied by `RunStore.Finish`, for a succeeded run only, in the
 transaction that records the status, as an upsert predicated on the revision
-the run read at creation (`internal/platform/scriptstore/state.go`,
+the run read (`internal/platform/scriptstore/state.go`,
 `writeRunState`; `runs.go`, `finishWithState`). A refused predicate turns the
 run into a failure naming the writer of the current revision, and its outputs
 stand. The lease is checked before the state row is touched, so a reclaimed

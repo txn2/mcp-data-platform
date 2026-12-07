@@ -299,9 +299,9 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	var name sql.NullString
 	var version int
 	var vars []byte
-	var last bool
+	var gated, last bool
 	err := s.db.QueryRowContext(ctx, `
-		SELECT e.name, COALESCE(pin.version, 0),
+		SELECT e.name, COALESCE(e.requires_approval, false), COALESCE(pin.version, 0),
 		       COALESCE(e.position = (SELECT MAX(position) FROM application_environments
 		                               WHERE application_id = p.application_id), false),
 		       COALESCE((SELECT json_object_agg(v.name, v.value) FROM (
@@ -310,13 +310,13 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 		            ORDER BY name, environment DESC) v), '{}'::json)
 		  FROM application_parts p
 		  LEFT JOIN LATERAL (
-			SELECT name, release, position FROM application_environments
+			SELECT name, release, position, requires_approval FROM application_environments
 			 WHERE application_id = p.application_id AND ($2 = '' OR name = $2)
 			 ORDER BY position DESC LIMIT 1) e ON TRUE
 		  LEFT JOIN application_release_pins pin
 		    ON pin.application_id = p.application_id AND pin.number = e.release
 		   AND pin.kind = 'script' AND pin.part_id = p.part_id
-		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env).Scan(&name, &version, &last, &vars)
+		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env).Scan(&name, &gated, &version, &last, &vars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &appenv.Script{}, nil
 	}
@@ -326,7 +326,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	if !name.Valid {
 		return nil, appenv.ErrNoEnvironment
 	}
-	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last}
+	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last, RequiresApproval: gated}
 	if err := json.Unmarshal(vars, &out.Variables); err != nil {
 		return nil, fmt.Errorf("read environment variables: %w", err)
 	}

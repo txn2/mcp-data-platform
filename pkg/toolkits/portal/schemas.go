@@ -134,6 +134,10 @@ var manageAssetSchemaBase = json.RawMessage(`{
       "type": "string",
       "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch). The content actions (get_content, outline, locate, stats, diff, patch) also take a site's files by reference: mcp:site:<site>/<environment>/<path> for one file, a path ending in / for a folder, or mcp:site:<site>/<environment> for the whole tree. On a site file version is the release number, and patch needs manage access to the site and lands only on the default environment, as a new release derived from the current one; promote it with manage_site to reach any other environment."
     },
+    "rendered": {
+      "type": "boolean",
+      "description": "For a site whose pages are rendered at publish: get_content, outline, locate and stats read what the environment serves, such as a generated page or sitemap.xml, instead of the source. Read-only: patch edits the source."
+    },
     "asset_ids": {
       "type": "array",
       "description": "Several assets at once, in place of asset_id (update, delete and share actions; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",

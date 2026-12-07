@@ -209,3 +209,62 @@ func TestService_RealDB_ImprovementsRankAndClose(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, list.Stats.PromptsThisWeek)
 }
+
+// TestService_RealDB_FacetsAndFailedDeliveries is #2923 against the real
+// schema: the facets hold every status and tool of a kind whatever page or
+// filter is read, and a post with a failed delivery is listed as such until
+// the channel takes it.
+func TestService_RealDB_FacetsAndFailedDeliveries(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	svc := New(Deps{DB: db, Section: settingsjson.New[Settings](db, SectionName), Sender: &recordingSender{}, Channels: oneChannel{}})
+	empty, err := svc.List(ctx, ListFilter{Kind: KindBlocked})
+	require.NoError(t, err)
+	assert.Equal(t, Facets{Tools: []string{}}, empty.Facets)
+
+	for _, p := range [][4]string{
+		{"pfb_a", "blocked", "fetch", "open"},
+		{"pfb_b", "blocked", "notify", "done"},
+		{"pfb_c", "blocked", "", "declined"},
+		{"pfb_d", "improvement", "search", "planned"},
+	} {
+		_, err := db.ExecContext(ctx, `INSERT INTO platform_feedback (id, kind, trying_to, blocked_by, tool, status) VALUES ($1, $2, 'x', 'y', $3, $4)`, p[0], p[1], p[2], p[3])
+		require.NoError(t, err)
+	}
+	page, err := svc.List(ctx, ListFilter{Kind: KindBlocked, Status: StatusOpen, Tool: "fetch", Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, page.Posts, 1)
+	assert.Equal(t, Facets{Open: 1, Done: 1, Declined: 1, Tools: []string{"fetch", "notify"}}, page.Facets)
+
+	recipient := ""
+	deliver := func(key, channel, status string) {
+		_, err := db.ExecContext(ctx, `INSERT INTO notifications (recipient, category, channel, status, payload)
+			VALUES ($4, 'channel', $2, $3, jsonb_build_object('document', jsonb_build_object('key', $1::text)))`, key, channel, status, recipient)
+		require.NoError(t, err)
+	}
+	failed := func() ListResponse {
+		got, err := svc.List(ctx, ListFilter{Kind: KindBlocked, DeliveryFailed: true})
+		require.NoError(t, err)
+		return got
+	}
+	deliver(keyPrefix+"pfb_b", "ops", "failed")
+	deliver(keyPrefix+"pfb_b", "chat", "failed")
+	deliver(keyPrefix+"pfb_a", "ops", "sent")
+	got := failed()
+	require.Len(t, got.Posts, 1)
+	assert.Equal(t, "pfb_b", got.Posts[0].ID)
+	assert.Equal(t, 2, got.Stats.DeliveryFailures)
+	assert.Equal(t, 1, got.Stats.BlockedFailed)
+	assert.Zero(t, got.Stats.ImprovementsFailed)
+
+	deliver(keyPrefix+"pfb_b:resend:1", "ops", "sent")
+	assert.Equal(t, 1, failed().Stats.DeliveryFailures, "the other channel still has not taken it")
+	recipient = "other@example.com"
+	deliver(keyPrefix+"pfb_b:resend:2", "chat", "sent")
+	assert.Equal(t, 1, failed().Stats.DeliveryFailures, "another address of the channel taking it is not this one taking it")
+	recipient = ""
+	deliver(keyPrefix+"pfb_b:resend:3", "chat", "sent")
+	got = failed()
+	assert.Empty(t, got.Posts)
+	assert.Zero(t, got.Stats.DeliveryFailures)
+}

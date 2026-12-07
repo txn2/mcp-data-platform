@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.starlark.net/starlark"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
@@ -94,6 +95,9 @@ type Evaluator struct {
 	Store     Store
 	Scripts   Scripts
 	Approvals Approvals
+	// Environments resolves the application environment a handler's script
+	// runs in; nil admits every approved version.
+	Environments appenv.Resolver
 	// Shapes reads an api call's operation, by toolkit kind; nil reads none.
 	Shapes func(kind string) Shapes
 	// Limits are the platform run limits a handler's run starts from.
@@ -183,6 +187,9 @@ func (e *Evaluator) readTarget(ctx context.Context, h callhandler.Handler) (targ
 	v, err := e.Scripts.GetVersion(ctx, sc.ID, runAs.Version)
 	if err != nil || v == nil {
 		return target{}, fmt.Errorf("its approved version %d could not be read", runAs.Version)
+	}
+	if _, _, err := appenv.ForRun(ctx, e.Environments, &script.Run{ScriptID: sc.ID, Version: v.Version}); err != nil {
+		return target{}, fmt.Errorf("its approved version %d cannot run: %w", v.Version, err)
 	}
 	return target{script: sc, version: v, runAs: runAs, readAt: e.clock(), program: &scriptdialect.Program{}}, nil
 }

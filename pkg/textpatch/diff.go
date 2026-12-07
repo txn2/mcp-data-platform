@@ -84,13 +84,18 @@ func splitLines(body string) []string {
 }
 
 // diffMiddle diffs the region that remains after trimming the common prefix
-// and suffix, falling back to a whole-block replacement when the LCS table
-// would exceed maxDiffCells.
+// and suffix. A region whose LCS table would exceed maxDiffCells is read by its
+// edits instead, and replaced as a whole block when it holds too many.
 func diffMiddle(a, b []string) []diffLine {
 	switch {
 	case len(a) == 0 && len(b) == 0:
 		return nil
-	case len(a) == 0 || len(b) == 0 || (len(a)+1)*(len(b)+1) > maxDiffCells:
+	case len(a) == 0 || len(b) == 0:
+		return wholeBlock(a, b)
+	case (len(a)+1)*(len(b)+1) > maxDiffCells:
+		if script, ok := diffByEdits(a, b); ok {
+			return script
+		}
 		return wholeBlock(a, b)
 	default:
 		return backtrack(lcsTable(a, b), a, b)

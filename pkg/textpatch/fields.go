@@ -84,11 +84,16 @@ func LocateFields(body string, q LocateQuery, opts Options) (map[string]any, err
 }
 
 // PatchFields renders the outcome of an applied or dry-run patch: the per-edit
-// report and a unified diff of the changed hunks, never the new body.
-func PatchFields(res Result) map[string]any {
+// report and a unified diff of the changed hunks, never the new body. The diff's
+// long lines are cut to the span that changed unless verbose asks for them whole.
+func PatchFields(res Result, verbose bool) map[string]any {
+	diff := res.Diff
+	if !verbose {
+		diff = ElideDiff(diff, 0)
+	}
 	return map[string]any{
 		FieldEdits:     res.Edits,
-		FieldDiff:      res.Diff,
+		FieldDiff:      diff,
 		FieldSizeBytes: res.SizeBytes,
 		FieldLines:     res.Lines,
 	}

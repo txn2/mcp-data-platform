@@ -85,17 +85,21 @@ func TestRoutes_Settings(t *testing.T) {
 func TestRoutes_ListAndGet(t *testing.T) {
 	svc, mock, _ := wired(t, nil)
 	now := time.Now()
-	mock.ExpectQuery(qList).WithArgs(StatusOpen, "manage_asset", "%shared%", 50, 0, "").WillReturnRows(
+	mock.ExpectQuery(qList).WithArgs(StatusOpen, "manage_asset", "%shared%", 50, 0, "", true).WillReturnRows(
 		sqlmock.NewRows(append(itemCols, "total")).
 			AddRow("pfb_1", KindBlocked, "list shared assets", "no filter", "manage_asset", "", "", "", "", "", StatusOpen, "", "", 3, 2, 3, now, now, 7))
-	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "p"}).AddRow(4, 5, 9, 2, 1, 6))
-	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?status=open&tool=manage_asset&q=shared&limit=900&offset=-3", "")
+	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(4, 5, 9, 2, 1, 1, 0, 6))
+	mock.ExpectQuery(qFacets).WillReturnRows(sqlmock.NewRows([]string{"o", "p", "d", "x", "t"}).AddRow(1, 2, 3, 4, pq.StringArray{"fetch", "manage_asset"}))
+	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?status=open&tool=manage_asset&q=shared&delivery=failed&limit=900&offset=-3", "")
 	var page ListResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("list = %d %s", rec.Code, rec.Body)
 	}
-	if page.Total != 7 || len(page.Posts) != 1 || page.Posts[0].ReportCount != 3 || page.Stats != (Stats{Open: 4, ImprovementsOpen: 5, ReportsThisWeek: 9, RefusedThisWeek: 2, DeliveryFailures: 1, PromptsThisWeek: 6}) {
+	if page.Total != 7 || len(page.Posts) != 1 || page.Posts[0].ReportCount != 3 || page.Stats != (Stats{Open: 4, ImprovementsOpen: 5, ReportsThisWeek: 9, RefusedThisWeek: 2, DeliveryFailures: 1, BlockedFailed: 1, PromptsThisWeek: 6}) {
 		t.Errorf("page = %+v", page)
+	}
+	if f := page.Facets; f.Open != 1 || f.Planned != 2 || f.Done != 3 || f.Declined != 4 || len(f.Tools) != 2 {
+		t.Errorf("facets = %+v", f)
 	}
 
 	mock.ExpectQuery(qList).WillReturnError(errDown)
@@ -106,6 +110,12 @@ func TestRoutes_ListAndGet(t *testing.T) {
 	mock.ExpectQuery(qStats).WillReturnError(errDown)
 	if rec := serveAdmin(t, svc, http.MethodGet, postsPath, ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("failed counts = %d", rec.Code)
+	}
+	mock.ExpectQuery(qList).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(0, 0, 0, 0, 0, 0, 0, 0))
+	mock.ExpectQuery(qFacets).WillReturnError(errDown)
+	if rec := serveAdmin(t, svc, http.MethodGet, postsPath, ""); rec.Code != http.StatusInternalServerError {
+		t.Errorf("failed facets = %d", rec.Code)
 	}
 
 	mock.ExpectQuery(qGet).WithArgs("pfb_1").WillReturnRows(itemRow())

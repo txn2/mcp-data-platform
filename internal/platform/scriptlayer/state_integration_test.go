@@ -52,7 +52,7 @@ func TestIntegration_ASecondRunReadsWhatTheFirstSaved(t *testing.T) {
 	authorScript(t, h, watermarkSource)
 	session := connectAgent(ctx, t, h.server)
 
-	first, isErr := runScript(ctx, t, session, map[string]any{"name": "daily", "args": map[string]any{"day": "x"}})
+	first, isErr := runScript(ctx, t, session, map[string]any{"name": "daily", "args": map[string]any{"day": "x"}, "include_state": "full"})
 	require.False(t, isErr, first["error"])
 	require.Equal(t, script.RunStatusSucceeded, first["status"], first)
 	assert.Contains(t, first["log"], "since never")
@@ -77,7 +77,15 @@ func TestIntegration_ASecondRunReadsWhatTheFirstSaved(t *testing.T) {
 	single, isErr := callTool(ctx, t, session, map[string]any{"command": cmdGetRun, "run_id": second["run_id"]})
 	require.False(t, isErr, single)
 	assert.Equal(t, float64(1), single["state_revision"], "get_run explains the run from its own row")
-	assert.NotNil(t, single["state_written"])
+	assert.NotContains(t, single, "state_written", "the objects are returned when asked for")
+	assert.NotContains(t, single, "state_read")
+	assert.Positive(t, single["state_written_bytes"])
+	assert.Positive(t, single["state_read_bytes"])
+	assert.Equal(t, float64(2), single["state_revision_written"])
+	whole, isErr := callTool(ctx, t, session, map[string]any{"command": cmdGetRun, "run_id": second["run_id"], "include_state": "full"})
+	require.False(t, isErr, whole)
+	assert.NotNil(t, whole["state_written"])
+	assert.NotNil(t, whole["state_read"])
 }
 
 // TestIntegration_AFailedRunLeavesTheStateWhereItWas: the export fails after

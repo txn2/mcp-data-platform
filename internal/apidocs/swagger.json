@@ -10200,7 +10200,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists what agents reported the platform could not do for them (#2820) and the improvements they proposed (#2885), newest report first or ranked by how wanted each post is (reports, distinct personas, sessions, then the benefit it claims), with how many reports, personas and sessions each post has and the counts the page opens on: open posts and improvements, reports and refusals this week, failed deliveries, and prompts shown this week.",
+                "description": "Lists what agents reported the platform could not do for them (#2820) and the improvements they proposed (#2885), newest report first or ranked by how wanted each post is (reports, distinct personas, sessions, then the benefit it claims), with how many reports, personas and sessions each post has and the counts the page opens on: open posts and improvements, reports and refusals this week, failed deliveries, and prompts shown this week. facets counts the kind's posts by status and lists every tool they name, whatever the other filters (#2923).",
                 "produces": [
                     "application/json"
                 ],
@@ -10237,6 +10237,12 @@
                         "type": "string",
                         "description": "Text in what it was trying to do, what blocked it, or its suggestion",
                         "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "failed: posts with a delivery that has not been made",
+                        "name": "delivery",
                         "in": "query"
                     },
                     {
@@ -56407,6 +56413,29 @@
                 }
             }
         },
+        "platformfeedback.Facets": {
+            "type": "object",
+            "properties": {
+                "declined": {
+                    "type": "integer"
+                },
+                "done": {
+                    "type": "integer"
+                },
+                "open": {
+                    "type": "integer"
+                },
+                "planned": {
+                    "type": "integer"
+                },
+                "tools": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "platformfeedback.Item": {
             "type": "object",
             "properties": {
@@ -56475,6 +56504,9 @@
         "platformfeedback.ListResponse": {
             "type": "object",
             "properties": {
+                "facets": {
+                    "$ref": "#/definitions/platformfeedback.Facets"
+                },
                 "posts": {
                     "type": "array",
                     "items": {
@@ -56636,7 +56668,14 @@
         "platformfeedback.Stats": {
             "type": "object",
             "properties": {
+                "blocked_failed": {
+                    "type": "integer"
+                },
                 "delivery_failures": {
+                    "description": "DeliveryFailures is the deliveries that failed and have not been made\nsince; BlockedFailed and ImprovementsFailed are the posts they are of.",
+                    "type": "integer"
+                },
+                "improvements_failed": {
                     "type": "integer"
                 },
                 "improvements_open": {
@@ -63042,7 +63081,7 @@
                     "additionalProperties": {}
                 },
                 "state_revision": {
-                    "description": "StateRevision and StateRead are the state the run read at creation, an\ninput of the run beside its parameters (#1537). StateWritten and\nStateRevisionWritten are what a succeeded run saved and the revision\nthat produced, absent on a run that saved nothing.",
+                    "description": "StateRevision and StateRead are the state the run read, an\ninput of the run beside its parameters (#1537). StateWritten and\nStateRevisionWritten are what a succeeded run saved and the revision\nthat produced, absent on a run that saved nothing.",
                     "type": "integer"
                 },
                 "state_revision_written": {
@@ -67136,6 +67175,14 @@
                 "environment": {
                     "type": "string"
                 },
+                "outputs": {
+                    "description": "Outputs lists the first of them (#2920).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sitetree.Outputs"
+                        }
+                    ]
+                },
                 "outputs_changed": {
                     "description": "OutputsChanged is how many served files a dry run would add, change or\nremove.",
                     "type": "integer"
@@ -67197,6 +67244,32 @@
                 "requests": {
                     "type": "integer",
                     "example": 1200
+                }
+            }
+        },
+        "sitetree.Outputs": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "changed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "truncated": {
+                    "type": "boolean"
                 }
             }
         },

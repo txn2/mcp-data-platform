@@ -11967,6 +11967,21 @@ definitions:
       trying_to:
         type: string
     type: object
+  platformfeedback.Facets:
+    properties:
+      declined:
+        type: integer
+      done:
+        type: integer
+      open:
+        type: integer
+      planned:
+        type: integer
+      tools:
+        items:
+          type: string
+        type: array
+    type: object
   platformfeedback.Item:
     properties:
       benefit:
@@ -12023,6 +12038,8 @@ definitions:
     type: object
   platformfeedback.ListResponse:
     properties:
+      facets:
+        $ref: '#/definitions/platformfeedback.Facets'
       posts:
         items:
           $ref: '#/definitions/platformfeedback.Item'
@@ -12136,7 +12153,14 @@ definitions:
     type: object
   platformfeedback.Stats:
     properties:
+      blocked_failed:
+        type: integer
       delivery_failures:
+        description: |-
+          DeliveryFailures is the deliveries that failed and have not been made
+          since; BlockedFailed and ImprovementsFailed are the posts they are of.
+        type: integer
+      improvements_failed:
         type: integer
       improvements_open:
         type: integer
@@ -17540,7 +17564,7 @@ definitions:
         type: object
       state_revision:
         description: |-
-          StateRevision and StateRead are the state the run read at creation, an
+          StateRevision and StateRead are the state the run read, an
           input of the run beside its parameters (#1537). StateWritten and
           StateRevisionWritten are what a succeeded run saved and the revision
           that produced, absent on a run that saved nothing.
@@ -20885,6 +20909,10 @@ definitions:
         type: array
       environment:
         type: string
+      outputs:
+        allOf:
+        - $ref: '#/definitions/sitetree.Outputs'
+        description: Outputs lists the first of them (#2920).
       outputs_changed:
         description: |-
           OutputsChanged is how many served files a dry run would add, change or
@@ -20932,6 +20960,23 @@ definitions:
       requests:
         example: 1200
         type: integer
+    type: object
+  sitetree.Outputs:
+    properties:
+      added:
+        items:
+          type: string
+        type: array
+      changed:
+        items:
+          type: string
+        type: array
+      removed:
+        items:
+          type: string
+        type: array
+      truncated:
+        type: boolean
     type: object
   sitetypecheck.Check:
     properties:
@@ -30731,7 +30776,9 @@ paths:
         ranked by how wanted each post is (reports, distinct personas, sessions, then
         the benefit it claims), with how many reports, personas and sessions each
         post has and the counts the page opens on: open posts and improvements, reports
-        and refusals this week, failed deliveries, and prompts shown this week.'
+        and refusals this week, failed deliveries, and prompts shown this week. facets
+        counts the kind''s posts by status and lists every tool they name, whatever
+        the other filters (#2923).'
       parameters:
       - description: blocked or improvement
         in: query
@@ -30752,6 +30799,10 @@ paths:
       - description: Text in what it was trying to do, what blocked it, or its suggestion
         in: query
         name: q
+        type: string
+      - description: 'failed: posts with a delivery that has not been made'
+        in: query
+        name: delivery
         type: string
       - description: At most 200 (default 50)
         in: query

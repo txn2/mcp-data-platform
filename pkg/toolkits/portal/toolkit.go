@@ -258,6 +258,8 @@ type manageAssetInput struct {
 	Edits         []textpatch.Edit `json:"edits,omitempty"`
 	BaseVersion   int              `json:"base_version,omitempty"`
 	DryRun        bool             `json:"dry_run,omitempty"`
+	Verbose       bool             `json:"verbose,omitempty"`
+	Rendered      bool             `json:"rendered,omitempty"`
 	ChangeSummary string           `json:"change_summary,omitempty"`
 	Find          string           `json:"find,omitempty"`
 	Pattern       string           `json:"pattern,omitempty"`

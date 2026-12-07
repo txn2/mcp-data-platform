@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,17 +41,19 @@ const (
 	fetchTimeout = 30 * time.Second
 	indexFile    = "index.html"
 	redirectsMax = 5000
-	attrSrc      = "src"
-	attrDataSrc  = "data-src"
-	attrSrcset   = "srcset"
-	attrDataSet  = "data-srcset"
-	pathSep      = "/"
+	// redirectsFile is the release file the redirect rules are written to.
+	redirectsFile = "_redirects"
+	attrSrc       = "src"
+	attrDataSrc   = "data-src"
+	attrSrcset    = "srcset"
+	attrDataSet   = "data-srcset"
+	pathSep       = "/"
 )
 
 var endpointName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
-// wellKnownFiles are fetched whether or not a page links them.
-var wellKnownFiles = []string{"/sitemap.xml", "/robots.txt", "/favicon.ico"}
+// wellKnownFiles are fetched whether or not a page links them, as the favicon is.
+var wellKnownFiles = []string{"/sitemap.xml", "/robots.txt"}
 
 // Request is one crawl.
 type Request struct {
@@ -109,9 +112,31 @@ type run struct {
 	files     []sitesvc.InputFile
 	redirects []site.Redirect
 	skipped   []site.Skipped
-	pages     int
-	total     int64
-	maxBytes  int64
+	// names holds the file each release path was copied from: its address and
+	// the digest of what it answered.
+	names map[string]copied
+	// assets holds each file a page loads, with the query it was linked with.
+	assets map[string]string
+	// fetched and stored are the addresses asked for, and those copied.
+	fetched, stored map[string]bool
+
+	pages    int
+	total    int64
+	maxBytes int64
+}
+
+// copied is the address a release's file was copied from and its digest.
+type copied struct {
+	address string
+	digest  [sha256.Size]byte
+}
+
+// newRun is a crawl of root with nothing found yet.
+func newRun(c *Crawler, req Request, root *url.URL) *run {
+	return &run{
+		c: c, req: req, root: root, seen: map[string]bool{}, maxBytes: cmp.Or(req.MaxBytes, c.MaxBytes),
+		names: map[string]copied{}, assets: map[string]string{}, fetched: map[string]bool{}, stored: map[string]bool{},
+	}
 }
 
 // Crawl walks the site from req.Start, staying on its host.
@@ -120,12 +145,13 @@ func (c *Crawler) Crawl(ctx context.Context, req Request) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &run{c: c, req: req, root: root, seen: map[string]bool{}, maxBytes: cmp.Or(req.MaxBytes, c.MaxBytes)}
+	r := newRun(c, req, root)
 	maxPages := cmp.Or(req.MaxPages, c.MaxPages)
 	r.enqueue(root.Path)
 	for _, p := range wellKnownFiles {
 		r.enqueue(p)
 	}
+	r.enqueueAsset("/favicon.ico", "")
 	for len(r.queue) > 0 && r.pages < maxPages {
 		next := r.queue[0]
 		r.queue = r.queue[1:]
@@ -174,7 +200,7 @@ func (r *run) result() *Result {
 		for _, rule := range r.redirects {
 			fmt.Fprintf(&b, "%s %s %d\n", rule.From, rule.To, rule.Status)
 		}
-		files = append(files, sitesvc.InputFile{Path: "_redirects", Body: []byte(b.String())})
+		files = append(files, sitesvc.InputFile{Path: redirectsFile, Body: []byte(b.String())})
 	}
 	return &Result{Files: files, Pages: r.pages, Redirects: len(r.redirects), Skipped: r.skipped}
 }
@@ -195,21 +221,18 @@ func (r *run) enqueue(p string) {
 }
 
 func (r *run) fetch(ctx context.Context, p string) error {
-	target := r.root.ResolveReference(&url.URL{Path: p})
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), http.NoBody) // #nosec G107 -- through the egress guard
-	if err != nil {
-		r.skip(p, "the address cannot be requested")
-		return nil //nolint:nilerr // a path that cannot be requested is reported, not fatal
+	r.fetched[p] = true
+	if query, ok := r.assets[p]; ok {
+		return r.fetchAsset(ctx, p, query)
 	}
-	res, err := r.c.Client.Do(req) // #nosec G704 -- the client's transport is the egress guard's
+	res, err := r.get(ctx, r.root.ResolveReference(&url.URL{Path: p}))
 	if err != nil {
-		// The error names what the guard resolved, so it stays out of the reason.
-		r.skip(p, "the address did not answer, or is not one a copy may reach")
+		r.skip(p, err.Error())
 		return nil //nolint:nilerr // an address that does not answer is reported, not fatal
 	}
 	defer func() { _ = res.Body.Close() }()
 	switch {
-	case res.StatusCode >= http.StatusMultipleChoices && res.StatusCode < http.StatusBadRequest:
+	case isRedirect(res):
 		r.redirected(p, res)
 		return nil
 	case res.StatusCode != http.StatusOK:
@@ -254,19 +277,29 @@ func (r *run) store(p string, res *http.Response) error {
 	if int64(len(body)) > remaining {
 		return &sitesvc.RefusedError{Msg: fmt.Sprintf("the site holds more than the %d bytes sites.crawl.max_bytes allows", r.maxBytes)}
 	}
+	isHTML := isPage(res)
+	name := filePath(p, isHTML)
+	if first, dup := r.names[name]; dup {
+		// The release holds one file per path, the first address's (#2914).
+		r.stored[p] = true
+		if first.digest != sha256.Sum256(body) {
+			r.skip(p, fmt.Sprintf("its content differs from %s, already copied to the same file, %s", first.address, name))
+		}
+		return nil
+	}
 	r.total += int64(len(body))
 	r.pages++
-	isHTML := strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
-	name := filePath(p, isHTML)
 	// A path a release cannot hold is reported, not fatal: one .htaccess link
 	// on a page must not stop the whole copy.
-	if _, err := sitesvc.CleanPath(name); err != nil {
+	if _, err := sitesvc.CleanPath(name); err != nil || name == redirectsFile {
 		r.skip(p, "a release cannot hold a file at this path")
 		return nil //nolint:nilerr // a path a release cannot hold is reported, not fatal
 	}
-	if isHTML {
+	r.names[name], r.stored[p] = copied{address: p, digest: sha256.Sum256(body)}, true
+	// Nothing fetched from another host is read for links (#2915).
+	if onSite := res.Request.URL.Host == r.root.Host; isHTML {
 		body = r.page(p, body)
-	} else if isStylesheet(res.Header.Get("Content-Type"), name) {
+	} else if onSite && isStylesheet(res.Header.Get("Content-Type"), name) {
 		r.cssRefs(p, string(body))
 	}
 	r.files = append(r.files, sitesvc.InputFile{Path: name, Body: body})
@@ -359,7 +392,13 @@ func (r *run) links(page string, n *html.Node) {
 		}
 	}
 	attrs := linkAttrs[n.DataAtom]
-	resource := n.DataAtom != atom.A
+	kind := refPage
+	switch {
+	case loadsFile(n):
+		kind = refAsset
+	case n.DataAtom != atom.A:
+		kind = refOther
+	}
 	for _, a := range n.Attr {
 		switch {
 		case a.Key == "style":
@@ -367,22 +406,35 @@ func (r *run) links(page string, n *html.Node) {
 		case !slices.Contains(attrs, a.Key):
 		case srcsetAttrs[a.Key]:
 			for _, ref := range srcsetURLs(a.Val) {
-				r.follow(page, ref, true)
+				r.follow(page, ref, kind)
 			}
 		default:
-			r.follow(page, a.Val, resource)
+			r.follow(page, a.Val, kind)
 		}
 	}
 }
+
+// refKind is what an address on a page is for.
+type refKind int
+
+const (
+	refPage  refKind = iota // a link a reader follows
+	refOther                // a frame, or a page a <link> names
+	refAsset                // a file the page loads
+)
 
 // follow queues a link on the same host, by its path alone, resolved against
 // base, the page or stylesheet it appears in. A page link with a query is not
 // walked: /search?q=1 and filter links are endless. A file a page loads is
 // walked by its path with the query dropped (#2589): /site.css?ver=1.2 is the
 // file /site.css, and the page keeps its link, which answers with that file.
-func (r *run) follow(base, ref string, resource bool) {
+func (r *run) follow(base, ref string, kind refKind) {
 	u, err := r.root.ResolveReference(&url.URL{Path: base}).Parse(strings.TrimSpace(ref))
-	if err != nil || u.Host != r.root.Host || (u.Scheme != "http" && u.Scheme != "https") || (u.RawQuery != "" && !resource) {
+	if err != nil || u.Host != r.root.Host || !isWeb(u) || (u.RawQuery != "" && kind == refPage) {
+		return
+	}
+	if kind == refAsset {
+		r.enqueueAsset(cmp.Or(u.Path, pathSep), u.RawQuery)
 		return
 	}
 	r.enqueue(u.Path)
@@ -411,7 +463,7 @@ func (r *run) cssRefs(base, css string) {
 	for _, re := range []*regexp.Regexp{cssURL, cssImport} {
 		for _, m := range re.FindAllStringSubmatch(css, -1) {
 			if ref := firstNonEmpty(m[1:]); ref != "" {
-				r.follow(base, ref, true)
+				r.follow(base, ref, refAsset)
 			}
 		}
 	}

@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -222,4 +225,38 @@ func TestPortalRunScript_IsUnmountedWithoutARunStore(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "about:blank",
 		"the route must be absent from the mux, not answering from the handler")
+}
+
+// gatedEnv resolves every script to one environment, or an error.
+type gatedEnv struct {
+	s   appenv.Script
+	err error
+}
+
+func (g gatedEnv) ForScript(context.Context, string, string) (*appenv.Script, error) {
+	return &g.s, g.err
+}
+
+// TestPortalRunScript_RunsWhatItsEnvironmentReleased: where the environment
+// requires approval, Run executes the release's version or nothing.
+func TestPortalRunScript_RunsWhatItsEnvironmentReleased(t *testing.T) {
+	run := func(env gatedEnv) (*httptest.ResponseRecorder, *queueingRuns) {
+		deps, runs := runDeps(runnableStore(), carol)
+		deps.Handlers = &scripthandler.Service{Environments: env}
+		return servePortalRequest(t, deps, http.MethodPost, runPath, `{"params":{"source":"warehouse"}}`), runs
+	}
+	gated := appenv.Script{OK: true, Environment: "prod", Last: true, RequiresApproval: true}
+	rec, runs := run(gatedEnv{s: gated})
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "requires approval")
+	assert.Nil(t, runs.queued)
+
+	gated.Version = 3
+	rec, runs = run(gatedEnv{s: gated})
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	assert.Equal(t, 3, runs.queued.Version)
+
+	rec, runs = run(gatedEnv{err: errors.New("down")})
+	require.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Nil(t, runs.queued)
 }

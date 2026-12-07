@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { STATUS_LABELS } from "./platformFeedbackFormat";
+import { STATUS_LABELS, postTitle } from "./platformFeedbackFormat";
 
 // The server's limits on what closing a post says (internal/platformfeedback).
 export const MAX_RELEASE = 100;
@@ -41,9 +41,18 @@ export function statusProblem(status: PlatformFeedbackStatus, release: string, r
 // PlatformFeedbackStatusDialog moves a post to a status (#2885): shipped names
 // the release that has it and declined names the reason, since an agent that
 // posts it again is told either.
-export function PlatformFeedbackStatusDialog({ post, onClose }: { post: PlatformFeedbackItem; onClose: () => void }) {
+export function PlatformFeedbackStatusDialog({
+  post,
+  initial,
+  onClose,
+}: {
+  post: PlatformFeedbackItem;
+  /** The status chosen when the dialog opens; the post's own by default. */
+  initial?: PlatformFeedbackStatus;
+  onClose: () => void;
+}) {
   const save = useSetPlatformFeedbackStatus(post.id);
-  const [status, setStatus] = useState<PlatformFeedbackStatus>(post.status);
+  const [status, setStatus] = useState<PlatformFeedbackStatus>(initial ?? post.status);
   const [release, setRelease] = useState(post.status_release ?? "");
   const [reason, setReason] = useState(post.status_reason ?? "");
   const [tried, setTried] = useState(false);
@@ -68,7 +77,7 @@ export function PlatformFeedbackStatusDialog({ post, onClose }: { post: Platform
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Change status</DialogTitle>
-          <DialogDescription>A status change is not sent to the channels.</DialogDescription>
+          <DialogDescription className="line-clamp-2 wrap-anywhere">{postTitle(post)}</DialogDescription>
         </DialogHeader>
         <fieldset className="space-y-2">
           <legend className="sr-only">Status</legend>

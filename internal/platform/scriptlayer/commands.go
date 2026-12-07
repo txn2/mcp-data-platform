@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexamples"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
@@ -375,7 +376,7 @@ func (h *Handle) liveRuns(ctx context.Context, sc *script.Script) []map[string]a
 	}
 	for i := range runs {
 		summary := runSummary(sc, &runs[i])
-		if msg := livenessMessage(&runs[i], time.Now()); msg != "" {
+		if msg := runview.Liveness(&runs[i], time.Now()); msg != "" {
 			summary[fieldMessage] = msg
 		}
 		out = append(out, summary)
@@ -615,8 +616,7 @@ func (h *Handle) patchPending(ctx context.Context, input manageScriptInput, p *s
 		return patchmcp.ErrorResult(err), nil, nil
 	}
 	if input.DryRun {
-		report := textpatch.PatchFields(res)
-		report[textpatch.FieldDiff] = shortened(res.Diff, input)
+		report := textpatch.PatchFields(res, input.Verbose)
 		report["dry_run"], report["pending"] = true, true
 		return jsonResult(report)
 	}

@@ -54,7 +54,13 @@ export function closedLabel(post: { status: string; status_release?: string }): 
   return statusLabel(post.status);
 }
 
-/** The headline of a post: an improvement's observation, a block's goal. */
+/** The short title of a post's page, which shows its text once (#2923). */
+export function postHeading(post: { kind?: string; tool: string }): string {
+  if (post.kind === "improvement") return post.tool ? `Improvement to ${post.tool}` : "Improvement";
+  return post.tool ? `Blocked on ${post.tool}` : "Blocked";
+}
+
+/** What a post says first: an improvement's observation, a block's goal. */
 export function postTitle(post: { kind?: string; observed?: string; trying_to: string }): string {
   return post.kind === "improvement" ? (post.observed ?? "") : post.trying_to;
 }
@@ -63,4 +69,9 @@ export function postTitle(post: { kind?: string; observed?: string; trying_to: s
 export function postsPerPrompt(posts: number, shown: number): string {
   if (shown <= 0) return "";
   return `${Math.round((posts / shown) * 100)}%`;
+}
+
+/** plural is a count with its noun: "1 report", "7 reports". */
+export function plural(n: number, noun: string): string {
+  return `${n.toLocaleString()} ${noun}${n === 1 ? "" : "s"}`;
 }

@@ -123,7 +123,7 @@ func (h *Handle) handlePromptPatch(ctx context.Context, input managePromptInput)
 		return patchmcp.ErrorResult(err), nil, nil
 	}
 
-	report := textpatch.PatchFields(res)
+	report := textpatch.PatchFields(res, input.Verbose)
 	if input.DryRun {
 		maps.Copy(report, promptIdentity(existing))
 		report["dry_run"] = true

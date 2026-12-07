@@ -487,7 +487,11 @@ func (s *Service) List(ctx context.Context, f ListFilter) (ListResponse, error) 
 	if err != nil {
 		return ListResponse{}, err
 	}
-	return ListResponse{Posts: items, Total: total, Stats: stats}, nil
+	facets, err := s.store.facets(ctx, f.Kind)
+	if err != nil {
+		return ListResponse{}, err
+	}
+	return ListResponse{Posts: items, Total: total, Stats: stats, Facets: facets}, nil
 }
 
 // Get is one post in full.

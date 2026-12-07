@@ -353,8 +353,11 @@ looping over `site.data.<collection>`, `site.pages` or `site.tags`.
 
 The source is what you edit: `mcp:site:` references address `_layouts/`, records and
 page templates, and the output follows in the same release. A patch re-renders only
-what read the file you changed, and `dry_run` reports `outputs_changed` and any
-template error without writing anything. Everyone who manages the site reads source;
+what read the file you changed, and `dry_run` reports the output paths it would add,
+change and remove (`outputs`, with the total in `outputs_changed`) and any
+template error without writing anything. To read a generated page, pass
+`rendered=true` to `get_content`, `outline`, `locate` or `stats`; it is read-only, and
+you edit its source. Everyone who manages the site reads source;
 someone with view reads what is served. Source is never served, because the site is
 served from the rendered output alone.
 
@@ -695,10 +698,14 @@ site whose source you do not have.
 `crawl` copies a site into a release in `dev`: each page keeps its address, an address
 that redirected becomes a redirect rule, and the sitemap and robots file come
 along. So do the files each page loads: stylesheets and scripts (one linked as
-`/site.css?ver=1.2` is copied as `site.css`, and the page keeps its link), every
+`/site.css?ver=1.2` is copied as `site.css`, asked for with its query only when the
+address without it fails, and the page keeps its link; one that redirects, as to a CDN, is
+followed and its bytes copied), every
 `srcset` candidate and lazy-loaded image (`data-src`, `data-srcset`,
 `data-lazy-src`), and the fonts, images and imports a stylesheet, a `<style>`
-element or a `style` attribute names. A link to a page with a query string, such
+element or a `style` attribute names. Two addresses of one file (`/` and
+`/index.html`) are copied once; an address whose content differs from the copy kept, and
+a file that could not be fetched, is listed in `skipped` with the reason. A link to a page with a query string, such
 as `/search?q=1`, is not followed. `form_map` names, for a page path, the platform form that replaces that
 page's `<form>` elements.
 

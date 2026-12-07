@@ -67,7 +67,7 @@ func newApp2696(t *testing.T) *app2696 {
 		t.Fatalf("the portal created the application with %d", status)
 	}
 	t.Cleanup(func() {
-		_, _, _ = admin.callRaw("manage_application", map[string]any{"command": "delete", "application": a.name})
+		_, _ = admin.rest(http.MethodDelete, "/api/v1/portal/applications/"+a.name, http.NoBody)
 	})
 	api := saveEndpointScript(t, admin, a.endpoint, handler2696(1), sample2696)
 	bindEndpoint(t, admin, a.endpoint, "", map[string]any{
@@ -214,6 +214,65 @@ func TestIssue2696_AnAgentDoesNotPromoteIntoAnEnvironmentThatRequiresApproval(t 
 		t.Fatalf("the portal's promote: %d %v", status, out)
 	}
 	a.wants2696(t, "stage", `"env":"stage"`)
+}
+
+// Where prod requires approval, prod runs what a person promoted there: a
+// version saved or released since does not run at its address or by run_script,
+// and an agent neither takes the approval off nor takes the part or the
+// application away.
+func TestIssue2696_AnEnvironmentThatRequiresApprovalRunsWhatAPersonPromoted(t *testing.T) {
+	a := newApp2696(t)
+	report := endpointName("acc-2696-report")
+	source := func(v int) string {
+		return fmt.Sprintf("def main():\n    \"\"\"Says its version.\"\"\"\n    platform.result({\"v\": %d})\n", v)
+	}
+	a.admin.saveScript(map[string]any{"command": "create", "name": report, "source": source(1)}, nil)
+	t.Cleanup(func() {
+		_, _, _ = a.admin.callRaw("manage_script", map[string]any{"command": "delete", "name": report})
+	})
+	got := a.admin.call("manage_script", map[string]any{"command": "get", "name": report})
+	id, _ := got["id"].(string)
+	a.admin.application(map[string]any{"command": "add_part", "application": a.name, "kind": "script", "part_id": id})
+	a.admin.application(map[string]any{"command": "set_environment", "application": a.name, "environment": "prod", "requires_approval": true})
+	a.admin.application(map[string]any{"command": "release", "application": a.name})
+
+	if status, body := a.answer2696(t, "", ""); status != http.StatusNotFound {
+		t.Errorf("prod, which runs no release, answered %d %s", status, body)
+	}
+	res, text, err := a.admin.callRaw("run_script", map[string]any{"name": report, "wait_seconds": 60})
+	if err != nil || !res.IsError || !strings.Contains(text, "requires approval") {
+		t.Errorf("run_script before the promote: %s %v", text, err)
+	}
+	if status, out := a.admin.rest(http.MethodPost, "/api/v1/portal/applications/"+a.name+"/environments/dev/promote", http.NoBody); status != http.StatusOK {
+		t.Fatalf("the portal's promote: %d %v", status, out)
+	}
+	runs := func(when string) {
+		t.Helper()
+		a.wants2696(t, "", `"v":1`)
+		run := a.admin.call("run_script", map[string]any{"name": report, "wait_seconds": 60})
+		if s := asJSON(run["result"]); run["status"] != "succeeded" || s != `{"v":1}` {
+			t.Errorf("%s the script ran %s: %v", when, s, run)
+		}
+	}
+	runs("promoted,")
+	a.edit2696(t, 2)
+	a.admin.saveEdit(map[string]any{"command": "update", "name": report, "source": source(2)}, nil)
+	runs("with a version saved,")
+	a.admin.application(map[string]any{"command": "release", "application": a.name})
+	a.wants2696(t, "dev", `"v":2`)
+	runs("with a version released to dev,")
+
+	for _, args := range []map[string]any{
+		{"command": "set_environment", "environment": "prod", "requires_approval": false},
+		{"command": "remove_part", "kind": "script", "part_id": id},
+		{"command": "delete"},
+	} {
+		args["application"] = a.name
+		if refusal := a.admin.applicationRefused(args); !strings.Contains(refusal, "APPROVAL_REQUIRED") {
+			t.Errorf("an agent's %s: %s", args["command"], refusal)
+		}
+	}
+	runs("after the refusals,")
 }
 
 func TestIssue2696_AScheduleHandlerNamesItsEnvironment(t *testing.T) {

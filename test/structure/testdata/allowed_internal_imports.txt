@@ -1002,6 +1002,7 @@ internal/httpserver/savegatewire -> internal/platform/scriptsrc
 internal/httpserver/savegatewire -> internal/platform/scriptstore
 internal/httpserver/savegatewire -> internal/toolanswer
 internal/httpserver/savegatewire -> pkg/platform
+internal/httpserver/scripthttp -> internal/application/appenv
 internal/httpserver/scripthttp -> internal/httpjson
 internal/httpserver/scripthttp -> internal/httpserver/scripthttp/connchoicehttp
 internal/httpserver/scripthttp -> internal/httpserver/scripthttp/draftview
@@ -1366,6 +1367,7 @@ internal/platform/callrecord -> pkg/audit
 internal/platform/callrecord -> pkg/mcpcontext
 internal/platform/callrecord -> pkg/portal/knowledgepage
 internal/platform/callrecord -> pkg/script
+internal/platform/callrun -> internal/application/appenv
 internal/platform/callrun -> internal/approval
 internal/platform/callrun -> internal/bgloop
 internal/platform/callrun -> internal/calltransform
@@ -1943,6 +1945,7 @@ internal/platform/scriptincident -> pkg/script
 internal/platform/scriptindex -> internal/textchunk
 internal/platform/scriptindex -> pkg/indexjobs
 internal/platform/scriptindex -> pkg/script
+internal/platform/scriptlayer -> internal/application/appenv
 internal/platform/scriptlayer -> internal/endpoint/epcmd
 internal/platform/scriptlayer -> internal/endpoint/eppreview
 internal/platform/scriptlayer -> internal/endpoint/epwire
@@ -1963,6 +1966,7 @@ internal/platform/scriptlayer -> internal/platform/scriptgrant
 internal/platform/scriptlayer -> internal/platform/scripthandler
 internal/platform/scriptlayer -> internal/platform/scriptindex
 internal/platform/scriptlayer -> internal/platform/scriptlayer/handlercmd
+internal/platform/scriptlayer -> internal/platform/scriptlayer/runview
 internal/platform/scriptlayer -> internal/platform/scriptlib
 internal/platform/scriptlayer -> internal/platform/scriptlint
 internal/platform/scriptlayer -> internal/platform/scriptpace
@@ -1992,6 +1996,8 @@ internal/platform/scriptlayer -> pkg/toolkit
 internal/platform/scriptlayer/handlercmd -> internal/endpoint/epcmd
 internal/platform/scriptlayer/handlercmd -> internal/platform/callhandler
 internal/platform/scriptlayer/handlercmd -> internal/platform/scripthandler
+internal/platform/scriptlayer/runview -> internal/runstate
+internal/platform/scriptlayer/runview -> pkg/script
 internal/platform/scriptlib -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptfmt
@@ -2655,6 +2661,7 @@ internal/site/sitesvc -> internal/site/sitefs
 internal/site/sitesvc -> internal/site/sitepath
 internal/site/sitesvc -> internal/site/siterender
 internal/site/sitesvc -> internal/site/sitestore
+internal/site/sitesvc -> internal/site/sitetree
 internal/site/sitesvc -> pkg/contenttype
 internal/site/sitesvc -> pkg/textpatch
 internal/site/sitetile/tilepage -> internal/endpoint/epform
@@ -2683,6 +2690,8 @@ internal/site/sitetool -> pkg/textpatch/patchmcp
 internal/site/sitetool -> pkg/toolkit
 internal/site/sitetool -> pkg/toolkits/portal
 internal/site/sitetraffic -> internal/logsan
+internal/site/sitetree -> internal/site
+internal/site/sitetree -> pkg/textpatch
 internal/site/sitetypecheck -> internal/bgloop
 internal/site/sitetypecheck -> internal/egressguard
 internal/site/sitetypecheck -> internal/logsan
@@ -3436,6 +3445,7 @@ pkg/toolkits/knowledge -> pkg/query
 pkg/toolkits/knowledge -> pkg/registry
 pkg/toolkits/knowledge -> pkg/semantic
 pkg/toolkits/knowledge -> pkg/textpatch
+pkg/toolkits/knowledge -> pkg/textpatch/patchmcp
 pkg/toolkits/knowledge -> pkg/toolkit
 pkg/toolkits/memory -> internal/opsobs
 pkg/toolkits/memory -> pkg/embedding

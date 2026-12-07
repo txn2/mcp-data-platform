@@ -21,6 +21,8 @@ import (
 //	jobs.json            gh run view <id> --json jobs
 //	headsha-<id>.json    gh run view <id> --json headSha
 //	joblog-<id>.txt      a job's log through the jobs API
+//	late-<id>            the first read of that log fails, as it does when it
+//	                     is asked for before GitHub serves it
 //	trees/<sha>          a commit's tree through the commits API
 //	issues-open.json     the open tracking issue search
 //	flaky-open.json      the open "Flaky criteria" search
@@ -36,7 +38,7 @@ f() { if [ -f "$FAKE/$1" ]; then cat "$FAKE/$1"; else echo "$2"; fi; }
 case "$*" in
   "run view "*"--json jobs"*) f jobs.json '{}' ;;
   "run view "*"--json headSha"*) f "headsha-$3.json" '{}' ;;
-  "api repos/{owner}/{repo}/actions/jobs/"*) id="${2#repos/\{owner\}/\{repo\}/actions/jobs/}"; f "joblog-${id%/logs}.txt" '' ;;
+  "api repos/{owner}/{repo}/actions/jobs/"*) id="${2#repos/\{owner\}/\{repo\}/actions/jobs/}"; n="$FAKE/late-${id%/logs}"; if [ -f "$n" ]; then rm "$n"; exit 1; fi; f "joblog-${id%/logs}.txt" '' ;;
   "api repos/{owner}/{repo}/git/commits/"*) sha="${2##*/}"; if [ -f "$FAKE/trees/$sha" ]; then cat "$FAKE/trees/$sha"; else exit 1; fi ;;
   "issue list "*"--state all"*) f issues-all.json '[]' ;;
   "issue list "*"Flaky criteria"*) f flaky-open.json '[]' ;;
@@ -50,7 +52,7 @@ esac
 	return []string{
 		"FAKE=" + fake,
 		"PATH=" + filepath.Join(fake, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"),
-		"GITHUB_REPOSITORY=txn2/example", "GITHUB_RUN_ID=99", "GITHUB_SERVER_URL=https://github.com",
+		"REPORT_LOG_WAIT=0", "GITHUB_REPOSITORY=txn2/example", "GITHUB_RUN_ID=99", "GITHUB_SERVER_URL=https://github.com",
 	}
 }
 
@@ -83,6 +85,7 @@ func TestScheduledReport_AFailureNamesTheRunAndWhatFailed(t *testing.T) {
 		"joblog-5.txt": "2026-11-16T17:46:05Z   [FAIL] error-rate:portal_public_view: error rate 100.00% over 5322 calls\n" +
 			"--- FAIL: FuzzSplit (0.20s)\n    Failing input written to testdata/fuzz/FuzzSplit/5c1d\n" +
 			"\x1b[31m      LIVED CONDITIONALS_NEGATION at internal/hmacsig/sig.go:41:9\x1b[0m\n",
+		"late-5":       "",
 		"joblog-6.txt": "--- FAIL: NotThisJob (0.00s)\n",
 	})
 	env = append(env, "GITHUB_SHA=0123456789abcdef0123456789abcdef01234567")

@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -116,6 +117,9 @@ func (s *Service) openTree(ctx context.Context, actor Actor, ref site.Ref) (*sou
 	tree, err := s.readableTree(ctx, actor, st, ref.Environment)
 	if err != nil {
 		return nil, err
+	}
+	if ref.Rendered {
+		tree = site.TreeOutput
 	}
 	return s.treeOf(ctx, st, ref.Environment, tree)
 }
@@ -233,31 +237,10 @@ func under(tree *sourceTree, prefix string) []site.File {
 	return out
 }
 
-// FileMatches is what a search found in one file.
-type FileMatches struct {
-	Path      string            `json:"path"`
-	Count     int               `json:"count"`
-	Matches   []textpatch.Match `json:"matches"`
-	Truncated bool              `json:"truncated,omitempty"`
-}
-
-// TreeMatches is a search across a tree. FilesSkipped counts what was not
-// searched, so a search that could not reach a file does not read as a clean
-// result.
-type TreeMatches struct {
-	Environment  string        `json:"environment"`
-	Release      int           `json:"version"`
-	Files        []FileMatches `json:"files"`
-	Count        int           `json:"count"`
-	FilesScanned int           `json:"files_scanned"`
-	FilesSkipped int           `json:"files_skipped"`
-	Truncated    bool          `json:"truncated"`
-}
-
 // LocateTree searches every text file a tree or folder reference names. It
 // takes a literal or a pattern: a section or selector means nothing across
 // files of different kinds.
-func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q textpatch.LocateQuery) (*TreeMatches, error) {
+func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q textpatch.LocateQuery) (*sitetree.TreeMatches, error) {
 	if q.Section != "" || q.Selector != "" {
 		return nil, refused("locate across a tree takes find or pattern; section and selector need one file")
 	}
@@ -269,7 +252,7 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 		return nil, err //nolint:wrapcheck // the caller reads the edit error's code
 	}
 	files := under(tree, ref.Path)
-	found := make([]*FileMatches, len(files))
+	found := make([]*sitetree.FileMatches, len(files))
 	var scanned, skipped atomic.Int64
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallelUploads)
@@ -291,12 +274,14 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 	if err := g.Wait(); err != nil {
 		return nil, err //nolint:wrapcheck // says which file
 	}
-	return collectMatches(tree, found, q.Limit, int(scanned.Load()), int(skipped.Load())), nil
+	out := &sitetree.TreeMatches{Environment: tree.env.Name, Release: tree.rel.Number, FilesScanned: int(scanned.Load()), FilesSkipped: int(skipped.Load())}
+	out.Collect(found, q.Limit)
+	return out, nil
 }
 
 // searchFile searches one file. read is false for one it did not reach: not
 // text, past the bound, or unreadable, none of which should lose the rest.
-func (s *Service) searchFile(ctx context.Context, tree *sourceTree, f site.File, q textpatch.LocateQuery) (match *FileMatches, read bool, err error) {
+func (s *Service) searchFile(ctx context.Context, tree *sourceTree, f site.File, q textpatch.LocateQuery) (match *sitetree.FileMatches, read bool, err error) {
 	if !contenttype.IsTextual(f.ContentType) || f.Size > maxSearchBytes {
 		return nil, false, nil
 	}
@@ -311,30 +296,5 @@ func (s *Service) searchFile(ctx context.Context, tree *sourceTree, f site.File,
 	if res.Count == 0 {
 		return nil, true, nil
 	}
-	return &FileMatches{Path: f.Path, Count: res.Count, Matches: res.Matches, Truncated: res.Truncated}, true, nil
-}
-
-func collectMatches(tree *sourceTree, found []*FileMatches, limit, scanned, skipped int) *TreeMatches {
-	if limit <= 0 {
-		limit = textpatch.DefaultLocateLimit
-	}
-	out := &TreeMatches{Environment: tree.env.Name, Release: tree.rel.Number, Files: []FileMatches{}, FilesScanned: scanned, FilesSkipped: skipped}
-	reported := 0
-	for _, f := range found {
-		if f == nil {
-			continue
-		}
-		out.Count += f.Count
-		out.Truncated = out.Truncated || f.Truncated
-		if reported >= limit {
-			out.Truncated = true
-			continue
-		}
-		if room := limit - reported; len(f.Matches) > room {
-			f.Matches, f.Truncated, out.Truncated = f.Matches[:room], true, true
-		}
-		reported += len(f.Matches)
-		out.Files = append(out.Files, *f)
-	}
-	return out
+	return &sitetree.FileMatches{Path: f.Path, Count: res.Count, Matches: res.Matches, Truncated: res.Truncated}, true, nil
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -214,6 +215,27 @@ func TestDecide_WhatAPolicyCannotRun(t *testing.T) {
 	e = w.evaluator(t)
 	assert.Equal(t, VerdictHeld, e.Decide(ctx, sample(), "c1", false).Outcome)
 	assert.Contains(t, w.failures[0].Error, "approved")
+}
+
+// envs resolves every script to one environment.
+type envs appenv.Script
+
+func (e envs) ForScript(context.Context, string, string) (*appenv.Script, error) {
+	s := appenv.Script(e)
+	return &s, nil
+}
+
+// TestDecide_APolicyItsEnvironmentDoesNotRun holds the call, as one that fails does.
+func TestDecide_APolicyItsEnvironmentDoesNotRun(t *testing.T) {
+	w := newWorld()
+	w.add("p", callhandler.KindPolicy, allowSrc, nil)
+	e := w.evaluator(t)
+	e.Environments = envs{OK: true, Environment: "prod", RequiresApproval: true}
+	assert.Equal(t, VerdictHeld, e.Decide(context.Background(), sample(), "c1", false).Outcome)
+	assert.Contains(t, w.failures[0].Error, "requires approval")
+
+	e.Environments = envs{OK: true, Environment: "prod", RequiresApproval: true, Version: 1}
+	assert.NotEqual(t, VerdictHeld, e.Decide(context.Background(), sample(), "c2", false).Outcome)
 }
 
 // TestDecide_ACountIsShared counts the call's items under the script's key.

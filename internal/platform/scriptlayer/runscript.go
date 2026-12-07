@@ -10,10 +10,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/mcptask"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -46,6 +48,8 @@ type runScriptInput struct {
 	// WaitSeconds bounds how long the call waits for the run to finish. Zero
 	// takes the default; a negative value returns as soon as the run is queued.
 	WaitSeconds int `json:"wait_seconds,omitempty"`
+	// IncludeState is "full" to return the state objects (#2918).
+	IncludeState string `json:"include_state,omitempty"`
 }
 
 // registerRunScript registers the run_script tool.
@@ -103,7 +107,7 @@ func (h *Handle) handleRunScript(ctx context.Context, input runScriptInput) (*mc
 	if mcptask.Requested(ctx) != nil {
 		return taskResult(ctx, sc, run)
 	}
-	return jsonResult(h.awaitRun(ctx, sc, run, waitBudget(input.WaitSeconds)))
+	return jsonResult(runview.State(h.awaitRun(ctx, sc, run, waitBudget(input.WaitSeconds)), input.IncludeState))
 }
 
 // callerClaims are the calling session's claims, which a parameter bound to
@@ -124,7 +128,15 @@ func (h *Handle) currentVersion(ctx context.Context, sc *script.Script) (*script
 	if h.versions == nil {
 		return nil, errorResult("this deployment cannot read script versions, so platform runs are unavailable")
 	}
-	version, err := h.versions.GetVersion(ctx, sc.ID, sc.RunVersion())
+	number, err := h.handlers.RunVersion(ctx, sc)
+	if err != nil {
+		if !errors.Is(err, appenv.ErrNotReleased) {
+			slog.ErrorContext(ctx, "failed to read a script's environment", fieldName, sc.Name, logKeyError, err)
+			return nil, errorResult("failed to read the script's environment")
+		}
+		return nil, errorResult(err.Error())
+	}
+	version, err := h.versions.GetVersion(ctx, sc.ID, number)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to read a script version", fieldName, sc.Name, logKeyError, err)
 		return nil, errorResult("failed to read the script's current version")
@@ -198,6 +210,12 @@ func (h *Handle) awaitRun(ctx context.Context, sc *script.Script, run *script.Ru
 	return pendingResult(sc, current, budget)
 }
 
+// includeStateSchema is the include_state property of run_script and get_run.
+func includeStateSchema() map[string]any {
+	return map[string]any{keyType: valString, keyEnum: []string{"summary", runview.StateFull}, keyDescription: "For a run's result: " +
+		"full returns the state the run read and saved. Without it their revisions and sizes are returned."}
+}
+
 // runResult renders a finished run.
 func runResult(sc *script.Script, run *script.Run) map[string]any {
 	out := runSummary(sc, run)
@@ -231,9 +249,9 @@ func runResult(sc *script.Script, run *script.Run) map[string]any {
 		out["error"] = run.Error
 		out["cause"] = cause
 		out["retryable"] = runstate.CauseRetryable(cause)
-		out["message"] = failureMessages[cause]
+		out["message"] = runview.FailureMessages[cause]
 	case script.RunStatusRunning:
-		if msg := livenessMessage(run, time.Now()); msg != "" {
+		if msg := runview.Liveness(run, time.Now()); msg != "" {
 			out["message"] = msg
 		}
 	case script.RunStatusCanceled:
@@ -241,59 +259,6 @@ func runResult(sc *script.Script, run *script.Run) map[string]any {
 		out["message"] = "The run was canceled. The outputs it wrote before it stopped are listed and stand."
 	}
 	return out
-}
-
-// failureMessages says, for each cause a run fails with, what it means for
-// whoever reads the run: whether there is something in the script to fix, and
-// whether running it again is expected to succeed (#1859, #1860, #1861).
-var failureMessages = map[string]string{
-	runstate.CauseScript: "The script raised this failure. If it reacted to something outside the script, such as " +
-		"data that changed, running it again may succeed; if the same failure repeats, fix the script with " +
-		"run_draft and save the fix.",
-	runstate.CauseUpstream: "The run failed because a service it called was unavailable or answered with an error: it " +
-		"timed out, dropped the connection, kept refusing after the platform waited and retried, or answered the " +
-		"script's last call with a server error just before the script stopped. This is usually temporary and " +
-		"there is nothing in the script to fix; run it again later, and a schedule tries again at its next fire.",
-	runstate.CauseTransient: "The script reported this failure as temporary (fail with retryable=True). There is " +
-		"nothing in it to fix yet; run it again later, and a schedule tries again at its next fire.",
-	runstate.CauseMemory: "The run held more memory than it is allowed (scripts.worker.max_run_memory), or more than " +
-		"its replica had, and fails the same way until it holds less. Page the work, export each page with " +
-		"platform.export(..., append=True), and keep only what the next page needs; metrics.peak_memory_bytes is " +
-		"what it reached.",
-	runstate.CauseWorkerLost: "The worker executing this run stopped without reporting a result each time it was " +
-		"tried, most often because the run used more memory than its replica has, so it is not run again. Page the " +
-		"work and export each page with platform.export(..., append=True).",
-	runstate.CausePlatform: "The platform could not execute the run: its session or its script could not be read. " +
-		"There is nothing in the script to fix; run it again.",
-	runstate.CauseStateConflict: "Another run of this script saved its state first, so this run's platform.save_state " +
-		"was refused; the outputs it wrote stand. Run it again and it reads the state the other run saved.",
-}
-
-// livenessMessage says what is happening to a running run whose worker is not
-// reporting, so it never reads as a run being executed (#1860). Empty for a
-// run whose worker is.
-func livenessMessage(run *script.Run, now time.Time) string {
-	switch run.Liveness(now) {
-	case runstate.LivenessUnresponsive:
-		return fmt.Sprintf("The worker executing this run (%s) stopped reporting at %s and is most likely gone, "+
-			"a replica that was killed or restarted. The run is taken over when its lease ends at %s, or failed if "+
-			"its reclaims are spent; cancel_run ends it now.",
-			run.LockedBy, timeText(run.HeartbeatAt), timeText(run.LockedUntil))
-	case runstate.LivenessLeaseExpired:
-		return fmt.Sprintf("The worker that held this run (%s) stopped reporting and its lease ended at %s. The next "+
-			"worker to claim it takes it over, or fails it if its reclaims are spent; cancel_run ends it now.",
-			run.LockedBy, timeText(run.LockedUntil))
-	default:
-		return ""
-	}
-}
-
-// timeText renders a time a message names, or "an unknown time".
-func timeText(t *time.Time) string {
-	if t == nil {
-		return "an unknown time"
-	}
-	return t.UTC().Format(time.RFC3339)
 }
 
 // pendingResult renders a run that outlived the caller's wait, or one the
@@ -397,7 +362,8 @@ Parameters are checked against the script's contract before anything is
 queued. The call waits up to two minutes for the run to finish; a longer run
 returns its run_id, keeps going, and is read with manage_script get_run, which
 shows its latest progress and the log so far while it runs. A run that set a
-value with platform.result returns it as "result". manage_script cancel_run
+value with platform.result returns it as "result"; include_state=full adds the
+state the run read and saved. manage_script cancel_run
 stops a run: a queued one never starts, a running one ends canceled.
 
 A client that declares the MCP Tasks extension is answered at once with a task
@@ -426,6 +392,7 @@ func runScriptSchema() any {
 				keyType:        valObject,
 				keyDescription: "Parameter values, checked against the script's declared parameters.",
 			},
+			"include_state": includeStateSchema(),
 			"wait_seconds": map[string]any{
 				keyType: valInteger,
 				keyDescription: fmt.Sprintf(

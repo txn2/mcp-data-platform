@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/mcptask"
 	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
@@ -93,7 +94,7 @@ func (h *Handle) handleGetRun(ctx context.Context, input manageScriptInput) (*mc
 	}
 	out["scheduled_for"] = run.ScheduledFor.UTC()
 	out["steps"] = run.Metrics.Steps
-	return jsonResult(out)
+	return jsonResult(runview.State(out, input.IncludeState))
 }
 
 // handleCancelRun stops a run (#1847): a queued one never starts, a running
@@ -378,7 +379,7 @@ func (t *RunTasks) snapshot(sc *script.Script, run *script.Run) (*mcptask.Snapsh
 		snap.Status = mcptask.StatusCancelled
 		snap.StatusMessage = "The run was canceled. The outputs it wrote before it stopped are listed and stand."
 	default:
-		res, _, _ := jsonResult(runResult(sc, run))
+		res, _, _ := jsonResult(runview.State(runResult(sc, run), ""))
 		raw, err := mcptask.EncodeResult(res)
 		if err != nil {
 			return nil, fmt.Errorf("rendering run %s as a task: %w", run.ID, err)
@@ -393,7 +394,7 @@ func (t *RunTasks) snapshot(sc *script.Script, run *script.Run) (*mcptask.Snapsh
 // workingMessage is what a run still going has to say: its latest
 // platform.progress report, or where it is in the queue.
 func workingMessage(run *script.Run) string {
-	if msg := livenessMessage(run, time.Now()); msg != "" {
+	if msg := runview.Liveness(run, time.Now()); msg != "" {
 		return msg
 	}
 	if run.Progress != nil && run.Progress.Message != "" {

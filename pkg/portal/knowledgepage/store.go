@@ -92,7 +92,14 @@ type Update struct {
 	Tags          *[]string
 	UpdatedBy     string
 	ChangeSummary string
+	// BaseVersion, when not 0, is the version the update was made against: one
+	// that has moved past it is refused with ErrVersionMoved.
+	BaseVersion int
 }
+
+// ErrVersionMoved is returned by Update for a page saved since the version the
+// update was made against.
+var ErrVersionMoved = errors.New("knowledge page was changed by another save")
 
 // Store persists and queries canonical knowledge pages.
 type Store interface {
@@ -370,6 +377,9 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	// reconcile writes builtin rows through its own path (builtin.go).
 	if locked.builtin {
 		return ErrBuiltinReadOnly
+	}
+	if updates.BaseVersion != 0 && updates.BaseVersion != locked.version {
+		return ErrVersionMoved
 	}
 	cur := locked.content
 	indexedChanged, err := cur.merge(updates)

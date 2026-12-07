@@ -216,3 +216,49 @@ func TestRealDB_DeleteDoesNotReportAClearedStateAsCarried(t *testing.T) {
 	assert.False(t, removed.State, "a state row holding {} is a script that carried nothing")
 	assert.Equal(t, script.Removed{}, removed)
 }
+
+// A run that waited behind another reads what that one saved, not what stood
+// when it was queued (#2913). A run taken over from a dead worker keeps what it
+// read, and a state set while a run executes still fails its save.
+func TestRealDB_AQueuedRunReadsTheStateWhenItStarts(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db)
+	ctx := context.Background()
+	sc, v := savedScript(ctx, t, s, "sync")
+	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveQueue))
+	queued(ctx, t, s, sc, v, "dpx_q_1")
+	queued(ctx, t, s, sc, v, "dpx_q_2")
+
+	save := func(run *script.Run, at string) {
+		t.Helper()
+		require.NoError(t, s.Finish(ctx, run.Lease(), script.RunResult{
+			Status: script.RunStatusSucceeded, State: &script.StateWrite{Value: map[string]any{"at": at}},
+		}))
+		got, err := s.GetRun(ctx, run.ID)
+		require.NoError(t, err)
+		require.Equal(t, script.RunStatusSucceeded, got.Status, got.Error)
+	}
+	first := claimed(ctx, t, s, "worker-a")
+	require.Equal(t, "dpx_q_1", first.ID)
+	save(first, "one")
+
+	second := claimed(ctx, t, s, "worker-a")
+	require.Equal(t, "dpx_q_2", second.ID)
+	assert.Equal(t, int64(1), second.StateRevision)
+	assert.Equal(t, map[string]any{"at": "one"}, second.StateRead)
+
+	_, err := s.SetState(ctx, sc.ID, map[string]any{}, "kim@example.com")
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `UPDATE script_runs SET locked_until = NOW() - INTERVAL '1 minute' WHERE id = 'dpx_q_2'`)
+	require.NoError(t, err)
+	again := claimed(ctx, t, s, "worker-b")
+	require.Equal(t, "dpx_q_2", again.ID)
+	assert.Equal(t, int64(1), again.StateRevision, "a run taken over keeps the state it began with")
+	require.NoError(t, s.Finish(ctx, again.Lease(), script.RunResult{
+		Status: script.RunStatusSucceeded, State: &script.StateWrite{Value: map[string]any{"at": "two"}},
+	}))
+	got, err := s.GetRun(ctx, "dpx_q_2")
+	require.NoError(t, err)
+	assert.Equal(t, script.RunStatusFailed, got.Status)
+	assert.Equal(t, runstate.CauseStateConflict, got.Cause)
+}

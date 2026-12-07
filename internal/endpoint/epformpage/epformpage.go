@@ -181,7 +181,7 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	t, err := h.Runner.Resolve(r.Context(), name)
 	switch {
-	case errors.Is(err, epbinding.ErrNotFound) || (err == nil && (!t.Binding.Enabled || (!t.Form && t.PublicVersion() == 0))):
+	case errors.Is(err, epbinding.ErrNotFound) || errors.Is(err, eprun.ErrNoEnvironment) || (err == nil && (!t.Binding.Enabled || (!t.Form && t.PublicVersion() == 0))):
 		http.Error(w, "No form answers at this address.", http.StatusNotFound)
 		return
 	case err != nil:

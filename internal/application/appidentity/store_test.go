@@ -69,9 +69,12 @@ func TestPostgresStore_Providers(t *testing.T) {
 	_, err = s.Providers(ctx, "app_1")
 	assert.Error(t, err)
 
-	mock.ExpectExec(q("INSERT INTO application_identity_providers")).WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.PutProvider(ctx, &Provider{ApplicationID: "app_1", Environment: "dev", Scopes: []string{"openid"}}))
-	mock.ExpectExec(q("INSERT INTO application_identity_providers")).WillReturnError(errDown)
+	stored := time.Date(2026, 12, 6, 1, 2, 3, 0, time.UTC)
+	mock.ExpectQuery(q("INSERT INTO application_identity_providers")).WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(stored))
+	put := &Provider{ApplicationID: "app_1", Environment: "dev", Scopes: []string{"openid"}}
+	require.NoError(t, s.PutProvider(ctx, put))
+	assert.Equal(t, stored, put.UpdatedAt)
+	mock.ExpectQuery(q("INSERT INTO application_identity_providers")).WillReturnError(errDown)
 	assert.Error(t, s.PutProvider(ctx, &Provider{}))
 
 	mock.ExpectExec(q("DELETE FROM application_identity_providers")).WithArgs("app_1", "dev").WillReturnResult(sqlmock.NewResult(0, 1))

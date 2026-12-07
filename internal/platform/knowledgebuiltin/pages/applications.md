@@ -489,7 +489,8 @@ with `variable`, `value` and `environment` (none sets the default), read in a
 script with `platform.env("PAYMENTS_CONNECTION")`. A secret is never a
 variable's value: write `{{secret:<name>}}` and the gateway fills it when the
 request is sent. An environment with `requires_approval` refuses your promote
-into it; ask the person to promote it on the application's page. An
+into it and runs only the versions its release holds, so a save reaches it only
+once a person promotes it on the application's page. An
 application built before environments names its schema in its SQL: run
 `prepare` and save its change before `add_environment`. The whole job, with a
 worked example, is mcp:knowledge_page:platform-application-environments.

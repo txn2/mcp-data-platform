@@ -75,6 +75,10 @@ const PropertiesJSON = `{
     "type": "boolean",
     "description": "Resolve every edit and return the same per-edit report and diff without writing anything (patch action)."
   },
+  "verbose": {
+    "type": "boolean",
+    "description": "Show in full what a response shortens: a changed line longer than 400 characters in a patch's diff, shown otherwise as the span that changed."
+  },
   "find": {
     "type": "string",
     "description": "Literal text to search for (locate action)."

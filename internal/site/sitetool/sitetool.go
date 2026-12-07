@@ -247,7 +247,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"manage_asset reads and edits dev's files in place with mcp:site:<site>/dev/<path> (outline, locate, get_content, stats, " +
 	"diff, and patch, whose version is the release number), and mcp:site:<site>/dev names the whole tree; publish with base " +
 	"overlays the release dev serves now. A site with a _layouts folder is rendered at publish (Liquid layouts, includes, " +
-	"_data records, front matter). promote serves the release of the environment before the target, rollback returns one to a release it served before; " +
+	"_data records, front matter); manage_asset rendered=true reads what it renders. promote serves the release of the environment before the target, rollback returns one to a release it served before; " +
 	"neither copies a file. set_environment creates, places or changes an environment (after, internal_view, requires_approval, " +
 	"keep_releases, main true to give it the main address); update with media mounts resource folders at URL prefixes (images and " +
 	"files outside releases, public at a public domain); RELEASES ARE KEPT PER ENVIRONMENT: each keeps its last keep_releases " +
@@ -334,7 +334,7 @@ func schema() map[string]any {
 			"from":       str("promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
 			"to":         str("promote: the environment that moves."),
 			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named)."),
-			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the outputs that would change and each compiled entry's sizes (builds), and store nothing."},
+			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
 			"stack":      str("symbolicate: a stack trace from the site's minified JavaScript, as the browser printed it; each file:line:column is mapped to the original source through the release's source maps."),
 			"base":       num("publish: overlay this release instead of replacing the file set. It must be the release dev serves now, so read it first; files you do not send carry over."),
 			"note":       str("publish: what the release is for."),

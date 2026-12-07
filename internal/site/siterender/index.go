@@ -61,6 +61,10 @@ func (i *Index) byOutput() map[string]Entry {
 	return out
 }
 
+// SourceOf is the source file an output was rendered from, "" when it is not
+// known.
+func (i *Index) SourceOf(output string) string { return i.byOutput()[output].Source }
+
 // changes answers whether a file or input differs from the previous render.
 type changes struct {
 	paths map[string]bool

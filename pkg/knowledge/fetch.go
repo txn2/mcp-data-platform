@@ -37,6 +37,10 @@ type Document struct {
 	// Title is a short human label for the content (page title, document title,
 	// dataset name, asset name, prompt display name, connection name).
 	Title string `json:"title,omitempty"`
+	// Slug and Version are a knowledge page's: what apply_knowledge names the
+	// page by, and what it takes as base_version (#2917).
+	Slug    string `json:"slug,omitempty"`
+	Version int    `json:"version,omitempty"`
 	// Body is the full textual content for text-bodied sources (knowledge page
 	// markdown, context-document body, prompt content). Empty for purely structured
 	// sources (a dataset, an asset, a connection), which carry their payload in

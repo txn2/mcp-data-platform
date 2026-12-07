@@ -53,7 +53,7 @@ func Fetch(ctx context.Context, client *http.Client, issuer string) (*Document, 
 		return nil, fmt.Errorf("creating discovery request: %w", err)
 	}
 
-	resp, err := client.Do(req) // #nosec G704 -- URL from admin-controlled OIDC issuer config
+	resp, err := client.Do(req) // #nosec G704 -- the issuer is an administrator's, or an application author's through a client whose dial refuses private addresses and that follows no redirect (epwire)
 	if err != nil {
 		return nil, fmt.Errorf("fetching discovery document: %w", err)
 	}

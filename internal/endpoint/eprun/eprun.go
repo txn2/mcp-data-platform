@@ -212,13 +212,13 @@ func (r *Runner) ResolveIn(ctx context.Context, name, env string) (*Target, erro
 		return t, err
 	}
 	out := t.in(res)
-	if env == "" || res.Last || res.Version == t.Version.Version {
+	if res.Version == t.Version.Version || (!res.RequiresApproval && (env == "" || res.Last)) {
 		return out, nil
 	}
 	if res.Version == 0 {
 		return nil, ErrNoEnvironment
 	}
-	return r.inEnvironment(ctx, out, env, res.Version)
+	return r.inEnvironment(ctx, out, res.Environment, res.Version)
 }
 
 // environmentOf is env of the application holding t's script; nil for a
@@ -253,6 +253,9 @@ func (t *Target) in(res *appenv.Script) *Target {
 		pub := *t.public
 		pub.Environment, pub.variables = res.Environment, res.Variables
 		out.public = &pub
+		if res.RequiresApproval && res.Admit(pub.Version.Version) != nil {
+			out.public = nil
+		}
 	}
 	return &out
 }

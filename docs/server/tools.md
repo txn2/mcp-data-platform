@@ -735,7 +735,7 @@ The changes of one apply are written in **one transaction**: a change that canno
 | `sink` | string | No | apply target: `catalog` (default), `knowledge_page` or `agent_instructions` |
 | `entity_urn` | string | Conditional | Required for review, synthesize, list_changesets, and apply with `sink=catalog`: a catalog reference |
 | `tag_urn` | string | Conditional | Required for `bulk_untag`; the tag (a name or `mcp:tag:<name>`) to remove from every dataset and column that carries it |
-| `page` | object | Conditional | `{slug, title, body, summary?, tags?, references?}` for apply with `sink=knowledge_page`. `references` is a list of serialized reference strings (`mcp:<type>:<id>`) attached to the page independent of the body |
+| `page` | object | Conditional | `{slug, title, body, summary?, tags?, references?}` for apply with `sink=knowledge_page`. `references` is a list of serialized reference strings (`mcp:<type>:<id>`; a knowledge page by id or slug) attached to the page independent of the body. `{id}` names a page that exists (by id, slug or `mcp:knowledge_page` reference) and changes only the fields sent; `edits` is a list of anchored edits to its body, as `manage_asset patch` takes them, and `base_version` (the `version` `fetch` returns) refuses an edit of a page changed since (#2917) |
 | `insight_ids` | array | Conditional | Source insights; required for approve, reject. On apply, pass the promoted insights so they are marked applied and the changeset is linked to them (closes the review loop; the queue then reflects what is live). Sink-class is a non-binding hint; any insight can be applied to either sink (destination chosen at apply) |
 | `changes` | array | Conditional | Required for apply with `sink=catalog` |
 | `changeset_id` | string | Conditional | Required for rollback |
@@ -911,7 +911,7 @@ The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, 
 
 Registering an asset as a queryable table is the separate `manage_table` tool, which serves an uploaded resource on the same action.
 
-A patch writes an ordinary new version, so `list_versions` and `revert` keep working, and the version's change summary is the caller's `change_summary` (or a generated "3 edits via patch") instead of a fixed constant.
+A patch answers with the diff of what changed. In the diff, a long line is cut to the part that changed; `verbose: true` returns it whole (#2916). It writes an ordinary new version, so `list_versions` and `revert` keep working, and the version's change summary is the caller's `change_summary` (or a generated "3 edits via patch") instead of a fixed constant.
 
 ---
 
@@ -1279,7 +1279,7 @@ The credential check (`internal/secretscan`) reads every field for credential sh
 
 | Route | What it does |
 |-------|--------------|
-| `GET /api/v1/admin/platform-feedback?kind=&status=&tool=&q=&rank=&limit=&offset=` | Posts, most recently reported first, or with `rank=true` by how wanted each is: reports, then distinct personas, then distinct sessions, then the benefit kind (`possible` first). `kind` is `blocked` or `improvement`; `limit` 1 to 200, otherwise 50. Each post carries `personas` and `sessions` counts, and the answer `total` and `stats`: `open` (blocks), `improvements_open`, `reports_this_week`, `refused_this_week`, `delivery_failures`, `prompts_this_week` |
+| `GET /api/v1/admin/platform-feedback?kind=&status=&tool=&q=&rank=&delivery=&limit=&offset=` | Posts, most recently reported first, or with `rank=true` by how wanted each is: reports, then distinct personas, then distinct sessions, then the benefit kind (`possible` first). `kind` is `blocked` or `improvement`; `limit` 1 to 200, otherwise 50. Each post carries `personas` and `sessions` counts, and the answer `total` and `stats`: `open` (blocks), `improvements_open`, `reports_this_week`, `refused_this_week`, `delivery_failures` (deliveries that failed and have not been made since), `blocked_failed` and `improvements_failed` (the posts they are of), `prompts_this_week`. `delivery=failed` lists only those posts. `facets` counts the kind's posts by status (`open`, `planned`, `done`, `declined`) and lists in `tools` every tool they name, whatever the other filters (#2923) |
 | `GET /api/v1/admin/platform-feedback/prompts?days=` | Per persona over the last 7 (default), 30 or 90 days: how many tool results told it to post, by kind (`refusal`, `missing`, `gate`, `pattern`), against how many posts it made. The knowledge note on a corrected query is not counted |
 | `GET /api/v1/admin/platform-feedback/{id}` | One post with its newest 100 reports (persona, calls, when) and each channel's delivery as the notification queue holds it |
 | `PUT /api/v1/admin/platform-feedback/{id}/status` | `{status, release, reason}`: `open`, `planned`, `done` (shipped; `release` required, at most 100 bytes) or `declined` (`reason` required, at most 1,000 bytes); `204`. An agent that repeats a done or declined post is told the release or the reason |

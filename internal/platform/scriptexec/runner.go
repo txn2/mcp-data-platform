@@ -160,8 +160,8 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 	// produced on time, or the delay would silently change the answer.
 	opts.FireTime = run.FireTime.UTC()
 	opts.Params = run.Params
-	// The state as it stood when the run was created, from the run's own row
-	// (#1537): a run executes against what it recorded, never against a fresh
+	// The state as the run's own row recorded it, when the run was created or,
+	// for one that waited its turn, claimed (#1537, #2913): a run executes against what it recorded, never against a fresh
 	// read, so a reset between creation and execution fails the run at its
 	// write instead of silently changing what it computed.
 	opts.State = run.StateRead
@@ -169,7 +169,10 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 	opts.Event = run.Event
 	// The call a watch run was queued for (#2635).
 	opts.Call = run.Call
-	if opts.Environment, opts.Variables, err = appenv.ForRun(ctx, r.environments, run.ScriptID, run.Environment); err != nil {
+	if opts.Environment, opts.Variables, err = appenv.ForRun(ctx, r.environments, run); err != nil {
+		if errors.Is(err, appenv.ErrNotReleased) {
+			return *terminal("Not run: "+err.Error(), runstate.CauseRefused)
+		}
 		return *retryable("reading the run's environment " + run.Environment + " failed: " + err.Error()) // #2696
 	}
 	finish, err := integration.Prepare(run.Trigger, &opts) // an integration's run calls its operation's function (#2659)
