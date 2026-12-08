@@ -106,22 +106,26 @@ def test_the_slow_form():
 	t.Cleanup(func() { _, _, _ = c.callRaw("manage_script", map[string]any{"command": "delete", "name": name}) })
 }
 
+// A draft asking for more than its caller may have runs at the most they may
+// have, and says so (#2942).
 func TestIssue2117_ALongDraftIsAnAdministratorsAndHeldToTheCap(t *testing.T) {
+	quick := "def main():\n    \"\"\"Answers at once.\"\"\"\n    platform.result({\"ok\": True})\n"
 	admin := connect(t)
-	res, text, err := admin.callRaw("manage_script", map[string]any{
+	out := admin.call("manage_script", map[string]any{
 		"command": "run_draft", "name": fmt.Sprintf("acc-2117-cap-%d", time.Now().UnixNano()),
-		"source": slowFlow2117, "timeout_seconds": 901,
+		"source": quick, "timeout_seconds": 901,
 	})
-	if err != nil || !res.IsError || !strings.Contains(text, "900") {
-		t.Errorf("a draft past scripts.draft.max_seconds was not refused naming the cap: %v %s", err, text)
+	if note := asJSON(out["timeout_note"]); asJSON(out["timeout_seconds"]) != "900" || !strings.Contains(note, "900") {
+		t.Errorf("a draft past scripts.draft.max_seconds was not held to the cap, naming it: %v", out)
 	}
 
 	owner := connectAs(t, devOwnerAPIKey)
-	res, text, err = owner.callRaw("manage_script", map[string]any{
+	out = owner.call("manage_script", map[string]any{
 		"command": "run_draft", "name": fmt.Sprintf("acc-2117-owner-%d", time.Now().UnixNano()),
-		"source": slowFlow2117, "timeout_seconds": 120,
+		"source": quick, "timeout_seconds": 120,
 	})
-	if err != nil || !res.IsError || !strings.Contains(text, "administrator") {
-		t.Errorf("a non-administrator's two-minute draft was not refused: %v %s", err, text)
+	note := asJSON(out["timeout_note"])
+	if out["status"] != "succeeded" || !strings.Contains(note, "60") || !strings.Contains(note, "administrator") {
+		t.Errorf("a non-administrator's two-minute draft was not held to a minute: %v", out)
 	}
 }

@@ -11,10 +11,10 @@ import (
 	"time"
 )
 
-// Acceptance for #2537: a person who signed in through an asset's public link
-// (which gives them a viewer share of origin public_link_login) and was then
-// shared the asset explicitly holds two active shares, and the share summary
-// lists them once, with the higher permission, counted once in total.
+// Acceptance for #2537: a person who holds two active shares of an asset, as
+// one who signed in through its public link and was then shared it explicitly
+// did before #2947, is listed once in the share summary, with the higher
+// permission, counted once in total.
 //
 // Wire forms: the share route takes one JSON object of strings; the
 // share-summary route takes the asset in its path and no body; the public
@@ -66,9 +66,14 @@ func TestIssue2537_APersonWithTwoSharesIsListedOnce(t *testing.T) {
 			t.Fatalf("sharing the asset %v: %d %v", share, status, out)
 		}
 	}
+	if held := issue2537ActiveSharesOf(t, owner, asset, person.email); held != 1 {
+		t.Fatalf("the person holds %d active shares; sharing with them changes the one the link gave them (#2947)", held)
+	}
+	// An asset shared before #2947 may hold a second.
+	duplicate2947(t, asset, person.email, "viewer")
 	held := issue2537ActiveSharesOf(t, owner, asset, person.email)
-	if held < 2 {
-		t.Fatalf("the person holds %d active shares; the public link did not give them one", held)
+	if held != 2 {
+		t.Fatalf("the person holds %d active shares, want 2", held)
 	}
 
 	status, summary := reader.do(t, http.MethodGet, assets2531+asset+"/share-summary", nil)

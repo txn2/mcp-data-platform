@@ -62,10 +62,10 @@ export function ApplicationEnvironments({ detail, isAdmin, canEdit = isAdmin }: 
         <EnvironmentsIntro first={envs[0]!.name} last={envs[envs.length - 1]!.name} schema={Boolean(app.schema)} />
         {unprepared && <PrepareBanner detail={detail} onReview={() => setPreparing(true)} />}
         <FailureAlert failure={failure} />
-        <div className="flex flex-col gap-3 md:flex-row md:items-stretch" data-testid="application-environments">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch" data-testid="application-environments">
           {envs.map((e, i) => (
-            <div key={e.name} className="flex flex-1 flex-col gap-3 md:flex-row md:items-stretch">
-              {i > 0 && <ArrowRight aria-hidden className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground md:block" />}
+            <div key={e.name} className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-stretch">
+              {i > 0 && <ArrowRight aria-hidden className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground lg:block" />}
               <EnvironmentCard
                 detail={detail}
                 env={e}
@@ -155,7 +155,7 @@ function EnvironmentCard({
       className="flex min-w-0 flex-1 flex-col gap-3 rounded-lg border bg-card p-4"
       data-testid={`environment-${env.name}`}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{env.name}</h3>
         <div className="flex flex-wrap gap-1.5">
           {env.released_only && <Badge variant="muted">Released versions only</Badge>}

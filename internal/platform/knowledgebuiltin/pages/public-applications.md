@@ -747,7 +747,8 @@ mcp:knowledge_page:platform-application-environments shows.
 - **Is it slow?**: `manage_site command=get site=store-web` answers `traffic`,
   the last 24 hours of requests and p50/p95/p99 latency for the site and each
   environment; the portal's Traffic tab charts the same.
-- **Who moves `prod`**: a `promote`, `rollback`, or a domain made public that an
-  agent asks for on an environment people use waits on a person, as on
+- **Who moves `prod`**: a `promote` or `rollback` that an agent asks for on an
+  environment people use waits on a person, as on
   mcp:knowledge_page:platform-pages-and-sites, unless an administrator set
-  the environment's `who_may_release` to `anyone`.
+  the environment's `who_may_release` to `anyone`. A domain an agent asks to
+  make public waits on a person either way.
