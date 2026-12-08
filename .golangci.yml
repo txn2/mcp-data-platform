@@ -1,10 +1,12 @@
 version: "2"
 
 run:
-  timeout: 10m
+  # Every local run is cold (the Makefile target cleans the cache first) and
+  # takes about ten minutes: 597s, then past 10m on the same tree.
+  timeout: 20m
   # The threads lint runs on (GOMAXPROCS). On an 18-core workstation a cold
   # run at full width spent 8,807s in the kernel against 305s of user time and
-  # passed the 10m timeout; the same tree at 8 finished in 519s (#2772). CI's
+  # passed a 10m timeout; the same tree at 8 finished in 519s (#2772). CI's
   # runners have fewer cores than this, so it changes nothing there.
   concurrency: 8
   modules-download-mode: readonly

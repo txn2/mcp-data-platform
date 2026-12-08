@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -117,4 +118,39 @@ func TestPersonasUnreadableStoreChangesNothing(t *testing.T) {
 	assert.True(t, ok)
 	Personas[def](context.Background(), nil, reg, nil, sources)                // no store
 	Personas[def](context.Background(), fakePersonaStore{}, nil, nil, sources) // no registry
+}
+
+// savingPersonaStore is a store a persona is saved to just after its rows were
+// read and before the reload acts on them.
+type savingPersonaStore struct {
+	reg   *persona.Registry
+	saved chan error
+}
+
+func (s savingPersonaStore) List(context.Context) ([]def, error) {
+	registered := make(chan struct{})
+	go func() {
+		defer close(registered)
+		release := s.reg.HoldStore()
+		defer release()
+		s.saved <- s.reg.Register(&persona.Persona{Name: "new", Source: sources.Database})
+	}()
+	// A reload that does not hold the store lets the save through here; one
+	// that does keeps it out until the reload is over.
+	select {
+	case <-registered:
+	case <-time.After(20 * time.Millisecond):
+	}
+	return nil, nil
+}
+
+// TestPersonasKeepsOneSavedDuringTheReload: a persona an administrator saves
+// on this replica between a reload's read of the store and its change of the
+// registry is still served once both are done.
+func TestPersonasKeepsOneSavedDuringTheReload(t *testing.T) {
+	store := savingPersonaStore{reg: persona.NewRegistry(), saved: make(chan error, 1)}
+	Personas[def](context.Background(), store, store.reg, nil, sources)
+	require.NoError(t, <-store.saved)
+	_, ok := store.reg.Get("new")
+	assert.True(t, ok, "the reload removed a persona saved after it read the store")
 }

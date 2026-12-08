@@ -289,19 +289,9 @@ func (h *Handler) createPersona(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Persist to database FIRST — if it fails, don't register in-memory.
-	if h.deps.PersonaStore != nil {
-		author := extractAuthor(r)
-		def := personastore.DefinitionFromPersona(p, author)
-		if err := h.deps.PersonaStore.Set(r.Context(), def); err != nil {
-			slog.Warn("failed to persist persona", logKeyName, logsan.SanitizeForLog(p.Name), logKeyError, err)
-			writeError(w, http.StatusInternalServerError, "failed to persist persona")
-			return
-		}
-	}
-
-	if err := h.deps.PersonaRegistry.Register(p); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to register persona")
+	if err := h.savePersona(r, p); err != nil {
+		slog.Warn(msgPersonaNotPersisted, logKeyName, logsan.SanitizeForLog(p.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, msgPersonaNotPersisted)
 		return
 	}
 	h.warnIncoherentPersona(p)
@@ -355,19 +345,9 @@ func (h *Handler) updatePersona(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Persist to database FIRST — if it fails, don't update in-memory.
-	if h.deps.PersonaStore != nil {
-		author := extractAuthor(r)
-		def := personastore.DefinitionFromPersona(p, author)
-		if err := h.deps.PersonaStore.Set(r.Context(), def); err != nil {
-			slog.Warn("failed to persist persona update", logKeyName, logsan.SanitizeForLog(p.Name), logKeyError, err)
-			writeError(w, http.StatusInternalServerError, "failed to persist persona")
-			return
-		}
-	}
-
-	if err := h.deps.PersonaRegistry.Register(p); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to update persona")
+	if err := h.savePersona(r, p); err != nil {
+		slog.Warn(msgPersonaNotPersisted, logKeyName, logsan.SanitizeForLog(p.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, msgPersonaNotPersisted)
 		return
 	}
 	h.warnIncoherentPersona(p)
@@ -415,31 +395,70 @@ func (h *Handler) deletePersona(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.deletePersonaFromStore(r, name)
-	if err != nil && !errors.Is(err, personastore.ErrNotFound) {
-		writeError(w, http.StatusInternalServerError, "failed to delete persona from database")
-		return
-	}
-	// The stored row decides whether there was a persona to delete, not what
-	// this replica has loaded: another replica may have created it a moment
-	// ago, or deleted it and not been heard yet. Only a deployment with no
-	// store has nothing else to ask.
-	unregistered := h.deps.PersonaRegistry.Unregister(name)
-	if err != nil || (h.deps.PersonaStore == nil && unregistered != nil) {
+	switch err := h.removePersona(r, name); {
+	case errors.Is(err, personastore.ErrNotFound):
 		writeError(w, http.StatusNotFound, "persona not found")
 		return
-	}
-
-	// If the persona has a file fallback, re-register the file version so
-	// it reverts immediately rather than disappearing until restart.
-	if h.deps.FilePersonaNames[name] {
-		h.revertToFilePersona(name)
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "failed to delete persona from database")
+		return
 	}
 	if h.deps.ReloadNotifier != nil {
 		h.deps.ReloadNotifier.PublishPersonaReload()
 	}
 
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
+}
+
+// msgPersonaNotPersisted is what a failed persona save logs and answers.
+const msgPersonaNotPersisted = "failed to persist persona"
+
+// holdPersonaStore keeps a reload of the personas from running between this
+// handler's store write and its registry change (persona.Registry.HoldStore).
+func (h *Handler) holdPersonaStore() (release func()) {
+	if reg, ok := h.deps.PersonaRegistry.(interface{ HoldStore() func() }); ok {
+		return reg.HoldStore()
+	}
+	return func() {}
+}
+
+// savePersona stores p and then registers it: a persona that cannot be stored
+// is not served.
+func (h *Handler) savePersona(r *http.Request, p *persona.Persona) error {
+	release := h.holdPersonaStore()
+	defer release()
+	if h.deps.PersonaStore != nil {
+		if err := h.deps.PersonaStore.Set(r.Context(), personastore.DefinitionFromPersona(p, extractAuthor(r))); err != nil {
+			return fmt.Errorf("storing the persona: %w", err)
+		}
+	}
+	if err := h.deps.PersonaRegistry.Register(p); err != nil {
+		return fmt.Errorf("registering the persona: %w", err)
+	}
+	return nil
+}
+
+// removePersona deletes the persona from the store and this replica's
+// registry, where the file's definition, if there is one, serves again. It
+// returns personastore.ErrNotFound when there was none to delete. The stored
+// row decides that, not what this replica has loaded: another replica may have
+// created it a moment ago, or deleted it and not been heard yet. Only a
+// deployment with no store has nothing else to ask.
+func (h *Handler) removePersona(r *http.Request, name string) error {
+	release := h.holdPersonaStore()
+	defer release()
+	err := h.deletePersonaFromStore(r, name)
+	if err != nil && !errors.Is(err, personastore.ErrNotFound) {
+		return err
+	}
+	unregistered := h.deps.PersonaRegistry.Unregister(name)
+	if err == nil && h.deps.PersonaStore == nil && unregistered != nil {
+		err = personastore.ErrNotFound
+	}
+	if err == nil && h.deps.FilePersonaNames[name] {
+		h.revertToFilePersona(name)
+	}
+	return err
 }
 
 // personaDeleteConflict is the 409 a delete answers while other objects
