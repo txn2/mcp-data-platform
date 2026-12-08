@@ -148,7 +148,7 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT e.name, COALESCE(e.release_number, 0), e.requires_approval, e.internal_view, e.updated_by, e.updated_at,
 		       e.keep_releases, e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
-		       e.status_changed_by, e.status_changed_at, e.agents_may_promote,
+		       e.status_changed_by, e.status_changed_at, CASE WHEN e.name = 'dev' THEN 'anyone' ELSE e.who_may_release END,
 		       (SELECT COUNT(*) FROM (`+windowOf+`) w
 		          JOIN site_releases r ON r.site_id = e.site_id AND r.number = w.to_release AND r.pruned_at IS NULL),
 		       COALESCE((SELECT array_agg(d.hostname ORDER BY d.hostname) FROM site_domains d
@@ -174,7 +174,7 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		var appID, appName string
 		if err := rows.Scan(&e.Name, &e.Release, &e.RequiresApproval, &e.InternalView, &e.UpdatedBy, &e.UpdatedAt,
 			&keep, &e.Status, &e.StatusMessage, &backAt, &e.RedirectTo, &e.RedirectKeepPath,
-			&e.StatusChangedBy, &changedAt, &e.AgentsMayPromote, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
+			&e.StatusChangedBy, &changedAt, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
 			&appID, &appName, &e.Access); err != nil {
 			return nil, fmt.Errorf("read environment: %w", err)
 		}
@@ -269,17 +269,17 @@ func (s *Store) SetEnvironment(ctx context.Context, siteID, name string, set sit
 		}
 		var created bool
 		err := tx.QueryRowContext(ctx, `
-			INSERT INTO site_environments (site_id, name, requires_approval, internal_view, updated_by, keep_releases, agents_may_promote, access)
-			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE), $5, $6::int, COALESCE($8, FALSE), COALESCE($9, 'platform'))
+			INSERT INTO site_environments (site_id, name, requires_approval, internal_view, updated_by, keep_releases, who_may_release, access)
+			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE), $5, $6::int, COALESCE($8, 'people'), COALESCE($9, 'platform'))
 			ON CONFLICT (site_id, name) DO UPDATE
 			   SET requires_approval = COALESCE($3, site_environments.requires_approval),
 			       internal_view = COALESCE($4, site_environments.internal_view),
 			       access = COALESCE($9, site_environments.access),
-			       agents_may_promote = COALESCE($8, site_environments.agents_may_promote),
+			       who_may_release = COALESCE($8, site_environments.who_may_release),
 			       keep_releases = CASE WHEN $7 THEN NULL ELSE COALESCE($6::int, site_environments.keep_releases) END,
 			       updated_by = EXCLUDED.updated_by, updated_at = NOW()
 			RETURNING xmax = 0`,
-			siteID, name, set.RequiresApproval, set.InternalView, actor, keep, set.KeepDefault, set.AgentsMayPromote, set.Access).Scan(&created)
+			siteID, name, set.RequiresApproval, set.InternalView, actor, keep, set.KeepDefault, set.WhoMayRelease, set.Access).Scan(&created)
 		if err != nil {
 			return fmt.Errorf("set environment: %w", err)
 		}

@@ -1,17 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { ApplicationDetail } from "@/api/portal/hooks/applications";
+import { renderWithQuery } from "@/test/applicationHarness";
 import { ApplicationEnvironments } from "./ApplicationEnvironments";
 import { ApplicationVariables } from "./ApplicationVariables";
 
 const { calls } = vi.hoisted(() => ({
-  calls: { promote: vi.fn(), rollback: vi.fn(), add: vi.fn(), set: vi.fn(), del: vi.fn(), remove: vi.fn() },
+  calls: { promote: vi.fn(), rollback: vi.fn(), add: vi.fn(), set: vi.fn(), del: vi.fn(), remove: vi.fn(), rules: vi.fn() },
 }));
 vi.mock("@/api/portal/hooks/applicationEnvironments", async (orig) => ({
   ...(await orig<typeof import("@/api/portal/hooks/applicationEnvironments")>()),
   usePromoteEnvironment: () => ({ mutate: calls.promote, isPending: false }),
   useRollbackEnvironment: () => ({ mutate: calls.rollback, isPending: false }),
   useAddEnvironment: () => ({ mutate: calls.add, isPending: false }),
+  useSetEnvironmentRules: () => ({ mutate: calls.rules, isPending: false }),
   useRemoveEnvironment: () => ({ mutate: calls.remove, isPending: false }),
   useSetVariable: () => ({
     mutate: (v: unknown, o: { onSuccess?: () => void }) => {
@@ -63,9 +65,9 @@ function detail(): ApplicationDetail {
       id: "app_1", name: "shop", description: "", owner_email: "o@example.com", connection: "", schema: "",
       schema_adopted_version: 0, current_release: 6, created_by: "", created_at: "", updated_at: "", parts: [],
       environments: [
-        { name: "dev", release: 8, requires_approval: false, updated_by: "jane@example.com", updated_at: "2025-01-01T00:00:00Z" },
-        { name: "stage", release: 7, requires_approval: false, updated_by: "", updated_at: "" },
-        { name: "prod", release: 6, requires_approval: true, updated_by: "", updated_at: "" },
+        { name: "dev", release: 8, who_may_release: "anyone", released_only: false, updated_by: "jane@example.com", updated_at: "2025-01-01T00:00:00Z" },
+        { name: "stage", release: 7, who_may_release: "anyone", released_only: false, updated_by: "", updated_at: "" },
+        { name: "prod", release: 6, who_may_release: "people", released_only: true, updated_by: "", updated_at: "" },
       ],
     },
     parts: [], current_release: null, pending: [], problems: [], findings: [], releases: [],
@@ -82,7 +84,7 @@ describe("ApplicationEnvironments", () => {
     const dev = screen.getByTestId("environment-dev");
     expect(dev.textContent).toContain("Release 8");
     const prod = screen.getByTestId("environment-prod");
-    expect(prod.textContent).toContain("Requires approval");
+    expect(prod.textContent).toContain("Only people may release here. Only the script versions in the release run.");
     // No endpoint in the application: each Address says None, never a placeholder (#2822).
     expect(screen.getByTestId("environment-endpoints-dev").textContent).toBe("None");
     expect(document.body.textContent).not.toContain("/endpoints/…");
@@ -99,9 +101,51 @@ describe("ApplicationEnvironments", () => {
     render(<ApplicationEnvironments detail={detail()} isAdmin />);
     fireEvent.click(screen.getByRole("button", { name: "Add environment" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "uat" } });
-    fireEvent.click(screen.getByLabelText("Promotions here need approval"));
+    fireEvent.click(screen.getByRole("radio", { name: "People only" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Run released versions only/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(calls.add).toHaveBeenCalledWith({ name: "uat", after: "stage", requires_approval: true }, expect.anything());
+    expect(calls.add).toHaveBeenCalledWith({ name: "uat", after: "stage", who_may_release: "people", released_only: true }, expect.anything());
+  });
+
+  it("changes who may release and what runs, sending only what changed (#2938)", () => {
+    const d = detail();
+    render(<ApplicationEnvironments detail={d} isAdmin />);
+    expect(screen.getByTestId("environment-rules-dev")).toHaveTextContent("Anyone who manages this application may release here. Scripts run their newest version, released or not.");
+    expect(within(screen.getByTestId("environment-prod")).getByText("Released versions only")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "prod settings" }));
+    expect(screen.getByRole("radio", { name: "People only" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Run released versions only/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(calls.rules).toHaveBeenCalledWith({ environment: "prod", released_only: false }, expect.anything());
+  });
+
+  it("names the handlers that stop when an environment runs released versions only", async () => {
+    const d = detail();
+    d.application.environments![1] = { ...d.application.environments![1]!, release: 0 };
+    d.parts = [{ kind: "script", id: "s1", name: "totals", state: "ok", latest_version: 2 }] as ApplicationDetail["parts"];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          add: [], sources: [], max_per_kind: 5,
+          handlers: [
+            { handler: "h1", kind: "webhook", type: "webhook", name: "totals", enabled: true, event_source: "orders-hook", environment: "stage" },
+            { handler: "h2", kind: "webhook", type: "webhook", name: "totals", enabled: true, event_source: "elsewhere" },
+            { handler: "h3", kind: "endpoint", type: "endpoint", name: "totals", enabled: false, endpoint: "off" },
+          ],
+        }),
+      ),
+    );
+    renderWithQuery(<ApplicationEnvironments detail={d} isAdmin />);
+    fireEvent.click(screen.getByRole("button", { name: "stage settings" }));
+    expect(screen.queryByTestId("handlers-stopping")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Run released versions only/ }));
+    const warning = await screen.findByTestId("handlers-stopping");
+    expect(warning).toHaveTextContent("1 handler will stop when you save.");
+    expect(warning).toHaveTextContent("totals: Each event of orders-hook");
+    expect(warning).not.toHaveTextContent("elsewhere");
+    expect(warning).not.toHaveTextContent("/endpoints/off");
+    vi.unstubAllGlobals();
   });
 
   it("shows a reader no controls", () => {
@@ -117,8 +161,8 @@ function schemaDetail(): ApplicationDetail {
   d.application.connection = "app-db";
   d.application.schema = "orders";
   d.application.environments = [
-    { name: "dev", release: 8, requires_approval: false, schema: "orders_dev", updated_by: "", updated_at: "" },
-    { name: "prod", release: 7, requires_approval: true, schema: "orders", updated_by: "", updated_at: "" },
+    { name: "dev", release: 8, who_may_release: "anyone", released_only: false, schema: "orders_dev", updated_by: "", updated_at: "" },
+    { name: "prod", release: 7, who_may_release: "people", released_only: true, schema: "orders", updated_by: "", updated_at: "" },
   ];
   d.schema = {
     connection: "app-db", schema: "orders", migration_version: 13, released_version: 13, pending: [14], adopted_version: 0,
@@ -183,10 +227,10 @@ describe("ApplicationEnvironments with a schema per environment", () => {
     expect(schema).toHaveAttribute("placeholder", "orders_qa_2");
     expect(screen.getByText("On app-db, with its own run role. Built from prod's structure, with no rows.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(calls.add).toHaveBeenLastCalledWith({ name: "qa-2", after: "dev", requires_approval: false }, expect.anything());
+    expect(calls.add).toHaveBeenLastCalledWith({ name: "qa-2", after: "dev", who_may_release: "anyone", released_only: false }, expect.anything());
     fireEvent.change(screen.getByLabelText("Schema"), { target: { value: "orders_qa" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(calls.add).toHaveBeenLastCalledWith({ name: "qa-2", after: "dev", requires_approval: false, schema: "orders_qa" }, expect.anything());
+    expect(calls.add).toHaveBeenLastCalledWith({ name: "qa-2", after: "dev", who_may_release: "anyone", released_only: false, schema: "orders_qa" }, expect.anything());
   });
 
   it("gives an application holding no schema no schema field", () => {

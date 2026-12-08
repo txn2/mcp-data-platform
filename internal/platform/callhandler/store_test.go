@@ -196,8 +196,6 @@ func TestIndex(t *testing.T) {
 	w.ID, w.Connection = "w1", "crm"
 	r := &reader{list: []Handler{*p, *w}}
 	x := &Index{Reader: r}
-	assert.Nil(t, x.Match(call(), KindPolicy), "nothing loaded matches nothing")
-	assert.False(t, x.Any("billing-api"))
 	require.NoError(t, x.Load(ctx))
 	assert.True(t, x.Any("billing-api"))
 	assert.False(t, x.Any("other"))
@@ -216,6 +214,44 @@ func TestIndex(t *testing.T) {
 
 	failing := &Index{Reader: &reader{err: errors.New("down")}}
 	require.Error(t, failing.Load(ctx))
+}
+
+// gated is a reader whose first read answers with what it held when it
+// started, and only once released.
+type gated struct {
+	reader
+	started, release chan struct{}
+	first            atomic.Bool
+}
+
+func (g *gated) Enabled(ctx context.Context) ([]Handler, error) {
+	list, err := g.reader.Enabled(ctx)
+	if g.first.CompareAndSwap(false, true) {
+		close(g.started)
+		<-g.release
+	}
+	return list, err
+}
+
+// TestIndexKeepsTheNewestRead: nothing loaded matches nothing and starts a
+// read in the background, and that read finishing after a later one does not
+// bring back what the later one found gone (#2951).
+func TestIndexKeepsTheNewestRead(t *testing.T) {
+	g := &gated{list: []Handler{*handler(KindPolicy)}, started: make(chan struct{}), release: make(chan struct{})}
+	x := &Index{Reader: g}
+	assert.Nil(t, x.Match(call(), KindPolicy), "nothing loaded matches nothing")
+	assert.False(t, x.Any("billing-api"))
+	<-g.started
+	g.set(nil, nil)
+	require.NoError(t, x.Load(context.Background()))
+	assert.Empty(t, x.Match(call(), KindPolicy))
+	close(g.release)
+	require.Eventually(t, func() bool {
+		x.mu.Lock()
+		defer x.mu.Unlock()
+		return !x.reading
+	}, 5*time.Second, time.Millisecond)
+	assert.Empty(t, x.Match(call(), KindPolicy), "the first read finished last and is older")
 }
 
 // TestIndexRefreshesAnAgedSnapshotInTheBackground: a snapshot past MaxAge

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -301,11 +302,13 @@ func TestScheduler_AMissingScriptOrVersionIsRefused(t *testing.T) {
 		name     string
 		scripts  ScriptReader
 		versions VersionReader
+		// due is a fire nothing could be learned about, left for the next pass.
+		due bool
 	}{
-		{"the script is gone", &fakeScripts{}, &fakeVersions{version: v}},
-		{"reading the script failed", &fakeScripts{err: errors.New("boom")}, &fakeVersions{version: v}},
-		{"the current version is gone", &fakeScripts{script: sc}, &fakeVersions{}},
-		{"reading the version failed", &fakeScripts{script: sc}, &fakeVersions{err: errors.New("boom")}},
+		{"the script is gone", &fakeScripts{}, &fakeVersions{version: v}, true},
+		{"reading the script failed", &fakeScripts{err: errors.New("boom")}, &fakeVersions{version: v}, true},
+		{"the current version is gone", &fakeScripts{script: sc}, &fakeVersions{}, false},
+		{"reading the version failed", &fakeScripts{script: sc}, &fakeVersions{err: errors.New("boom")}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -317,10 +320,74 @@ func TestScheduler_AMissingScriptOrVersionIsRefused(t *testing.T) {
 			_ = s.pass(context.Background())
 
 			assert.Empty(t, store.materialized())
+			if tt.due {
+				assert.Empty(t, store.advances)
+				return
+			}
 			require.Len(t, store.advances, 1)
 			assert.Equal(t, 1, store.advances[0].Missed)
 		})
 	}
+}
+
+// fakeRefusals is a refusalStore holding one open stretch per schedule.
+type fakeRefusals struct {
+	open map[string]string
+	err  error
+}
+
+func (f *fakeRefusals) Record(_ context.Context, run *script.Run, reason string) (bool, error) {
+	_, held := f.open[run.ScheduleID]
+	if f.err == nil {
+		f.open[run.ScheduleID] = reason
+	}
+	return !held, f.err
+}
+
+func (f *fakeRefusals) End(_ context.Context, id string) { delete(f.open, id) }
+
+// A schedule that cannot run tells its owner once per stretch, and the fire
+// that runs again closes it (#2936).
+func TestScheduler_ARefusedStretchIsToldOnce(t *testing.T) {
+	fire := time.Date(2026, 8, 14, 7, 0, 0, 0, time.UTC)
+	now := fire.Add(time.Minute)
+	sc, v, _ := executableState()
+	store, refusals, versions := newFakeSchedules(dueSchedule(sc.ID, fire)), &fakeRefusals{open: map[string]string{}}, &fakeVersions{}
+	told := 0
+	s := newScheduler(schedulerConfig{
+		schedules: store, scripts: &fakeScripts{script: sc}, versions: versions, refusals: refusals,
+		told: func(_ context.Context, run *script.Run, _ *script.Script, res script.RunResult) {
+			told++
+			assert.Equal(t, runstate.CauseRefused, res.Cause)
+			assert.NotEmpty(t, run.ID)
+		},
+		now: func() time.Time { return now },
+	})
+	for range 3 {
+		require.NoError(t, s.pass(context.Background()))
+		now = now.Add(24 * time.Hour)
+	}
+	assert.Equal(t, 1, told)
+	assert.Contains(t, refusals.open["sched_1"], "missing from its history")
+
+	v.Params = []script.Param{{Name: "report_date", Type: script.ParamTypeDate, Required: true}}
+	versions.version = v
+	require.NoError(t, s.pass(context.Background()))
+	assert.Len(t, store.materialized(), 1)
+	assert.Empty(t, refusals.open)
+
+	// A refusal that cannot be recorded leaves the fire due.
+	versions.version, refusals.err = nil, errors.New("down")
+	now = now.Add(24 * time.Hour)
+	before := len(store.advances)
+	require.NoError(t, s.pass(context.Background()))
+	assert.Len(t, store.advances, before)
+
+	// A script taken out of service is recorded and nobody is told.
+	refusals.err, sc.Enabled = nil, false
+	require.NoError(t, s.pass(context.Background()))
+	assert.Equal(t, "the script is disabled", refusals.open["sched_1"])
+	assert.Equal(t, 1, told)
 }
 
 // TestScheduler_AnUnparseableCadenceIsParked pins the one change the platform
@@ -507,9 +574,9 @@ func TestScheduler_AFireThatCannotBeNamedIsRefused(t *testing.T) {
 	// buildRun is exercised directly for this one: the id generator is the
 	// platform's own randomness and has no failure a test can force through the
 	// pass.
-	cronSpec, err := script.ParseCron(sched.CronSpec, sched.Timezone)
+	run, _, err := s.buildRun(context.Background(), sched, fire)
 	require.NoError(t, err)
-	assert.NotNil(t, s.buildRun(context.Background(), sched, fire, cronSpec))
+	assert.NotEmpty(t, run.ID)
 }
 
 // TestScheduler_RecordsMissedFiresUnderTheScriptName pins the label the misfire

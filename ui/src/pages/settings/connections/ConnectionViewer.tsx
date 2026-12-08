@@ -22,6 +22,8 @@ import { AppDBDriftCard } from "./AppDBDriftCard";
 import { AppDBHealthCard } from "./AppDBHealthCard";
 import { AppDBMaintenanceCard } from "./AppDBMaintenanceCard";
 import { AppDBMigrationsCard } from "./AppDBMigrationsCard";
+import { ReadOperationsCard } from "./ReadOperationsCard";
+import { TestDatabasesCard } from "./TestDatabasesCard";
 import { ConnectionHandlersCard } from "./ConnectionHandlersCard";
 
 // ConfigRows renders the raw config key/value pairs of a connection, using the
@@ -227,6 +229,7 @@ export function ConnectionViewer({
           has said about them (#2485, #2486). */}
       {connection.kind === "api" && (
         <>
+          <ReadOperationsCard connectionName={connection.name} readOnly={isReadOnly} />
           <ConnectionUsedByCard connectionName={connection.name} />
           <UpstreamWarningsCard connectionName={connection.name} />
         </>
@@ -239,6 +242,7 @@ export function ConnectionViewer({
           <AppDBMigrationsCard connectionName={connection.name} />
           <AppDBDriftCard connectionName={connection.name} />
           <AppDBHealthCard connectionName={connection.name} />
+          <TestDatabasesCard connectionName={connection.name} readOnly={isReadOnly} />
           <AppDBMaintenanceCard connectionName={connection.name} />
           <AppDBConsoleCard connectionName={connection.name} />
         </>

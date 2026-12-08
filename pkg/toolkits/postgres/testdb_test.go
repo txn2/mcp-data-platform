@@ -26,6 +26,8 @@ type serverSession struct {
 	createdb  bool
 	databases map[string]bool
 	scripts   []string
+	// half are databases whose drop was interrupted.
+	half map[string]bool
 	// fail fails the script it matches.
 	fail func(sql string) error
 }
@@ -71,7 +73,7 @@ func (s *serverSession) Query(_ context.Context, sql string, args ...any) (pgx.R
 	slices.Sort(names)
 	rows := &fakeRows{}
 	for _, n := range names {
-		rows.rows = append(rows.rows, []any{n})
+		rows.rows = append(rows.rows, []any{n, s.half[n], int64(8)})
 	}
 	return rows, nil
 }
@@ -341,6 +343,76 @@ func TestSweepDropsOldScratchDatabasesOnly(t *testing.T) {
 	srv.databases["mcpc_"+itoa(old)+"_0123456789abcdef"] = true
 	_, err = tk.SweepTestDatabases(context.Background(), time.Hour)
 	assert.ErrorContains(t, err, "connection shop")
+}
+
+// A drop that fails does not stop the ones after it, and a drop that was
+// interrupted is tried again whatever its age (#2937).
+func TestSweepGoesOnPastAFailedDrop(t *testing.T) {
+	old, recent := itoa(time.Now().Add(-2*time.Hour).Unix()), itoa(time.Now().Unix())
+	stuck, fine, half := "mcpc_"+old+"_0000000000000001", "mcpc_"+old+"_0000000000000002", "mcpc_"+recent+"_0000000000000003"
+	running := "mcpc_" + recent + "_0000000000000004"
+	srv := newServer(true, stuck, fine, half, running, "orders")
+	srv.half = map[string]bool{half: true}
+	srv.fail = func(sql string) error {
+		if strings.Contains(sql, stuck) {
+			return &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}
+		}
+		return nil
+	}
+	tk, _ := testServerToolkit(srv, baseConfig())
+	n, err := tk.SweepTestDatabases(context.Background(), time.Hour)
+	assert.Equal(t, 2, n)
+	assert.ErrorContains(t, err, "could not remove 1 test databases")
+	assert.Equal(t, []string{stuck, running}, srv.has(clonePrefix))
+
+	left, err := tk.TestLeftovers(context.Background(), "shop")
+	require.NoError(t, err)
+	require.Len(t, left.Databases, 1)
+	assert.Equal(t, stuck, left.Databases[0].Name)
+	assert.NotNil(t, left.TriedAt)
+	assert.Contains(t, left.Error, "query_canceled")
+	assert.False(t, left.Stopped)
+
+	removed, err := tk.RemoveTestLeftovers(context.Background(), "shop")
+	require.Error(t, err)
+	assert.Zero(t, removed)
+	srv.fail = nil
+	removed, err = tk.RemoveTestLeftovers(context.Background(), "shop")
+	require.NoError(t, err)
+	assert.Equal(t, 1, removed)
+	assert.Equal(t, []string{running}, srv.has(clonePrefix), "a running test's database was dropped")
+	assert.Equal(t, []string{"orders"}, srv.has("orders"))
+
+	_, err = tk.TestLeftovers(context.Background(), "nope")
+	require.Error(t, err)
+	_, err = tk.RemoveTestLeftovers(context.Background(), "nope")
+	require.Error(t, err)
+}
+
+// At the limit no test database is made, and the refusal is not the script's.
+func TestTestDatabaseRefusedAtTheLeftoverLimit(t *testing.T) {
+	old := itoa(time.Now().Add(-2 * time.Hour).Unix())
+	srv := newServer(true)
+	tk, _ := testServerToolkit(srv, baseConfig())
+	for i := range MaxTestLeftovers - 1 {
+		srv.databases[fmt.Sprintf("mcpc_%s_%016x", old, i)] = true
+	}
+	db, err := tk.TestDatabase(context.Background(), "shop", nil)
+	require.NoError(t, err)
+	db.Close()
+
+	srv.databases["mcpb_"+old+"_ffffffffffffffff"] = true
+	before := len(srv.databases)
+	_, err = tk.TestDatabase(context.Background(), "shop", nil)
+	var refused *RefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, CodeTestDatabasesLeft, refused.Code)
+	assert.True(t, refused.TestNotRun())
+	assert.Contains(t, refused.Error(), "Admin, Connections, shop")
+	assert.Len(t, srv.databases, before)
+
+	require.Error(t, tk.CheckFromZero(context.Background(), "shop", "other", []Migration{migration(1, "CREATE TABLE z (id int)", "", true)}))
+	assert.Len(t, srv.databases, before, "a build was made past the limit")
 }
 
 func TestCreatedBefore(t *testing.T) {

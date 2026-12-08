@@ -89,7 +89,7 @@ func devRef(r *http.Request, p string) site.Ref {
 // @Param        path    query     string  false  "A folder, ending in /"
 // @Param        offset  query     int     false  "Files to skip"
 // @Param        limit   query     int     false  "Files on the page, at most 1000"
-// @Success      200     {object}  sitesvc.TreeListing
+// @Success      200     {object}  sitetree.Listing
 // @Failure      403     {object}  httpjson.ProblemDetail
 // @Failure      404     {object}  httpjson.ProblemDetail
 // @Failure      422     {object}  httpjson.ProblemDetail

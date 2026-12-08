@@ -21,7 +21,7 @@ func ownerCallerCtx() context.Context {
 // persona is made by the portal's share route, served as the caller, with the
 // tool's fields as the route takes them, and reads back the persona.
 func TestSharePersona_MadeThroughThePortalAsTheCaller(t *testing.T) {
-	stub := &portalStub{status: http.StatusCreated, answer: `{"id":"sh_1","token":"tok1","shared_with_persona":"finance","permission":"editor","access_mode":"restricted"}`}
+	stub := &portalStub{status: http.StatusCreated, answer: `{"share":{"id":"sh_1","token":"tok1","shared_with_persona":"finance","permission":"editor","access_mode":"restricted"},"outcome":"created"}`}
 	tk := shareToolkit(t, &recordingShareStore{}, nil)
 	tk.SetSelfHandler(stub)
 	tk.SetFeedbackNotifications(&recordingShareNotifier{})
@@ -49,7 +49,7 @@ func TestSharePersona_MadeThroughThePortalAsTheCaller(t *testing.T) {
 // TestSharePersona_NotifyFalseTellsNobody: notify false reaches the route,
 // and the answer says nobody was told.
 func TestSharePersona_NotifyFalseTellsNobody(t *testing.T) {
-	stub := &portalStub{status: http.StatusCreated, answer: `{"id":"sh_1","token":"tok1","shared_with_persona":"finance","permission":"viewer"}`}
+	stub := &portalStub{status: http.StatusCreated, answer: `{"share":{"id":"sh_1","token":"tok1","shared_with_persona":"finance","permission":"viewer"},"outcome":"created"}`}
 	tk := shareToolkit(t, &recordingShareStore{}, nil)
 	tk.SetSelfHandler(stub)
 	tk.SetFeedbackNotifications(&recordingShareNotifier{})
@@ -89,7 +89,7 @@ func TestSharePersona_Refusals(t *testing.T) {
 	stub.status, stub.answer = http.StatusCreated, "not json"
 	res = callManage(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionShare, AssetID: shareAssetID, Persona: "finance"})
 	assert.True(t, res.IsError)
-	assert.Contains(t, resultText(t, res), "reading the share")
+	assert.Contains(t, resultText(t, res), "reading the portal's answer")
 }
 
 // TestShareRecipient_NotifyFalseTellsNobody (#2906): a share to a person

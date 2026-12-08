@@ -3,6 +3,11 @@ package scriptdraft
 import (
 	"context"
 	"testing"
+	"time"
+
+	sqlmock "github.com/DATA-DOG/go-sqlmock"
+
+	"github.com/txn2/mcp-data-platform/internal/apireadop"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -193,4 +198,51 @@ func TestWithToolkits_ReachesTheBarrier(t *testing.T) {
 func TestWithToolkits_OnANilRunnerIsSafe(t *testing.T) {
 	var r *Runner
 	assert.Nil(t, r.WithToolkits(registry.NewRegistry()))
+}
+
+// operationToolkit is a gateway that also resolves requests.
+type operationToolkit struct{ methodToolkit }
+
+func (*operationToolkit) ResolveOperationID(context.Context, string, string, string) string {
+	return "searchReports"
+}
+
+func (*operationToolkit) ResolveOperationRequest(_ context.Context, _, id, _ string, params map[string]string) (method, path string, ok bool) {
+	return "POST", "/reports/" + params["kind"] + "search", id == "searchReports"
+}
+
+// The #2921 rule: a marked POST reads, addressed either way; another writes.
+func TestAMarkedOperationReads(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	reg := registry.NewRegistry()
+	require.NoError(t, reg.Register(&operationToolkit{methodToolkit{method: "POST", ok: true}}))
+	r := New(nil, nil).WithToolkits(reg).WithReadOperations(&apireadop.Store{DB: db}, reg)
+	for _, c := range []struct {
+		args   map[string]any
+		writes bool
+		asked  bool
+	}{
+		{map[string]any{"method": "POST", "path": "/reports/search"}, false, true},
+		{map[string]any{"operation_id": "searchReports"}, false, true},
+		{map[string]any{"operation_id": "searchReports", "path_params": map[string]any{"kind": "re"}}, true, true},
+		{map[string]any{"operation_id": "searchReports", "path_params": map[string]any{"kind": 1}}, true, false},
+		{map[string]any{"operation_id": "searchReports", "method": "POST", "path": "/reports/search"}, true, false},
+		{map[string]any{"operation_id": "deleteReport"}, true, false},
+		{map[string]any{"method": "POST", "path": "/reports"}, true, true},
+		{map[string]any{"method": "POST"}, true, false},
+	} {
+		c.args["connection"] = "crm"
+		if c.asked {
+			mock.ExpectQuery("FROM api_read_operations").WithArgs("crm").WillReturnRows(
+				sqlmock.NewRows([]string{"method", "path", "added_by", "added_at"}).AddRow("POST", "/reports/search", "sam", time.Now()))
+		}
+		assert.Equal(t, c.writes, r.classifier.Classify("api_invoke_endpoint", c.args).Writes, c.args)
+	}
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	none := New(nil, nil).WithReadOperations(nil, reg)
+	assert.Nil(t, none.classifier.OnlyReads)
+	assert.Nil(t, apiToolkit(registry.NewRegistry()))
 }

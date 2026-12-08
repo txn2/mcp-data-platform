@@ -28,7 +28,9 @@ export function runStatusVariant(status: string): "success" | "danger" | "warnin
 // translating; the rest are already words. A skipped backlog is an event the
 // script's source stored while as many event runs as the deployment allows
 // were already waiting (#2332).
-export function runStatusLabel(status: string): string {
+export function runStatusLabel(status: string, cause?: string): string {
+  // A run the platform would not execute: nothing in the script failed (#2936).
+  if (status === "failed" && cause === "refused") return "refused";
   if (status === "skipped_overlap") return "Skipped (overlap)";
   if (status === "skipped_backlog") return "Skipped (backlog)";
   return status;
@@ -37,7 +39,7 @@ export function runStatusLabel(status: string): string {
 // runBadge is the badge a run row carries: its status, except that a running
 // run whose worker has stopped reporting says so (#1860) rather than reading as
 // a run being executed.
-export function runBadge(run: Pick<ScriptRun, "status" | "liveness">): {
+export function runBadge(run: Pick<ScriptRun, "status" | "liveness" | "cause">): {
   label: string;
   variant: "success" | "danger" | "warning" | "info" | "muted";
 } {
@@ -47,7 +49,7 @@ export function runBadge(run: Pick<ScriptRun, "status" | "liveness">): {
   if (run.status === "running" && run.liveness === "lease_expired") {
     return { label: "worker gone", variant: "warning" };
   }
-  return { label: runStatusLabel(run.status), variant: runStatusVariant(run.status) };
+  return { label: runStatusLabel(run.status, run.cause), variant: runStatusVariant(run.status) };
 }
 
 // livenessNote says what happens to a running run whose worker has stopped
@@ -83,7 +85,7 @@ export function causeNote(run: Pick<ScriptRun, "status" | "cause">): string {
     case "platform":
       return "The platform could not execute it. Nothing in the script needs fixing; run it again.";
     case "refused":
-      return "Not run: the script was disabled, deprecated, superseded or made a library after this run was queued. Nothing in the script failed.";
+      return "Not run: what started it may not run the script now. Nothing in the script failed.";
     default:
       return "";
   }
@@ -315,7 +317,7 @@ export function runTrigger(trigger: string): string {
 // how it happened first, then how it ended and the version it ran, as
 // "Sep 28, 10:57 PM · manual · failed · v10".
 export function runPickerLabel(
-  run: Pick<ScriptRun, "finished_at" | "started_at" | "fire_time" | "trigger" | "status" | "version">,
+  run: Pick<ScriptRun, "finished_at" | "started_at" | "fire_time" | "trigger" | "status" | "version" | "cause">,
   locale?: string,
 ): string {
   const iso = run.finished_at ?? run.started_at ?? run.fire_time;
@@ -324,5 +326,5 @@ export function runPickerLabel(
     at && !Number.isNaN(at.getTime())
       ? at.toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
       : "—";
-  return `${when} · ${runTrigger(run.trigger)} · ${runStatusLabel(run.status)} · v${run.version}`;
+  return `${when} · ${runTrigger(run.trigger)} · ${runStatusLabel(run.status, run.cause)} · v${run.version}`;
 }

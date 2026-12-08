@@ -19,7 +19,7 @@ interface AssetViewerActionsProps {
   toolbarExtra?: ReactNode;
   isOwner: boolean;
   // canShare is the reader's persona allowing sharing (#2241). Share is
-  // the owner's, and only when their persona lets them share.
+  // the owner's and an editor's, and only when their persona lets them share.
   canShare?: boolean;
   sharePermission?: SharePermission;
   copyMutation?: MutationLike<string>;
@@ -51,13 +51,18 @@ function SharedBadge({ isOwner, sharePermission }: Pick<AssetViewerActionsProps,
   return <Badge variant="warning">Shared{sharePermission === "editor" ? " (Editor)" : " (Viewer)"}</Badge>;
 }
 
+/** sharesIt is whether the reader shares the asset: its owner, and an editor, who adds people who can view it (#2940). */
+export function sharesIt(p: { isOwner: boolean; sharePermission?: SharePermission }): boolean {
+  return p.isOwner || p.sharePermission === "editor";
+}
+
 function CompactActions(props: AssetViewerActionsProps) {
   const { toolbarExtra, isOwner, canShare = true, sharePermission, onShare } = props;
   return (
     <>
       <SharedBadge isOwner={isOwner} sharePermission={sharePermission} />
       {toolbarExtra}
-      {isOwner && canShare && (
+      {sharesIt(props) && canShare && (
         <Button size="icon-sm" onClick={onShare} title="Share" aria-label="Share">
           <Share2 />
         </Button>
@@ -177,9 +182,9 @@ function FullActions({
           {copyMutation.isPending ? "Copying..." : "Save to My Assets"}
         </Button>
       )}
-      {/* Sharing with a person or to a channel is one action, the owner's,
+      {/* Sharing is the owner's, and an editor's to add viewers (#2940),
           and only for a persona that allows sharing (#2241). */}
-      {isOwner && canShare && (
+      {sharesIt({ isOwner, sharePermission }) && canShare && (
         <Button size="sm" onClick={onShare}>
           <Share2 />
           Share

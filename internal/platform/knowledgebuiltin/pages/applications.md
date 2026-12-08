@@ -488,10 +488,12 @@ what differs between environments in variables, not in code: `set_variable`
 with `variable`, `value` and `environment` (none sets the default), read in a
 script with `platform.env("PAYMENTS_CONNECTION")`. A secret is never a
 variable's value: write `{{secret:<name>}}` and the gateway fills it when the
-request is sent. An environment with `requires_approval` refuses your promote
-into it and runs only the versions its release holds, so a save reaches it only
-once a person promotes it on the application's page. An
-application built before environments names its schema in its SQL: run
+request is sent. An environment whose `who_may_release` is `people` refuses your release,
+promote or rollback: a person makes it on the application's page. One with
+`released_only` runs only the versions its release holds, so a save reaches it
+only once it is promoted there. **An automation never releases**: a script on a
+schedule or an event writes rows or replaces a file, and a release is somebody's
+decision. An application built before environments names its schema in its SQL: run
 `prepare` and save its change before `add_environment`. The whole job, with a
 worked example, is mcp:knowledge_page:platform-application-environments.
 
@@ -547,6 +549,6 @@ What moves with the name, which the result's `changes` lists:
 
 A bundle exported before the rename imports as a new application with the old
 name, and text that mentions the old name is not changed. An agent's rename of
-an application with an environment that requires approval waits on a person:
+an application with an environment only people release into waits on a person:
 the client asks them, or a request is filed in Approvals and the call is made
 again once it is approved.

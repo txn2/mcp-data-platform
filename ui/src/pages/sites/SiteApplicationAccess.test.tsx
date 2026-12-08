@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function env(over: Partial<SiteEnvironment>): SiteEnvironment {
   return {
-    name: "prod", release: 1, requires_approval: true, public_domains: [], internal_view: false, keep_releases: 0,
+    name: "prod", release: 1, requires_approval: true, who_may_release: "people", public_domains: [], internal_view: false, keep_releases: 0,
     keep_releases_default: true, releases_kept: 1, updated_at: "", ...over,
   } as SiteEnvironment;
 }

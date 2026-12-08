@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -135,6 +136,8 @@ const instanceHeader = "X-Platform-Instance"
 // aside for a moment while it restarts.
 const replicaDiscoveryRequests = 20
 
+var replicaDiscovery sync.Mutex
+
 // replica is one platform process of the deployment the suite runs against:
 // the name it answers with, and the address that reaches it alone.
 type replica struct {
@@ -170,6 +173,10 @@ func instanceAt(t *testing.T, target string) string {
 // the second: it fails, rather than skips, when only one answers.
 func replicas(t *testing.T) []replica {
 	t.Helper()
+	// One discovery at a time: two interleaved through a round-robin proxy
+	// can each be answered by the same replica every time.
+	replicaDiscovery.Lock()
+	defer replicaDiscovery.Unlock()
 	if peer := os.Getenv("MCP_PEER_BASE_URL"); peer != "" {
 		return []replica{{name: instanceAt(t, baseURL()), base: baseURL()}, {name: instanceAt(t, peer), base: peer}}
 	}

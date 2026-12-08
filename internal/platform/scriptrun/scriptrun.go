@@ -54,6 +54,7 @@ import (
 	"go.starlark.net/starlarkstruct"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/exporttable"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptbase64"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdecide"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
@@ -747,6 +748,12 @@ type execError struct {
 func (e *execError) Error() string { return e.detail }
 func (e *execError) Unwrap() error { return e.cause }
 
+// What a script reaches the platform and its own run by.
+const (
+	platformName = "platform"
+	runName      = "run"
+)
+
 // PredeclaredNames are the globals the platform adds on top of the Starlark
 // universe, in the order the dialect contract introduces them.
 //
@@ -755,7 +762,7 @@ func (e *execError) Unwrap() error { return e.cause }
 // one and absent from the other is the defect that let the contract advertise
 // a built-in the environment did not have (#1414): validation would resolve a
 // name the run cannot bind, or refuse one it can.
-var PredeclaredNames = []string{"platform", "json", "xml", "date", scripthash.Name, scriptre.Name, "run", scriptsum.Name, "fail", TestingName, AssertName}
+var PredeclaredNames = []string{platformName, json.Module.Name, "xml", "date", scripthash.Name, scriptre.Name, scriptbase64.Name, runName, scriptsum.Name, "fail", TestingName, AssertName}
 
 // TestingName and AssertName are the modules a test uses (#1939). A run binds
 // each to a value that refuses every use, so a test's body resolves in the
@@ -775,8 +782,8 @@ func predeclared(host *hostState) starlark.StringDict {
 	clock := host.clock()
 	tokens := scripttoken.Host{Ctx: host.ctx, Testing: host.opts.Test != nil, Replay: host.opts.Caller, Live: host.opts.Tokens, Record: host.opts.OnCall, Minted: minted.Add}
 	env := starlark.StringDict{
-		"platform": &starlarkstruct.Module{
-			Name: "platform",
+		platformName: &starlarkstruct.Module{
+			Name: platformName,
 			Members: starlark.StringDict{
 				"query":            starlark.NewBuiltin(CapabilityQuery, host.guarded(host.query)),
 				"execute":          starlark.NewBuiltin(CapabilityExecute, host.guarded(host.execute)),
@@ -809,16 +816,17 @@ func predeclared(host *hostState) starlark.StringDict {
 				"result":           host.log.Bindings()["result"],
 			},
 		},
-		"json":          json.Module,
-		"xml":           scriptxml.Module,
-		"date":          scriptdate.Module,
-		scripthash.Name: scripthash.Module,
-		scriptre.Name:   scriptre.Module,
-		"run":           host.runBinding(),
-		scriptsum.Name:  scriptsum.Builtin,
-		"fail":          scriptguard.Fail, // the universe's, plus retryable= (#1935)
-		TestingName:     scriptdialect.TestOnly(TestingName),
-		AssertName:      scriptdialect.TestOnly(AssertName),
+		"json":            json.Module,
+		"xml":             scriptxml.Module,
+		"date":            scriptdate.Module,
+		scripthash.Name:   scripthash.Module,
+		scriptre.Name:     scriptre.Module,
+		scriptbase64.Name: scriptbase64.Module,
+		runName:           host.runBinding(),
+		scriptsum.Name:    scriptsum.Builtin,
+		"fail":            scriptguard.Fail, // the universe's, plus retryable= (#1935)
+		TestingName:       scriptdialect.TestOnly(TestingName),
+		AssertName:        scriptdialect.TestOnly(AssertName),
 	}
 	if host.opts.Test != nil {
 		maps.Copy(env, host.opts.Test.Env)
@@ -830,7 +838,7 @@ func predeclared(host *hostState) starlark.StringDict {
 // names that reach the run, since a library is pure code (#1941).
 func libraryEnv(env starlark.StringDict) starlark.StringDict {
 	out := maps.Clone(env)
-	delete(out, "platform")
-	delete(out, "run")
+	delete(out, platformName)
+	delete(out, runName)
 	return out
 }

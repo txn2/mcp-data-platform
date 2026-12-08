@@ -67,6 +67,16 @@ func (m *memShares) GetByID(_ context.Context, id string) (*portaldomain.Share, 
 	return nil, errors.New("not found")
 }
 
+func (m *memShares) ListByPrompt(_ context.Context, id string) ([]portaldomain.Share, error) {
+	var out []portaldomain.Share
+	for _, s := range m.rows {
+		if s.PromptID == id {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
 func (m *memShares) find(id string) *portaldomain.Share {
 	for i := range m.rows {
 		if m.rows[i].ID == id {

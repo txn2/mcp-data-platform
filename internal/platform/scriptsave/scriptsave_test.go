@@ -299,11 +299,12 @@ func TestKeepNamesTheRecordingsTheSavedTestsName(t *testing.T) {
 	assert.NoError(t, (&Gate{}).Keep(context.Background(), &script.Script{ID: "s1"}, "x"))
 }
 
-func TestALintFindingRefusesBeforeTheTestsRun(t *testing.T) {
+// A refusal lists every gate that refused (#2919).
+func TestALintFindingIsRefusedBesideTheTests(t *testing.T) {
 	res := (&Gate{}).Check(context.Background(), Request{Name: "x", Source: "print(1)\n", Caller: jane})
 	assert.True(t, res.Refused())
-	assert.Nil(t, res.Tests)
 	assert.Contains(t, res.Refusal, "top-level-work")
+	assert.Contains(t, res.Refusal, "the source has no tests")
 }
 
 // replay runs source against run_9.

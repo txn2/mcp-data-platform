@@ -5,7 +5,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { GUEST_TINT, guestNote, MAX_MESSAGE, tellThem } from "./model";
+import { EditorAdds } from "./EditorsShare";
+import { changeNote, GUEST_TINT, guestNote, MAX_MESSAGE, tellThem } from "./model";
 import { OptionMark, RecipientSearch, type HasAccess, type Recipient } from "./RecipientSearch";
 
 /** What the Adding view holds while recipients are being chosen. */
@@ -32,6 +33,7 @@ export function AddingPeople({
   personas,
   has,
   isFile,
+  owner,
   onOpenChange,
 }: {
   draft: Draft;
@@ -39,6 +41,8 @@ export function AddingPeople({
   personas: SharePersona[];
   has: HasAccess;
   isFile: boolean;
+  /** The owner, for an editor, who adds viewers only (#2940); absent for the owner. */
+  owner?: string;
   onOpenChange: (open: boolean) => void;
 }) {
   const guests = draft.chips.filter((c) => c.kind === "guest").map((c) => c.name);
@@ -57,12 +61,16 @@ export function AddingPeople({
                 personas={personas}
                 has={has}
                 picked={picked}
+                changes={owner === undefined && !isFile}
                 placeholder="Add more"
                 onOpenChange={onOpenChange}
                 onPick={(r) => onDraft({ ...draft, chips: [...draft.chips, r], permission: r.kind === "guest" ? "viewer" : draft.permission })}
               />
             </div>
           </div>
+          {owner !== undefined ? (
+            <span className="px-2.5 py-3 text-[13px] whitespace-nowrap text-muted-foreground">Can view</span>
+          ) : (
           <Select value={draft.permission} onValueChange={(v) => onDraft({ ...draft, permission: v as SharePermission })}>
             <SelectTrigger className="h-11 w-32 rounded-[10px]" aria-label="What they can do">
               <SelectValue />
@@ -74,7 +82,10 @@ export function AddingPeople({
               </SelectItem>
             </SelectContent>
           </Select>
+          )}
         </div>
+        {owner !== undefined && <EditorAdds ownerEmail={owner} />}
+        <Changes draft={draft} has={has} />
         {refusals.map(([key, msg]) => (
           <p key={key} className="mt-1.5 text-xs text-destructive" data-testid="share-refusal">
             {draft.chips.find((c) => c.key === key)?.name}: {msg}
@@ -117,6 +128,24 @@ export function AddingPeople({
       </div>
     </div>
   );
+}
+
+/** Changes says what sharing again does for each person or group that already has access (#2947). */
+function Changes({ draft, has }: { draft: Draft; has: HasAccess }) {
+  return draft.chips.map((c) => {
+    const now = has.get(c.key);
+    if (!now) return null;
+    const note = changeNote(c.name, now, c.kind === "guest" ? "viewer" : draft.permission);
+    return (
+      <p
+        key={c.key}
+        data-testid="share-change"
+        className={cn("mt-1.5 text-[13px]", note.lowers ? "rounded-[10px] bg-amber-500/10 px-3.5 py-3 text-amber-800 dark:text-amber-200" : "text-muted-foreground")}
+      >
+        {note.text}
+      </p>
+    );
+  });
 }
 
 /** toldOf is a chip as "Tell them" counts it. */

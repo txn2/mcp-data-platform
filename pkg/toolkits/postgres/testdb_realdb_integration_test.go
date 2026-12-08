@@ -93,5 +93,35 @@ func TestThrowawayDatabases_RealDB(t *testing.T) {
 		if err != nil || n < 1 || exists(leftover) {
 			t.Errorf("sweep dropped %d (%v); the leftover clone exists: %v", n, err, exists(leftover))
 		}
+
+		// A drop that was interrupted leaves a database nothing connects to,
+		// which is a leftover whatever its age; a running test's is not, and
+		// neither is one of the name another user made (#2937).
+		now := time.Now()
+		half, running := fmt.Sprintf("mcpc_%d_00000000000000aa", now.Unix()), fmt.Sprintf("mcpc_%d_00000000000000bb", now.Unix())
+		theirs, owner := fmt.Sprintf("mcpc_%d_00000000000000cc", now.Add(-3*time.Hour).Unix()), fmt.Sprintf("pgkind_other_%d", now.UnixNano())
+		t.Cleanup(func() {
+			_, _ = server.Exec("DROP DATABASE IF EXISTS " + theirs + " WITH (FORCE)")
+			_, _ = server.Exec("DROP ROLE IF EXISTS " + owner)
+		})
+		for _, stmt := range []string{
+			"CREATE DATABASE " + half, "UPDATE pg_database SET datconnlimit = -2 WHERE datname = '" + half + "'",
+			"CREATE DATABASE " + running,
+			"CREATE ROLE " + owner, "CREATE DATABASE " + theirs + " OWNER " + owner,
+		} {
+			if _, err := server.Exec(stmt); err != nil {
+				t.Fatalf("%s: %v", stmt, err)
+			}
+		}
+		left, err := tk.TestLeftovers(ctx, "target")
+		if err != nil || len(left.Databases) != 1 || left.Databases[0].Name != half || !left.Databases[0].HalfRemoved || left.Databases[0].SizeBytes == 0 {
+			t.Fatalf("leftovers = %+v, %v", left, err)
+		}
+		if removed, err := tk.RemoveTestLeftovers(ctx, "target"); err != nil || removed != 1 {
+			t.Errorf("removed %d, %v", removed, err)
+		}
+		if exists(half) || !exists(running) || !exists(theirs) {
+			t.Errorf("after removing: half removed %v, a running test's %v, another user's %v", exists(half), exists(running), exists(theirs))
+		}
 	})
 }

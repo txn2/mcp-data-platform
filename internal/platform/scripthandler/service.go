@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents/sourcerule"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
@@ -125,6 +126,9 @@ type Service struct {
 	// Environments checks the application environment a schedule or
 	// webhook handler names (#2696); nil refuses naming one.
 	Environments appenv.Resolver
+	// Saved reads the version a schedule's fire runs, whose parameters its
+	// arguments must fit; nil leaves the arguments unchecked.
+	Saved schedulefire.Versions
 }
 
 // CallNamesOver is the CallNames of the live toolkits kits holds: the
@@ -159,7 +163,7 @@ func New(db *sql.DB, endpoints *epcmd.Handler, scripts Scripts, kits interface{ 
 		View: View{DB: db}, Scripts: scripts, Endpoints: endpoints,
 		Schedules: scriptstore.New(db), Webhooks: scriptevents.NewStore(db), Now: time.Now,
 		Calls: callhandler.NewStore(db), CallNames: CallNamesOver(kits),
-		Environments: appstore.New(db),
+		Environments: appstore.New(db), Saved: scriptstore.New(db),
 	}
 	if rule := sourcerule.NewRule(db, scripts.GetByID); rule != nil {
 		s.Sources, s.SourceList = rule, whsource.NewStore(db, nil)
@@ -240,6 +244,9 @@ func (s *Service) checkSet(ctx context.Context, req SetRequest) (Kind, error) {
 	}
 	if req.Script.Library {
 		return Kind{}, libraryRefusal(req.Script)
+	}
+	if req.Environment != "" && k.Name != KindSchedule && k.Name != KindWebhook {
+		return Kind{}, fmt.Errorf("a %s handler takes no environment; only a schedule or webhook handler runs in one: %w", k.Name, ErrInvalid)
 	}
 	return k, s.holds(ctx, req, k)
 }
@@ -476,13 +483,13 @@ func (s *Service) describe(ctx context.Context, h Handler, sc *script.Script) (m
 		if err != nil {
 			return nil, storeOr(err)
 		}
-		return scheduleFields(sc, sched), nil
+		return s.withFire(ctx, scheduleFields(sc, sched), sc, sched), nil
 	}
 	w, err := s.Webhooks.HandlerByID(ctx, h.ID)
 	if err != nil {
 		return nil, storeOr(err)
 	}
-	return webhookFields(sc, w), nil
+	return s.withRun(ctx, webhookFields(sc, w), sc, w.Environment), nil
 }
 
 // storeOr is err as a caller reads it: a missing handler, a refusal and an

@@ -25,6 +25,19 @@ type ResourceAddress struct {
 	Filename string
 }
 
+// ResourceCopy is where a copy of a managed resource is filed and what labels
+// it carries; an empty filename, label or tags takes the source's.
+type ResourceCopy struct {
+	ResourceAddress
+	// Replace records the copy as the next version of a file already there.
+	Replace     bool
+	DisplayName string
+	Description string
+	Tags        []string
+	// Index is how search indexes the copy; empty leaves it to the rules.
+	Index string
+}
+
 // ResourceQuery narrows a listing of managed resources to one library and one
 // folder.
 type ResourceQuery struct {

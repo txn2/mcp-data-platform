@@ -415,21 +415,17 @@ func (h *Handler) deletePersona(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.deletePersonaFromStore(r, name); err != nil {
-		// A persona no row holds is one there is nothing to delete, unless
-		// this replica still serves it: another replica deleted the row, and
-		// the copy here is unregistered below.
-		if existing, _ := h.deps.PersonaRegistry.Get(name); errors.Is(err, personastore.ErrNotFound) && existing == nil {
-			writeError(w, http.StatusNotFound, "persona not found")
-			return
-		}
-		if !errors.Is(err, personastore.ErrNotFound) {
-			writeError(w, http.StatusInternalServerError, "failed to delete persona from database")
-			return
-		}
+	err := h.deletePersonaFromStore(r, name)
+	if err != nil && !errors.Is(err, personastore.ErrNotFound) {
+		writeError(w, http.StatusInternalServerError, "failed to delete persona from database")
+		return
 	}
-
-	if err := h.deps.PersonaRegistry.Unregister(name); err != nil {
+	// The stored row decides whether there was a persona to delete, not what
+	// this replica has loaded: another replica may have created it a moment
+	// ago, or deleted it and not been heard yet. Only a deployment with no
+	// store has nothing else to ask.
+	unregistered := h.deps.PersonaRegistry.Unregister(name)
+	if err != nil || (h.deps.PersonaStore == nil && unregistered != nil) {
 		writeError(w, http.StatusNotFound, "persona not found")
 		return
 	}

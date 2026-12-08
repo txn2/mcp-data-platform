@@ -76,9 +76,14 @@ the portal, and the agent's session can never decide it (`manage_approval decide
 refuses a site request, and so does the portal's own API reached through the
 `platform-admin` connection, whose every call is served in process and marked as
 a tool call's whether or not it carries the caller's token, #2656). The portal's buttons are the person and are
-unchanged. An administrator can mark an environment **Agents may promote here**
-(`agents_may_promote`, off by default, set in the portal only) for a scratch or
-preview environment where unreviewed publishing is safe. History and the audit
+unchanged. **Who may release** (`who_may_release`, #2938) says it on each
+environment, with the name and choices an application's environments have:
+`people`, the default past dev, is the rule above, and `anyone` lets the agents
+and scripts of everyone who manages the site promote and roll back with nobody
+asked. Anyone who manages the site restricts an environment to people; only an
+administrator opens one to anyone, in the portal and never from an agent's
+session. `dev` is always `anyone`. Making a domain public waits on a person
+either way. History and the audit
 record name whose decision moved an environment an agent asked to move:
 `elicitation`, `approval` or `environment_setting`. The elicitation trusts the
 MCP client application to show the question to the person, which is what
@@ -267,10 +272,10 @@ application.
 | See the site in the portal | Yes, and only the environments they can open | Yes | Yes | Yes | Yes |
 | Open an environment at its private addresses | Only if shared with them | The environments shared | Every one | Every one | Every one |
 | Publish and edit dev, promote, roll back, add domains, add and place environments | No | No | Yes | Yes | Yes |
-| Share an environment, make a domain private, set approval | No | No | Yes | Yes | Yes |
+| Share an environment, make a domain private, restrict releases to people | No | No | Yes | Yes | Yes |
 | Make a domain public, move the main address | No | No | No | Yes | Yes |
 | Add or remove people who manage, edit, change owner | No | No | No | Yes | Yes |
-| Delete the site, map a domain to an application, take approval off, move an environment forward past one that requires approval | No | No | No | No | Yes |
+| Delete the site, map a domain to an application, let agents and scripts release into an environment, take approval off, move an environment forward past one that requires approval | No | No | No | No | Yes |
 
 A share names **who** and **which environments**:
 
@@ -640,6 +645,12 @@ actions (`outline`, `locate`, `get_content`, `stats`, `diff`, `patch`) take
 folder, and `mcp:site:<site>/<environment>` for the whole tree. `version` is the
 release number, and `base_version` is refused when `dev` has moved past it, with
 nothing written. `patch` writes a new release derived from the current one.
+One patch edits up to 500 files in one release, all or nothing (#2948): `edits`
+with a folder or the whole tree, narrowed by `path_pattern`, or `files`, each with
+a `path` and its own `edits`. Across a folder, files with no match are skipped and
+counted; a named file must match; an ambiguous match refuses the call naming every
+file that failed; `dry_run` reports the matches and `base_version` refuses the
+whole call once dev has moved.
 `manage_site publish` with `base` overlays that release: files sent are added or
 replaced, an entry with `delete: true` removes a path, and the rest carries over.
 
@@ -935,7 +946,9 @@ A publish or a copy from the portal runs in the background (`site_jobs`): it goe
 on if the browser goes away, and a copy can be stopped. A job nobody has reported
 on for fifteen minutes reads as failed, since the replica running it has stopped.
 
-An environment may require approval: a release reaches it only by promote, and
+An environment that required approval before v1.177.0 still does
+(`requires_approval`; an administrator takes it off and nothing sets it, since
+`who_may_release` replaced it): a release reaches it only by promote, and
 someone who is not an administrator files a request in Approvals first. Promote
 and Approvals show the files changed, added and removed and the redirects added.
 A promote that serves a release while a request for that release and
@@ -1040,8 +1053,7 @@ mounted folder is refused deletion (`manage_resource delete`, or `DELETE
 
 Whoever manages a site adds a domain with `add_domain`, or Add domain on the site
 page, naming the environment it serves; an environment that does not exist yet is
-created, placed by `after`; `requires_approval` sent with the domain applies to
-the environment whether the request creates it or it exists. The domain is **private** unless the
+created, placed by `after`. The domain is **private** unless the
 request asks for public, which only the owner or an administrator can; on an
 environment that requires approval, someone who is not an administrator adds it
 private and the request to make it public goes to Approvals. `dev` cannot have a
@@ -1100,14 +1112,14 @@ is left out.
 | Command | What it does |
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address |
-| `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `requires_approval`, `keep_releases` (owner and administrators), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `agents_may_promote` is refused, an administrator's in the portal |
+| `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
 | `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release) |
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
 | `grant` | `email` or `persona`, `level` (`view`; `manage` is for a person, site-wide), and `environments` the view grant opens (none is every private environment) |
 | `revoke` | `email` or `persona` |
-| `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates, and `requires_approval` applies to the environment whether it creates it or it exists |
+| `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
@@ -1124,12 +1136,12 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/shared-sites` | The environments a share to the caller's verified email or persona opens, each `{site, environment, address, online, message?}`, in site name order; `[]` for none. Every signed-in person, external included; nothing else of those sites is named (#2718) |
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
-| `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{requires_approval?, internal_view?, keep_releases?, after?, agents_may_promote?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `agents_may_promote` is an administrator's, and `public` is refused. Answers `{site, status, note?, approval?}` |
+| `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
 | `POST /api/v1/portal/sites/check-name` | `{name}`: what the typed name becomes, its addresses, `environment_name_room` and `refusal?` |
 | `GET /api/v1/portal/sites/{site}/file/content?path=&release=` | One file's bytes for the viewer |
 | `GET /api/v1/portal/sites/{site}/traffic?range=&environment=` | The site's traffic |
-| `POST /api/v1/portal/sites/{site}/domains` | `{hostname, environment, public?, reason?, requires_approval?, before?, after?}`. Answers the domain with `status` (`done` or `awaiting_approval`) and `approval?` |
+| `POST /api/v1/portal/sites/{site}/domains` | `{hostname, environment, public?, reason?, before?, after?}`. Answers the domain with `status` (`done` or `awaiting_approval`) and `approval?` |
 | `PUT /api/v1/portal/sites/{site}/domains/{hostname}` | `{public, reason?}`: makes one domain public or private. Answers as above |
 | `PUT /api/v1/portal/sites/{site}/main-environment` | `{environment}`; `""` gives the main address to none. Owner and administrators |
 | `GET /api/v1/portal/sites/{site}/access` | `{owner_email, grants, personas}`: each grant's `email` or `persona`, `level` and `environments`, and every persona a share can name |
@@ -1286,7 +1298,7 @@ needed: everyone signs in.
 
 ```
 manage_site command=create name=intranet                       # dev and prod; prod holds the main address
-manage_site command=set_environment site=intranet environment=prod requires_approval=true
+manage_site command=set_environment site=intranet environment=prod who_may_release=people
 manage_site command=grant site=intranet persona=management-team environments=["prod"]
 manage_site command=publish site=intranet files=[...]          # lands in dev
 manage_site command=promote site=intranet to=prod              # from dev, through Approvals
@@ -1302,7 +1314,7 @@ answers anyone at the client's domain.
 manage_site command=create name=cool-site
 manage_site command=grant site=cool-site persona=web-team environments=["dev"]
 manage_site command=set_environment site=cool-site environment=stage           # between dev and prod
-manage_site command=set_environment site=cool-site environment=prod requires_approval=true
+manage_site command=set_environment site=cool-site environment=prod who_may_release=people
 manage_site command=grant site=cool-site email=client@example.com level=view environments=["stage"]
 manage_site command=add_domain site=cool-site hostname=cool-site.example.com environment=prod public=true
                                                                                  # owner: through Approvals
@@ -1359,6 +1371,14 @@ marks a primary. The Site routing integration's item for a site's domain gains
 `primary`, `mode` and, for a redirect domain, `redirects_to`; a routing script
 needs no change, since a redirect domain is routed to the platform like any other
 hostname and the gateway answers the redirect.
+
+## Upgrading to v1.177.0 (migration 000290)
+
+Each environment gets `who_may_release` (#2938): `anyone` where
+`agents_may_promote` was on, and on dev; `people` everywhere else. Nobody gains
+access, and an environment that required approval keeps sending its promotions
+to Approvals. `manage_site` no longer takes `requires_approval` or
+`agents_may_promote`.
 
 ## Upgrading to v1.162.0 (migrations 000249 and 000250)
 

@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
+	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
 // AlertFamily is the levelalert family the application database alerts are
@@ -51,6 +52,7 @@ type Kit interface {
 	appdbhealth.Querier
 	appdbdrift.Kit
 	ListConnections() []toolkit.ConnectionDetail
+	TestLeftovers(ctx context.Context, connection string) (*postgres.TestLeftovers, error)
 }
 
 // Deps is what the service reads and sends through.
@@ -81,6 +83,9 @@ type Sample struct {
 	// not be (their Drift result says why).
 	DriftObjects   int `json:"drift_objects"`
 	DriftUnchecked int `json:"drift_unchecked"`
+	// TestLeftovers is how many test databases its server could not remove
+	// (#2937), for a connection whose test databases are on its own server.
+	TestLeftovers int `json:"test_leftovers"`
 	// Drift is the check of each schema the platform keeps migrations for.
 	Drift []appdbdrift.Result `json:"drift"`
 }
@@ -238,6 +243,9 @@ func (s *Service) sample(ctx context.Context, kit Kit, connection string, settin
 			return out
 		}
 	}
+	if left, err := kit.TestLeftovers(ctx, connection); err == nil && left.Connection == connection {
+		out.TestLeftovers = len(left.Databases)
+	}
 	out.Drift = DriftOf(ctx, kit, s.d.Migrations, connection)
 	for _, d := range out.Drift {
 		if !d.Checked {
@@ -358,7 +366,7 @@ func (s *Service) Gauges(ctx context.Context) []observability.AppDBHealthSample 
 			Connection: p.Connection, SizeBytes: x.SizeBytes, TransactionIDAge: x.TransactionIDAge,
 			Connections: x.Connections, MaxConnections: x.MaxConnections, IdleInTransaction: int64(x.IdleInTransaction),
 			LongRunning: int64(x.LongRunning), Blocked: int64(x.Blocked), InvalidIndexes: int64(x.InvalidIndexes),
-			UnusedIndexes: int64(x.UnusedIndexes), DriftObjects: int64(x.DriftObjects),
+			UnusedIndexes: int64(x.UnusedIndexes), DriftObjects: int64(x.DriftObjects), TestLeftovers: int64(x.TestLeftovers),
 			DeadTupleRatio: x.MaxDeadRatio, CacheHitRatio: x.CacheHitRatio,
 		})
 	}

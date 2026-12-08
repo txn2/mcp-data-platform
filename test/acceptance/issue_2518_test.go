@@ -21,7 +21,7 @@ import (
 //
 // Wire forms: manage_site takes command, site, name, environment, from, to,
 // hostname, url and archive as strings, release as an integer,
-// requires_approval as a boolean, form_map as an object of strings and files
+// form_map as an object of strings and files
 // as a list of objects whose content is sent as utf-8 and as base64 text;
 // manage_approval takes command, id and decision as strings; a request to a
 // site is an HTTP GET naming the hostname in Host, with and without
@@ -103,11 +103,22 @@ func newSite2518(t *testing.T, c *client) *siteClient {
 		agentsMayPromote2643(t, name, env)
 	}
 	for _, env := range []string{"stage", "prod"} {
-		admin.call("manage_site", map[string]any{
-			"command": "add_domain", "hostname": s.preview(env), "site": name, "environment": env, "requires_approval": env == "prod", "public": true,
-		})
+		addPublic2938(t, admin, map[string]any{"hostname": s.preview(env), "site": name, "environment": env})
 	}
 	return s
+}
+
+// addPublic2938 adds a domain and makes it public as a person does in the
+// portal: an agent's always waits on one (#2938). It answers the tool's add.
+func addPublic2938(t *testing.T, c *client, args map[string]any) map[string]any {
+	t.Helper()
+	args["command"] = "add_domain"
+	added := c.call("manage_site", args)
+	path := fmt.Sprintf("/api/v1/portal/sites/%s/domains/%s", args["site"], args["hostname"])
+	if status, got := rest2559(t, keyAdmin2559, http.MethodPut, path, map[string]any{"public": true}); status != http.StatusOK {
+		t.Fatalf("making %s public: %d %v", args["hostname"], status, got)
+	}
+	return added
 }
 
 func (s *siteClient) preview(env string) string { return env + "-" + s.name + ".example.test" }
@@ -147,7 +158,7 @@ func served2518(t *testing.T, host, want string) {
 
 func mapDomain2518(t *testing.T, s *siteClient, host, env string) {
 	t.Helper()
-	added := connect(t).call("manage_site", map[string]any{"command": "add_domain", "hostname": host, "site": s.name, "environment": env, "public": true})
+	added := addPublic2938(t, connect(t), map[string]any{"hostname": host, "site": s.name, "environment": env})
 	if _, has := added["token"]; has {
 		t.Errorf("add_domain carried a verification token: %v", added)
 	}
@@ -225,6 +236,7 @@ func TestIssue2518_APromotionToProdByTheOwnerWaitsForApproval(t *testing.T) {
 		t.Fatalf("the owner's promotion to stage, which needs no approval: %v", got)
 	}
 
+	sendsToApprovals2938(t, s.name, "prod")
 	waiting := owner.call("manage_site", map[string]any{"command": "promote", "site": s.name, "from": "stage", "to": "prod", "reason": "launch"})
 	if waiting["status"] != "awaiting_approval" {
 		t.Fatalf("the owner's promotion: %v", waiting)

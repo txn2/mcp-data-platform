@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, within, waitFor } from "@testing-library/react";
 import type { Share } from "@/api/portal/types";
 
@@ -7,6 +7,8 @@ import type { Share } from "@/api/portal/types";
 const m = vi.hoisted(() => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(() => Promise.resolve({})), isPending: false });
   return {
+    sharing: { role: "owner", editors_share: true, owner_email: "owner@example.com" } as unknown,
+    editorsShare: mutation(),
     shares: [] as unknown[],
     fileShares: [] as unknown[],
     createAsset: mutation(),
@@ -30,6 +32,8 @@ const m = vi.hoisted(() => {
 vi.mock("@/api/portal/hooks", () => ({
   useAsset: () => ({ data: undefined }),
   useCollection: () => ({ data: undefined }),
+  useAssetSharing: () => ({ data: m.sharing, isLoading: false }),
+  useSetEditorsShare: () => m.editorsShare,
   useShares: (id: string) => ({ data: id ? m.shares : [], isLoading: false }),
   useCollectionShares: (id: string) => ({ data: id ? m.shares : [], isLoading: false }),
   usePromptShares: (id: string) => ({ data: id ? m.shares : [], isLoading: false }),
@@ -267,6 +271,88 @@ describe("changing who has access (#2291)", () => {
     m.shares = [share({ id: "g3", shared_with_persona: "finance", expires_at: soon })];
     renderDialog();
     expect(screen.getByText("Group · 12 people · Access ends in 3 days")).toBeInTheDocument();
+  });
+});
+
+describe("editors sharing an asset (#2940)", () => {
+  const EDITOR = "sam@example.com";
+  const lee = share({ id: "lee", shared_with_email: "lee@example.com", created_by: EDITOR, mine: true });
+  const group = share({ id: "grp", shared_with_persona: "finance", mine: false, created_at: "2026-10-02T12:00:00Z" });
+  afterEach(() => {
+    m.sharing = { role: "owner", editors_share: true, owner_email: OWNER };
+    m.shares = [];
+  });
+
+  it("the owner turns it off, and sees whom an editor added", () => {
+    m.shares = [lee, group];
+    renderDialog();
+    expect(screen.getAllByTestId("access-row")[1]).toHaveTextContent("Added by Sam Stone");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Editors can share/ }));
+    expect(m.editorsShare.mutate).toHaveBeenCalledWith(false, expect.anything());
+  });
+
+  it("an editor adds viewers, and removes only whom they added", async () => {
+    useAuthStore.setState({ user: { user_id: "sam", email: EDITOR, roles: [], is_admin: false } });
+    m.sharing = { role: "editor", editors_share: true, owner_email: OWNER };
+    m.shares = [lee, group];
+    m.directory = [{ email: "ann@example.com", first_name: "Ann", last_name: "Bell", confirmed: true }];
+    renderDialog();
+    const rows = screen.getAllByTestId("access-row");
+    expect(rows[1]).toHaveTextContent("Added by you");
+    expect(within(rows[2]!).queryByRole("button")).toBeNull();
+    expect(screen.queryByText("General access")).toBeNull();
+    expect(screen.queryByText("Editors can share")).toBeNull();
+    const menu = screen.getByRole("button", { name: /What lee@example.com can do/ });
+    fireEvent.keyDown(menu, { key: "Enter" });
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Remove access"]);
+    fireEvent.keyDown(screen.getByRole("menuitem"), { key: "Escape" });
+    await type("ann", screen.getByRole("combobox", { hidden: true, name: "Add people or groups" }));
+    pick(/Ann Bell/);
+    expect(screen.getByText(`People you add can view it. ${OWNER} decides who can edit.`)).toBeInTheDocument();
+    expect(screen.queryByLabelText("What they can do")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    await waitFor(() => expect(m.createAsset.mutateAsync).toHaveBeenCalledWith({ assetId: "ast-1", shared_with_email: "ann@example.com", permission: "viewer" }));
+  });
+
+  it("an editor whose owner shares alone is told whom to ask", () => {
+    m.sharing = { role: "none", editors_share: false, owner_email: OWNER };
+    renderDialog();
+    expect(screen.getByTestId("owner-shares")).toHaveTextContent("Olive Owner shares this one. Ask them to add people.");
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});
+
+describe("sharing with someone who has access (#2947)", () => {
+  afterEach(() => {
+    m.shares = [];
+    m.revoke.mutateAsync.mockImplementation(() => Promise.resolve({}));
+  });
+
+  it("says what it changes, and saves it", async () => {
+    m.shares = [share({ id: "lee", shared_with_email: "lee@example.com", permission: "editor" })];
+    m.directory = [{ email: "lee@example.com", first_name: "Lee", last_name: "Park", confirmed: true }];
+    renderDialog();
+    await type("lee");
+    pick(/Lee Park/);
+    expect(screen.getByTestId("share-change")).toHaveTextContent("Lee Park can edit this already.");
+    choose(/What they can do/, /Can view/);
+    expect(screen.getByTestId("share-change")).toHaveTextContent("Lee Park can edit this now. Saving changes that to Can view.");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(m.createAsset.mutateAsync).toHaveBeenCalledWith({ assetId: "ast-1", shared_with_email: "lee@example.com", permission: "viewer" }));
+  });
+
+  it("lists a person once, removes every share with them, and says what still opens it", async () => {
+    m.shares = [
+      share({ id: "one", shared_with_email: "lee@example.com" }),
+      share({ id: "two", shared_with_email: "Lee@example.com", permission: "editor", created_at: "2026-10-02T12:00:00Z" }),
+    ];
+    m.revoke.mutateAsync.mockImplementation(() => Promise.resolve({ status: "revoked", still_opens: ["the finance group has access"] }));
+    renderDialog();
+    expect(screen.getAllByTestId("access-row")).toHaveLength(2);
+    fireEvent.keyDown(screen.getByRole("button", { name: /can do: Can edit/ }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove access" }));
+    expect(await screen.findByText(/They can still open this: the finance group has access\./)).toBeInTheDocument();
+    expect(m.revoke.mutateAsync.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["one", "two"]);
   });
 });
 

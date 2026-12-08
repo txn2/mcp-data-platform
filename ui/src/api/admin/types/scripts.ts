@@ -70,7 +70,7 @@ export interface ScriptVersion {
 
 // ScriptVersionTests is a saved version's test report.
 export interface ScriptVersionTests {
-  tests: { name: string; passed: boolean; line?: number; failure?: string }[];
+  tests: { name: string; passed: boolean; line?: number; failure?: string; not_run?: boolean }[];
   passed: number;
   failed: number;
   coverage: { statements: number; covered: number; percent: number; missed_lines: number[] };

@@ -42,6 +42,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ScriptTestsView (#1972)", () => {
+  it("says tests refused a database did not run, rather than that the script failed (#2937)", () => {
+    const why = "orders-dev holds 20 test databases that could not be removed";
+    versions({ ...report, tests: [{ name: "test_rows", passed: false, line: 3, failure: why, not_run: true } as (typeof report.tests)[number]] });
+    render(<ScriptTestsView scriptId="s" version={3} source="src" owned />);
+    const box = screen.getByTestId("tests-did-not-run");
+    expect(box).toHaveTextContent(why);
+    expect(box).toHaveTextContent("Nothing in the script failed.");
+    expect(screen.getAllByText(why)).toHaveLength(1);
+  });
+
   it("lists each test with its outcome and the coverage the save kept", () => {
     versions(report);
     render(<ScriptTestsView scriptId="s" version={3} source="src" owned onShowLines={onShowLines} />);

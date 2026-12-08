@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // envs is an in-memory application.EnvironmentStore over a store's apps.
@@ -50,9 +51,14 @@ func (e *envs) SetEnvironmentRelease(_ context.Context, id string, m application
 	return nil
 }
 
-func (e *envs) SetEnvironmentApproval(_ context.Context, id, name string, requires bool, _ string) error {
+func (e *envs) SetEnvironmentRules(_ context.Context, id, name string, r application.EnvironmentRules, _ string) error {
 	env, _, _ := e.app(id).EnvironmentNamed(name)
-	env.RequiresApproval = requires
+	if r.WhoMayRelease != nil {
+		env.WhoMayRelease = *r.WhoMayRelease
+	}
+	if r.ReleasedOnly != nil {
+		env.ReleasedOnly = *r.ReleasedOnly
+	}
 	return nil
 }
 
@@ -84,7 +90,7 @@ func TestTool_EnvironmentsAndVariables(t *testing.T) {
 	require.False(t, isErr, text)
 	st.apps["shop"].Environments[0].Release = 1
 
-	text, isErr = call(t, adm, map[string]any{"command": "add_environment", "application": "shop", "environment": "stage", "after": "dev", "requires_approval": true})
+	text, isErr = call(t, adm, map[string]any{"command": "add_environment", "application": "shop", "environment": "stage", "after": "dev", "who_may_release": "people"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"stage"`)
 	text, isErr = call(t, adm, map[string]any{"command": "promote", "application": "shop", "environment": "dev"})
@@ -96,11 +102,11 @@ func TestTool_EnvironmentsAndVariables(t *testing.T) {
 
 	text, isErr = call(t, adm, map[string]any{"command": "set_environment", "application": "shop", "environment": "stage"})
 	require.True(t, isErr)
-	assert.Contains(t, text, "requires_approval")
-	text, isErr = call(t, adm, map[string]any{"command": "set_environment", "application": "shop", "environment": "stage", "requires_approval": false})
+	assert.Contains(t, text, "who_may_release")
+	text, isErr = call(t, adm, map[string]any{"command": "set_environment", "application": "shop", "environment": "stage", "who_may_release": "anyone"})
 	require.True(t, isErr)
 	assert.Contains(t, text, "APPROVAL_REQUIRED")
-	st.apps["shop"].Environments[1].RequiresApproval = false // a person, in the portal
+	st.apps["shop"].Environments[1].WhoMayRelease = releasepolicy.Anyone // a person, in the portal
 	text, isErr = call(t, adm, map[string]any{"command": "promote", "application": "shop", "environment": "dev"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"to":"stage"`)

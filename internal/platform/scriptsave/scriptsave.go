@@ -136,6 +136,9 @@ type Result struct {
 	// ChangeNeeded is true when the refusal is only that a behavior change
 	// needs a summary and the person's agreement.
 	ChangeNeeded bool `json:"change_needed,omitempty"`
+	// ChangeDescribed is true when the refusal describes a behavior change,
+	// alone or among others (#2919).
+	ChangeDescribed bool `json:"-"`
 	// ChangeSummary and ChangeAgreedBy are what the saved version carries,
 	// empty when there is nothing.
 	ChangeSummary  string `json:"-"`
@@ -169,7 +172,7 @@ func TestReport(r *scripttest.Report) *testreport.Report {
 		},
 	}
 	for _, t := range r.Tests {
-		out.Tests = append(out.Tests, testreport.Outcome{Name: t.Name, Passed: t.Passed, Line: t.Line, Failure: t.Failure})
+		out.Tests = append(out.Tests, testreport.Outcome{Name: t.Name, Passed: t.Passed, Line: t.Line, Failure: t.Failure, NotRun: t.NotRun})
 	}
 	return out
 }
@@ -177,41 +180,44 @@ func TestReport(r *scripttest.Report) *testreport.Report {
 // Refused reports whether the save is refused.
 func (r Result) Refused() bool { return r.Refusal != "" }
 
-// Check puts one save through every gate, stopping at the first that refuses.
+// Check puts one save through every gate. A refusal lists each one that could
+// be evaluated and refused (#2919), so an author fixes them in one edit.
 func (g *Gate) Check(ctx context.Context, req Request) Result {
 	res := Result{Differences: []scriptbehavior.Difference{}, Replayed: []string{}, SharedCode: []scriptshare.Match{}}
 	res.Lint = scriptlint.Check(req.Source)
-	if len(res.Lint.Refused) > 0 {
-		res.Refusal = scriptlint.Detail(res.Lint.Refused)
-		return res
-	}
 	source := res.Lint.Source
+	var refused []string
+	refuse := func(why string) bool {
+		if why != "" {
+			refused = append(refused, why)
+		}
+		return why != ""
+	}
+	if len(res.Lint.Refused) > 0 {
+		refuse(scriptlint.Detail(res.Lint.Refused))
+	}
 	if warn := passthroughFindings(source, g.CannotServe); len(warn) > 0 {
 		res.Lint.Findings = append(res.Lint.Findings, warn...)
 		res.Lint.Warnings = append(res.Lint.Warnings, warn...)
 	}
-	if res.Refusal = g.checkSchemas(ctx, req, source); res.Refusal != "" {
-		return res
+	refuse(g.checkSchemas(ctx, req, source))
+	refuse(g.checkHandlers(ctx, req, source))
+	refuse(checkLibraryReach(ctx, req, source))
+	unloadable := refuse(g.checkLibraries(ctx, req, source))
+	unloadable = refuse(g.pinResources(ctx, req, source, &res)) || unloadable
+	// A source whose loads are refused cannot be executed, so neither its
+	// tests nor what it does differently can be evaluated.
+	if !unloadable {
+		refuse(g.checkTests(ctx, req, source, &res))
+		g.compare(ctx, req, source, &res)
+		if len(res.Differences) > 0 && (strings.TrimSpace(req.ChangeSummary) == "" || !req.Agreed) {
+			res.ChangeNeeded = len(refused) == 0
+			res.ChangeDescribed = true
+			refuse(changeRefusal(res.Differences))
+		}
 	}
-	if res.Refusal = g.checkHandlers(ctx, req, source); res.Refusal != "" {
-		return res
-	}
-	if res.Refusal = checkLibraryReach(ctx, req, source); res.Refusal != "" {
-		return res
-	}
-	if res.Refusal = g.checkLibraries(ctx, req, source); res.Refusal != "" {
-		return res
-	}
-	if res.Refusal = g.pinResources(ctx, req, source, &res); res.Refusal != "" {
-		return res
-	}
-	if res.Refusal = g.checkTests(ctx, req, source, &res); res.Refusal != "" {
-		return res
-	}
-	g.compare(ctx, req, source, &res)
-	if len(res.Differences) > 0 && (strings.TrimSpace(req.ChangeSummary) == "" || !req.Agreed) {
-		res.ChangeNeeded = true
-		res.Refusal = changeRefusal(res.Differences)
+	if len(refused) > 0 {
+		res.Refusal = strings.Join(refused, "\n\n")
 		return res
 	}
 	if s := strings.TrimSpace(req.ChangeSummary); s != "" && req.Agreed {

@@ -106,7 +106,7 @@ type Deps struct {
 	IdentityApprovals appidentity.Approvals
 	PersonaOf         func(roles []string) string
 	// RenameApprovals is the queue an agent's rename of an application
-	// with an environment that requires approval waits on (#2875); nil
+	// with an environment only people release into waits on (#2875); nil
 	// refuses such a rename to an agent.
 	RenameApprovals apprename.Approvals
 	// Audit records each rename (#2875); nil records none.

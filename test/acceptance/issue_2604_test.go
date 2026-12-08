@@ -22,10 +22,10 @@ import (
 //
 // Wire forms: REST bodies are JSON objects whose fields are strings, booleans
 // and lists of strings as each route documents (environments is a list of
-// strings; public, internal_view and requires_approval are booleans and may be
+// strings; public and internal_view are booleans and may be
 // left out). manage_site takes command, site, name, environment, persona, email,
 // level and main_environment as strings, environments as a list of strings,
-// public, main and requires_approval as booleans, and files as a list of
+// public and main as booleans, and files as a list of
 // objects whose content is utf-8 text. manage_asset takes action, asset_id,
 // version and edits. A request to a site is an HTTP GET naming the hostname in Host, with
 // and without Cookie and Sec-Fetch-Site; /sites/handoff takes site, host, path
@@ -182,7 +182,7 @@ func refused2604(t *testing.T, host, cookie, what string) {
 // on the main address, is for a persona.
 func TestIssue2604_IntranetDevIsForItsDevelopersAndProdForThePersona(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2604-intranet-")
-	s.setEnv(t, s.key, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	status, got := s.rest(t, s.key, http.MethodPut, "/main-environment", map[string]any{"environment": "prod"})
 	want2559(t, "giving prod the main address", status, http.StatusOK, got)
 	s.share(t, s.key, map[string]any{"persona": personaAnalyst2604, "level": "view", "environments": []string{"prod"}})
@@ -216,7 +216,8 @@ func TestIssue2604_ClientSiteStageForTheClientAndProdPublicAfterApproval(t *test
 	s.share(t, s.key, map[string]any{"persona": personaAnalyst2604, "level": "view", "environments": []string{"dev"}})
 	s.setEnv(t, s.key, "stage", map[string]any{})
 	s.share(t, s.key, map[string]any{"email": emailKCClient, "level": "view", "environments": []string{"stage"}})
-	status, got := s.rest(t, s.key, http.MethodPost, "/domains", map[string]any{"hostname": domain, "environment": "prod", "requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
+	status, got := s.rest(t, s.key, http.MethodPost, "/domains", map[string]any{"hostname": domain, "environment": "prod"})
 	want2559(t, "adding prod's domain", status, http.StatusCreated, got)
 	if r := onHost(t, domain, http.MethodGet, "/", nil, ""); r.status == http.StatusOK {
 		t.Fatalf("a domain an agent or manager added answers before anyone made it public: %d", r.status)
@@ -253,7 +254,7 @@ func TestIssue2604_ClientSiteStageForTheClientAndProdPublicAfterApproval(t *test
 func TestIssue2604_AgentsCannotTouchWhatPeopleUse(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2604-agent-")
 	s.setEnv(t, s.key, "stage", map[string]any{})
-	s.setEnv(t, s.key, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	s.publish(t, s.key, "base")
 	s.promote(t, "dev", "stage")
 	agent := connectAs(t, s.key)
@@ -337,7 +338,7 @@ func TestIssue2604_MakingADomainPublicIsHeld(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2604-public-")
 	s.share(t, s.key, map[string]any{"email": emailPeer2604, "level": "manage"})
 	s.setEnv(t, s.key, "stage", map[string]any{})
-	s.setEnv(t, s.key, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	stage, prod := "stage."+s.name+".example.test", "www."+s.name+".example.test"
 	for host, env := range map[string]string{stage: "stage", prod: "prod"} {
 		status, got := s.rest(t, s.key, http.MethodPost, "/domains", map[string]any{"hostname": host, "environment": env})

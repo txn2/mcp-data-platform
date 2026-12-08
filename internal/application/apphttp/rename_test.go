@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 )
 
@@ -105,7 +106,7 @@ func TestRename_AnAgentsRenameThroughTheAPIWaits(t *testing.T) {
 	sv, st := renameServer()
 	sv.who = &application.Actor{Email: "jane@example.com"}
 	require.Equal(t, http.StatusOK, sv.do(t, "POST", Prefix, `{"name":"shop-dev","environments":["dev","prod"]}`).Code)
-	st.apps["shop-dev"].Environments[1].RequiresApproval = true
+	st.apps["shop-dev"].Environments[1].WhoMayRelease = releasepolicy.People
 	r := httptest.NewRequestWithContext(selfcall.MarkTool(context.Background()), "PATCH", Prefix+"/shop-dev", strings.NewReader(`{"rename_to":"shop"}`))
 	w := httptest.NewRecorder()
 	sv.mux.ServeHTTP(w, r)

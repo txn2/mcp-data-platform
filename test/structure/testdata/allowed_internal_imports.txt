@@ -24,6 +24,12 @@ internal/admin/apiknowledgeapi -> internal/logsan
 internal/admin/apiknowledgeapi -> pkg/audit
 internal/admin/apiknowledgeapi -> pkg/middleware
 internal/admin/apiknowledgeapi -> pkg/portal/knowledgepage
+internal/admin/apireadopapi -> internal/apireadop
+internal/admin/apireadopapi -> internal/httpjson
+internal/admin/apireadopapi -> internal/logsan
+internal/admin/apireadopapi -> internal/reqlog
+internal/admin/apireadopapi -> pkg/audit
+internal/admin/apireadopapi -> pkg/middleware
 internal/admin/apiroutesapi -> internal/httpjson
 internal/admin/apiroutesapi -> pkg/registry
 internal/admin/apiroutesapi -> pkg/toolkits/apigateway
@@ -179,6 +185,8 @@ internal/apiknowledge -> internal/unarchive
 internal/apiknowledge -> internal/untrusted
 internal/apiknowledge -> pkg/portal/knowledgepage
 internal/apiknowledge -> pkg/script
+internal/apireadop -> internal/logsan
+internal/apireadop -> internal/pathtemplate
 internal/appdbconsole -> internal/pglex
 internal/appdbconsole -> pkg/toolkits/postgres
 internal/appdbdrift -> pkg/toolkits/postgres
@@ -191,6 +199,8 @@ internal/appdbwatch -> internal/platform/settingsjson
 internal/appdbwatch -> pkg/notification
 internal/appdbwatch -> pkg/observability
 internal/appdbwatch -> pkg/toolkit
+internal/appdbwatch -> pkg/toolkits/postgres
+internal/application -> internal/releasepolicy
 internal/application/appbundle -> internal/application
 internal/application/appbundle -> internal/application/appsvc
 internal/application/appbundle -> internal/endpoint/epbinding
@@ -237,6 +247,7 @@ internal/application/appidentity -> internal/approval
 internal/application/appidentity -> internal/endpoint/ephttp
 internal/application/appidentity -> internal/endpoint/eprun
 internal/application/appidentity -> internal/logsan
+internal/application/appidentity -> internal/releasepolicy
 internal/application/appidentity -> pkg/oidcdiscovery
 internal/application/appprepare -> internal/application
 internal/application/appprepare -> internal/application/appschema
@@ -254,6 +265,7 @@ internal/application/apprename -> internal/application
 internal/application/apprename -> internal/application/appsvc
 internal/application/apprename -> internal/approval
 internal/application/apprename -> internal/persondecide
+internal/application/apprename -> internal/releasepolicy
 internal/application/apprename -> pkg/audit
 internal/application/apprename -> pkg/middleware
 internal/application/apprunrole -> internal/application
@@ -281,6 +293,7 @@ internal/application/appsvc -> internal/platform/scriptflow/sqlread
 internal/application/appsvc -> internal/platform/scriptlib
 internal/application/appsvc -> internal/platform/scriptsave
 internal/application/appsvc -> internal/portal/portaldomain
+internal/application/appsvc -> internal/releasepolicy
 internal/application/appsvc -> internal/site
 internal/application/appsvc -> pkg/script
 internal/application/apptool -> internal/application
@@ -288,6 +301,7 @@ internal/application/apptool -> internal/application/appidentity
 internal/application/apptool -> internal/application/apprename
 internal/application/apptool -> internal/application/appsvc
 internal/application/apptool -> internal/persondecide
+internal/application/apptool -> internal/releasepolicy
 internal/application/apptool -> internal/wirejson
 internal/application/apptool -> pkg/middleware
 internal/application/apptool -> pkg/toolkit
@@ -655,8 +669,10 @@ internal/httpserver/alertwire -> pkg/persona
 internal/httpserver/alertwire -> pkg/platform
 internal/httpserver/alertwire -> pkg/user
 internal/httpserver/apichangewire -> internal/admin/apichangeapi
+internal/httpserver/apichangewire -> internal/admin/apireadopapi
 internal/httpserver/apichangewire -> internal/admin/catalogapi
 internal/httpserver/apichangewire -> internal/apichange
+internal/httpserver/apichangewire -> internal/apireadop
 internal/httpserver/apichangewire -> internal/logsan
 internal/httpserver/apichangewire -> internal/platform/notifydelivery
 internal/httpserver/apichangewire -> internal/upstreamwarn
@@ -739,6 +755,7 @@ internal/httpserver/assetwire -> internal/portal/access
 internal/httpserver/assetwire -> internal/portal/assetbulk
 internal/httpserver/assetwire -> internal/portal/assetlinks
 internal/httpserver/assetwire -> internal/portal/assetpublish
+internal/httpserver/assetwire -> internal/portal/assetshare
 internal/httpserver/assetwire -> internal/portal/assetsimilar
 internal/httpserver/assetwire -> internal/portal/assetstatus
 internal/httpserver/assetwire -> internal/portal/assettags
@@ -990,6 +1007,7 @@ internal/httpserver/resourcesharewire -> pkg/persona
 internal/httpserver/resourcesharewire -> pkg/platform
 internal/httpserver/resourcesharewire -> pkg/portal
 internal/httpserver/resourcesharewire -> pkg/resource
+internal/httpserver/savegatewire -> internal/apireadop
 internal/httpserver/savegatewire -> internal/application/appstore
 internal/httpserver/savegatewire -> internal/endpoint/epcmd
 internal/httpserver/savegatewire -> internal/httpserver/scripthttp/handlerhttp
@@ -1104,6 +1122,7 @@ internal/httpserver/sitehttp -> internal/logsan
 internal/httpserver/sitehttp -> internal/objectobs
 internal/httpserver/sitehttp -> internal/platform/settingsjson
 internal/httpserver/sitehttp -> internal/portal/portalperm
+internal/httpserver/sitehttp -> internal/releasepolicy
 internal/httpserver/sitehttp -> internal/reqlog
 internal/httpserver/sitehttp -> internal/selfcall
 internal/httpserver/sitehttp -> internal/site
@@ -1802,6 +1821,11 @@ internal/platform/reviewalert -> pkg/toolkits/knowledge
 internal/platform/routepolicy -> pkg/middleware
 internal/platform/routepolicy -> pkg/persona
 internal/platform/runcontrol -> pkg/script
+internal/platform/schedulefire -> internal/application/appenv
+internal/platform/schedulefire -> pkg/script
+internal/platform/schedulefire/firestore -> internal/logsan
+internal/platform/schedulefire/firestore -> internal/runstate
+internal/platform/schedulefire/firestore -> pkg/script
 internal/platform/schemagate -> internal/bgloop
 internal/platform/schemagate -> internal/logsan
 internal/platform/schemagate -> internal/sqltables
@@ -1817,6 +1841,7 @@ internal/platform/scriptalert -> internal/notification/notifyalert
 internal/platform/scriptalert -> pkg/notification
 internal/platform/scriptalloc -> internal/platform/scriptguard
 internal/platform/scriptalloc -> internal/scriptprintf
+internal/platform/scriptbase64 -> internal/platform/scriptguard
 internal/platform/scriptbehavior -> internal/platform/scriptrec
 internal/platform/scriptbehavior -> internal/platform/scriptrun
 internal/platform/scriptbehavior -> internal/platform/scripttest
@@ -1830,6 +1855,7 @@ internal/platform/scriptcontract -> internal/refscheme
 internal/platform/scriptcontract -> pkg/script
 internal/platform/scriptdialect -> internal/platform/scriptalloc
 internal/platform/scriptdialect -> internal/scriptprintf
+internal/platform/scriptdraft -> internal/apireadop
 internal/platform/scriptdraft -> internal/application/appenv
 internal/platform/scriptdraft -> internal/platform/scriptdialect
 internal/platform/scriptdraft -> internal/platform/scriptlib
@@ -1865,6 +1891,8 @@ internal/platform/scriptexec -> internal/notification/notifyprefs
 internal/platform/scriptexec -> internal/notification/notifyqueue
 internal/platform/scriptexec -> internal/pglisten
 internal/platform/scriptexec -> internal/platform/integration
+internal/platform/scriptexec -> internal/platform/schedulefire
+internal/platform/scriptexec -> internal/platform/schedulefire/firestore
 internal/platform/scriptexec -> internal/platform/scriptadmit
 internal/platform/scriptexec -> internal/platform/scriptalert
 internal/platform/scriptexec -> internal/platform/scriptguard
@@ -1897,6 +1925,7 @@ internal/platform/scriptexec -> pkg/textpatch
 internal/platform/scriptexec -> pkg/toolkit
 internal/platform/scriptfail -> internal/platform/scriptguard
 internal/platform/scriptfail -> internal/platform/scriptsession
+internal/platform/scriptfind -> internal/refscheme
 internal/platform/scriptflow -> internal/platform/scriptdialect
 internal/platform/scriptflow -> internal/platform/scriptflow/flowdoc
 internal/platform/scriptflow -> internal/platform/scriptflow/graphcache
@@ -1929,6 +1958,7 @@ internal/platform/scripthandler -> internal/endpoint/epform
 internal/platform/scripthandler -> internal/logsan
 internal/platform/scripthandler -> internal/platform/callhandler
 internal/platform/scripthandler -> internal/platform/integration
+internal/platform/scripthandler -> internal/platform/schedulefire
 internal/platform/scripthandler -> internal/platform/scriptevents
 internal/platform/scripthandler -> internal/platform/scriptevents/sourcerule
 internal/platform/scripthandler -> internal/platform/scriptlib
@@ -1945,6 +1975,7 @@ internal/platform/scriptincident -> pkg/script
 internal/platform/scriptindex -> internal/textchunk
 internal/platform/scriptindex -> pkg/indexjobs
 internal/platform/scriptindex -> pkg/script
+internal/platform/scriptlayer -> internal/apireadop
 internal/platform/scriptlayer -> internal/application/appenv
 internal/platform/scriptlayer -> internal/endpoint/epcmd
 internal/platform/scriptlayer -> internal/endpoint/eppreview
@@ -1962,11 +1993,14 @@ internal/platform/scriptlayer -> internal/platform/scriptbgdraft
 internal/platform/scriptlayer -> internal/platform/scriptcontract
 internal/platform/scriptlayer -> internal/platform/scriptdraft
 internal/platform/scriptlayer -> internal/platform/scriptexamples
+internal/platform/scriptlayer -> internal/platform/scriptfind
+internal/platform/scriptlayer -> internal/platform/scriptfmt
 internal/platform/scriptlayer -> internal/platform/scriptgrant
 internal/platform/scriptlayer -> internal/platform/scripthandler
 internal/platform/scriptlayer -> internal/platform/scriptindex
 internal/platform/scriptlayer -> internal/platform/scriptlayer/handlercmd
 internal/platform/scriptlayer -> internal/platform/scriptlayer/runview
+internal/platform/scriptlayer -> internal/platform/scriptlayer/scriptschema
 internal/platform/scriptlayer -> internal/platform/scriptlib
 internal/platform/scriptlayer -> internal/platform/scriptlint
 internal/platform/scriptlayer -> internal/platform/scriptpace
@@ -1998,6 +2032,13 @@ internal/platform/scriptlayer/handlercmd -> internal/platform/callhandler
 internal/platform/scriptlayer/handlercmd -> internal/platform/scripthandler
 internal/platform/scriptlayer/runview -> internal/runstate
 internal/platform/scriptlayer/runview -> pkg/script
+internal/platform/scriptlayer/scriptschema -> internal/endpoint/epcmd
+internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/handlercmd
+internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/runview
+internal/platform/scriptlayer/scriptschema -> internal/platform/scriptrename
+internal/platform/scriptlayer/scriptschema -> internal/platform/scriptshare
+internal/platform/scriptlayer/scriptschema -> pkg/script
+internal/platform/scriptlayer/scriptschema -> pkg/textpatch
 internal/platform/scriptlib -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptfmt
@@ -2051,6 +2092,7 @@ internal/platform/scriptrun -> internal/outbound
 internal/platform/scriptrun -> internal/platform/exportlibrary
 internal/platform/scriptrun -> internal/platform/exportrefs
 internal/platform/scriptrun -> internal/platform/exporttable
+internal/platform/scriptrun -> internal/platform/scriptbase64
 internal/platform/scriptrun -> internal/platform/scriptdecide
 internal/platform/scriptrun -> internal/platform/scriptdialect
 internal/platform/scriptrun -> internal/platform/scriptenv
@@ -2409,6 +2451,12 @@ internal/portal/assetrefs -> pkg/contenttype
 internal/portal/assetrefs -> pkg/portal/knowledgepage
 internal/portal/assetrefs -> pkg/resource
 internal/portal/assetrefstore -> internal/portal/assetrefs
+internal/portal/assetshare -> internal/httpjson
+internal/portal/assetshare -> internal/logsan
+internal/portal/assetshare -> internal/personaname
+internal/portal/assetshare -> internal/portal/access
+internal/portal/assetshare -> internal/portal/portaldomain
+internal/portal/assetshare -> internal/reqlog
 internal/portal/assetsimilar -> internal/portal/portaldomain
 internal/portal/assetsimilar -> internal/portal/reachstore
 internal/portal/assetsources -> internal/gqlschema
@@ -2532,6 +2580,7 @@ internal/portal/sharecache -> pkg/blobserve
 internal/portal/sharecache -> pkg/portal/shareaccess
 internal/portal/sharelink -> internal/httpjson
 internal/portal/sharelink -> internal/portal/access
+internal/portal/sharelink -> internal/portal/assetshare
 internal/portal/sharelink -> internal/portal/portaldomain
 internal/portal/sharelink -> pkg/prompt
 internal/portal/threadreach -> internal/portal/access
@@ -2599,6 +2648,7 @@ internal/site/sitecrawl -> internal/site/siteconfig
 internal/site/sitecrawl -> internal/site/sitesvc
 internal/site/siteenv -> internal/approval
 internal/site/siteenv -> internal/persondecide
+internal/site/siteenv -> internal/releasepolicy
 internal/site/siteenv -> internal/site
 internal/site/siteenv -> internal/site/sitestatus
 internal/site/siteenv -> internal/site/sitesvc
@@ -2624,6 +2674,9 @@ internal/site/sitegw -> internal/wirejson
 internal/site/sitegw -> pkg/blobserve
 internal/site/sitegw -> pkg/observability
 internal/site/sitegw -> pkg/portal/shareguest
+internal/site/sitepatch -> internal/site
+internal/site/sitepatch -> pkg/contenttype
+internal/site/sitepatch -> pkg/textpatch
 internal/site/sitepath -> internal/site
 internal/site/sitepath -> internal/site/sitebuild
 internal/site/siteprune -> internal/advisorylock
@@ -2658,6 +2711,7 @@ internal/site/sitesvc -> internal/site/siteaccess
 internal/site/sitesvc -> internal/site/sitebuild
 internal/site/sitesvc -> internal/site/siteconfig
 internal/site/sitesvc -> internal/site/sitefs
+internal/site/sitesvc -> internal/site/sitepatch
 internal/site/sitesvc -> internal/site/sitepath
 internal/site/sitesvc -> internal/site/siterender
 internal/site/sitesvc -> internal/site/sitestore
@@ -2671,12 +2725,14 @@ internal/site/sitetile/tilepage -> internal/site
 internal/site/sitetool -> internal/bucketsource
 internal/site/sitetool -> internal/logsan
 internal/site/sitetool -> internal/persondecide
+internal/site/sitetool -> internal/releasepolicy
 internal/site/sitetool -> internal/site
 internal/site/sitetool -> internal/site/sitebuild
 internal/site/sitetool -> internal/site/sitebuild/pkgmap
 internal/site/sitetool -> internal/site/sitebuild/sourcemap
 internal/site/sitetool -> internal/site/sitecrawl
 internal/site/sitetool -> internal/site/siteenv
+internal/site/sitetool -> internal/site/sitepatch
 internal/site/sitetool -> internal/site/siterouting
 internal/site/sitetool -> internal/site/sitesvc
 internal/site/sitetool -> internal/site/sitetraffic
@@ -3235,6 +3291,7 @@ pkg/portal -> internal/platform/callrecord
 pkg/portal -> internal/portal/access
 pkg/portal -> internal/portal/assetrefapi
 pkg/portal -> internal/portal/assetrefs
+pkg/portal -> internal/portal/assetshare
 pkg/portal -> internal/portal/callapi
 pkg/portal -> internal/portal/contenturl
 pkg/portal -> internal/portal/embedhosts
@@ -3468,6 +3525,7 @@ pkg/toolkits/portal -> internal/portal/access
 pkg/toolkits/portal -> internal/portal/assetbulk
 pkg/toolkits/portal -> internal/portal/assetpublish
 pkg/toolkits/portal -> internal/portal/assetrefs
+pkg/toolkits/portal -> internal/portal/assetshare
 pkg/toolkits/portal -> internal/portal/assetsimilar
 pkg/toolkits/portal -> internal/portal/assetstatus
 pkg/toolkits/portal -> internal/portal/assettags
@@ -3479,6 +3537,7 @@ pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
 pkg/toolkits/portal -> internal/selfcall
 pkg/toolkits/portal -> internal/site
+pkg/toolkits/portal -> internal/site/sitepatch
 pkg/toolkits/portal -> internal/sourcecheck
 pkg/toolkits/portal -> internal/toolhelp
 pkg/toolkits/portal -> internal/wirejson

@@ -3,6 +3,7 @@ package scriptlayer
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -40,9 +41,6 @@ const (
 // is not a draft, it is a typo, and keeping it out means every stored version
 // is one a reviewer could meaningfully read.
 func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
-	if errResult := h.sourceFromRef(ctx, &input); errResult != nil {
-		return errResult, nil, nil
-	}
 	sc := &script.Script{
 		Name: input.Name, DisplayName: input.DisplayName, Description: input.Description,
 		Category: derefOr(input.Category), Source: input.Source, Params: input.Params,
@@ -139,12 +137,18 @@ func orEmpty(v []string) []string {
 // caller sent is decided by their zero value except for enabled, which is a
 // pointer precisely because false is a meaningful value.
 func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
-	if errResult := h.sourceFromRef(ctx, &input); errResult != nil {
-		return errResult, nil, nil
-	}
 	existing, errResult := h.editable(ctx, input)
 	if errResult != nil {
 		return errResult, nil, nil
+	}
+	if input.Source == "" && (input.UserAgreed || input.ChangeSummary != "") {
+		p, errResult := h.resume(ctx, existing, &input)
+		if errResult != nil {
+			return errResult, nil, nil
+		}
+		if p != nil {
+			input.Source, input.UserAgreed = p.Source, input.UserAgreed && p.Agreed(p.Source)
+		}
 	}
 	before := *existing
 	gated, errResult := h.applyUpdates(ctx, existing, input)
@@ -167,19 +171,7 @@ func (h *Handle) applyUpdates(ctx context.Context, sc *script.Script, input mana
 	if errResult != nil {
 		return nil, errResult
 	}
-	if input.Params != nil {
-		sc.Params = input.Params
-	}
-	if input.Tags != nil {
-		sc.Tags = input.Tags
-	}
-	applyStringFields(sc, input)
-	if input.Enabled != nil {
-		sc.Enabled = *input.Enabled
-	}
-	if input.Exclusive != nil {
-		sc.Exclusive = *input.Exclusive
-	}
+	applyFields(sc, input)
 	if input.EventSource != nil {
 		return nil, errorResult("event_source on update was removed: run the script for a webhook source with " +
 			"handler_set kind=webhook event_source=<source> (#2434)")
@@ -203,20 +195,37 @@ func (h *Handle) gateSource(ctx context.Context, sc *script.Script, source, what
 		return nil, nil
 	}
 	if report := scriptrun.Validate(source); !report.OK {
-		result, _, _ := jsonResult(refusedReport("the source does not parse, so "+what+" was not saved", report))
+		out := refusedReport("the source does not parse, so "+what+" was not saved", report)
+		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, scriptpending.Change{Source: source}, out))
 		return nil, result
 	}
 	gated := h.gate.Check(ctx, h.saveRequest(ctx, sc, sc.Name, source, input))
 	if gated.Refused() {
-		result, _, _ := jsonResult(saveRefusal(ctx, gated, input.Verbose))
+		kept := scriptpending.Change{Source: cmp.Or(gated.Lint.Source, source)}
+		if gated.ChangeDescribed {
+			kept.Described = scriptpending.Digest(kept.Source)
+		}
+		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, kept, saveRefusal(ctx, gated, input.Verbose)))
 		return nil, result
 	}
 	gated.Apply(sc)
 	return &gated, nil
 }
 
-// applyStringFields copies the plain descriptive fields a caller sent.
-func applyStringFields(sc *script.Script, input manageScriptInput) {
+// applyFields copies the fields besides the source that a caller sent.
+func applyFields(sc *script.Script, input manageScriptInput) {
+	if input.Params != nil {
+		sc.Params = input.Params
+	}
+	if input.Tags != nil {
+		sc.Tags = input.Tags
+	}
+	if input.Enabled != nil {
+		sc.Enabled = *input.Enabled
+	}
+	if input.Exclusive != nil {
+		sc.Exclusive = *input.Exclusive
+	}
 	if input.DisplayName != "" {
 		sc.DisplayName = input.DisplayName
 	}
@@ -255,6 +264,7 @@ func (h *Handle) persist(ctx context.Context, before, after *script.Script, extr
 	}
 	if after.Source != before.Source {
 		h.keepRecordings(ctx, after)
+		h.dropChange(ctx, after)
 	}
 	out := map[string]any{fieldName: after.Name, fieldVersion: after.Version}
 	maps.Copy(out, extra)
@@ -332,7 +342,17 @@ func (h *Handle) handleGet(ctx context.Context, input manageScriptInput) (*mcp.C
 		}
 		return errResult, nil, nil
 	}
+	if !sc.OwnedBy(resolveEmail(ctx)) && input.OwnerEmail == "" {
+		// The caller's own pending create of the name comes before another
+		// person's script of it.
+		if p := h.pendingCreate(ctx, input); p != nil {
+			return jsonResult(p.Fields())
+		}
+	}
 	fields := scriptFields(sc)
+	if p := h.change(ctx, sc); p != nil {
+		fields["pending_change"] = map[string]any{"base_version": p.BaseVersion, fieldSource: p.Source, "updated_at": p.UpdatedAt}
+	}
 	// The runs are the owner's: what a run returned and logged was produced
 	// with its author's roles (#1866).
 	if h.ownsOrAdmin(ctx, sc) {
@@ -625,4 +645,89 @@ func (h *Handle) patchPending(ctx context.Context, input manageScriptInput, p *s
 		Category: p.Category, Params: p.Params, Tags: p.Tags, Source: res.Body,
 		ChangeSummary: input.ChangeSummary, UserAgreed: input.UserAgreed, Verbose: input.Verbose,
 	})
+}
+
+// change is the caller's pending change to sc (#2919), nil for none.
+func (h *Handle) change(ctx context.Context, sc *script.Script) *scriptpending.Change {
+	if h.changes == nil {
+		return nil
+	}
+	p, err := h.changes.GetChange(ctx, sc.ID, resolveEmail(ctx))
+	if err != nil {
+		slog.WarnContext(ctx, "scripts: reading a pending change failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return nil
+	}
+	return p
+}
+
+// resume is the caller's pending change to sc, for a call that carries it on,
+// its other fields read into the ones input does not send. Nil with none, or
+// when the call drops it; refused when the saved version moved since.
+func (h *Handle) resume(ctx context.Context, sc *script.Script, input *manageScriptInput) (*scriptpending.Change, *mcp.CallToolResult) {
+	p := h.change(ctx, sc)
+	if p == nil {
+		return nil, nil
+	}
+	moved := p.BaseVersion != sc.Version
+	if (moved || input.DiscardPending) && !input.DryRun {
+		h.dropChange(ctx, sc)
+	}
+	if input.DiscardPending {
+		return nil, nil
+	}
+	if moved {
+		return nil, errorResult(p.Moved(sc.Version))
+	}
+	kept, err := overKept(p.Fields, *input)
+	if err != nil {
+		return nil, errorResult("the pending change could not be read; drop it with discard_pending=true")
+	}
+	*input = kept
+	return p, nil
+}
+
+// keptFields is what an update sends besides its source.
+func keptFields(in manageScriptInput) manageScriptInput {
+	return manageScriptInput{
+		DisplayName: in.DisplayName, Description: in.Description, Category: in.Category,
+		Params: in.Params, Tags: in.Tags, Enabled: in.Enabled, Exclusive: in.Exclusive, Command: in.Command,
+	}
+}
+
+// keepChange keeps an edit of sc the gates refused and says so on the refusal.
+func (h *Handle) keepChange(ctx context.Context, sc *script.Script, input manageScriptInput, kept scriptpending.Change, out map[string]any) map[string]any {
+	if h.changes == nil || sc.ID == "" {
+		return out
+	}
+	fields, err := json.Marshal(keptFields(input))
+	if err == nil {
+		kept.ScriptID, kept.Author, kept.BaseVersion, kept.Fields = sc.ID, resolveEmail(ctx), sc.Version, fields
+		err = h.changes.PutChange(ctx, kept)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "scripts: keeping a refused change failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return out
+	}
+	out["pending"] = scriptpending.ChangeNotice(sc.Name)
+	return out
+}
+
+// dropChange removes the caller's pending change to sc.
+func (h *Handle) dropChange(ctx context.Context, sc *script.Script) {
+	if h.changes == nil {
+		return
+	}
+	if err := h.changes.DeleteChange(ctx, sc.ID, resolveEmail(ctx)); err != nil {
+		slog.WarnContext(ctx, "scripts: removing a pending change failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
+}
+
+// overKept is a kept change's fields with input's over them.
+func overKept(fields []byte, input manageScriptInput) (manageScriptInput, error) {
+	kept := input
+	sent, err := json.Marshal(keptFields(input))
+	if err == nil {
+		err = errors.Join(json.Unmarshal(fields, &kept), json.Unmarshal(sent, &kept))
+	}
+	return kept, err //nolint:wrapcheck // the caller says what could not be read
 }

@@ -245,10 +245,10 @@ func TestPortalRunScript_RunsWhatItsEnvironmentReleased(t *testing.T) {
 		deps.Handlers = &scripthandler.Service{Environments: env}
 		return servePortalRequest(t, deps, http.MethodPost, runPath, `{"params":{"source":"warehouse"}}`), runs
 	}
-	gated := appenv.Script{OK: true, Environment: "prod", Last: true, RequiresApproval: true}
+	gated := appenv.Script{OK: true, Environment: "prod", Last: true, ReleasedOnly: true}
 	rec, runs := run(gatedEnv{s: gated})
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), "requires approval")
+	assert.Contains(t, rec.Body.String(), "runs released versions only")
 	assert.Nil(t, runs.queued)
 
 	gated.Version = 3

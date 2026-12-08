@@ -1,6 +1,7 @@
 package toolwrite
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -151,6 +152,29 @@ func TestClassify_InvokeEndpointByMethod(t *testing.T) {
 			assert.Equal(t, tc.write, got.Writes)
 			assert.True(t, got.Declared)
 		})
+	}
+}
+
+func TestClassify_AnOverriddenMethodWrites(t *testing.T) {
+	c := Classifier{OnlyReads: func(map[string]any) bool { return true }}
+	for _, method := range []string{"GET", "POST"} {
+		base := func() map[string]any { return map[string]any{"method": method, "path": "/search"} }
+		assert.False(t, c.Classify(ToolInvokeEndpoint, base()).Writes, method)
+		for _, extra := range []map[string]any{
+			{"headers": map[string]any{"x-http-method-override": "DELETE"}},
+			{"headers": map[string]any{"X-HTTP-Method": "DELETE"}},
+			{"headers": map[string]any{"X-Method-Override": "PUT"}},
+			{"query_params": map[string]any{"_method": "delete"}},
+			{"query_params": map[string]any{"X-HTTP-Method-Override": "DELETE"}},
+			{"path": "/search?a=1&_method=DELETE"},
+		} {
+			args := base()
+			maps.Copy(args, extra)
+			assert.True(t, c.Classify(ToolInvokeEndpoint, args).Writes, "%s %v", method, extra)
+		}
+		args := base()
+		args["query_params"], args["headers"] = map[string]any{"method": "card"}, map[string]any{"Accept": "text/csv"}
+		assert.False(t, c.Classify(ToolInvokeEndpoint, args).Writes, "an ordinary parameter named method")
 	}
 }
 

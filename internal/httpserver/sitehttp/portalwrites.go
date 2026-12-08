@@ -10,6 +10,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
@@ -384,7 +385,7 @@ func (a *portalAPI) rollback(w http.ResponseWriter, r *http.Request) {
 // setEnvironment handles PUT /api/v1/portal/sites/{site}/environments/{name}.
 //
 // @Summary      Create or change an environment
-// @Description  Creates the environment, or changes whether everyone internal may open it, whether promoting to it needs approval, how many releases it keeps (keep_releases: a whole number, 0 for every release, or "default"; the owner and administrators only, since a lower limit removes rollback history at the next sweep), and whether agents may promote into it (agents_may_promote, administrators only). status takes it offline (message, back_at: every address answers 503), redirects it (redirect_to, keep_path: every address answers 302) or brings it online; never dev, and the release pointer is untouched. A redirect on an environment that requires approval, by someone who is not an administrator, waits in Approvals (status awaiting_approval) until approved, after which the same request succeeds. rename_to renames an environment between dev and prod, alone, moving every reference to its name. Only an administrator takes the approval rule off.
+// @Description  Creates the environment, or changes whether everyone internal may open it, who may release into it (who_may_release: anyone who manages the site, agents and scripts included, or people; only an administrator sets anyone), how many releases it keeps (keep_releases: a whole number, 0 for every release, or "default"; the owner and administrators only, since a lower limit removes rollback history at the next sweep). requires_approval, kept by environments that had it before who_may_release, is turned off here by an administrator and never on. status takes it offline (message, back_at: every address answers 503), redirects it (redirect_to, keep_path: every address answers 302) or brings it online; never dev, and the release pointer is untouched. A redirect on an environment that requires approval, by someone who is not an administrator, waits in Approvals (status awaiting_approval) until approved, after which the same request succeeds. rename_to renames an environment between dev and prod, alone, moving every reference to its name.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
@@ -414,7 +415,7 @@ func (a *portalAPI) setEnvironment(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := a.changeEnvironment(r, c, in, keep)
 	args := map[string]any{paramSite: r.PathValue(paramSite), paramEnv: r.PathValue("name")}
-	for k, v := range map[string]string{"status": in.Status, "rename_to": in.RenameTo, "redirect_to": in.RedirectTo} {
+	for k, v := range map[string]string{"status": in.Status, "rename_to": in.RenameTo, "redirect_to": in.RedirectTo, releasepolicy.Key: in.WhoMayRelease} {
 		if v != "" {
 			args[k] = v
 		}
@@ -461,8 +462,8 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 	out := &environmentOutcome{Status: sitesvc.StatusDone}
 	if in.settings() || in.Status == "" {
 		res, err := a.ops().SetEnvironment(ctx, c.actor, ref, name, sitesvc.EnvironmentChange{
-			RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, AgentsMayPromote: in.AgentsMayPromote,
-			Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in.After), Access: accessOf(in.Access),
+			RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, WhoMayRelease: optionalText(in.WhoMayRelease),
+			Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in.After), Access: optionalText(in.Access),
 		})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // the service's error, answered by fail
@@ -570,7 +571,7 @@ func (a *portalAPI) fullView(ctx context.Context, c *caller, st *site.Site) (Sit
 // addDomain handles POST /api/v1/portal/sites/{site}/domains.
 //
 // @Summary      Add a domain
-// @Description  Maps a hostname to one of the site's environments, creating the environment when it does not exist (placed by after, #2617), and applying requires_approval to one that does. It routes as soon as it is added, private unless public is asked for (#2619); making it public is the owner's or an administrator's, and where the environment requires approval someone who is not an administrator adds it private and a request goes to Approvals. The deployment's administrator adds the ingress.
+// @Description  Maps a hostname to one of the site's environments, creating the environment when it does not exist (placed by after, #2617). It routes as soon as it is added, private unless public is asked for (#2619); making it public is the owner's or an administrator's, and where the environment requires approval someone who is not an administrator adds it private and a request goes to Approvals. The deployment's administrator adds the ingress.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
@@ -594,7 +595,7 @@ func (a *portalAPI) addDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := a.ops().AddDomainWithRole(r.Context(), c.actor, sitesvc.DomainRequest{
-		Hostname: in.Hostname, Site: r.PathValue(paramSite), Environment: in.Environment, RequiresApproval: in.RequiresApproval,
+		Hostname: in.Hostname, Site: r.PathValue(paramSite), Environment: in.Environment,
 		Public: in.Public, Reason: in.Reason, Place: placeOf(in.After),
 	}, siteenv.DomainRole{Primary: in.Primary, Mode: in.Mode})
 	a.record(r.Context(), c, sitetool.CmdAddDomain, map[string]any{paramSite: r.PathValue(paramSite), "hostname": in.Hostname}, err)
@@ -848,8 +849,8 @@ func shareLink(_ context.Context, svc *sitesvc.Service, st *site.Site, g *site.G
 	return svc.Addressing().OwnAddress(st)
 }
 
-// accessOf is an environment body's access as a change, nil when unset.
-func accessOf(v string) *string {
+// optionalText is a body's text as a change, nil when unset.
+func optionalText(v string) *string {
 	if v == "" {
 		return nil
 	}

@@ -147,6 +147,36 @@ describe("Site environments (#2604)", () => {
     expect(settings).toHaveTextContent("add a domain and make that domain public on the Domains tab");
   });
 
+  it("says who may release, and an administrator lets anyone (#2938)", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    open();
+    expect(await screen.findByTestId("env-release-rule-dev")).toHaveTextContent("Anyone who manages this site may release here, agents and scripts included.");
+    const stage = await screen.findByTestId("env-stage");
+    expect(screen.getByTestId("env-release-rule-stage")).toHaveTextContent("Only people may release here. An agent asks, and a person answers.");
+    fireEvent.click(within(stage).getByRole("button", { name: "Settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "stage settings" });
+    expect(within(dialog).queryByText("Send promotions to Approvals")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Anyone who manages it" }));
+    expect(dialog).toHaveTextContent("Any agent working for someone who manages this site can change what visitors see here.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PUT" && r.path.endsWith("/environments/stage"))?.body).toMatchObject({ who_may_release: "anyone" }));
+    expect(sent.find((r) => r.method === "PUT" && r.path.endsWith("/environments/stage"))?.body).not.toHaveProperty("requires_approval");
+  });
+
+  it("turns off promotions through Approvals where an environment still has them", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    open();
+    const prod = await screen.findByTestId("env-prod");
+    expect(screen.getByTestId("env-release-rule-prod")).toHaveTextContent("A promotion by someone who is not an administrator waits in Approvals.");
+    fireEvent.click(within(prod).getByRole("button", { name: "Settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "prod settings" });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Send promotions to Approvals/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PUT" && r.path.endsWith("/environments/prod"))?.body).toMatchObject({ requires_approval: false }));
+  });
+
   it("promotes prod from the environment before it, naming its release, with nothing to choose", async () => {
     const sent = serve();
     signIn("admin@example.com", true);
@@ -175,7 +205,7 @@ describe("Site environments (#2604)", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: "After stage" }));
     expect(within(dialog).queryByRole("radio", { name: "After prod" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create environment" }));
-    await waitFor(() => expect(sent.find((r) => r.method === "PUT" && r.path === "/api/v1/portal/sites/marketing/environments/qa")?.body).toEqual({ requires_approval: false, after: "stage" }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PUT" && r.path === "/api/v1/portal/sites/marketing/environments/qa")?.body).toEqual({ after: "stage" }));
 
     const qa = await screen.findByTestId("env-qa");
     expect(screen.getAllByTestId(/^env-(dev|stage|qa|prod)$/).map((e) => e.dataset.testid)).toEqual(["env-dev", "env-stage", "env-qa", "env-prod"]);
@@ -224,7 +254,7 @@ describe("Site environments (#2604)", () => {
     expect(within(dialog).queryByRole("radio", { name: "Public" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create environment" }));
     await waitFor(() =>
-      expect(sent.find((r) => r.method === "PUT" && r.path === "/api/v1/portal/sites/marketing/environments/review")?.body).toEqual({ requires_approval: false, after: "dev" }),
+      expect(sent.find((r) => r.method === "PUT" && r.path === "/api/v1/portal/sites/marketing/environments/review")?.body).toEqual({ after: "dev" }),
     );
   });
 });

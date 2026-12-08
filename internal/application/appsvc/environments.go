@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // Environments (#2696): a release lands in an application's first
@@ -345,11 +346,15 @@ func (s *Service) RemoveEnvironment(ctx context.Context, actor application.Actor
 	return s.Find(ctx, a.ID)
 }
 
-// SetEnvironmentApproval changes whether an agent's promote or rollback into
-// env waits on a person.
-func (s *Service) SetEnvironmentApproval(ctx context.Context, actor application.Actor, ref, env string, requires bool) (*application.Application, error) {
+// SetEnvironmentRules changes who may release into env and whether it runs
+// released versions alone (#2938). Where only people release, an agent
+// loosens neither.
+func (s *Service) SetEnvironmentRules(ctx context.Context, actor application.Actor, ref, env string, r application.EnvironmentRules) (*application.Application, error) {
 	if !actor.Admin {
 		return nil, errEnvNeedsAdmin
+	}
+	if err := checkRules(r); err != nil {
+		return nil, err
 	}
 	store, err := s.envStore()
 	if err != nil {
@@ -363,15 +368,34 @@ func (s *Service) SetEnvironmentApproval(ctx context.Context, actor application.
 	if err != nil {
 		return nil, err
 	}
-	if !requires {
+	if loosens(e, r) {
 		if err := approved(actor, a, e); err != nil {
 			return nil, err
 		}
 	}
-	if err := store.SetEnvironmentApproval(ctx, a.ID, env, requires, actor.Email); err != nil {
+	if err := store.SetEnvironmentRules(ctx, a.ID, env, r, actor.Email); err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
 	return s.Find(ctx, a.ID)
+}
+
+// checkRules refuses rules that set nothing, or a choice there is not.
+func checkRules(r application.EnvironmentRules) error {
+	if r.WhoMayRelease == nil && r.ReleasedOnly == nil {
+		return refused("name who_may_release (anyone or people), released_only (true or false), or both")
+	}
+	if r.WhoMayRelease != nil {
+		if err := releasepolicy.Check(*r.WhoMayRelease); err != nil {
+			return refused("%s", err.Error())
+		}
+	}
+	return nil
+}
+
+// loosens reports whether r takes off a rule e has.
+func loosens(e *application.Environment, r application.EnvironmentRules) bool {
+	return (r.WhoMayRelease != nil && *r.WhoMayRelease == releasepolicy.Anyone && e.WhoMayRelease != releasepolicy.Anyone) ||
+		(r.ReleasedOnly != nil && !*r.ReleasedOnly && e.ReleasedOnly)
 }
 
 // errVarsNotAllowed refuses reading or changing variables to anyone but the
@@ -527,15 +551,15 @@ func approvedLast(actor application.Actor, a *application.Application) error {
 	return nil
 }
 
-// approved refuses an agent's move into an environment that requires
-// approval (#2706, #2709). It is the one check every surface reaches: the
+// approved refuses an agent's move into an environment only people release
+// into (#2706, #2709, #2938). It is the one check every surface reaches: the
 // tool, the portal API a platform-admin connection or a managed script calls,
 // and anything added later.
 func approved(actor application.Actor, a *application.Application, target *application.Environment) error {
-	if !actor.Agent || !target.RequiresApproval {
+	if !actor.Agent || target.WhoMayRelease != releasepolicy.People {
 		return nil
 	}
-	return fmt.Errorf("%w: environment %s of application %s requires approval, so an agent does not change what it runs or take the approval off: a person "+
+	return fmt.Errorf("%w: only people release into environment %s of application %s, so an agent does not change what it runs or who may release there: a person "+
 		"does, on the application's page in the portal (Applications > %s > Environments)",
 		application.ErrApprovalRequired, target.Name, a.Name, a.Name)
 }

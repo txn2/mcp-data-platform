@@ -149,7 +149,7 @@ func TestIssue2630_RemoveRefusals(t *testing.T) {
 		t.Errorf("removing the main address's environment: %s", text)
 	}
 	s.rest(t, s.key, http.MethodPut, "/main-environment", map[string]any{"environment": "prod"})
-	s.setEnv(t, keyAdmin2604, "stage", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "stage")
 	if status, got := s.rest(t, s.key, http.MethodDelete, "/environments/stage", nil); status != http.StatusForbidden {
 		t.Errorf("the owner removed an environment that requires approval: %d %v", status, got["_raw"])
 	}

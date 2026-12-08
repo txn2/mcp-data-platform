@@ -1050,6 +1050,11 @@ const STATIC_THUMBNAILS: Record<string, string> = {
 <text x="16" y="270" font-family="system-ui" font-size="8" fill="#64748b">Aliases are the table's initials, lowercase, and never a single letter.</text>
 </svg>`,
 };
+let readOperations = [{ method: "POST", path: "/reports/search", added_by: "sarah.chen@example.com", added_at: "2025-01-20T10:00:00Z" }];
+
+/** Who lets editors share, by asset (#2940): on unless turned off. */
+const editorsShare: Record<string, boolean> = {};
+
 const portalShares: Record<string, Share[]> = JSON.parse(
   JSON.stringify(mockShares),
 );
@@ -2202,6 +2207,19 @@ export const handlers = [
     return HttpResponse.json(detail);
   }),
 
+  // Operations that only read though their method writes (#2921).
+  http.get(`${ADMIN_BASE}/connection-instances/api/:name/read-operations`, () => HttpResponse.json({ operations: readOperations })),
+  http.post(`${ADMIN_BASE}/connection-instances/api/:name/read-operations`, async ({ request }) => {
+    const op = (await request.json()) as { method: string; path: string };
+    readOperations.push({ ...op, added_by: "sarah.chen@example.com", added_at: new Date().toISOString() });
+    return HttpResponse.json({ operations: readOperations }, { status: 201 });
+  }),
+  http.delete(`${ADMIN_BASE}/connection-instances/api/:name/read-operations`, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    readOperations = readOperations.filter((o) => o.method !== q.get("method") || o.path !== q.get("path"));
+    return HttpResponse.json({ operations: readOperations });
+  }),
+
   http.get(`${ADMIN_BASE}/api-route-connections`, () =>
     HttpResponse.json(mockAPIRouteConnections()),
   ),
@@ -2827,6 +2845,16 @@ export const handlers = [
       });
     },
   ),
+
+  // Who may share an asset (#2940).
+  http.get(`${PORTAL_BASE}/assets/:assetId/sharing`, ({ params }) =>
+    HttpResponse.json({ role: "owner", editors_share: editorsShare[params.assetId as string] ?? true, owner_email: "sarah.chen@example.com" }),
+  ),
+  http.put(`${PORTAL_BASE}/assets/:assetId/sharing`, async ({ params, request }) => {
+    const on = ((await request.json()) as { editors_share: boolean }).editors_share;
+    editorsShare[params.assetId as string] = on;
+    return HttpResponse.json({ role: "owner", editors_share: on, owner_email: "sarah.chen@example.com" });
+  }),
 
   // An asset's one general link (#2291): made, changed in place keeping its
   // token, or removed. The newest unaddressed, unposted link is the one.

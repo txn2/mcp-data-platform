@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -86,6 +86,25 @@ func (s *Service) PatchFile(ctx context.Context, actor Actor, req PatchRequest) 
 	}, nil
 }
 
+// OpenSource is the source an edit of several files applies to (#2948), and the
+// release it is, for someone who may edit it.
+func (s *Service) OpenSource(ctx context.Context, actor Actor, req PatchRequest) (*sitepatch.Tree, int, error) {
+	st, err := s.Find(ctx, req.Ref.Site)
+	if err == nil {
+		err = s.MayEdit(ctx, actor, st)
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	tree, err := s.patchTarget(ctx, st, req)
+	if err != nil {
+		return nil, 0, err
+	}
+	return &sitepatch.Tree{Files: under(tree, req.Ref.Path), Clean: CleanPath, Text: func(ctx context.Context, name string) (string, string, error) {
+		return s.textOf(ctx, st.ID, tree.rel, tree.byPath, name)
+	}}, tree.rel.Number, nil
+}
+
 // patchTarget is the tree an edit applies to, or why it cannot: only the working
 // environment takes edits, and only at the release the editor read.
 func (s *Service) patchTarget(ctx context.Context, st *site.Site, req PatchRequest) (*sourceTree, error) {
@@ -160,7 +179,7 @@ func (s *Service) Diff(ctx context.Context, actor Actor, ref site.Ref, from, to 
 		return nil, err
 	}
 	if ref.Path != "" {
-		c.Changed, c.Added, c.Removed = inFolder(c.Changed, ref.Path), inFolder(c.Added, ref.Path), inFolder(c.Removed, ref.Path)
+		c.Changed, c.Added, c.Removed = sitetree.Under(c.Changed, ref.Path), sitetree.Under(c.Added, ref.Path), sitetree.Under(c.Removed, ref.Path)
 	}
 	return &Diffed{From: from, To: target.Number, Comparison: c}, nil
 }
@@ -176,16 +195,6 @@ func (s *Service) diffTarget(ctx context.Context, st *site.Site, environment str
 		return tree.rel, nil
 	}
 	return s.comparable(ctx, st, to)
-}
-
-func inFolder(paths []string, prefix string) []string {
-	out := make([]string, 0, len(paths))
-	for _, p := range paths {
-		if strings.HasPrefix(p, prefix) {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 func (s *Service) diffFile(ctx context.Context, st *site.Site, ref site.Ref, from int, target *site.Release) (*Diffed, error) {

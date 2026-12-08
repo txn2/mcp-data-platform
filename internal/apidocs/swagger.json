@@ -5238,6 +5238,168 @@
                 }
             }
         },
+        "/admin/connection-instances/api/{name}/read-operations": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the operations an administrator marked as only reading. A script's draft run makes these without allow_writes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Connections"
+                ],
+                "summary": "List the operations of an API connection that only read",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connection name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apireadopapi.Listing"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A script's draft run makes a marked operation without allow_writes. Mark only an operation that changes nothing. path is the operation's path, with {placeholders} where the API has them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Connections"
+                ],
+                "summary": "Mark an operation of an API connection as only reading",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connection name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The operation",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apireadopapi.Mark"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/apireadopapi.Listing"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Connections"
+                ],
+                "summary": "Take the only-reads mark off an operation of an API connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connection name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The operation's method",
+                        "name": "method",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The operation's path, as it is listed",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apireadopapi.Listing"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/connection-instances/api/{name}/used-by": {
             "get": {
                 "security": [
@@ -5824,6 +5986,104 @@
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/connection-instances/appdb/{name}/test-databases": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Script tests and migration checks run on databases made for them and removed after (#2937). Lists those still on the connection's test server that no test is using: their size, when they were made, and whether a removal was interrupted half way. At the limit, no more are made there and tests do not run until some are removed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Connections"
+                ],
+                "summary": "List the test databases an application database's server could not remove",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application database connection name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/postgres.TestLeftovers"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/connection-instances/appdb/{name}/test-databases/remove": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tries now what is otherwise tried every ten minutes, and returns what is still left (#2937). Only databases made for a test by this connection's user are removed, and none a test is using.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Connections"
+                ],
+                "summary": "Remove an application database's leftover test databases now",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application database connection name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/postgres.TestLeftovers"
                         }
                     },
                     "404": {
@@ -17201,7 +17461,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Writes the description (omitted leaves it). owner_email moves the application to another owner and is for administrators. rename_to renames it (#2875), for the owner and administrators: its id, parts, releases, environments, variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to= says first what moves with the name. A rename made through an agent of an application with an environment that requires approval answers 409 APPROVAL_REQUIRED.",
+                "description": "Writes the description (omitted leaves it). owner_email moves the application to another owner and is for administrators. rename_to renames it (#2875), for the owner and administrators: its id, parts, releases, environments, variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to= says first what moves with the name. A rename made through an agent of an application with an environment only people release into answers 409 APPROVAL_REQUIRED.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17438,7 +17698,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. requires_approval makes an agent's promote or rollback into it a person's to carry out. On an application holding a schema it runs in a schema of its own (schema, default <schema>_<environment>), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators.",
+                "description": "Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. who_may_release people makes an agent's release, promote or rollback into it a person's to carry out; released_only makes it run only the script versions its release holds. On an application holding a schema it runs in a schema of its own (schema, default <schema>_<environment>), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17583,7 +17843,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets requires_approval: an agent's promote or rollback into the environment is refused, for a person to carry out here. For administrators.",
+                "description": "Sets who_may_release (anyone who manages the application, agents and scripts included, or people: an agent's release, promote or rollback into the environment is refused, for a person to carry out here) and released_only (the environment runs only the script versions its release holds). A field left out is left alone. For administrators.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17615,7 +17875,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/apphttp.environmentPatch"
+                            "$ref": "#/definitions/application.EnvironmentRules"
                         }
                     }
                 ],
@@ -17663,7 +17923,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Names the OpenID Connect provider people with no platform account sign in through on the environment's site environments and the application's page origin (#2878). The issuer must answer its discovery document (a private address only where an administrator listed its range under Admin > Settings > Sites); client_secret names a stored secret whose allow_connections lists application_identity. Changing who signs people in (issuer, client, secret, scopes) on an environment that requires approval waits in Approvals (202, status awaiting_approval) unless an administrator makes it. The application's owner and administrators.",
+                "description": "Names the OpenID Connect provider people with no platform account sign in through on the environment's site environments and the application's page origin (#2878). The issuer must answer its discovery document (a private address only where an administrator listed its range under Admin > Settings > Sites); client_secret names a stored secret whose allow_connections lists application_identity. Changing who signs people in (issuer, client, secret, scopes) on an environment only people release into waits in Approvals (202, status awaiting_approval) unless an administrator makes it. The application's owner and administrators.",
                 "consumes": [
                     "application/json"
                 ],
@@ -21795,7 +22055,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns all shares for an asset. The owner or an admin.",
+                "description": "Returns the asset's shares. The owner or an administrator sees all of them, links included. An editor who may share it (#2940) sees the people and groups it is shared with, without any link, and which of them they added.",
                 "produces": [
                     "application/json"
                 ],
@@ -21818,32 +22078,32 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/portal.Share"
+                                "$ref": "#/definitions/assetshare.SharedWith"
                             }
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/portal.problemDetail"
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/portal.problemDetail"
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/portal.problemDetail"
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/portal.problemDetail"
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -21857,7 +22117,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a share link or user-targeted share for an asset. The owner or an admin.",
+                "description": "Creates a share link or user-targeted share for an asset. A person or persona already holding a share has its permission changed instead (200, outcome changed, or unchanged when there was nothing to change, #2947). The owner or an admin; an editor may add people and personas who can view it, unless the owner turns that off (#2940).",
                 "consumes": [
                     "application/json"
                 ],
@@ -21887,6 +22147,12 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/portal.shareResponse"
+                        }
+                    },
                     "201": {
                         "description": "Created",
                         "schema": {
@@ -21921,6 +22187,132 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/portal.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/assets/{id}/sharing": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns what the caller may do about the asset's sharing (#2940): owner, editor (adds people and groups who can view it) or none, and whether the owner lets editors share. The owner, an administrator or an editor.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Shares"
+                ],
+                "summary": "Read who may share an asset",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assetshare.State"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "On, which it is until the owner turns it off, people who can edit the asset can add others, who can view it (#2940). The owner or an administrator.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Shares"
+                ],
+                "summary": "Set whether an asset's editors may share it",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The setting",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assetshare.Change"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assetshare.State"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -33288,7 +33680,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revokes a share by its ID. The owner of the shared item, or an admin.",
+                "description": "Revokes a share by its ID. The owner of the shared item, an admin, or an editor of an asset for a share they added (#2940). For an asset, still_opens is what still lets the recipient open it (#2947).",
                 "produces": [
                     "application/json"
                 ],
@@ -33309,7 +33701,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/portal.statusResponse"
+                            "$ref": "#/definitions/assetshare.Removed"
                         }
                     },
                     "401": {
@@ -34092,7 +34484,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Maps a hostname to one of the site's environments, creating the environment when it does not exist (placed by after, #2617), and applying requires_approval to one that does. It routes as soon as it is added, private unless public is asked for (#2619); making it public is the owner's or an administrator's, and where the environment requires approval someone who is not an administrator adds it private and a request goes to Approvals. The deployment's administrator adds the ingress.",
+                "description": "Maps a hostname to one of the site's environments, creating the environment when it does not exist (placed by after, #2617). It routes as soon as it is added, private unless public is asked for (#2619); making it public is the owner's or an administrator's, and where the environment requires approval someone who is not an administrator adds it private and a request goes to Approvals. The deployment's administrator adds the ingress.",
                 "consumes": [
                     "application/json"
                 ],
@@ -34287,7 +34679,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates the environment, or changes whether everyone internal may open it, whether promoting to it needs approval, how many releases it keeps (keep_releases: a whole number, 0 for every release, or \"default\"; the owner and administrators only, since a lower limit removes rollback history at the next sweep), and whether agents may promote into it (agents_may_promote, administrators only). status takes it offline (message, back_at: every address answers 503), redirects it (redirect_to, keep_path: every address answers 302) or brings it online; never dev, and the release pointer is untouched. A redirect on an environment that requires approval, by someone who is not an administrator, waits in Approvals (status awaiting_approval) until approved, after which the same request succeeds. rename_to renames an environment between dev and prod, alone, moving every reference to its name. Only an administrator takes the approval rule off.",
+                "description": "Creates the environment, or changes whether everyone internal may open it, who may release into it (who_may_release: anyone who manages the site, agents and scripts included, or people; only an administrator sets anyone), how many releases it keeps (keep_releases: a whole number, 0 for every release, or \"default\"; the owner and administrators only, since a lower limit removes rollback history at the next sweep). requires_approval, kept by environments that had it before who_may_release, is turned off here by an administrator and never on. status takes it offline (message, back_at: every address answers 503), redirects it (redirect_to, keep_path: every address answers 302) or brings it online; never dev, and the release pointer is untouched. A redirect on an environment that requires approval, by someone who is not an administrator, waits in Approvals (status awaiting_approval) until approved, after which the same request succeeds. rename_to renames an environment between dev and prod, alone, moving every reference to its name.",
                 "consumes": [
                     "application/json"
                 ],
@@ -34867,7 +35259,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/sitesvc.TreeListing"
+                            "$ref": "#/definitions/sitetree.Listing"
                         }
                     },
                     "403": {
@@ -39195,7 +39587,7 @@
         },
         "/resources/uploads/{token}/{filename}": {
             "put": {
-                "description": "The form of PUT /resources/uploads/{token} for a link issued with no filename (#2844): the file is filed under the name after the token, which must be a plain file name.",
+                "description": "The form of PUT /resources/uploads/{token} for a link issued with no filename (#2844): the file is filed under the name after the token, normalized as a create normalizes it (Team-Photo.JPG is filed as team-photo.jpg).",
                 "consumes": [
                     "application/octet-stream"
                 ],
@@ -44041,6 +44433,50 @@
                 }
             }
         },
+        "apireadop.Operation": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string",
+                    "example": "sam@example.com"
+                },
+                "method": {
+                    "type": "string",
+                    "example": "POST"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/reports/search"
+                }
+            }
+        },
+        "apireadopapi.Listing": {
+            "type": "object",
+            "properties": {
+                "operations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/apireadop.Operation"
+                    }
+                }
+            }
+        },
+        "apireadopapi.Mark": {
+            "type": "object",
+            "properties": {
+                "method": {
+                    "type": "string",
+                    "example": "POST"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/reports/search"
+                }
+            }
+        },
         "apiroutesapi.connectionListResponse": {
             "type": "object",
             "properties": {
@@ -45399,6 +45835,10 @@
                 "size_bytes": {
                     "type": "integer"
                 },
+                "test_leftovers": {
+                    "description": "TestLeftovers is how many test databases its server could not remove\n(#2937), for a connection whose test databases are on its own server.",
+                    "type": "integer"
+                },
                 "transaction_id_age": {
                     "type": "integer"
                 },
@@ -45865,14 +46305,6 @@
                 }
             }
         },
-        "apphttp.environmentPatch": {
-            "type": "object",
-            "properties": {
-                "requires_approval": {
-                    "type": "boolean"
-                }
-            }
-        },
         "apphttp.environmentRequest": {
             "type": "object",
             "properties": {
@@ -45885,13 +46317,21 @@
                     "type": "string",
                     "example": "stage"
                 },
-                "requires_approval": {
+                "released_only": {
                     "type": "boolean"
                 },
                 "schema": {
                     "description": "Schema is the schema the environment runs in (#2709), built from\nthe last environment's structure; empty gives it\n<schema>_<environment>.",
                     "type": "string",
                     "example": "orders_dev"
+                },
+                "who_may_release": {
+                    "description": "WhoMayRelease is who releases into it (#2938), anyone when empty;\nReleasedOnly makes it run only what its release holds.",
+                    "type": "string",
+                    "enum": [
+                        "anyone",
+                        "people"
+                    ]
                 }
             }
         },
@@ -46382,8 +46822,8 @@
                     "type": "integer",
                     "example": 8
                 },
-                "requires_approval": {
-                    "description": "RequiresApproval makes an agent's promote or rollback into it wait on a\nperson, as a site environment's does.",
+                "released_only": {
+                    "description": "ReleasedOnly makes the environment run only the script versions its\nrelease holds (#2938).",
                     "type": "boolean"
                 },
                 "schema": {
@@ -46397,6 +46837,30 @@
                 "updated_by": {
                     "type": "string",
                     "example": "jane@example.com"
+                },
+                "who_may_release": {
+                    "description": "WhoMayRelease is who releases, promotes and rolls back into it (#2938):\nanyone who manages the application, agents and scripts included, or\npeople, where a person does it in the portal.",
+                    "type": "string",
+                    "enum": [
+                        "anyone",
+                        "people"
+                    ],
+                    "example": "people"
+                }
+            }
+        },
+        "application.EnvironmentRules": {
+            "type": "object",
+            "properties": {
+                "released_only": {
+                    "type": "boolean"
+                },
+                "who_may_release": {
+                    "type": "string",
+                    "enum": [
+                        "anyone",
+                        "people"
+                    ]
                 }
             }
         },
@@ -47582,6 +48046,177 @@
                 "truncated": {
                     "description": "Truncated says the answer was cut at the bound rather than being the\nwhole of what references this target. It is reported rather than left\nimplicit for the reason Hidden is: a short list read as a complete one\nis the mistake this surface exists to prevent.",
                     "type": "boolean"
+                }
+            }
+        },
+        "assetshare.Change": {
+            "type": "object",
+            "properties": {
+                "editors_share": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "assetshare.Removed": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "example": "revoked"
+                },
+                "still_opens": {
+                    "description": "StillOpens is what still lets the person, or the group, open the asset\n(#2947): each a phrase that completes \"They can still open this: \".\nEmpty when nothing does.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "the analyst group has access"
+                    ]
+                },
+                "unchecked": {
+                    "description": "Unchecked says what is left could not be read.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "assetshare.Role": {
+            "type": "string",
+            "enum": [
+                "none",
+                "editor",
+                "owner"
+            ],
+            "x-enum-varnames": [
+                "RoleNone",
+                "RoleEditor",
+                "RoleOwner"
+            ]
+        },
+        "assetshare.SharedWith": {
+            "type": "object",
+            "properties": {
+                "access_count": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "access_mode": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portaldomain.ShareAccessMode"
+                        }
+                    ],
+                    "example": "restricted"
+                },
+                "asset_id": {
+                    "type": "string",
+                    "example": "asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                },
+                "collection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string",
+                    "example": "alice@example.com"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "hide_expiration": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "id": {
+                    "type": "string",
+                    "example": "share_01HK7R9B"
+                },
+                "last_accessed_at": {
+                    "type": "string"
+                },
+                "mine": {
+                    "description": "Mine says the caller may take it away.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "notice_text": {
+                    "type": "string",
+                    "example": "Proprietary & Confidential"
+                },
+                "origin": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portaldomain.ShareOrigin"
+                        }
+                    ],
+                    "example": "explicit"
+                },
+                "permission": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portaldomain.SharePermission"
+                        }
+                    ],
+                    "example": "viewer"
+                },
+                "posted_to": {
+                    "description": "PostedTo names the channel a channel_post share's link was posted to,\nas the person sharing chose it: \"#general on slack\". Empty for every\nother origin.",
+                    "type": "string",
+                    "example": "#general on slack"
+                },
+                "prompt_id": {
+                    "type": "string"
+                },
+                "resource_id": {
+                    "description": "ResourceID is a managed resource the share is for (#2258).",
+                    "type": "string"
+                },
+                "revoked": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "shared_with_email": {
+                    "type": "string",
+                    "example": "bob@example.com"
+                },
+                "shared_with_persona": {
+                    "description": "SharedWithPersona names the persona the share is addressed to (#2089):\nevery person whose roles resolve to it when they open the item, decided\nthen rather than when the share was made. Exclusive with the user and\nemail recipients.",
+                    "type": "string",
+                    "example": "finance"
+                },
+                "shared_with_user_id": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string",
+                    "example": "tk_a1b2c3d4e5f6"
+                }
+            }
+        },
+        "assetshare.State": {
+            "type": "object",
+            "properties": {
+                "editors_share": {
+                    "description": "EditorsShare is the owner's setting.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "owner_email": {
+                    "description": "OwnerEmail is who to ask when the role is none.",
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "role": {
+                    "description": "Role is owner, editor or none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/assetshare.Role"
+                        }
+                    ],
+                    "example": "editor"
                 }
             }
         },
@@ -57204,6 +57839,19 @@
                 }
             }
         },
+        "portal.SharePermission": {
+            "type": "string",
+            "enum": [
+                "viewer",
+                "editor",
+                "viewer",
+                "editor"
+            ],
+            "x-enum-varnames": [
+                "PermissionViewer",
+                "PermissionEditor"
+            ]
+        },
         "portal.SharePersona": {
             "type": "object",
             "properties": {
@@ -58360,12 +59008,25 @@
         "portal.shareResponse": {
             "type": "object",
             "properties": {
+                "outcome": {
+                    "description": "Outcome is created, changed or unchanged, and Was the permission the\nrecipient held before, for an asset's share (#2947).",
+                    "type": "string",
+                    "example": "created"
+                },
                 "share": {
                     "$ref": "#/definitions/portal.Share"
                 },
                 "share_url": {
                     "type": "string",
                     "example": "https://platform.example.com/portal/view/abc123"
+                },
+                "was": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portal.SharePermission"
+                        }
+                    ],
+                    "example": "viewer"
                 }
             }
         },
@@ -59232,13 +59893,15 @@
                 "explicit",
                 "public_link_login",
                 "channel_post",
-                "access_request"
+                "access_request",
+                "editor"
             ],
             "x-enum-varnames": [
                 "OriginExplicit",
                 "OriginPublicLinkLogin",
                 "OriginChannelPost",
-                "OriginAccessRequest"
+                "OriginAccessRequest",
+                "OriginEditor"
             ]
         },
         "portaldomain.SharePermission": {
@@ -59284,6 +59947,26 @@
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "postgres.LeftoverDB": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "half_removed": {
+                    "description": "HalfRemoved is one whose removal began and was interrupted: nothing can\nconnect to it, and its files are still on disk.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "mcpc_1765100000_0123456789abcdef"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 8388608
                 }
             }
         },
@@ -59455,6 +60138,42 @@
                     "items": {
                         "$ref": "#/definitions/postgres.unheldSchema"
                     }
+                }
+            }
+        },
+        "postgres.TestLeftovers": {
+            "type": "object",
+            "properties": {
+                "connection": {
+                    "description": "Connection is the one whose server it is: the connection's own, or its\ntest_connection.",
+                    "type": "string",
+                    "example": "orders-dev"
+                },
+                "databases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/postgres.LeftoverDB"
+                    }
+                },
+                "error": {
+                    "type": "string"
+                },
+                "every_seconds": {
+                    "description": "EverySeconds is how often it is tried.",
+                    "type": "integer",
+                    "example": 600
+                },
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "stopped": {
+                    "description": "Stopped says no test database is made here until some are removed.",
+                    "type": "boolean"
+                },
+                "tried_at": {
+                    "description": "TriedAt and Error are this replica's last attempt to remove them.",
+                    "type": "string"
                 }
             }
         },
@@ -63859,6 +64578,10 @@
                 "name": {
                     "type": "string"
                 },
+                "not_run": {
+                    "description": "NotRun says nothing in the script failed: the test could not be given\nthe database it asked for (#2937), which Failure says why.",
+                    "type": "boolean"
+                },
                 "notes": {
                     "description": "Notes is what the author is told about a test that passed or failed\nalike: an answer declared for a tool that declares no answer contract,\nwhich nothing checked.",
                     "type": "array",
@@ -64725,10 +65448,6 @@
                     "type": "string",
                     "example": "platform"
                 },
-                "agents_may_promote": {
-                    "description": "AgentsMayPromote lets an agent's promote, rollback or public domain\nhere go ahead without a person's decision (#2643). Off by default;\nonly an administrator turns it on.",
-                    "type": "boolean"
-                },
                 "application": {
                     "description": "Application is the application that holds the environment as one of its\nparts (#2735), absent when none does. A part belongs to one application.",
                     "allOf": [
@@ -64787,7 +65506,7 @@
                     "example": 37
                 },
                 "requires_approval": {
-                    "description": "RequiresApproval makes a promotion here, and making one of its domains\npublic, a request in the Approvals queue.",
+                    "description": "RequiresApproval makes a promotion here, and making one of its domains\npublic, by someone who is not an administrator a request in the\nApprovals queue. It is kept by the environments that had it before\nwho_may_release (#2938): an administrator turns it off, and nothing\nturns it on.",
                     "type": "boolean"
                 },
                 "status": {
@@ -64810,6 +65529,15 @@
                 },
                 "updated_by": {
                     "type": "string"
+                },
+                "who_may_release": {
+                    "description": "WhoMayRelease is who promotes here and rolls it back (#2938): anyone who\nmanages the site, agents and scripts included, or people, where an\nagent's move waits on one. dev is always anyone.",
+                    "type": "string",
+                    "enum": [
+                        "anyone",
+                        "people"
+                    ],
+                    "example": "people"
                 }
             }
         },
@@ -65588,9 +66316,6 @@
                     "description": "Public opens a site's domain to anyone (#2619); private otherwise.",
                     "type": "boolean"
                 },
-                "requires_approval": {
-                    "type": "boolean"
-                },
                 "site": {
                     "type": "string"
                 }
@@ -65686,6 +66411,7 @@
             "type": "object",
             "properties": {
                 "after": {
+                    "description": "After is where a new environment goes (#2617).",
                     "type": "string"
                 },
                 "environment": {
@@ -65713,10 +66439,6 @@
                 },
                 "reason": {
                     "type": "string"
-                },
-                "requires_approval": {
-                    "description": "RequiresApproval sets whether the environment requires approval, on\none the request creates or one that exists; After is where a new\nenvironment goes (#2617).",
-                    "type": "boolean"
                 }
             }
         },
@@ -65734,10 +66456,6 @@
                 "after": {
                     "description": "After places a new environment, or moves one, immediately after the\nenvironment it names: dev or one between dev and prod (#2617).",
                     "type": "string"
-                },
-                "agents_may_promote": {
-                    "description": "AgentsMayPromote lets an agent's promote, rollback or public domain here\ngo ahead without a person's decision (#2643). Administrators only.",
-                    "type": "boolean"
                 },
                 "back_at": {
                     "type": "string"
@@ -65774,6 +66492,7 @@
                     "example": "qa"
                 },
                 "requires_approval": {
+                    "description": "RequiresApproval false turns off the approval rule an environment had\nbefore who_may_release (#2938); true is refused where it is off.",
                     "type": "boolean"
                 },
                 "status": {
@@ -65783,6 +66502,14 @@
                         "online",
                         "offline",
                         "redirect"
+                    ]
+                },
+                "who_may_release": {
+                    "description": "WhoMayRelease is who promotes here and rolls it back (#2938): anyone who\nmanages the site, agents and scripts included, or people. Only an\nadministrator sets anyone.",
+                    "type": "string",
+                    "enum": [
+                        "anyone",
+                        "people"
                     ]
                 }
             }
@@ -67196,29 +67923,6 @@
                 }
             }
         },
-        "sitesvc.TreeListing": {
-            "type": "object",
-            "properties": {
-                "environment": {
-                    "type": "string"
-                },
-                "files": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/site.File"
-                    }
-                },
-                "total": {
-                    "type": "integer"
-                },
-                "truncated": {
-                    "type": "boolean"
-                },
-                "version": {
-                    "type": "integer"
-                }
-            }
-        },
         "sitetraffic.Totals": {
             "type": "object",
             "properties": {
@@ -67244,6 +67948,29 @@
                 "requests": {
                     "type": "integer",
                     "example": 1200
+                }
+            }
+        },
+        "sitetree.Listing": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.File"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
@@ -68456,6 +69183,10 @@
                 "name": {
                     "type": "string",
                     "example": "test_empty_window"
+                },
+                "not_run": {
+                    "description": "NotRun says the test could not be given the database it asks for, and\nnothing in the script failed (#2937).",
+                    "type": "boolean"
                 },
                 "passed": {
                     "type": "boolean"

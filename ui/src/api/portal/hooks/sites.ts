@@ -1,3 +1,4 @@
+import type { WhoMayRelease } from "@/components/patterns/WhoMayRelease";
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
@@ -20,7 +21,10 @@ export const DEV_ENVIRONMENT = "dev";
 export interface SiteEnvironment {
   name: string;
   release: number;
+  /** A promotion by someone who is not an administrator waits in Approvals: the rule before who_may_release, turned off and never on (#2938). */
   requires_approval: boolean;
+  /** Who promotes into it and rolls it back (#2938): anyone who manages the site, agents and scripts included, or people. */
+  who_may_release: WhoMayRelease;
   /** The domains added to it that answer anyone (#2619); every other address asks for a sign-in. */
   public_domains: string[];
   /** Everyone signed in whose persona is not external can open it. */
@@ -47,8 +51,6 @@ export interface SiteEnvironment {
   keep_path?: boolean;
   status_changed_by?: string;
   status_changed_at?: string;
-  /** An agent's moves into it go ahead without a person's decision (#2643); an administrator's setting. */
-  agents_may_promote?: boolean;
   /** Why the release it serves could not be drawn as its tile (#2664), as the tile worker recorded it. */
   tile_failure?: string;
   updated_by?: string;
@@ -499,8 +501,6 @@ export function useRollbackSite(site: string) {
 export interface DomainBody {
   hostname: string;
   environment: string;
-  /** Sets whether the environment requires approval, whether the domain creates it or it exists. */
-  requires_approval?: boolean;
   /** Adds it public: the owner's or an administrator's, through Approvals where the environment requires approval. */
   public?: boolean;
   reason?: string;
@@ -542,12 +542,12 @@ export function useRevokeSite(site: string) {
 }
 
 export interface EnvironmentBody {
-  requires_approval?: boolean;
+  requires_approval?: false;
   internal_view?: boolean;
   /** Opening it to the application's people waits in Approvals where it requires approval (#2878). */
   access?: "platform" | "application";
-  /** Administrators only (#2643). */
-  agents_may_promote?: boolean;
+  /** Only an administrator sets anyone (#2938). */
+  who_may_release?: WhoMayRelease;
   /** Takes it offline, redirects it or brings it online (#2631, #2632). */
   status?: EnvironmentStatus;
   message?: string;

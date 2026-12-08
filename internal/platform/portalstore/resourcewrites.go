@@ -36,6 +36,8 @@ type ResourceWriteDeps struct {
 	Registered   func(*resource.Resource)
 	Unregistered func(uri string)
 	Attachments  resourceholds.Attachments
+	// Moves records a file manage_resource refiled (#2946).
+	Moves resource.MoveRecorder
 	// IndexPolicy decides how a written file is indexed for search (#2111).
 	IndexPolicy *indexpolicy.Resolver
 }
@@ -57,7 +59,7 @@ func (h *Handle) BindResourceWrites(d ResourceWriteDeps) {
 	}
 	w := resourcewrite.New(resourcewrite.Deps{
 		Store: d.Store, Blobs: d.Blobs, Bucket: d.Bucket, URIScheme: d.URIScheme, MaxVersions: d.MaxVersions,
-		Registered: d.Registered, Unregistered: d.Unregistered, IndexPolicy: d.IndexPolicy,
+		Registered: d.Registered, Unregistered: d.Unregistered, IndexPolicy: d.IndexPolicy, Moves: d.Moves,
 		// The same record the asset write funnels fill, so an agent's resource
 		// write and its asset write name the same producer (#1569).
 		Producers: h.Producers(),

@@ -35,7 +35,7 @@ const (
 var (
 	adminDomainCols = []string{"hostname", "site_id", "name", "environment", "application_id", "application", "created_by", "created_at", "public", "access_changed_at", "is_primary", "mode", "redirects_to", "primary_public"}
 	adminSiteCols   = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at"}
-	adminEnvCols    = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "agents_may_promote", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access"}
+	adminEnvCols    = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "who_may_release", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access"}
 	stamp           = time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 )
 
@@ -174,7 +174,7 @@ func TestAdmin_AddAndRemoveDomain(t *testing.T) {
 		want   string
 	}{
 		{"an application", `{"hostname":"shop.client.example","application":"shop"}`, http.StatusCreated, "shop.client.example"},
-		{"a site environment", `{"hostname":"qa.client.example","site":"marketing","environment":"qa","requires_approval":true}`, http.StatusCreated, "qa.client.example"},
+		{"a site environment", `{"hostname":"qa.client.example","site":"marketing","environment":"qa"}`, http.StatusCreated, "qa.client.example"},
 		{"a reserved host", `{"hostname":"portal.example.com","site":"marketing","environment":"qa"}`, http.StatusUnprocessableEntity, "answers on itself"},
 		{"an application that does not exist", `{"hostname":"x.client.example","application":"nope"}`, http.StatusNotFound, "no such application"},
 		{"neither target", `{"hostname":"a.client.example"}`, http.StatusUnprocessableEntity, "maps to a site"},

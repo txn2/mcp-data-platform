@@ -27,8 +27,8 @@ import (
 // Wire forms: REST bodies are JSON objects whose fields are strings, integers
 // and booleans as each route documents; a body that is not JSON is refused 400.
 // manage_site takes command, site, name, environment, hostname, email, level and
-// url as strings, release as an integer, and requires_approval and internal_view
-// as booleans; files is a list of objects whose content is utf-8 or base64 text.
+// url as strings, release as an integer, and internal_view
+// as a boolean; files is a list of objects whose content is utf-8 or base64 text.
 // A request to a site is an HTTP GET or HEAD naming the hostname in Host, with
 // and without Cookie and If-None-Match. The upload is multipart/form-data.
 
@@ -302,8 +302,11 @@ func (s *site2559) revoke(t *testing.T, key, email string) {
 func (s *site2559) addDomain(t *testing.T, key, host, env string, approval bool) {
 	t.Helper()
 	direct := !approval || key == keyAdmin2559
-	status, got := rest2559(t, key, http.MethodPost, s.path("/domains"), map[string]any{"hostname": host, "environment": env, "requires_approval": approval, "public": direct})
+	status, got := rest2559(t, key, http.MethodPost, s.path("/domains"), map[string]any{"hostname": host, "environment": env, "public": direct})
 	want2559(t, "adding a domain", status, http.StatusCreated, got)
+	if approval {
+		sendsToApprovals2938(t, s.name, env)
+	}
 	if _, has := got["token"]; has {
 		t.Errorf("a domain carries a verification token: %v", got["_raw"])
 	}

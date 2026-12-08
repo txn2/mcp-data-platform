@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
-	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 )
 
 func (t *Tool) promote(ctx context.Context, actor application.Actor, in Input) (any, error) {
@@ -12,7 +11,7 @@ func (t *Tool) promote(ctx context.Context, actor application.Actor, in Input) (
 }
 
 func (t *Tool) addEnvironment(ctx context.Context, actor application.Actor, in Input) (any, error) {
-	e := application.Environment{Name: in.Environment, Schema: in.Schema, RequiresApproval: in.RequiresApproval != nil && *in.RequiresApproval}
+	e := application.Environment{Name: in.Environment, Schema: in.Schema, WhoMayRelease: in.WhoMayRelease, ReleasedOnly: in.ReleasedOnly != nil && *in.ReleasedOnly}
 	return t.Service.AddEnvironment(ctx, actor, in.Application, e, in.After) //nolint:wrapcheck // the caller's message
 }
 
@@ -21,10 +20,11 @@ func (t *Tool) removeEnvironment(ctx context.Context, actor application.Actor, i
 }
 
 func (t *Tool) setEnvironment(ctx context.Context, actor application.Actor, in Input) (any, error) {
-	if in.RequiresApproval == nil {
-		return nil, &appsvc.RefusedError{Msg: "set_environment: name requires_approval (true or false)"}
+	r := application.EnvironmentRules{ReleasedOnly: in.ReleasedOnly}
+	if in.WhoMayRelease != "" {
+		r.WhoMayRelease = &in.WhoMayRelease
 	}
-	return t.Service.SetEnvironmentApproval(ctx, actor, in.Application, in.Environment, *in.RequiresApproval) //nolint:wrapcheck // the caller's message
+	return t.Service.SetEnvironmentRules(ctx, actor, in.Application, in.Environment, r) //nolint:wrapcheck // the caller's message
 }
 
 func (t *Tool) variables(ctx context.Context, actor application.Actor, in Input) (any, error) {

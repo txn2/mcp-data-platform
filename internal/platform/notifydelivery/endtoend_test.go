@@ -187,6 +187,8 @@ type shareInsertOK struct{ portal.ShareStore }
 
 func (shareInsertOK) Insert(context.Context, *portal.Share) error { return nil }
 
+func (shareInsertOK) ListByAsset(context.Context, string) ([]portal.Share, error) { return nil, nil }
+
 // userMiddleware injects the authenticated portal user.
 func userMiddleware(user *portal.User) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

@@ -44,7 +44,7 @@ const key2875 = keyAdmin2604
 
 // app2875 creates an application with dev and prod, a script part and a
 // release, and removes it at the end.
-func app2875(t *testing.T, admin *client, prefix string, prodRequiresApproval bool) (name, id string) {
+func app2875(t *testing.T, admin *client, prefix string, prodForPeople bool) (name, id string) {
 	t.Helper()
 	name = prefix + unique1579()
 	created := admin.call("manage_application", map[string]any{"command": "create", "name": name, "description": "Acceptance 2875"})
@@ -56,8 +56,8 @@ func app2875(t *testing.T, admin *client, prefix string, prodRequiresApproval bo
 		_, _ = admin.rest(http.MethodDelete, "/api/v1/portal/applications/"+id, http.NoBody)
 	})
 	admin.call("manage_application", map[string]any{"command": "add_environment", "application": id, "environment": "dev"})
-	if prodRequiresApproval {
-		admin.call("manage_application", map[string]any{"command": "set_environment", "application": id, "environment": "prod", "requires_approval": true})
+	if prodForPeople {
+		admin.call("manage_application", map[string]any{"command": "set_environment", "application": id, "environment": "prod", "who_may_release": "people"})
 	}
 	api := name + "-api"
 	saveEndpointScript(t, admin, api, `def handle(req):

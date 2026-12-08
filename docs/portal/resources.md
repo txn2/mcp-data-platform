@@ -59,7 +59,10 @@ waits in a queue). It answers `upload_url` on the platform's own origin
   `upload_url` itself (`curl --fail -T site.zip -H 'Content-Type: application/zip' '<upload_url>'`).
 - A link with no filename has the uploader name each file in the URL:
   `PUT <upload_url>/<filename>`. A link for several files always works this way.
-  The name must be a plain file name.
+  The file is stored under the name `manage_resource create` would give it
+  (`Team-Photo.JPG` is filed as `team-photo.jpg`, #2945), which the answer
+  carries. A name that is not one path segment, that nothing is left of, or
+  whose extension is denied is refused, saying why.
 
 Each file is filed in the folder as the person who made the link, with the
 upload limit, the denied types and `if_exists` a portal upload has, and the
@@ -83,6 +86,17 @@ folder, type, files filed and expiry, and **Revoke** ends one
 anyone's). A saved script's run can ask for a link to hand to a service; its
 recording keeps the link, and a recording is read only by the script's owner
 and administrators.
+
+## Copying and moving a file
+
+`manage_resource action=copy` files a copy of a stored file (`reference`) in
+another folder or library (`path`, `scope`, `scope_id`, optionally `filename`),
+inside the platform, whatever its size (#2946). It needs read on the file and
+write on the target; the copy is a resource of its own that records what it was
+copied from, and `if_exists` decides about a file already there. `action=move` is
+the portal's move, keeping the file's id, history and references. Both are
+audited with the source and the target, and the answer says when the target
+folder is mounted on a site, where the file is then served.
 
 ## Download links
 

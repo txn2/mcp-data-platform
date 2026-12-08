@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -263,7 +264,7 @@ func TestAgentMoves(t *testing.T) {
 	assert.Empty(t, approvals.selfRecords, "an approved agent move records no approval of its own")
 
 	approvals.approved = false
-	store.sites[siteID].Environment("stage").AgentsMayPromote = true
+	store.sites[siteID].Environment("stage").WhoMayRelease = releasepolicy.Anyone
 	_, err = svc.Rollback(ctx, agent, "marketing", "stage", 0)
 	require.Error(t, err, "stage has served no earlier release")
 	released(store, 2, site.EnvDev)
@@ -276,22 +277,67 @@ func TestAgentMoves(t *testing.T) {
 	assert.Empty(t, got.DecidedBy, "a person's own move is theirs")
 }
 
-// TestAgentsMayPromoteIsAnAdministratorsInThePortal pins #2643's setting.
-func TestAgentsMayPromoteIsAnAdministratorsInThePortal(t *testing.T) {
+// TestWhoMayRelease pins #2938: an administrator alone opens an environment to
+// agents, in the portal; anyone who manages the site restricts it to people;
+// and the approval rule it replaced is never turned on again.
+func TestWhoMayRelease(t *testing.T) {
 	svc, store, _ := fixture(t)
 	ctx := context.Background()
-	yes := true
 	agent := admin
 	agent.Agent = true
+	ownersAgent := owner
+	ownersAgent.Agent = true
+	open := sitesvc.EnvironmentChange{WhoMayRelease: new(releasepolicy.Anyone)}
+	people := sitesvc.EnvironmentChange{WhoMayRelease: new(releasepolicy.People)}
+	stage := func() string { return store.sites[siteID].Environment("stage").WhoMayRelease }
+
 	var r *sitesvc.RefusedError
-	_, err := svc.SetEnvironment(ctx, agent, "marketing", "stage", sitesvc.EnvironmentChange{AgentsMayPromote: &yes})
-	require.ErrorAs(t, err, &r)
-	assert.Contains(t, r.Msg, "never from an agent's session")
-	_, err = svc.SetEnvironment(ctx, owner, "marketing", "stage", sitesvc.EnvironmentChange{AgentsMayPromote: &yes})
+	for _, a := range []sitesvc.Actor{agent, ownersAgent} {
+		_, err := svc.SetEnvironment(ctx, a, "marketing", "stage", open)
+		require.ErrorAs(t, err, &r)
+		assert.Contains(t, r.Msg, "never from an agent's session")
+		_, err = svc.SetEnvironment(ctx, a, "marketing", "brand-new", open)
+		require.ErrorAs(t, err, &r, "nor with the environment it creates")
+	}
+	_, err := svc.SetEnvironment(ctx, owner, "marketing", "stage", open)
 	require.ErrorIs(t, err, site.ErrNotAllowed)
-	_, err = svc.SetEnvironment(ctx, admin, "marketing", site.EnvDev, sitesvc.EnvironmentChange{AgentsMayPromote: &yes})
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", site.EnvDev, people)
 	require.ErrorAs(t, err, &r)
-	_, err = svc.SetEnvironment(ctx, admin, "marketing", "stage", sitesvc.EnvironmentChange{AgentsMayPromote: &yes})
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", site.EnvDev, open)
 	require.NoError(t, err)
-	assert.True(t, store.sites[siteID].Environment("stage").AgentsMayPromote)
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", "stage", sitesvc.EnvironmentChange{WhoMayRelease: new("robots")})
+	require.ErrorAs(t, err, &r)
+
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", "stage", open)
+	require.NoError(t, err)
+	assert.Equal(t, releasepolicy.Anyone, stage())
+	_, err = svc.SetEnvironment(ctx, ownersAgent, "marketing", "stage", people)
+	require.NoError(t, err)
+	assert.Equal(t, releasepolicy.People, stage())
+
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", "stage", sitesvc.EnvironmentChange{RequiresApproval: new(true)})
+	require.ErrorAs(t, err, &r)
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", envProd, sitesvc.EnvironmentChange{RequiresApproval: new(true)})
+	require.NoError(t, err, "an environment that has it keeps it")
+	_, err = svc.SetEnvironment(ctx, admin, "marketing", envProd, sitesvc.EnvironmentChange{RequiresApproval: new(false)})
+	require.NoError(t, err)
+	_, err = svc.SetEnvironment(ctx, stranger2938, "marketing", "stage", open)
+	require.ErrorIs(t, err, site.ErrNotAllowed, "the service refuses someone who does not manage the site")
+}
+
+var stranger2938 = sitesvc.Actor{Email: "stranger@example.com"}
+
+// TestAgentPublicDomainAlwaysWaits: an environment open to agents still has a
+// person open its domains (#2938).
+func TestAgentPublicDomainAlwaysWaits(t *testing.T) {
+	agent := admin
+	agent.Agent = true
+	svc, _, _ := fixture(t)
+	env := &site.Environment{Name: envProd, WhoMayRelease: releasepolicy.Anyone}
+	by, err := svc.decision(context.Background(), agent, env, AgentMove{Kind: MoveRollback})
+	require.NoError(t, err)
+	assert.Equal(t, site.DecidedByEnvironment, by)
+	_, err = svc.decision(context.Background(), agent, env, AgentMove{Kind: MovePublic})
+	_, waits := IsPersonDecision(err)
+	assert.True(t, waits)
 }

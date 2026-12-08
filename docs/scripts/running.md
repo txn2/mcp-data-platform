@@ -1086,7 +1086,8 @@ many managed scripts load it. A library loads no file.
 
 ### Sending source by reference
 
-`manage_script create` and `update` take `source_ref` in place of `source`: a
+`manage_script create`, `update`, `run_draft`, `validate` and `test` (#2942) take
+`source_ref` in place of `source`: a
 managed resource holding the source, as `mcp:resource:<id>` or its `mcp://`
 URI, written once with `manage_resource` (#2114). A long script is then sent
 once rather than in every call that revises it.
@@ -1094,7 +1095,18 @@ once rather than in every call that revises it.
 A create the gates refuse is kept as a pending create of its name. Fix it with
 `command=patch name=<name>` rather than sending the whole source again; the
 patch that passes every gate saves the script, and `get` reads the pending
-source meanwhile. A refusal leaves the formatted source out unless
+source meanwhile.
+
+A `patch` or `update` of a saved script the gates refuse is kept for 24 hours as
+its author's pending change (#2919): it never runs, nobody else reads it, and
+`get` shows it as `pending_change`. The next `patch` edits it, so it carries only
+the fix, or only `change_summary` and `user_agreed` once the person agrees to the
+change the refusal described; an edit made after that needs agreement again. A
+save passes every gate again, a change made to a version that is no longer the
+saved one is dropped, and `discard_pending=true` drops it. A refusal lists every
+gate that could be checked, not only the first.
+
+A refusal leaves the formatted source out unless
 `verbose=true`; its findings' line numbers refer to that formatted source.
 
 A `diff`, and the diff a `patch` answers with, show a changed line longer than
@@ -1141,7 +1153,10 @@ created cannot be rehearsed without the create, so both surfaces take
 `allow_writes`: `manage_script command=run_draft allow_writes=true`, and the
 editor's "Write for real" control beside the Dry run button. The run then
 writes as the caller — the authority it already had — and the response lists
-every call that persisted under `writes`. `platform.export` writes too, through
+every call that persisted under `writes`. A POST that only searches does not
+need it once an administrator marked that operation as only reading on its
+connection ([API gateway](../server/api-gateway.md#operations-that-only-read)).
+`platform.export` writes too, through
 the same writer a platform run uses (#1822): the record comes back with
 `preview` false and the reference, uri and version of what it wrote, and a
 `register=` argument makes its table, so an export-then-register-then-query
@@ -1181,8 +1196,8 @@ kept in `script_draft_runs` for seven days after it ends, so `get_run` answers
 it on any replica; one whose replica stopped reads as failed once its deadline
 has passed or, sooner, once its replica has not written it for a minute. One
 replica runs at most four background drafts at once; a fifth is refused until
-one ends. Anyone else asking for more than 60 seconds is refused and told to
-save the script and run it with `run_script`; `help` reports the cap as
+one ends. Anyone else asking for more than 60 seconds is held to 60, and the
+answer says so (#2942); `help` reports the cap as
 `draft_max_seconds`.
 
 Which calls count is decided by a declared table (`internal/toolwrite`), and it
@@ -1390,7 +1405,18 @@ script's runs ([GraphQL gateway](../server/graphql-gateway.md#upstreams-that-tak
 **Misfire policy: fire once, for the latest.** After a gap the platform was not
 materializing through — a stopped worker deployment, a restored database — one
 run materializes, for the most recent fire that has come due, and the fires
-before it are counted on the schedule's `missed_fires`. A catch-up burst the
+before it are counted on the schedule's `missed_fires`.
+
+**A fire that cannot run is recorded** (#2936). When a fire comes due and is
+refused (an environment that runs released versions only whose release holds no
+version of the script, for one), the first of an unbroken stretch is a run ended
+with cause `refused` and the reason, which counts as a failing automation and
+alerts like any failed run. The handler shows the reason and since when until a
+fire runs. `handler_set` takes `environment` for a schedule or webhook handler of
+a script in an application, and its answer says which environment and version it
+will run, or that nothing will run yet and why (#2943).
+
+A catch-up burst the
 moment the platform recovers is worse than a visible gap: each of those runs
 would compute a date nobody is waiting on any more, all at once, against the
 warehouse.

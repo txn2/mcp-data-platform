@@ -56,6 +56,10 @@ type RefusedError struct {
 // Error implements error.
 func (e *RefusedError) Error() string { return e.msg }
 
+// TestNotRun reports whether a test was refused its database for a reason that
+// is not the script's (#2937).
+func (e *RefusedError) TestNotRun() bool { return e.Code == CodeTestDatabasesLeft }
+
 // Error codes a direct statement is refused with.
 const (
 	CodeUnknownConnection = "unknown_connection"

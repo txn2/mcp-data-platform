@@ -1888,26 +1888,6 @@ func (p *Platform) initManagedResources() error {
 	}
 	p.resources = handle
 
-	// Both layers now exist, so the asset toolkit can declare references (#1474)
-	// and write the files those references point at (#1487).
-	p.portalStore.BindResources(handle.Store(), handle.URIScheme())
-	// The writer, the export lander and the archive extractor over this layer
-	// (#1487, #1663, #1879). The re-registration callbacks are the platform's:
-	// a replacement has to reach resources/list_changed.
-	p.portalStore.BindResourceWrites(portalstore.ResourceWriteDeps{
-		Store: handle.Store(), Blobs: handle.S3Client(), URIScheme: handle.URIScheme(),
-		Bucket: p.config.Resources.Managed.S3Bucket, MaxVersions: p.config.Resources.Managed.MaxVersions,
-		MaxUploadBytes: p.config.Resources.Managed.MaxUploadBytes, Extract: p.config.Resources.Managed.Extract,
-		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
-		Attachments: prompt.AsAttachmentStore(p.PromptStore()),
-		IndexPolicy: p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),
-	})
-
-	// The document reader's PDF extractor holds a WebAssembly instance pool
-	// once it has read one (#1657); nothing starts here, because the module
-	// compiles on the first document rather than at startup.
-	p.lifecycle.OnStop(func(context.Context) error { return handle.Close() })
-
 	// Bind the recorder that audits served resource content (#1014) so the MCP
 	// read path and search fetch record through one implementation. Gated on the
 	// same switch initAudit reads (which runs before this): with audit off there
@@ -1921,6 +1901,26 @@ func (p *Platform) initManagedResources() error {
 			p.resources.SetReadRecorder(rec)
 		}
 	}
+	// Both layers now exist, so the asset toolkit can declare references (#1474)
+	// and write the files those references point at (#1487).
+	p.portalStore.BindResources(handle.Store(), handle.URIScheme())
+	// The writer, the export lander and the archive extractor over this layer
+	// (#1487, #1663, #1879). The re-registration callbacks are the platform's:
+	// a replacement has to reach resources/list_changed.
+	p.portalStore.BindResourceWrites(portalstore.ResourceWriteDeps{
+		Store: handle.Store(), Blobs: handle.S3Client(), URIScheme: handle.URIScheme(),
+		Bucket: p.config.Resources.Managed.S3Bucket, MaxVersions: p.config.Resources.Managed.MaxVersions,
+		MaxUploadBytes: p.config.Resources.Managed.MaxUploadBytes, Extract: p.config.Resources.Managed.Extract,
+		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
+		Attachments: prompt.AsAttachmentStore(p.PromptStore()), Moves: rec,
+		IndexPolicy: p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),
+	})
+
+	// The document reader's PDF extractor holds a WebAssembly instance pool
+	// once it has read one (#1657); nothing starts here, because the module
+	// compiles on the first document rather than at startup.
+	p.lifecycle.OnStop(func(context.Context) error { return handle.Close() })
+
 	// Folding an address-keyed user library into the subject-keyed one (#1677)
 	// refiles through the same store, scheme, move trail and registry
 	// callbacks a PATCH move does, so a folded file is listed by clients under
@@ -1929,10 +1929,7 @@ func (p *Platform) initManagedResources() error {
 		Store:     handle.Store(),
 		URIScheme: handle.URIScheme(),
 		OnCreate:  p.RegisterManagedResource,
-		OnDelete:  p.UnregisterManagedResource,
-	}
-	if rec != nil {
-		fold.MoveRecorder = rec
+		OnDelete:  p.UnregisterManagedResource, MoveRecorder: rec, // nil records nothing
 	}
 	p.users.BindResourceFold(fold)
 	return nil

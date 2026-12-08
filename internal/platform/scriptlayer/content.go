@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptfmt"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch/patchmcp"
@@ -83,11 +84,13 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 	if input.BaseVersion > 0 && input.BaseVersion != existing.Version {
 		return patchmcp.ErrorResult(textpatch.StaleBaseError(input.BaseVersion, existing.Version)), nil, nil
 	}
-	res, err := textpatch.Apply(existing.Source, input.Edits, textpatch.Options{Syntax: scriptSyntax})
+	res, errResult, err := h.patched(ctx, existing, &input)
+	if errResult != nil {
+		return errResult, nil, nil
+	}
 	if err != nil {
 		return patchmcp.ErrorResult(err), nil, nil
 	}
-
 	report := textpatch.PatchFields(res, input.Verbose)
 	if input.DryRun {
 		maps.Copy(report, identity(existing))
@@ -106,6 +109,7 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 	} else {
 		addGateNotes(report, res.Body, *gated)
 	}
+	applyFields(existing, input)
 	// The record check that create and update both run. Without it a patch is
 	// the one way past it: an edit that deletes the whole body leaves an empty
 	// source that parses fine, and repeated inserts walk a script past the size
@@ -114,6 +118,37 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 		return errorResult(err.Error()), nil, nil
 	}
 	return h.persist(ctx, &before, existing, report)
+}
+
+// patched is a patch's result: its edits to the caller's pending change of the
+// script (#2919), or to the saved source when there is none. Agreement to a
+// pending change is to the source the gate described, so one the edits change
+// drops it. The refused patch sent again is the pending change itself.
+func (h *Handle) patched(ctx context.Context, sc *script.Script, input *manageScriptInput) (textpatch.Result, *mcp.CallToolResult, error) {
+	opts := textpatch.Options{Syntax: scriptSyntax}
+	p, errResult := h.resume(ctx, sc, input)
+	if errResult != nil {
+		return textpatch.Result{}, errResult, nil
+	}
+	if p == nil {
+		res, err := textpatch.Apply(sc.Source, input.Edits, opts)
+		return res, nil, err //nolint:wrapcheck // patchmcp reads it by type
+	}
+	res := textpatch.Result{
+		Body: p.Source, Edits: []textpatch.EditResult{}, Diff: textpatch.UnifiedDiff(sc.Source, p.Source, 0),
+		SizeBytes: len(p.Source), Lines: textpatch.CountLines(p.Source),
+	}
+	var err error
+	if len(input.Edits) > 0 {
+		again, sameErr := textpatch.Apply(sc.Source, input.Edits, opts)
+		if sameErr == nil && scriptfmt.Format(again.Body) == p.Source {
+			res, res.Body = again, p.Source
+		} else {
+			res, err = textpatch.Apply(p.Source, input.Edits, opts)
+		}
+	}
+	input.UserAgreed = input.UserAgreed && p.Agreed(res.Body)
+	return res, nil, err //nolint:wrapcheck // patchmcp reads it by type
 }
 
 // handleDiff compares two versions of a script. With no versions named it

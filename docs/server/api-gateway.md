@@ -238,6 +238,17 @@ The `body` argument is a JSON value, and the connection's catalog decides how it
 
 An explicit `Content-Type` in `headers` overrides catalog negotiation and sends the bytes as typed — the exception is multipart, below.
 
+## Operations that only read
+
+A script draft without `allow_writes` refuses every POST, and some APIs search by
+POST. An administrator marks such an operation, by method and path, under
+**Operations that only read** on the connection's page (`GET`, `POST` and `DELETE
+/api/v1/admin/connection-instances/api/{name}/read-operations`, #2921). A draft
+then calls it without `allow_writes`, by `operation_id` or by method and path,
+and does not list it under `writes`. Every other POST is still a write. A mark is
+audited, is never taken from an imported specification, changes nothing about who
+may call the operation, and goes when the connection is deleted.
+
 ## Answers worth asking for again
 
 An upstream that refuses a request for its rate, or is briefly unavailable to a

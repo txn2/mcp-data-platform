@@ -133,11 +133,12 @@ func TestIssue2619_ADomainIsPrivateUntilSetPublic(t *testing.T) {
 	settled2619(t, private, nil, asksSignIn)
 	signInPage2619(t, private)
 
-	agentsMayPromote2643(t, s.name, "prod") // about the domain setting, not who decides (#2643)
-	opened := connectAs(t, s.key).call("manage_site", map[string]any{"command": "set_domain", "hostname": private, "public": true})
-	if opened["public"] != true {
-		t.Fatalf("set_domain public true: %v", opened)
+	// An agent's waits on a person (#2938); the owner's own does not.
+	if _, text, _ := connectAs(t, s.key).callRaw("manage_site", map[string]any{"command": "set_domain", "hostname": private, "public": true}); !strings.Contains(text, "APPROVAL_REQUIRED") {
+		t.Errorf("an agent's set_domain public true: %v", text)
 	}
+	status, got = s.rest(t, s.key, http.MethodPut, "/domains/"+private, map[string]any{"public": true})
+	want2559(t, "making the domain public", status, http.StatusOK, got)
 	served2518(t, private, "live")
 	status, got = s.rest(t, s.key, http.MethodPut, "/domains/"+private, map[string]any{"public": false})
 	want2559(t, "making the domain private", status, http.StatusOK, got)

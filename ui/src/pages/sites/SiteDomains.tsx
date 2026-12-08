@@ -285,7 +285,6 @@ function useAddDomainForm(site: Site, onClose: () => void) {
   const [hostname, setHostname] = useState("");
   const [choice, setChoice] = useState(() => firstDomainEnvironment(existing.map((e) => e.name)));
   const [name, setName] = useState("");
-  const [approval, setApproval] = useState(false);
   const [isPublic, setPublic] = useState(false);
   const [role, setRole] = useState<AddRole>("serve");
   const [confirming, setConfirming] = useState(false);
@@ -294,16 +293,16 @@ function useAddDomainForm(site: Site, onClose: () => void) {
   const environment = creating ? name.trim() : choice;
   const choices = placeChoices(site.environments.map((e) => e.name), environment);
   const [after, setAfter] = useState(choices[0] ?? "");
-  const gated = creating ? approval : !!site.environments.find((e) => e.name === choice)?.requires_approval;
+  const gated = !creating && !!site.environments.find((e) => e.name === choice)?.requires_approval;
   const host = hostname.trim();
   const submit = (reason?: string) => {
     setFailure(null);
-    const place = creating ? { requires_approval: approval, ...(choices.length > 1 ? { after } : {}) } : {};
+    const place = creating && choices.length > 1 ? { after } : {};
     const access = isPublic ? { public: true, ...(reason ? { reason } : {}) } : {};
     add.mutate({ hostname: host, environment, ...access, ...place, ...roleBody(role) }, { onSuccess: onClose, onError: (e) => setFailure(errorText(e, "This domain could not be added")) });
   };
   return {
-    add, existing, hostname, setHostname, choice, setChoice, name, setName, approval, setApproval, isPublic, setPublic, confirming, setConfirming, role, setRole,
+    add, existing, hostname, setHostname, choice, setChoice, name, setName, isPublic, setPublic, confirming, setConfirming, role, setRole,
     failure, creating, environment, choices, after, setAfter, asks: gated && !isAdmin, host, submit,
     problem: creating ? envNameProblem(site.name, environment) : "",
   };
@@ -311,7 +310,7 @@ function useAddDomainForm(site: Site, onClose: () => void) {
 
 export function AddDomainDialog({ site, onClose }: { site: Site; onClose: () => void }) {
   const f = useAddDomainForm(site, onClose);
-  const { add, existing, hostname, setHostname, choice, setChoice, name, setName, approval, setApproval, isPublic, setPublic, confirming, setConfirming } = f;
+  const { add, existing, hostname, setHostname, choice, setChoice, name, setName, isPublic, setPublic, confirming, setConfirming } = f;
   const { failure, creating, environment, choices, after, setAfter, problem, host, submit } = f;
   if (confirming) {
     return <ConfirmPublic site={site} hostname={host} environment={environment} asks={f.asks} busy={add.isPending} failure={failure} onConfirm={submit} onClose={onClose} adding />;
@@ -348,7 +347,7 @@ export function AddDomainDialog({ site, onClose }: { site: Site; onClose: () => 
             <p className="text-xs text-muted-foreground">dev is not listed: it is the working copy and can't have a domain.</p>
           </div>
           {creating && (
-            <NewEnvironmentFields site={site} name={name} onName={setName} problem={problem} choices={choices} after={after} onAfter={setAfter} approval={approval} onApproval={setApproval} />
+            <NewEnvironmentFields site={site} name={name} onName={setName} problem={problem} choices={choices} after={after} onAfter={setAfter} />
           )}
           <DomainRoleChoice site={site} environment={creating ? "" : environment} role={f.role} onRole={f.setRole} />
           <DomainAccessChoice site={site} hostname={host || "this domain"} environment={environment} isPublic={isPublic} onPublic={setPublic} gated={f.asks} />
@@ -436,8 +435,6 @@ function NewEnvironmentFields({
   choices,
   after,
   onAfter,
-  approval,
-  onApproval,
 }: {
   site: Site;
   name: string;
@@ -446,8 +443,6 @@ function NewEnvironmentFields({
   choices: string[];
   after: string;
   onAfter: (v: string) => void;
-  approval: boolean;
-  onApproval: (v: boolean) => void;
 }) {
   return (
     <>
@@ -476,13 +471,6 @@ function NewEnvironmentFields({
       ) : (
         <p className="text-xs text-muted-foreground">It goes between dev and prod in {site.name}'s order.</p>
       )}
-      <label className="flex items-start gap-2">
-        <input type="checkbox" className="mt-1" checked={approval} onChange={(e) => onApproval(e.target.checked)} />
-        <span>
-          <span className="block font-medium">Requires approval</span>
-          <span className="block text-xs text-muted-foreground">A release reaches this environment only by Promote, and someone who is not an administrator has to ask first.</span>
-        </span>
-      </label>
     </>
   );
 }

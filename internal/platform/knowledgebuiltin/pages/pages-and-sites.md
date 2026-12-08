@@ -169,8 +169,9 @@ cannot decide (`manage_approval decide` refuses it). So finish your change on
 `dev`, give the person the dev address, and stop. Call again only once they
 accepted or approved. If the person promotes the release themselves instead,
 or accepts your promote in their client, the request you filed for it is
-withdrawn, since nobody is left to decide it. An environment an administrator
-marked `agents_may_promote` is the exception.
+withdrawn, since nobody is left to decide it. Promote and rollback go ahead at
+once only where the environment's `who_may_release` is `anyone`, which an
+administrator sets in the portal.
 
 **One hostname wins.** When a site answers at both `example.com` and
 `www.example.com`, make one the environment's primary (`set_domain primary:
@@ -257,8 +258,10 @@ the owner or an administrator makes a domain public; where the environment
 requires approval, the request waits in `manage_approval`, and the same request
 after approval makes it public. Anyone who manages the site makes one private.
 
-An environment can require approval (`requires_approval` on `add_domain` or
-`set_environment`). It is then reached only by `promote`: an administrator's
+Each environment says who may release into it: `who_may_release` on
+`set_environment` is `people` (the default past dev) or `anyone`. An environment
+may also still require approval, which only older ones do. It is then reached
+only by `promote`: an administrator's
 promote records its own approval, and anyone else's files a request in
 `manage_approval` and goes through when they promote again after it is approved.
 
@@ -306,8 +309,21 @@ So a change spread over several patches reaches people in one step. Every other
 environment can be read here and not changed. Patching needs manage access and a
 persona that holds `manage_site`, and earlier releases need manage.
 
-`patch` covers text. For new files, binaries, deletions or several files that must
-change in one release, `publish` with `base` overlays that release, which must be
+One `patch` edits several files and makes one release, or none. The same edits
+across a folder, or the whole site, narrowed with `path_pattern`; or different
+edits for named files:
+
+```
+manage_asset action=patch asset_id=mcp:site:marketing/dev path_pattern=*.html dry_run=true
+  edits=[{"find":"</head>","replace":"<meta name=\"robots\" content=\"all\"></head>"}]
+manage_asset action=patch asset_id=mcp:site:marketing/dev
+  files=[{"path":"index.html","edits":[...]},{"path":"css/site.css","edits":[...]}]
+```
+
+Across a folder a file with no match is left alone and counted; a file you name
+must match. An ambiguous match in any file refuses the whole call, naming each.
+
+`patch` covers text. For new files, binaries and deletions, `publish` with `base` overlays that release, which must be
 the one `dev` serves now:
 
 ```
@@ -574,7 +590,7 @@ Everyone signs in; no domain is needed.
 
 ```
 manage_site command=create name=intranet
-manage_site command=set_environment site=intranet environment=prod requires_approval=true
+manage_site command=set_environment site=intranet environment=prod who_may_release=people
 manage_site command=grant site=intranet persona=management-team environments=["prod"]
 manage_site command=publish site=intranet files=[...]
 manage_site command=promote site=intranet to=prod
@@ -586,7 +602,7 @@ approval.
 ```
 manage_site command=grant site=cool-site persona=web-team environments=["dev"]
 manage_site command=set_environment site=cool-site environment=stage
-manage_site command=set_environment site=cool-site environment=prod requires_approval=true
+manage_site command=set_environment site=cool-site environment=prod who_may_release=people
 manage_site command=grant site=cool-site email=client@example.com level=view environments=["stage"]
 manage_site command=add_domain site=cool-site hostname=cool-site.example.com environment=prod public=true
 manage_site command=promote site=cool-site to=stage
@@ -634,6 +650,64 @@ release changed, read those, and `compare` with the release before it for the
 paths; a release with no `changes` came after a removed one, so there is nothing to
 count it against.
 
+### Data that changes
+
+**An automation never releases.** A script on a schedule or an event changes data.
+A release changes the site itself, and a person decides it. Build it this way
+without being asked:
+
+| What changes | Where it lives | How it is updated |
+|---|---|---|
+| Data a page shows: prices, hours, listings, status | JSON or CSV in a mounted folder, loaded by the page | the script calls `manage_resource replace_content` |
+| Data that differs by visitor, or is private | an application endpoint | nothing to update; it reads live |
+| Application records | the application's tables | the script writes rows |
+| Pages, layout, code | a site or application release | released in dev, then promoted |
+
+Asked to "keep the prices on the site current every hour", mount a folder once:
+
+```
+manage_resource action=create scope=global path=sites/marketing/data filename=prices.json
+  content_type=application/json content='[{"name":"Standard","price":"$10"}]'
+manage_site command=update site=marketing
+  media=[{"prefix":"/data/","scope":"global","folder":"sites/marketing/data"}]
+```
+
+`media` replaces the list, so repeat the mounts the site already has. The page loads
+the file, in a release that is promoted once:
+
+```html
+<ul id="prices"></ul>
+<script>
+  fetch("/data/prices.json").then(r => r.json()).then(rows => {
+    document.getElementById("prices").replaceChildren(...rows.map(row => {
+      const li = document.createElement("li");
+      li.textContent = row.name + ": " + row.price;
+      return li;
+    }));
+  });
+</script>
+```
+
+And the script, on an hourly schedule, replaces the file, which the live site serves
+at once:
+
+```python
+PRICES = "mcp:resource:<id>"  # what manage_resource create answered
+
+def main():
+    """Puts the current prices on the site."""
+    rows = platform.query("SELECT name, price FROM prices ORDER BY name", connection = "warehouse")["rows"]
+    platform.call("manage_resource", {
+        "action": "replace_content",
+        "reference": PRICES,
+        "content": json.encode([{"name": r["name"], "price": r["price"]} for r in rows]),
+    })
+```
+
+Two limits. Everything in a mounted folder is public on a public site, so nothing
+private goes in one. And what a release writes into its HTML (`_data`, layouts)
+cannot change without another release, so nothing that changes on its own goes there.
+
 ### Media folders
 
 Images, video and downloads that do not change with the pages belong in a
@@ -679,8 +753,7 @@ the site slow" without Prometheus.
 ### Domains
 
 `add_domain` maps a hostname to an environment, creating the environment when it
-does not exist (placed with `after`; `requires_approval` sent with it applies to
-an environment that already exists too), or an administrator's
+does not exist (placed with `after`), or an administrator's
 `application` maps it to an application's endpoints and pages. The domain is
 private unless the owner or an administrator asks for `public=true`: a private one
 signs people in on that domain and sends them back to it. It routes as soon as it

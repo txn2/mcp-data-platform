@@ -531,6 +531,10 @@ WHAT IS AVAILABLE
       for checking a webhook signature or signing a payload. hash.crc32(s)
       and hash.fnv64(s) are ints for cheap bucketing. One call hashes a
       megabyte; hash(x) is still Starlark's own hash of a value.
+  base64.encode(data, urlsafe=False, pad=True)  Bytes or a string as base64
+      text. base64.decode(text) is the bytes of either alphabet, padded or
+      not. A file sent on: f = platform.read_resource(ref), then
+      manage_resource create with content_base64 = base64.encode(f.bytes).
   re.search(p, s), re.match(p, s), re.fullmatch(p, s)  A match or None.
       A match has .group(n or name), .groups(), .groupdict(), .start(n),
       .end(n), .span(n) and .string; offsets are byte offsets, as slicing
@@ -771,10 +775,8 @@ LIBRARIES
 
 WHAT DETERMINISTIC MEANS HERE
   Same script version + same parameters + same state read + same underlying
-  data produce the same output. The warehouse still changes between runs, and
-  that is the point of re-running: the promise is that the SCRIPT contributes
-  no variation of its own. The state a run read is recorded on the run beside
-  its parameters, so a run is explained from its own record.
+  data produce the same output: the SCRIPT contributes no variation of its
+  own. The state a run read is recorded on the run beside its parameters.
 
 THE LOOP
   run_draft -> write a test that replays the draft -> test -> create, then
@@ -786,24 +788,26 @@ THE LOOP
   with the name it will have, the params it declares and the args to bind,
   and it runs as that script with empty state, saving nothing.
   A draft stops after 60 seconds. An administrator may give run_draft
-  timeout_seconds up to the deployment's scripts.draft.max_seconds (help
-  reports it as draft_max_seconds), for a flow a short draft cannot get
-  through; a draft longer than 60 seconds runs in the background and
-  run_draft answers its run_id at once. get_run with that run_id reads its
-  log and progress as it goes, and once it ends returns what run_draft would
-  have, its recording among it, to write a test from without saving first.
-  Both act on the source you send with the call, and on the saved version when
-  you send none: a save is immediately the version run_script executes and a
-  schedule fires, so sending the edit is how you try it without making it live.
-  create and update take source_ref instead of source: a managed resource
-  holding the source, as mcp:resource:<id> or its mcp:// uri, written once
-  with manage_resource. A create the gates refuse is kept as a pending create
-  of its name: fix it with command=patch name=<name> rather than sending the
-  whole source again, and the patch that passes every gate saves it; get reads
-  it. A refusal leaves the formatted source out unless verbose=true; its
-  findings' lines refer to it. A diff and a patch's diff show a changed line
-  longer than 400 characters as the span that changed; verbose=true shows it
-  whole.
+  timeout_seconds up to scripts.draft.max_seconds (help: draft_max_seconds);
+  more than you may ask for runs at your limit and timeout_note says so. A
+  draft longer than 60 seconds runs in the background: run_draft answers its
+  run_id at once, and get_run reads its log and progress, then what run_draft
+  would have returned.
+  Both act on the source you send, and on the saved version when you send
+  none: a save is immediately the version run_script and a schedule execute,
+  so sending the edit is how you try it without making it live.
+  create, update, validate, test and run_draft take source_ref instead of
+  source: a managed resource holding it, as mcp:resource:<id> or its mcp://
+  uri. A refusal lists every gate that refused. A refused create, patch or
+  update is kept for you alone: command=patch name=<name> edits it, so send
+  only the fix, or only change_summary and user_agreed once the person
+  agrees; get reads it, discard_pending=true drops a change, and saving
+  crosses every gate again. Agreement is to the source last described: edit
+  it and ask again. A refusal leaves the formatted source out unless
+  verbose=true, and a diff shows the changed span of a line over 400
+  characters.
+  An automation never releases: a script changes rows, or a file in a folder
+  a site mounts (manage_resource replace_content), and a person releases.
   validate also reports a destination this deployment does not declare, which
   the run would otherwise refuse only after your queries had already run.
   A draft reads the script's live state and reports what it would have saved;
@@ -914,9 +918,7 @@ TESTS, AND WHAT A SAVE RUNS
   staged state, each notification, each published region and
   platform.result. One test may read what another produced. A save naming
   one no test reads is refused, as output "weekly" column "region" is never
-  asserted on; command=test lists them under "unread". A script saved before
-  tests were required runs as it is; its next version is saved with tests,
-  like any other script's.
+  asserted on; command=test lists them under "unread".
   A new version of a script that has run also replays the script's recent
   recorded runs through both versions and compares what they produced (rows,
   columns and their types, the state saved, notifications, platform.result,
@@ -926,9 +928,8 @@ TESTS, AND WHAT A SAVE RUNS
   difference, until it carries change_summary, what the automation will now
   do differently in plain words for the person it runs for, and
   user_agreed=true, once that person has agreed. Both are kept on the
-  version. A refactor that changes no output saves without them. validate
-  reports the tests and the differences without saving, so the change can be
-  described before it is asked for.
+  version. A refactor that changes no output saves without them, and
+  validate reports the differences without saving.
 
 EDITING THE SOURCE
   patch takes "edits", an ordered list of anchored edits. Each edit names the
@@ -950,9 +951,8 @@ EDITING THE SOURCE
   refuses a patch composed against a version the script has since moved past.
 
 WHO OWNS IT AND WHO WROTE IT
-  These are two facts, and two commands answer them. get reports owner_email,
-  the person the script is filed under NOW; an administrator can move a script
-  to somebody else, and the address moves with it. command=versions reports the
+  get reports owner_email, the person the script is filed under now; an
+  administrator can move it to somebody else. command=versions reports the
   history newest first — the version number, its author, the roles that author
   held at that save, the status, when it was written, and what the script
   called itself then. The roles are the authority a run of that version
@@ -962,9 +962,9 @@ WHO OWNS IT AND WHO WROTE IT
 
 READING ANOTHER PERSON'S SCRIPT
   A script is how a resource or an asset was produced, so its definition is
-  readable by everyone: name its owner with owner_email and get,
-  get_content, outline, stats, locate, diff and versions answer as they do for
-  your own. manage_script list names every script and its owner. Running it,
+  readable by everyone with get, get_content, outline, stats, locate, diff and
+  versions: by its name, adding owner_email when several people have one, or
+  as mcp:script:<id>. A change to it names owner_email. Running it,
   scheduling it, changing it, and reading its runs and its state stay with its
   owner and administrators (a run grant lets someone else run it from the
   portal); a version's author roles are shown to the owner and administrators

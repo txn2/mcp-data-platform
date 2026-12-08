@@ -48,8 +48,8 @@ func TestAScriptIsSavedOnlyWhenItsHandlersCanServeIt(t *testing.T) {
 	h := &handlersGate{}
 	res := h.gate().Check(context.Background(), Request{Existing: &script.Script{ID: "s1"}, Name: "x", Source: usesDoubler, Caller: jane})
 	require.True(t, res.Refused())
-	assert.Equal(t, `this script answers the endpoint "orders" (endpoint handler ep1): `+
-		epbinding.Callable(res.Lint.Source).Error()+`, so it was not saved`, res.Refusal)
+	assert.Contains(t, res.Refusal, `this script answers the endpoint "orders" (endpoint handler ep1): `+
+		epbinding.Callable(res.Lint.Source).Error()+`, so it was not saved`)
 	assert.Contains(t, res.Refusal, "defines no handle(req)")
 	assert.Equal(t, []string{"s1"}, h.asked)
 	assert.Equal(t, []string{res.Lint.Source}, h.saw, "the check reads the formatted source the save stores")

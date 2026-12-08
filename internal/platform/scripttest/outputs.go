@@ -22,6 +22,8 @@ const toolNotify = "notify"
 // wrote or previewed, the state it staged, and, through the replay and the
 // live report, the calls it made and the value it returned.
 type produced struct {
+	// notRun says the test was refused its database (#2937).
+	notRun    bool
 	exports   []scriptrun.ExportRequest
 	publishes []scriptrun.PublishRequest
 	state     *script.StateWrite

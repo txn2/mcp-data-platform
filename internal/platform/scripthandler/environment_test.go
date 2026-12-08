@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 // envs answers the environments of the one application holding s1.
@@ -149,4 +150,64 @@ type everyScript struct{}
 
 func (everyScript) ForScript(context.Context, string, string) (*appenv.Script, error) {
 	return &appenv.Script{OK: true, Environment: "dev"}, nil
+}
+
+// releasedEnvs is an environment that runs released versions alone, holding
+// version of s1 (0 is none).
+type releasedEnvs struct{ version int }
+
+func (e releasedEnvs) ForScript(context.Context, string, string) (*appenv.Script, error) {
+	return &appenv.Script{OK: true, Environment: "prod", Version: e.version, ReleasedOnly: true}, nil
+}
+
+// savedVersions reads every version of a script as saved.
+type savedVersions struct{ err error }
+
+func (s savedVersions) GetVersion(_ context.Context, id string, v int) (*script.Version, error) {
+	return &script.Version{ScriptID: id, Version: v}, s.err
+}
+
+// A handler answers with the version its runs execute, and one that will run
+// nothing says why (#2936, #2943).
+func TestHandlerSaysWhatItRuns(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld()
+	app := w.add("s1", "daily", "jane@example.com", mainSource)
+	svc := w.service()
+	svc.Webhooks, svc.Saved = webhookEnvs{w.webhooks}, savedVersions{}
+	set := func(kind string) map[string]any {
+		out, err := svc.Set(ctx, SetRequest{Caller: admin, Script: app, Kind: kind, Cron: "@daily", EventSource: "shop", Environment: "prod"})
+		require.NoError(t, err)
+		return out
+	}
+	svc.Environments = releasedEnvs{}
+	var schedule string
+	for _, kind := range []string{KindSchedule, KindWebhook} {
+		out := set(kind)
+		assert.Contains(t, out["message"], "It will not run in environment prod yet", kind)
+		id := idOf(t, out)
+		if kind == KindSchedule {
+			schedule = id
+		}
+		got, err := svc.Get(ctx, id, admin)
+		require.NoError(t, err)
+		assert.NotEmpty(t, got[fieldCannotRun], kind)
+		assert.NotContains(t, got, fieldRunsVersion)
+
+		svc.Environments = releasedEnvs{version: 1}
+		got, err = svc.Get(ctx, id, admin)
+		require.NoError(t, err)
+		assert.Equal(t, 1, got[fieldRunsVersion], kind)
+		assert.NotContains(t, got, fieldCannotRun)
+		svc.Environments = releasedEnvs{}
+	}
+	svc.Environments = releasedEnvs{version: 1}
+	assert.Contains(t, set(KindWebhook)["message"], "It runs version 1 in environment prod.")
+
+	// A version that cannot be read is neither.
+	svc.Saved = savedVersions{err: errors.New("down")}
+	list, err := svc.Get(ctx, schedule, admin)
+	require.NoError(t, err)
+	assert.NotContains(t, list, fieldCannotRun)
+	assert.NotContains(t, list, fieldRunsVersion)
 }

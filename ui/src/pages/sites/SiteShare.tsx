@@ -154,10 +154,10 @@ function grantBody(r: Recipient, level: ShareLevel, envs: string[], notify: bool
 /** Who already has what this share would give, and is listed rather than offered. */
 function useHasAccess(grants: SiteGrant[], envs: string[], level: ShareLevel) {
   return useMemo(() => {
-    const out = new Set<string>();
+    const out = new Map<string, "viewer">();
     for (const g of grants) {
       const covered = level === "manage" ? g.level === "manage" : g.level === "manage" || (envs.length > 0 && envs.every((e) => grantOpens(g, e)));
-      if (covered) out.add(g.persona ? `g:${g.persona}` : `p:${g.email.toLowerCase()}`);
+      if (covered) out.set(g.persona ? `g:${g.persona}` : `p:${g.email.toLowerCase()}`, "viewer");
     }
     return out;
   }, [grants, envs, level]);

@@ -31,30 +31,34 @@ type Script struct {
 	// Last is true when Environment is the application's last, which runs
 	// what "" does: the script's released version (#2709).
 	Last bool
-	// RequiresApproval is true when only a person moves the environment to
-	// another release, so only what its release pins runs there.
-	RequiresApproval bool
+	// ReleasedOnly is true when only what the environment's release pins runs
+	// there (#2938).
+	ReleasedOnly bool
 }
 
-// ErrNotReleased is a version an environment that requires approval does not
-// run: its release does not hold it.
+// ErrNotReleased is a version an environment that runs released versions
+// alone does not run: its release does not hold it.
 var ErrNotReleased = errors.New("not in the environment's release")
 
-// Admit refuses version in an environment that requires approval when the
+// Admit refuses version in an environment that runs released versions alone when the
 // environment's release pins none, or an earlier one. An earlier version than
 // the pinned one is admitted: a run queued before a promote, and the version
 // approved for callers with no session.
 func (s *Script) Admit(version int) error {
-	if !s.OK || !s.RequiresApproval || (s.Version > 0 && version <= s.Version) {
+	if !s.OK || !s.ReleasedOnly || (s.Version > 0 && version <= s.Version) {
 		return nil
 	}
 	return s.notReleased()
 }
 
 func (s *Script) notReleased() error {
-	return fmt.Errorf("%w: environment %s requires approval and its release holds no such version of the script; "+
-		"release the application and have a person promote it", ErrNotReleased, s.Environment)
+	return fmt.Errorf("%w: environment %s runs released versions only and its release holds no such version of the script; "+
+		"release the application and promote it there", ErrNotReleased, s.Environment)
 }
+
+// ErrRead is an environment that could not be read, which is no refusal to run
+// in it: the next read may answer.
+var ErrRead = errors.New("reading the application's environment failed")
 
 // Resolver resolves a script's environment ("" for the last).
 type Resolver interface {
@@ -63,7 +67,7 @@ type Resolver interface {
 
 // RunVersionIn is the version a run of sc in env executes. The last
 // environment, named "" or by name, runs the script's released version or
-// else its newest, unless it requires approval. That environment, and any
+// else its newest, unless it runs released versions alone. That environment, and any
 // other, runs the version its release pins, refused when sc belongs to no
 // application, the application has no such environment, or its release pins
 // no version of sc.
@@ -82,7 +86,7 @@ func RunVersionIn(ctx context.Context, r Resolver, sc *script.Script, env string
 		return 0, fmt.Errorf("the application holding script %s has no environment %q", sc.Name, env)
 	}
 	if err != nil {
-		return 0, err //nolint:wrapcheck // the resolver says what it read
+		return 0, fmt.Errorf("%w: %w", ErrRead, err) //nolint:revive // begins with the error it wraps
 	}
 	if !res.OK {
 		return 0, fmt.Errorf("script %s belongs to no application, so it has no environment %q", sc.Name, env)
@@ -93,9 +97,9 @@ func RunVersionIn(ctx context.Context, r Resolver, sc *script.Script, env string
 // runVersion is the version of sc that runs in the resolved environment.
 func (s *Script) runVersion(sc *script.Script) (int, error) {
 	switch {
-	case s.RequiresApproval && s.Version == 0:
+	case s.ReleasedOnly && s.Version == 0:
 		return 0, fmt.Errorf("script %s does not run: %w", sc.Name, s.notReleased())
-	case s.Last && !s.RequiresApproval:
+	case s.Last && !s.ReleasedOnly:
 		return sc.RunVersion(), nil
 	case s.Version == 0:
 		return 0, fmt.Errorf("environment %s runs no release that holds script %s; release or promote one to it", s.Environment, sc.Name)

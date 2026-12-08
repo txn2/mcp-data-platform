@@ -316,7 +316,7 @@ func isRunStateRead(n syntax.Node) bool {
 		return false
 	}
 	ident, ok := dot.X.(*syntax.Ident)
-	return ok && ident.Name == "run"
+	return ok && ident.Name == runName
 }
 
 // platformCall recognizes a call on the platform module and reports the call
@@ -331,7 +331,7 @@ func platformCall(n syntax.Node) (*syntax.CallExpr, *syntax.DotExpr, bool) {
 		return nil, nil, false
 	}
 	ident, ok := dot.X.(*syntax.Ident)
-	if !ok || ident.Name != "platform" {
+	if !ok || ident.Name != platformName {
 		return nil, nil, false
 	}
 	return call, dot, true

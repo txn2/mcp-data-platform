@@ -19,6 +19,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
@@ -116,8 +117,6 @@ type Input struct {
 	Environments    []string `json:"environments,omitempty"`
 	Level           string   `json:"level,omitempty"`
 	Environment     string   `json:"environment,omitempty"`
-	// RequiresApproval is a pointer so false can be told from unset.
-	RequiresApproval *bool `json:"requires_approval,omitempty"`
 	// KeepReleases is an environment's release limit: a whole number, a string
 	// of digits, or "default" (#2602).
 	KeepReleases json.RawMessage `json:"keep_releases,omitempty"`
@@ -161,9 +160,8 @@ type Input struct {
 	KeepPath   *bool  `json:"keep_path,omitempty"`
 	// RenameTo renames the environment (#2630).
 	RenameTo string `json:"rename_to,omitempty"`
-	// AgentsMayPromote is read only to refuse it: an administrator sets it in
-	// the portal (#2643).
-	AgentsMayPromote *bool `json:"agents_may_promote,omitempty"`
+	// WhoMayRelease is who promotes into the environment (#2938).
+	WhoMayRelease string `json:"who_may_release,omitempty"`
 }
 
 // Sources reads the files a publish names by reference.
@@ -238,8 +236,9 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"environment between dev and prod; remove_environment removes one with no domain, no main address, no application part and " +
 	"no job running. AN AGENT STOPS AT dev: promote, rollback, and add_domain or set_domain with public true on any other " +
 	"environment ask the person (their client shows the question) or file a request a person decides in the portal, and answer " +
-	"APPROVAL_REQUIRED; give the person the dev address and stop. An environment an administrator marked agents_may_promote is " +
-	"the exception. " +
+	"APPROVAL_REQUIRED; give the person the dev address and stop. Promote and rollback go ahead at once where the environment's " +
+	"who_may_release is anyone, which an administrator sets in the portal; a public domain always waits. AN AUTOMATION NEVER RELEASES: a scheduled " +
+	"script that refreshes numbers writes a file in a resource folder the site mounts (update with media), which shows at once. " +
 	"COMMANDS: publish writes a new release into dev (from files, an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
 	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy, " +
 	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options; a release " +
@@ -248,7 +247,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"diff, and patch, whose version is the release number), and mcp:site:<site>/dev names the whole tree; publish with base " +
 	"overlays the release dev serves now. A site with a _layouts folder is rendered at publish (Liquid layouts, includes, " +
 	"_data records, front matter); manage_asset rendered=true reads what it renders. promote serves the release of the environment before the target, rollback returns one to a release it served before; " +
-	"neither copies a file. set_environment creates, places or changes an environment (after, internal_view, requires_approval, " +
+	"neither copies a file. set_environment creates, places or changes an environment (after, internal_view, who_may_release, " +
 	"keep_releases, main true to give it the main address); update with media mounts resource folders at URL prefixes (images and " +
 	"files outside releases, public at a public domain); RELEASES ARE KEPT PER ENVIRONMENT: each keeps its last keep_releases " +
 	"releases (the deployment's default, 50 unless an administrator changed it), and a daily sweep removes the rest, so a rollback " +
@@ -317,16 +316,16 @@ func schema() map[string]any {
 					"with no platform account (manage_application set_identity_provider first). Opening it waits on a person in Approvals " +
 					"where the environment requires approval, and for an agent outside dev (APPROVAL_REQUIRED).",
 			},
-			"public":            map[string]any{keyType: typBool, keyDesc: "add_domain, set_domain: true opens this one domain to anyone (owner or administrator only; through Approvals where the environment requires approval), false makes it private. A domain is added private unless this is true. Every address on the pages domain is always private, so set_environment refuses public."},
-			"after":             str("set_environment: put the environment immediately after this one (dev, or one between dev and prod; never after prod). With a new environment, or to move one. add_domain creating an environment: the same."),
-			"main":              map[string]any{keyType: typBool, keyDesc: "set_environment: true gives this environment the main address, <site>.<pages domain> (owner or administrator)."},
-			"main_environment":  str("update: the environment the main address serves; \"\" gives it to none, and it answers not found (owner or administrator)."),
-			"email":             str("grant, revoke: the person, by the email they sign in with."),
-			"persona":           str("grant, revoke: a persona in place of email; everyone holding it, read on every request. Always level view."),
-			"environments":      map[string]any{keyType: typArray, keyItems: map[string]any{keyType: typString}, keyDesc: "grant with level view: the private environments it opens; none is every private environment."},
-			"level":             map[string]any{keyType: typString, keyEnum: []string{site.LevelManage, site.LevelView}, keyDesc: "grant: manage publishes, promotes, rolls back, adds domains and shares (internal people only, site-wide); view opens the private environments it names and reads their current files, and changes nothing."},
-			"environment":       str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev."),
-			"requires_approval": map[string]any{keyType: typBool, keyDesc: "set_environment, or add_domain creating an environment: promotions here, and making one of its domains public, go through the Approvals queue."},
+			"public":           map[string]any{keyType: typBool, keyDesc: "add_domain, set_domain: true opens this one domain to anyone (owner or administrator only; through Approvals where the environment requires approval), false makes it private. A domain is added private unless this is true. Every address on the pages domain is always private, so set_environment refuses public."},
+			"after":            str("set_environment: put the environment immediately after this one (dev, or one between dev and prod; never after prod). With a new environment, or to move one. add_domain creating an environment: the same."),
+			"main":             map[string]any{keyType: typBool, keyDesc: "set_environment: true gives this environment the main address, <site>.<pages domain> (owner or administrator)."},
+			"main_environment": str("update: the environment the main address serves; \"\" gives it to none, and it answers not found (owner or administrator)."),
+			"email":            str("grant, revoke: the person, by the email they sign in with."),
+			"persona":          str("grant, revoke: a persona in place of email; everyone holding it, read on every request. Always level view."),
+			"environments":     map[string]any{keyType: typArray, keyItems: map[string]any{keyType: typString}, keyDesc: "grant with level view: the private environments it opens; none is every private environment."},
+			"level":            map[string]any{keyType: typString, keyEnum: []string{site.LevelManage, site.LevelView}, keyDesc: "grant: manage publishes, promotes, rolls back, adds domains and shares (internal people only, site-wide); view opens the private environments it names and reads their current files, and changes nothing."},
+			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev."),
+			releasepolicy.Key:  map[string]any{keyType: typString, keyEnum: releasepolicy.Choices(), keyDesc: "set_environment: " + releasepolicy.Description},
 			"keep_releases": map[string]any{keyType: []string{"integer", typString}, keyDesc: "set_environment, or add_domain creating an environment: " +
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
 				"A daily sweep removes every release no environment keeps (one an application release pins or a pending approval names stays), " +
@@ -435,7 +434,9 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 		return errorResult("sites are turned off on this deployment (sites.enabled is false)")
 	}
 	if !slices.Contains(Reads, in.Command) && !slices.Contains(allowedInRun, in.Command) && insideRun(ctx) {
-		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: what a public address serves is changed from a person's session.")
+		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: an automation never releases. " +
+			"Data a page shows belongs in a resource folder the site mounts (manage_site update with media): the page loads the file and the script " +
+			"calls manage_resource replace_content, which shows at once. Pages and code are promoted from a person's session.")
 	}
 	h, ok := t.handlers()[in.Command]
 	if !ok {
@@ -548,7 +549,7 @@ func (t *Tool) handlers() map[string]handler {
 			}
 			res, err := t.ops().AddDomainWithRole(ctx, a, sitesvc.DomainRequest{
 				Hostname: in.Hostname, Site: in.Site, Environment: in.Environment, Application: in.Application, Reason: in.Reason,
-				RequiresApproval: in.RequiresApproval, Public: in.Public != nil && *in.Public, Keep: keep.Keep,
+				Public: in.Public != nil && *in.Public, Keep: keep.Keep,
 				Place: placeOf(in),
 			}, siteenv.DomainRole{Primary: in.Primary, Mode: in.Mode})
 			if err == nil && res != nil && res.DomainResult != nil && res.Domain != nil {
@@ -608,8 +609,8 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 		return nil, &sitesvc.RefusedError{Msg: err.Error()}
 	}
 	res, err := t.ops().SetEnvironment(ctx, a, in.Site, in.Environment, sitesvc.EnvironmentChange{
-		RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, Access: optional(in.Access),
-		AgentsMayPromote: in.AgentsMayPromote, Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in),
+		Public: in.Public, InternalView: in.InternalView, Access: optional(in.Access),
+		WhoMayRelease: optional(in.WhoMayRelease), Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in),
 	})
 	if err == nil && in.Status != "" {
 		return t.setStatus(ctx, a, in)
@@ -626,7 +627,7 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 // settingsGiven reports whether a set_environment call changes a setting, not
 // only the status.
 func settingsGiven(in Input) bool {
-	return in.RequiresApproval != nil || in.Public != nil || in.InternalView != nil || in.AgentsMayPromote != nil ||
+	return in.Public != nil || in.InternalView != nil || in.WhoMayRelease != "" ||
 		len(in.KeepReleases) > 0 || in.After != "" || in.Main != nil || in.Access != ""
 }
 

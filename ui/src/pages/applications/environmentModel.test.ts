@@ -17,8 +17,8 @@ const base = {
     id: "a", name: "shop", description: "", owner_email: "", connection: "db", schema: "orders", schema_adopted_version: 0,
     current_release: 1, created_by: "", created_at: "", updated_at: "", parts: [],
     environments: [
-      { name: "dev", release: 2, requires_approval: false, schema: "orders_dev", updated_by: "", updated_at: "" },
-      { name: "prod", release: 1, requires_approval: false, updated_by: "", updated_at: "" },
+      { name: "dev", release: 2, who_may_release: "anyone", released_only: false, schema: "orders_dev", updated_by: "", updated_at: "" },
+      { name: "prod", release: 1, who_may_release: "anyone", released_only: false, updated_by: "", updated_at: "" },
     ],
   },
   parts: [], current_release: null, pending: [], problems: [], findings: [], releases: [],

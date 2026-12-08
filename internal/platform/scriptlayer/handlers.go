@@ -50,14 +50,14 @@ func (h *Handle) handleHandlerSet(ctx context.Context, input manageScriptInput) 
 	if off := h.handlersOff(); off != nil {
 		return off, nil, nil
 	}
-	sc, errResult := h.owned(ctx, input)
+	sc, errResult := h.editable(ctx, input)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
 	req := scripthandler.SetRequest{
 		Caller: h.caller(ctx), Script: sc, Kind: input.Kind, Handler: input.Handler,
 		Endpoint: input.Input, TimeoutSeconds: input.TimeoutSeconds,
-		Cron: input.Cron, Timezone: input.Timezone, Args: input.Args,
+		Cron: input.Cron, Timezone: input.Timezone, Args: input.Args, Environment: input.Environment,
 		Call: input.Patch(input.Connection), Approve: input.Approve,
 	}
 	if input.EventSource != nil {

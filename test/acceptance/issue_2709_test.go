@@ -435,19 +435,19 @@ func TestIssue2709_ANewQualifiedNameIsRefusedAtSave(t *testing.T) {
 	}
 }
 
-// Criterion 12: with prod requiring approval, the portal promote and rollback
+// Criterion 12: with only people releasing into prod, the portal promote and rollback
 // over platform-admin and from a managed script, and manage_application,
 // answer 409 APPROVAL_REQUIRED and prod does not move; a person in the
 // portal carries the promote out.
 func TestIssue2709_AnAgentWaitsOnApprovalOnEverySurface(t *testing.T) {
 	admin := connectFor(t, 5*time.Minute)
 	a := newApp2696(t)
-	a.admin.application(map[string]any{"command": "set_environment", "application": a.name, "environment": "prod", "requires_approval": true})
+	a.admin.application(map[string]any{"command": "set_environment", "application": a.name, "environment": "prod", "who_may_release": "people"})
 	a.admin.application(map[string]any{"command": "release", "application": a.name, "note": "one"})
 	base := "/api/v1/portal/applications/" + a.name + "/environments/"
 	for _, path := range []string{base + "dev/promote", base + "prod/rollback"} {
 		text, waits := invoke2656(t, admin, http.MethodPost, path, map[string]any{})
-		if !waits || !strings.Contains(text, "APPROVAL_REQUIRED: environment prod of application "+a.name) {
+		if !waits || !strings.Contains(text, "APPROVAL_REQUIRED: only people release into environment prod of application "+a.name) {
 			t.Errorf("%s over platform-admin: %s", path, firstRunes(text, 400))
 		}
 	}

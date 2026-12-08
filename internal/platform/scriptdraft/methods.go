@@ -1,6 +1,10 @@
 package scriptdraft
 
 import (
+	"context"
+	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -50,4 +54,70 @@ func ClassifierOver(toolkits ToolkitLister) toolwrite.Classifier {
 			return "", false
 		},
 	}
+}
+
+// apiOperations is the half of the api gateway toolkit that resolves what an
+// api_invoke_endpoint call sends.
+type apiOperations interface {
+	ResolveOperationID(ctx context.Context, connection, method, path string) string
+	ResolveOperationRequest(ctx context.Context, connection, operationID, spec string, pathParams map[string]string) (method, path string, ok bool)
+}
+
+// WithReadOperations returns the Runner whose drafts make the api operations
+// an administrator marked as only reading (#2921). It follows WithToolkits.
+func (r *Runner) WithReadOperations(marks *apireadop.Store, toolkits ToolkitLister) *Runner {
+	if r == nil || marks == nil || marks.DB == nil || toolkits == nil {
+		return r
+	}
+	r.classifier.OnlyReads = func(args map[string]any) bool {
+		ctx := context.Background()
+		ops := apiToolkit(toolkits)
+		method, path, ok := requestOf(ctx, ops, args)
+		if !ok {
+			return false
+		}
+		var name apireadop.Namer
+		if ops != nil {
+			name = ops.ResolveOperationID
+		}
+		return marks.Reads(ctx, name, text(args["connection"]), method, path)
+	}
+	return r
+}
+
+// apiToolkit is the live api gateway toolkit, nil with none.
+func apiToolkit(toolkits ToolkitLister) apiOperations {
+	for _, tk := range toolkits.All() {
+		if ops, ok := tk.(apiOperations); ok {
+			return ops
+		}
+	}
+	return nil
+}
+
+// requestOf is the method and path a call sends, however it addresses them.
+func requestOf(ctx context.Context, ops apiOperations, args map[string]any) (method, path string, ok bool) {
+	id := text(args["operation_id"])
+	method, path = strings.TrimSpace(text(args["method"])), text(args["path"])
+	if id == "" {
+		return method, path, method != "" && path != ""
+	}
+	if ops == nil || method != "" || path != "" {
+		return "", "", false
+	}
+	params := map[string]string{}
+	given, _ := args["path_params"].(map[string]any)
+	for k, v := range given {
+		s, isText := v.(string)
+		if !isText {
+			return "", "", false
+		}
+		params[k] = s
+	}
+	return ops.ResolveOperationRequest(ctx, text(args["connection"]), id, text(args["spec"]), params)
+}
+
+func text(v any) string {
+	s, _ := v.(string)
+	return s
 }

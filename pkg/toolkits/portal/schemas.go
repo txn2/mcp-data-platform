@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
@@ -14,7 +15,7 @@ import (
 // It panics on a malformed base schema or a name the base already defines, both
 // build-time authoring errors: the schemas are package-level constants, so a
 // failure here means the binary would advertise a broken or divergent tool.
-func withPatchProperties(base json.RawMessage) json.RawMessage {
+func withPatchProperties(base json.RawMessage, more ...func(props map[string]any)) json.RawMessage {
 	var schema map[string]any
 	if err := json.Unmarshal(base, &schema); err != nil {
 		panic(fmt.Sprintf("portal: manage_asset schema is not valid JSON: %v", err))
@@ -24,6 +25,9 @@ func withPatchProperties(base json.RawMessage) json.RawMessage {
 		panic("portal: manage_asset schema has no properties object")
 	}
 	textpatch.AddProperties(props)
+	for _, add := range more {
+		add(props)
+	}
 	merged, err := json.Marshal(schema)
 	if err != nil {
 		panic(fmt.Sprintf("portal: manage_asset schema does not re-marshal: %v", err))
@@ -50,8 +54,8 @@ func withRefCap(schema json.RawMessage, limit int) json.RawMessage {
 		panic("portal: asset schema has no references property")
 	}
 	refs["maxItems"] = limit
-	desc, _ := refs["description"].(string)
-	refs["description"] = fmt.Sprintf("%s At most %d references per asset; a declaration above that is refused.", desc, limit)
+	desc, _ := refs[schemaDescription].(string)
+	refs[schemaDescription] = fmt.Sprintf("%s At most %d references per asset; a declaration above that is refused.", desc, limit)
 	out, err := json.Marshal(parsed)
 	if err != nil {
 		panic(fmt.Sprintf("portal: asset schema does not re-marshal: %v", err))
@@ -117,7 +121,29 @@ var saveAssetSchema = json.RawMessage(`{
 // manageAssetSchema is the JSON Schema for the manage_asset tool input: the
 // asset and collection arguments below, plus the shared content-editing grammar
 // spliced in from pkg/textpatch so it reads identically on manage_prompt.
-var manageAssetSchema = withPatchProperties(manageAssetSchemaBase)
+var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits)
+
+// withFileEdits adds the files argument, whose edits are the patch grammar's.
+func withFileEdits(props map[string]any) {
+	props["files"] = map[string]any{
+		schemaType: "array", "minItems": 1, "maxItems": sitepatch.MaxFiles,
+		schemaDescription: "Several files of a site, each with edits of its own, patched in one release (patch action, in place of edits): asset_id names the site, mcp:site:<site>/<environment>, or a folder of it. Either every edit of every file resolves or nothing is written.",
+		schemaItems: map[string]any{
+			schemaType: "object", "additionalProperties": false, "required": []string{"path", textpatch.FieldEdits},
+			"properties": map[string]any{
+				"path":               map[string]any{schemaType: "string", schemaDescription: "The file's path from the site's root."},
+				textpatch.FieldEdits: textpatch.PropertiesMap()[textpatch.FieldEdits],
+			},
+		},
+	}
+}
+
+// Keys of a JSON schema.
+const (
+	schemaType        = "type"
+	schemaItems       = "items"
+	schemaDescription = "description"
+)
 
 // manageAssetSchemaBase holds the manage_asset arguments this toolkit owns.
 var manageAssetSchemaBase = json.RawMessage(`{
@@ -137,6 +163,10 @@ var manageAssetSchemaBase = json.RawMessage(`{
     "rendered": {
       "type": "boolean",
       "description": "For a site whose pages are rendered at publish: get_content, outline, locate and stats read what the environment serves, such as a generated page or sitemap.xml, instead of the source. Read-only: patch edits the source."
+    },
+    "path_pattern": {
+      "type": "string",
+      "description": "Which of a site's files a patch of a folder edits (patch action): *.html is every HTML file in any folder, blog/**/*.md every Markdown file under blog. Omit it for every text file the reference names. A file no edit matches is left as it is; an edit that matches no file at all refuses the call."
     },
     "asset_ids": {
       "type": "array",
@@ -507,12 +537,12 @@ var manageResourceSchema = json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["create", "replace_content", "update", "get", "list", "delete", "extract", "upload_link", "download_link"],
-      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content), change an existing one's display_name, description, tags or index without touching its content (update; given a path and a description and no reference, update describes the folder instead, which is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
+      "enum": ["create", "replace_content", "update", "copy", "move", "get", "list", "delete", "extract", "upload_link", "download_link"],
+      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references), change an existing one's display_name, description, tags or index without touching its content (update; given a path and a description and no reference, update describes the folder instead, which is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
     },
     "reference": {
       "type": "string",
-      "description": "The managed resource to act on, named by the mcp:resource:<id> reference a search hit, a fetch document, or a create reported. Required for replace_content and update, and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to naming the address (scope + path + filename); pass one or the other, and pass it verbatim."
+      "description": "The managed resource to act on, named by the mcp:resource:<id> reference a search hit, a fetch document, or a create reported. Required for replace_content, update, copy and move, and for extract, where it names the archive (or pass from_bucket instead). For get, delete and download_link it is the alternative to naming the address (scope + path + filename); pass one or the other, and pass it verbatim."
     },
     "size_bytes": {
       "type": "integer",
@@ -539,7 +569,7 @@ var manageResourceSchema = json.RawMessage(`{
     "if_exists": {
       "type": "string",
       "enum": ["fail", "replace"],
-      "description": "What a create, an extract or a PUT to an upload_link does when a file is already at that address: fail, the default, refuses it, and replace records the NEXT VERSION of the file that is there, keeping its id, its uri and its filename. For upload_link the choice is made when the link is issued: a link issued without replace never overwrites a file. Pass replace to make a create idempotent, which is what a script landing one rolling file per source wants: it needs no memory of the id it wrote last time, and the result says which of the two happened. An extract checks every member's address before it writes any, so without replace an archive with one member whose address is taken writes nothing."
+      "description": "What a create, a copy, an extract or a PUT to an upload_link does when a file is already at that address: fail, the default, refuses it, and replace records the NEXT VERSION of the file that is there, keeping its id, its uri and its filename. For upload_link the choice is made when the link is issued: a link issued without replace never overwrites a file. Pass replace to make a create idempotent, which is what a script landing one rolling file per source wants: it needs no memory of the id it wrote last time, and the result says which of the two happened. An extract checks every member's address before it writes any, so without replace an archive with one member whose address is taken writes nothing."
     },
     "members": {
       "type": "string",
@@ -582,7 +612,7 @@ var manageResourceSchema = json.RawMessage(`{
     },
     "filename": {
       "type": "string",
-      "description": "Name of the file, for example weather-daily.csv. Required for create, and for a get, a delete or a download_link that names the address rather than a reference. For upload_link it names the one file the link takes; leave it out to have the uploader name each file in the URL. It is normalized to lowercase with spaces replaced, and it becomes part of the resource's permanent mcp:// uri. replace_content ignores it: a replacement never renames the file, because the name is embedded in every reference to it. For extract it is optional and names the one selected member's file directly in path, which gives a monthly delivery whose member is called export_2026_10.csv one stable address (delivery.csv, say) to register a table over; without it each member keeps its own name."
+      "description": "Name of the file, for example weather-daily.csv. For copy it is the copy's name, the source's when left out; a move takes none. Required for create, and for a get, a delete or a download_link that names the address rather than a reference. For upload_link it names the one file the link takes; leave it out to have the uploader name each file in the URL. It is normalized to lowercase with spaces made hyphens and other punctuation dropped, and it becomes part of the resource's permanent mcp:// uri. replace_content ignores it: a replacement never renames the file, because the name is embedded in every reference to it. For extract it is optional and names the one selected member's file directly in path, which gives a monthly delivery whose member is called export_2026_10.csv one stable address (delivery.csv, say) to register a table over; without it each member keeps its own name."
     },
     "display_name": {
       "type": "string",
@@ -609,7 +639,7 @@ var manageResourceSchema = json.RawMessage(`{
     "scope": {
       "type": "string",
       "enum": ["user", "persona", "global"],
-      "description": "Which library the file is in. For create, get and delete this defaults to user, your own scope, which every signed-in caller may write; persona needs administrator authority over that persona and global needs platform administrator, and a refusal names the scope rather than the file. For list, omitting it means every library you can see rather than only your own."
+      "description": "Which library the file is in. For create, get and delete this defaults to user, your own scope, which every signed-in caller may write; persona needs administrator authority over that persona and global needs platform administrator, and a refusal names the scope rather than the file. For copy and move it is the library the file goes to: a copy with none goes to yours, and a move with none stays in the file's own. For list, omitting it means every library you can see rather than only your own."
     },
     "scope_id": {
       "type": "string",

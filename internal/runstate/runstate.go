@@ -62,10 +62,10 @@ const (
 	// because another run of the script saved first (#1537). Its outputs
 	// stand; run again, it reads the state the other run saved.
 	CauseStateConflict = "state_conflict"
-	// CauseRefused is a run the platform did not execute because the script
-	// changed after the run was queued: disabled, deprecated, superseded or
-	// made a library (#2876), or the person it acts for was set to No access
-	// (#2269). Nothing in the script failed.
+	// CauseRefused is a run the platform did not execute: the script changed
+	// after the run was queued (disabled, deprecated, superseded or made a
+	// library, #2876), the person it acts for was set to No access (#2269), or
+	// a schedule's fires may not run the script (#2936). Nothing in the script failed.
 	CauseRefused = "refused"
 )
 

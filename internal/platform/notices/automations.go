@@ -151,7 +151,7 @@ func (h *Handle) scheduledOf(ctx context.Context, ids []string) (map[string]bool
 	}
 	out := make(map[string]bool, len(schedules))
 	for _, s := range schedules {
-		out[s.ScriptID] = s.Enabled
+		out[s.ScriptID] = out[s.ScriptID] || s.Enabled
 	}
 	return out, nil
 }

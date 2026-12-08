@@ -47,8 +47,8 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	if err := s.Schedules.SetSchedule(ctx, sched); err != nil {
 		return nil, storeOr(err)
 	}
-	out := scheduleFields(sc, sched)
-	out["message"] = scheduleNote(sc, sched)
+	out := s.withFire(ctx, scheduleFields(sc, sched), sc, sched)
+	out["message"] = s.scheduleNote(ctx, sc, sched)
 	return out, nil
 }
 
@@ -152,13 +152,15 @@ func orEmptyArgs(m map[string]any) map[string]any {
 // scheduleNote states plainly what the schedule will and will not do, so an
 // author is never left waiting on a schedule attached to a script nothing may
 // execute.
-func scheduleNote(sc *script.Script, sched *script.Schedule) string {
-	switch {
-	case script.RefuseRun(sc) != nil:
-		return "The schedule is saved, but nothing will execute this script: " + script.RefuseRun(sc).Error() + "."
-	case !sched.Enabled:
-		return "The schedule is saved and disabled; enable it with command=handler_enable."
-	default:
-		return "The platform will run the latest saved version on this cadence, with these parameters, as the script's own principal presenting your captured roles."
+func (s *Service) scheduleNote(ctx context.Context, sc *script.Script, sched *script.Schedule) string {
+	if refused := script.RefuseRun(sc); refused != nil {
+		return "The schedule is saved, but nothing will execute this script: " + refused.Error() + "."
 	}
+	if !sched.Enabled {
+		return "The schedule is saved and disabled; enable it with command=handler_enable."
+	}
+	if note := s.environmentNote(ctx, sc, sched.Environment); note != "" {
+		return "The schedule is saved. " + note
+	}
+	return "The platform will run the latest saved version on this cadence, with these parameters, as the script's own principal presenting your captured roles."
 }

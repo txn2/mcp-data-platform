@@ -95,6 +95,9 @@ type MethodResolver func(connection, spec, operationID string) (method string, o
 type Classifier struct {
 	// ResolveMethod resolves an api_invoke_endpoint operation_id to its method.
 	ResolveMethod MethodResolver
+	// OnlyReads reports whether an api_invoke_endpoint call is an operation an
+	// administrator marked as only reading (#2921). Nil marks none.
+	OnlyReads func(args map[string]any) bool
 }
 
 // Classify reports whether calling tool with args persists anything.
@@ -302,7 +305,7 @@ var actionTools = map[string]actionRule{
 	// manage_resource: download_link stores nothing (a signed link; a single
 	// download is recorded when it is fetched, not when it is made, #2847).
 	"manage_resource": {arg: "action", reads: set("get", "list", "download_link"), writes: set(
-		"create", "replace_content", "update", "delete", "extract", "upload_link",
+		"create", "replace_content", "update", "copy", "move", "delete", "extract", "upload_link",
 	)},
 	// manage_feedback: create, reply, resolve, the two validation verbs,
 	// edit and delete of one message (#2514), and a report to the platform's
@@ -466,7 +469,32 @@ func (c Classifier) classifyInvoke(tool string, args map[string]any) Decision {
 		// way an unrecognized tool is: the platform cannot tell.
 		return Decision{Writes: true, Call: tool}
 	}
-	return Decision{Writes: !readMethods[method], Call: tool + " " + method, Declared: true}
+	reads := readMethods[method] || (c.OnlyReads != nil && c.OnlyReads(args))
+	return Decision{Writes: !reads || overridesMethod(args), Call: tool + " " + method, Declared: true}
+}
+
+// overridesMethod reports whether a call asks its upstream to act on another
+// method than the one it is sent with, as many do on a header or a query
+// parameter: what is sent as a read is then whatever that names.
+func overridesMethod(args map[string]any) bool {
+	for _, key := range []string{"headers", "query_params"} {
+		given, _ := args[key].(map[string]any)
+		for name := range given {
+			switch strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(strings.TrimSpace(name))) {
+			case "xhttpmethodoverride", "xhttpmethod", "xmethodoverride":
+				return true
+			case "method":
+				if strings.HasPrefix(name, "_") {
+					return true
+				}
+			}
+		}
+	}
+	if _, query, found := strings.Cut(str(args["path"]), "?"); found {
+		lower := strings.ToLower(query)
+		return strings.HasPrefix(lower, "_method=") || strings.Contains(lower, "&_method=")
+	}
+	return false
 }
 
 // classifyGraphQL classifies a graphql call by the operation that will execute.

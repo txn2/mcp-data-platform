@@ -37,6 +37,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyprefs"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyqueue"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
+	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire/firestore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptadmit"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptincident"
@@ -412,7 +413,7 @@ func New(cfg Config) *Handle {
 	// Materializing where the worker runs, for the same reason the listener
 	// does: a replica that will not claim gains nothing by producing rows for
 	// one that will.
-	h.scheduler = newScheduler(schedulerConfig{
+	sched := schedulerConfig{
 		schedules:    stores.schedules,
 		scripts:      stores.scripts,
 		versions:     stores.versions,
@@ -420,7 +421,12 @@ func New(cfg Config) *Handle {
 		wake:         h.worker.Notify,
 		metrics:      cfg.Metrics,
 		interval:     materializeEvery(),
-	})
+		told:         h.worker.notifyOutcome,
+	}
+	if cfg.DB != nil {
+		sched.refusals = firestore.NewStore(cfg.DB)
+	}
+	h.scheduler = newScheduler(sched)
 	if cfg.DSN != "" {
 		h.listener = pglisten.New(cfg.DSN, scriptstore.NotifyChannel, h)
 	}

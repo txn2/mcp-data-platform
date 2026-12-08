@@ -16,6 +16,8 @@ import {
 } from "./infinite";
 import type {
   Asset,
+  AssetSharing,
+  RemovedShare,
   AssetVersion,
   AssetResponse,
   Share,
@@ -395,6 +397,25 @@ export function useUpdateAssetContent() {
   });
 }
 
+/** useAssetSharing is who may share an asset, read by its owner and its editors (#2940). */
+export function useAssetSharing(assetId: string) {
+  return useQuery({
+    queryKey: ["asset-sharing", assetId],
+    queryFn: () => apiFetch<AssetSharing>(`/assets/${assetId}/sharing`),
+    enabled: !!assetId,
+  });
+}
+
+/** useSetEditorsShare lets an asset's editors add people who can view it, or not. */
+export function useSetEditorsShare(assetId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) =>
+      apiFetch<AssetSharing>(`/assets/${assetId}/sharing`, { method: "PUT", body: JSON.stringify({ editors_share: on }) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["asset-sharing", assetId] }),
+  });
+}
+
 export function useCreateShare() {
   const qc = useQueryClient();
   return useMutation({
@@ -435,7 +456,7 @@ export function useRevokeShare() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (shareId: string) =>
-      apiFetch(`/shares/${shareId}`, { method: "DELETE" }),
+      apiFetch<RemovedShare>(`/shares/${shareId}`, { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["shares"] });
       void qc.invalidateQueries({ queryKey: ["collection-shares"] });

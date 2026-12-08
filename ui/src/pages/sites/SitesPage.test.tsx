@@ -212,7 +212,7 @@ describe("the Sites list's layout", () => {
 
 describe("EnvironmentBadges", () => {
   const env = (name: string, release: number): SiteEnvironment => ({
-    name, release, requires_approval: false, public_domains: [], internal_view: false, keep_releases: 0, keep_releases_default: true, releases_kept: 0, updated_at: "",
+    name, release, requires_approval: false, who_may_release: "people", public_domains: [], internal_view: false, keep_releases: 0, keep_releases_default: true, releases_kept: 0, updated_at: "",
   });
 
   it("folds the environments past the most a row shows into +N, named on hover, in the stored order (#2617)", () => {

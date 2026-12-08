@@ -65,6 +65,14 @@ export interface PromotePlan {
   sites: { part_id: string; to: number | null }[];
 }
 
+/** unreleasedScripts is the application's scripts env's release holds no version of; none when that release is not on the page. */
+export function unreleasedScripts(d: ApplicationDetail, env: { release: number }): { id: string; name: string }[] {
+  const release = releaseOf(d, env.release);
+  if (env.release > 0 && !release) return [];
+  const held = new Set((release?.pins ?? []).filter((p) => p.kind === "script").map((p) => p.part_id));
+  return d.parts.filter((p) => p.kind === "script" && p.state === "ok" && !held.has(p.id)).map((p) => ({ id: p.id, name: p.name ?? p.id }));
+}
+
 function releaseOf(d: ApplicationDetail, n: number): ApplicationRelease | undefined {
   return d.releases.find((r) => r.number === n);
 }

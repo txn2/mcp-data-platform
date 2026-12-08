@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -168,10 +169,17 @@ func (c *Content) onTree(ctx context.Context, actor sitesvc.Actor, q contentCall
 func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
 	summary := q.in.ChangeSummary
 	if summary == "" {
-		summary = fmt.Sprintf("%d edits via patch", len(q.in.Edits))
-		if len(q.in.Edits) == 1 {
+		n := len(q.in.Edits)
+		for _, f := range q.in.Files {
+			n += len(f.Edits)
+		}
+		summary = fmt.Sprintf("%d edits via patch", n)
+		if n == 1 {
 			summary = "1 edit via patch"
 		}
+	}
+	if !q.ref.IsFile() || len(q.in.Files) > 0 || q.in.PathPattern != "" {
+		return c.patchFiles(ctx, actor, q, summary)
 	}
 	done, err := c.Service.PatchFile(ctx, actor, sitesvc.PatchRequest{
 		Ref: q.ref, Base: q.in.BaseVersion, Edits: q.in.Edits, Summary: summary, DryRun: q.in.DryRun,
@@ -186,15 +194,78 @@ func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall)
 	}
 	switch {
 	case q.in.DryRun:
-		fields["dry_run"], fields["message"], fields["outputs_changed"] = true, "Dry run: no release was created.", done.OutputsChanged
+		fields["dry_run"], fields[fieldMessage], fields["outputs_changed"] = true, "Dry run: no release was created.", done.OutputsChanged
 		fields["outputs"] = done.Outputs
 	case done.Unchanged:
-		fields["unchanged"], fields["message"] = true, "The edits left the file as it was, so no release was created."
+		fields["unchanged"], fields[fieldMessage] = true, "The edits left the file as it was, so no release was created."
 	default:
-		fields["message"] = fmt.Sprintf("Patched %s; new release %d.", done.Path, done.Release)
+		fields[fieldMessage] = fmt.Sprintf("Patched %s; new release %d.", done.Path, done.Release)
 	}
 	return fields, nil
 }
+
+// patchFiles edits several files in one release (#2948).
+func (c *Content) patchFiles(ctx context.Context, actor sitesvc.Actor, q contentCall, summary string) (map[string]any, error) {
+	if q.ref.IsFile() || q.ref.Rendered {
+		return nil, &sitesvc.RefusedError{Msg: "files and path_pattern edit several source files: name the site or a folder in asset_id, mcp:site:<site>/dev or mcp:site:<site>/dev/<folder>/, without rendered"}
+	}
+	req := sitesvc.PatchRequest{Ref: q.ref, Base: q.in.BaseVersion, Summary: summary}
+	tree, release, err := c.Service.OpenSource(ctx, actor, req)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // read by fail
+	}
+	res, err := sitepatch.Apply(ctx, *tree, sitepatch.Request{
+		Folder: q.ref.Path, Edits: q.in.Edits, PathPattern: q.in.PathPattern, Named: q.in.Files,
+		MaxBytes: int(c.Service.Config.Limits().MaxFileBytes),
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // read by fail
+	}
+	files, changed := make([]sitesvc.InputFile, len(res.Changes)), make([]map[string]any, len(res.Changes))
+	for i, ch := range res.Changes {
+		files[i] = sitesvc.InputFile{Path: ch.Path, Body: []byte(ch.Result.Body)}
+		changed[i] = textpatch.PatchFields(ch.Result, q.in.Verbose)
+		changed[i]["path"], changed[i][fieldType] = ch.Path, ch.ContentType
+		if len(changed) > maxDiffs && !q.in.Verbose {
+			delete(changed[i], textpatch.FieldDiff)
+		}
+	}
+	pub, err := c.Service.Publish(ctx, actor, sitesvc.PublishRequest{
+		Site: q.ref.Site, Environment: q.ref.Environment, Source: fmt.Sprintf("patch %d files", len(files)), Note: summary,
+		DryRun: q.in.DryRun, Base: release, Files: files,
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // read by fail
+	}
+	return patchedFields(q, pub, changed, res, summary), nil
+}
+
+// patchedFields is the answer to a patch of several files.
+func patchedFields(q contentCall, pub *sitesvc.Published, changed []map[string]any, res *sitepatch.Result, summary string) map[string]any {
+	fields := map[string]any{
+		fieldFiles: changed, "files_changed": len(changed), "files_unmatched": res.Unmatched, "files_skipped": res.NotRead,
+		fieldVersion: pub.Release.Number, "change_summary": summary, "address": pub.Address,
+	}
+	if len(pub.Builds) > 0 {
+		fields[fieldBuilds] = pub.Builds
+	}
+	switch {
+	case q.in.DryRun:
+		fields["dry_run"], fields[fieldMessage] = true, "Dry run: no release was created."
+		fields["outputs_changed"], fields["outputs"] = pub.OutputsChanged, pub.Outputs
+	case pub.Unchanged:
+		fields["unchanged"], fields[fieldMessage] = true, "The edits left the files as they were, so no release was created."
+	default:
+		fields[fieldMessage] = fmt.Sprintf("Patched %d files; new release %d.", len(changed), pub.Release.Number)
+	}
+	return fields
+}
+
+// fieldMessage is an answer's sentence.
+const fieldMessage = "message"
+
+// maxDiffs is how many files' diffs an answer carries unless it is verbose.
+const maxDiffs = 20
 
 func (c *Content) diff(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
 	got, err := c.Service.Diff(ctx, actor, q.ref, q.in.FromVersion, q.in.ToVersion)

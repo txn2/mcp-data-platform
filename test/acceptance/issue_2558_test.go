@@ -205,7 +205,7 @@ func (s *store2558) storefront(t *testing.T) {
 		t.Fatalf("publishing the storefront: %v", got)
 	}
 	agentsMayPromote2643(t, s.web, "prod") // about serving, not who decides (#2643)
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "hostname": s.webHost, "site": s.web, "environment": "prod", "public": true})
+	addPublic2938(t, s.admin, map[string]any{"hostname": s.webHost, "site": s.web, "environment": "prod"})
 	s.admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "site", "part_id": s.web + "/prod", "release_mode": "coupled"})
 }
 
@@ -507,8 +507,8 @@ func TestIssue2558_TheApexRedirectsToTheStorefrontKeepingThePath(t *testing.T) {
 	}
 	agentsMayPromote2643(t, web, "prod") // about serving, not who decides (#2643)
 	admin.call("manage_site", map[string]any{"command": "promote", "site": web, "from": "dev", "to": "prod"})
-	admin.call("manage_site", map[string]any{"command": "add_domain", "hostname": webHost, "site": web, "environment": "prod", "public": true, "primary": true})
-	admin.call("manage_site", map[string]any{"command": "add_domain", "hostname": apexHost, "site": web, "environment": "prod", "public": true, "mode": "redirect"})
+	addPublic2938(t, admin, map[string]any{"hostname": webHost, "site": web, "environment": "prod", "primary": true})
+	addPublic2938(t, admin, map[string]any{"hostname": apexHost, "site": web, "environment": "prod", "mode": "redirect"})
 	got := pollUntil2518(t, func() (pageResponse, bool) {
 		r := onHost(t, apexHost, http.MethodGet, "/products/tee?ref=ad", nil, "")
 		return r, r.status == http.StatusMovedPermanently

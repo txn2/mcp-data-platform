@@ -1,3 +1,4 @@
+import type { WhoMayRelease } from "@/components/patterns/WhoMayRelease";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../client";
 import {
@@ -119,8 +120,15 @@ export function useRollbackEnvironment(app: string) {
 }
 
 export function useAddEnvironment(app: string) {
-  return useApplicationWrite((input: { name: string; after: string; requires_approval: boolean; schema?: string }) =>
+  return useApplicationWrite((input: { name: string; after: string; who_may_release: WhoMayRelease; released_only: boolean; schema?: string }) =>
     apiFetch<Application>(`${appPath(app)}/environments`, { method: "POST", body: JSON.stringify(input) }),
+  );
+}
+
+/** useSetEnvironmentRules changes who may release into an environment and what runs in it (#2938). */
+export function useSetEnvironmentRules(app: string) {
+  return useApplicationWrite(({ environment, ...rules }: { environment: string; who_may_release?: WhoMayRelease; released_only?: boolean }) =>
+    apiFetch<Application>(envPath(app, environment), { method: "PATCH", body: JSON.stringify(rules) }),
   );
 }
 

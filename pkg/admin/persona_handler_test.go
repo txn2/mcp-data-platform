@@ -651,9 +651,25 @@ func TestDeletePersonaRowAbsent(t *testing.T) {
 
 	h, pReg := newHandler()
 	w = del(h, "analyst")
-	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, http.StatusNotFound, w.Code, "another replica deleted the row")
 	_, exists := pReg.Get("analyst")
 	assert.False(t, exists, "the stale local copy should be unregistered")
+}
+
+// TestDeletePersonaThisReplicaHasNotLoaded: a row another replica created a
+// moment ago is deleted, and answered as deleted, before this replica has
+// heard of it (#2951).
+func TestDeletePersonaThisReplicaHasNotLoaded(t *testing.T) {
+	h := NewHandler(Deps{
+		PersonaRegistry: &mockPersonaRegistry{allResult: testPersonas("admin"), unregisterErr: errors.New("not found")},
+		Config:          testConfig(),
+		ConfigStore:     &mockConfigStore{mode: "database"},
+		PersonaStore:    &mockPersonaStore{},
+	}, nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/api/v1/admin/personas/elsewhere", http.NoBody)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
 
 func TestPersonaSourceTracking(t *testing.T) {

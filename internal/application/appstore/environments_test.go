@@ -94,12 +94,12 @@ func TestEnvironmentWrites(t *testing.T) {
 	mock.ExpectRollback()
 	require.ErrorContains(t, s.RemoveEnvironment(ctx, "app_1", "stage"), "remove environment")
 
-	mock.ExpectExec("SET requires_approval").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.SetEnvironmentApproval(ctx, "app_1", "prod", true, "admin"))
-	mock.ExpectExec("SET requires_approval").WillReturnResult(sqlmock.NewResult(0, 0))
-	require.ErrorIs(t, s.SetEnvironmentApproval(ctx, "app_1", "qa", true, "admin"), appenv.ErrNoEnvironment)
-	mock.ExpectExec("SET requires_approval").WillReturnError(errDown)
-	require.Error(t, s.SetEnvironmentApproval(ctx, "app_1", "qa", true, "admin"))
+	mock.ExpectExec("SET who_may_release").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.SetEnvironmentRules(ctx, "app_1", "prod", application.EnvironmentRules{ReleasedOnly: new(true)}, "admin"))
+	mock.ExpectExec("SET who_may_release").WillReturnResult(sqlmock.NewResult(0, 0))
+	require.ErrorIs(t, s.SetEnvironmentRules(ctx, "app_1", "qa", application.EnvironmentRules{ReleasedOnly: new(true)}, "admin"), appenv.ErrNoEnvironment)
+	mock.ExpectExec("SET who_may_release").WillReturnError(errDown)
+	require.Error(t, s.SetEnvironmentRules(ctx, "app_1", "qa", application.EnvironmentRules{ReleasedOnly: new(true)}, "admin"))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -124,11 +124,11 @@ func TestVariablesAndResolution(t *testing.T) {
 	_, err = s.Variables(ctx, "app_1")
 	require.Error(t, err)
 
-	cols := []string{"name", "requires_approval", "version", "last", "vars"}
+	cols := []string{"name", "released_only", "version", "last", "vars"}
 	mock.ExpectQuery("FROM application_parts p").WillReturnRows(sqlmock.NewRows(cols).AddRow("dev", true, 4, false, []byte(`{"A":"1"}`)))
 	got, err := s.ForScript(ctx, "s1", "dev")
 	require.NoError(t, err)
-	assert.Equal(t, appenv.Script{OK: true, Environment: "dev", RequiresApproval: true, Version: 4, Variables: map[string]string{"A": "1"}}, *got)
+	assert.Equal(t, appenv.Script{OK: true, Environment: "dev", ReleasedOnly: true, Version: 4, Variables: map[string]string{"A": "1"}}, *got)
 	mock.ExpectQuery("FROM application_parts p").WillReturnRows(sqlmock.NewRows(cols))
 	got, err = s.ForScript(ctx, "s1", "")
 	require.NoError(t, err)

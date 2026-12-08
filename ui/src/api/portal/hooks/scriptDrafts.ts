@@ -56,6 +56,8 @@ export interface ScriptTestReport {
     name: string;
     passed: boolean;
     recording?: string;
+    /** The test could not be given the database it asks for (#2937). */
+    not_run?: boolean;
     failure?: string;
     line?: number;
   }[];

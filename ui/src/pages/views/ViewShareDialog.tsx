@@ -45,7 +45,7 @@ export function ViewShareDialog({ view, onClose }: { view: SavedView; onClose: (
   // Everyone signed in leaves external personas out, so they are not offered
   // as a group here either.
   const internalPersonas = useMemo(() => (personas.data?.personas ?? []).filter((p) => !p.external), [personas.data]);
-  const has = useMemo(() => new Set(audiences.map(keyOf)), [audiences]);
+  const has = useMemo(() => new Map(audiences.map((a) => [keyOf(a), "viewer" as const])), [audiences]);
   const pickedKeys = useMemo(() => new Set(picked.map((r) => r.key)), [picked]);
 
   async function run(body: ViewShareRequest) {

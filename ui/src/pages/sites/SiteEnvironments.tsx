@@ -225,8 +225,6 @@ function EnvironmentBadges({ env }: { env: SiteEnvironment }) {
   return (
     <>
       <AccessBadge env={env} />
-      {env.requires_approval && <Badge variant="warning">Requires approval</Badge>}
-      {env.agents_may_promote && <Badge variant="info">Agents may promote</Badge>}
       {env.access === "application" && <Badge variant="info">Application sign-in</Badge>}
     </>
   );
@@ -266,6 +264,9 @@ function EnvironmentCard({
       </div>
       <StatusBlock site={site} env={env} canEdit={canEdit} />
       <EnvironmentTile site={site} env={env} />
+      <p className="text-sm" data-testid={`env-release-rule-${env.name}`}>
+        {releaseRule(env)}
+      </p>
       <Release env={env} />
       <Addresses site={site} env={env} />
       <WhoCanOpen site={site} env={env} access={access} />
@@ -344,6 +345,13 @@ function AddressNote({ site }: { site: Site }) {
       <AlertDescription>{site.address_note}</AlertDescription>
     </Alert>
   );
+}
+
+/** Who may release into an environment (#2938), as one sentence. */
+function releaseRule(env: SiteEnvironment): string {
+  if (env.requires_approval) return "Only people may release here. A promotion by someone who is not an administrator waits in Approvals.";
+  if (env.who_may_release === "anyone") return "Anyone who manages this site may release here, agents and scripts included.";
+  return "Only people may release here. An agent asks, and a person answers.";
 }
 
 /** Who opens an environment's private addresses, as one sentence. */

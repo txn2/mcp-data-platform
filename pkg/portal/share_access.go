@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/sharecache"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
@@ -84,6 +85,9 @@ func (h *Handler) publicShareGate(next http.Handler) http.Handler {
 			RecipientEmail:   share.SharedWithEmail,
 			RecipientPersona: share.SharedWithPersona,
 			CreatorEmail:     share.CreatedBy,
+		}
+		if share.Origin == portaldomain.OriginEditor {
+			target.CreatorEmail = "" // an editor's own access decides what they open (#2940)
 		}
 		var caller *shareaccess.Viewer
 		if viewer != nil {

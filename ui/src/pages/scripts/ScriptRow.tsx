@@ -293,6 +293,15 @@ export function runMoment(run: NonNullable<PortalScriptRow["last_run"]>): string
   return run.finished_at ?? run.started_at ?? run.fire_time;
 }
 
+function refused(run: NonNullable<PortalScriptRow["last_run"]>): boolean {
+  return run.status === "failed" && run.cause === "refused";
+}
+
+/** lastRunLabel is how a script's newest run ended; one the platform would not run reads as the script's state (#2936). */
+export function lastRunLabel(run: NonNullable<PortalScriptRow["last_run"]>): string {
+  return refused(run) ? "Cannot run" : runStatusLabel(run.status);
+}
+
 // LastRunCell reports the most recent run, for every row: how a script is
 // going is every reader's (#1994), what its run was given and printed is not.
 // The status with its dot, then how long ago.
@@ -312,11 +321,16 @@ export function LastRunCell({ row }: { row: PortalScriptRow }) {
     <div className="text-xs" data-testid="script-last-run">
       <div className="flex items-center gap-1.5 whitespace-nowrap">
         <RunDot status={run.status} />
-        <span>{runStatusLabel(run.status)}</span>
+        <span>{lastRunLabel(run)}</span>
       </div>
       <div className="text-muted-foreground" title={exactWhen(at)}>
         {run.status === "running" ? `started ${ago}` : ago}
       </div>
+      {refused(run) && run.error && (
+        <div className="line-clamp-3 whitespace-normal break-words text-muted-foreground" title={run.error}>
+          {run.error}
+        </div>
+      )}
     </div>
   );
 }

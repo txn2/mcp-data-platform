@@ -1,6 +1,7 @@
 package eprun
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
@@ -87,6 +88,10 @@ func cookieRedactor(cookies map[string]string) *secretref.Redactor {
 	for _, v := range cookies {
 		if len(v) >= secretref.MinValueLength {
 			red.Add(cookieRedaction, v)
+			// As base64 too, which a script can write (#2944).
+			for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+				red.Add(cookieRedaction, enc.EncodeToString([]byte(v)))
+			}
 		}
 	}
 	return red

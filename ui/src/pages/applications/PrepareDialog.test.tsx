@@ -36,7 +36,7 @@ const detail = {
   application: {
     id: "app_1", name: "shop", description: "", owner_email: "", connection: "app-db", schema: "orders", schema_adopted_version: 0,
     current_release: 1, created_by: "", created_at: "", updated_at: "", parts: [],
-    environments: [{ name: "prod", release: 1, requires_approval: false, schema: "orders", updated_by: "", updated_at: "" }],
+    environments: [{ name: "prod", release: 1, who_may_release: "anyone", released_only: false, schema: "orders", updated_by: "", updated_at: "" }],
   },
   parts: [], current_release: null, pending: [], problems: [], findings: [], releases: [],
 } as ApplicationDetail;

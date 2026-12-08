@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // The algorithms a code may be computed with.
@@ -149,9 +150,16 @@ func (p Params) Validate() error {
 }
 
 // canonicalSeed reads a base32 seed the way authenticator apps accept one:
-// any case, with spaces, with or without padding.
+// any case, with spaces or line breaks, with or without padding.
 func canonicalSeed(raw string) (string, error) {
-	s := strings.ToUpper(strings.NewReplacer(" ", "", "-", "", "=", "").Replace(raw))
+	s := strings.ToUpper(strings.Map(func(r rune) rune {
+		// The decoder skips line breaks anywhere in its input, so one left in
+		// would be stored as part of the seed (#2935).
+		if unicode.IsSpace(r) || r == '-' || r == '=' {
+			return -1
+		}
+		return r
+	}, raw))
 	if s == "" {
 		return "", fmt.Errorf("the seed is empty: %w", ErrInvalid)
 	}

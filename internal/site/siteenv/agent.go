@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/persondecide"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
@@ -19,7 +20,7 @@ import (
 // rollback, and making one of its domains public) is carried out only on a
 // person's decision: their answer to the question their MCP client asks them
 // (elicitation), an approval decided in the portal, or the environment's own
-// setting that lets agents move it (agents_may_promote, an administrator's).
+// setting of who may release there (#2938), which never opens a domain.
 // The portal's own controls are the person and are unchanged.
 
 // The kinds of move an agent's request names.
@@ -114,7 +115,7 @@ func (o Ops) decision(ctx context.Context, actor sitesvc.Actor, env *site.Enviro
 	if !actor.Agent || env.Name == site.EnvDev {
 		return "", nil
 	}
-	if env.AgentsMayPromote {
+	if env.WhoMayRelease == releasepolicy.Anyone && m.Kind != MovePublic {
 		return site.DecidedByEnvironment, nil
 	}
 	if actor.Decided == m.Key() {
@@ -353,23 +354,59 @@ func wrapDomain(res *sitesvc.DomainResult, decided string) *DomainResult {
 	return &DomainResult{DomainResult: res, DecidedBy: decided}
 }
 
-// SetEnvironment is the service's, with agents_may_promote (#2643) set only by
-// an administrator in the portal: a person's decision about the environment,
-// never an agent's. dev has no such setting, since an agent's moves into dev
-// never wait on anyone.
+// SetEnvironment is the service's, with who may release (#2938): anyone who
+// manages the site restricts an environment to people, and an administrator
+// acting themselves opens it to agents. dev takes every publish, so it has no
+// such setting. The approval rule it replaced is turned off here, never on.
 func (o Ops) SetEnvironment(ctx context.Context, actor sitesvc.Actor, ref, name string, c sitesvc.EnvironmentChange) (*sitesvc.EnvironmentResult, error) {
-	if set := c.AgentsMayPromote; set != nil {
-		canonical, _ := site.CanonicalEnvironment(name)
-		switch {
-		case actor.Agent:
-			return nil, refused("agents_may_promote is set by an administrator in the portal, never from an agent's session")
-		case !actor.Admin:
-			return nil, fmt.Errorf("an administrator decides whether agents may promote into an environment: %w", site.ErrNotAllowed)
-		case canonical == site.EnvDev && *set:
-			return nil, refused("an agent's changes always land in dev directly, so dev has no agents_may_promote setting")
-		}
+	if err := o.checkRelease(ctx, actor, ref, name, c); err != nil {
+		return nil, err
 	}
 	return o.Service.SetEnvironment(ctx, actor, ref, name, c) //nolint:wrapcheck // the service's answer
+}
+
+func (o Ops) checkRelease(ctx context.Context, actor sitesvc.Actor, ref, name string, c sitesvc.EnvironmentChange) error {
+	if c.WhoMayRelease == nil && c.RequiresApproval == nil {
+		return nil
+	}
+	st := o.managed(ctx, actor, ref)
+	if st == nil {
+		return nil // the service refuses it in its own words
+	}
+	canonical, _ := site.CanonicalEnvironment(name)
+	env := st.Environment(canonical)
+	if c.RequiresApproval != nil && *c.RequiresApproval && (env == nil || !env.RequiresApproval) {
+		return refused("requires_approval is no longer set: who_may_release people keeps agents and scripts from releasing into an environment")
+	}
+	if c.WhoMayRelease == nil {
+		return nil
+	}
+	return mayRelease(actor, canonical, env, *c.WhoMayRelease)
+}
+
+// mayRelease refuses a change of who releases into env, nil when it is new,
+// that actor may not make.
+func mayRelease(actor sitesvc.Actor, name string, env *site.Environment, to string) error {
+	if err := releasepolicy.Check(to); err != nil {
+		return refused("%s", err.Error())
+	}
+	if name == site.EnvDev {
+		if to == releasepolicy.Anyone {
+			return nil
+		}
+		return refused("dev takes every publish and edit directly, so anyone who manages the site releases there")
+	}
+	from := releasepolicy.People
+	if env != nil {
+		from = env.WhoMayRelease
+	}
+	switch err := releasepolicy.MayChange(from, to, actor.Admin, actor.Agent); {
+	case errors.Is(err, releasepolicy.ErrNotAgent):
+		return refused("%s", err.Error())
+	case err != nil:
+		return fmt.Errorf("%w: %w", err, site.ErrNotAllowed) //nolint:revive // begins with the error it wraps
+	}
+	return nil
 }
 
 // IsPersonDecision reports whether err is a move waiting on a person.

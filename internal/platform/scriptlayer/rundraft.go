@@ -10,6 +10,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptfind"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
@@ -220,16 +221,13 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 	if pc == nil {
 		return errorResult(scriptdraft.ErrNoIdentity.Error()), nil, nil
 	}
-	limit, background, err := h.longDrafts.Plan(input.TimeoutSeconds, h.isAdminPersona(ctx))
-	if err != nil {
-		return errorResult(err.Error()), nil, nil
-	}
+	limit, background, limited := h.longDrafts.Plan(input.TimeoutSeconds, h.isAdminPersona(ctx))
 	app, appConn, err := h.draftApplication(ctx, input.Application)
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
 	exec := func(ctx context.Context, long scriptdraft.Long) (map[string]any, bool, error) {
-		outcome, err := scriptdraft.New(h.server, h.destinations).WithToolkits(h.toolkits).
+		outcome, err := scriptdraft.New(h.server, h.destinations).WithToolkits(h.toolkits).WithReadOperations(h.readOps, h.toolkits).
 			WithExports(h.draftExports).WithMemoryBudget(h.runLimits.MaxMemoryBytes).
 			WithStatementCeiling(h.runLimits.MaxStatementTimeout).
 			WithRecordings(h.recordings).WithLibraries(h.gate.Libraries).WithResources(h.sources).
@@ -259,6 +257,9 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
+	if limited != "" {
+		out["timeout_note"] = limited
+	}
 	return jsonResult(out)
 }
 
@@ -268,15 +269,15 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 func (h *Handle) draftScript(ctx context.Context, input manageScriptInput) (*script.Script, *mcp.CallToolResult) {
 	// A prospective script is the caller's own: one addressed under another
 	// owner is only ever a saved one.
-	if input.Name == "" || input.Source == "" || input.OwnerEmail != "" {
+	if input.Name == "" || input.Source == "" || input.OwnerEmail != "" || scriptfind.IsReference(input.Name) {
 		return h.owned(ctx, input)
 	}
-	saved, err := h.resolveScript(ctx, input.Name, input.OwnerEmail, false)
+	saved, err := h.store.GetByName(ctx, resolveEmail(ctx), input.Name)
 	if err != nil {
-		return nil, errorResult(err.Error())
+		return nil, errorResult("looking up a script: " + err.Error())
 	}
 	if saved != nil {
-		return h.owned(ctx, input)
+		return saved, nil
 	}
 	prospective := &script.Script{
 		Name: input.Name, OwnerEmail: resolveEmail(ctx), Params: input.Params, Enabled: true,

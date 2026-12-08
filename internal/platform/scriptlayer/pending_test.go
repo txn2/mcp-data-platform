@@ -204,32 +204,21 @@ func TestAPendingStoreFailureLeavesTheRefusalStanding(t *testing.T) {
 	assert.Equal(t, "created", created[fieldStatus], "a failed cleanup does not fail a save")
 }
 
-// TestRunDraftTimeoutIsAnAdministratorsToRaise is #2117's rule at the tool:
-// a draft past 60 seconds is refused to anyone but an administrator, and to
-// an administrator past the deployment's cap.
-func TestRunDraftTimeoutIsAnAdministratorsToRaise(t *testing.T) {
+// TestALongDraftThatCannotBeRecordedIsNotStarted: a draft past 60 seconds
+// runs in the background, which needs somewhere to record it. How long each
+// caller may ask for is scriptbgdraft's TestDecide.
+func TestALongDraftThatCannotBeRecordedIsNotStarted(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	h := New(Config{Store: newMemStore(), DB: db, DraftLimit: scriptbgdraft.Config{MaxSeconds: 600}})
-	createDaily(t, h)
-	res := call(t, h, authorCtx(), manageScriptInput{Command: cmdRunDraft, Name: "daily", TimeoutSeconds: 120})
-	assert.Contains(t, resultText(res), "administrator's to run")
-
 	createAdmins(t, h)
-	res = call(t, h, adminCtx(), manageScriptInput{Command: cmdRunDraft, Name: "shared", TimeoutSeconds: 900})
-	assert.Contains(t, resultText(res), "at most 600")
 
 	mock.ExpectExec("DELETE FROM script_draft_runs").WillReturnError(errors.New("down"))
-	res = call(t, h, adminCtx(), manageScriptInput{Command: cmdRunDraft, Name: "shared", TimeoutSeconds: 300})
+	res := call(t, h, adminCtx(), manageScriptInput{Command: cmdRunDraft, Name: "shared", TimeoutSeconds: 300})
 	assert.True(t, res.IsError, "a draft that could not be recorded is not started: %s", resultText(res))
 
 	help := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdHelp}))
 	limits, _ := help["limits"].(map[string]any)
 	assert.EqualValues(t, 600, limits["draft_max_seconds"])
-
-	noDB := New(Config{Store: newMemStore()})
-	createAdmins(t, noDB)
-	res = call(t, noDB, adminCtx(), manageScriptInput{Command: cmdRunDraft, Name: "shared", TimeoutSeconds: 300})
-	assert.Contains(t, resultText(res), "at most 60", "with nowhere to keep a long draft, none is offered")
 }

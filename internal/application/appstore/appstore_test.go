@@ -52,8 +52,8 @@ func partRows(parts ...[2]string) *sqlmock.Rows {
 func unique(constraint string) error { return &pq.Error{Code: uniqueViolation, Constraint: constraint} }
 
 func envRows() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"name", "release", "requires_approval", "schema_name", "updated_by", "updated_at"}).
-		AddRow("prod", 0, false, "", "jane@example.com", now)
+	return sqlmock.NewRows([]string{"name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}).
+		AddRow("prod", 0, "anyone", false, "", "jane@example.com", now)
 }
 
 func TestCreate(t *testing.T) {
@@ -104,8 +104,8 @@ func TestGetAndList(t *testing.T) {
 	mock.ExpectQuery("FROM applications ORDER BY name").WillReturnRows(appRow(0))
 	mock.ExpectQuery("WHERE application_id = ANY").WillReturnRows(sqlmock.NewRows([]string{"application_id", "kind", "part_id", "added_by", "added_at", "release_mode"}).
 		AddRow("app_1", "script", "s1", "jane@example.com", now, "").AddRow("app_1", "asset", "a1", "jane@example.com", now, ""))
-	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"application_id", "name", "release", "requires_approval", "schema_name", "updated_by", "updated_at"}).
-		AddRow("app_1", "prod", 0, false, "", "jane@example.com", now))
+	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"application_id", "name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}).
+		AddRow("app_1", "prod", 0, "anyone", false, "", "jane@example.com", now))
 	list, err := s.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
@@ -385,8 +385,8 @@ func TestRunRoleInAndSchemasOfScript(t *testing.T) {
 	mock2.ExpectQuery("SELECT application_id FROM application_parts").WillReturnRows(sqlmock.NewRows([]string{"application_id"}).AddRow("app_1"))
 	mock2.ExpectQuery("FROM applications").WillReturnRows(appRow(1))
 	mock2.ExpectQuery("FROM application_parts").WillReturnRows(partRows())
-	mock2.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"name", "release", "requires_approval", "schema_name", "updated_by", "updated_at"}).
-		AddRow("dev", 0, false, "shop_dev", "jane@example.com", now).AddRow("prod", 0, false, "shop", "jane@example.com", now))
+	mock2.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}).
+		AddRow("dev", 0, "anyone", false, "shop_dev", "jane@example.com", now).AddRow("prod", 0, "anyone", false, "shop", "jane@example.com", now))
 	assert.Equal(t, []string{"shop", "shop_dev"}, of(ctx, "s1"))
 	mock2.ExpectQuery("SELECT application_id FROM application_parts").WillReturnError(errors.New("down"))
 	assert.Nil(t, of(ctx, "s2"), "a script no application holds names no schema of one")

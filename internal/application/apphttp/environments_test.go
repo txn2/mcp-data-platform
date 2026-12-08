@@ -47,9 +47,14 @@ func (e *envs) SetEnvironmentRelease(_ context.Context, id string, m application
 	return nil
 }
 
-func (e *envs) SetEnvironmentApproval(_ context.Context, id, name string, requires bool, _ string) error {
+func (e *envs) SetEnvironmentRules(_ context.Context, id, name string, r application.EnvironmentRules, _ string) error {
 	env, _, _ := e.s.find(id).EnvironmentNamed(name)
-	env.RequiresApproval = requires
+	if r.WhoMayRelease != nil {
+		env.WhoMayRelease = *r.WhoMayRelease
+	}
+	if r.ReleasedOnly != nil {
+		env.ReleasedOnly = *r.ReleasedOnly
+	}
 	return nil
 }
 
@@ -98,9 +103,9 @@ func TestEnvironmentRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, sv.do(t, "POST", Prefix+"/shop/environments", `{"name":"stage","after":"dev"}`).Code)
 
 	sv.who = &application.Actor{Email: "admin@example.com", Admin: true}
-	w = sv.do(t, "POST", Prefix+"/shop/environments", `{"name":"stage","after":"dev","requires_approval":true}`)
+	w = sv.do(t, "POST", Prefix+"/shop/environments", `{"name":"stage","after":"dev","who_may_release":"people"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	w = sv.do(t, "PATCH", Prefix+"/shop/environments/stage", `{"requires_approval":false}`)
+	w = sv.do(t, "PATCH", Prefix+"/shop/environments/stage", `{"who_may_release":"anyone"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	st.find("app_shop").Environments[0].Release = 1
 	st.releases = []application.Release{{Number: 1}}
@@ -129,7 +134,7 @@ func TestEnvironmentRoutes_AnAgentWaitsOnApproval(t *testing.T) {
 	})
 	sv.who = &application.Actor{Email: "admin@example.com", Admin: true}
 	require.Equal(t, http.StatusOK, sv.do(t, "POST", Prefix, `{"name":"shop","environments":["dev","prod"]}`).Code)
-	require.Equal(t, http.StatusOK, sv.do(t, "PATCH", Prefix+"/shop/environments/prod", `{"requires_approval":true}`).Code)
+	require.Equal(t, http.StatusOK, sv.do(t, "PATCH", Prefix+"/shop/environments/prod", `{"who_may_release":"people"}`).Code)
 	app := st.find("app_shop")
 	app.Environments[0].Release, app.Environments[1].Release = 2, 1
 	st.releases = []application.Release{{Number: 1}, {Number: 2}}
@@ -143,7 +148,7 @@ func TestEnvironmentRoutes_AnAgentWaitsOnApproval(t *testing.T) {
 	for _, path := range []string{"/shop/environments/dev/promote", "/shop/environments/prod/rollback"} {
 		w := byTool("POST", Prefix+path, `{}`)
 		assert.Equal(t, http.StatusConflict, w.Code, path)
-		assert.Contains(t, w.Body.String(), "APPROVAL_REQUIRED: environment prod of application shop requires approval", path)
+		assert.Contains(t, w.Body.String(), "APPROVAL_REQUIRED: only people release into environment prod of application shop", path)
 		assert.Equal(t, 1, app.Environments[1].Release, "prod is unmoved by %s", path)
 	}
 	w := sv.do(t, "POST", Prefix+"/shop/environments/dev/promote", "")

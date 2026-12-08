@@ -61,9 +61,9 @@ func TestASaveIsRefusedALibraryItsAuthorMayNotWrite(t *testing.T) {
 	}
 }
 
-// The gate applies the check before the tests run, and names the saver
+// The gate applies the check beside the tests (#2919), and names the saver
 // generically when the caller has no address.
-func TestTheGateRefusesTheLibraryBeforeTheTests(t *testing.T) {
+func TestTheGateRefusesTheLibraryBesideTheTests(t *testing.T) {
 	gate := &Gate{}
 	res := gate.Check(context.Background(), Request{
 		Name: "daily", Source: exportsTo(`, scope="global"`),
@@ -71,7 +71,7 @@ func TestTheGateRefusesTheLibraryBeforeTheTests(t *testing.T) {
 	})
 	require.True(t, res.Refused())
 	assert.Contains(t, res.Refusal, "the global library")
-	assert.Nil(t, res.Tests, "refused before the tests ran")
+	assert.Contains(t, res.Refusal, "the source has no tests", "every refusal is listed")
 
 	refusal := checkLibraryReach(context.Background(), Request{}, exportsTo(`, scope="global"`))
 	assert.Contains(t, refusal, "which the person saving it may not write to")

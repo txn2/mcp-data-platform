@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // renames renames in the test store, which holds applications by name.
@@ -81,7 +82,7 @@ func TestTool_UpdateRenameTo(t *testing.T) {
 	require.False(t, isErr, text)
 	assert.Contains(t, text, "renamed and described", "the record's other fields are written after the rename")
 
-	st.apps["store"].Environments = []application.Environment{{Name: "dev"}, {Name: "prod", RequiresApproval: true}}
+	st.apps["store"].Environments = []application.Environment{{Name: "dev"}, {Name: "prod", WhoMayRelease: releasepolicy.People}}
 	text, isErr = call(t, owner, map[string]any{"command": "update", "application": "store", "rename_to": "storefront", "reason": "clearer"})
 	assert.True(t, isErr)
 	assert.Contains(t, text, "APPROVAL_REQUIRED: not done. An agent asks to rename application store to storefront.")

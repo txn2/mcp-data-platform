@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -255,22 +256,24 @@ type manageAssetInput struct {
 
 	// Content editing and navigation arguments (#1033). Edits carries the
 	// ordered patch; the rest select what to read or search.
-	Edits         []textpatch.Edit `json:"edits,omitempty"`
-	BaseVersion   int              `json:"base_version,omitempty"`
-	DryRun        bool             `json:"dry_run,omitempty"`
-	Verbose       bool             `json:"verbose,omitempty"`
-	Rendered      bool             `json:"rendered,omitempty"`
-	ChangeSummary string           `json:"change_summary,omitempty"`
-	Find          string           `json:"find,omitempty"`
-	Pattern       string           `json:"pattern,omitempty"`
-	Section       string           `json:"section,omitempty"`
-	Selector      string           `json:"selector,omitempty"`
-	Occurrence    string           `json:"occurrence,omitempty"`
-	LineStart     int              `json:"line_start,omitempty"`
-	LineEnd       int              `json:"line_end,omitempty"`
-	ContextBytes  int              `json:"context_bytes,omitempty"`
-	FromVersion   int              `json:"from_version,omitempty"`
-	ToVersion     int              `json:"to_version,omitempty"`
+	Edits         []textpatch.Edit      `json:"edits,omitempty"`
+	PathPattern   string                `json:"path_pattern,omitempty"`
+	Files         []sitepatch.FileEdits `json:"files,omitempty"`
+	BaseVersion   int                   `json:"base_version,omitempty"`
+	DryRun        bool                  `json:"dry_run,omitempty"`
+	Verbose       bool                  `json:"verbose,omitempty"`
+	Rendered      bool                  `json:"rendered,omitempty"`
+	ChangeSummary string                `json:"change_summary,omitempty"`
+	Find          string                `json:"find,omitempty"`
+	Pattern       string                `json:"pattern,omitempty"`
+	Section       string                `json:"section,omitempty"`
+	Selector      string                `json:"selector,omitempty"`
+	Occurrence    string                `json:"occurrence,omitempty"`
+	LineStart     int                   `json:"line_start,omitempty"`
+	LineEnd       int                   `json:"line_end,omitempty"`
+	ContextBytes  int                   `json:"context_bytes,omitempty"`
+	FromVersion   int                   `json:"from_version,omitempty"`
+	ToVersion     int                   `json:"to_version,omitempty"`
 
 	// Status and StatusNote set the asset's status (update action, #2502).
 	statusArgs
@@ -626,7 +629,7 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	textpatch.VerbsDescription + " " +
 	"The same content actions (get_content, outline, locate, stats, diff, patch) read and edit a site's files: name one with " +
 	"mcp:site:<site>/<environment>/<path>, a folder with a path ending in /, or the whole tree with mcp:site:<site>/<environment>. " +
-	"A patch writes a new release of the site's default environment, which manage_site promote moves on. " +
+	"A patch writes a new release of the site's default environment, which manage_site promote moves on; named on a folder or the whole site, one patch edits many files as one release. " +
 	"Human feedback on assets is handled by the separate manage_feedback tool."
 
 // manageTableToolDescription is the advertised description of manage_table.
@@ -682,7 +685,11 @@ const manageTableToolDescription = "Makes a stored CSV, JSON-lines or Parquet fi
 const manageResourceToolDescription = "Manages files in the managed resource library, so an agent or a " +
 	"scheduled script can put data where an asset can reference it, find it again by the path it wrote it " +
 	"to, refresh it, and remove it. " +
-	"Actions: create, replace_content, get, list, delete, extract. " +
+	"Actions: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link. " +
+	"File names are normalized: lowercase, spaces become hyphens, other punctuation is dropped (Team Photo.JPG is " +
+	"filed as team-photo.jpg), from an upload link too. " +
+	"'copy' files a copy of a stored file in another folder or library, inside the platform and at any size, and " +
+	"'move' refiles it there keeping its id, history and references; the answer says when a site serves that folder. " +
 	"'create' files new content and reports the mcp:// uri to hand to save_asset's 'references' argument, " +
 	"plus the mcp:resource:<id> reference every other tool takes. Pass if_exists=replace to make the call " +
 	"idempotent: it records the next version of whatever is already at that path instead of refusing, so " +
@@ -1092,6 +1099,9 @@ func (t *Toolkit) buildFeedbackActions() map[string]feedbackActionHandler {
 func (t *Toolkit) handleManageAsset(ctx context.Context, _ *mcp.CallToolRequest, input manageAssetInput) (*mcp.CallToolResult, any, error) {
 	if namesSite(input.AssetID) {
 		return t.handleSiteTarget(ctx, input)
+	}
+	if len(input.Files) > 0 || input.PathPattern != "" {
+		return toolkit.ErrorResult("files and path_pattern patch a site's files: name the site in asset_id, mcp:site:<site>/<environment>"), nil, nil
 	}
 	if wantsBulk(input) {
 		return t.handleBulk(ctx, input)

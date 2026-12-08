@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -294,10 +295,10 @@ func TestStatus_EachEnvironmentsSchema(t *testing.T) {
 // with APPROVAL_REQUIRED; a person's is not (#2709).
 func TestApproved(t *testing.T) {
 	a := &application.Application{Name: "shop"}
-	gated := &application.Environment{Name: "prod", RequiresApproval: true}
+	gated := &application.Environment{Name: "prod", WhoMayRelease: releasepolicy.People}
 	require.NoError(t, approved(application.Actor{}, a, gated), "a person carries it out")
 	require.NoError(t, approved(application.Actor{Agent: true}, a, &application.Environment{Name: "dev"}))
 	err := approved(application.Actor{Agent: true}, a, gated)
 	require.ErrorIs(t, err, application.ErrApprovalRequired)
-	assert.Contains(t, err.Error(), "APPROVAL_REQUIRED: environment prod of application shop requires approval")
+	assert.Contains(t, err.Error(), "APPROVAL_REQUIRED: only people release into environment prod of application shop")
 }

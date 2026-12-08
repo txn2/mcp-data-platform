@@ -175,8 +175,8 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 	if set.InternalView != nil {
 		e.InternalView = *set.InternalView
 	}
-	if set.AgentsMayPromote != nil {
-		e.AgentsMayPromote = *set.AgentsMayPromote
+	if set.WhoMayRelease != nil {
+		e.WhoMayRelease = *set.WhoMayRelease
 	}
 	switch {
 	case set.KeepDefault:

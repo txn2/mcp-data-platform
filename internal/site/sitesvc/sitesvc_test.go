@@ -879,18 +879,16 @@ func TestAddDomain_RoutesAsSoonAsAdded(t *testing.T) {
 }
 
 func TestAddDomain_AManagerAddsAndCreatesTheEnvironment(t *testing.T) {
-	yes := true
 	svc, store := domainFixture(t)
 	grant(store, manager.Email, site.LevelManage)
 
 	got, err := svc.AddDomain(context.Background(), manager, DomainRequest{
-		Hostname: "qa.example.org", Site: "marketing", Environment: "qa", RequiresApproval: &yes, Place: &site.Place{After: site.EnvDev},
+		Hostname: "qa.example.org", Site: "marketing", Environment: "qa", Place: &site.Place{After: site.EnvDev},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "qa", got.Environment)
 	env := store.sites[siteID].Environment("qa")
 	require.NotNil(t, env, "the environment is created")
-	assert.True(t, env.RequiresApproval, "with the rule the request asked for")
 	assert.Equal(t, manager.Email, env.UpdatedBy)
 }
 
@@ -899,25 +897,6 @@ func TestAddDomain_AnExistingEnvironmentIsLeftAlone(t *testing.T) {
 	_, err := svc.AddDomain(context.Background(), owner, DomainRequest{Hostname: "qa.example.org", Site: "marketing", Environment: envProd})
 	require.NoError(t, err)
 	assert.True(t, store.sites[siteID].Environment(envProd).RequiresApproval, "a request does not take the approval rule off")
-}
-
-// Every site holds prod, so the approval rule asked for with a domain applies
-// to an environment that exists as to one the request creates; taking it off
-// that way is an administrator's, as on set_environment.
-func TestAddDomain_RequiresApprovalAppliesToAnExistingEnvironment(t *testing.T) {
-	yes := true
-	svc, store := domainFixture(t)
-	store.sites[siteID].Environment("stage").RequiresApproval = false
-	_, err := svc.AddDomain(context.Background(), owner, DomainRequest{Hostname: "stage.example.org", Site: "marketing", Environment: "stage", RequiresApproval: &yes})
-	require.NoError(t, err)
-	assert.True(t, store.sites[siteID].Environment("stage").RequiresApproval, "the rule the request asked for")
-
-	no := false
-	_, err = svc.AddDomain(context.Background(), owner, DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: envProd, RequiresApproval: &no})
-	require.ErrorIs(t, err, site.ErrNotAllowed, "taking the rule off is an administrator's")
-	assert.True(t, store.sites[siteID].Environment(envProd).RequiresApproval)
-	_, err = svc.Store.Domain(context.Background(), "www.example.org")
-	require.ErrorIs(t, err, site.ErrNoDomain, "a refused request adds no domain")
 }
 
 func TestAddDomain_ANoCookieDomainDeploymentAcceptsItsSiblings(t *testing.T) {
@@ -1530,10 +1509,10 @@ func TestGrant_SaysNothingAboutThePersonToSomeoneWithNoRights(t *testing.T) {
 // unapproved, so only an administrator takes it off (#2559).
 func TestRemoveDomain_FromAnEnvironmentThatRequiresApprovalIsAnAdministrators(t *testing.T) {
 	ctx := context.Background()
-	yes := true
 	svc, store := domainFixture(t)
 	grant(store, manager.Email, site.LevelManage)
-	_, err := svc.AddDomain(ctx, admin, DomainRequest{Hostname: "live.example.org", Site: "marketing", Environment: "launch", RequiresApproval: &yes, Place: &site.Place{After: "stage"}})
+	_, err := svc.AddDomain(ctx, admin, DomainRequest{Hostname: "live.example.org", Site: "marketing", Environment: "launch", Place: &site.Place{After: "stage"}})
+	store.sites[siteID].Environment("launch").RequiresApproval = true
 	require.NoError(t, err)
 	require.ErrorIs(t, svc.RemoveDomain(ctx, manager, "live.example.org"), site.ErrNotAllowed)
 	require.ErrorIs(t, svc.RemoveDomain(ctx, owner, "live.example.org"), site.ErrNotAllowed)

@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -121,7 +122,7 @@ func fixture() world {
 		apps: map[string]*application.Application{
 			"app_1": {
 				ID: "app_1", Name: "orders-portal-dev", OwnerEmail: "sam@example.com", UpdatedAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
-				Environments: []application.Environment{{Name: "dev"}, {Name: "prod", RequiresApproval: true}},
+				Environments: []application.Environment{{Name: "dev"}, {Name: "prod", WhoMayRelease: releasepolicy.People}},
 				Parts: []application.Part{
 					{Kind: application.KindScript, ID: "sc-front"},
 					{Kind: application.KindSite, ID: "storefront/dev"},

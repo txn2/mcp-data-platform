@@ -2,7 +2,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import type { ScriptVersionTests } from "@/api/admin/types";
 import { usePortalScriptVersions } from "@/api/portal/hooks/scripts";
 import { useValidateScriptSource } from "@/api/portal/hooks/scriptDrafts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 // ScriptTestsView is the Tests tab (#1972): the version's test_* functions,
@@ -68,6 +68,22 @@ function NoReport({
   );
 }
 
+// DidNotRun says tests were refused the database they ask for (#2937), which
+// is nothing the script did.
+export function DidNotRun({ report }: { report: ScriptVersionTests }) {
+  const refused = report.tests.find((t) => t.not_run);
+  if (!refused) return null;
+  return (
+    <div className="space-y-2" data-testid="tests-did-not-run">
+      <Alert variant="destructive">
+        <AlertTitle>Did not run</AlertTitle>
+        <AlertDescription>{refused.failure}</AlertDescription>
+      </Alert>
+      <p className="text-sm text-muted-foreground">Nothing in the script failed. Run the tests again once they are removed.</p>
+    </div>
+  );
+}
+
 function TestReport({
   report,
   version,
@@ -97,6 +113,7 @@ function TestReport({
       <p className="text-xs text-muted-foreground">
         {ranNow ? `Run just now against version ${version}.` : `As they ran when version ${version} was saved.`}
       </p>
+      <DidNotRun report={report} />
       {report.tests.length === 0 ? (
         <p className="text-sm text-muted-foreground">This version has no tests.</p>
       ) : (
@@ -110,7 +127,7 @@ function TestReport({
               )}
               <div className="min-w-0 flex-1">
                 <div className="font-mono break-words">{t.name}</div>
-                {t.failure && <div className="mt-0.5 text-xs break-words text-destructive">{t.failure}</div>}
+                {t.failure && !t.not_run && <div className="mt-0.5 text-xs break-words text-destructive">{t.failure}</div>}
               </div>
               {t.line ? (
                 onShowLines ? (

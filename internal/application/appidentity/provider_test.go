@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 func TestProvider_NormalizeAndValidate(t *testing.T) {
@@ -94,7 +95,7 @@ func newManager(t *testing.T) (*Manager, *harness, *fakeApprovals) {
 	h := newHarness(t)
 	appr := &fakeApprovals{}
 	app := &application.Application{ID: appID, Name: "partner", OwnerEmail: "owner@example.com", Environments: []application.Environment{
-		{Name: "dev"}, {Name: "prod", RequiresApproval: true},
+		{Name: "dev"}, {Name: "prod", WhoMayRelease: releasepolicy.People},
 	}}
 	return &Manager{Apps: fakeApps{app: app}, Service: h.svc, Approvals: appr, PersonaOf: func([]string) string { return "analyst" }}, h, appr
 }

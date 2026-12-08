@@ -285,8 +285,8 @@ func TestPortal_WritesRefused(t *testing.T) {
 		{"rollback, stranger", http.MethodPost, siteBase + "/rollback", userStranger, map[string]any{"environment": "default"}, 403, "permission"},
 		{"rollback, unknown environment", http.MethodPost, siteBase + "/rollback", userOwner, map[string]any{"environment": "qa"}, 404, "no such environment"},
 		{"rollback, bad JSON", http.MethodPost, siteBase + "/rollback", userOwner, "{", 400, "not valid JSON"},
-		{"environment, stranger", http.MethodPut, siteBase + "/environments/qa", userStranger, map[string]any{"requires_approval": true}, 403, "permission"},
-		{"environment, bad name", http.MethodPut, siteBase + "/environments/Bad%20Name", userOwner, map[string]any{"requires_approval": true}, 422, "environment name"},
+		{"environment, stranger", http.MethodPut, siteBase + "/environments/qa", userStranger, map[string]any{"who_may_release": "people"}, 403, "permission"},
+		{"environment, bad name", http.MethodPut, siteBase + "/environments/Bad%20Name", userOwner, map[string]any{"who_may_release": "people"}, 422, "environment name"},
 		{"environment, owner takes the rule off", http.MethodPut, siteBase + "/environments/prod", userOwner, map[string]any{"requires_approval": false}, 403, "permission"},
 		{"environment, bad JSON", http.MethodPut, siteBase + "/environments/qa", userOwner, "{", 400, "not valid JSON"},
 		{"environment, a limit that is not one", http.MethodPut, siteBase + "/environments/prod", userOwner, map[string]any{"keep_releases": "ten"}, 400, "keep_releases"},
@@ -795,9 +795,9 @@ func TestPortal_PromoteRollbackAndEnvironment(t *testing.T) {
 	f.statusIs(t, http.StatusConflict, route{http.MethodPost, siteBase + "/promote", map[string]any{"to": "stage"}}, userManager)
 	f.statusIs(t, http.StatusConflict, route{http.MethodPost, siteBase + "/rollback", map[string]any{"environment": site.EnvDev, "release": 2}}, userOwner)
 
-	env := decodeBody[EnvironmentResponse](t, f.statusIs(t, 200, route{http.MethodPut, siteBase + "/environments/qa", map[string]any{"requires_approval": true, "after": "stage"}}, userOwner))
+	env := decodeBody[EnvironmentResponse](t, f.statusIs(t, 200, route{http.MethodPut, siteBase + "/environments/qa", map[string]any{"who_may_release": "people", "after": "stage"}}, userOwner))
 	require.NotNil(t, env.Site.Environment("qa"))
-	assert.True(t, env.Site.Environment("qa").RequiresApproval)
+	assert.Equal(t, "people", env.Site.Environment("qa").WhoMayRelease)
 	assert.Empty(t, env.Site.Environment("qa").PublicDomains, "a new environment answers no one who has not signed in")
 	assert.Equal(t, []string{site.EnvDev, "stage", "qa", envProd}, f.store.sites[siteID].Order())
 	assert.Equal(t, sitesvc.StatusDone, env.Status)
@@ -935,12 +935,12 @@ func TestPortal_AViewerSeesOnlyWhatOpensForThem(t *testing.T) {
 func TestPortal_Domains(t *testing.T) {
 	f := newFixture(t)
 	rec := f.statusIs(t, http.StatusCreated, route{http.MethodPost, siteBase + "/domains", map[string]any{
-		"hostname": "WWW.Client.Example.", "environment": "qa", "requires_approval": true, "after": "dev",
+		"hostname": "WWW.Client.Example.", "environment": "qa", "after": "dev",
 	}}, userManager)
 	d := decodeBody[site.Domain](t, rec)
 	assert.Equal(t, "www.client.example", d.Hostname, "as a request's Host names it")
 	assert.Equal(t, "qa", d.Environment)
-	assert.True(t, f.store.sites[siteID].Environment("qa").RequiresApproval, "the request's environment was created")
+	assert.NotNil(t, f.store.sites[siteID].Environment("qa"), "the request's environment was created")
 	assert.Equal(t, "add_domain", f.audit.last().Parameters["command"])
 
 	f.statusIs(t, http.StatusConflict, route{http.MethodPost, siteBase + "/domains", map[string]any{"hostname": "www.client.example", "environment": "qa"}}, userManager)
@@ -1065,7 +1065,7 @@ func TestApplicationAddresses_AnswersWhereItIs(t *testing.T) {
 		"created_by", "created_at", "updated_at", "schema_adopted_version", "schema_added_by", "schema_added_at", "contract_version",
 	}).AddRow("app_1", "shop", "", "jane@example.com", "", "", 0, "jane@example.com", now, now, 0, "", nil, 0))
 	mock.ExpectQuery("SELECT kind, part_id").WillReturnRows(sqlmock.NewRows([]string{"kind", "part_id", "added_by", "added_at", "release_mode"}))
-	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"name", "release", "requires_approval", "updated_by", "updated_at"}))
+	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}))
 	mock.ExpectQuery("ORDER BY d.hostname").WillReturnRows(sqlmock.NewRows([]string{
 		"hostname", "site_id", "name", "environment", "application_id", "application", "created_by", "created_at", "public", "access_changed_at", "is_primary", "mode", "redirects_to", "primary_public",
 	}).AddRow("shop.client.example", "", "", "", "app_1", "shop", "a", now, false, now, false, "serve", "", false).
@@ -1163,5 +1163,5 @@ func TestPortal_EnvironmentAccess(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "is not a part of an application")
 	env := decodeBody[EnvironmentResponse](t, f.statusIs(t, 200, route{http.MethodPut, siteBase + "/environments/stage", map[string]any{"access": "platform"}}, userOwner))
 	assert.Equal(t, sitesvc.StatusDone, env.Status)
-	assert.Nil(t, accessOf(""))
+	assert.Nil(t, optionalText(""))
 }

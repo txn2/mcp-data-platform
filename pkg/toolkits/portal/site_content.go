@@ -6,6 +6,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -22,6 +23,10 @@ type SiteContentInput struct {
 	FromVersion, ToVersion           int
 	DryRun, Verbose, Rendered        bool
 	Edits                            []textpatch.Edit
+	// PathPattern narrows the files a patch of a folder edits, and Files are
+	// files each with its own edits (#2948).
+	PathPattern string
+	Files       []sitepatch.FileEdits
 }
 
 // SiteContent carries out the content actions on a site's files. They follow
@@ -50,6 +55,7 @@ func (t *Toolkit) handleSiteTarget(ctx context.Context, input manageAssetInput) 
 		LineStart: input.LineStart, LineEnd: input.LineEnd, ContextBytes: input.ContextBytes,
 		Limit: input.Limit, Offset: input.Offset, BaseVersion: input.BaseVersion,
 		FromVersion: input.FromVersion, ToVersion: input.ToVersion, DryRun: input.DryRun, Verbose: input.Verbose, Rendered: input.Rendered, Edits: input.Edits,
+		PathPattern: input.PathPattern, Files: input.Files,
 	})
 }
 

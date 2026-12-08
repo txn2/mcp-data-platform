@@ -52,6 +52,9 @@ const (
 	CodeCreateDBRequired = "createdb_required"
 	// CodeFromZeroFailed is a migration set that does not apply from zero.
 	CodeFromZeroFailed = "migration_from_zero_failed"
+	// CodeTestDatabasesLeft is a test server holding MaxTestLeftovers test
+	// databases that could not be removed (#2937).
+	CodeTestDatabasesLeft = "test_databases_left"
 )
 
 // templateActor is who the ledger of a template says applied its migrations.
@@ -64,6 +67,11 @@ const scratchConns = 3
 // dropTimeout bounds dropping a clone after its test, which runs on a context
 // of its own so a canceled test still drops its clone.
 const dropTimeout = 30 * time.Second
+
+// dropStatementTimeout is how long the server itself waits for a drop. It ends
+// before dropTimeout, so a drop the server cannot finish is not left running
+// there when the platform stops waiting for it (#2937).
+const dropStatementTimeout = 20 * time.Second
 
 // cloneRetries is how many times a clone is retried while PostgreSQL reports
 // its template in use (a template being renamed into place).
@@ -335,6 +343,9 @@ func (t *Toolkit) template(ctx context.Context, c, srv *conn, scope string, migr
 	if exists {
 		return name, nil
 	}
+	if err := srv.room(ctx, s); err != nil {
+		return "", err
+	}
 	build, err := scratchDBName(buildPrefix, time.Now())
 	if err != nil {
 		return "", err
@@ -450,6 +461,9 @@ func (srv *conn) cloneFrom(ctx context.Context, c *conn, name, tmpl string) erro
 		return srv.failure(ctx, err)
 	}
 	defer s.Release()
+	if err := srv.room(ctx, s); err != nil {
+		return err
+	}
 	for attempt := 1; ; attempt++ {
 		err = s.Script(ctx, "CREATE DATABASE "+name+" TEMPLATE "+tmpl)
 		if err == nil {
@@ -497,20 +511,29 @@ func dropOlderTemplates(ctx context.Context, s session, family, keep string) {
 // It runs on a context of its own: the test that made the clone may be the
 // thing that was canceled. A failure is logged; the sweep drops it later.
 func (srv *conn) dropDatabase(name string) {
-	if !scratchName.MatchString(name) {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), dropTimeout)
-	defer cancel()
-	s, err := srv.session(ctx)
-	if err == nil {
-		err = s.Script(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-		s.Release()
-	}
-	if err != nil {
+	ctx := context.Background()
+	if err := srv.drop(ctx, name); err != nil {
 		slog.WarnContext(ctx, "appdb: dropping a test database failed; the sweep drops it", "database", name,
 			"connection", logsan.SanitizeForLog(srv.cfg.ConnectionName), "error", logsan.SanitizeForLog(scrubConnString(err.Error())))
 	}
+}
+
+// drop drops a build or clone, and nothing with another name.
+func (srv *conn) drop(ctx context.Context, name string) error {
+	if !scratchName.MatchString(name) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, dropTimeout)
+	defer cancel()
+	s, err := srv.session(ctx)
+	if err != nil {
+		return err
+	}
+	defer s.Release()
+	if _, err := s.Exec(ctx, "SELECT set_config('statement_timeout', $1, false)", millis(dropStatementTimeout)); err != nil {
+		return err //nolint:wrapcheck // read by its type
+	}
+	return s.Script(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") //nolint:wrapcheck // read by its type
 }
 
 // SweepTestDatabases drops every build and clone older than olderThan on each
@@ -552,42 +575,9 @@ func (t *Toolkit) testServers() []*conn {
 	return out
 }
 
-// sweep drops the builds and clones on one server created before cutoff.
-func (srv *conn) sweep(ctx context.Context, cutoff time.Time) (int, error) {
-	s, err := srv.session(ctx)
-	if err != nil {
-		return 0, srv.failure(ctx, err)
-	}
-	defer s.Release()
-	rows, err := s.Query(ctx, `SELECT datname FROM pg_catalog.pg_database WHERE datname ~ '^mcp[bc]_[0-9]+_[0-9a-f]{16}$' AND pg_catalog.pg_get_userbyid(datdba) = current_user`)
-	if err != nil {
-		return 0, srv.failure(ctx, err)
-	}
-	var stale []string
-	for rows.Next() {
-		var n string
-		if rows.Scan(&n) == nil && createdBefore(n, cutoff) {
-			stale = append(stale, n)
-		}
-	}
-	rows.Close()
-	dropped := 0
-	for _, n := range stale {
-		if err := s.Script(ctx, "DROP DATABASE IF EXISTS "+n+" WITH (FORCE)"); err != nil {
-			return dropped, srv.failure(ctx, err)
-		}
-		dropped++
-	}
-	return dropped, nil
-}
-
 // createdBefore reports whether a build or clone name was created before
 // cutoff.
 func createdBefore(name string, cutoff time.Time) bool {
-	m := scratchName.FindStringSubmatch(name)
-	if m == nil {
-		return false
-	}
-	secs, err := strconv.ParseInt(m[1], decimal, float64Bits)
-	return err == nil && time.Unix(secs, 0).Before(cutoff)
+	at := createdAt(name)
+	return !at.IsZero() && at.Before(cutoff)
 }

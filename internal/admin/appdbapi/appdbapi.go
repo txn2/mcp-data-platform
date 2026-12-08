@@ -45,6 +45,7 @@ const (
 	toolAdopt       = "appdb_adopt"
 	toolSignal      = "appdb_signal"
 	toolSettings    = "appdb_health_settings"
+	toolTestDBs     = "appdb_test_databases_remove"
 )
 
 // A backend's process id is a decimal int4.
@@ -73,6 +74,8 @@ type Kit interface {
 	appdbconsole.Transactor
 	HasConnection(name string) bool
 	ListConnections() []toolkit.ConnectionDetail
+	TestLeftovers(ctx context.Context, connection string) (*postgres.TestLeftovers, error)
+	RemoveTestLeftovers(ctx context.Context, connection string) (int, error)
 }
 
 // wrapped is the postgres toolkit with its two transaction adapters.
@@ -130,6 +133,8 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	route("POST "+base+"/adopt", h.adopt)
 	route("POST "+base+"/maintenance", h.maintenance)
 	route("POST "+base+"/backends/{pid}/{signal}", h.signal)
+	route("GET "+base+"/test-databases", h.testDatabases)
+	route("POST "+base+"/test-databases/remove", h.removeTestDatabases)
 	route("POST "+base+"/console", h.console)
 	route("GET "+settingsPath, h.getSettings)
 	route("PUT "+settingsPath, h.putSettings)
@@ -343,6 +348,61 @@ func (h *handler) maintenance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)
+}
+
+// testDatabases handles GET .../appdb/{name}/test-databases.
+//
+// @Summary      List the test databases an application database's server could not remove
+// @Description  Script tests and migration checks run on databases made for them and removed after (#2937). Lists those still on the connection's test server that no test is using: their size, when they were made, and whether a removal was interrupted half way. At the limit, no more are made there and tests do not run until some are removed.
+// @Tags         Connections
+// @Produce      json
+// @Param        name  path  string  true  "Application database connection name"
+// @Success      200  {object}  postgres.TestLeftovers
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      503  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/connection-instances/appdb/{name}/test-databases [get]
+func (h *handler) testDatabases(w http.ResponseWriter, r *http.Request) {
+	kit, name, ok := h.kitFor(w, r)
+	if !ok {
+		return
+	}
+	left, err := kit.TestLeftovers(r.Context(), name)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, left)
+}
+
+// removeTestDatabases handles POST .../appdb/{name}/test-databases/remove.
+//
+// @Summary      Remove an application database's leftover test databases now
+// @Description  Tries now what is otherwise tried every ten minutes, and returns what is still left (#2937). Only databases made for a test by this connection's user are removed, and none a test is using.
+// @Tags         Connections
+// @Produce      json
+// @Param        name  path  string  true  "Application database connection name"
+// @Success      200  {object}  postgres.TestLeftovers
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      503  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/connection-instances/appdb/{name}/test-databases/remove [post]
+func (h *handler) removeTestDatabases(w http.ResponseWriter, r *http.Request) {
+	kit, name, ok := h.kitFor(w, r)
+	if !ok {
+		return
+	}
+	// What could not be removed is in the answer, with why.
+	removed, err := kit.RemoveTestLeftovers(r.Context(), name)
+	h.record(r, toolTestDBs, sourceAdmin, map[string]any{keyConnection: name, "removed": removed}, err)
+	left, err := kit.TestLeftovers(r.Context(), name)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, left)
 }
 
 // signal handles POST .../appdb/{name}/backends/{pid}/{signal}.

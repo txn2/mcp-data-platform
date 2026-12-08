@@ -9,7 +9,7 @@
 // rename puts to the person all show.
 //
 // The owner and administrators rename. An agent's rename of an application
-// with an environment that requires approval waits on a person
+// with an environment only people release into waits on a person
 // (internal/persondecide): the address it moves is one people use.
 package apprename
 
@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/persondecide"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -257,9 +258,9 @@ func unchanged(name string) []string {
 }
 
 // waits reports whether actor's rename of a waits on a person: an agent's,
-// of an application with an environment that requires approval.
+// of an application with an environment only people release into.
 func waits(actor application.Actor, a *application.Application) bool {
-	return actor.Agent && slices.ContainsFunc(a.Environments, func(e application.Environment) bool { return e.RequiresApproval })
+	return actor.Agent && slices.ContainsFunc(a.Environments, func(e application.Environment) bool { return e.WhoMayRelease == releasepolicy.People })
 }
 
 // Rename renames ref to to for actor. decided is the key of the rename the

@@ -10,7 +10,7 @@ import (
 )
 
 // Environments and variables (#2696). The portal is the person: its promote
-// and rollback carry out the move in an environment that requires approval,
+// and rollback carry out the move in an environment only people release into,
 // which manage_application refuses an agent.
 
 const (
@@ -47,15 +47,15 @@ type (
 	environmentRequest struct {
 		Name string `json:"name" example:"stage"`
 		// After is the environment the new one follows; empty puts it first.
-		After            string `json:"after" example:"dev"`
-		RequiresApproval bool   `json:"requires_approval"`
+		After string `json:"after" example:"dev"`
+		// WhoMayRelease is who releases into it (#2938), anyone when empty;
+		// ReleasedOnly makes it run only what its release holds.
+		WhoMayRelease string `json:"who_may_release" enums:"anyone,people"`
+		ReleasedOnly  bool   `json:"released_only"`
 		// Schema is the schema the environment runs in (#2709), built from
 		// the last environment's structure; empty gives it
 		// <schema>_<environment>.
 		Schema string `json:"schema" example:"orders_dev"`
-	}
-	environmentPatch struct {
-		RequiresApproval bool `json:"requires_approval"`
 	}
 	variableRequest struct {
 		// Environment is the environment the value is for; empty sets the
@@ -71,7 +71,7 @@ type (
 // addEnvironment adds an environment.
 //
 // @Summary      Add an application environment
-// @Description  Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. requires_approval makes an agent's promote or rollback into it a person's to carry out. On an application holding a schema it runs in a schema of its own (schema, default <schema>_<environment>), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators.
+// @Description  Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. who_may_release people makes an agent's release, promote or rollback into it a person's to carry out; released_only makes it run only the script versions its release holds. On an application holding a schema it runs in a schema of its own (schema, default <schema>_<environment>), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators.
 // @Param        app   path  string              true  "Application name or id"
 // @Param        body  body  environmentRequest  true  "The environment"
 // @Success      200  {object}  application.Application
@@ -93,18 +93,18 @@ func (h *handler) addEnvironment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.cfg.Service.AddEnvironment(r.Context(), actor, r.PathValue(pathApp),
-		application.Environment{Name: req.Name, RequiresApproval: req.RequiresApproval, Schema: req.Schema}, req.After)
+		application.Environment{Name: req.Name, WhoMayRelease: req.WhoMayRelease, ReleasedOnly: req.ReleasedOnly, Schema: req.Schema}, req.After)
 	h.record(r, actor, apptool.CmdAddEnvironment, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: req.Name, "after": req.After, "schema": req.Schema}, err)
 	h.answer(w, a, err)
 }
 
-// setEnvironment changes whether an environment requires approval.
+// setEnvironment changes who may release into an environment and what it runs.
 //
 // @Summary      Change an application environment
-// @Description  Sets requires_approval: an agent's promote or rollback into the environment is refused, for a person to carry out here. For administrators.
+// @Description  Sets who_may_release (anyone who manages the application, agents and scripts included, or people: an agent's release, promote or rollback into the environment is refused, for a person to carry out here) and released_only (the environment runs only the script versions its release holds). A field left out is left alone. For administrators.
 // @Param        app   path  string            true  "Application name or id"
 // @Param        env   path  string            true  "Environment"
-// @Param        body  body  environmentPatch  true  "The setting"
+// @Param        body  body  application.EnvironmentRules  true  "The setting"
 // @Success      200  {object}  application.Application
 // @Tags         Applications
 // @Accept       json
@@ -118,12 +118,12 @@ func (h *handler) addEnvironment(w http.ResponseWriter, r *http.Request) {
 // @Router       /portal/applications/{app}/environments/{env} [patch]
 func (h *handler) setEnvironment(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.actor(w, r)
-	req, ok2 := decode[environmentPatch](w, r)
+	req, ok2 := decode[application.EnvironmentRules](w, r)
 	if !ok || !ok2 {
 		return
 	}
-	a, err := h.cfg.Service.SetEnvironmentApproval(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), req.RequiresApproval)
-	h.record(r, actor, apptool.CmdSetEnvironment, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "requires_approval": req.RequiresApproval}, err)
+	a, err := h.cfg.Service.SetEnvironmentRules(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), req)
+	h.record(r, actor, apptool.CmdSetEnvironment, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "rules": req}, err)
 	h.answer(w, a, err)
 }
 

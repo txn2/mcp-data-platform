@@ -237,6 +237,9 @@ the three helpers are still the way to do the three things they do. A tool that
 answers with plain text rather than a structured object arrives as
 `{"text": "..."}`.
 
+`base64.encode(bytes)` and `base64.decode(text)` carry a file's bytes to a tool that
+takes them as text, such as `manage_resource`'s `content_base64`.
+
 A stored file's bytes come from `platform.read_resource(ref)`, named by its
 reference (`mcp:resource:<id>`) or its address (`mcp://...`): it answers with
 `bytes`, `sha256`, `content_type`, `size`, `filename` and `uri`, read as the run,
