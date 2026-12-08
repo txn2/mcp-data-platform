@@ -17,11 +17,8 @@ type DomainBody struct {
 	// (the default) or redirect, a permanent redirect to the primary (#2687).
 	Primary *bool  `json:"primary,omitempty"`
 	Mode    string `json:"mode,omitempty" enums:"serve,redirect"`
-	// RequiresApproval sets whether the environment requires approval, on
-	// one the request creates or one that exists; After is where a new
-	// environment goes (#2617).
-	RequiresApproval *bool  `json:"requires_approval,omitempty"`
-	After            string `json:"after,omitempty"`
+	// After is where a new environment goes (#2617).
+	After string `json:"after,omitempty"`
 }
 
 // DomainAccessBody makes a domain public or private (#2619).

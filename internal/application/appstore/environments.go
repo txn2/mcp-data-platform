@@ -18,11 +18,11 @@ import (
 // (#2696).
 const DefaultEnvironment = "prod"
 
-const envColumns = `name, release, requires_approval, schema_name, updated_by, updated_at`
+const envColumns = `name, release, who_may_release, released_only, schema_name, updated_by, updated_at`
 
 func scanEnvironment(r rowScanner) (application.Environment, error) {
 	var e application.Environment
-	err := r.Scan(&e.Name, &e.Release, &e.RequiresApproval, &e.Schema, &e.UpdatedBy, &e.UpdatedAt)
+	err := r.Scan(&e.Name, &e.Release, &e.WhoMayRelease, &e.ReleasedOnly, &e.Schema, &e.UpdatedBy, &e.UpdatedAt)
 	return e, err //nolint:wrapcheck // each caller says what it was reading
 }
 
@@ -69,7 +69,7 @@ func (s *Store) listEnvironments(ctx context.Context, apps []application.Applica
 	for rows.Next() {
 		var id string
 		var e application.Environment
-		if err := rows.Scan(&id, &e.Name, &e.Release, &e.RequiresApproval, &e.Schema, &e.UpdatedBy, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&id, &e.Name, &e.Release, &e.WhoMayRelease, &e.ReleasedOnly, &e.Schema, &e.UpdatedBy, &e.UpdatedAt); err != nil {
 			return fmt.Errorf("list environment: %w", err)
 		}
 		if i, ok := at[id]; ok {
@@ -158,9 +158,9 @@ func (s *Store) AddEnvironment(ctx context.Context, applicationID string, e appl
 			return fmt.Errorf("make room for environment: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO application_environments (application_id, name, position, requires_approval, schema_name, updated_by)
-			VALUES ($1, $2, $3, $4, $5, $6)`,
-			applicationID, e.Name, at, e.RequiresApproval, e.Schema, e.UpdatedBy)
+			INSERT INTO application_environments (application_id, name, position, who_may_release, released_only, schema_name, updated_by)
+			VALUES ($1, $2, $3, COALESCE(NULLIF($4, ''), 'anyone'), $5, $6, $7)`,
+			applicationID, e.Name, at, e.WhoMayRelease, e.ReleasedOnly, e.Schema, e.UpdatedBy)
 		if violated(err) == envKey {
 			return fmt.Errorf("environment %q exists: %w", e.Name, application.ErrNameTaken)
 		}
@@ -232,13 +232,13 @@ func (s *Store) RemoveEnvironment(ctx context.Context, applicationID, name strin
 	})
 }
 
-// SetEnvironmentApproval changes whether an agent's move into it waits.
-func (s *Store) SetEnvironmentApproval(ctx context.Context, applicationID, name string, requires bool, by string) error {
+// SetEnvironmentRules changes who may release into it and what it runs.
+func (s *Store) SetEnvironmentRules(ctx context.Context, applicationID, name string, r application.EnvironmentRules, by string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE application_environments
-		   SET requires_approval = $3, updated_by = $4, updated_at = NOW()
-		 WHERE application_id = $1 AND name = $2`, applicationID, name, requires, by)
+		   SET who_may_release = COALESCE($3, who_may_release), released_only = COALESCE($4, released_only), updated_by = $5, updated_at = NOW()
+		 WHERE application_id = $1 AND name = $2`, applicationID, name, r.WhoMayRelease, r.ReleasedOnly, by)
 	if err != nil {
-		return fmt.Errorf("set environment approval: %w", err)
+		return fmt.Errorf("set environment rules: %w", err)
 	}
 	if n, err := res.RowsAffected(); err == nil && n == 0 {
 		return appenv.ErrNoEnvironment
@@ -299,9 +299,9 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	var name sql.NullString
 	var version int
 	var vars []byte
-	var gated, last bool
+	var releasedOnly, last bool
 	err := s.db.QueryRowContext(ctx, `
-		SELECT e.name, COALESCE(e.requires_approval, false), COALESCE(pin.version, 0),
+		SELECT e.name, COALESCE(e.released_only, false), COALESCE(pin.version, 0),
 		       COALESCE(e.position = (SELECT MAX(position) FROM application_environments
 		                               WHERE application_id = p.application_id), false),
 		       COALESCE((SELECT json_object_agg(v.name, v.value) FROM (
@@ -310,13 +310,13 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 		            ORDER BY name, environment DESC) v), '{}'::json)
 		  FROM application_parts p
 		  LEFT JOIN LATERAL (
-			SELECT name, release, position, requires_approval FROM application_environments
+			SELECT name, release, position, released_only FROM application_environments
 			 WHERE application_id = p.application_id AND ($2 = '' OR name = $2)
 			 ORDER BY position DESC LIMIT 1) e ON TRUE
 		  LEFT JOIN application_release_pins pin
 		    ON pin.application_id = p.application_id AND pin.number = e.release
 		   AND pin.kind = 'script' AND pin.part_id = p.part_id
-		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env).Scan(&name, &gated, &version, &last, &vars)
+		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env).Scan(&name, &releasedOnly, &version, &last, &vars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &appenv.Script{}, nil
 	}
@@ -326,7 +326,7 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	if !name.Valid {
 		return nil, appenv.ErrNoEnvironment
 	}
-	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last, RequiresApproval: gated}
+	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last, ReleasedOnly: releasedOnly}
 	if err := json.Unmarshal(vars, &out.Variables); err != nil {
 		return nil, fmt.Errorf("read environment variables: %w", err)
 	}

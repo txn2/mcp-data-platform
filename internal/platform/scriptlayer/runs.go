@@ -1,6 +1,7 @@
 package scriptlayer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -52,7 +53,7 @@ func (h *Handle) handleRuns(ctx context.Context, input manageScriptInput) (*mcp.
 		summaries = append(summaries, out)
 	}
 	return jsonResult(map[string]any{
-		fieldName: sc.Name, "runs": summaries, fieldCount: len(summaries),
+		fieldName: sc.Name, fieldOwner: sc.OwnerEmail, "runs": summaries, fieldCount: len(summaries),
 	})
 }
 
@@ -197,13 +198,14 @@ func (h *Handle) handleState(ctx context.Context, input manageScriptInput) (*mcp
 	if h.states == nil {
 		return errorResult("this deployment keeps no script state"), nil, nil
 	}
-	sc, errResult := h.owned(ctx, input)
+	action := cmp.Or(input.StateAction, stateActionGet)
+	resolve := h.editable
+	if action == stateActionGet {
+		resolve = h.owned
+	}
+	sc, errResult := resolve(ctx, input)
 	if errResult != nil {
 		return errResult, nil, nil
-	}
-	action := input.StateAction
-	if action == "" {
-		action = stateActionGet
 	}
 	switch action {
 	case stateActionGet:

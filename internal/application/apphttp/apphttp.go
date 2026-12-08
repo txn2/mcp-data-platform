@@ -450,7 +450,7 @@ func (h *handler) candidates(w http.ResponseWriter, r *http.Request) {
 // renames the application.
 //
 // @Summary      Update an application
-// @Description  Writes the description (omitted leaves it). owner_email moves the application to another owner and is for administrators. rename_to renames it (#2875), for the owner and administrators: its id, parts, releases, environments, variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to= says first what moves with the name. A rename made through an agent of an application with an environment that requires approval answers 409 APPROVAL_REQUIRED.
+// @Description  Writes the description (omitted leaves it). owner_email moves the application to another owner and is for administrators. rename_to renames it (#2875), for the owner and administrators: its id, parts, releases, environments, variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to= says first what moves with the name. A rename made through an agent of an application with an environment only people release into answers 409 APPROVAL_REQUIRED.
 // @Accept       json
 // @Param        app   path  string         true  "Application name or id"
 // @Param        body  body  updateRequest  true  "What to change"

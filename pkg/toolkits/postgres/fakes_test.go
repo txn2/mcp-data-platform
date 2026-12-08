@@ -168,6 +168,10 @@ func (r *fakeRows) Scan(dest ...any) error {
 			*p, _ = row[i].(bool)
 		case *int64:
 			*p, _ = row[i].(int64)
+		case **int64:
+			if v, ok := row[i].(int64); ok {
+				*p = &v
+			}
 		case *int:
 			*p, _ = row[i].(int)
 		case *[]string:

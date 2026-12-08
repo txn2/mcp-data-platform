@@ -1,7 +1,7 @@
 # Formatting, Patterns and Hashes in a Managed Script
 
 A managed script's globals are `platform`, `json`, `xml`, `date`, `hash`,
-`re`, `run` and `sum`. This page covers the text work a pipeline does on
+`base64`, `re`, `run` and `sum`. This page covers the text work a pipeline does on
 every record: formatting a value with `%` and `str.format`, matching it with
 `re`, and fingerprinting it with `hash`. The rest of the dialect is
 `manage_script command=help`.
@@ -116,3 +116,26 @@ is written into a statement Trino caps at 1,000,000 characters.
 
 Every function on this page is deterministic and has no effect, so a run
 that uses them replays from its recording with nothing recorded for them.
+
+## Bytes as text with `base64`
+
+`base64.encode(data, urlsafe=False, pad=True)` takes bytes or a string and returns
+a string, and `base64.decode(text)` returns bytes, reading either alphabet, padded
+or not (#2944). It is how a script sends a stored file on, as `manage_resource`'s
+`content_base64` or a multipart file part:
+
+```python
+def main():
+    """Files a copy of a stored photo."""
+    photo = platform.read_resource("mcp:resource:<id>")
+    platform.call("manage_resource", {
+        "action": "create",
+        "path": "press",
+        "filename": "photo.png",
+        "content_type": "image/png",
+        "content_base64": base64.encode(photo["bytes"]),
+    })
+```
+
+Invalid text fails the run without repeating it. Both cost steps and memory in
+proportion to the data, and a library may use them.

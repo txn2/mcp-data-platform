@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // ErrNotAllowed is an actor who does not edit the application.
@@ -108,14 +109,14 @@ func (m *Manager) Set(ctx context.Context, actor application.Actor, ref string, 
 }
 
 // needsApproval reports whether p waits on a person: who signs people in
-// changes, and the environment requires approval and the actor is not an
+// changes, and only people release into the environment and the actor is not an
 // administrator acting themselves, or an agent acts outside dev; and no
 // approval for exactly this provider exists.
 func (m *Manager) needsApproval(ctx context.Context, actor application.Actor, a *application.Application, env *application.Environment, p *Provider) bool {
 	if cur, err := m.Service.Store.Provider(ctx, a.ID, env.Name); err == nil && cur.Stamp() == p.Stamp() {
 		return false
 	}
-	held := (env.RequiresApproval && (!actor.Admin || actor.Agent)) || (actor.Agent && env.Name != "dev")
+	held := (env.WhoMayRelease == releasepolicy.People && (!actor.Admin || actor.Agent)) || (actor.Agent && env.Name != "dev")
 	if !held {
 		return false
 	}

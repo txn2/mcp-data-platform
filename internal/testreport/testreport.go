@@ -20,6 +20,9 @@ type Outcome struct {
 	Passed  bool   `json:"passed"`
 	Line    int    `json:"line,omitempty" example:"120"`
 	Failure string `json:"failure,omitempty"`
+	// NotRun says the test could not be given the database it asks for, and
+	// nothing in the script failed (#2937).
+	NotRun bool `json:"not_run,omitempty"`
 }
 
 // Coverage is the statements the tests reach, and the lines of the ones they

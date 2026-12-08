@@ -10,6 +10,7 @@ import { errorText, formatWhen } from "./applicationFormat";
 import { AddEnvironmentDialog, PromoteDialog, RemoveEnvironmentDialog } from "./EnvironmentDialogs";
 import { EnvironmentEndpoints, endpointsOf } from "./EnvironmentEndpoints";
 import { counted, envSchemaOf, prepareTotal, siteLabel, sitePartsCalling } from "./environmentModel";
+import { EnvironmentSettingsDialog, ruleSentence } from "./EnvironmentRules";
 import { PrepareDialog } from "./PrepareDialog";
 import { EnvironmentSignIn } from "./EnvironmentSignIn";
 
@@ -18,8 +19,8 @@ import { EnvironmentSignIn } from "./EnvironmentSignIn";
 // endpoints answer, the schema it runs in and the site environments that call
 // it (#2709). A release lands in the first; Promote copies a card's release
 // to the next, after a dialog listing what that does; Roll back moves one
-// card back. These controls are the person: an environment that requires
-// approval refuses an agent, never them. Administrators act; everyone else
+// card back. These controls are the person: an environment only people
+// release into refuses an agent, never them. Administrators act; everyone else
 // reads. An application whose files still name its schema or roles is shown
 // the prepare banner, and adds no environment until prepare saves their
 // change.
@@ -61,10 +62,10 @@ export function ApplicationEnvironments({ detail, isAdmin, canEdit = isAdmin }: 
         <EnvironmentsIntro first={envs[0]!.name} last={envs[envs.length - 1]!.name} schema={Boolean(app.schema)} />
         {unprepared && <PrepareBanner detail={detail} onReview={() => setPreparing(true)} />}
         <FailureAlert failure={failure} />
-        <div className="flex flex-col gap-3 md:flex-row md:items-stretch" data-testid="application-environments">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch" data-testid="application-environments">
           {envs.map((e, i) => (
-            <div key={e.name} className="flex flex-1 flex-col gap-3 md:flex-row md:items-stretch">
-              {i > 0 && <ArrowRight aria-hidden className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground md:block" />}
+            <div key={e.name} className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-stretch">
+              {i > 0 && <ArrowRight aria-hidden className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground lg:block" />}
               <EnvironmentCard
                 detail={detail}
                 env={e}
@@ -154,10 +155,10 @@ function EnvironmentCard({
       className="flex min-w-0 flex-1 flex-col gap-3 rounded-lg border bg-card p-4"
       data-testid={`environment-${env.name}`}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{env.name}</h3>
         <div className="flex flex-wrap gap-1.5">
-          {env.requires_approval && <Badge variant="warning">Requires approval</Badge>}
+          {env.released_only && <Badge variant="muted">Released versions only</Badge>}
           {env.release > 0 ? (
             <Badge variant="info" aria-label={`${env.name} runs release ${env.release}`}>
               Release {env.release}
@@ -167,6 +168,9 @@ function EnvironmentCard({
           )}
         </div>
       </div>
+      <p className="text-sm" data-testid={`environment-rules-${env.name}`}>
+        {ruleSentence(env)}
+      </p>
       <dl className="grid grid-cols-[5rem_1fr] gap-y-1.5 text-sm">
         <dt className="text-muted-foreground">Address</dt>
         <dd className="min-w-0">
@@ -223,6 +227,7 @@ function EnvironmentActions({
   const rollback = useRollbackEnvironment(detail.application.id);
   const [promoting, setPromoting] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [settings, setSettings] = useState(false);
   return (
     <div className="mt-auto flex flex-wrap gap-2">
       {next && (
@@ -253,12 +258,16 @@ function EnvironmentActions({
       >
         Roll back
       </Button>
+      <Button size="sm" variant="outline" aria-label={`${env.name} settings`} onClick={() => setSettings(true)}>
+        Settings
+      </Button>
       {!last && (
         <Button size="sm" variant="ghost" aria-label={`Remove ${env.name}`} onClick={() => setRemoving(true)}>
           Remove
         </Button>
       )}
       {promoting && next && <PromoteDialog detail={detail} from={env.name} to={next.name} onClose={() => setPromoting(false)} />}
+      {settings && <EnvironmentSettingsDialog detail={detail} env={env} onClose={() => setSettings(false)} />}
       {removing && <RemoveEnvironmentDialog detail={detail} env={env.name} onClose={() => setRemoving(false)} />}
     </div>
   );

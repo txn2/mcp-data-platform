@@ -81,7 +81,7 @@ export function useDeploymentAddresses() {
 export function useAddDeploymentDomain() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: { hostname: string; site?: string; environment?: string; application?: string; requires_approval?: boolean }) =>
+    mutationFn: (b: { hostname: string; site?: string; environment?: string; application?: string }) =>
       apiFetch("/sites/domains", { method: "POST", body: JSON.stringify(b) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ADDRESSES }),
   });

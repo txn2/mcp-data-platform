@@ -104,7 +104,7 @@ test.describe("Sites", () => {
     await expect(confirm.getByRole("button", { name: "Make public" })).toBeDisabled();
   });
 
-  test("a domain is added with a new environment and an optional approval rule", async ({ page }) => {
+  test("a domain is added with a new environment", async ({ page }) => {
     await page.goto("/portal/sites/marketing/domains");
     await page.getByRole("button", { name: "Add domain" }).click();
     const dialog = page.getByRole("dialog", { name: "Add domain" });
@@ -113,7 +113,6 @@ test.describe("Sites", () => {
     await page.getByRole("option", { name: "New environment" }).click();
     await dialog.getByLabel("Name").fill("qa");
     await expect(dialog.getByRole("radio", { name: "Private" })).toBeChecked();
-    await expect(dialog.getByText("Requires approval")).toBeVisible();
     await dialog.getByRole("button", { name: "Add domain" }).click();
     await expect(page.getByRole("link", { name: "qa.example.com" })).toBeVisible();
   });

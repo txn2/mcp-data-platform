@@ -1,3 +1,4 @@
+import type { WhoMayRelease } from "@/components/patterns/WhoMayRelease";
 import type { ApplicationDiagram, ApplicationFinding } from "./applicationDiagramTypes";
 import type { ApplicationEndpoint } from "./applicationEndpoints";
 import type { ApplicationEnvironmentSchema, ApplicationPrepareCounts } from "./applicationEnvironments";
@@ -74,8 +75,10 @@ export interface ApplicationEnvironment {
   name: string;
   /** The release it runs, 0 for none yet. */
   release: number;
-  /** An agent's promote or rollback into it is refused; a person does it here. */
-  requires_approval: boolean;
+  /** Who releases into it (#2938): anyone who manages the application, agents and scripts included, or people. */
+  who_may_release: WhoMayRelease;
+  /** Only the script versions its release holds run in it (#2938). */
+  released_only: boolean;
   /** The schema its runs read and write (#2709); empty with none. */
   schema?: string;
   updated_by: string;

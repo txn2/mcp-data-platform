@@ -69,6 +69,12 @@ func (k *kit) Query(_ context.Context, s postgres.Statement) (*postgres.Result, 
 	return &postgres.Result{}, nil
 }
 
+func (k *kit) TestLeftovers(context.Context, string) (*postgres.TestLeftovers, error) {
+	return &postgres.TestLeftovers{Connection: "shop", Databases: []postgres.LeftoverDB{{Name: "mcpc_1_0123456789abcdef"}}}, k.queryErr
+}
+
+func (k *kit) RemoveTestLeftovers(context.Context, string) (int, error) { return 2, k.maintErr }
+
 func (*kit) ConnectionRoles(string) []string { return []string{"orders_app"} }
 
 func (k *kit) ConsoleTx(context.Context, string, bool) (appdbconsole.Tx, error) {
@@ -239,6 +245,32 @@ func TestMaintenance(t *testing.T) {
 	rec, _ = r.do(http.MethodPost, shopBase+"/maintenance", `{"command":"vacuum"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, toolMaintenance, r.audit.events[0].ToolName)
+}
+
+func TestTestDatabases(t *testing.T) {
+	k := &kit{}
+	r := newRig(t, k, &store{})
+	rec, body := r.do(http.MethodGet, shopBase+"/test-databases", "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.True(t, r.called)
+	assert.Len(t, body["databases"], 1)
+	assert.Empty(t, r.audit.events, "a read is not recorded")
+
+	// What could not be removed is in the answer, and the attempt is recorded.
+	k.maintErr = errors.New("1 test databases could not be removed")
+	rec, _ = r.do(http.MethodPost, shopBase+"/test-databases/remove", `{"name":"orders"}`)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Len(t, r.audit.events, 1)
+	assert.Equal(t, "appdb_test_databases_remove", r.audit.events[0].ToolName)
+	assert.NotContains(t, r.audit.events[0].Parameters, "name")
+
+	k.queryErr = errors.New("down")
+	for _, c := range [][2]string{{http.MethodGet, ""}, {http.MethodPost, "/remove"}} {
+		rec, _ = r.do(c[0], shopBase+"/test-databases"+c[1], "")
+		assert.GreaterOrEqual(t, rec.Code, 400)
+		rec, _ = r.do(c[0], strings.Replace(shopBase, "shop", "nope", 1)+"/test-databases"+c[1], "")
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+	}
 }
 
 func TestSignal(t *testing.T) {

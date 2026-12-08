@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -95,12 +96,13 @@ type Input struct {
 	Force bool `json:"force,omitempty"`
 	// Environment is the environment promote moves from, rollback moves
 	// back, and a variable belongs to ("" its default); After is where
-	// add_environment puts one; RequiresApproval is whether an agent's
-	// promote or rollback into it is refused for a person to carry out
-	// (#2696).
-	Environment      string `json:"environment,omitempty"`
-	After            string `json:"after,omitempty"`
-	RequiresApproval *bool  `json:"requires_approval,omitempty"`
+	// add_environment puts one (#2696).
+	Environment string `json:"environment,omitempty"`
+	After       string `json:"after,omitempty"`
+	// WhoMayRelease is who releases into the environment, and ReleasedOnly
+	// whether it runs only what its release holds (#2938).
+	WhoMayRelease string `json:"who_may_release,omitempty"`
+	ReleasedOnly  *bool  `json:"released_only,omitempty"`
 	// Variable and Value are set_variable's NAME=value.
 	Variable string `json:"variable,omitempty"`
 	Value    string `json:"value,omitempty"`
@@ -146,7 +148,8 @@ const description = "Applications: one record naming what a system built on the 
 	"binding), webhook sources and portal assets — released together as a pinned set. A release applies the " +
 	"pending migrations and pins each script's and asset's newest version: from then on endpoints, schedules, " +
 	"events and runs execute the pinned script version and the portal serves the pinned asset version, so saving " +
-	"a script or an asset changes nothing live until the next release. A release whose migration fails changes " +
+	"a script or an asset changes nothing live until the next release. AN AUTOMATION NEVER RELEASES: a script changes " +
+	"rows or a mounted file. A release whose migration fails changes " +
 	"nothing. rollback restores an earlier release's pins and reverts the migrations since when each has a down " +
 	"migration. A part belongs to one application. The application database schema is a part too (kind schema), " +
 	"added at any time, also to an application that grew from scratch tables or files: add_part kind schema " +
@@ -182,8 +185,9 @@ const description = "Applications: one record naming what a system built on the 
 	"never move. rollback environment=<name> moves one back (the last when omitted). An application built before environments " +
 	"names its schema: run prepare and save its change (save=true) before add_environment. The last environment is what " +
 	"/endpoints/<name> and handlers with no environment run; another answers at /environments/<env>/endpoints/<name>, and a " +
-	"schedule or webhook handler names one with manage_script handler_environment. An environment with requires_approval " +
-	"refuses an agent's promote or rollback into it, however the agent calls, and runs only what its release holds: a person promotes on the application's page. " +
+	"schedule or webhook handler names one with manage_script handler_environment. Where who_may_release is people, an " +
+	"agent's release, promote or rollback into the environment is refused, however the agent calls: a person does it on the application's page. " +
+	"Where released_only is true, the environment runs only the script versions its release holds. " +
 	"Before building or changing an application, read mcp:knowledge_page:platform-application-environments. " +
 	"VARIABLES: set_variable variable=NAME value=... environment=<name> (omit for the application-wide default); scripts read " +
 	"platform.env(\"NAME\") and platform.environment(). A value is plain text; to use a stored secret write {{secret:<name>}}, " +
@@ -200,6 +204,7 @@ const (
 const (
 	keyType   = "type"
 	keyDesc   = "description"
+	keyEnum   = "enum"
 	typString = "string"
 	typBool   = "boolean"
 )
@@ -218,7 +223,7 @@ func baseSchema() map[string]any {
 		keyType:    "object",
 		"required": []string{"command"},
 		"properties": map[string]any{
-			"command":     map[string]any{keyType: typString, "enum": Commands, keyDesc: "The operation."},
+			"command":     map[string]any{keyType: typString, keyEnum: Commands, keyDesc: "The operation."},
 			"application": str("The application, by name or id (every command but create, list and import)."),
 			"name":        str("create: the application's name, a lowercase slug."),
 			keyDesc:       str("create, update: what the application is. update leaves it as it is when omitted."),
@@ -228,11 +233,11 @@ func baseSchema() map[string]any {
 				"add_environment: the schema the new environment runs in, created from the last environment's structure; <schema>_<environment> when omitted."),
 			"save":        map[string]any{keyType: typBool, keyDesc: "prepare: save the changes prepare shows as new versions (administrators); omitted shows them."},
 			"owner_email": str("update: move the application to another owner (administrators)."),
-			"kind":        map[string]any{keyType: typString, "enum": application.Kinds, keyDesc: "add_part, remove_part: the kind of part."},
+			"kind":        map[string]any{keyType: typString, keyEnum: application.Kinds, keyDesc: "add_part, remove_part: the kind of part."},
 			"part_id":     str("add_part, remove_part, set_part: the script's id, the asset's id, the webhook source's name, or for kind schema \"<connection>/<schema>\" (the schema alone when you reach one application database connection)."),
 			"note":        str("release: what the release is for."),
 			"release_mode": map[string]any{
-				keyType: typString, "enum": []string{application.ModeLinked, application.ModeCoupled},
+				keyType: typString, keyEnum: []string{application.ModeLinked, application.ModeCoupled},
 				keyDesc: "add_part (kind site, default linked) and set_part: linked serves the site environment as a front end of the application " +
 					"(its /endpoints/, cookies and viewer) and leaves it to the site's own promote and rollback; coupled also moves it one step " +
 					"with every release and returns it with every rollback. Parts added before v1.163.0 are coupled.",
@@ -249,12 +254,13 @@ func baseSchema() map[string]any {
 			keyEnvironment: str("promote: the environment whose release moves to the next. rollback: the environment moved back (the last when omitted). " +
 				"add_environment, remove_environment, set_environment: the environment. set_variable, delete_variable: the environment the variable " +
 				"belongs to, omitted for the application-wide default."),
-			"after":             str("add_environment: the environment the new one follows; omitted puts it first. It cannot follow the last."),
-			"requires_approval": map[string]any{keyType: typBool, keyDesc: "add_environment, set_environment: only the versions its release holds run there, and an agent's promote or rollback into it, or turning this off, is refused; a person does it in the portal."},
-			keyVariable:         str("set_variable, delete_variable: the variable's NAME (uppercase letters, digits and underscores)."),
-			"value":             str("set_variable: the value, plain text up to 8 KiB; {{secret:<name>}} references a stored secret."),
-			"release":           num("export: the release to export; the current release when omitted."),
-			"bundle":            str("import: the managed resource holding the bundle, by id or mcp:// URI."),
+			"after":           str("add_environment: the environment the new one follows; omitted puts it first. It cannot follow the last."),
+			releasepolicy.Key: map[string]any{keyType: typString, keyEnum: releasepolicy.Choices(), keyDesc: "add_environment (anyone when omitted), set_environment: " + releasepolicy.Description},
+			"released_only":   map[string]any{keyType: typBool, keyDesc: "add_environment, set_environment: only the script versions its release holds run there, on a schedule, at an endpoint or by hand. An agent does not turn it off where who_may_release is people."},
+			keyVariable:       str("set_variable, delete_variable: the variable's NAME (uppercase letters, digits and underscores)."),
+			"value":           str("set_variable: the value, plain text up to 8 KiB; {{secret:<name>}} references a stored secret."),
+			"release":         num("export: the release to export; the current release when omitted."),
+			"bundle":          str("import: the managed resource holding the bundle, by id or mcp:// URI."),
 			"map": map[string]any{
 				keyType: "object", "additionalProperties": map[string]any{keyType: typString},
 				keyDesc: "import: for each connection and secret name the bundle names, the name on this deployment it becomes.",
@@ -290,8 +296,9 @@ func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, 
 // them through their client, or files a request (#2875).
 func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
 	if !isRead(in.Command) && insideRun(ctx) {
-		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: a run never " +
-			"changes what an application is or what it serves. Make the change from your own session.")
+		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: an automation never " +
+			"releases. A script changes data: rows in the application's tables, or a file in a resource folder a site mounts " +
+			"(manage_resource replace_content), which shows at once. Release from your own session.")
 	}
 	if in.Command == CmdUpdate && in.RenameTo != "" {
 		return t.update(ctx, req, actorOf(ctx), in), nil, nil

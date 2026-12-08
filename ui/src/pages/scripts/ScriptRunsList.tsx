@@ -208,7 +208,7 @@ function RunRow({
         )}
       </TableCell>
       <TableCell>
-        <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status)}</Badge>
+        <Badge variant={runStatusVariant(run.status)}>{runStatusLabel(run.status, run.cause)}</Badge>
       </TableCell>
       <TableCell className="text-xs">{run.trigger}</TableCell>
       <TableCell className="text-xs">{runWhen(run)}</TableCell>

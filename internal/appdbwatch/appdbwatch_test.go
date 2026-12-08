@@ -88,6 +88,10 @@ func (m *memAlerts) Delete(_ context.Context, key string) error {
 // fakeKit serves connections; a connection named "down" does not answer.
 type fakeKit struct{ conns []string }
 
+func (*fakeKit) TestLeftovers(_ context.Context, name string) (*postgres.TestLeftovers, error) {
+	return &postgres.TestLeftovers{Connection: name, Databases: []postgres.LeftoverDB{{}, {}}}, nil
+}
+
 func (k *fakeKit) ListConnections() []toolkit.ConnectionDetail {
 	out := make([]toolkit.ConnectionDetail, 0, len(k.conns))
 	for _, c := range k.conns {

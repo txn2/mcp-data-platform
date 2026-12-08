@@ -78,6 +78,8 @@ type Deps struct {
 	Unregistered func(uri string)
 	// Producers records what wrote each resource (#1569). Nil records nothing.
 	Producers producedby.Store
+	// Moves records a file refiled (#2946). Nil records nothing.
+	Moves resource.MoveRecorder
 	// IndexPolicy decides how a written file is indexed (#2111). Nil applies
 	// the built-in rules alone.
 	IndexPolicy *indexpolicy.Resolver
@@ -108,7 +110,7 @@ func New(d Deps) *Writer {
 			MaxVersions: d.MaxVersions,
 			Producers:   d.Producers,
 			IndexPolicy: d.IndexPolicy,
-			Folders:     folders,
+			Folders:     folders, MoveRecorder: d.Moves,
 		},
 		registered:   d.Registered,
 		unregistered: d.Unregistered,

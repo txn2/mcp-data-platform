@@ -531,7 +531,7 @@ export const applicationHandlers = [
   http.post(`${BASE}/:app/environments`, async ({ params, request }) => {
     const d = find(String(params.app));
     if (!d) return notFound(String(params.app));
-    const body = (await request.json()) as { name: string; after: string; requires_approval: boolean; schema?: string };
+    const body = (await request.json()) as { name: string; after: string; who_may_release?: "anyone" | "people"; released_only?: boolean; schema?: string };
     const envs = d.application.environments ?? [];
     const a = d.application;
     if (envs.some((e) => e.name === body.name)) return problem(422, `application "${a.name}" already has an environment "${body.name}"`);
@@ -557,7 +557,8 @@ export const applicationHandlers = [
     envs.splice(at, 0, {
       name: body.name,
       release: 0,
-      requires_approval: body.requires_approval,
+      who_may_release: body.who_may_release ?? "people",
+      released_only: body.released_only ?? false,
       schema,
       updated_by: "admin@example.com",
       updated_at: now(),
@@ -576,7 +577,7 @@ export const applicationHandlers = [
     if (!d) return notFound(String(params.app));
     const env = (d.application.environments ?? []).find((e) => e.name === params.env);
     if (!env) return problem(422, `no environment "${String(params.env)}"`);
-    env.requires_approval = ((await request.json()) as { requires_approval: boolean }).requires_approval;
+    Object.assign(env, await request.json());
     return HttpResponse.json(touch(d));
   }),
 

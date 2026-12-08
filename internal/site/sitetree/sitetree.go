@@ -3,6 +3,8 @@
 package sitetree
 
 import (
+	"strings"
+
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -45,6 +47,26 @@ func (o *Outputs) add(list *[]string, p string) {
 		return
 	}
 	*list = append(*list, p)
+}
+
+// Listing is the files under a reference, one page of them.
+type Listing struct {
+	Environment string      `json:"environment"`
+	Release     int         `json:"version"`
+	Files       []site.File `json:"files"`
+	Total       int         `json:"total"`
+	Truncated   bool        `json:"truncated"`
+}
+
+// Under is the paths in a folder, every one for "".
+func Under(paths []string, folder string) []string {
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if strings.HasPrefix(p, folder) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // FileMatches is what a search found in one file.

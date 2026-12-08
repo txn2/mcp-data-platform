@@ -21,7 +21,7 @@ import (
 // files or decides its request.
 //
 // Wire forms: POST /api/v1/portal/sites/{site}/promote takes a JSON object of
-// strings; PUT .../environments/{name} takes requires_approval as a boolean;
+// strings;
 // POST .../domains takes hostname and environment as strings and PUT
 // .../domains/{host} public as a boolean; POST /api/v1/portal/approvals/{id}/decide
 // takes decision as a string; manage_site promote takes command, site, from and
@@ -67,7 +67,7 @@ func issue2873NoFormSentence(t *testing.T, site string) {
 // owner's decision email names the same release.
 func TestIssue2873_ASitePromotionsEmailNamesTheRelease(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2873-promote-")
-	s.setEnv(t, s.key, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	s.publish(t, s.key, "one")
 
 	status, got := s.rest(t, s.key, http.MethodPost, "/promote", map[string]any{"from": "dev", "to": "prod", "reason": "acceptance 2873"})
@@ -107,7 +107,7 @@ func TestIssue2873_ASitePromotionsEmailNamesTheRelease(t *testing.T) {
 // <host> of site <name>" to anyone, without signing in.
 func TestIssue2873_APublicAddressEmailSaysAnyone(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2873-public-")
-	s.setEnv(t, s.key, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	host := "www." + s.name + ".example.test"
 	status, got := s.rest(t, s.key, http.MethodPost, "/domains", map[string]any{"hostname": host, "environment": "prod"})
 	want2559(t, "adding prod's domain", status, http.StatusCreated, got)

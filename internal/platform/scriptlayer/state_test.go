@@ -157,10 +157,10 @@ func TestStateSchema_AdvertisesTheActions(t *testing.T) {
 	require.True(t, ok)
 	action, ok := props["state_action"].(map[string]any)
 	require.True(t, ok)
-	assert.ElementsMatch(t, []string{stateActionGet, stateActionSet, stateActionClear}, action[keyEnum])
+	assert.ElementsMatch(t, []string{stateActionGet, stateActionSet, stateActionClear}, action["enum"])
 	state, ok := props["state"].(map[string]any)
 	require.True(t, ok)
-	assert.Contains(t, state[keyDescription], strconv.Itoa(script.MaxStateBytes))
+	assert.Contains(t, state["description"], strconv.Itoa(script.MaxStateBytes))
 }
 
 // liveState is what a draft reads: the live state, nil where none is kept or

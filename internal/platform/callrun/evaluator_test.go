@@ -230,11 +230,11 @@ func TestDecide_APolicyItsEnvironmentDoesNotRun(t *testing.T) {
 	w := newWorld()
 	w.add("p", callhandler.KindPolicy, allowSrc, nil)
 	e := w.evaluator(t)
-	e.Environments = envs{OK: true, Environment: "prod", RequiresApproval: true}
+	e.Environments = envs{OK: true, Environment: "prod", ReleasedOnly: true}
 	assert.Equal(t, VerdictHeld, e.Decide(context.Background(), sample(), "c1", false).Outcome)
-	assert.Contains(t, w.failures[0].Error, "requires approval")
+	assert.Contains(t, w.failures[0].Error, "runs released versions only")
 
-	e.Environments = envs{OK: true, Environment: "prod", RequiresApproval: true, Version: 1}
+	e.Environments = envs{OK: true, Environment: "prod", ReleasedOnly: true, Version: 1}
 	assert.NotEqual(t, VerdictHeld, e.Decide(context.Background(), sample(), "c2", false).Outcome)
 }
 

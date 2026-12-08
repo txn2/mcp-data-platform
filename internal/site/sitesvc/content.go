@@ -191,13 +191,7 @@ func (s *Service) ReadFile(ctx context.Context, actor Actor, ref site.Ref) (*Fil
 }
 
 // TreeListing is the files under a reference, one page of them.
-type TreeListing struct {
-	Environment string      `json:"environment"`
-	Release     int         `json:"version"`
-	Files       []site.File `json:"files"`
-	Total       int         `json:"total"`
-	Truncated   bool        `json:"truncated"`
-}
+type TreeListing = sitetree.Listing
 
 // DefaultTreeLimit is how many files a listing returns unless asked for fewer.
 const DefaultTreeLimit = 1000

@@ -3,8 +3,7 @@ import { HandlerTypeBadges } from "./HandlerTypeBadge";
 import type { PortalScriptRow } from "@/api/portal/hooks/scripts";
 import { scheduleLine, scheduleState } from "./cadence";
 import { agoText, endpointTail } from "./listingFormat";
-import { InertBadge, KIND_TEXT, RunDot, runMoment, unscheduledText } from "./ScriptRow";
-import { runStatusLabel } from "./runFormat";
+import { InertBadge, KIND_TEXT, lastRunLabel, RunDot, runMoment, unscheduledText } from "./ScriptRow";
 
 // ScriptPhoneList is the Automations listing on a phone, or wherever no table
 // fits (#2601): one row per automation, its last run as a dot, its name, what
@@ -103,7 +102,7 @@ export function whoAndHow(row: PortalScriptRow): string {
   const who = row.script.owner_email || "nobody";
   if (row.script.library) return `${who} · updated ${agoText(row.script.updated_at)}`;
   if (!row.last_run) return `${who} · never run`;
-  const status = runStatusLabel(row.last_run.status).toLowerCase();
+  const status = lastRunLabel(row.last_run).toLowerCase();
   if (row.last_run.status === "running") return `${who} · running`;
   return `${who} · ${status} ${agoText(runMoment(row.last_run))}`;
 }

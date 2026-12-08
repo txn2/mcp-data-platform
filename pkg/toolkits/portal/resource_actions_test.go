@@ -36,6 +36,9 @@ type fakeResourceWriter struct {
 	claims          resource.Claims
 	gotID           string
 
+	copied  toolkit.ResourceCopy
+	movedTo toolkit.ResourceAddress
+
 	createErr  error
 	replaceErr error
 	getErr     error
@@ -255,7 +258,7 @@ func TestManageResourceUnknownAction(t *testing.T) {
 	result := callResource(t, tk, manageResourceInput{Action: "rename"})
 
 	require.True(t, result.IsError)
-	assert.Contains(t, errText(t, result), "create, replace_content, update, get, list, delete, extract")
+	assert.Contains(t, errText(t, result), "create, replace_content, update, copy, move, get, list, delete, extract")
 }
 
 func TestCreateBuildsTheResourceFromTheCall(t *testing.T) {
@@ -748,4 +751,18 @@ func TestManageResourceDescriptionAndSchemaStateTheSameContract(t *testing.T) {
 	// field, and a caller reading it already knows which one it is.
 	assert.Contains(t, tool.Description, "content_type",
 		"the tool description does not name the field a create has to send")
+}
+
+func (f *fakeResourceWriter) Copy(
+	_ context.Context, id string, to toolkit.ResourceCopy, _ resource.Claims,
+) (*resource.Resource, int, error) {
+	f.gotID, f.copied = id, to
+	return f.existingOrDefault(), f.version, f.createErr
+}
+
+func (f *fakeResourceWriter) Move(
+	_ context.Context, id string, to toolkit.ResourceAddress, _ resource.Claims,
+) (*resource.Resource, error) {
+	f.gotID, f.movedTo = id, to
+	return f.existingOrDefault(), f.createErr
 }

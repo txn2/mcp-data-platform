@@ -7,6 +7,7 @@ import type { ScriptFinding } from "@/api/admin/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { dryRunOutputPhrase } from "./runFormat";
+import { DidNotRun } from "./ScriptTestsView";
 
 // The two answers an author gets before saving an edit
 // (#1364): what the code would reach, and what happened when they ran it.
@@ -92,8 +93,9 @@ function TestSummary({ report }: { report: ScriptValidation }) {
           .
         </p>
       )}
+      {tests && <DidNotRun report={tests} />}
       {tests?.tests
-        .filter((t) => !t.passed)
+        .filter((t) => !t.passed && !t.not_run)
         .map((t) => (
           <p key={t.name} className="text-xs text-destructive">
             {t.name}

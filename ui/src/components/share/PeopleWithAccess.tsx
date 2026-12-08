@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ShareRole } from "./EditorsShare";
+import { useAuthStore } from "@/stores/auth";
 import { accessEnds, GUEST_TINT, initials, recipientOf, roleLabel, tintFor } from "./model";
 
 /** The person who owns the item, as the dialog names them. */
@@ -70,6 +72,7 @@ export function PeopleWithAccess({
   personas,
   loading,
   now,
+  role = "owner",
   onRole,
   onRemove,
 }: {
@@ -78,9 +81,12 @@ export function PeopleWithAccess({
   personas: SharePersona[];
   loading: boolean;
   now: number;
+  /** An editor removes whom they added and changes nobody (#2940). */
+  role?: ShareRole;
   onRole: (share: Share, permission: SharePermission) => void;
   onRemove: (share: Share, name: string) => void;
 }) {
+  const by = { owner: owner?.email ?? "", editor: role !== "owner" };
   return (
     <section aria-labelledby="share-people-label">
       <h3 id="share-people-label" className="mb-1.5 text-[13px] font-semibold text-foreground/80">
@@ -100,16 +106,31 @@ export function PeopleWithAccess({
           {owner && <OwnerRow owner={owner} />}
           {grants.map((g) =>
             g.shared_with_persona ? (
-              <GroupRow key={g.id} share={g} personas={personas} now={now} onRole={onRole} onRemove={onRemove} />
+              <GroupRow key={g.id} share={g} personas={personas} now={now} by={by} onRole={onRole} onRemove={onRemove} />
             ) : (
-              <PersonRow key={g.id} share={g} now={now} onRole={onRole} onRemove={onRemove} />
+              <PersonRow key={g.id} share={g} now={now} by={by} onRole={onRole} onRemove={onRemove} />
             ),
           )}
-          {grants.length === 0 && <p className="pt-1 text-xs text-muted-foreground">Not shared with anyone yet.</p>}
+          {grants.length === 0 && role !== "none" && <p className="pt-1 text-xs text-muted-foreground">Not shared with anyone yet.</p>}
         </>
       )}
     </section>
   );
+}
+
+/** Who reads the list: whether as an editor, and who owns the item. */
+interface Reader {
+  owner: string;
+  editor: boolean;
+}
+
+/** useAddedBy names who added a person or group: always to an editor, and to the owner when it was not them (#2940). */
+function useAddedBy(share: Share, by: Reader): string {
+  const who = share.created_by.includes("@") ? share.created_by : "";
+  const you = useAuthStore((st) => st.user?.email?.toLowerCase()) === who.toLowerCase();
+  const name = usePerson(you ? "" : who).name || who;
+  if (!who || (!by.editor && (you || who.toLowerCase() === by.owner.toLowerCase()))) return "";
+  return `Added by ${you ? "you" : name}`;
 }
 
 function OwnerRow({ owner }: { owner: Owner }) {
@@ -128,16 +149,20 @@ function OwnerRow({ owner }: { owner: Owner }) {
 function PersonRow({
   share,
   now,
+  by,
   onRole,
   onRemove,
 }: {
   share: Share;
   now: number;
+  by: Reader;
   onRole: (share: Share, permission: SharePermission) => void;
   onRemove: (share: Share, name: string) => void;
 }) {
   const email = recipientOf(share);
   const person = usePerson(share.shared_with_email ?? "");
+  const added = useAddedBy(share, by);
+  const you = useAuthStore((st) => st.user?.email?.toLowerCase()) === email.toLowerCase();
   const ends = accessEnds(share.expires_at, now);
   if (person.guest) {
     return (
@@ -149,8 +174,8 @@ function PersonRow({
             <GuestPill />
           </>
         }
-        detail={ends || "No account. Opens it from a link sent by email."}
-        control={<RoleMenu share={share} name={email} guest onRole={onRole} onRemove={onRemove} />}
+        detail={[ends || "No account. Opens it from a link sent by email.", added].filter(Boolean).join(" · ")}
+        control={<RoleMenu share={share} name={email} guest by={by} onRole={onRole} onRemove={onRemove} />}
       />
     );
   }
@@ -158,9 +183,9 @@ function PersonRow({
   return (
     <Row
       mark={<Avatar tint={tintFor(email)}>{initials(person.name, email)}</Avatar>}
-      title={name}
-      detail={[person.name ? email : "", ends].filter(Boolean).join(" · ")}
-      control={<RoleMenu share={share} name={name} onRole={onRole} onRemove={onRemove} />}
+      title={you ? `${name} (you)` : name}
+      detail={[person.name ? email : "", added, ends].filter(Boolean).join(" · ")}
+      control={<RoleMenu share={share} name={name} by={by} onRole={onRole} onRemove={onRemove} />}
     />
   );
 }
@@ -169,15 +194,18 @@ function GroupRow({
   share,
   personas,
   now,
+  by,
   onRole,
   onRemove,
 }: {
   share: Share;
   personas: SharePersona[];
   now: number;
+  by: Reader;
   onRole: (share: Share, permission: SharePermission) => void;
   onRemove: (share: Share, name: string) => void;
 }) {
+  const added = useAddedBy(share, by);
   const p = personas.find((x) => x.name === share.shared_with_persona);
   const name = p?.display_name || share.shared_with_persona || "";
   const count = p?.member_count;
@@ -190,8 +218,8 @@ function GroupRow({
         </Avatar>
       }
       title={name}
-      detail={[size, accessEnds(share.expires_at, now)].filter(Boolean).join(" · ")}
-      control={<RoleMenu share={share} name={name} onRole={onRole} onRemove={onRemove} />}
+      detail={[size, added, accessEnds(share.expires_at, now)].filter(Boolean).join(" · ")}
+      control={<RoleMenu share={share} name={name} by={by} onRole={onRole} onRemove={onRemove} />}
     />
   );
 }
@@ -201,15 +229,20 @@ function RoleMenu({
   share,
   name,
   guest = false,
+  by,
   onRole,
   onRemove,
 }: {
   share: Share;
   name: string;
   guest?: boolean;
+  by: Reader;
   onRole: (share: Share, permission: SharePermission) => void;
   onRemove: (share: Share, name: string) => void;
 }) {
+  if (by.editor && !share.mine) {
+    return <span className="px-2 text-sm whitespace-nowrap text-muted-foreground">{roleLabel(share.permission)}</span>;
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -219,6 +252,8 @@ function RoleMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="rounded-xl p-1.5">
+        {!by.editor && (
+          <>
         <DropdownMenuItem className="rounded-lg" onSelect={() => share.permission !== "viewer" && onRole(share, "viewer")}>
           Can view
         </DropdownMenuItem>
@@ -231,6 +266,8 @@ function RoleMenu({
           {guest && <span className="text-xs text-muted-foreground">Guests can only view.</span>}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem className="rounded-lg text-destructive focus:text-destructive" onSelect={() => onRemove(share, name)}>
           Remove access
         </DropdownMenuItem>

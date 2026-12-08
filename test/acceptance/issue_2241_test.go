@@ -69,10 +69,32 @@ func newIssue2241Member(t *testing.T, admin *client, label string, extra map[str
 		t.Fatalf("creating key %s: %d %v", name, status, out)
 	}
 	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+name, http.NoBody) })
+	awaitPersona2241(t, key, name)
 	m := issue2241Member{persona: name, key: key, client: connectAs(t, key)}
 	_, me := m.client.rest(http.MethodGet, "/api/v1/portal/me", http.NoBody)
 	m.userID, _ = me["user_id"].(string)
 	return m
+}
+
+// awaitPersona2241 waits until key resolves to the persona on every replica: a
+// peer hears of a new key and persona a moment after the replica that stored
+// them, and the proxy sends the next request to either.
+func awaitPersona2241(t *testing.T, key, persona string) {
+	t.Helper()
+	const inARow = 6
+	pollUntil(t, "every replica knowing persona "+persona, time.Minute, func() (bool, string) {
+		for range inARow {
+			status, body := rawGet(t, baseURL(), "/api/v1/portal/me", key)
+			var me struct {
+				Persona string `json:"persona"`
+			}
+			_ = json.Unmarshal(body, &me)
+			if me.Persona != persona {
+				return false, fmt.Sprintf("%d, persona %q", status, me.Persona)
+			}
+		}
+		return true, ""
+	})
 }
 
 // rawGet reads a path with the given key, or with none.

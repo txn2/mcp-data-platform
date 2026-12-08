@@ -14,19 +14,24 @@
 package scriptlayer
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifylayer"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptfind"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptindex"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
@@ -85,6 +90,10 @@ type Config struct {
 	Sources *scriptsrc.Reader
 	// Pending keeps a refused create to patch (#2114). Nil builds one over DB.
 	Pending scriptpending.Store
+	// Changes keeps refused changes to saved scripts (#2919) and Names finds
+	// a script by name whoever owns it (#2941); nil builds each over DB.
+	Changes scriptpending.Changes
+	Names   scriptfind.Names
 	// DraftLimit is scripts.draft (#2117): how long an administrator's draft
 	// may run, a long one kept in the background over DB.
 	DraftLimit scriptbgdraft.Config
@@ -110,6 +119,9 @@ type Handle struct {
 	// create to patch (#2114). Either may be nil.
 	sources    *scriptsrc.Reader
 	pending    scriptpending.Store
+	changes    scriptpending.Changes
+	names      scriptfind.Names
+	readOps    *apireadop.Store // api operations a draft may make (#2921)
 	longDrafts *scriptbgdraft.Launcher
 	// versions is the same store narrowed to its version contract, held
 	// separately because run_script must load the code the execution gate
@@ -199,8 +211,13 @@ func New(cfg Config) *Handle {
 	}
 	h.sources, h.pending = cfg.Sources, cfg.Pending
 	h.longDrafts = scriptbgdraft.NewLauncher(scriptbgdraft.NewStore(cfg.DB), cfg.DraftLimit)
-	if h.pending == nil && cfg.DB != nil {
-		h.pending = scriptpending.NewPostgres(cfg.DB)
+	h.names, h.changes, h.readOps = cfg.Names, cfg.Changes, &apireadop.Store{DB: cfg.DB}
+	if cfg.DB != nil {
+		kept := scriptpending.NewPostgres(cfg.DB)
+		if h.pending == nil {
+			h.pending = kept
+		}
+		h.names, h.changes = scriptfind.Postgres{DB: cfg.DB}, kept
 	}
 	h.gate = &scriptsave.Gate{
 		Recordings: h.recordings, Destinations: cfg.Destinations, MaxMemoryBytes: h.runLimits.MaxMemoryBytes,
@@ -312,27 +329,6 @@ var errNotYours = errors.New("only a script's owner or an administrator can run,
 	"and state of it; its definition is readable by everyone with command=get, get_content, outline, stats, locate, " +
 	"diff, versions or list, and through search and fetch")
 
-// resolveScript finds the script a command names. A name is unique only within
-// its owner, so every lookup names one: the caller, or the person the caller
-// addressed with owner_email. anyOwner is a read of the definition, which
-// anyone may address; otherwise only an administrator may name another owner.
-// Returns nil, nil when nothing matches.
-func (h *Handle) resolveScript(ctx context.Context, name, ownerEmail string, anyOwner bool) (*script.Script, error) {
-	caller := resolveEmail(ctx)
-	owner := caller
-	if ownerEmail != "" {
-		if ownerEmail != caller && !anyOwner && !h.isAdminPersona(ctx) {
-			return nil, errNotYours
-		}
-		owner = ownerEmail
-	}
-	sc, err := h.store.GetByName(ctx, owner, name)
-	if err != nil {
-		return nil, fmt.Errorf("looking up a script: %w", err)
-	}
-	return sc, nil
-}
-
 // refuseReentrantRun refuses a run asked for from inside a run, naming what was
 // asked for.
 //
@@ -403,10 +399,11 @@ func (h *Handle) DraftExports() scriptdraft.Exports {
 // viewable resolves the script a read of its definition names: get, the
 // content verbs, versions and diff. A script is how a resource or asset was
 // produced, and knowledge pages cite scripts, so its definition -- the source
-// included -- is readable by every authenticated caller, who names another
-// person's script with owner_email (#1866).
+// included -- is readable by every authenticated caller (#1866), who need not
+// know whose it is (#2941).
 func (h *Handle) viewable(ctx context.Context, input manageScriptInput) (*script.Script, *mcp.CallToolResult) {
-	return h.lookup(ctx, input, true)
+	sc, _, errResult := h.lookup(ctx, input)
+	return sc, errResult
 }
 
 // owned resolves the script a command that acts on it names -- a run, a
@@ -414,36 +411,80 @@ func (h *Handle) viewable(ctx context.Context, input manageScriptInput) (*script
 // administrator. A script is personal: what it does, it does with its
 // author's roles, so acting on it stays with the author.
 func (h *Handle) owned(ctx context.Context, input manageScriptInput) (*script.Script, *mcp.CallToolResult) {
-	sc, errResult := h.lookup(ctx, input, false)
+	if input.OwnerEmail != "" && input.OwnerEmail != resolveEmail(ctx) && !h.isAdminPersona(ctx) {
+		return nil, errorResult(errNotYours.Error())
+	}
+	sc, _, errResult := h.lookup(ctx, input)
 	if errResult != nil {
 		return nil, errResult
 	}
-	if !h.isAdminPersona(ctx) && !sc.OwnedBy(resolveEmail(ctx)) {
-		return nil, errorResult(errNotYours.Error())
+	if !h.ownsOrAdmin(ctx, sc) {
+		return nil, errorResult(scriptfind.NotYours(sc.Name, sc.OwnerEmail, errNotYours.Error()))
 	}
 	return sc, nil
 }
 
 // editable resolves the script a mutation names and checks the caller may
-// change it. It is the one place that rule is applied, so update, patch, and
-// delete cannot drift apart.
+// change it. Someone else's script is changed only when the call names whose
+// it is, or the script by reference (#2941): a name alone could be anybody's.
 func (h *Handle) editable(ctx context.Context, input manageScriptInput) (*script.Script, *mcp.CallToolResult) {
+	sc, byName, errResult := h.lookup(ctx, input)
+	if errResult == nil && byName {
+		return nil, errorResult(scriptfind.NameOwner(sc.Name, sc.OwnerEmail))
+	}
 	return h.owned(ctx, input)
 }
 
-// lookup resolves the script input names, or answers why it cannot.
-func (h *Handle) lookup(ctx context.Context, input manageScriptInput, anyOwner bool) (*script.Script, *mcp.CallToolResult) {
+// lookup resolves the script input names, or answers why it cannot. The
+// caller's own script of the name wins; with no owner named, another person's
+// is found when one alone has it, and byName is then true (#2941).
+func (h *Handle) lookup(ctx context.Context, input manageScriptInput) (sc *script.Script, byName bool, errResult *mcp.CallToolResult) {
 	if input.Name == "" {
-		return nil, errorResult("name is required")
+		return nil, false, errorResult("name is required")
 	}
-	sc, err := h.resolveScript(ctx, input.Name, input.OwnerEmail, anyOwner)
+	sc, err := h.named(ctx, input)
+	if err == nil && sc == nil && input.OwnerEmail == "" && h.names != nil && !scriptfind.IsReference(input.Name) {
+		byName = true
+		sc, errResult, err = h.anyones(ctx, input.Name)
+	}
+	if errResult != nil {
+		return nil, false, errResult
+	}
 	if err != nil {
-		return nil, errorResult(err.Error())
+		slog.ErrorContext(ctx, "failed to look up a script", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return nil, false, errorResult("failed to look up the script")
 	}
 	if sc == nil {
-		return nil, errorResult(fmt.Sprintf("script %q not found", input.Name))
+		return nil, false, errorResult(fmt.Sprintf("script %q not found", input.Name))
 	}
-	return sc, nil
+	return sc, byName, nil
+}
+
+// anyones is the one script of a name, whoever owns it: nil for none, and
+// refused when several people have one.
+func (h *Handle) anyones(ctx context.Context, name string) (*script.Script, *mcp.CallToolResult, error) {
+	found, err := h.names.Named(ctx, name)
+	if err != nil || len(found) == 0 {
+		return nil, nil, err //nolint:wrapcheck // the caller logs it
+	}
+	if len(found) > 1 {
+		return nil, errorResult(scriptfind.Several(name, found)), nil
+	}
+	sc, err := h.store.GetByID(ctx, found[0].ID)
+	return sc, nil, err //nolint:wrapcheck // the caller logs it
+}
+
+// named reads the script input names by reference, or under the owner it
+// names, the caller when it names none. Nil when nothing matches.
+func (h *Handle) named(ctx context.Context, input manageScriptInput) (*script.Script, error) {
+	if scriptfind.IsReference(input.Name) {
+		id := scriptfind.ID(input.Name)
+		if id == "" {
+			return nil, nil //nolint:nilnil // a malformed reference names no script
+		}
+		return h.store.GetByID(ctx, id) //nolint:wrapcheck // the caller logs it
+	}
+	return h.store.GetByName(ctx, cmp.Or(input.OwnerEmail, resolveEmail(ctx)), input.Name) //nolint:wrapcheck // the caller logs it
 }
 
 // ownsOrAdmin reports whether the caller may act on sc, for a read that shows

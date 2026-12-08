@@ -65,8 +65,11 @@ type Result struct {
 	// Failure is what failed: the assertion, or the error the execution
 	// stopped with. Line is the line of the script it happened at.
 	Failure string `json:"failure,omitempty"`
-	Line    int    `json:"line,omitempty"`
-	Log     string `json:"log,omitempty"`
+	// NotRun says nothing in the script failed: the test could not be given
+	// the database it asked for (#2937), which Failure says why.
+	NotRun bool   `json:"not_run,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Log    string `json:"log,omitempty"`
 	// Notes is what the author is told about a test that passed or failed
 	// alike: an answer declared for a tool that declares no answer contract,
 	// which nothing checked.
@@ -173,6 +176,7 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 	switch {
 	case err != nil:
 		res.Failure, res.Line = describeFailure(err, req.Name)
+		res.NotRun = out.notRun
 	case out.asserts == 0:
 		res.Failure = name + " made no assertion; a test asserts on what the script produced, " +
 			"as assert.eq(testing.outputs().exports[0].row_count, 3)"
@@ -239,6 +243,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 		},
 	}
 	result, err := scriptrun.Run(ctx, opts)
+	out.notRun = dbs.NotRun()
 	return out, result, err //nolint:wrapcheck // the run's own failure, which the caller describes
 }
 

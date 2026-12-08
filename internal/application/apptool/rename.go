@@ -15,7 +15,7 @@ const renameDescription = " RENAME: update rename_to=<name> renames the applicat
 	"parts, releases, environments, variables, schema and data, and makes and promotes no release. The result's changes say " +
 	"what moved: its own address (the old one stops working at once), the endpoint its front page serves (the one named for " +
 	"the application), site releases whose _application file names the old name, and its sign-in's redirect address. " +
-	"Renaming an application with an environment that requires approval waits on a person: your client asks them, or a " +
+	"Renaming an application with an environment only people release into waits on a person: your client asks them, or a " +
 	"request is filed in the portal's Approvals (APPROVAL_REQUIRED) and you call again once it is approved."
 
 // update carries out update: a rename first, through the person's decision

@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/user"
@@ -63,6 +66,15 @@ func (s *recordingShareStore) GetByID(_ context.Context, id string) (*portal.Sha
 		}
 	}
 	return nil, errors.New("share not found")
+}
+
+func (s *recordingShareStore) SetPermission(_ context.Context, id string, perm portal.SharePermission) error {
+	for i := range s.shares {
+		if s.shares[i].ID == id {
+			s.shares[i].Permission = perm
+		}
+	}
+	return nil
 }
 
 func (s *recordingShareStore) Revoke(_ context.Context, id string) error {
@@ -150,7 +162,7 @@ func shareToolkit(t *testing.T, shares portal.ShareStore, dir DirectoryReader) *
 	require.NoError(t, assets.Insert(context.Background(), portal.Asset{
 		ID: shareAssetID, OwnerID: ownerID, OwnerEmail: ownerEmail, Name: "Q3 Revenue",
 	}))
-	return New(Config{
+	tk := New(Config{
 		Name:       "test",
 		S3Bucket:   "b",
 		BaseURL:    "https://platform.example.com",
@@ -158,7 +170,28 @@ func shareToolkit(t *testing.T, shares portal.ShareStore, dir DirectoryReader) *
 		ShareStore: shares,
 		Directory:  dir,
 	})
+	tk.SetSelfHandler(portalOver(assets, shares))
+	return tk
 }
+
+// portalOver is the portal's own routes over the stores, answering the caller
+// a tool call is made as. Editors may share, as they may until an owner says
+// otherwise.
+func portalOver(assets portal.AssetStore, shares portal.ShareStore) http.Handler {
+	return portal.NewHandler(portal.Deps{AssetStore: assets, ShareStore: shares, EditorSharing: editorsShare(true)},
+		func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				c, _ := selfcall.From(r.Context())
+				next.ServeHTTP(w, r.WithContext(access.ContextWithUser(r.Context(), &access.User{UserID: c.UserID, Email: c.Email, Roles: c.Roles})))
+			})
+		})
+}
+
+type editorsShare bool
+
+func (e editorsShare) EditorsShare(context.Context, string) (bool, error) { return bool(e), nil }
+
+func (editorsShare) SetEditorsShare(context.Context, string, bool, string) error { return nil }
 
 // callManage runs one manage_asset action the way the MCP handler does.
 func callManage(ctx context.Context, t *testing.T, tk *Toolkit, input manageAssetInput) *mcp.CallToolResult {
@@ -601,7 +634,7 @@ func TestShareListRevokeRoundTrip(t *testing.T) {
 	assert.Equal(t, "john@example.com", row["shared_with"])
 	assert.Contains(t, row["share_url"], "/portal/view/")
 
-	revoked := callManage(ownerCtx(), t, tk, manageAssetInput{
+	revoked := callManage(ownerCallerCtx(), t, tk, manageAssetInput{
 		Action: actionRevokeShare, ShareID: shareID,
 	})
 	assert.False(t, revoked.IsError, resultText(t, revoked))
@@ -695,7 +728,7 @@ func TestRevokeShareStoreFailure(t *testing.T) {
 	}
 	tk := shareToolkit(t, shares, nil)
 
-	res := callManage(ownerCtx(), t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "share_1"})
+	res := callManage(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "share_1"})
 	assert.True(t, res.IsError)
 	assert.Contains(t, resultText(t, res), "failed to revoke share")
 }
@@ -704,7 +737,7 @@ func TestRevokeLinkShareMessage(t *testing.T) {
 	shares := &recordingShareStore{shares: []portal.Share{{ID: "share_1", AssetID: shareAssetID}}}
 	tk := shareToolkit(t, shares, nil)
 
-	res := callManage(ownerCtx(), t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "share_1"})
+	res := callManage(ownerCallerCtx(), t, tk, manageAssetInput{Action: actionRevokeShare, ShareID: "share_1"})
 	assert.False(t, res.IsError, resultText(t, res))
 	assert.Contains(t, decodeResult(t, res)[fieldMessage], "Revoked the link")
 }
@@ -717,7 +750,7 @@ func TestRevokeLinkShareMessage(t *testing.T) {
 // properties are forbidden. This drives share, list_shares and revoke_share
 // over a real client session so the wire arguments are the ones that work.
 func TestShareActionsOverMCPSession(t *testing.T) {
-	ctx := ownerCtx()
+	ctx := ownerCallerCtx()
 	shares := &recordingShareStore{}
 	tk := shareToolkit(t, shares, &stubDirectory{people: []user.User{
 		{Email: "john.smith@example.com", FirstName: "John", LastName: "Smith"},
@@ -809,4 +842,90 @@ func TestShareRefusesAPersonaWithoutSharing(t *testing.T) {
 	res = callManage(middleware.WithPlatformContext(context.Background(), &admin), t, tk,
 		manageAssetInput{Action: actionShare, AssetID: shareAssetID, Recipient: "bob@example.com"})
 	assert.False(t, res.IsError, resultText(t, res))
+}
+
+// Sharing again with someone changes the share they hold and says what it did;
+// asking for what they have changes nothing and tells nobody (#2947).
+func TestShareAgainChangesTheShare(t *testing.T) {
+	shares := &recordingShareStore{}
+	tk := shareToolkit(t, shares, nil)
+	notifier := &recordingShareNotifier{}
+	tk.SetFeedbackNotifications(notifier)
+	share := func(permission string) map[string]any {
+		res := callManage(ownerCtx(), t, tk, manageAssetInput{Action: actionShare, AssetID: shareAssetID, Recipient: "John@example.com", Permission: permission})
+		require.False(t, res.IsError, resultText(t, res))
+		return decodeResult(t, res)
+	}
+	assert.Equal(t, "created", share("viewer")["outcome"])
+	assert.Equal(t, "unchanged", share("viewer")["outcome"])
+	assert.Equal(t, 1, notifier.calls)
+
+	up := share("editor")
+	assert.Equal(t, "changed", up["outcome"])
+	assert.Contains(t, up[fieldMessage], "from viewer to editor")
+	assert.Equal(t, 2, notifier.calls)
+
+	kept := share("")
+	assert.Equal(t, "unchanged", kept["outcome"], "a permission nobody asked for lowers nothing")
+	assert.Equal(t, "editor", kept["permission"])
+
+	down := share("viewer")
+	assert.Equal(t, "changed", down["outcome"])
+	assert.Equal(t, 2, notifier.calls, "lowering tells nobody")
+	require.Len(t, shares.shares, 1)
+	assert.Equal(t, portal.PermissionViewer, shares.shares[0].Permission)
+}
+
+// An editor adds people who can view the asset and takes away only those, and
+// is given no link to it (#2940).
+func TestEditorShares(t *testing.T) {
+	const editorEmail = "stranger@example.com"
+	shares := &recordingShareStore{shares: []portal.Share{
+		{ID: "mine", AssetID: shareAssetID, SharedWithEmail: editorEmail, Permission: portal.PermissionEditor, AccessMode: portal.AccessModeRestricted, Token: "tk-mine"},
+		{ID: "lee", AssetID: shareAssetID, SharedWithEmail: "lee@example.com", Permission: portal.PermissionEditor, AccessMode: portal.AccessModeRestricted, Token: "tk-lee", CreatedBy: ownerEmail},
+		{ID: "link", AssetID: shareAssetID, AccessMode: portal.AccessModePublic, Token: "tk-link"},
+	}}
+	shares.assetShare = &shares.shares[0]
+	tk := shareToolkit(t, shares, nil)
+	call := func(in manageAssetInput) (map[string]any, string) {
+		res := callManage(callerCtx(), t, tk, in)
+		if res.IsError {
+			return nil, resultText(t, res)
+		}
+		return decodeResult(t, res), resultText(t, res)
+	}
+
+	added, text := call(manageAssetInput{Action: actionShare, AssetID: shareAssetID, Recipient: "ann@example.com"})
+	require.NotNil(t, added, text)
+	assert.Equal(t, "viewer", added["permission"])
+
+	again, text := call(manageAssetInput{Action: actionShare, AssetID: shareAssetID, Recipient: "lee@example.com"})
+	require.NotNil(t, again, text)
+	assert.Equal(t, "unchanged", again["outcome"])
+	assert.NotContains(t, text, "tk-lee")
+	assert.Equal(t, portal.PermissionEditor, shares.shares[1].Permission)
+
+	for name, in := range map[string]manageAssetInput{
+		"an editor":   {Recipient: "bob@example.com", Permission: "editor"},
+		"a link":      {},
+		"public link": {AccessMode: "public", ExpiresIn: "24h"},
+		"themselves":  {Recipient: editorEmail},
+	} {
+		in.Action, in.AssetID = actionShare, shareAssetID
+		out, _ := call(in)
+		assert.Nil(t, out, name)
+	}
+	require.Len(t, shares.shares, 4)
+
+	listed, text := call(manageAssetInput{Action: actionListShares, AssetID: shareAssetID})
+	require.NotNil(t, listed, text)
+	assert.EqualValues(t, 3, listed[fieldTotal])
+	assert.NotContains(t, text, "tk-")
+
+	out, _ := call(manageAssetInput{Action: actionRevokeShare, ShareID: "lee"})
+	assert.Nil(t, out, "the owner's share")
+	assert.False(t, shares.shares[1].Revoked)
+	out, text = call(manageAssetInput{Action: actionRevokeShare, ShareID: shares.shares[3].ID})
+	require.NotNil(t, out, text)
+	assert.True(t, shares.shares[3].Revoked)
 }

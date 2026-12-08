@@ -97,10 +97,30 @@ export let mockAppDBHealthSettings: AppDBHealthSettings = {
 
 const known = (name: unknown) => decodeURIComponent(String(name)) === "acme-shop";
 
+export const mockTestLeftovers = {
+  connection: "acme-shop", databases: [] as { name: string; created_at: string; size_bytes: number; half_removed: boolean }[],
+  limit: 20, stopped: false, tried_at: "2025-01-23T09:56:00Z", every_seconds: 600,
+  error: "the server did not finish removing a test database in time: query_canceled",
+};
+
+export const mockTestDatabases = [0, 1, 2, 3, 4, 5, 6].map((i) => ({
+  name: `mcpc_17375${i}0000_9f3ac10${i}`, created_at: "2025-01-22T11:00:00Z", size_bytes: 432_013_312, half_removed: i === 1,
+}));
+let testDatabases = mockTestDatabases;
+
 export const appdbHandlers = [
   http.get(`${APPDB}/health`, ({ params }) =>
     known(params["name"]) ? HttpResponse.json(mockAppDBHealth) : new HttpResponse(null, { status: 404 }),
   ),
+
+  // Leftover test databases (#2937).
+  http.get(`${APPDB}/test-databases`, ({ params }) =>
+    HttpResponse.json({ ...mockTestLeftovers, connection: params["name"], databases: known(params["name"]) ? testDatabases : [] }),
+  ),
+  http.post(`${APPDB}/test-databases/remove`, ({ params }) => {
+    testDatabases = [];
+    return HttpResponse.json({ ...mockTestLeftovers, connection: params["name"], databases: [] });
+  }),
 
   http.get(`${APPDB}/health/history`, ({ params }) =>
     HttpResponse.json({

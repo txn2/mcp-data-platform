@@ -87,7 +87,7 @@ func TestIssue2632_ATargetIsCheckedWhenSet(t *testing.T) {
 // directly.
 func TestIssue2632_ARedirectOnAnApprovalEnvironmentWaits(t *testing.T) {
 	s, domain := offlineSite2631(t)
-	s.setEnv(t, keyAdmin2604, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	body := map[string]any{"status": "redirect", "redirect_to": target2632, "reason": "migration"}
 	got := s.setEnv(t, s.key, "prod", body)
 	if got["status"] != "awaiting_approval" {

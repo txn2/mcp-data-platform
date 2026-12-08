@@ -21,14 +21,12 @@ type DomainRequest struct {
 	Public bool
 	// Reason goes with a request to make the domain public.
 	Reason string
-	// RequiresApproval, Keep and Place are applied to the environment the
-	// domain names, whether the request creates it or it exists: whether it
-	// requires approval, the release limit (nil leaves it, #2602) and where
-	// it goes (#2617). A field left nil is left alone.
-	RequiresApproval *bool
-	Keep             *int
-	Place            *site.Place
-	Application      string
+	// Keep and Place are applied to the environment the domain names, whether
+	// the request creates it or it exists: the release limit (#2602) and
+	// where it goes (#2617). A field left nil is left alone.
+	Keep        *int
+	Place       *site.Place
+	Application string
 }
 
 // DomainResult is what adding a domain, or changing its access, did: the
@@ -163,17 +161,15 @@ func (s *Service) unclaimed(ctx context.Context, hostname string) error {
 }
 
 // ensureEnvironment creates the environment a domain names, placed where the
-// request says (#2617), and applies what the request sets to one that exists:
-// every site holds prod, so requiring approval of it with its domain is a
-// change to an environment that is already there. SetEnvironment keeps its
-// rules: taking approval off, and moving past a gated environment, are an
+// request says (#2617), and applies what the request sets to one that exists.
+// SetEnvironment keeps its rules: moving past a gated environment is an
 // administrator's.
 func (s *Service) ensureEnvironment(ctx context.Context, actor Actor, st *site.Site, req DomainRequest) error {
-	if st.Environment(req.Environment) != nil && req.RequiresApproval == nil && req.Keep == nil && req.Place == nil {
+	if st.Environment(req.Environment) != nil && req.Keep == nil && req.Place == nil {
 		return nil
 	}
 	_, err := s.SetEnvironment(ctx, actor, st.ID, req.Environment, EnvironmentChange{
-		RequiresApproval: req.RequiresApproval, Keep: req.Keep, Place: req.Place,
+		Keep: req.Keep, Place: req.Place,
 	})
 	return err
 }

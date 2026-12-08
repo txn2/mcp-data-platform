@@ -20,9 +20,9 @@ function site(domains: SiteDomain[]): Site {
   return {
     id: "site_marketing", name: "marketing", description: "", owner_email: "jane.doe@example.com", main_environment: "prod",
     environments: [
-      { name: "dev", release: 1, requires_approval: false, public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 1, updated_at: at },
-      { name: "stage", release: 1, requires_approval: false, public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 1, updated_at: at },
-      { name: "prod", release: 1, requires_approval: false, public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 1, updated_at: at },
+      { name: "dev", release: 1, requires_approval: false, who_may_release: "people", public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 1, updated_at: at },
+      { name: "stage", release: 1, requires_approval: false, who_may_release: "people", public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 1, updated_at: at },
+      { name: "prod", release: 1, requires_approval: false, who_may_release: "people", public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 1, updated_at: at },
     ],
     created_by: "jane.doe@example.com", created_at: at, updated_at: at,
     address: "https://marketing.pages.example.net", addresses: {}, pages_addresses: {},

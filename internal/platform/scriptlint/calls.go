@@ -119,6 +119,7 @@ func (h *hostScan) visit(n syntax.Node, inLoop bool) {
 	case memberCopyOut: // platform.copy_out(connection, name, sql, ...) (#2453)
 		h.l.sqlFromValues(c, "platform.copy_out", callArg(c, argSQL, 2), h.assigned)
 	case memberCall:
+		h.releases(c)
 		if tool, sql := sqlToolCall(c, h.assigned); sql != nil {
 			h.l.sqlFromValues(c, fmt.Sprintf("platform.call(%q)", tool), sql, h.assigned)
 		}

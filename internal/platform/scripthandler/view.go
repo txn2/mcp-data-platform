@@ -5,9 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 // Handler is one handler as every list reads it, from the script_handlers
@@ -144,4 +150,63 @@ func (v View) TypesOf(ctx context.Context, scriptIDs []string) (map[string][]str
 		return nil, fmt.Errorf("reading scripts' handler types: %w", err)
 	}
 	return out, nil
+}
+
+// The keys a schedule or webhook handler says what its next run does under:
+// the version it executes, or why nothing will run (#2936, #2943).
+const (
+	fieldRunsVersion = "runs_version"
+	fieldCannotRun   = "cannot_run"
+)
+
+// environmentNote says which version of sc a handler in env starts, or why it
+// starts none (#2943), by the rule the scheduler resolves a fire with. It is
+// "" for a script no application holds.
+func (s *Service) environmentNote(ctx context.Context, sc *script.Script, env string) string {
+	if s.Environments == nil {
+		return ""
+	}
+	res, err := s.Environments.ForScript(ctx, sc.ID, env)
+	if err != nil || !res.OK {
+		return ""
+	}
+	version, err := schedulefire.Version(ctx, s.Environments, sc, env)
+	switch refusal := schedulefire.Refused(err); {
+	case refusal != nil:
+		return fmt.Sprintf("It will not run in environment %s yet: %s.", res.Environment, refusal.Reason)
+	case err != nil:
+		return ""
+	}
+	return fmt.Sprintf("It runs version %d in environment %s.", version, res.Environment)
+}
+
+// withRun adds to a handler's fields what a run it starts in env executes.
+func (s *Service) withRun(ctx context.Context, out map[string]any, sc *script.Script, env string) map[string]any {
+	version, err := schedulefire.Version(ctx, s.Environments, sc, env)
+	return withOutcome(ctx, out, version, err)
+}
+
+// withFire adds to a schedule's fields what its next fire does.
+func (s *Service) withFire(ctx context.Context, out map[string]any, sc *script.Script, sched *script.Schedule) map[string]any {
+	if s.Saved == nil {
+		return s.withRun(ctx, out, sc, sched.Environment)
+	}
+	v, _, err := schedulefire.Reader{Environments: s.Environments, Saved: s.Saved}.Resolve(ctx, sc, sched, s.Now())
+	if err != nil {
+		return withOutcome(ctx, out, 0, err)
+	}
+	return withOutcome(ctx, out, v.Version, nil)
+}
+
+func withOutcome(ctx context.Context, out map[string]any, version int, err error) map[string]any {
+	out = maps.Clone(out)
+	switch refusal := schedulefire.Refused(err); {
+	case refusal != nil:
+		out[fieldCannotRun] = refusal.Reason
+	case err != nil:
+		slog.WarnContext(ctx, "handlers: reading what a handler runs failed", "error", logsan.SanitizeForLog(err.Error()))
+	default:
+		out[fieldRunsVersion] = version
+	}
+	return out
 }

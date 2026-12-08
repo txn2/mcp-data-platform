@@ -14,26 +14,42 @@ import (
 // person it works for. A client that can be asked asks; one that cannot gets
 // APPROVAL_REQUIRED and a request a person decides in the portal, which the
 // agent's session can never decide. The portal's own controls are unchanged,
-// and an environment an administrator marks agents_may_promote takes an
-// agent's moves. History names whose decision moved it.
+// and an environment whose who_may_release an administrator sets to anyone
+// (#2938) takes an agent's moves. History names whose decision moved it.
 //
 // Wire forms: manage_site takes command, site, from, to, environment and
 // hostname as strings, release as a number and public as a boolean, sent as
 // literal tools/call params; the eliciting client answers with action accept
 // or decline and no content. manage_approval decide takes id and decision as
 // strings. POST /api/v1/portal/sites/{site}/promote takes a JSON object of
-// strings; PUT .../environments/{name} takes agents_may_promote as a boolean,
-// true and false; POST /api/v1/portal/approvals/{id}/decide takes decision as a
+// strings; PUT .../environments/{name} takes who_may_release as a string,
+// anyone and people; POST /api/v1/portal/approvals/{id}/decide takes decision as a
 // string.
 
-// agentsMayPromote2643 marks env of site so an agent's promote, rollback and
-// public domain there go ahead without a person's decision (#2643), as an
+// agentsMayPromote2643 marks env of site so an agent's promote and rollback
+// there go ahead without a person's decision (#2643), as an
 // administrator does in the portal. Criteria about how promotion works, rather
 // than who decides it, use it.
 func agentsMayPromote2643(t *testing.T, site, env string) {
 	t.Helper()
-	status, got := rest2559(t, keyAdmin2604, http.MethodPut, portal2559+"/"+site+"/environments/"+env, map[string]any{"agents_may_promote": true})
+	status, got := rest2559(t, keyAdmin2604, http.MethodPut, portal2559+"/"+site+"/environments/"+env, map[string]any{"who_may_release": "anyone"})
 	want2559(t, "letting agents promote into "+env, status, http.StatusOK, got)
+}
+
+// sendsToApprovals2938 gives env of site the setting a deployment had before
+// who_may_release (#2938): a promotion by someone who is not an administrator
+// waits in Approvals. It is only ever turned off now, so it is written to the
+// database, as an upgrade leaves it.
+func sendsToApprovals2938(t *testing.T, site, env string) {
+	t.Helper()
+	res, err := devDB(t).Exec(`UPDATE site_environments SET requires_approval = TRUE
+		WHERE name = $2 AND site_id = (SELECT id FROM sites WHERE name = $1)`, site, env)
+	if err != nil {
+		t.Fatalf("marking %s of %s: %v", env, site, err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("marking %s of %s changed %d environments", env, site, n)
+	}
 }
 
 // decideInPortal2643 approves a request as an administrator in the portal: a
@@ -186,17 +202,17 @@ func TestIssue2643_ThePortalIsThePerson(t *testing.T) {
 func TestIssue2643_AnEnvironmentAgentsMayPromoteInto(t *testing.T) {
 	s := readyToPromote2643(t)
 	agent := connectAs(t, keyAdmin2604)
-	res, text, _ := agent.callRaw("manage_site", map[string]any{"command": "set_environment", "site": s.name, "environment": "prod", "agents_may_promote": true})
+	res, text, _ := agent.callRaw("manage_site", map[string]any{"command": "set_environment", "site": s.name, "environment": "prod", "who_may_release": "anyone"})
 	if !res.IsError || !strings.Contains(text, "administrator in the portal") {
-		t.Errorf("an agent set agents_may_promote: %s", text)
+		t.Errorf("an agent let agents release: %s", text)
 	}
 	owned := newSite2604(t, keyOwner2604, "acc2643-own-")
-	if status, got := owned.rest(t, keyOwner2604, http.MethodPut, "/environments/prod", map[string]any{"agents_may_promote": true}); status != http.StatusForbidden {
-		t.Errorf("a non-administrator set agents_may_promote: %d %v", status, got["_raw"])
+	if status, got := owned.rest(t, keyOwner2604, http.MethodPut, "/environments/prod", map[string]any{"who_may_release": "anyone"}); status != http.StatusForbidden {
+		t.Errorf("a non-administrator let agents release: %d %v", status, got["_raw"])
 	}
-	status, got := s.rest(t, keyAdmin2604, http.MethodPut, "/environments/dev", map[string]any{"agents_may_promote": true})
+	status, got := s.rest(t, keyAdmin2604, http.MethodPut, "/environments/dev", map[string]any{"who_may_release": "people"})
 	if status != http.StatusUnprocessableEntity {
-		t.Errorf("dev took agents_may_promote: %d %v", status, got["_raw"])
+		t.Errorf("dev took who_may_release: %d %v", status, got["_raw"])
 	}
 
 	agentsMayPromote2643(t, s.name, "prod")
@@ -204,7 +220,7 @@ func TestIssue2643_AnEnvironmentAgentsMayPromoteInto(t *testing.T) {
 	if done["status"] != "promoted" || done["decided_by"] != "environment_setting" {
 		t.Fatalf("an agent's promote into an environment agents may promote into: %v", done)
 	}
-	s.setEnv(t, keyAdmin2604, "prod", map[string]any{"agents_may_promote": false})
+	s.setEnv(t, keyAdmin2604, "prod", map[string]any{"who_may_release": "people"})
 	s.publish(t, s.key, "two")
 	if res, text, _ := agent.callRaw("manage_site", map[string]any{"command": "promote", "site": s.name, "from": "dev", "to": "prod"}); !res.IsError {
 		t.Errorf("turned off, the setting still let an agent promote: %s", text)

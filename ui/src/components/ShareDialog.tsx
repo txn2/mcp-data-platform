@@ -3,14 +3,15 @@ import { ArrowLeft, Check, Link, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { usePortalChannels, useSharePersonas, type PortalChannel, type SharePersona } from "@/api/portal/hooks";
-import type { Share, SharePermission } from "@/api/portal/types";
+import type { AssetSharing, Share, SharePermission } from "@/api/portal/types";
 import { AccessRequestsList } from "@/components/access/AccessRequestsList";
 import { AddingPeople, EMPTY_DRAFT, toldOf, type Draft } from "@/components/share/AddingPeople";
 import { ChannelView, destinations } from "@/components/share/ChannelView";
 import { GeneralAccess, type LinkChange } from "@/components/share/GeneralAccess";
 import { PeopleWithAccess } from "@/components/share/PeopleWithAccess";
 import { PostedToChannels } from "@/components/share/PostedToChannels";
-import { RecipientSearch, type Recipient } from "@/components/share/RecipientSearch";
+import { EditorsShareSetting, OwnerShares, useShareRole, type ShareRole } from "@/components/share/EditorsShare";
+import { RecipientSearch, type HasAccess, type Recipient } from "@/components/share/RecipientSearch";
 import { ShareToast, useShareToast } from "@/components/share/ShareToast";
 import { useShareData, type ShareData, type ShareKind } from "@/components/share/useShareData";
 import { useShareItem } from "@/components/share/useShareItem";
@@ -20,8 +21,11 @@ import {
   groupShares,
   linkURL,
   MODES,
+  named,
   pageLink,
+  recipientKey,
   recipientOf,
+  removedText,
   sharedWith,
   toldAfter,
 } from "@/components/share/model";
@@ -127,7 +131,9 @@ function Body(props: BodyProps) {
     ...(given.thumbnail !== undefined && { thumbnail: given.thumbnail }),
   });
   const target: ShareTarget = { ...given, ...item };
-  const data = useShareData(target.type, target.id);
+  const { role, sharing } = useShareRole(open ? target.type : "prompt", target.id);
+  const data = useShareData(target.type, target.id, shares(role));
+  const adds = adderOf(role, sharing);
   const personas = useSharePersonas(open).data?.personas ?? [];
   const posts = target.type === "asset" || target.type === "resource";
   const channels = usePortalChannels(open && posts).data?.channels ?? [];
@@ -136,7 +142,7 @@ function Body(props: BodyProps) {
   const [now] = useState(Date.now);
   const groups = useMemo(() => groupShares(data.shares, now), [data.shares, now]);
   const has = useMemo(
-    () => new Set(groups.grants.map((g) => (g.shared_with_persona ? `g:${g.shared_with_persona}` : `p:${recipientOf(g).toLowerCase()}`))),
+    () => new Map(groups.grants.map((g) => [recipientKey(g), g.permission])),
     [groups.grants],
   );
   const user = useAuthStore((s) => s.user);
@@ -167,6 +173,7 @@ function Body(props: BodyProps) {
         personas={personas}
         has={has}
         isFile={isFile}
+        owner={adds}
         onDone={(names) => {
           const told = toldAfter(props.draft.chips.map(toldOf), props.draft.notify);
           setDraft(EMPTY_DRAFT);
@@ -184,12 +191,14 @@ function Body(props: BodyProps) {
       groups={groups}
       personas={personas}
       has={has}
+      role={role}
+      editorsShare={sharing?.editors_share}
       now={now}
       channels={channels}
       canPost={posts && options.some((o) => !o.unavailable)}
       ownerYou={!!user && !!target.ownerEmail && user.email?.toLowerCase() === target.ownerEmail.toLowerCase()}
       onPick={(r) => {
-        setDraft({ ...EMPTY_DRAFT, chips: [r] });
+        setDraft({ ...EMPTY_DRAFT, chips: [r], permission: has.get(r.key) ?? "viewer" });
         setView("adding");
       }}
     />
@@ -216,6 +225,21 @@ function titleOf(t: ShareTarget): string {
   return t.name ? `Share “${t.name}”` : "Share";
 }
 
+/** shares reports whether a role shares the item, and so sees who it is shared with. */
+function shares(role: ShareRole | undefined): boolean {
+  return role === "owner" || role === "editor";
+}
+
+/** mayChange reports whether adding someone who has access changes it: the owner's, and not on a file. */
+function mayChange(role: ShareRole | undefined, kind: ShareKind): boolean {
+  return role === "owner" && kind !== "resource";
+}
+
+/** adderOf is the owner an editor adds viewers for (#2940); undefined for anyone else. */
+function adderOf(role: ShareRole | undefined, sharing: AssetSharing | undefined): string | undefined {
+  return role === "editor" ? (sharing?.owner_email ?? "") : undefined;
+}
+
 /** The Share view: the box, who has access, general access, posts, and the footer. */
 function ShareView({
   target,
@@ -223,6 +247,8 @@ function ShareView({
   groups,
   personas,
   has,
+  role,
+  editorsShare,
   now,
   channels,
   canPost,
@@ -237,14 +263,19 @@ function ShareView({
   data: ShareData;
   groups: ReturnType<typeof groupShares>;
   personas: SharePersona[];
-  has: Set<string>;
+  has: HasAccess;
+  /** The reader's role; undefined while it is read. */
+  role: ShareRole | undefined;
+  /** Whether the owner lets editors share, where the item has that setting. */
+  editorsShare: boolean | undefined;
   now: number;
   channels: PortalChannel[];
   canPost: boolean;
   ownerYou: boolean;
   onPick: (r: Recipient) => void;
 }) {
-  const general = target.type === "asset" || target.type === "collection";
+  const owner = role === "owner";
+  const general = owner && (target.type === "asset" || target.type === "collection");
   const mode = generalMode(groups.link);
   const [linkPending, setLinkPending] = useState(false);
   const fail = (err: unknown) => toast(err instanceof Error ? err.message : "That did not save.");
@@ -271,7 +302,7 @@ function ShareView({
   }
 
   function remove(share: Share, name: string) {
-    void data.revoke(share.id).then(() => {
+    void removeAll(data, share).then((left) => {
       const again = () =>
         void data
           .grant({
@@ -280,7 +311,7 @@ function ShareView({
             notify: false,
           })
           .catch(fail);
-      toast(`Removed ${name}`, again);
+      toast(removedText(name, left), again);
     }, fail);
   }
 
@@ -288,16 +319,30 @@ function ShareView({
     <>
       <Header title={titleOf(target)} onClose={onClose} />
       <div className="min-h-0 flex-1 space-y-[22px] overflow-y-auto px-6 pt-3 pb-[22px]">
-        <RecipientSearch personas={personas} has={has} picked={new Set()} onPick={onPick} onOpenChange={onSearchOpen} inputRef={searchRef} />
+        {role === "none" ? (
+          <OwnerShares ownerEmail={target.ownerEmail} />
+        ) : (
+          <RecipientSearch
+            personas={personas}
+            has={has}
+            picked={new Set()}
+            changes={mayChange(role, target.type)}
+            onPick={onPick}
+            onOpenChange={onSearchOpen}
+            inputRef={searchRef}
+          />
+        )}
         <PeopleWithAccess
           owner={target.ownerEmail ? { email: target.ownerEmail, you: ownerYou } : undefined}
           grants={groups.grants}
           personas={personas}
-          loading={data.isLoading}
+          loading={data.isLoading || role === undefined}
+          role={role}
           now={now}
           onRole={(s, p: SharePermission) => void data.setPermission(s.id, p).catch(fail)}
           onRemove={remove}
         />
+        <EditorsShareSetting assetId={target.id} on={owner ? editorsShare : undefined} onFail={fail} />
         {general && (
           <GeneralAccess
             mode={mode}
@@ -309,9 +354,9 @@ function ShareView({
           />
         )}
         <PostedToChannels posts={groups.posts} channels={channels} onRemove={(s) => void data.revoke(s.id).catch(fail)} />
-        <AccessRequestsList target={{ type: target.type, id: target.id }} />
+        {owner && <AccessRequestsList target={{ type: target.type, id: target.id }} />}
       </div>
-      <Footer target={target} link={groups.link} isPublic={mode === "public"} canPost={canPost} onPost={() => setView("channel")} onDone={onClose} />
+      <Footer target={target} link={groups.link} isPublic={mode === "public"} canPost={canPost && owner} onPost={() => setView("channel")} onDone={onClose} />
     </>
   );
 }
@@ -360,6 +405,16 @@ function Footer({
   );
 }
 
+/**
+ * removeAll revokes every grant of the item to one recipient, where older
+ * versions made several (#2947), and answers what is left to them.
+ */
+async function removeAll(data: ShareData, share: Share) {
+  const others = data.shares.filter((s) => !s.revoked && s.id !== share.id && s.mine !== false && named(s) && recipientKey(s) === recipientKey(share));
+  for (const s of others) await data.revoke(s.id);
+  return data.revoke(share.id);
+}
+
 /** The Adding view: chips, what they can do, the email, and Cancel and Share. */
 function Adding({
   target,
@@ -369,6 +424,7 @@ function Adding({
   personas,
   has,
   isFile,
+  owner,
   onSearchOpen,
   setView,
   toast,
@@ -377,11 +433,14 @@ function Adding({
 }: BodyProps & {
   data: ShareData;
   personas: SharePersona[];
-  has: Set<string>;
+  has: HasAccess;
   isFile: boolean;
+  /** The owner, for an editor (#2940). */
+  owner?: string;
   onDone: (names: string[]) => void;
 }) {
   const [pending, setPending] = useState(false);
+  const changing = draft.chips.length > 0 && draft.chips.every((c) => has.has(c.key));
   const cancel = () => {
     setDraft(EMPTY_DRAFT);
     setView("share");
@@ -394,7 +453,7 @@ function Adding({
         data
           .grant({
             ...(c.kind === "group" ? { shared_with_persona: c.persona } : { shared_with_email: c.email }),
-            permission: c.kind === "guest" ? "viewer" : draft.permission,
+            permission: c.kind === "guest" || owner !== undefined ? "viewer" : draft.permission,
             notify: draft.notify,
             message: draft.message.trim(),
           })
@@ -423,14 +482,14 @@ function Adding({
     <>
       <Header title={titleOf(target)} onBack={cancel} onClose={onClose} />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-3 pb-[22px]">
-        <AddingPeople draft={draft} onDraft={setDraft} personas={personas} has={has} isFile={isFile} onOpenChange={onSearchOpen} />
+        <AddingPeople draft={draft} onDraft={setDraft} personas={personas} has={has} isFile={isFile} owner={owner} onOpenChange={onSearchOpen} />
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t px-6 py-4">
         <Button variant="outline" className="h-10 rounded-[9px]" onClick={cancel}>
           Cancel
         </Button>
         <Button className="h-10 rounded-[9px]" disabled={draft.chips.length === 0 || pending} onClick={() => void share()}>
-          Share
+          {changing ? "Save" : "Share"}
         </Button>
       </div>
     </>

@@ -99,7 +99,7 @@ func (h *handler) identity(w http.ResponseWriter, r *http.Request) {
 // setIdentity names or changes an environment's identity provider.
 //
 // @Summary      Set an application environment's identity provider
-// @Description  Names the OpenID Connect provider people with no platform account sign in through on the environment's site environments and the application's page origin (#2878). The issuer must answer its discovery document (a private address only where an administrator listed its range under Admin > Settings > Sites); client_secret names a stored secret whose allow_connections lists application_identity. Changing who signs people in (issuer, client, secret, scopes) on an environment that requires approval waits in Approvals (202, status awaiting_approval) unless an administrator makes it. The application's owner and administrators.
+// @Description  Names the OpenID Connect provider people with no platform account sign in through on the environment's site environments and the application's page origin (#2878). The issuer must answer its discovery document (a private address only where an administrator listed its range under Admin > Settings > Sites); client_secret names a stored secret whose allow_connections lists application_identity. Changing who signs people in (issuer, client, secret, scopes) on an environment only people release into waits in Approvals (202, status awaiting_approval) unless an administrator makes it. The application's owner and administrators.
 // @Param        app   path  string           true  "Application name or id"
 // @Param        env   path  string           true  "Environment"
 // @Param        body  body  identityRequest  true  "The provider"

@@ -139,7 +139,10 @@ type Environment struct {
 	// Kept is how many releases the limit keeps for this environment now.
 	Kept int `json:"releases_kept" example:"37"`
 	// RequiresApproval makes a promotion here, and making one of its domains
-	// public, a request in the Approvals queue.
+	// public, by someone who is not an administrator a request in the
+	// Approvals queue. It is kept by the environments that had it before
+	// who_may_release (#2938): an administrator turns it off, and nothing
+	// turns it on.
 	RequiresApproval bool `json:"requires_approval"`
 	// PublicDomains are the domains added to the environment that answer
 	// anyone (#2619). Every other address it has, its addresses on the pages
@@ -172,12 +175,12 @@ type Environment struct {
 	RedirectKeepPath bool       `json:"keep_path"`
 	StatusChangedBy  string     `json:"status_changed_by,omitempty"`
 	StatusChangedAt  *time.Time `json:"status_changed_at,omitempty"`
-	// AgentsMayPromote lets an agent's promote, rollback or public domain
-	// here go ahead without a person's decision (#2643). Off by default;
-	// only an administrator turns it on.
-	AgentsMayPromote bool      `json:"agents_may_promote"`
-	UpdatedBy        string    `json:"updated_by,omitempty"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	// WhoMayRelease is who promotes here and rolls it back (#2938): anyone who
+	// manages the site, agents and scripts included, or people, where an
+	// agent's move waits on one. dev is always anyone.
+	WhoMayRelease string    `json:"who_may_release" enums:"anyone,people" example:"people"`
+	UpdatedBy     string    `json:"updated_by,omitempty"`
+	UpdatedAt     time.Time `json:"updated_at"`
 	// Application is the application that holds the environment as one of its
 	// parts (#2735), absent when none does. A part belongs to one application.
 	Application *EnvironmentApplication `json:"application,omitempty"`
@@ -248,8 +251,8 @@ type EnvironmentSettings struct {
 	InternalView     *bool
 	// Access sets who signs in at its private addresses (#2878).
 	Access *string
-	// AgentsMayPromote sets #2643's setting; an administrator's alone.
-	AgentsMayPromote *bool
+	// WhoMayRelease sets who promotes here (#2938).
+	WhoMayRelease *string
 	// Place is where the environment goes in the site's order (#2617): a new
 	// one there, an existing one moved there. Nil leaves an existing one
 	// where it is, and puts a new one last before prod.

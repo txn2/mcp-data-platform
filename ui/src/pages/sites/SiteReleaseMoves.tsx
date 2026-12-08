@@ -6,7 +6,7 @@ import { day, when } from "./siteFormat";
 const DECIDED: Record<string, string> = {
   elicitation: "accepted by the person when their agent asked",
   approval: "approved by a person in Approvals",
-  environment_setting: "through Agents may promote here",
+  environment_setting: "with no person asked, as the environment allows",
 };
 
 /** One line of where a release has served: what happened, and who and when. */

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	portalkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
@@ -184,4 +185,48 @@ func TestPublish_AFileEntryMustSayWhatItIs(t *testing.T) {
 	f, _ := seededContent(t)
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 1, Files: []File{{Path: "a.html"}}}), "content is required")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 1, Files: []File{{Path: "a.html", Content: new("x"), Delete: true}}}), "not both")
+}
+
+// One call edits several files as one release, or none of them (#2948).
+func TestContent_PatchesSeveralFiles(t *testing.T) {
+	f, c := seededContent(t)
+	call(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Files: []File{
+		{Path: indexName, Content: new(contentHome)}, {Path: "about.html", Content: new("<h1>About</h1>\n")}, {Path: "site.css", Content: new("h1{color:red}")},
+	}})
+	ctx := admin()
+	patch := func(in portalkit.SiteContentInput) portalkit.SiteContentInput {
+		in.Action = actionPatch
+		if in.Target == "" {
+			in.Target = treeTarget
+		}
+		return in
+	}
+	dry := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{Edits: editsOf(t, "<h1>", "<h1 class=top>"), DryRun: true}))
+	assert.EqualValues(t, 2, dry["files_changed"])
+	assert.EqualValues(t, 1, dry["files_unmatched"])
+	release := dry[fieldVersion]
+
+	done := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{PathPattern: "*.html", Edits: editsOf(t, "<h1>", "<h1 class=top>")}))
+	assert.EqualValues(t, 2, done["files_changed"])
+	first := int(done[fieldVersion].(float64)) //nolint:forcetypeassert,errcheck // the fixture's answer
+	assert.NotNil(t, release)
+
+	both := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{BaseVersion: first, Files: []sitepatch.FileEdits{
+		{Path: "about.html", Edits: editsOf(t, "About", "Us")}, {Path: "site.css", Edits: editsOf(t, "red", "blue")},
+	}}))
+	assert.EqualValues(t, first+1, both[fieldVersion], "two files, one release")
+
+	for name, in := range map[string]portalkit.SiteContentInput{
+		"stale base":   {BaseVersion: first, Edits: editsOf(t, "<h1", "<h2")},
+		"one no match": {Files: []sitepatch.FileEdits{{Path: "about.html", Edits: editsOf(t, "Us", "We")}, {Path: "site.css", Edits: editsOf(t, "absent", "x")}}},
+		"one file":     {Target: homeTarget, PathPattern: "*", Edits: editsOf(t, "a", "b")},
+		"rendered":     {Rendered: true, Edits: editsOf(t, "<h1", "<h2")},
+		"no such site": {Target: site.RefPrefix + "nope/default", Edits: editsOf(t, "a", "b")},
+	} {
+		contentRefusal(t, c, ctx, patch(in))
+		now := contentCallOK(t, c, ctx, portalkit.SiteContentInput{Action: actionStats, Target: treeTarget})
+		assert.EqualValues(t, first+1, now[fieldVersion], name)
+	}
+	same := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{Edits: editsOf(t, "blue", "blue")}))
+	assert.Equal(t, true, same["unchanged"])
 }

@@ -135,6 +135,24 @@ export interface Share {
    * "#general (slack)".
    */
   posted_to?: string;
+  /** On an asset: the reader may remove it, as its owner or as the editor who added it (#2940). */
+  mine?: boolean;
+}
+
+/** What the reader may do about an asset's sharing (#2940). */
+export interface AssetSharing {
+  /** owner, editor (adds people and groups who can view it) or none. */
+  role: "owner" | "editor" | "none";
+  /** The owner lets editors add people. */
+  editors_share: boolean;
+  owner_email: string;
+}
+
+/** What removing a share answers; still_opens is what still lets them open an asset (#2947). */
+export interface RemovedShare {
+  status: string;
+  still_opens?: string[];
+  unchecked?: boolean;
 }
 
 /**

@@ -384,7 +384,7 @@ func (h *hostState) runRecordWithCall(paramValues, stateValues, call map[string]
 	// Params are bound and type-checked by script.BindParams before a run
 	// exists, and state was validated as JSON when it was saved.
 	params, state := starlarkconv.DictOrNone(paramValues), starlarkconv.DictOrNone(stateValues)
-	rec := starlarkstruct.FromStringDict(starlark.String("run"), starlark.StringDict{
+	rec := starlarkstruct.FromStringDict(starlark.String(runName), starlark.StringDict{
 		"run_id":    starlark.String(h.opts.RunID),
 		"fire_time": starlark.String(h.opts.FireTime.UTC().Format(scriptdate.TimeLayout)),
 		"params":    params,

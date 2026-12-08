@@ -5,6 +5,7 @@ import {
   useRemoveEnvironment,
 } from "@/api/portal/hooks/applicationEnvironments";
 import type { ApplicationDetail } from "@/api/portal/hooks/applications";
+import { type WhoMayRelease, WhoMayReleaseField } from "@/components/patterns/WhoMayRelease";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { errorText } from "./applicationFormat";
 import { defaultSchema, envSchemaOf, lastEnvName, promoteItems, promotePlan } from "./environmentModel";
+import { ReleasedOnlyField } from "./EnvironmentRules";
 import { Field } from "./NewApplicationDialog";
 
 // The dialogs an administrator changes an application's environments with
@@ -52,14 +54,15 @@ export function AddEnvironmentDialog({
   // The new one goes before the last, which /endpoints serves.
   const choices = envs.slice(0, -1).map((e) => e.name);
   const [after, setAfter] = useState(lastOf(choices));
-  const [approval, setApproval] = useState(false);
+  const [who, setWho] = useState<WhoMayRelease>("anyone");
+  const [released, setReleased] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const holdsSchema = app.schema !== "";
   const trimmed = name.trim();
   const last = lastEnvName(detail);
   const submit = () => {
     setFailure(null);
-    const input = { name: trimmed, after, requires_approval: approval, ...schemaInput(holdsSchema, schema) };
+    const input = { name: trimmed, after, who_may_release: who, released_only: released, ...schemaInput(holdsSchema, schema) };
     add.mutate(input, {
       onSuccess: onClose,
       onError: (e) => setFailure(errorText(e, "The environment could not be added")),
@@ -67,7 +70,7 @@ export function AddEnvironmentDialog({
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add environment</DialogTitle>
         </DialogHeader>
@@ -78,10 +81,8 @@ export function AddEnvironmentDialog({
         {holdsSchema && (
           <SchemaField connection={app.connection} last={last} value={schema} placeholder={defaultSchema(app.schema, trimmed || "stage")} onChange={setSchema} />
         )}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
-          Promotions here need approval
-        </label>
+        <WhoMayReleaseField value={who} onChange={setWho} admin />
+        <ReleasedOnlyField checked={released} onChange={setReleased} />
         <p className="text-xs text-muted-foreground">It runs no release until one is promoted to it.</p>
         {failure && (
           <Alert variant="destructive">

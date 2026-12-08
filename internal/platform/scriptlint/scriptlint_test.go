@@ -72,6 +72,33 @@ func TestCheck_SaveStateBeforeFailWarnsAndSaves(t *testing.T) {
 	assert.Empty(t, Check(before).Findings, "fail() before the save loses nothing")
 }
 
+// TestCheck_AnAutomationThatReleasesIsWarned is #2939's rule: a script that
+// releases a site or an application is told to keep the page's data apart from
+// its release, and is saved.
+func TestCheck_AnAutomationThatReleasesIsWarned(t *testing.T) {
+	with := func(call string) Result {
+		return Check(strings.Replace(clean, "    platform.save_state(", "    "+call+"\n    platform.save_state(", 1))
+	}
+	for _, call := range []string{
+		`platform.call("manage_site", {"command": "publish", "site": "docs"})`,
+		`platform.call("manage_site", {"command": "promote", "site": "docs"})`,
+		`platform.call("manage_application", args = {"command": "release", "application": "shop"})`,
+	} {
+		res := with(call)
+		assert.Empty(t, res.Refused, call)
+		require.Len(t, res.Warnings, 1, call)
+		assert.Equal(t, RuleAutomationReleases, res.Warnings[0].Rule)
+		assert.Contains(t, res.Warnings[0].Hint, "replace_content")
+	}
+	for _, call := range []string{
+		`platform.call("manage_site", {"command": "status", "site": "docs"})`,
+		`platform.call("manage_resource", {"command": "publish"})`,
+		`platform.call("manage_site", {"site": "docs"})`,
+	} {
+		assert.Empty(t, with(call).Warnings, call)
+	}
+}
+
 // Each rule, one script that breaks it: refused with the rule, a line and a
 // hint, on a script created since the gates.
 func TestCheck_EachRuleRefusesANewScript(t *testing.T) {

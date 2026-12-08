@@ -20,13 +20,13 @@ import (
 // the version its release pins and reading its own variables through
 // platform.env, which change with no release. A variable holding
 // {{secret:<name>}} reaches the upstream filled and no answer holds the
-// value. An agent does not promote into an environment that requires
-// approval; the portal does. A schedule handler names the environment its
+// value. An agent does not promote into an environment only people
+// release into; the portal does. A schedule handler names the environment its
 // runs execute in.
 //
 // Wire forms: manage_application takes command, application, name,
-// environment, after, variable and value as JSON strings, requires_approval
-// as a JSON boolean and to_release as a JSON number; manage_script
+// environment, after, variable and value as JSON strings, released_only
+// as a JSON boolean, who_may_release a JSON string and to_release as a JSON number; manage_script
 // handler_set takes kind and cron, and handler_environment handler and
 // environment, as strings; the portal routes take JSON objects, a create's
 // environments a JSON array of strings. No parameter admits a second form.
@@ -197,12 +197,12 @@ func TestIssue2696_ASecretReferenceReachesTheUpstreamAndNoAnswer(t *testing.T) {
 	}
 }
 
-func TestIssue2696_AnAgentDoesNotPromoteIntoAnEnvironmentThatRequiresApproval(t *testing.T) {
+func TestIssue2696_AnAgentDoesNotPromoteIntoAnEnvironmentOnlyPeopleReleaseInto(t *testing.T) {
 	a := newApp2696(t)
 	a.admin.application(map[string]any{"command": "release", "application": a.name})
 	a.admin.application(map[string]any{
 		"command": "add_environment", "application": a.name, "environment": "stage",
-		"after": "dev", "requires_approval": true,
+		"after": "dev", "who_may_release": "people",
 	})
 	refusal := a.admin.applicationRefused(map[string]any{"command": "promote", "application": a.name, "environment": "dev"})
 	if !strings.Contains(refusal, "APPROVAL_REQUIRED") {
@@ -216,11 +216,11 @@ func TestIssue2696_AnAgentDoesNotPromoteIntoAnEnvironmentThatRequiresApproval(t 
 	a.wants2696(t, "stage", `"env":"stage"`)
 }
 
-// Where prod requires approval, prod runs what a person promoted there: a
+// Where only people release into prod and it runs released versions only, prod runs what a person promoted there: a
 // version saved or released since does not run at its address or by run_script,
-// and an agent neither takes the approval off nor takes the part or the
+// and an agent neither loosens either rule nor takes the part or the
 // application away.
-func TestIssue2696_AnEnvironmentThatRequiresApprovalRunsWhatAPersonPromoted(t *testing.T) {
+func TestIssue2696_AReleasedOnlyEnvironmentRunsWhatAPersonPromoted(t *testing.T) {
 	a := newApp2696(t)
 	report := endpointName("acc-2696-report")
 	source := func(v int) string {
@@ -233,14 +233,14 @@ func TestIssue2696_AnEnvironmentThatRequiresApprovalRunsWhatAPersonPromoted(t *t
 	got := a.admin.call("manage_script", map[string]any{"command": "get", "name": report})
 	id, _ := got["id"].(string)
 	a.admin.application(map[string]any{"command": "add_part", "application": a.name, "kind": "script", "part_id": id})
-	a.admin.application(map[string]any{"command": "set_environment", "application": a.name, "environment": "prod", "requires_approval": true})
+	a.admin.application(map[string]any{"command": "set_environment", "application": a.name, "environment": "prod", "who_may_release": "people", "released_only": true})
 	a.admin.application(map[string]any{"command": "release", "application": a.name})
 
 	if status, body := a.answer2696(t, "", ""); status != http.StatusNotFound {
 		t.Errorf("prod, which runs no release, answered %d %s", status, body)
 	}
 	res, text, err := a.admin.callRaw("run_script", map[string]any{"name": report, "wait_seconds": 60})
-	if err != nil || !res.IsError || !strings.Contains(text, "requires approval") {
+	if err != nil || !res.IsError || !strings.Contains(text, "released versions only") {
 		t.Errorf("run_script before the promote: %s %v", text, err)
 	}
 	if status, out := a.admin.rest(http.MethodPost, "/api/v1/portal/applications/"+a.name+"/environments/dev/promote", http.NoBody); status != http.StatusOK {
@@ -263,7 +263,8 @@ func TestIssue2696_AnEnvironmentThatRequiresApprovalRunsWhatAPersonPromoted(t *t
 	runs("with a version released to dev,")
 
 	for _, args := range []map[string]any{
-		{"command": "set_environment", "environment": "prod", "requires_approval": false},
+		{"command": "set_environment", "environment": "prod", "released_only": false},
+		{"command": "set_environment", "environment": "prod", "who_may_release": "anyone"},
 		{"command": "remove_part", "kind": "script", "part_id": id},
 		{"command": "delete"},
 	} {

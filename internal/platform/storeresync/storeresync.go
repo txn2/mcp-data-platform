@@ -96,6 +96,8 @@ func Personas[D any, PD interface {
 	if store == nil || reg == nil {
 		return
 	}
+	release := reg.HoldStore()
+	defer release()
 	defs, err := store.List(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to load DB personas", logKeyError, err)

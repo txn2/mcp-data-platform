@@ -38,6 +38,9 @@ type Index struct {
 
 	snap atomic.Pointer[snapshot]
 	gen  atomic.Uint64
+	// reads numbers each read as it starts, so a slow one that finishes last
+	// never replaces what a later one found.
+	reads atomic.Uint64
 
 	mu      sync.Mutex
 	reading bool
@@ -56,6 +59,28 @@ type snapshot struct {
 	handlers []Handler
 	readAt   time.Time
 	gen      uint64
+	// read is the read's number, in the order reads started.
+	read uint64
+}
+
+// read reads the enabled handlers and keeps them, unless a read that started
+// later already has, and returns the newest.
+func (x *Index) read(ctx context.Context) (*snapshot, error) {
+	s := &snapshot{gen: x.gen.Load(), read: x.reads.Add(1)}
+	list, err := x.Reader.Enabled(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store's own words
+	}
+	s.handlers, s.readAt = list, x.clock()
+	for {
+		old := x.snap.Load()
+		if old != nil && old.read > s.read {
+			return old, nil
+		}
+		if x.snap.CompareAndSwap(old, s) {
+			return s, nil
+		}
+	}
 }
 
 // Notify marks the snapshot stale: the next lookup reads it again in the
@@ -65,12 +90,8 @@ func (x *Index) Notify() { x.gen.Add(1) }
 // Load reads the handlers once, before the first call, so a replica that
 // just started does not answer its first calls as if there were none.
 func (x *Index) Load(ctx context.Context) error {
-	list, err := x.Reader.Enabled(ctx)
-	if err != nil {
-		return err //nolint:wrapcheck // the store's own words
-	}
-	x.snap.Store(&snapshot{handlers: list, readAt: x.clock(), gen: x.gen.Load()})
-	return nil
+	_, err := x.read(ctx)
+	return err
 }
 
 // Match is every enabled handler of kind that applies to c, in the order they
@@ -143,16 +164,13 @@ func (x *Index) current() *snapshot {
 // fresh reads the handlers now, bounded by changeWait, answering with stale
 // when the read fails or takes longer.
 func (x *Index) fresh(stale *snapshot) *snapshot {
-	gen := x.gen.Load()
 	ctx, cancel := context.WithTimeout(context.Background(), changeWait)
 	defer cancel()
-	list, err := x.Reader.Enabled(ctx)
+	s, err := x.read(ctx)
 	if err != nil {
 		x.refresh()
 		return stale
 	}
-	s := &snapshot{handlers: list, readAt: x.clock(), gen: gen}
-	x.snap.Store(s)
 	return s
 }
 
@@ -166,7 +184,6 @@ func (x *Index) refresh() {
 	}
 	x.reading, x.lastTry = true, now
 	x.mu.Unlock()
-	gen := x.gen.Load()
 	go func() {
 		defer func() {
 			x.mu.Lock()
@@ -175,13 +192,10 @@ func (x *Index) refresh() {
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
 		defer cancel()
-		list, err := x.Reader.Enabled(ctx)
-		if err != nil {
+		if _, err := x.read(ctx); err != nil {
 			slog.Warn("call handlers: reading the enabled handlers failed; the last read keeps answering",
 				"error", logsan.SanitizeForLog(err.Error()))
-			return
 		}
-		x.snap.Store(&snapshot{handlers: list, readAt: x.clock(), gen: gen})
 	}()
 }
 

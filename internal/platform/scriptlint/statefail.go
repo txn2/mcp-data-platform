@@ -1,6 +1,9 @@
 package scriptlint
 
 import (
+	"fmt"
+	"slices"
+
 	"go.starlark.net/syntax"
 )
 
@@ -47,4 +50,36 @@ func (l *linter) stateBeforeFail() {
 func isPlatformMember(c *syntax.CallExpr, member string) bool {
 	dot, ok := c.Fn.(*syntax.DotExpr)
 	return ok && isName(dot.X, "platform") && dot.Name.Name == member
+}
+
+// RuleAutomationReleases warns of a script that releases (#2939): an
+// automation changes data, and a release is someone's decision. A tool people
+// edit a site through releases because a person asked, so it never refuses.
+const RuleAutomationReleases = "automation-releases"
+
+// releasing is the commands that release, by tool.
+var releasing = map[string][]string{
+	"manage_site":        {"publish", "promote", "rollback"},
+	"manage_application": {"release", "promote", "rollback"},
+}
+
+// releases warns of each call that releases a site or an application.
+func (h *hostScan) releases(c *syntax.CallExpr) {
+	tool, _ := h.l.knownText(callArg(c, "tool", 0))
+	commands, args := releasing[tool], callArg(c, "args", 1)
+	if commands == nil || args == nil {
+		return
+	}
+	for _, e := range resolved(args, h.assigned) {
+		command, _ := h.l.knownText(dictEntry(e, "command"))
+		if !slices.Contains(commands, command) {
+			continue
+		}
+		h.l.add(finding{
+			rule: RuleAutomationReleases, line: line(c), warn: true,
+			message: fmt.Sprintf("this script calls %s %s: an automation that runs on its own changes data and never releases", tool, command),
+			hint: "Put data a page shows in a managed-resource folder the site mounts (manage_site update with media) and replace the file " +
+				"with manage_resource replace_content, which shows at once. Keep the call only where a person asks for each release.",
+		})
+	}
 }

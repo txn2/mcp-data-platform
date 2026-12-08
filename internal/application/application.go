@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // The kinds of part.
@@ -64,7 +66,7 @@ var (
 	// release has since moved.
 	ErrStale = errors.New("another release of the application was recorded first")
 	// ErrApprovalRequired is an agent's promote or rollback into an
-	// environment that requires approval (#2706, #2709): a person carries it
+	// environment only people release into (#2706, #2709): a person carries it
 	// out in the portal.
 	ErrApprovalRequired = errors.New("APPROVAL_REQUIRED")
 )
@@ -106,9 +108,13 @@ type Environment struct {
 	Name string `json:"name" example:"dev"`
 	// Release is the release it runs, 0 for none yet.
 	Release int `json:"release" example:"8"`
-	// RequiresApproval makes an agent's promote or rollback into it wait on a
-	// person, as a site environment's does.
-	RequiresApproval bool `json:"requires_approval"`
+	// WhoMayRelease is who releases, promotes and rolls back into it (#2938):
+	// anyone who manages the application, agents and scripts included, or
+	// people, where a person does it in the portal.
+	WhoMayRelease string `json:"who_may_release" enums:"anyone,people" example:"people"`
+	// ReleasedOnly makes the environment run only the script versions its
+	// release holds (#2938).
+	ReleasedOnly bool `json:"released_only"`
 	// Schema is the schema its runs read and write on the application's
 	// connection (#2709), empty for an application holding none. An
 	// environment that existed before #2709 uses the application's schema.
@@ -182,6 +188,13 @@ func VariablesFor(vars []Variable, env string) map[string]string {
 	return out
 }
 
+// EnvironmentRules is a change to who may release into an environment and
+// whether it runs released versions alone (#2938); a nil field is left alone.
+type EnvironmentRules struct {
+	WhoMayRelease *string `json:"who_may_release,omitempty" enums:"anyone,people"`
+	ReleasedOnly  *bool   `json:"released_only,omitempty"`
+}
+
 // EnvironmentStore keeps an application's environments and variables
 // (#2696).
 type EnvironmentStore interface {
@@ -194,8 +207,8 @@ type EnvironmentStore interface {
 	// failing with ErrStale when it no longer runs m.Expect. Setting the last
 	// environment's release makes it current and holds its pins.
 	SetEnvironmentRelease(ctx context.Context, applicationID string, m Move) error
-	// SetEnvironmentApproval changes whether an agent's move into it waits.
-	SetEnvironmentApproval(ctx context.Context, applicationID, name string, requires bool, by string) error
+	// SetEnvironmentRules changes who may release into it and what it runs.
+	SetEnvironmentRules(ctx context.Context, applicationID, name string, r EnvironmentRules, by string) error
 	Variables(ctx context.Context, applicationID string) ([]Variable, error)
 	SetVariable(ctx context.Context, applicationID string, v Variable) error
 	DeleteVariable(ctx context.Context, applicationID, environment, name string) error
@@ -428,7 +441,7 @@ type Actor struct {
 	// Agent is true for a call an agent made: every manage_application call,
 	// and a request a tool call made to the platform's own API (selfcall.ByTool:
 	// the platform-admin connection, a managed script's self-call). An agent's
-	// move into an environment that requires approval is refused (#2709).
+	// move into an environment only people release into is refused (#2709).
 	Agent bool
 }
 
@@ -504,7 +517,10 @@ func CheckEnvironment(e Environment) error {
 	if !envNameRE.MatchString(e.Name) {
 		return fmt.Errorf("environment %q: a lowercase letter, then lowercase letters, digits and hyphens, at most 32", e.Name)
 	}
-	return nil
+	if e.WhoMayRelease == "" {
+		return nil
+	}
+	return releasepolicy.Check(e.WhoMayRelease) //nolint:wrapcheck // the caller's message
 }
 
 // CheckVariable refuses a variable the store would not hold.

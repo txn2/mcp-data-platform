@@ -127,12 +127,30 @@ func TestTestingDatabase_ReportsWhyNoneCanBeBuilt(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, report.Tests, 2)
 	assert.False(t, report.Tests[0].Passed)
+	assert.False(t, report.Tests[0].NotRun)
 	assert.Contains(t, report.Tests[0].Failure, "CREATEDB")
 	assert.True(t, strings.HasPrefix(report.Tests[0].Failure, "in testing.database:"), report.Tests[0].Failure)
 
 	report, err = Run(context.Background(), Request{Source: strings.Replace(usersScript, `testing.database("shop")`, `testing.database("")`, 1), Name: "users"})
 	require.NoError(t, err)
 	assert.Contains(t, report.Tests[0].Failure, "name the application database")
+}
+
+// A test refused its database because its server is full of ones that could
+// not be removed did not run, and still holds back a save (#2937).
+func TestTestingDatabase_DidNotRun(t *testing.T) {
+	scriptsession.InstallAppDB(scriptsession.AppDB{
+		Runner: func() scriptsession.AppDBRunner { return &live{} },
+		TestDatabase: func(context.Context, string, []string) (scriptsession.AppDBRunner, func(), error) {
+			return nil, nil, &postgres.RefusedError{Code: postgres.CodeTestDatabasesLeft}
+		},
+	})
+	t.Cleanup(func() { scriptsession.InstallAppDB(scriptsession.AppDB{}) })
+	report, err := Run(context.Background(), Request{Source: usersScript, Name: "users"})
+	require.NoError(t, err)
+	assert.True(t, report.Tests[0].NotRun)
+	assert.False(t, report.Tests[0].Passed)
+	assert.False(t, report.OK())
 }
 
 func TestTestingDatabase_NamesTheSchemasItIsBuiltFrom(t *testing.T) {

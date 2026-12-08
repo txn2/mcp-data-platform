@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
 // recordIn records a release into one environment of an application with
@@ -79,9 +80,14 @@ func (m *memStore) SetEnvironmentRelease(_ context.Context, id string, mv applic
 	return nil
 }
 
-func (m *memStore) SetEnvironmentApproval(_ context.Context, id, name string, requires bool, _ string) error {
+func (m *memStore) SetEnvironmentRules(_ context.Context, id, name string, r application.EnvironmentRules, _ string) error {
 	e, _, _ := m.apps[id].EnvironmentNamed(name)
-	e.RequiresApproval = requires
+	if r.WhoMayRelease != nil {
+		e.WhoMayRelease = *r.WhoMayRelease
+	}
+	if r.ReleasedOnly != nil {
+		e.ReleasedOnly = *r.ReleasedOnly
+	}
 	return nil
 }
 
@@ -168,16 +174,16 @@ func TestEnvironmentsAreAdministrators(t *testing.T) {
 	require.ErrorContains(t, err, "add the new one before it")
 	_, err = svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "stage"}, "qa")
 	require.ErrorContains(t, err, `no environment "qa"`)
-	a, err := svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "stage", RequiresApproval: true}, "dev")
+	a, err := svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "stage", WhoMayRelease: releasepolicy.People}, "dev")
 	require.NoError(t, err)
 	assert.Equal(t, "stage", a.Environments[1].Name)
 	_, err = svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "stage"}, "dev")
 	require.ErrorContains(t, err, "already has")
 
-	a, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "stage", false)
+	a, err = svc.SetEnvironmentRules(ctx, admin, "shop", "stage", openToAll())
 	require.NoError(t, err)
-	assert.False(t, a.Environments[1].RequiresApproval)
-	_, err = svc.SetEnvironmentApproval(ctx, jane, "shop", "stage", true)
+	assert.Equal(t, releasepolicy.Anyone, a.Environments[1].WhoMayRelease)
+	_, err = svc.SetEnvironmentRules(ctx, jane, "shop", "stage", onlyPeople())
 	require.ErrorIs(t, err, application.ErrNotAllowed)
 
 	_, err = svc.RemoveEnvironment(ctx, admin, "shop", "prod")
@@ -246,9 +252,9 @@ func TestEnvironmentRefusals(t *testing.T) {
 	require.ErrorContains(t, err, `no environment "qa"`)
 	_, err = svc.RemoveEnvironment(ctx, admin, "nope", "dev")
 	require.ErrorIs(t, err, application.ErrNotFound)
-	_, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "qa", true)
+	_, err = svc.SetEnvironmentRules(ctx, admin, "shop", "qa", onlyPeople())
 	require.ErrorContains(t, err, `no environment "qa"`)
-	_, err = svc.SetEnvironmentApproval(ctx, admin, "nope", "dev", true)
+	_, err = svc.SetEnvironmentRules(ctx, admin, "nope", "dev", onlyPeople())
 	require.ErrorIs(t, err, application.ErrNotFound)
 	require.ErrorIs(t, svc.DeleteVariable(ctx, joe, "shop", "", "A"), application.ErrNotAllowed)
 	_, err = svc.Variables(ctx, jane, "nope")
@@ -257,7 +263,7 @@ func TestEnvironmentRefusals(t *testing.T) {
 	svc.Environments = nil
 	_, err = svc.RemoveEnvironment(ctx, admin, "shop", "dev")
 	require.ErrorIs(t, err, errNoEnvironments)
-	_, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "dev", true)
+	_, err = svc.SetEnvironmentRules(ctx, admin, "shop", "dev", onlyPeople())
 	require.ErrorIs(t, err, errNoEnvironments)
 	_, err = svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "qa"}, "")
 	require.ErrorIs(t, err, errNoEnvironments)
@@ -383,10 +389,10 @@ func TestAnAgentDoesNotChangeAnApprovedEnvironment(t *testing.T) {
 	svc, _ := envFixture(t)
 	agent := admin
 	agent.Agent = true
-	_, err := svc.SetEnvironmentApproval(ctx, agent, "shop", "prod", true)
+	_, err := svc.SetEnvironmentRules(ctx, agent, "shop", "prod", onlyPeople())
 	require.NoError(t, err, "an agent may ask for approval")
 
-	_, err = svc.SetEnvironmentApproval(ctx, agent, "shop", "prod", false)
+	_, err = svc.SetEnvironmentRules(ctx, agent, "shop", "prod", openToAll())
 	require.ErrorIs(t, err, application.ErrApprovalRequired)
 	_, err = svc.RemovePart(ctx, agent, "shop", application.KindScript, scriptA)
 	require.ErrorIs(t, err, application.ErrApprovalRequired)
@@ -394,14 +400,47 @@ func TestAnAgentDoesNotChangeAnApprovedEnvironment(t *testing.T) {
 	_, err = svc.Release(ctx, agent, "shop", "")
 	require.NoError(t, err, "a release lands in dev, which needs none")
 
-	_, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "dev", true)
+	_, err = svc.SetEnvironmentRules(ctx, admin, "shop", "dev", onlyPeople())
 	require.NoError(t, err)
 	_, err = svc.Release(ctx, agent, "shop", "")
 	require.ErrorIs(t, err, application.ErrApprovalRequired)
 
-	_, err = svc.SetEnvironmentApproval(ctx, admin, "shop", "prod", false)
+	_, err = svc.SetEnvironmentRules(ctx, admin, "shop", "prod", openToAll())
 	require.NoError(t, err, "a person does")
 	_, err = svc.RemovePart(ctx, agent, "shop", application.KindScript, scriptA)
 	require.NoError(t, err)
 	require.NoError(t, svc.Delete(ctx, agent, "shop"))
+}
+
+func onlyPeople() application.EnvironmentRules {
+	return application.EnvironmentRules{WhoMayRelease: new(releasepolicy.People)}
+}
+
+func openToAll() application.EnvironmentRules {
+	return application.EnvironmentRules{WhoMayRelease: new(releasepolicy.Anyone)}
+}
+
+// TestSetEnvironmentRules_AnAgentLoosensNothingWherePeopleRelease: released
+// versions only is its own setting (#2938), and an agent takes neither off
+// where only people release.
+func TestSetEnvironmentRules_AnAgentLoosensNothingWherePeopleRelease(t *testing.T) {
+	agent := admin
+	agent.Agent = true
+	e := &application.Environment{Name: "prod", WhoMayRelease: releasepolicy.People, ReleasedOnly: true}
+	assert.True(t, loosens(e, openToAll()))
+	assert.True(t, loosens(e, application.EnvironmentRules{ReleasedOnly: new(false)}))
+	assert.False(t, loosens(e, application.EnvironmentRules{ReleasedOnly: new(true)}))
+	assert.False(t, loosens(e, onlyPeople()))
+	assert.Error(t, approved(agent, &application.Application{Name: "shop"}, e))
+	e.WhoMayRelease = releasepolicy.Anyone
+	assert.NoError(t, approved(agent, &application.Application{Name: "shop"}, e), "released versions only does not decide who releases")
+	assert.False(t, loosens(e, openToAll()))
+}
+
+func TestSetEnvironmentRules_RefusesNothingAndNonsense(t *testing.T) {
+	svc := &Service{}
+	_, err := svc.SetEnvironmentRules(context.Background(), admin, "shop", "prod", application.EnvironmentRules{})
+	assert.ErrorContains(t, err, "who_may_release")
+	_, err = svc.SetEnvironmentRules(context.Background(), admin, "shop", "prod", application.EnvironmentRules{WhoMayRelease: new("robots")})
+	assert.ErrorContains(t, err, "robots")
 }

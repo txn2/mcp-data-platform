@@ -42,7 +42,7 @@ func (h *handler) renamePreview(w http.ResponseWriter, r *http.Request) {
 // rename renames ref and returns the application's id, which the rest of the
 // update names it by. A person in the portal renames at once; a request an
 // agent made through the platform's own API waits on a person when the
-// application's environments require approval.
+// application has an environment only people release into.
 func (h *handler) rename(r *http.Request, actor application.Actor, ref, to string) (string, error) {
 	if h.cfg.Renamer == nil {
 		return "", &appsvc.RefusedError{Msg: "this deployment cannot rename an application"}

@@ -163,6 +163,9 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 		}
 	}
 	e := st.Environment(name)
+	if set.WhoMayRelease != nil {
+		e.WhoMayRelease = *set.WhoMayRelease
+	}
 	if set.RequiresApproval != nil {
 		e.RequiresApproval = *set.RequiresApproval
 	}

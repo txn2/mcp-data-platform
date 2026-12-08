@@ -2,6 +2,7 @@ package eprun
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"strings"
@@ -80,6 +81,16 @@ func TestServe_ACookieValueReachesNoAuditRowAndNoFailure(t *testing.T) {
 	last := f.audit.events[len(f.audit.events)-1]
 	assert.NotContains(t, last.ErrorMessage, sessionCookie)
 	assert.NotContains(t, string(resp.Body), sessionCookie)
+}
+
+// A cookie a script wrote as base64 is replaced too, in every alphabet (#2944).
+func TestCookieRedactor_Base64(t *testing.T) {
+	value := sessionCookie + "~?"
+	red := cookieRedactor(map[string]string{"sid": value})
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		encoded := enc.EncodeToString([]byte(value))
+		assert.NotContains(t, red.String("got "+encoded+" here"), encoded)
+	}
 }
 
 // TestCookiesFrom_Refusals is #2555's bounds: each is refused naming what is

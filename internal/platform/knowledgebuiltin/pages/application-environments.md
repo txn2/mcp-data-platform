@@ -211,14 +211,19 @@ Prod keeps its schema's rows and its own variables; dev keeps its own.
 calling it, and reverts the migrations applied since in a schema only that
 environment runs in, when each has a down migration.
 
-An environment with `requires_approval` refuses an agent's promote or rollback
-into it however the agent calls (`manage_application`, the portal API through
-the platform-admin connection, or a managed script calling the platform): a
-person carries it out on the application's page. That environment runs only the
-versions its release holds: one you save or release since does not run there, and
-with no release it runs nothing. You also cannot take the approval off, and, when
-it is the last environment, remove a part or delete the application. Ask the
-person to promote.
+An environment whose `who_may_release` is `people` refuses an agent's release,
+promote or rollback into it however the agent calls (`manage_application`, the
+portal API through the platform-admin connection, or a managed script calling
+the platform): a person carries it out on the application's page. You also
+cannot set it to `anyone`, and, when it is the last environment, remove a part
+or delete the application. Ask the person to promote.
+
+An environment with `released_only` runs only the versions its release holds:
+one you save or release since does not run there, and with no release it runs
+nothing. A schedule there says so on its handler, with the reason.
+
+**An automation never releases.** A script on a schedule or an event changes
+rows, or a file a page loads; it does not release, promote or roll back.
 
 ## 7. Bringing an existing application to two environments
 
@@ -271,7 +276,7 @@ name without the schema and it reads dev's own table.
   pending.
 - The prod site part maps: the site environment prod's front end runs in is
   named `prod`, or the site's endpoints answer 404.
-- If prod requires approval, the person promoting it is on the application's
+- If only people release into prod, the person promoting it is on the application's
   page.
 
 ## 9. Refusals
@@ -288,10 +293,10 @@ Each refusal below is the platform's text, with what fixes it.
 - *application shop has no environment named staging; add one to run this site
   environment's endpoints* (404 on `/endpoints/...`): add the environment, or
   rename the site environment to one the application has.
-- *APPROVAL_REQUIRED: environment prod of application shop requires approval,
-  so an agent does not move it: a person promotes or rolls it back on the
-  application's page in the portal (Applications > shop > Environments)*: ask
-  the person.
+- *APPROVAL_REQUIRED: only people release into environment prod of application
+  shop, so an agent does not change what it runs or who may release there: a
+  person does, on the application's page in the portal (Applications > shop >
+  Environments)*: ask the person.
 - *application "shop" is not ready for an environment of its own: 41 scripts, 2
   libraries and 3 pending migrations name schema orders or its roles, which
   from a new environment would reach this one's data. Prepare the application

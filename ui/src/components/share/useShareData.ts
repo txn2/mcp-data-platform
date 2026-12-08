@@ -11,7 +11,7 @@ import {
   useShares,
   type GeneralLinkBody,
 } from "@/api/portal/hooks";
-import type { Share, SharePermission } from "@/api/portal/types";
+import type { RemovedShare, Share, SharePermission } from "@/api/portal/types";
 import {
   useCreateResourceShare,
   useResourceShares,
@@ -33,11 +33,12 @@ export interface GrantBody {
 
 /**
  * useShareData is one item's shares and every change the dialog makes to them,
- * the same five calls whatever the item is (#2291). Each returns a promise so
+ * the same five calls whatever the item is (#2291). lists is false for a
+ * reader who may not see who it is shared with. Each returns a promise so
  * the dialog can say what happened.
  */
-export function useShareData(kind: ShareKind, id: string) {
-  const asset = useShares(kind === "asset" ? id : "");
+export function useShareData(kind: ShareKind, id: string, lists = true) {
+  const asset = useShares(kind === "asset" && lists ? id : "");
   const collection = useCollectionShares(kind === "collection" ? id : "");
   const prompt = usePromptShares(kind === "prompt" ? id : "");
   const file = useResourceShares(kind === "resource" ? id : "");
@@ -79,8 +80,8 @@ export function useShareData(kind: ShareKind, id: string) {
     shares: (query.data ?? []) as Share[],
     isLoading: query.isLoading,
     grant,
-    revoke: (shareId: string): Promise<unknown> =>
-      kind === "resource" ? revokeFile.mutateAsync(shareId) : revoke.mutateAsync(shareId),
+    revoke: (shareId: string): Promise<RemovedShare | undefined> =>
+      kind === "resource" ? revokeFile.mutateAsync(shareId).then(() => undefined) : revoke.mutateAsync(shareId),
     setPermission: (shareId: string, permission: SharePermission): Promise<unknown> =>
       kind === "resource"
         ? setFilePermission.mutateAsync({ shareId, permission })

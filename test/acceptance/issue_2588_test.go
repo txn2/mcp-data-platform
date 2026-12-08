@@ -250,6 +250,9 @@ func TestIssue2588_WhoMayReadAndWhoMayChange(t *testing.T) {
 	// not, and the refusal holds none of the file.
 	exists := refused2588(t, peer, map[string]any{"action": "get_content", "asset_id": s.ref("index.html")})
 	missing := refused2588(t, peer, map[string]any{"action": "get_content", "asset_id": s.ref("nothing-here.html")})
+	// The second refusal in a session also says how to report one.
+	exists, _, _ = strings.Cut(exists, " If the platform cannot")
+	missing, _, _ = strings.Cut(missing, " If the platform cannot")
 	if exists != missing {
 		t.Errorf("a refusal must not say whether a file exists:\n%s\n%s", exists, missing)
 	}

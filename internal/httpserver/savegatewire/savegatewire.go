@@ -5,6 +5,7 @@
 package savegatewire
 
 import (
+	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/handlerhttp"
@@ -79,7 +80,7 @@ func CallTester(p *platform.Platform) handlerhttp.Tester {
 // an agent's calls cross.
 func Drafts(p *platform.Platform, gate *scriptsave.Gate) *scriptdraft.Runner {
 	return scriptdraft.New(p.MCPServer(), p.Config().Scripts.ScriptDestinations()).
-		WithToolkits(p.ToolkitRegistry()).WithExports(p.ScriptDraftExports()).
+		WithToolkits(p.ToolkitRegistry()).WithReadOperations(&apireadop.Store{DB: p.DB()}, p.ToolkitRegistry()).WithExports(p.ScriptDraftExports()).
 		WithMemoryBudget(p.Config().Scripts.Worker.ProcessRunMemoryBudget()).WithStatementCeiling(p.Config().Scripts.SQL.MaxTimeout()).
 		WithRecordings(gate.Recordings).WithLibraries(gate.Libraries).WithResources(gate.Resources).
 		WithTokens(p.Endpoints().TokenIssuer())

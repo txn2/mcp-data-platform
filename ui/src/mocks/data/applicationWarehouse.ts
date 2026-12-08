@@ -60,7 +60,7 @@ export const warehouseApplication: Application = {
     { kind: "schema", id: `${CONNECTION}/${SCHEMA}`, added_by: "sarah.chen@example.com", added_at: "2025-01-25T09:00:00Z" },
   ],
   environments: [
-    { name: "prod", release: 0, requires_approval: false, updated_by: "sarah.chen@example.com", updated_at: "2025-01-25T09:00:00Z" },
+    { name: "prod", release: 0, who_may_release: "anyone", released_only: false, updated_by: "sarah.chen@example.com", updated_at: "2025-01-25T09:00:00Z" },
   ],
 };
 

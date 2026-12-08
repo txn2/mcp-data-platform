@@ -3,6 +3,7 @@ package scripthandler
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -42,10 +43,12 @@ func (s *Service) setWebhook(ctx context.Context, req SetRequest) (map[string]an
 	if err := s.setWebhookEnvironment(ctx, &w, req); err != nil {
 		return nil, err
 	}
+	message := fmt.Sprintf("%s already runs for source %s; the handler is on.", sc.Name, w.Source)
 	if created {
-		return webhookOut(sc, w, fmt.Sprintf("Each event source %s stores enqueues one run of %s, reading run.event.", w.Source, sc.Name)), nil
+		message = fmt.Sprintf("Each event source %s stores enqueues one run of %s, reading run.event.", w.Source, sc.Name)
 	}
-	return webhookOut(sc, w, fmt.Sprintf("%s already runs for source %s; the handler is on.", sc.Name, w.Source)), nil
+	message = strings.TrimSpace(message + " " + s.environmentNote(ctx, sc, w.Environment))
+	return webhookOut(sc, w, message), nil
 }
 
 // webhooksFor is the webhook handlers req's script holds, once the caller

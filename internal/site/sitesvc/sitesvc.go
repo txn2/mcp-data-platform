@@ -329,8 +329,8 @@ type EnvironmentChange struct {
 	InternalView *bool
 	// Access is who signs in at its private addresses (#2878): platform or application.
 	Access *string
-	// AgentsMayPromote is #2643's setting, checked by siteenv.
-	AgentsMayPromote *bool
+	// WhoMayRelease is #2938's setting, checked by siteenv.
+	WhoMayRelease *string
 	// Keep sets how many releases the environment keeps (0 keeps every one),
 	// and KeepDefault returns it to the deployment's default (#2602).
 	Keep        *int
@@ -391,7 +391,7 @@ func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name str
 	case waiting != nil:
 		return &EnvironmentResult{Site: st, Status: StatusAwaitingApproval, Approval: waiting}, nil
 	}
-	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, Access: c.Access, AgentsMayPromote: c.AgentsMayPromote, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
+	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, Access: c.Access, WhoMayRelease: c.WhoMayRelease, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
 	if err := s.Store.SetEnvironment(ctx, st.ID, name, set, actor.Email); err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}

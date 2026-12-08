@@ -1035,7 +1035,7 @@ A `create` declares what the bytes are in `content_type`; a create that does not
 | Malformed base64 | `content_base64 is not valid base64: ...` |
 | Over the size cap | `content size N exceeds maximum M bytes. A file this large has to be uploaded through the portal's resource library ...` |
 | Scope refused | `you cannot write to the global scope, which is administrators only: managed-resource write refused` |
-| Missing reference | `reference is required for replace_content: pass the mcp:resource:<id> reference ...` |
+| Missing reference | `reference is required: pass the mcp:resource:<id> reference ...` |
 | Reference of another kind | `reference "..." names a target of type "asset", not "resource". ...` |
 | Missing, deleted, or not visible (`replace_content` and `delete`; `get` answers `found: false` instead) | `there is no managed resource "<id>" you can see: no such managed resource` |
 | No version trail | `this deployment keeps no version history for managed resources, so content cannot be replaced: managed-resource write unavailable` |

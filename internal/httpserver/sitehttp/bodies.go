@@ -55,6 +55,8 @@ type RollbackBody struct {
 // EnvironmentBody creates, places or changes an environment; a field left
 // out is left alone.
 type EnvironmentBody struct {
+	// RequiresApproval false turns off the approval rule an environment had
+	// before who_may_release (#2938); true is refused where it is off.
 	RequiresApproval *bool `json:"requires_approval,omitempty"`
 	// Public is refused (#2619): public is a setting of a domain.
 	Public       *bool `json:"public,omitempty"`
@@ -83,13 +85,14 @@ type EnvironmentBody struct {
 	Reason string `json:"reason,omitempty"`
 	// RenameTo renames an environment between dev and prod, alone (#2630).
 	RenameTo string `json:"rename_to,omitempty" example:"qa"`
-	// AgentsMayPromote lets an agent's promote, rollback or public domain here
-	// go ahead without a person's decision (#2643). Administrators only.
-	AgentsMayPromote *bool `json:"agents_may_promote,omitempty"`
+	// WhoMayRelease is who promotes here and rolls it back (#2938): anyone who
+	// manages the site, agents and scripts included, or people. Only an
+	// administrator sets anyone.
+	WhoMayRelease string `json:"who_may_release,omitempty" enums:"anyone,people"`
 }
 
 // settings reports whether the body changes a setting, beyond status.
 func (b EnvironmentBody) settings() bool {
-	return b.RequiresApproval != nil || b.Public != nil || b.InternalView != nil || b.AgentsMayPromote != nil ||
+	return b.RequiresApproval != nil || b.Public != nil || b.InternalView != nil || b.WhoMayRelease != "" ||
 		b.After != "" || len(b.KeepReleases) > 0 || b.Access != ""
 }

@@ -45,6 +45,11 @@ type ResourceWriter interface {
 	// DescribeFolder sets what a folder holds, which its one search entry is
 	// matched on (#2111).
 	DescribeFolder(ctx context.Context, addr toolkit.ResourceAddress, description string, claims resource.Claims) error
+	// Copy files a copy of a file the caller may read at an address they may
+	// write, and returns the version it is (#2946).
+	Copy(ctx context.Context, sourceID string, to toolkit.ResourceCopy, claims resource.Claims) (*resource.Resource, int, error)
+	// Move refiles a file the caller may change, keeping its id (#2946).
+	Move(ctx context.Context, id string, to toolkit.ResourceAddress, claims resource.Claims) (*resource.Resource, error)
 	// Get reads a resource the caller may see. A replacement resolves the file
 	// before it decodes anything, so a reference naming a file that is not
 	// there is refused without the payload being read, and so type detection
@@ -190,13 +195,17 @@ func (t *Toolkit) handleManageResource(
 		return t.handleExtractResource(ctx, input)
 	case resourceActionUpdate:
 		return t.handleUpdateResource(ctx, input)
+	case resourceActionCopy:
+		return t.handleCopyResource(ctx, input)
+	case resourceActionMove:
+		return t.handleMoveResource(ctx, input)
 	case resourceActionUploadLink:
 		return t.handleUploadLink(ctx, input)
 	case resourceActionDownloadLink:
 		return t.handleDownloadLink(ctx, input)
 	default:
 		return toolkit.ErrorResult(fmt.Sprintf(
-			"invalid action %q: must be one of: create, replace_content, update, get, list, delete, extract, upload_link, download_link",
+			"invalid action %q: must be one of: create, replace_content, update, copy, move, get, list, delete, extract, upload_link, download_link",
 			input.Action)), nil, nil
 	}
 }
@@ -488,7 +497,7 @@ func normalizeTags(tags []string) []string {
 func parseResourceReference(reference string) (string, error) {
 	trimmed := strings.TrimSpace(reference)
 	if trimmed == "" {
-		return "", errors.New("reference is required for replace_content: pass the mcp:resource:<id> reference " +
+		return "", errors.New("reference is required: pass the mcp:resource:<id> reference " +
 			"a search hit or a create reported, verbatim")
 	}
 	ref, err := knowledgepage.ParseEntityRef(trimmed)

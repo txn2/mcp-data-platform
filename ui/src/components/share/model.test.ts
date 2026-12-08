@@ -1,3 +1,4 @@
+import { changeNote, removedText } from "./model";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
@@ -178,5 +179,20 @@ describe("Tell them (#2906)", () => {
     expect(toldAfter([{ name: "Ann" }, { name: "Bo" }], true)).toBe("Everyone was told.");
     expect(toldAfter([{ name: "Ann" }], false)).toBe("");
     expect(toldAfter([], true)).toBe("");
+  });
+});
+
+describe("what a change of access says (#2947)", () => {
+  it("names what still lets someone in", () => {
+    expect(removedText("Lee", undefined)).toBe("Removed Lee");
+    expect(removedText("Lee", { status: "revoked", still_opens: ["through a collection"] })).toBe("Removed Lee. They can still open this through a collection.");
+    expect(removedText("Lee", { status: "revoked", still_opens: ["they own it", "anyone with its link can"] })).toBe(
+      "Removed Lee. They can still open this: they own it; anyone with its link can.",
+    );
+    expect(removedText("Lee", { status: "revoked", unchecked: true })).toContain("could not be checked");
+  });
+  it("marks only a lowering", () => {
+    expect(changeNote("Lee", "viewer", "editor")).toEqual({ text: "Lee can view this now. Saving changes that to Can edit.", lowers: false });
+    expect(changeNote("Lee", "editor", "viewer").lowers).toBe(true);
   });
 });

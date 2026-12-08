@@ -18,6 +18,9 @@ import (
 type Registry struct {
 	mu sync.RWMutex
 
+	// storeMu is held by HoldStore. It is taken before mu, never under it.
+	storeMu sync.Mutex
+
 	personas map[string]*Persona
 	// roleMapping is personas.role_mapping.oidc_to_persona: a role that
 	// names its persona outright, consulted before role matching (#2228).
@@ -51,6 +54,16 @@ func NewRegistry() *Registry {
 	return &Registry{
 		personas: make(map[string]*Persona),
 	}
+}
+
+// HoldStore claims the step from the persona store to the registry and returns
+// its release. A write stores a persona and then registers it, and a reload
+// reads the store and then makes the registry match; interleaved, the reload
+// removes a persona stored after its read, or restores one deleted after it,
+// and the replica keeps that answer until the next change.
+func (r *Registry) HoldStore() (release func()) {
+	r.storeMu.Lock()
+	return r.storeMu.Unlock
 }
 
 // Register adds a persona to the registry.

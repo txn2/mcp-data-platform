@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -29,6 +30,7 @@ func TestRealDB_ShareActions(t *testing.T) {
 	ctx := middleware.WithPlatformContext(context.Background(), &middleware.PlatformContext{
 		UserID: "owner_1280", UserEmail: "owner1280@example.com",
 	})
+	ctx = mcpcontext.WithCaller(ctx, mcpcontext.Caller{UserID: "owner_1280", Email: "owner1280@example.com"})
 
 	assets := portal.NewPostgresAssetStore(db, nil)
 	shares := portal.NewPostgresShareStore(db)
@@ -47,6 +49,7 @@ func TestRealDB_ShareActions(t *testing.T) {
 		Name: "test", AssetStore: assets, ShareStore: shares,
 		BaseURL: "https://platform.example.com",
 	})
+	tk.SetSelfHandler(portalOver(assets, shares))
 
 	t.Run("share reaches the recipient's listing and revoke takes it back", func(t *testing.T) {
 		created := decodeResult(t, callManage(ctx, t, tk, manageAssetInput{

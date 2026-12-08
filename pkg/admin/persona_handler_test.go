@@ -651,9 +651,25 @@ func TestDeletePersonaRowAbsent(t *testing.T) {
 
 	h, pReg := newHandler()
 	w = del(h, "analyst")
-	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, http.StatusNotFound, w.Code, "another replica deleted the row")
 	_, exists := pReg.Get("analyst")
 	assert.False(t, exists, "the stale local copy should be unregistered")
+}
+
+// TestDeletePersonaThisReplicaHasNotLoaded: a row another replica created a
+// moment ago is deleted, and answered as deleted, before this replica has
+// heard of it (#2951).
+func TestDeletePersonaThisReplicaHasNotLoaded(t *testing.T) {
+	h := NewHandler(Deps{
+		PersonaRegistry: &mockPersonaRegistry{allResult: testPersonas("admin"), unregisterErr: errors.New("not found")},
+		Config:          testConfig(),
+		ConfigStore:     &mockConfigStore{mode: "database"},
+		PersonaStore:    &mockPersonaStore{},
+	}, nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/api/v1/admin/personas/elsewhere", http.NoBody)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
 
 func TestPersonaSourceTracking(t *testing.T) {
@@ -1450,4 +1466,63 @@ func TestDeletePersonaListsItsReferences(t *testing.T) {
 	assert.Contains(t, body.Detail, "confirm=true")
 
 	assert.Equal(t, http.StatusOK, del(NewHandler(deps(), nil), "/api/v1/admin/personas/analyst?confirm=true").Code)
+}
+
+// heldRegistry records the order a persona write and its hold on the store
+// happen in.
+type heldRegistry struct {
+	*persona.Registry
+	steps []string
+}
+
+func (h *heldRegistry) HoldStore() func() {
+	h.steps = append(h.steps, "hold")
+	return func() { h.steps = append(h.steps, "release") }
+}
+
+func (h *heldRegistry) Register(p *persona.Persona) error {
+	h.steps = append(h.steps, "register")
+	return h.Registry.Register(p) //nolint:wrapcheck // test double
+}
+
+func (h *heldRegistry) Unregister(name string) error {
+	h.steps = append(h.steps, "unregister")
+	return h.Registry.Unregister(name) //nolint:wrapcheck // test double
+}
+
+type heldStore struct {
+	mockPersonaStore
+	reg *heldRegistry
+}
+
+func (s *heldStore) Set(context.Context, personastore.Definition) error {
+	s.reg.steps = append(s.reg.steps, "set")
+	return nil
+}
+
+func (s *heldStore) Delete(context.Context, string) error {
+	s.reg.steps = append(s.reg.steps, "delete")
+	return nil
+}
+
+// TestPersonaWritesHoldTheStore: a create, an update and a delete each keep a
+// reload out from their store write until this replica's registry has it.
+func TestPersonaWritesHoldTheStore(t *testing.T) {
+	reg := &heldRegistry{Registry: persona.NewRegistry()}
+	h := NewHandler(Deps{PersonaRegistry: reg, PersonaStore: &heldStore{reg: reg}, ConfigStore: &mockConfigStore{mode: "database"}}, nil)
+	const body = `{"name":"held","display_name":"Held","roles":["held"]}`
+	for _, c := range []struct {
+		method, path, body string
+		want               []string
+	}{
+		{http.MethodPost, "/api/v1/admin/personas", body, []string{"hold", "set", "register", "release"}},
+		{http.MethodPut, "/api/v1/admin/personas/held", body, []string{"hold", "set", "register", "release"}},
+		{http.MethodDelete, "/api/v1/admin/personas/held", "", []string{"hold", "delete", "unregister", "release"}},
+	} {
+		reg.steps = nil
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), c.method, c.path, strings.NewReader(c.body)))
+		assert.Less(t, w.Code, http.StatusBadRequest, "%s: %s", c.method, w.Body)
+		assert.Equal(t, c.want, reg.steps, c.method)
+	}
 }

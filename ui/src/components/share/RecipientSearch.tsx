@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type RefObject } from "react";
 import { Search, Users } from "lucide-react";
 import { useDirectoryUsers, type SharePersona } from "@/api/portal/hooks";
+import type { SharePermission } from "@/api/portal/types";
 import { Avatar } from "@/components/ui/avatar";
 import { parseEmailAddress } from "@/lib/emailAddress";
 import { cn } from "@/lib/utils";
 import { GuestPill, fullName } from "./PeopleWithAccess";
-import { GUEST_TINT, highlight, initials, tintFor } from "./model";
+import { GUEST_TINT, highlight, initials, roleLabel, tintFor } from "./model";
 
 /** Someone a share can be addressed to: a person, a group, or an address with no account. */
 export interface Recipient {
@@ -19,10 +20,10 @@ export interface Recipient {
 }
 
 /** One line of the results: a recipient, or a heading. */
-type Option = { recipient: Recipient; detail: string; has: boolean };
+type Option = { recipient: Recipient; detail: string; has: SharePermission | undefined };
 
-/** The keys of the recipients that already have access: "p:<address>" and "g:<persona>". */
-export type HasAccess = Set<string>;
+/** What each recipient can already do, by key: "p:<address>" and "g:<persona>". */
+export type HasAccess = Map<string, SharePermission>;
 
 function useDebounced(value: string, ms = 200): string {
   const [v, setV] = useState(value);
@@ -34,7 +35,7 @@ function useDebounced(value: string, ms = 200): string {
 }
 
 /** useOptions is what the results list for the text typed, grouped. */
-function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked: HasAccess) {
+function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked: Set<string>) {
   const settled = useDebounced(q.trim());
   const { data } = useDirectoryUsers(settled, settled.length > 0, { limit: 8 });
   return useMemo(() => {
@@ -46,19 +47,19 @@ function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked:
       .map((p) => ({
         recipient: { key: `g:${p.name}`, kind: "group" as const, name: p.display_name || p.name, persona: p.name, count: p.member_count },
         detail: p.member_count === undefined ? "" : `${p.member_count} ${p.member_count === 1 ? "person" : "people"}`,
-        has: has.has(`g:${p.name}`),
+        has: has.get(`g:${p.name}`),
       }));
     const users = (data?.users ?? []).filter((u) => !picked.has(`p:${u.email.toLowerCase()}`));
     const people = users.map((u) => ({
       recipient: { key: `p:${u.email.toLowerCase()}`, kind: "person" as const, name: fullName(u) || u.email, email: u.email },
       detail: u.email,
-      has: has.has(`p:${u.email.toLowerCase()}`),
+      has: has.get(`p:${u.email.toLowerCase()}`),
     }));
     const addr = parseEmailAddress(q);
     const listed = addr && users.some((u) => u.email.toLowerCase() === addr.toLowerCase());
     const guest =
       addr && !listed && settled === q.trim() && !picked.has(`p:${addr.toLowerCase()}`)
-        ? { recipient: { key: `p:${addr.toLowerCase()}`, kind: "guest" as const, name: addr, email: addr }, detail: "Invite as a guest", has: has.has(`p:${addr.toLowerCase()}`) }
+        ? { recipient: { key: `p:${addr.toLowerCase()}`, kind: "guest" as const, name: addr, email: addr }, detail: "Invite as a guest", has: has.get(`p:${addr.toLowerCase()}`) }
         : undefined;
     return { groups, people, guest };
   }, [q, settled, personas, data, has, picked]);
@@ -68,12 +69,13 @@ function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked:
  * RecipientSearch is the box people and groups are added from (#2291): a
  * combobox whose results list the matching groups and people, and an address
  * no one in the directory has as a guest. Someone who already has access is
- * listed and cannot be picked.
+ * listed with it, and picked to change it where the reader may (#2947).
  */
 export function RecipientSearch({
   personas,
   has,
   picked,
+  changes,
   onPick,
   onOpenChange,
   inputRef,
@@ -81,7 +83,9 @@ export function RecipientSearch({
 }: {
   personas: SharePersona[];
   has: HasAccess;
-  picked: HasAccess;
+  picked: Set<string>;
+  /** The reader may change what someone who has access can do. */
+  changes?: boolean;
   onPick: (r: Recipient) => void;
   onOpenChange?: (open: boolean) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -94,6 +98,7 @@ export function RecipientSearch({
   const { groups, people, guest } = useOptions(q, personas, has, picked);
   const all = [...(guest ? [guest] : []), ...groups, ...people];
   const open = q.trim() !== "" && !dismissed;
+  const fixed = fixedUnless(changes);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -101,7 +106,7 @@ export function RecipientSearch({
   useEffect(() => setActive(0), [q]);
 
   function pick(o: Option | undefined) {
-    if (!o || o.has) return;
+    if (!o || fixed(o)) return;
     onPick(o.recipient);
     setQ("");
   }
@@ -146,16 +151,16 @@ export function RecipientSearch({
       {open && (
         <div className="absolute inset-x-0 top-full z-20 mt-2 rounded-xl border bg-popover p-1.5 shadow-lg">
           <div id={`${id}-list`} role="listbox" aria-label="People and groups" className="max-h-72 overflow-auto">
-            {guest && <OptionRow o={guest} q={q} id={optionId(0)} active={active === 0} onPick={pick} />}
+            {guest && <OptionRow o={guest} q={q} id={optionId(0)} active={active === 0} fixed={fixed(guest)} onPick={pick} />}
             {groups.length > 0 && <Heading>Groups</Heading>}
             {groups.map((o, i) => {
               const at = i + (guest ? 1 : 0);
-              return <OptionRow key={o.recipient.key} o={o} q={q} id={optionId(at)} active={active === at} onPick={pick} />;
+              return <OptionRow key={o.recipient.key} o={o} q={q} id={optionId(at)} active={active === at} fixed={fixed(o)} onPick={pick} />;
             })}
             {people.length > 0 && <Heading>People</Heading>}
             {people.map((o, i) => {
               const at = i + groups.length + (guest ? 1 : 0);
-              return <OptionRow key={o.recipient.key} o={o} q={q} id={optionId(at)} active={active === at} onPick={pick} />;
+              return <OptionRow key={o.recipient.key} o={o} q={q} id={optionId(at)} active={active === at} fixed={fixed(o)} onPick={pick} />;
             })}
           </div>
           <p className="mt-1 border-t px-2.5 pt-2 pb-1 text-xs text-muted-foreground">Not here? Type their full email address to invite them.</p>
@@ -163,6 +168,11 @@ export function RecipientSearch({
       )}
     </div>
   );
+}
+
+/** fixedUnless is whether an option cannot be picked: it has access, which the reader may not change. */
+function fixedUnless(changes = false) {
+  return (o: Option) => !!o.has && !changes;
 }
 
 function Heading({ children }: { children: string }) {
@@ -173,7 +183,7 @@ function Heading({ children }: { children: string }) {
   );
 }
 
-function OptionRow({ o, q, id, active, onPick }: { o: Option; q: string; id: string; active: boolean; onPick: (o: Option) => void }) {
+function OptionRow({ o, q, id, active, fixed, onPick }: { o: Option; q: string; id: string; active: boolean; fixed: boolean; onPick: (o: Option) => void }) {
   const r = o.recipient;
   const [before, match, after] = highlight(r.name, q.trim());
   return (
@@ -181,12 +191,12 @@ function OptionRow({ o, q, id, active, onPick }: { o: Option; q: string; id: str
       id={id}
       role="option"
       aria-selected={active}
-      aria-disabled={o.has}
+      aria-disabled={fixed}
       onMouseDown={(e) => {
         e.preventDefault();
         onPick(o);
       }}
-      className={cn("flex cursor-default items-center gap-3 rounded-lg px-2.5 py-2", active && "bg-accent", o.has && "opacity-60")}
+      className={cn("flex cursor-default items-center gap-3 rounded-lg px-2.5 py-2", active && "bg-accent", fixed && "opacity-60")}
     >
       <OptionMark r={r} />
       <div className="min-w-0 flex-1">
@@ -198,7 +208,7 @@ function OptionRow({ o, q, id, active, onPick }: { o: Option; q: string; id: str
         </div>
         {o.detail && <div className="truncate text-xs text-muted-foreground">{o.detail}</div>}
       </div>
-      {o.has && <span className="text-xs text-muted-foreground">Has access</span>}
+      {o.has && <span className="text-xs text-muted-foreground">{fixed ? "Has access" : roleLabel(o.has)}</span>}
     </div>
   );
 }

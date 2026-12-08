@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
 	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -315,6 +316,10 @@ type Deps struct {
 	// Personas lists every persona a share can be addressed to (#2089); nil
 	// offers none.
 	Personas func() []SharePersona
+	// EditorSharing is whether an asset's editors may share it (#2940), and
+	// KnownPerson finds a person and their personas (#2947).
+	EditorSharing assetshare.Settings
+	KnownPerson   func(ctx context.Context, userID, email string) (*User, string)
 	// PersonaMembers lists the addresses of the people whose roles resolve to
 	// a persona, whom a share addressed to it notifies (#2089).
 	PersonaMembers func(ctx context.Context, persona string) []string
@@ -593,7 +598,7 @@ func (h *Handler) registerRoutes() {
 	h.mux.HandleFunc("GET /api/v1/portal/assets/{id}/versions/{version}/content", h.getVersionContent)
 	h.mux.HandleFunc("POST /api/v1/portal/assets/{id}/versions/{version}/revert", h.revertToVersion)
 	h.mux.HandleFunc("POST /api/v1/portal/assets/{id}/shares", h.createShare)
-	h.mux.HandleFunc("GET /api/v1/portal/assets/{id}/shares", h.listShares)
+	h.shares().Register(h.mux)
 	h.mux.HandleFunc("DELETE /api/v1/portal/shares/{id}", h.revokeShare)
 	h.mux.HandleFunc("GET /api/v1/portal/shared-with-me", h.listSharedWithMe)
 	h.mux.HandleFunc("GET /api/v1/portal/share-personas", h.listSharePersonas)
@@ -1932,17 +1937,30 @@ func (req *createShareRequest) normalizeRecipient() error {
 type shareResponse struct {
 	Share    Share  `json:"share"`
 	ShareURL string `json:"share_url,omitempty" example:"https://platform.example.com/portal/view/abc123"`
+	// Outcome is created, changed or unchanged, and Was the permission the
+	// recipient held before, for an asset's share (#2947).
+	Outcome string          `json:"outcome,omitempty" example:"created"`
+	Was     SharePermission `json:"was,omitempty" example:"viewer"`
+}
+
+// shares is who may share an asset and what sharing one does.
+func (h *Handler) shares() *assetshare.Service {
+	return assetshare.New(assetshare.Config{
+		Shares: h.deps.ShareStore, Assets: h.deps.AssetStore, Collections: h.deps.CollectionStore,
+		Access: h.access, Settings: h.deps.EditorSharing, Person: h.deps.KnownPerson,
+	})
 }
 
 // createShare handles POST /api/v1/portal/assets/{id}/shares.
 //
 // @Summary      Create asset share
-// @Description  Creates a share link or user-targeted share for an asset. The owner or an admin.
+// @Description  Creates a share link or user-targeted share for an asset. A person or persona already holding a share has its permission changed instead (200, outcome changed, or unchanged when there was nothing to change, #2947). The owner or an admin; an editor may add people and personas who can view it, unless the owner turns that off (#2940).
 // @Tags         Shares
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string              true  "Asset ID"
 // @Param        body  body  createShareRequest  true  "Share configuration"
+// @Success      200  {object}  shareResponse
 // @Success      201  {object}  shareResponse
 // @Failure      400  {object}  problemDetail
 // @Failure      401  {object}  problemDetail
@@ -1965,8 +1983,10 @@ func (h *Handler) createShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, errAssetNotFound)
 		return
 	}
-	if !h.access.CanManageAsset(asset, user) {
-		writeError(w, http.StatusForbidden, "only the owner can share this asset")
+	grants := h.shares()
+	role := grants.Role(r.Context(), asset, user)
+	if role == assetshare.RoleNone {
+		writeError(w, http.StatusForbidden, assetshare.ErrNotSharer)
 		return
 	}
 	if !h.sharingAllowed(user) {
@@ -1989,23 +2009,32 @@ func (h *Handler) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.deps.ShareStore.Insert(r.Context(), &share); err != nil {
+	granted, err := grants.Grant(r.Context(), role, &share, req.Permission != "")
+	if errors.Is(err, assetshare.ErrEditorGrant) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create share")
 		return
 	}
 
-	if req.wantsNotify() {
+	if req.wantsNotify() && granted.Tells(share) {
 		h.notifyShareRecipients(r.Context(), &share, ShareEvent{
 			Kind: "asset", ItemID: asset.ID, ItemTitle: asset.Name, Message: req.Message,
 		})
 	}
 
-	resp := shareResponse{Share: share}
-	if h.deps.PublicBaseURL != "" {
+	resp := shareResponse{Share: share, Outcome: granted.Outcome, Was: granted.Was}
+	if h.deps.PublicBaseURL != "" && share.Token != "" {
 		resp.ShareURL = fmt.Sprintf("%s/portal/view/%s", h.deps.PublicBaseURL, share.Token)
 	}
 
-	writeJSON(w, http.StatusCreated, resp)
+	status := http.StatusOK
+	if granted.Outcome == assetshare.Created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, resp)
 }
 
 // shareTarget identifies what a share is for: an asset, a collection, or a prompt.
@@ -2058,59 +2087,14 @@ func (h *Handler) buildGrant(ctx context.Context, target shareTarget, createdBy 
 	return share, nil
 }
 
-// listShares handles GET /api/v1/portal/assets/{id}/shares.
-//
-// @Summary      List asset shares
-// @Description  Returns all shares for an asset. The owner or an admin.
-// @Tags         Shares
-// @Produce      json
-// @Param        id  path  string  true  "Asset ID"
-// @Success      200  {array}   Share
-// @Failure      401  {object}  problemDetail
-// @Failure      403  {object}  problemDetail
-// @Failure      404  {object}  problemDetail
-// @Failure      500  {object}  problemDetail
-// @Security     ApiKeyAuth
-// @Security     BearerAuth
-// @Router       /portal/assets/{id}/shares [get]
-func (h *Handler) listShares(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
-		return
-	}
-
-	assetID := r.PathValue(pathKeyID)
-	asset, err := h.deps.AssetStore.Get(r.Context(), assetID)
-	if err != nil {
-		writeError(w, http.StatusNotFound, errAssetNotFound)
-		return
-	}
-	if !h.access.CanManageAsset(asset, user) {
-		writeError(w, http.StatusForbidden, "only the owner can view shares for this asset")
-		return
-	}
-
-	shares, err := h.deps.ShareStore.ListByAsset(r.Context(), assetID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to list shares")
-		return
-	}
-
-	if shares == nil {
-		shares = []Share{}
-	}
-	writeJSON(w, http.StatusOK, shares)
-}
-
 // revokeShare handles DELETE /api/v1/portal/shares/{id}.
 //
 // @Summary      Revoke share
-// @Description  Revokes a share by its ID. The owner of the shared item, or an admin.
+// @Description  Revokes a share by its ID. The owner of the shared item, an admin, or an editor of an asset for a share they added (#2940). For an asset, still_opens is what still lets the recipient open it (#2947).
 // @Tags         Shares
 // @Produce      json
 // @Param        id  path  string  true  "Share ID"
-// @Success      200  {object}  statusResponse
+// @Success      200  {object}  assetshare.Removed
 // @Failure      401  {object}  problemDetail
 // @Failure      403  {object}  problemDetail
 // @Failure      404  {object}  problemDetail
@@ -2158,7 +2142,7 @@ func (h *Handler) revokeShare(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "associated asset not found")
 			return
 		}
-		if !h.access.CanManageAsset(asset, user) {
+		if !h.shares().MayRevoke(r.Context(), asset, *share, user) {
 			writeError(w, http.StatusForbidden, "only the owner can revoke this share")
 			return
 		}
@@ -2169,6 +2153,10 @@ func (h *Handler) revokeShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if share.AssetID != "" {
+		writeJSON(w, http.StatusOK, h.shares().After(r.Context(), *share, user))
+		return
+	}
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusRevoked})
 }
 

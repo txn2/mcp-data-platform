@@ -43,8 +43,8 @@ export const mockApplications: Application[] = [
       { kind: "site", id: "shop-web/staging", added_by: "sarah.chen@example.com", added_at: "2025-01-16T09:00:00Z", release_mode: "linked" },
     ],
     environments: [
-      { name: "dev", release: 3, requires_approval: false, schema: "shop_dev", updated_by: "sarah.chen@example.com", updated_at: "2025-01-22T16:30:00Z" },
-      { name: "prod", release: 3, requires_approval: true, schema: "shop", updated_by: "admin@example.com", updated_at: "2025-01-22T16:30:00Z" },
+      { name: "dev", release: 3, who_may_release: "anyone", released_only: false, schema: "shop_dev", updated_by: "sarah.chen@example.com", updated_at: "2025-01-22T16:30:00Z" },
+      { name: "prod", release: 3, who_may_release: "people", released_only: true, schema: "shop", updated_by: "admin@example.com", updated_at: "2025-01-22T16:30:00Z" },
     ],
   },
   {
@@ -63,7 +63,7 @@ export const mockApplications: Application[] = [
       { kind: "script", id: "script-004", added_by: "j.martinez@example.com", added_at: "2025-01-20T10:02:00Z" },
     ],
     environments: [
-      { name: "prod", release: 0, requires_approval: false, schema: "", updated_by: "j.martinez@example.com", updated_at: "2025-01-20T10:00:00Z" },
+      { name: "prod", release: 0, who_may_release: "anyone", released_only: false, schema: "", updated_by: "j.martinez@example.com", updated_at: "2025-01-20T10:00:00Z" },
     ],
   },
   warehouseApplication,

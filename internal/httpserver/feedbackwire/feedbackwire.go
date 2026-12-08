@@ -57,6 +57,7 @@ func Wire(deps *portal.Deps, src Sources) *threadreach.Reach {
 		}
 	}
 	reach := threadreach.New(cfg)
+	deps.KnownPerson = reach.KnownPerson
 	if src.HasDatabase {
 		deps.MentionResolver = mention.NewService(reach)
 	}

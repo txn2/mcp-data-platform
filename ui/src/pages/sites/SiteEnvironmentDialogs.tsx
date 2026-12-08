@@ -10,6 +10,7 @@ import {
   type SiteEnvironment,
   type EnvironmentChanged,
 } from "@/api/portal/hooks/sites";
+import { type WhoMayRelease, WhoMayReleaseField } from "@/components/patterns/WhoMayRelease";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -77,26 +78,11 @@ function EnvironmentDialog({ site, dialog, onClose }: { site: Site; dialog: { ki
   }
 }
 
-function ApprovalCheck({ checked, onChange, help }: { checked: boolean; onChange: (v: boolean) => void; help: string }) {
-  return (
-    <label className="flex items-start gap-2">
-      <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>
-        <span className="block font-medium">Requires approval</span>
-        <span className="block text-xs text-muted-foreground">{help}</span>
-      </span>
-    </label>
-  );
-}
-
-const APPROVAL_HELP = "A release reaches it only by Promote, and someone who is not an administrator has to ask first.";
-
 export function NewEnvironmentDialog({ site, onClose }: { site: Site; onClose: () => void }) {
   const set = useSetSiteEnvironment(site.name);
   const pagesDomain = useSites().data?.pages_domain ?? "";
   const order = site.environments.map((e) => e.name);
   const [name, setName] = useState("");
-  const [approval, setApproval] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const trimmed = name.trim();
   const choices = placeChoices(order, trimmed);
@@ -105,7 +91,7 @@ export function NewEnvironmentDialog({ site, onClose }: { site: Site; onClose: (
   const submit = () => {
     setFailure(null);
     set.mutate(
-      { name: trimmed, requires_approval: approval, ...(choices.length > 1 ? { after } : {}) },
+      { name: trimmed, ...(choices.length > 1 ? { after } : {}) },
       { onSuccess: onClose, onError: (e) => setFailure(errorText(e, "The environment could not be created")) },
     );
   };
@@ -124,7 +110,6 @@ export function NewEnvironmentDialog({ site, onClose }: { site: Site; onClose: (
           </div>
           <NewAddress site={site.name} name={trimmed} pagesDomain={pagesDomain} problem={problem} />
           <GoesAfter order={order} name={trimmed || "new"} choices={choices} after={after} onAfter={setAfter} />
-          <ApprovalCheck checked={approval} onChange={setApproval} help={APPROVAL_HELP} />
           <p className="text-xs text-muted-foreground">It starts with no release. Promote the release of the environment before it when it is ready.</p>
           <Failure text={failure} />
         </div>
@@ -275,9 +260,9 @@ function NewAddress({ site, name, pagesDomain, problem }: { site: string; name: 
 export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; env: SiteEnvironment; onClose: () => void }) {
   const set = useSetSiteEnvironment(site.name);
   const [internal, setInternal] = useState(env.internal_view);
-  const [approval, setApproval] = useState(env.requires_approval);
+  const [approvals, setApprovals] = useState(env.requires_approval);
   const [keep, setKeep] = useState<KeepChoice>(() => keepChoiceOf(env));
-  const [agents, setAgents] = useState(env.agents_may_promote ?? false);
+  const [who, setWho] = useState(env.who_may_release);
   const [access, setAccess] = useState(accessOf(env));
   const [waiting, setWaiting] = useState<EnvironmentChanged | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -289,9 +274,9 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
     const body = {
       name: env.name,
       internal_view: internal,
-      ...(working ? {} : { requires_approval: approval }),
+      ...(env.requires_approval && !approvals ? { requires_approval: false as const } : {}),
       ...(keepReleases !== undefined ? { keep_releases: keepReleases } : {}),
-      ...(admin && !working && agents !== (env.agents_may_promote ?? false) ? { agents_may_promote: agents } : {}),
+      ...(who !== env.who_may_release ? { who_may_release: who } : {}),
       ...accessChange(env, access),
     };
     set.mutate(body, {
@@ -326,17 +311,16 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
           </label>
           {working ? (
             <>
-              <SettingNote title="Requires approval" text="Publishing and editing land in dev directly, so dev never requires approval." />
+              <SettingNote title="Who may release" text="Anyone who manages this site, agents and scripts included: publishing and editing land in dev directly." />
               <SettingNote title="Domains" text="dev can't have a domain. It is the working copy, not an address people rely on." />
             </>
           ) : (
-            <ApprovalCheck checked={approval} onChange={setApproval} help={`${APPROVAL_HELP} Making one of its domains public needs the same approval.`} />
+            <ReleaseSettings env={env} who={who} onWho={setWho} approvals={approvals} onApprovals={setApprovals} admin={admin} />
           )}
           {site.main_environment === env.name && site.address && (
             <SettingNote title="Main address" text={`${env.name} serves the main address, ${bareAddress(site.address)}. Change that with Main address on the Environments tab.`} />
           )}
           <ReleasesKeptSection site={site} env={env} choice={keep} onChange={setKeep} />
-          {!working && <AgentsSetting env={env} checked={agents} onChange={setAgents} editable={admin} />}
           <Failure text={failure} />
         </div>
         <DialogFooter>
@@ -415,22 +399,44 @@ function AccessWaiting({ env, changed }: { env: string; changed: EnvironmentChan
   );
 }
 
-// AgentsSetting is #2643's setting: whether an agent's promote, rollback or
-// public domain here goes ahead without a person's decision. Off by default,
-// an administrator's alone, for an environment where unreviewed publishing is
-// safe.
-function AgentsSetting({ env, checked, onChange, editable }: { env: SiteEnvironment; checked: boolean; onChange: (v: boolean) => void; editable: boolean }) {
+// ReleaseSettings is who may release into an environment (#2938), and the
+// rule that came before it where an environment still has it.
+function ReleaseSettings({
+  env,
+  who,
+  onWho,
+  approvals,
+  onApprovals,
+  admin,
+}: {
+  env: SiteEnvironment;
+  who: WhoMayRelease;
+  onWho: (v: WhoMayRelease) => void;
+  approvals: boolean;
+  onApprovals: (v: boolean) => void;
+  admin: boolean;
+}) {
   return (
-    <label className="flex items-start gap-2" data-testid="agents-setting">
-      <input type="checkbox" className="mt-1" checked={checked} disabled={!editable} onChange={(e) => onChange(e.target.checked)} />
-      <span>
-        <span className="block font-medium">Agents may promote here</span>
-        <span className="block text-xs text-muted-foreground">
-          An agent's promote, rollback or public domain on {env.name} goes ahead without asking a person. Leave it off for an environment people use; turn it on only for a scratch or preview
-          environment. {editable ? "" : "Only an administrator can change it."}
-        </span>
-      </span>
-    </label>
+    <>
+      <WhoMayReleaseField
+        value={who}
+        onChange={onWho}
+        admin={admin}
+        warning="Any agent working for someone who manages this site can change what visitors see here. Making an address public still waits for a person."
+      />
+      {env.requires_approval && (
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={approvals} disabled={!admin} onChange={(e) => onApprovals(e.target.checked)} />
+          <span>
+            <span className="block font-medium">Send promotions to Approvals</span>
+            <span className="block text-xs text-muted-foreground">
+              A promotion by someone who is not an administrator waits for one to approve it. This was set before this version. Once turned off it cannot be turned back on.
+              {admin ? "" : " Only an administrator can turn it off."}
+            </span>
+          </span>
+        </label>
+      )}
+    </>
   );
 }
 

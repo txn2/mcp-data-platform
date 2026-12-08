@@ -154,5 +154,5 @@ const identityDescription = " IDENTITY PROVIDER (#2878): an environment may name
 	"account sign in on its site environments and page origin (/_auth/app/start) and call its endpoints whose auth_mode is " +
 	"application. A handler reads req[\"caller\"] with auth_type application, issuer, subject, email, email_verified, name " +
 	"and claims; it never sees a token. They never become platform users and cannot open the portal or call tools. " +
-	"Changing who signs people in on an environment that requires approval, or an agent doing so outside dev, waits on a " +
+	"Changing who signs people in on an environment only people release into, or an agent doing so outside dev, waits on a " +
 	"person in Approvals (APPROVAL_REQUIRED). sessions lists who is signed in; end_sessions ends one (session_id) or all."

@@ -17,7 +17,7 @@ const at = "2026-11-14T12:00:00Z";
 
 function env(name: string, over: Partial<SiteEnvironment> = {}): SiteEnvironment {
   return {
-    name, release: 3, requires_approval: false, public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 3, updated_at: at,
+    name, release: 3, requires_approval: false, who_may_release: "people", public_domains: [], internal_view: false, keep_releases: 50, keep_releases_default: true, releases_kept: 3, updated_at: at,
     ...over,
   };
 }

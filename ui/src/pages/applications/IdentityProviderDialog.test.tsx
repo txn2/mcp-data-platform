@@ -24,8 +24,8 @@ function detail(): ApplicationDetail {
       id: "app_1", name: "partner", description: "", owner_email: "o@example.com", connection: "", schema: "",
       schema_adopted_version: 0, current_release: 1, created_by: "", created_at: "", updated_at: "", parts: [],
       environments: [
-        { name: "dev", release: 1, requires_approval: false, updated_by: "", updated_at: "" },
-        { name: "prod", release: 1, requires_approval: true, updated_by: "", updated_at: "" },
+        { name: "dev", release: 1, who_may_release: "anyone", released_only: false, updated_by: "", updated_at: "" },
+        { name: "prod", release: 1, who_may_release: "people", released_only: true, updated_by: "", updated_at: "" },
       ],
     },
     site_parts: [{ part_id: "partner-web/dev", release_mode: "linked", serves: 1, step: 0, contract: "", compatible: true }],

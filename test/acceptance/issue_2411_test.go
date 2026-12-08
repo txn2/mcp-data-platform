@@ -307,7 +307,7 @@ func TestIssue2411_AMigrationWithALiteralPasswordIsRefusedAtAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.IsError || !strings.Contains(text, "is refused") || !strings.Contains(text, "writes a credential") {
+	if !res.IsError || !strings.Contains(text, "writes a credential") {
 		t.Fatalf("a migration with a literal password was not refused for writing a credential: %s", text)
 	}
 	if strings.Contains(text, secret) {

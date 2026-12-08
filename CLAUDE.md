@@ -233,7 +233,7 @@ mcp-data-platform/
 │   ├── connid/                     # Connection identity: the instance a connection is stored under, the name a call binds it by, the toolkit serving it, and which half of the config owns it — one Resolver, distinct types
 │   ├── connview/                   # Builds the list_connections view (configured + discovered)
 │   ├── contenttype/                # Media-type detection and normalization for every content write path
-│   ├── database/                   # Database utilities (migrate/ = golang-migrate runner + 282 embedded SQL migrations)
+│   ├── database/                   # Database utilities (migrate/ = golang-migrate runner + 294 embedded SQL migrations)
 │   ├── embedding/                  # Text embedding generation for memory vector search
 │   ├── indexjobs/                  # Postgres-backed, source-kind-agnostic background indexer
 │   ├── knowledge/                  # Unified read path for platform knowledge (federation/ = live toolkit registry adapter)
@@ -317,6 +317,14 @@ mcp-data-platform/
 │   ├── persondecide/               # How a tool call an agent makes waits on a person (#2643, #2875): the question its MCP client asks them (elicitation), else a request filed in Approvals with APPROVAL_REQUIRED; the site moves and the application and script renames decide through it
 │   ├── application/apprename/      # Renaming an application (#2875): what moves with the name said first (address, front-page endpoint, _application contracts, sign-in redirect), the rename, its audit row, and an agent's rename of an application with an environment requiring approval waiting on a person
 │   ├── platform/scriptrename/      # Renaming a managed script (#2875): a name any other script holds refused, a library a runnable version loads refused naming those versions, the files the script created moved to its new principal in the rename's transaction; served by manage_script update rename_to and internal/httpserver/scripthttp/renamehttp
+│   ├── releasepolicy/              # Who may release into an environment (#2938): anyone or people, the one setting a site's and an application's environments share, and who may change it
+│   ├── apireadop/                  # The operations of an API connection an administrator marked as only reading (#2921), which a script draft calls without allow_writes; admin/apireadopapi/ serves them
+│   ├── portal/assetshare/          # Sharing an asset in one copy for the tool and the portal (#2947, #2940): a second share changes the first, an editor adds viewers, and what a revoke leaves the person
+│   ├── site/sitepatch/             # One patch over several files of a site (#2948): the files a pattern or a list names, every edit applied or every failure reported
+│   ├── platform/schedulefire/      # A schedule's due fire that was refused (#2936), recorded once per unbroken stretch; firestore/ is its Postgres store
+│   ├── platform/scriptfind/        # Which script a bare name or mcp:script reference means to a caller (#2941)
+│   ├── platform/scriptbase64/      # The base64 module a script is given (#2944)
+│   ├── platform/scriptlayer/scriptschema/ # manage_script's and run_script's input schemas, taken out of scriptlayer for its size budget
 │   ├── secretscan/                 # Credentials in text the platform is about to keep or send (#2820): credential shapes (PEM keys, bearer and provider tokens, JWTs, URL credentials, password assignments) and the deployment's own secret values as written and base64-, hex-, URL- and JSON-escaped; a finding names the field and kind, never the value
 │   ├── toolhelp/                   # Answers from a tool's advertised input schema (#2811, #2815, #2820): the invalid_arguments refusal naming each unknown property's closest accepted name, each type or enum mismatch and the accepted parameters; help on every command/action tool; the sentence a refusal met twice in a session gains
 │   ├── cachescope/                 # The cacheScope every cacheable MCP result carries under 2026-07-28 (#2794): private for the lists filtered by caller and resources/read, public for the template list and discovery; stamped in pkg/middleware's outermost result layer so a result a middleware built is decided too

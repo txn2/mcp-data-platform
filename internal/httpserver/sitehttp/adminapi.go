@@ -78,11 +78,10 @@ func (a *adminAPI) domains(w http.ResponseWriter, r *http.Request) {
 
 // AdminDomainBody maps a hostname to a site environment or an application.
 type AdminDomainBody struct {
-	Hostname         string `json:"hostname" example:"shop.example.com"`
-	Site             string `json:"site,omitempty"`
-	Environment      string `json:"environment,omitempty"`
-	RequiresApproval *bool  `json:"requires_approval,omitempty"`
-	Application      string `json:"application,omitempty"`
+	Hostname    string `json:"hostname" example:"shop.example.com"`
+	Site        string `json:"site,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	Application string `json:"application,omitempty"`
 	// Public opens a site's domain to anyone (#2619); private otherwise.
 	Public bool `json:"public,omitempty"`
 }
@@ -109,7 +108,7 @@ func (a *adminAPI) addDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := a.rt.Service.AddDomain(r.Context(), a.actor(r), sitesvc.DomainRequest{
-		Hostname: in.Hostname, Site: in.Site, Environment: in.Environment, RequiresApproval: in.RequiresApproval, Application: in.Application,
+		Hostname: in.Hostname, Site: in.Site, Environment: in.Environment, Application: in.Application,
 		Public: in.Public,
 	})
 	if err != nil {

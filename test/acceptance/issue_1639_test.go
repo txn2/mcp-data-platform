@@ -204,35 +204,21 @@ func TestIssue1639_TheAuthorSurvivesAnOwnerTransfer(t *testing.T) {
 	t.Logf("after the transfer to %s, version 1 is still written by %s", devPeerEmailAddr, original)
 }
 
-// TestIssue1639_ARefusalIsTheOneGetGives is criterion 3: somebody who is
-// neither the owner nor an administrator is refused the history in exactly the
-// words they are refused the script, because naming the difference would
-// confirm the script exists to a caller who may not see it.
-func TestIssue1639_ARefusalIsTheOneGetGives(t *testing.T) {
+// TestIssue1639_TheHistoryIsReadByWhoeverReadsTheScript is criterion 3: the
+// history follows the rule get applies. Everyone signed in reads a script's
+// definition and, since #2941, finds it by its name alone.
+func TestIssue1639_TheHistoryIsReadByWhoeverReadsTheScript(t *testing.T) {
 	owner := connectAs(t, devOwnerAPIKey)
 	stranger := connectAs(t, devPeerAPIKey)
 	name := "acceptance-1639-private-" + unique1579()
 	createScript1639(t, owner, name)
 
-	versionsRes, versionsText, err := stranger.callRaw("manage_script",
-		map[string]any{"command": "versions", "name": name})
-	if err != nil {
-		t.Fatalf("manage_script command=versions: transport error: %v", err)
+	if got := stranger.call("manage_script", map[string]any{"command": "get", "name": name}); got["owner_email"] != devOwnerEmail {
+		t.Fatalf("get names %v as the owner, want %s", got["owner_email"], devOwnerEmail)
 	}
-	getRes, getText, err := stranger.callRaw("manage_script",
-		map[string]any{"command": "get", "name": name})
-	if err != nil {
-		t.Fatalf("manage_script command=get: transport error: %v", err)
+	if entries := versions1639(t, stranger, map[string]any{"name": name}); len(entries) == 0 {
+		t.Fatalf("someone who reads %s reads no history of it", name)
 	}
-	if !versionsRes.IsError || !getRes.IsError {
-		t.Fatalf("a stranger reached the script: versions error=%v (%s), get error=%v (%s)",
-			versionsRes.IsError, versionsText, getRes.IsError, getText)
-	}
-	if versionsText != getText {
-		t.Fatalf("the two refusals differ, which tells a stranger the script exists:\n  versions: %q\n  get:      %q",
-			versionsText, getText)
-	}
-	t.Logf("both refusals read: %s", getText)
 }
 
 // TestIssue1639_AnAdministratorReadsAnybodysHistory covers the other half of

@@ -29,6 +29,19 @@ type TestDatabases struct {
 	runners map[string]AppDBRunner
 	scopes  map[string][]string
 	closers []func()
+	notRun  bool
+}
+
+// NotRun reports whether the test was refused a database for a reason that is
+// not the script's: the server that makes them holds too many it could not
+// remove (#2937).
+func (d *TestDatabases) NotRun() bool {
+	if d == nil {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.notRun
 }
 
 // NewTestDatabases returns the throwaway databases of one test execution. ctx
@@ -69,6 +82,11 @@ func (d *TestDatabases) Open(connection string, schemas []string) error {
 	}
 	r, closeDB, err := d.open(d.ctx, connection, schemas)
 	if err != nil {
+		var not interface {
+			error
+			TestNotRun() bool
+		}
+		d.notRun = d.notRun || errors.As(err, &not) && not.TestNotRun()
 		return fmt.Errorf("building a test database for %q: %w", connection, err)
 	}
 	d.runners[connection], d.scopes[connection], d.closers = r, schemas, append(d.closers, closeDB)

@@ -67,7 +67,7 @@ func (l *Launcher) config() Config {
 }
 
 // Plan is Decide under the launcher's configuration.
-func (l *Launcher) Plan(seconds int, admin bool) (limit time.Duration, background bool, err error) {
+func (l *Launcher) Plan(seconds int, admin bool) (limit time.Duration, background bool, note string) {
 	return l.config().Decide(seconds, admin)
 }
 

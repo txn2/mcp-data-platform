@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
+	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
@@ -149,6 +150,9 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 		}
 	}
 	e := st.Environment(name)
+	if set.WhoMayRelease != nil {
+		e.WhoMayRelease = *set.WhoMayRelease
+	}
 	if set.RequiresApproval != nil {
 		e.RequiresApproval = *set.RequiresApproval
 	}
@@ -625,8 +629,8 @@ func createSite(t *testing.T, f *fixture) {
 // requireApproval adds a prod environment that requires approval.
 func requireApproval(t *testing.T, f *fixture, ctx context.Context) { //nolint:revive // the fixture leads
 	t.Helper()
-	yes := true
-	call(t, f, ctx, Input{Command: CmdEnvironment, Site: siteName, Environment: "prod", RequiresApproval: &yes})
+	_ = ctx
+	stored(f).Environment("prod").RequiresApproval = true // as one had it before who_may_release (#2938)
 }
 
 func publishTo(t *testing.T, f *fixture, env string) {
@@ -634,14 +638,14 @@ func publishTo(t *testing.T, f *fixture, env string) {
 	call(t, f, admin(), Input{Command: CmdPublish, Site: siteName, Environment: env, Files: files(indexName)})
 }
 
-// letAgentsMove turns agents_may_promote on for env (#2643), as an
+// letAgentsMove turns who_may_release anyone for env (#2643), as an
 // administrator does in the portal.
 func letAgentsMove(f *fixture, env string) {
 	f.store.mu.Lock()
 	defer f.store.mu.Unlock()
 	for _, s := range f.store.sites {
 		if e := s.Environment(env); e != nil {
-			e.AgentsMayPromote = true
+			e.WhoMayRelease = releasepolicy.Anyone
 		}
 	}
 }
@@ -726,9 +730,8 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	assert.Equal(t, "second", updated["description"])
 	assert.Equal(t, "jane@example.com", updated["owner_email"])
 
-	requires := true
-	do(Input{Command: CmdEnvironment, Site: siteName, Environment: "qa", RequiresApproval: &requires})
-	assert.True(t, stored(f).Environment("qa").RequiresApproval)
+	do(Input{Command: CmdEnvironment, Site: siteName, Environment: "qa", WhoMayRelease: "people"})
+	assert.Equal(t, releasepolicy.People, stored(f).Environment("qa").WhoMayRelease)
 	do(Input{Command: CmdEnvironment, Site: siteName, Environment: "stage", After: site.EnvDev})
 
 	published := do(Input{Command: CmdPublish, Site: siteName, Files: files(indexName), Note: "first"})
@@ -755,13 +758,12 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	assert.EqualValues(t, 1, rolled["release"])
 	assert.Equal(t, 1, stored(f).Environment(site.EnvDev).Release)
 
-	added := do(Input{Command: CmdAddDomain, Hostname: testHost, Site: siteName, Environment: "uat", RequiresApproval: &requires, After: "qa"})
+	added := do(Input{Command: CmdAddDomain, Hostname: testHost, Site: siteName, Environment: "uat", After: "qa"})
 	assert.Equal(t, testHost, added["hostname"])
 	require.NotNil(t, stored(f).Environment("uat"), "adding a domain creates its environment")
-	assert.True(t, stored(f).Environment("uat").RequiresApproval)
 	assert.Contains(t, do(Input{Command: CmdGet, Site: siteName})["addresses"], "uat")
 	public := true
-	letAgentsMove(f, "uat")
+	f.approvals.approved = true
 	assert.Equal(t, true, do(Input{Command: CmdSetDomain, Hostname: testHost, Public: &public})["public"])
 
 	domains, ok := do(Input{Command: CmdDomains})["domains"].([]any)
@@ -1289,7 +1291,7 @@ func TestSetEnvironment_PlaceAndMain(t *testing.T) {
 func TestDomainAccess(t *testing.T) {
 	f := newFixture()
 	createSite(t, f)
-	letAgentsMove(f, "prod")
+	f.approvals.approved = true
 	yes, no := true, false
 	call(t, f, admin(), Input{Command: CmdAddDomain, Site: siteName, Environment: "prod", Hostname: "beta.example.org"})
 	added := call(t, f, admin(), Input{Command: CmdAddDomain, Site: siteName, Environment: "prod", Hostname: "www.example.org", Public: &yes})
@@ -1554,7 +1556,7 @@ func TestRouting_2659(t *testing.T) {
 func TestDomainRole(t *testing.T) {
 	f := newFixture()
 	createSite(t, f)
-	letAgentsMove(f, "prod")
+	f.approvals.approved = true
 	yes := true
 	added := call(t, f, admin(), Input{Command: CmdAddDomain, Site: siteName, Environment: "prod", Hostname: "example.org", Primary: &yes})
 	assert.Equal(t, true, added["primary"])

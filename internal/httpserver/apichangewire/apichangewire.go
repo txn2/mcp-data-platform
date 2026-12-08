@@ -12,8 +12,10 @@ import (
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/apichangeapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/apireadopapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/catalogapi"
 	"github.com/txn2/mcp-data-platform/internal/apichange"
+	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/upstreamwarn"
@@ -130,6 +132,11 @@ func (f *Feature) Mount(mux *http.ServeMux, p *platform.Platform,
 	}
 	f.routes.Author = author
 	apichangeapi.Register(mux, auth(p), f.routes)
+	if db := p.DB(); db != nil {
+		apireadopapi.Register(mux, auth(p), apireadopapi.Config{
+			Marks: &apireadop.Store{DB: db}, Author: author, Audit: p.Audit().Logger(), Mutable: f.routes.Mutable,
+		})
+	}
 }
 
 // Start begins the scheduled checks.

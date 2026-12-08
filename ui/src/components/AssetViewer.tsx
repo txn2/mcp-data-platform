@@ -8,7 +8,7 @@ import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { isEditableContent } from "@/components/renderers/registry";
 import type { Asset } from "@/api/portal/types";
 import { type AssetViewerProps, type ViewMode } from "./assetviewer/types";
-import { AssetViewerActions } from "./assetviewer/AssetViewerActions";
+import { AssetViewerActions, sharesIt } from "./assetviewer/AssetViewerActions";
 import { AssetContentView } from "./assetviewer/AssetContentView";
 import { AssetMetadataSidebar } from "./assetviewer/AssetMetadataSidebar";
 import {
@@ -336,6 +336,7 @@ export function AssetViewer({
           afterVersion={<KnowledgeBacklinksButton urn={`mcp:asset:${asset.id}`} onNavigate={onNavigate} compact={isMobile} />}
           phone={phoneViewer({
             isOwner,
+            sharePermission,
             canShare,
             ownsAssets: portal.assets === "own",
             copyMutation,
@@ -463,6 +464,7 @@ function updatedOn(iso: string): string {
  * rest in More, each only where the desktop offers it. */
 function phoneViewer(p: {
   isOwner: boolean;
+  sharePermission?: SharePermission;
   canShare: boolean;
   ownsAssets: boolean;
   copyMutation?: { isPending?: boolean };
@@ -480,7 +482,7 @@ function phoneViewer(p: {
   return {
     actions: (
       <>
-        {p.isOwner && p.canShare && (
+        {p.canShare && sharesIt(p) && (
           <Button variant="outline" size="icon-sm" onClick={p.onShare} aria-label="Share" title="Share">
             <Share2 />
           </Button>

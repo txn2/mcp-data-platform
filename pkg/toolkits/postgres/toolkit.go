@@ -110,6 +110,8 @@ type conn struct {
 	outboxes sync.Map
 	// explain runs EXPLAIN for PlatformQueryIDs; nil runs it on the pool.
 	explain explainFunc
+	// lastSweep is how removing leftover test databases last went (#2937).
+	lastSweep atomic.Pointer[swept]
 	// runPool is the pool an application's run role logs in on (#2539);
 	// nil when no toolkit built the connection.
 	runPool func(ctx context.Context, c *conn, application, environment string) (*pgxpool.Pool, bool, error)

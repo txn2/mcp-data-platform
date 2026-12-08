@@ -69,8 +69,8 @@ func (s *site2687) serves(t *testing.T, host, target string) {
 // serves the release.
 func TestIssue2687_TheWWWDomainRedirectsToThePrimaryKeepingPathAndQuery(t *testing.T) {
 	s := newSite2687(t)
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.bare, "public": true, "primary": true})
-	added := s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.www, "public": true, "mode": "redirect"})
+	addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.bare, "primary": true})
+	added := addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.www, "mode": "redirect"})
 	if added["mode"] != "redirect" || added["redirects_to"] != s.bare {
 		t.Fatalf("add_domain answered %v", added)
 	}
@@ -92,8 +92,8 @@ func TestIssue2687_TheWWWDomainRedirectsToThePrimaryKeepingPathAndQuery(t *testi
 // and the bare domain a redirect, with no new release, turns it around.
 func TestIssue2687_TheReverseConfigurationIsTheMirrorImage(t *testing.T) {
 	s := newSite2687(t)
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.bare, "public": true, "primary": true})
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.www, "public": true, "mode": "redirect"})
+	addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.bare, "primary": true})
+	addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.www, "mode": "redirect"})
 	s.redirect(t, s.www, http.MethodGet, "/")
 
 	s.admin.call("manage_site", map[string]any{"command": "set_domain", "hostname": s.www, "primary": true})
@@ -143,8 +143,8 @@ func TestIssue2687_APrimaryOthersRedirectToIsNotRemoved(t *testing.T) {
 // read and the administrator's domain list each show every domain's role.
 func TestIssue2687_PromoteLeavesTheRolesAndEveryReadShowsThem(t *testing.T) {
 	s := newSite2687(t)
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.bare, "public": true, "primary": true})
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.www, "public": true, "mode": "redirect"})
+	addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.bare, "primary": true})
+	addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.www, "mode": "redirect"})
 	files := []map[string]any{{"path": "index.html", "content": s.releaseBody + " two"}}
 	s.admin.call("manage_site", map[string]any{"command": "publish", "site": s.name, "files": files})
 	s.admin.call("manage_site", map[string]any{"command": "promote", "site": s.name, "from": "dev", "to": "prod"})
@@ -189,7 +189,7 @@ func TestIssue2687_PromoteLeavesTheRolesAndEveryReadShowsThem(t *testing.T) {
 func TestIssue2687_ARedirectToAPrivatePrimaryAsksForTheSignIn(t *testing.T) {
 	s := newSite2687(t)
 	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.bare, "primary": true})
-	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.www, "public": true, "mode": "redirect"})
+	addPublic2938(t, s.admin, map[string]any{"site": s.name, "environment": "prod", "hostname": s.www, "mode": "redirect"})
 	got := pollUntil2518(t, func() (pageResponse, bool) {
 		r := onHost(t, s.www, http.MethodGet, "/a", nil, "")
 		return r, r.status != http.StatusNotFound || !strings.Contains(r.body, "not published")

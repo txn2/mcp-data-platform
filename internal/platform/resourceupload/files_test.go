@@ -211,3 +211,39 @@ func TestMountPortalFrom(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, PortalRoute, http.NoBody))
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
+
+// TestUpload_NamesAreFiledAsACreateFilesThem (#2945): a name in the URL is
+// normalized, and only then checked.
+func TestUpload_NamesAreFiledAsACreateFilesThem(t *testing.T) {
+	f := newService()
+	issued, err := f.svc.Issue(context.Background(), manyFiles(9), person, "u-1")
+	require.NoError(t, err)
+	tok := tokenOf(t, issued.URL)
+	put := func(name string) (string, error) {
+		res, _, err := f.svc.Upload(context.Background(), tok, name, bytes.NewReader(zipBytes(20)), 20)
+		if err != nil {
+			return "", err
+		}
+		return res.Filename, nil
+	}
+	for name, want := range map[string]string{
+		"Team-Photo.ZIP": "team-photo.zip", "spring gala 1.zip": "spring-gala-1.zip", "A_b.zip": "a_b.zip",
+	} {
+		got, err := put(name)
+		require.NoError(t, err, name)
+		assert.Equal(t, want, got)
+	}
+	for name, why := range map[string]string{
+		"RUN.EXE": `".exe"`, "???": "only invalid characters", "..": "plain file name", "a/b.zip": "plain file name",
+		`a\b.zip`: "plain file name", "a\x00.zip": "plain file name",
+	} {
+		_, err := put(name)
+		require.ErrorIs(t, err, ErrBadName, name)
+		assert.Contains(t, err.Error(), why, name)
+	}
+
+	one, err := f.svc.Issue(context.Background(), request(100), person, "u-1")
+	require.NoError(t, err)
+	_, _, err = f.svc.Upload(context.Background(), tokenOf(t, one.URL), "Site.ZIP", bytes.NewReader(zipBytes(20)), 20)
+	require.NoError(t, err, "the link's own file, in capitals")
+}

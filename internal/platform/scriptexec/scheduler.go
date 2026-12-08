@@ -12,6 +12,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/schedulefire"
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
@@ -74,10 +76,20 @@ type schedulerConfig struct {
 	// that is quietly not keeping its cadence is visible without reading the
 	// table (#1307). Nil is a no-op.
 	metrics *observability.Metrics
+	// refusals records the fires that do not run and told tells of the first
+	// of them (#2936); nil records or tells nothing.
+	refusals refusalStore
+	told     func(ctx context.Context, run *script.Run, sc *script.Script, res script.RunResult)
 	// interval overrides defaultMaterializeEvery (EnvMaterializeEvery), and
 	// now overrides the clock, a testing hook.
 	interval time.Duration
 	now      func() time.Time
+}
+
+// refusalStore is where fires that do not run are kept (firestore.Store).
+type refusalStore interface {
+	Record(ctx context.Context, run *script.Run, reason string) (bool, error)
+	End(ctx context.Context, scheduleID string)
 }
 
 // scheduler turns due schedules into runs.
@@ -200,7 +212,22 @@ func (s *scheduler) materialize(ctx context.Context, sched *script.Schedule, now
 		return
 	}
 	adv := script.ScheduleAdvance{ID: sched.ID, From: sched.NextRunAt, Next: fire.Next, Missed: fire.Missed}
-	if run := s.buildRun(ctx, sched, fire.At, cronSpec); run != nil {
+	run, sc, err := s.buildRun(ctx, sched, fire.At)
+	switch refusal := schedulefire.Refused(err); {
+	case refusal != nil:
+		// The fire was not executable. It is recorded, and counted as missed
+		// rather than dropped silently.
+		if !s.refuse(ctx, sched, sc, run, refusal) {
+			return
+		}
+		adv.Missed++
+	case err != nil:
+		// The platform could not find out, so the schedule stays due and the
+		// next pass asks again.
+		slog.WarnContext(ctx, "scripts: resolving a due schedule failed; it is tried again",
+			logKeyScheduleID, logsan.SanitizeForLog(sched.ID), logKeyError, logsan.SanitizeForLog(err.Error()))
+		return
+	default:
 		if !s.insert(ctx, sched, run) {
 			// The write failed rather than conflicted, so this fire has not
 			// been recorded anywhere. The schedule is deliberately NOT advanced
@@ -209,42 +236,34 @@ func (s *scheduler) materialize(ctx context.Context, sched *script.Schedule, now
 			// to write.
 			return
 		}
+		if s.cfg.refusals != nil {
+			s.cfg.refusals.End(ctx, sched.ID)
+		}
 		// Only a fire that produced a row stamps last_fire_at. A refused fire
 		// leaving that stamp behind would show a schedule as having last run at
 		// a moment it ran nothing, which is the exact question the field exists
 		// to answer.
 		adv.Fired = fire.At
-	} else {
-		// The fire was not executable. It is counted as missed rather than
-		// dropped silently, so a schedule attached to a script nothing may
-		// execute reads as a schedule that is not producing anything.
-		adv.Missed++
 	}
 	s.advance(ctx, sched, adv)
 }
 
-// buildRun assembles the run one fire produces, or nil when the fire must not
-// produce one. Every refusal is logged, because a schedule that stops producing
-// without saying why is the failure this whole surface exists to prevent.
-func (s *scheduler) buildRun(ctx context.Context, sched *script.Schedule, fire time.Time, cronSpec script.Cron) *script.Run {
-	sc, v, err := s.current(ctx, sched)
+// buildRun assembles the run one fire produces. With a *schedulefire.RefusedError
+// the run is what that refusal is recorded as.
+func (s *scheduler) buildRun(ctx context.Context, sched *script.Schedule, fire time.Time) (*script.Run, *script.Script, error) {
+	sc, err := s.cfg.scripts.GetByID(ctx, sched.ScriptID)
 	if err != nil {
-		refuse(sched, err)
-		return nil
+		return nil, nil, fmt.Errorf("reading the script failed: %w", err)
 	}
-	params, err := script.BindScheduleParams(v.Params, sched.Params, fire, cronSpec.Location())
-	if err != nil {
-		refuse(sched, fmt.Errorf("its bound parameters no longer satisfy the script's contract: %w", err))
-		return nil
+	if sc == nil {
+		return nil, nil, errors.New("the script this schedule belongs to no longer exists")
 	}
 	runID, err := pkgsession.GenerateScriptSessionID()
 	if err != nil {
-		refuse(sched, fmt.Errorf("minting a run id failed: %w", err))
-		return nil
+		return nil, nil, fmt.Errorf("minting a run id failed: %w", err)
 	}
 	run := &script.Run{
-		ID: runID, ScriptID: sc.ID, VersionID: v.ID, Version: v.Version,
-		ScheduleID: sched.ID, Trigger: script.TriggerSchedule, Params: params,
+		ID: runID, ScriptID: sc.ID, ScheduleID: sched.ID, Trigger: script.TriggerSchedule,
 		// The schedule's author is who asked for this cadence, and so is who
 		// asked for every run of it. Attribution of the EXECUTION is separate:
 		// the run authenticates as the script's own principal, presenting the
@@ -253,38 +272,38 @@ func (s *scheduler) buildRun(ctx context.Context, sched *script.Schedule, fire t
 		FireTime:    fire, ScheduledFor: fire,
 		Environment: sched.Environment,
 	}
-	// The one gate, asked the same question the worker will ask it again at
-	// execution. Asking here too keeps a schedule from filling the queue with
-	// runs that are certain to be refused.
-	if refusal := script.RefuseRun(sc); refusal != nil {
-		refuse(sched, refusal)
-		return nil
+	v, params, err := schedulefire.Reader{Environments: s.cfg.environments, Saved: s.cfg.versions}.Resolve(ctx, sc, sched, fire)
+	if err != nil {
+		return run, sc, err //nolint:wrapcheck // the refusal is read by type, and its sentence recorded
 	}
-	return run
+	run.VersionID, run.Version, run.Params = v.ID, v.Version, params
+	return run, sc, nil
 }
 
-// current resolves the script a schedule names and the version a fire
-// executes in the schedule's environment (#2696).
-func (s *scheduler) current(ctx context.Context, sched *script.Schedule) (*script.Script, *script.Version, error) {
-	sc, err := s.cfg.scripts.GetByID(ctx, sched.ScriptID)
+// refuse records a fire that does not run (#2936) and reports whether it was
+// recorded. The first of a stretch is told as any failed scheduled run is,
+// unless the script was taken out of service, which is a decision already made.
+func (s *scheduler) refuse(ctx context.Context, sched *script.Schedule, sc *script.Script, run *script.Run, why *schedulefire.RefusedError) bool {
+	slog.WarnContext(ctx, "scripts: a schedule came due and produced no run", // #nosec G706 -- structured slog call; ids sanitized
+		logKeyScheduleID, logsan.SanitizeForLog(sched.ID), "script_id", logsan.SanitizeForLog(sched.ScriptID),
+		"reason", logsan.SanitizeForLog(why.Reason))
+	if s.cfg.refusals == nil {
+		return true
+	}
+	first, err := s.cfg.refusals.Record(ctx, run, why.Reason)
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading the script failed: %w", err)
+		slog.WarnContext(ctx, "scripts: recording a refused fire failed; it is tried again",
+			logKeyScheduleID, logsan.SanitizeForLog(sched.ID), logKeyError, logsan.SanitizeForLog(err.Error()))
+		return false
 	}
-	if sc == nil {
-		return nil, nil, errors.New("the script this schedule belongs to no longer exists")
+	if !first {
+		return true
 	}
-	version, err := appenv.RunVersionIn(ctx, s.cfg.environments, sc, sched.Environment)
-	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the resolver's sentence is the refusal
+	s.cfg.metrics.RecordScriptRunFailure(ctx, runstate.CauseRefused)
+	if s.cfg.told != nil && script.RefuseRun(sc) == nil {
+		s.cfg.told(ctx, run, sc, script.RunResult{Status: script.RunStatusFailed, Error: why.Reason, Cause: runstate.CauseRefused})
 	}
-	v, err := s.cfg.versions.GetVersion(ctx, sc.ID, version)
-	if err != nil {
-		return nil, nil, fmt.Errorf("reading the script's current version failed: %w", err)
-	}
-	if v == nil {
-		return nil, nil, errors.New("the script's current version is missing from its history")
-	}
-	return sc, v, nil
+	return true
 }
 
 // insert writes the run and reports whether the fire was recorded — as a run,
@@ -342,14 +361,6 @@ func (s *scheduler) scriptLabel(ctx context.Context, scriptID string) string {
 		return scriptID
 	}
 	return sc.Name
-}
-
-// refuse logs a fire that produced no run.
-func refuse(sched *script.Schedule, reason error) {
-	slog.Warn("scripts: a schedule came due and produced no run", // #nosec G706 -- structured slog call; ids sanitized
-		logKeyScheduleID, logsan.SanitizeForLog(sched.ID),
-		"script_id", logsan.SanitizeForLog(sched.ScriptID),
-		"reason", logsan.SanitizeForLog(reason.Error()))
 }
 
 // refuseCadence handles a schedule whose timing cannot be computed, and decides

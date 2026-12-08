@@ -1,4 +1,4 @@
-import type { Share, SharePermission } from "@/api/portal/types";
+import type { RemovedShare, Share, SharePermission } from "@/api/portal/types";
 import { compareOrdinal } from "@/lib/sortByName";
 
 /**
@@ -51,11 +51,45 @@ export function groupShares(shares: Share[], now: number): ShareGroups {
   const byCreated = (a: Share, b: Share) => compareOrdinal(a.created_at, b.created_at);
   const links = active.filter((s) => isGeneralLink(s, now)).sort(byCreated);
   return {
-    grants: active.filter(named).sort(byCreated),
+    grants: onePerRecipient(active.filter(named).sort(byCreated)),
     link: links[links.length - 1],
     otherLinks: links.slice(0, -1).reverse(),
     posts: active.filter((s) => !named(s) && posted(s)).sort((a, b) => byCreated(b, a)),
   };
+}
+
+/** recipientKey is who a grant names, as the dialog tells recipients apart. */
+export function recipientKey(s: Share): string {
+  return s.shared_with_persona ? `g:${s.shared_with_persona}` : `p:${recipientOf(s).toLowerCase()}`;
+}
+
+/**
+ * onePerRecipient is one grant for each person or group: the one that lets
+ * them do most, where older versions made several (#2947).
+ */
+function onePerRecipient(grants: Share[]): Share[] {
+  const by = new Map<string, Share>();
+  for (const g of grants) {
+    const held = by.get(recipientKey(g));
+    if (!held || (held.permission === "viewer" && g.permission === "editor")) by.set(recipientKey(g), g);
+  }
+  return [...by.values()];
+}
+
+/** removedText is the toast after access was removed, saying what still lets them in (#2947). */
+export function removedText(name: string, left: RemovedShare | undefined): string {
+  if (left?.unchecked) return `Removed ${name}. Whether they can still open this could not be checked.`;
+  const still = left?.still_opens ?? [];
+  if (still.length === 0) return `Removed ${name}`;
+  if (still.length === 1 && still[0]!.startsWith("through ")) return `Removed ${name}. They can still open this ${still[0]}.`;
+  return `Removed ${name}. They can still open this: ${still.join("; ")}.`;
+}
+
+/** changeNote is what adding someone who already has access does to it. */
+export function changeNote(name: string, now: SharePermission, next: SharePermission): { text: string; lowers: boolean } {
+  const can = now === "editor" ? "can edit" : "can view";
+  if (now === next) return { text: `${name} ${can} this already.`, lowers: false };
+  return { text: `${name} ${can} this now. Saving changes that to ${roleLabel(next)}.`, lowers: now === "editor" };
 }
 
 /** generalMode is the mode General access reads. */

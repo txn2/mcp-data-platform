@@ -29,7 +29,7 @@ import (
 // /api/v1/portal/sites/{site}/environments/{name} takes keep_releases in a JSON
 // body as an integer or the string "default". manage_site takes command, site,
 // environment, hostname and note as strings, base and release as integers,
-// public and requires_approval as booleans, and files as a list of objects whose
+// public as a boolean, and files as a list of objects whose
 // content is utf-8 text and whose delete is a boolean. The admin route POST
 // /api/v1/admin/sites/retention/run takes mode ("report" or "delete") and site
 // as strings in a JSON body. GET /api/v1/portal/sites/{site}/compare takes from
@@ -525,7 +525,7 @@ func TestIssue2602_PinnedAndPendingReleasesAreKept(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2602e-")
 	publishChain2602(t, s, 3)
 	admin := connectAs(t, keyAdmin2604)
-	s.setEnv(t, keyAdmin2604, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	s.setEnv(t, keyOwner2604, "stage", map[string]any{})
 	agentsMayPromote2643(t, s.name, "stage") // the rollback below is about retention (#2643)
 

@@ -24,7 +24,7 @@ import type { ScriptEndpoint } from "@/api/portal/hooks/scriptEndpoint";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 import { EndpointEditor, EndpointHandler, SaveWarning } from "./EndpointHandler";
 import { FormPublish } from "./endpoints/FormPublish";
+import { formatWhen } from "./runFormat";
 import { HandlerTypeBadge } from "./HandlerTypeBadge";
 import { ScheduleHandler, scheduleHeadline } from "./ScheduleHandler";
 import { AddWebhook, WebhookHandler } from "./WebhookHandler";
@@ -268,15 +269,48 @@ function HandlerItem({
         />
         <HandlerTypeBadge type={handler.type} />
         <span className="min-w-0 flex-1 truncate">{handlerTarget(handler)}</span>
-        <Badge variant={handler.enabled ? "success" : "muted"}>{handler.enabled ? "On" : "Off"}</Badge>
+        <HandlerState handler={handler} />
       </button>
+      <CannotRun handler={handler} />
       {open && (
         <div className="space-y-4 border-t px-3 py-3">
+          {handler.enabled && handler.runs_version !== undefined && (
+            <p className="text-xs text-muted-foreground">Runs version {String(handler.runs_version)}.</p>
+          )}
           <HandlerPanel scriptId={scriptId} contract={contract} handler={handler} />
           {handler.kind !== "integration" && <DeleteHandler handler={handler} />}
         </div>
       )}
     </li>
+  );
+}
+
+/** cannotRun is why a handler that is on starts nothing (#2936), "" when it runs. */
+function cannotRun(h: HandlerDetail): string {
+  return h.enabled ? String(h.cannot_run ?? "") : "";
+}
+
+function HandlerState({ handler }: { handler: HandlerDetail }) {
+  if (cannotRun(handler)) return <Badge variant="danger">Cannot run</Badge>;
+  return <Badge variant={handler.enabled ? "success" : "muted"}>{handler.enabled ? "On" : "Off"}</Badge>;
+}
+
+// CannotRun says, without opening the row, why nothing a handler starts runs
+// (#2936), and when a schedule last did.
+function CannotRun({ handler }: { handler: HandlerDetail }) {
+  const why = cannotRun(handler);
+  if (!why) return null;
+  const last = handler.kind === "schedule" ? scheduleOf(handler).last_fire_at : undefined;
+  return (
+    <div className="px-3 pb-3">
+      <Alert variant="destructive" data-testid="handler-cannot-run">
+        <AlertTitle>The {HANDLER_TYPE_LABELS[handler.type].toLowerCase()} cannot run.</AlertTitle>
+        <AlertDescription>
+          {why.charAt(0).toUpperCase()}
+          {why.slice(1)}.{last && ` It has not run since ${formatWhen(last)}.`}
+        </AlertDescription>
+      </Alert>
+    </div>
   );
 }
 

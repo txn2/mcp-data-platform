@@ -22,6 +22,7 @@ import (
 //   - appdb_health_invalid_indexes, appdb_health_unused_indexes
 //   - appdb_health_dead_tuple_ratio  the highest of a table holding 1,000 rows or more
 //   - appdb_health_cache_hit_ratio
+//   - appdb_health_leftover_test_databases
 //   - appdb_health_schema_drift_objects  across the schemas that could be checked
 //
 // Cardinality: connection is an operator-configured name. No table, role or
@@ -44,6 +45,7 @@ type AppDBHealthSample struct {
 	InvalidIndexes    int64
 	UnusedIndexes     int64
 	DriftObjects      int64
+	TestLeftovers     int64
 	DeadTupleRatio    float64
 	CacheHitRatio     float64
 }
@@ -70,6 +72,7 @@ var (
 		"blocked_sessions":             {"Sessions waiting on a lock another session holds.", func(s AppDBHealthSample) int64 { return s.Blocked }},
 		"invalid_indexes":              {"Indexes a failed concurrent build left invalid.", func(s AppDBHealthSample) int64 { return s.InvalidIndexes }},
 		"unused_indexes":               {"Indexes never scanned since the statistics were reset that back no constraint.", func(s AppDBHealthSample) int64 { return s.UnusedIndexes }},
+		"leftover_test_databases":      {"Test databases the application database's server still holds because they could not be removed.", func(s AppDBHealthSample) int64 { return s.TestLeftovers }},
 		"schema_drift_objects":         {"Objects whose live definition differs from what the applied migrations build, across the schemas that could be checked.", func(s AppDBHealthSample) int64 { return s.DriftObjects }},
 	}
 	appdbHealthFloats = map[string]struct {

@@ -510,6 +510,9 @@ const (
 	// OriginAccessRequest is the person share an owner's approval of a request
 	// for access created (#2090).
 	OriginAccessRequest ShareOrigin = "access_request"
+	// OriginEditor is a share an editor of the asset made (#2940). Its maker
+	// may lose their own access, so having made it opens nothing for them.
+	OriginEditor ShareOrigin = "editor"
 )
 
 // ShareAccessMode determines who may open a share token. The mode domain and

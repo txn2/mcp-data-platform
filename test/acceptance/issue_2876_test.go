@@ -103,7 +103,7 @@ func TestIssue2876_ApprovalEmailsReachAnAdministratorWithSharesOff(t *testing.T)
 	}
 
 	s := newSite2604(t, keyOwner2604, "acc2876-approve-")
-	s.setEnv(t, s.key, "prod", map[string]any{"requires_approval": true})
+	sendsToApprovals2938(t, s.name, "prod")
 	s.publish(t, s.key, "one")
 	status, got := s.rest(t, s.key, http.MethodPost, "/promote", map[string]any{"from": "dev", "to": "prod", "reason": "acceptance 2876"})
 	want2559(t, "the owner promoting to prod", status, http.StatusOK, got)

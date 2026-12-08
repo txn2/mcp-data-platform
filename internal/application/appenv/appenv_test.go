@@ -46,14 +46,14 @@ func TestRunVersionIn(t *testing.T) {
 
 // An environment that requires approval runs what its release pins, however
 // it is named, and nothing it does not hold.
-func TestRunVersionIn_AnEnvironmentThatRequiresApproval(t *testing.T) {
+func TestRunVersionIn_AnEnvironmentThatRunsReleasedVersionsOnly(t *testing.T) {
 	ctx := context.Background()
 	sc := &script.Script{ID: "s1", Name: "api", Version: 5}
 	for _, env := range []string{"", "prod"} {
-		_, err := RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, RequiresApproval: true}}, sc, env)
+		_, err := RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, ReleasedOnly: true}}, sc, env)
 		require.ErrorIs(t, err, ErrNotReleased)
 		require.ErrorContains(t, err, "script api does not run")
-		v, err := RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, RequiresApproval: true, Version: 3}}, sc, env)
+		v, err := RunVersionIn(ctx, resolver{res: &Script{OK: true, Environment: "prod", Last: true, ReleasedOnly: true, Version: 3}}, sc, env)
 		require.NoError(t, err)
 		assert.Equal(t, 3, v, "the pinned version, whatever the script row holds")
 	}
@@ -69,7 +69,7 @@ func TestRunVersionIn_AnEnvironmentThatRequiresApproval(t *testing.T) {
 func TestForRun_AVersionTheEnvironmentDoesNotHold(t *testing.T) {
 	ctx := context.Background()
 	gated := func(pin int) Resolver {
-		return resolver{res: &Script{OK: true, Environment: "prod", RequiresApproval: true, Version: pin}}
+		return resolver{res: &Script{OK: true, Environment: "prod", ReleasedOnly: true, Version: pin}}
 	}
 	for pin, want := range map[int]error{0: ErrNotReleased, 3: ErrNotReleased, 4: nil, 5: nil} {
 		_, _, err := ForRun(ctx, gated(pin), &script.Run{ScriptID: "s1", Version: 4})

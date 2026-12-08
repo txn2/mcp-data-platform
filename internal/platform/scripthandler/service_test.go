@@ -371,9 +371,9 @@ func TestScheduleHandlers_ADeploymentWithNoScheduleStore(t *testing.T) {
 func TestScheduleNote(t *testing.T) {
 	runs := &script.Script{Enabled: true, Status: script.StatusActive}
 	stopped := &script.Script{Enabled: false, Status: script.StatusActive}
-	assert.Contains(t, scheduleNote(stopped, &script.Schedule{Enabled: true}), "nothing will execute this script: the script is disabled")
-	assert.Contains(t, scheduleNote(runs, &script.Schedule{Enabled: false}), "disabled; enable it with command=handler_enable")
-	assert.Contains(t, scheduleNote(runs, &script.Schedule{Enabled: true}), "as the script's own principal")
+	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), stopped, &script.Schedule{Enabled: true}), "nothing will execute this script: the script is disabled")
+	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), runs, &script.Schedule{Enabled: false}), "disabled; enable it with command=handler_enable")
+	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true}), "as the script's own principal")
 }
 
 // TestSameSchedule is how an import matches a bundle's schedule to one the

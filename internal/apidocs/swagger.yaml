@@ -2441,6 +2441,36 @@ definitions:
         example: Vectorline
         type: string
     type: object
+  apireadop.Operation:
+    properties:
+      added_at:
+        type: string
+      added_by:
+        example: sam@example.com
+        type: string
+      method:
+        example: POST
+        type: string
+      path:
+        example: /reports/search
+        type: string
+    type: object
+  apireadopapi.Listing:
+    properties:
+      operations:
+        items:
+          $ref: '#/definitions/apireadop.Operation'
+        type: array
+    type: object
+  apireadopapi.Mark:
+    properties:
+      method:
+        example: POST
+        type: string
+      path:
+        example: /reports/search
+        type: string
+    type: object
   apiroutesapi.connectionListResponse:
     properties:
       connections:
@@ -3420,6 +3450,11 @@ definitions:
         type: integer
       size_bytes:
         type: integer
+      test_leftovers:
+        description: |-
+          TestLeftovers is how many test databases its server could not remove
+          (#2937), for a connection whose test databases are on its own server.
+        type: integer
       transaction_id_age:
         type: integer
       unused_indexes:
@@ -3772,11 +3807,6 @@ definitions:
       ended:
         type: integer
     type: object
-  apphttp.environmentPatch:
-    properties:
-      requires_approval:
-        type: boolean
-    type: object
   apphttp.environmentRequest:
     properties:
       after:
@@ -3786,7 +3816,7 @@ definitions:
       name:
         example: stage
         type: string
-      requires_approval:
+      released_only:
         type: boolean
       schema:
         description: |-
@@ -3794,6 +3824,14 @@ definitions:
           the last environment's structure; empty gives it
           <schema>_<environment>.
         example: orders_dev
+        type: string
+      who_may_release:
+        description: |-
+          WhoMayRelease is who releases into it (#2938), anyone when empty;
+          ReleasedOnly makes it run only what its release holds.
+        enum:
+        - anyone
+        - people
         type: string
     type: object
   apphttp.identityRequest:
@@ -4187,10 +4225,10 @@ definitions:
         description: Release is the release it runs, 0 for none yet.
         example: 8
         type: integer
-      requires_approval:
+      released_only:
         description: |-
-          RequiresApproval makes an agent's promote or rollback into it wait on a
-          person, as a site environment's does.
+          ReleasedOnly makes the environment run only the script versions its
+          release holds (#2938).
         type: boolean
       schema:
         description: |-
@@ -4203,6 +4241,26 @@ definitions:
         type: string
       updated_by:
         example: jane@example.com
+        type: string
+      who_may_release:
+        description: |-
+          WhoMayRelease is who releases, promotes and rolls back into it (#2938):
+          anyone who manages the application, agents and scripts included, or
+          people, where a person does it in the portal.
+        enum:
+        - anyone
+        - people
+        example: people
+        type: string
+    type: object
+  application.EnvironmentRules:
+    properties:
+      released_only:
+        type: boolean
+      who_may_release:
+        enum:
+        - anyone
+        - people
         type: string
     type: object
   application.Part:
@@ -5174,6 +5232,133 @@ definitions:
           implicit for the reason Hidden is: a short list read as a complete one
           is the mistake this surface exists to prevent.
         type: boolean
+    type: object
+  assetshare.Change:
+    properties:
+      editors_share:
+        example: false
+        type: boolean
+    type: object
+  assetshare.Removed:
+    properties:
+      status:
+        example: revoked
+        type: string
+      still_opens:
+        description: |-
+          StillOpens is what still lets the person, or the group, open the asset
+          (#2947): each a phrase that completes "They can still open this: ".
+          Empty when nothing does.
+        example:
+        - the analyst group has access
+        items:
+          type: string
+        type: array
+      unchecked:
+        description: Unchecked says what is left could not be read.
+        type: boolean
+    type: object
+  assetshare.Role:
+    enum:
+    - none
+    - editor
+    - owner
+    type: string
+    x-enum-varnames:
+    - RoleNone
+    - RoleEditor
+    - RoleOwner
+  assetshare.SharedWith:
+    properties:
+      access_count:
+        example: 3
+        type: integer
+      access_mode:
+        allOf:
+        - $ref: '#/definitions/portaldomain.ShareAccessMode'
+        example: restricted
+      asset_id:
+        example: asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+      collection_id:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        example: alice@example.com
+        type: string
+      expires_at:
+        type: string
+      hide_expiration:
+        example: false
+        type: boolean
+      id:
+        example: share_01HK7R9B
+        type: string
+      last_accessed_at:
+        type: string
+      mine:
+        description: Mine says the caller may take it away.
+        example: true
+        type: boolean
+      notice_text:
+        example: Proprietary & Confidential
+        type: string
+      origin:
+        allOf:
+        - $ref: '#/definitions/portaldomain.ShareOrigin'
+        example: explicit
+      permission:
+        allOf:
+        - $ref: '#/definitions/portaldomain.SharePermission'
+        example: viewer
+      posted_to:
+        description: |-
+          PostedTo names the channel a channel_post share's link was posted to,
+          as the person sharing chose it: "#general on slack". Empty for every
+          other origin.
+        example: '#general on slack'
+        type: string
+      prompt_id:
+        type: string
+      resource_id:
+        description: ResourceID is a managed resource the share is for (#2258).
+        type: string
+      revoked:
+        example: false
+        type: boolean
+      shared_with_email:
+        example: bob@example.com
+        type: string
+      shared_with_persona:
+        description: |-
+          SharedWithPersona names the persona the share is addressed to (#2089):
+          every person whose roles resolve to it when they open the item, decided
+          then rather than when the share was made. Exclusive with the user and
+          email recipients.
+        example: finance
+        type: string
+      shared_with_user_id:
+        type: string
+      token:
+        example: tk_a1b2c3d4e5f6
+        type: string
+    type: object
+  assetshare.State:
+    properties:
+      editors_share:
+        description: EditorsShare is the owner's setting.
+        example: true
+        type: boolean
+      owner_email:
+        description: OwnerEmail is who to ask when the role is none.
+        example: dana@example.com
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/assetshare.Role'
+        description: Role is owner, editor or none.
+        example: editor
     type: object
   assetstatus.Event:
     properties:
@@ -12610,6 +12795,16 @@ definitions:
         example: tk_a1b2c3d4e5f6
         type: string
     type: object
+  portal.SharePermission:
+    enum:
+    - viewer
+    - editor
+    - viewer
+    - editor
+    type: string
+    x-enum-varnames:
+    - PermissionViewer
+    - PermissionEditor
   portal.SharePersona:
     properties:
       display_name:
@@ -13544,11 +13739,21 @@ definitions:
     type: object
   portal.shareResponse:
     properties:
+      outcome:
+        description: |-
+          Outcome is created, changed or unchanged, and Was the permission the
+          recipient held before, for an asset's share (#2947).
+        example: created
+        type: string
       share:
         $ref: '#/definitions/portal.Share'
       share_url:
         example: https://platform.example.com/portal/view/abc123
         type: string
+      was:
+        allOf:
+        - $ref: '#/definitions/portal.SharePermission'
+        example: viewer
     type: object
   portal.statusResponse:
     properties:
@@ -14291,12 +14496,14 @@ definitions:
     - public_link_login
     - channel_post
     - access_request
+    - editor
     type: string
     x-enum-varnames:
     - OriginExplicit
     - OriginPublicLinkLogin
     - OriginChannelPost
     - OriginAccessRequest
+    - OriginEditor
   portaldomain.SharePermission:
     enum:
     - viewer
@@ -14326,6 +14533,22 @@ definitions:
       reason:
         type: string
       version:
+        type: integer
+    type: object
+  postgres.LeftoverDB:
+    properties:
+      created_at:
+        type: string
+      half_removed:
+        description: |-
+          HalfRemoved is one whose removal began and was interrupted: nothing can
+          connect to it, and its files are still on disk.
+        type: boolean
+      name:
+        example: mcpc_1765100000_0123456789abcdef
+        type: string
+      size_bytes:
+        example: 8388608
         type: integer
     type: object
   postgres.Lock:
@@ -14457,6 +14680,34 @@ definitions:
         items:
           $ref: '#/definitions/postgres.unheldSchema'
         type: array
+    type: object
+  postgres.TestLeftovers:
+    properties:
+      connection:
+        description: |-
+          Connection is the one whose server it is: the connection's own, or its
+          test_connection.
+        example: orders-dev
+        type: string
+      databases:
+        items:
+          $ref: '#/definitions/postgres.LeftoverDB'
+        type: array
+      error:
+        type: string
+      every_seconds:
+        description: EverySeconds is how often it is tried.
+        example: 600
+        type: integer
+      limit:
+        example: 20
+        type: integer
+      stopped:
+        description: Stopped says no test database is made here until some are removed.
+        type: boolean
+      tried_at:
+        description: TriedAt and Error are this replica's last attempt to remove them.
+        type: string
     type: object
   postgres.unheldSchema:
     properties:
@@ -18231,6 +18482,11 @@ definitions:
         type: string
       name:
         type: string
+      not_run:
+        description: |-
+          NotRun says nothing in the script failed: the test could not be given
+          the database it asked for (#2937), which Failure says why.
+        type: boolean
       notes:
         description: |-
           Notes is what the author is told about a test that passed or failed
@@ -18932,12 +19188,6 @@ definitions:
           account.
         example: platform
         type: string
-      agents_may_promote:
-        description: |-
-          AgentsMayPromote lets an agent's promote, rollback or public domain
-          here go ahead without a person's decision (#2643). Off by default;
-          only an administrator turns it on.
-        type: boolean
       application:
         allOf:
         - $ref: '#/definitions/site.EnvironmentApplication'
@@ -18997,7 +19247,10 @@ definitions:
       requires_approval:
         description: |-
           RequiresApproval makes a promotion here, and making one of its domains
-          public, a request in the Approvals queue.
+          public, by someone who is not an administrator a request in the
+          Approvals queue. It is kept by the environments that had it before
+          who_may_release (#2938): an administrator turns it off, and nothing
+          turns it on.
         type: boolean
       status:
         description: |-
@@ -19018,6 +19271,16 @@ definitions:
       updated_at:
         type: string
       updated_by:
+        type: string
+      who_may_release:
+        description: |-
+          WhoMayRelease is who promotes here and rolls it back (#2938): anyone who
+          manages the site, agents and scripts included, or people, where an
+          agent's move waits on one. dev is always anyone.
+        enum:
+        - anyone
+        - people
+        example: people
         type: string
     type: object
   site.EnvironmentApplication:
@@ -19640,8 +19903,6 @@ definitions:
       public:
         description: Public opens a site's domain to anyone (#2619); private otherwise.
         type: boolean
-      requires_approval:
-        type: boolean
       site:
         type: string
     type: object
@@ -19710,6 +19971,7 @@ definitions:
   sitehttp.DomainBody:
     properties:
       after:
+        description: After is where a new environment goes (#2617).
         type: string
       environment:
         example: prod
@@ -19735,12 +19997,6 @@ definitions:
         type: boolean
       reason:
         type: string
-      requires_approval:
-        description: |-
-          RequiresApproval sets whether the environment requires approval, on
-          one the request creates or one that exists; After is where a new
-          environment goes (#2617).
-        type: boolean
     type: object
   sitehttp.EnvironmentBody:
     properties:
@@ -19759,11 +20015,6 @@ definitions:
           After places a new environment, or moves one, immediately after the
           environment it names: dev or one between dev and prod (#2617).
         type: string
-      agents_may_promote:
-        description: |-
-          AgentsMayPromote lets an agent's promote, rollback or public domain here
-          go ahead without a person's decision (#2643). Administrators only.
-        type: boolean
       back_at:
         type: string
       internal_view:
@@ -19793,6 +20044,9 @@ definitions:
         example: qa
         type: string
       requires_approval:
+        description: |-
+          RequiresApproval false turns off the approval rule an environment had
+          before who_may_release (#2938); true is refused where it is off.
         type: boolean
       status:
         description: |-
@@ -19803,6 +20057,15 @@ definitions:
         - online
         - offline
         - redirect
+        type: string
+      who_may_release:
+        description: |-
+          WhoMayRelease is who promotes here and rolls it back (#2938): anyone who
+          manages the site, agents and scripts included, or people. Only an
+          administrator sets anyone.
+        enum:
+        - anyone
+        - people
         type: string
     type: object
   sitehttp.EnvironmentResponse:
@@ -20926,21 +21189,6 @@ definitions:
           written, and Release is the one the environment already serves.
         type: boolean
     type: object
-  sitesvc.TreeListing:
-    properties:
-      environment:
-        type: string
-      files:
-        items:
-          $ref: '#/definitions/site.File'
-        type: array
-      total:
-        type: integer
-      truncated:
-        type: boolean
-      version:
-        type: integer
-    type: object
   sitetraffic.Totals:
     properties:
       classes:
@@ -20959,6 +21207,21 @@ definitions:
         type: number
       requests:
         example: 1200
+        type: integer
+    type: object
+  sitetree.Listing:
+    properties:
+      environment:
+        type: string
+      files:
+        items:
+          $ref: '#/definitions/site.File'
+        type: array
+      total:
+        type: integer
+      truncated:
+        type: boolean
+      version:
         type: integer
     type: object
   sitetree.Outputs:
@@ -21962,6 +22225,11 @@ definitions:
       name:
         example: test_empty_window
         type: string
+      not_run:
+        description: |-
+          NotRun says the test could not be given the database it asks for, and
+          nothing in the script failed (#2937).
+        type: boolean
       passed:
         type: boolean
     type: object
@@ -27609,6 +27877,110 @@ paths:
       summary: Test a connection instance
       tags:
       - Connections
+  /admin/connection-instances/api/{name}/read-operations:
+    delete:
+      parameters:
+      - description: Connection name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: The operation's method
+        in: query
+        name: method
+        required: true
+        type: string
+      - description: The operation's path, as it is listed
+        in: query
+        name: path
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apireadopapi.Listing'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Take the only-reads mark off an operation of an API connection
+      tags:
+      - Connections
+    get:
+      description: Returns the operations an administrator marked as only reading.
+        A script's draft run makes these without allow_writes.
+      parameters:
+      - description: Connection name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/apireadopapi.Listing'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the operations of an API connection that only read
+      tags:
+      - Connections
+    post:
+      consumes:
+      - application/json
+      description: A script's draft run makes a marked operation without allow_writes.
+        Mark only an operation that changes nothing. path is the operation's path,
+        with {placeholders} where the API has them.
+      parameters:
+      - description: Connection name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: The operation
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/apireadopapi.Mark'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/apireadopapi.Listing'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Mark an operation of an API connection as only reading
+      tags:
+      - Connections
   /admin/connection-instances/api/{name}/used-by:
     get:
       description: Lists, for each operation of the connection's catalog that something
@@ -28041,6 +28413,73 @@ paths:
           schema:
             $ref: '#/definitions/httpjson.ProblemDetail'
       summary: Plan an application database's pending migrations
+      tags:
+      - Connections
+  /admin/connection-instances/appdb/{name}/test-databases:
+    get:
+      description: 'Script tests and migration checks run on databases made for them
+        and removed after (#2937). Lists those still on the connection''s test server
+        that no test is using: their size, when they were made, and whether a removal
+        was interrupted half way. At the limit, no more are made there and tests do
+        not run until some are removed.'
+      parameters:
+      - description: Application database connection name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/postgres.TestLeftovers'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the test databases an application database's server could not
+        remove
+      tags:
+      - Connections
+  /admin/connection-instances/appdb/{name}/test-databases/remove:
+    post:
+      description: Tries now what is otherwise tried every ten minutes, and returns
+        what is still left (#2937). Only databases made for a test by this connection's
+        user are removed, and none a test is using.
+      parameters:
+      - description: Application database connection name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/postgres.TestLeftovers'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove an application database's leftover test databases now
       tags:
       - Connections
   /admin/connection-instances/effective:
@@ -35415,7 +35854,7 @@ paths:
         it (#2875), for the owner and administrators: its id, parts, releases, environments,
         variables, schema and data stay, no release is made, and GET /portal/applications/{app}/rename?to=
         says first what moves with the name. A rename made through an agent of an
-        application with an environment that requires approval answers 409 APPROVAL_REQUIRED.'
+        application with an environment only people release into answers 409 APPROVAL_REQUIRED.'
       parameters:
       - description: Application name or id
         in: path
@@ -35588,9 +36027,10 @@ paths:
       - application/json
       description: Adds an environment after another (after; empty puts it first,
         and none may follow the last, which /endpoints serves). It runs no release
-        until one is promoted or released to it. requires_approval makes an agent's
-        promote or rollback into it a person's to carry out. On an application holding
-        a schema it runs in a schema of its own (schema, default <schema>_<environment>),
+        until one is promoted or released to it. who_may_release people makes an agent's
+        release, promote or rollback into it a person's to carry out; released_only
+        makes it run only the script versions its release holds. On an application
+        holding a schema it runs in a schema of its own (schema, default <schema>_<environment>),
         built from the last environment's structure with no rows and recorded at its
         migration version, logged in as a role granted on that schema alone; refused
         while the application's scripts, libraries or pending migrations name its
@@ -35687,8 +36127,11 @@ paths:
     patch:
       consumes:
       - application/json
-      description: 'Sets requires_approval: an agent''s promote or rollback into the
-        environment is refused, for a person to carry out here. For administrators.'
+      description: 'Sets who_may_release (anyone who manages the application, agents
+        and scripts included, or people: an agent''s release, promote or rollback
+        into the environment is refused, for a person to carry out here) and released_only
+        (the environment runs only the script versions its release holds). A field
+        left out is left alone. For administrators.'
       parameters:
       - description: Application name or id
         in: path
@@ -35705,7 +36148,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/apphttp.environmentPatch'
+          $ref: '#/definitions/application.EnvironmentRules'
       produces:
       - application/json
       responses:
@@ -35788,7 +36231,7 @@ paths:
         address only where an administrator listed its range under Admin > Settings
         > Sites); client_secret names a stored secret whose allow_connections lists
         application_identity. Changing who signs people in (issuer, client, secret,
-        scopes) on an environment that requires approval waits in Approvals (202,
+        scopes) on an environment only people release into waits in Approvals (202,
         status awaiting_approval) unless an administrator makes it. The application's
         owner and administrators.
       parameters:
@@ -38323,7 +38766,9 @@ paths:
       - Assets
   /portal/assets/{id}/shares:
     get:
-      description: Returns all shares for an asset. The owner or an admin.
+      description: Returns the asset's shares. The owner or an administrator sees
+        all of them, links included. An editor who may share it (#2940) sees the people
+        and groups it is shared with, without any link, and which of them they added.
       parameters:
       - description: Asset ID
         in: path
@@ -38337,24 +38782,24 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/portal.Share'
+              $ref: '#/definitions/assetshare.SharedWith'
             type: array
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/portal.problemDetail'
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/portal.problemDetail'
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/portal.problemDetail'
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/portal.problemDetail'
+            $ref: '#/definitions/httpjson.ProblemDetail'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -38364,8 +38809,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a share link or user-targeted share for an asset. The owner
-        or an admin.
+      description: 'Creates a share link or user-targeted share for an asset. A person
+        or persona already holding a share has its permission changed instead (200,
+        outcome changed, or unchanged when there was nothing to change, #2947). The
+        owner or an admin; an editor may add people and personas who can view it,
+        unless the owner turns that off (#2940).'
       parameters:
       - description: Asset ID
         in: path
@@ -38381,6 +38829,10 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/portal.shareResponse'
         "201":
           description: Created
           schema:
@@ -38409,6 +38861,88 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Create asset share
+      tags:
+      - Shares
+  /portal/assets/{id}/sharing:
+    get:
+      description: 'Returns what the caller may do about the asset''s sharing (#2940):
+        owner, editor (adds people and groups who can view it) or none, and whether
+        the owner lets editors share. The owner, an administrator or an editor.'
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assetshare.State'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read who may share an asset
+      tags:
+      - Shares
+    put:
+      consumes:
+      - application/json
+      description: On, which it is until the owner turns it off, people who can edit
+        the asset can add others, who can view it (#2940). The owner or an administrator.
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The setting
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/assetshare.Change'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assetshare.State'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set whether an asset's editors may share it
       tags:
       - Shares
   /portal/assets/{id}/signoff:
@@ -46372,8 +46906,9 @@ paths:
       - Shares
   /portal/shares/{id}:
     delete:
-      description: Revokes a share by its ID. The owner of the shared item, or an
-        admin.
+      description: Revokes a share by its ID. The owner of the shared item, an admin,
+        or an editor of an asset for a share they added (#2940). For an asset, still_opens
+        is what still lets the recipient open it (#2947).
       parameters:
       - description: Share ID
         in: path
@@ -46386,7 +46921,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/portal.statusResponse'
+            $ref: '#/definitions/assetshare.Removed'
         "401":
           description: Unauthorized
           schema:
@@ -46875,12 +47410,11 @@ paths:
       consumes:
       - application/json
       description: 'Maps a hostname to one of the site''s environments, creating the
-        environment when it does not exist (placed by after, #2617), and applying
-        requires_approval to one that does. It routes as soon as it is added, private
-        unless public is asked for (#2619); making it public is the owner''s or an
-        administrator''s, and where the environment requires approval someone who
-        is not an administrator adds it private and a request goes to Approvals. The
-        deployment''s administrator adds the ingress.'
+        environment when it does not exist (placed by after, #2617). It routes as
+        soon as it is added, private unless public is asked for (#2619); making it
+        public is the owner''s or an administrator''s, and where the environment requires
+        approval someone who is not an administrator adds it private and a request
+        goes to Approvals. The deployment''s administrator adds the ingress.'
       parameters:
       - description: Site name or id
         in: path
@@ -47058,18 +47592,19 @@ paths:
       consumes:
       - application/json
       description: 'Creates the environment, or changes whether everyone internal
-        may open it, whether promoting to it needs approval, how many releases it
-        keeps (keep_releases: a whole number, 0 for every release, or "default"; the
-        owner and administrators only, since a lower limit removes rollback history
-        at the next sweep), and whether agents may promote into it (agents_may_promote,
-        administrators only). status takes it offline (message, back_at: every address
-        answers 503), redirects it (redirect_to, keep_path: every address answers
-        302) or brings it online; never dev, and the release pointer is untouched.
+        may open it, who may release into it (who_may_release: anyone who manages
+        the site, agents and scripts included, or people; only an administrator sets
+        anyone), how many releases it keeps (keep_releases: a whole number, 0 for
+        every release, or "default"; the owner and administrators only, since a lower
+        limit removes rollback history at the next sweep). requires_approval, kept
+        by environments that had it before who_may_release, is turned off here by
+        an administrator and never on. status takes it offline (message, back_at:
+        every address answers 503), redirects it (redirect_to, keep_path: every address
+        answers 302) or brings it online; never dev, and the release pointer is untouched.
         A redirect on an environment that requires approval, by someone who is not
         an administrator, waits in Approvals (status awaiting_approval) until approved,
         after which the same request succeeds. rename_to renames an environment between
-        dev and prod, alone, moving every reference to its name. Only an administrator
-        takes the approval rule off.'
+        dev and prod, alone, moving every reference to its name.'
       parameters:
       - description: Site name or id
         in: path
@@ -47423,7 +47958,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/sitesvc.TreeListing'
+            $ref: '#/definitions/sitetree.Listing'
         "403":
           description: Forbidden
           schema:
@@ -51345,8 +51880,8 @@ paths:
       consumes:
       - application/octet-stream
       description: 'The form of PUT /resources/uploads/{token} for a link issued with
-        no filename (#2844): the file is filed under the name after the token, which
-        must be a plain file name.'
+        no filename (#2844): the file is filed under the name after the token, normalized
+        as a create normalizes it (Team-Photo.JPG is filed as team-photo.jpg).'
       parameters:
       - description: The link's token
         in: path

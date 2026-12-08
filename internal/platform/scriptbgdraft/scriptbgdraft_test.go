@@ -36,29 +36,30 @@ func TestDecide(t *testing.T) {
 		admin      bool
 		limit      time.Duration
 		background bool
-		refused    string
+		note       string
 	}{
 		{"the default", 0, false, 60 * time.Second, false, ""},
 		{"shorter, inline", 30, false, 30 * time.Second, false, ""},
 		{"ten minutes for an administrator", 600, true, 10 * time.Minute, true, ""},
-		{"past 60 for someone else", 61, false, 0, false, "administrator's to run"},
-		{"past the cap", 901, true, 0, false, "at most 900"},
+		{"past 60 for someone else is lowered", 300, false, 60 * time.Second, false, "lowered to 60: a longer draft is an administrator's to run"},
+		{"past the cap is lowered", 901, true, 15 * time.Minute, true, "lowered to 900, the most this deployment allows"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			limit, background, err := cfg.Decide(c.seconds, c.admin)
-			if c.refused != "" {
-				require.ErrorIs(t, err, ErrTooLong)
-				assert.Contains(t, err.Error(), c.refused)
-				return
+			limit, background, note := cfg.Decide(c.seconds, c.admin)
+			if c.note == "" {
+				assert.Empty(t, note)
+			} else {
+				assert.Contains(t, note, c.note)
 			}
-			require.NoError(t, err)
 			assert.Equal(t, c.limit, limit)
 			assert.Equal(t, c.background, background)
 		})
 	}
-	_, _, err := Config{}.Decide(120, true)
-	assert.ErrorContains(t, err, MaxSecondsKey, "a deployment that set no cap allows no long draft")
+	limit, background, note := Config{}.Decide(120, true)
+	assert.Equal(t, 60*time.Second, limit, "a deployment that set no cap allows no long draft")
+	assert.False(t, background)
+	assert.Contains(t, note, MaxSecondsKey)
 }
 
 var draftCols = []string{
@@ -206,8 +207,8 @@ func TestAFailedDraftIsRecordedAsFailed(t *testing.T) {
 
 func TestANilLauncherPlansTheDefault(t *testing.T) {
 	var none *Launcher
-	limit, background, err := none.Plan(0, true)
-	require.NoError(t, err)
+	limit, background, note := none.Plan(0, true)
+	assert.Empty(t, note)
 	assert.Equal(t, 60*time.Second, limit)
 	assert.False(t, background)
 	assert.Equal(t, 60*time.Second, none.Max())

@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assetbulk"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetpublish"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetverify"
@@ -33,6 +34,7 @@ func Wire(deps *portal.Deps, p *platform.Platform) {
 	if db == nil || deps.AssetStore == nil {
 		return
 	}
+	deps.EditorSharing = assetshare.PostgresSettings{DB: db} // whether editors share an asset (#2940)
 	status := assetstatus.New(db)
 	publish := Publisher(db)
 	bindPublishTool(p, publish)

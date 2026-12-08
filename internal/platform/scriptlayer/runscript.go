@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -210,12 +211,6 @@ func (h *Handle) awaitRun(ctx context.Context, sc *script.Script, run *script.Ru
 	return pendingResult(sc, current, budget)
 }
 
-// includeStateSchema is the include_state property of run_script and get_run.
-func includeStateSchema() map[string]any {
-	return map[string]any{keyType: valString, keyEnum: []string{"summary", runview.StateFull}, keyDescription: "For a run's result: " +
-		"full returns the state the run read and saved. Without it their revisions and sizes are returned."}
-}
-
 // runResult renders a finished run.
 func runResult(sc *script.Script, run *script.Run) map[string]any {
 	out := runSummary(sc, run)
@@ -281,6 +276,7 @@ func pendingResult(sc *script.Script, run *script.Run, budget time.Duration) map
 func runSummary(sc *script.Script, run *script.Run) map[string]any {
 	out := map[string]any{
 		fieldName:    sc.Name,
+		fieldOwner:   sc.OwnerEmail,
 		"run_id":     run.ID,
 		fieldStatus:  run.Status,
 		fieldVersion: run.Version,
@@ -375,32 +371,5 @@ The platform never runs a failed run again on its own. A failed run says why
 script that reads the outside world can fail once and succeed on its next run;
 a failure that repeats the same way is one to correct in the script.`
 
-// runScriptSchema is the closed input schema for run_script.
-func runScriptSchema() any {
-	return map[string]any{
-		keyType: valObject,
-		"properties": map[string]any{
-			fieldName: map[string]any{
-				keyType:        valString,
-				keyDescription: "Name of the script to run.",
-			},
-			fieldOwner: map[string]any{
-				keyType:        valString,
-				keyDescription: "Owner of the script; admins use it to address another person's script.",
-			},
-			"args": map[string]any{
-				keyType:        valObject,
-				keyDescription: "Parameter values, checked against the script's declared parameters.",
-			},
-			"include_state": includeStateSchema(),
-			"wait_seconds": map[string]any{
-				keyType: valInteger,
-				keyDescription: fmt.Sprintf(
-					"How long to wait for the run to finish, in seconds (default %d, maximum %d). A negative value queues the run and returns immediately.",
-					DefaultWaitSeconds, MaxWaitSeconds),
-			},
-		},
-		"required":             []string{fieldName},
-		"additionalProperties": false,
-	}
-}
+// runScriptSchema is run_script's input schema (scriptschema.Run).
+func runScriptSchema() any { return scriptschema.Run(DefaultWaitSeconds, MaxWaitSeconds) }

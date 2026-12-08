@@ -12,7 +12,7 @@ const at = "2026-11-08T13:52:00Z";
 const DEFAULT_KEEP = 50;
 /** An environment; keep is its own release limit, undefined for the deployment's default. Its public domains come from the site's domains (withAddresses). */
 const env = (name: string, release: number, requires_approval = false, internal_view = false, keep?: number, kept?: number): SiteEnvironment => ({
-  name, release, requires_approval, public_domains: [], internal_view, updated_by: "jane.doe@example.com", updated_at: at,
+  name, release, requires_approval, who_may_release: name === "dev" ? "anyone" : "people", public_domains: [], internal_view, updated_by: "jane.doe@example.com", updated_at: at,
   keep_releases: keep ?? DEFAULT_KEEP, keep_releases_default: keep === undefined, releases_kept: kept ?? Math.min(release, keep || DEFAULT_KEEP),
 });
 const PAGES = "pages.example.net";
@@ -403,12 +403,12 @@ export const siteHandlers = [
     return HttpResponse.json({ environment: b.environment, release: b.release, status: "rollback" });
   }),
   http.post(`${base}/:site/domains`, async ({ params, request }) => {
-    const b = (await request.json()) as { hostname: string; environment: string; requires_approval?: boolean; public?: boolean; after?: string; primary?: boolean; mode?: DomainMode };
+    const b = (await request.json()) as { hostname: string; environment: string; public?: boolean; after?: string; primary?: boolean; mode?: DomainMode };
     const s = find(params.site as string);
     if (!s) return missing();
     if (b.environment === "dev") return HttpResponse.json({ detail: "dev is the working copy and cannot have a domain: add the domain to the environment people use, and promote dev's release to it" }, { status: 422 });
     if (s.domains.some((d) => d.hostname === b.hostname)) return HttpResponse.json({ detail: "that domain is already in use" }, { status: 409 });
-    if (!s.environments.some((e) => e.name === b.environment)) placeEnv(s, env(b.environment, 0, !!b.requires_approval), b.after);
+    if (!s.environments.some((e) => e.name === b.environment)) placeEnv(s, env(b.environment, 0), b.after);
     const gated = !!s.environments.find((e) => e.name === b.environment)?.requires_approval;
     const waits = !!b.public && gated && !s.permissions.delete;
     const d: MockDomain = domain(b.hostname, s.name, b.environment, !!b.public && !waits);
@@ -471,7 +471,7 @@ export const siteHandlers = [
     if (!s) return missing();
     const b = (await request.json()) as {
       requires_approval?: boolean; public?: boolean; internal_view?: boolean; keep_releases?: number | "default"; after?: string;
-      status?: "online" | "offline" | "redirect"; message?: string; back_at?: string; redirect_to?: string; keep_path?: boolean; rename_to?: string; agents_may_promote?: boolean;
+      status?: "online" | "offline" | "redirect"; message?: string; back_at?: string; redirect_to?: string; keep_path?: boolean; rename_to?: string; who_may_release?: "anyone" | "people";
       access?: "platform" | "application";
     };
     const name = params.name as string;
@@ -521,7 +521,7 @@ export const siteHandlers = [
     Object.assign(e, {
       ...(b.requires_approval !== undefined ? { requires_approval: b.requires_approval } : {}),
       ...(b.internal_view !== undefined ? { internal_view: b.internal_view } : {}),
-      ...(b.agents_may_promote !== undefined ? { agents_may_promote: b.agents_may_promote } : {}),
+      ...(b.who_may_release ? { who_may_release: b.who_may_release } : {}),
     });
     if (b.keep_releases !== undefined) {
       const keep = b.keep_releases === "default" ? DEFAULT_KEEP : b.keep_releases;

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("otpauth://totp/x?secret=22222222%0D22222222")

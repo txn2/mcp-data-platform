@@ -88,7 +88,7 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request) {
 // handler so the API description gives each route the parameters it has.
 //
 // @Summary      Upload a named file to an upload link
-// @Description  The form of PUT /resources/uploads/{token} for a link issued with no filename (#2844): the file is filed under the name after the token, which must be a plain file name.
+// @Description  The form of PUT /resources/uploads/{token} for a link issued with no filename (#2844): the file is filed under the name after the token, normalized as a create normalizes it (Team-Photo.JPG is filed as team-photo.jpg).
 // @Tags         Resources
 // @Accept       octet-stream
 // @Produce      json

@@ -81,12 +81,14 @@ func TestRealDB_EnvironmentsHoldTheirOwnRelease(t *testing.T) {
 	assert.Equal(t, 1, held.ReleasedVersion)
 
 	// A third environment between the two, and variables over the defaults.
-	require.NoError(t, s.AddEnvironment(ctx, app.ID, application.Environment{Name: "stage", RequiresApproval: true}, "dev"))
+	require.NoError(t, s.AddEnvironment(ctx, app.ID, application.Environment{Name: "stage", WhoMayRelease: "people", ReleasedOnly: true}, "dev"))
 	require.ErrorIs(t, s.AddEnvironment(ctx, app.ID, application.Environment{Name: "stage"}, "dev"), application.ErrNameTaken)
 	got, err = s.Get(ctx, app.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"dev", "stage", "prod"}, envNames(got))
-	assert.True(t, got.Environments[1].RequiresApproval)
+	assert.Equal(t, "people", got.Environments[1].WhoMayRelease)
+	assert.True(t, got.Environments[1].ReleasedOnly)
+	assert.Equal(t, "anyone", got.Environments[0].WhoMayRelease)
 	names, err := s.EnvironmentNames(ctx, api.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"dev", "stage", "prod"}, names)
@@ -120,8 +122,8 @@ func TestRealDB_EnvironmentsHoldTheirOwnRelease(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://sandbox.example.com", last.Variables["API_BASE"], "the default once prod's own is removed")
 
-	require.NoError(t, s.SetEnvironmentApproval(ctx, app.ID, "stage", false, owner))
-	require.ErrorIs(t, s.SetEnvironmentApproval(ctx, app.ID, "qa", true, owner), appenv.ErrNoEnvironment)
+	require.NoError(t, s.SetEnvironmentRules(ctx, app.ID, "stage", application.EnvironmentRules{WhoMayRelease: new("anyone")}, owner))
+	require.ErrorIs(t, s.SetEnvironmentRules(ctx, app.ID, "qa", application.EnvironmentRules{ReleasedOnly: new(true)}, owner), appenv.ErrNoEnvironment)
 	require.NoError(t, s.RemoveEnvironment(ctx, app.ID, "stage"))
 	require.ErrorIs(t, s.RemoveEnvironment(ctx, app.ID, "stage"), appenv.ErrNoEnvironment)
 	vars, err := s.Variables(ctx, app.ID)

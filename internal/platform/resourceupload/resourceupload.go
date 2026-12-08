@@ -30,6 +30,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -354,16 +355,15 @@ func (s *Service) Upload(
 // named files body under the name the link was issued for, or, for a link
 // issued with none, the name the URL carries.
 func (s *Service) named(ctx context.Context, l *link, name string, body io.Reader, declared int64) (*resource.Resource, error) {
+	clean, err := fileName(name)
 	switch {
+	case err != nil:
+		return nil, fmt.Errorf("the name %q cannot be filed: %w: %w", name, err, ErrBadName)
 	case l.Filename == "" && name == "":
 		return nil, fmt.Errorf("this link takes each file's name in the URL: PUT to the link followed by /<filename>: %w", ErrBadName)
-	case l.Filename != "" && name != "" && name != l.Filename:
+	case l.Filename != "" && clean != "" && clean != l.Filename:
 		return nil, fmt.Errorf("this link was issued for %q: PUT to the link itself: %w", l.Filename, ErrBadName)
 	case l.Filename == "":
-		clean, err := resource.SanitizeFilename(name)
-		if err != nil || clean != name {
-			return nil, fmt.Errorf("the name %q is not a plain file name: %w", name, ErrBadName)
-		}
 		l.Filename = clean
 		if l.MaxFiles > 1 {
 			// One display name for several files would name them all alike.
@@ -372,6 +372,19 @@ func (s *Service) named(ctx context.Context, l *link, name string, body io.Reade
 	}
 	describe(l)
 	return s.write(ctx, l, body, declared)
+}
+
+// fileName is the name a URL carries as a create files it (#2945), empty for
+// none: lowercase, with no spaces or punctuation. A URL can hold a path in the
+// one segment, encoded, which is refused rather than read as its last part.
+func fileName(name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", errors.New("it is not one plain file name")
+	}
+	return resource.SanitizeFilename(name) //nolint:wrapcheck // the rule's own sentence
 }
 
 // describe gives a file a link issued with no display name or description,

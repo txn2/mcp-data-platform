@@ -23,7 +23,7 @@ const LABELS: Record<string, { label: string; variant: "info" | "success" | "war
 const DECIDED: Record<string, string> = {
   elicitation: "Accepted by the person when their agent asked",
   approval: "Approved by a person in Approvals",
-  environment_setting: "Through Agents may promote here",
+  environment_setting: "With no person asked, as the environment allows",
 };
 
 /** What a move said beside its release: a message, a target, an old name, whose decision. */

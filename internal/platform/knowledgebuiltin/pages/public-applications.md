@@ -79,7 +79,7 @@ row, no persona, no portal, no tools.
    the audiences it accepts in `token_audiences`; a token from another
    issuer, for another audience or past its expiry is refused, saying which.
 
-Changing who signs people in on an environment that requires approval waits in
+Changing who signs people in on an environment only people release into waits in
 the portal's Approvals, and an agent's change outside dev always waits there
 (`APPROVAL_REQUIRED`). `manage_application command=sessions` lists who is
 signed in, and `end_sessions` ends one (`session_id`) or all of an
@@ -747,7 +747,8 @@ mcp:knowledge_page:platform-application-environments shows.
 - **Is it slow?**: `manage_site command=get site=store-web` answers `traffic`,
   the last 24 hours of requests and p50/p95/p99 latency for the site and each
   environment; the portal's Traffic tab charts the same.
-- **Who moves `prod`**: a `promote`, `rollback`, or a domain made public that an
-  agent asks for on an environment people use waits on a person, as on
-  mcp:knowledge_page:platform-pages-and-sites, unless an administrator marked
-  the environment `agents_may_promote`.
+- **Who moves `prod`**: a `promote` or `rollback` that an agent asks for on an
+  environment people use waits on a person, as on
+  mcp:knowledge_page:platform-pages-and-sites, unless an administrator set
+  the environment's `who_may_release` to `anyone`. A domain an agent asks to
+  make public waits on a person either way.

@@ -38,6 +38,12 @@ List, from the source and the running site:
 - Move structured content into `_data/<collection>/`: one file per record, JSON,
   YAML, or Markdown with front matter. A listing becomes one page with
   `for_each` and `per_page` over the collection.
+- Sort records first: those that change with the site go in `_data`, and those that
+  change on their own (prices, hours, listings) go in a JSON file in a mounted
+  folder the page loads, which a script updates with `manage_resource
+  replace_content`. An automation never releases, and what is in `_data` cannot
+  change without a release. See "Data that changes" on
+  mcp:knowledge_page:platform-pages-and-sites.
 - Keep each page's existing body markup as HTML. Rewriting working markup into
   another syntax costs more than it saves and changes what people see.
 

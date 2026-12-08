@@ -57,26 +57,24 @@ func (c Config) Max() time.Duration {
 	return time.Duration(c.MaxSeconds) * time.Second
 }
 
-// ErrTooLong is a timeout_seconds the caller may not be given.
-var ErrTooLong = errors.New("the draft time limit asked for is not available")
-
 // Decide reads run_draft's timeout_seconds for a caller: the draft's time
 // limit, and whether it runs in the background because it is longer than a
-// draft is waited on. Zero is the default limit.
-func (c Config) Decide(seconds int, admin bool) (limit time.Duration, background bool, err error) {
+// draft is waited on. Zero is the default limit. More than the caller may ask
+// for is the most they may, which note says (#2942).
+func (c Config) Decide(seconds int, admin bool) (limit time.Duration, background bool, note string) {
 	if seconds <= 0 {
-		return scriptrun.DraftTimeout, false, nil
+		return scriptrun.DraftTimeout, false, ""
 	}
 	limit = time.Duration(seconds) * time.Second
 	if limit > scriptrun.DraftTimeout && !admin {
-		return 0, false, fmt.Errorf("%w: a draft longer than %d seconds is an administrator's to run; "+
-			"save the script and run it with run_script instead", ErrTooLong, DefaultSeconds)
+		return scriptrun.DraftTimeout, false, fmt.Sprintf("timeout_seconds %d was lowered to %d: a longer draft is an administrator's to run. "+
+			"Save the script and run it with run_script for longer.", seconds, DefaultSeconds)
 	}
 	if limit > c.Max() {
-		return 0, false, fmt.Errorf("timeout_seconds is at most %d on this deployment, set by %s: %w",
-			int(c.Max()/time.Second), MaxSecondsKey, ErrTooLong)
+		limit = c.Max()
+		note = fmt.Sprintf("timeout_seconds %d was lowered to %d, the most this deployment allows (%s).", seconds, int(limit/time.Second), MaxSecondsKey)
 	}
-	return limit, limit > scriptrun.DraftTimeout, nil
+	return limit, limit > scriptrun.DraftTimeout, note
 }
 
 // Status values a background draft has.

@@ -140,7 +140,7 @@ func TestResolveIn_ApprovalServesTheRelease(t *testing.T) {
 	ctx := context.Background()
 	serve := func(version int) (*Target, error) {
 		f.runner.Environments = envResolver{envs: map[string]appenv.Script{
-			"prod": {OK: true, Environment: "prod", Last: true, RequiresApproval: true, Version: version},
+			"prod": {OK: true, Environment: "prod", Last: true, ReleasedOnly: true, Version: version},
 		}}
 		return f.runner.ResolveIn(ctx, "orders", "")
 	}

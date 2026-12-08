@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
@@ -398,7 +399,7 @@ func (h *Handler) patchShare(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := h.cfg.Shares.SetPermission(r.Context(), share.ID, perm); err != nil {
+	if err := assetshare.SetPermission(r.Context(), h.cfg.Shares, *share, perm); err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, errStore)
 		return
 	}

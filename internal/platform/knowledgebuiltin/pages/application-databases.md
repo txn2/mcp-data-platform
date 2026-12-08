@@ -321,7 +321,10 @@ reaches the connection's own database.
 
 The databases are created on the server of the connection's `test_connection`
 (the connection itself by default), whose user needs `CREATEDB`; without it
-the test fails naming the privilege.
+the test fails naming the privilege. When 20 or more test databases are left on
+that server past their age, the test is reported as not run, which is not the
+script's failure: an administrator removes them on the connection's page
+(**Test databases**).
 
 ## Who a statement runs for
 

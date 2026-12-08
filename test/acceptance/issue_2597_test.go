@@ -27,8 +27,8 @@ import (
 // metrics endpoint scraped.
 //
 // Wire forms: manage_site's command, site, environment, hostname and the
-// files' path and content are JSON strings, the files a JSON array of objects,
-// requires_approval a JSON boolean; the site requests are plain HTTP GETs
+// files' path and content are JSON strings, the files a JSON array of objects;
+// the site requests are plain HTTP GETs
 // naming the hostname in Host.
 
 // issue2597Series sums every replica's samples of one series.
