@@ -132,7 +132,7 @@ func (t *Tool) Register(server *mcp.Server) {
 	toolkit.AddTool(server, &mcp.Tool{
 		Name:        ToolName,
 		Title:       "Manage Applications",
-		Description: description + identityDescription + renameDescription,
+		Description: description + identityDescription + renameDescription + moveDescription,
 		InputSchema: schema(),
 		Annotations: toolkit.WriteAnnotations(true),
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
@@ -295,6 +295,9 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 	}
 	if in.Command == CmdUpdate && in.RenameTo != "" {
 		return t.update(ctx, req, actorOf(ctx), in), nil, nil
+	}
+	if movesRelease(in.Command) {
+		return t.move(ctx, req, actorOf(ctx), in), nil, nil
 	}
 	v, err := t.run(ctx, actorOf(ctx), in)
 	if err != nil {

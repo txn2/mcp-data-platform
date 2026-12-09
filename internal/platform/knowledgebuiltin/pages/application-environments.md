@@ -211,12 +211,17 @@ Prod keeps its schema's rows and its own variables; dev keeps its own.
 calling it, and reverts the migrations applied since in a schema only that
 environment runs in, when each has a down migration.
 
-An environment whose `who_may_release` is `people` refuses an agent's release,
-promote or rollback into it however the agent calls (`manage_application`, the
-portal API through the platform-admin connection, or a managed script calling
-the platform): a person carries it out on the application's page. You also
-cannot set it to `anyone`, and, when it is the last environment, remove a part
-or delete the application. Ask the person to promote.
+In an environment whose `who_may_release` is `people`, an agent's release,
+promote or rollback into it waits on a person, however the agent calls
+(`manage_application`, or the portal API through the platform-admin
+connection). Your client asks the person, naming the application, the
+environment, the release, what it pins and the migrations it applies. A client
+that cannot ask gets `APPROVAL_REQUIRED`, and a request (purpose
+`application_release`) is filed in Approvals; call again with the same
+arguments once an administrator approves it. The approval covers that one move
+of that one release: anything released or promoted in between makes you ask
+again. A managed script never releases. You also cannot set it to `anyone`,
+and, when it is the last environment, remove a part or delete the application.
 
 An environment with `released_only` runs only the versions its release holds:
 one you save or release since does not run there, and with no release it runs
@@ -276,8 +281,8 @@ name without the schema and it reads dev's own table.
   pending.
 - The prod site part maps: the site environment prod's front end runs in is
   named `prod`, or the site's endpoints answer 404.
-- If only people release into prod, the person promoting it is on the application's
-  page.
+- If only people release into prod, a person accepts the promote in your client,
+  approves the request in Approvals, or promotes it on the application's page.
 
 ## 9. Refusals
 

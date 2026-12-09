@@ -28,7 +28,7 @@ import {
   StatusBadges,
   fromAgent,
 } from "./ApprovalViews";
-import { ApplicationAccessRequest, ApplicationIdentityRequest, RenameRequest } from "./ApplicationRequests";
+import { ApplicationAccessRequest, ApplicationIdentityRequest, ReleaseMoveRequest, RenameRequest } from "./ApplicationRequests";
 import { SiteFolderRequest } from "./SiteFolderRequest";
 
 // ApprovalsPage is the Approvals queue (#2437, #2494). An administrator reads
@@ -338,6 +338,7 @@ function RequestBody({ request: r, onNavigate, decides }: { request: ApprovalReq
   if (r.subject_kind === "call") return <CallRequest request={r} decides={decides} />;
   if (r.subject_kind === "site_release" || r.subject_kind === "site_environment") return <SiteRequest request={r} />;
   if (r.purpose === "call_handler") return <HandlerVersionRequest request={r} onNavigate={onNavigate} />;
+  if (r.purpose === "application_release") return <ReleaseMoveRequest request={r} />;
   if (r.subject_kind === "application_environment") return <ApplicationIdentityRequest request={r} />;
   if (r.purpose === "application_rename" || r.purpose === "script_rename") return <RenameRequest request={r} />;
   return <ScriptRequest request={r} onNavigate={onNavigate} />;

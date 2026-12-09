@@ -1,0 +1,628 @@
+// Package projecthttp serves projects (#2892) to the portal under
+// /api/v1/portal/projects, and their field definitions to administrators
+// under /api/v1/admin/project-fields, over the one service manage_project
+// uses.
+package projecthttp
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/reqlog"
+)
+
+// pathID is the project id's name in a route pattern.
+const pathID = "id"
+
+// maxBody bounds a request body; a long-text field is 10000 characters.
+const maxBody = 64 << 10
+
+// API serves the routes.
+type API struct {
+	Service *project.Service
+	// Actor is the signed-in caller, false when there is none.
+	Actor func(r *http.Request) (project.Actor, bool)
+	// External reports whether an address is a person of an external persona.
+	External func(r *http.Request, email string) bool
+	// Author is the administrator an admin route was called by.
+	Author func(r *http.Request) string
+}
+
+// admin is the administrator calling an admin route.
+func (a *API) admin(r *http.Request) project.Actor {
+	actor := project.Actor{Admin: true}
+	if a.Author != nil {
+		actor.Email = a.Author(r)
+	}
+	return actor
+}
+
+const base = "/api/v1/portal/projects"
+
+// Register mounts the portal routes behind wrap and the admin routes behind
+// adminWrap (skipped when nil).
+func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) http.Handler) {
+	route := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, wrap(h)) }
+	route("GET "+base, a.list)
+	route("POST "+base, a.create)
+	route("GET "+base+"/{id}", a.get)
+	route("PATCH "+base+"/{id}", a.update)
+	route("DELETE "+base+"/{id}", a.remove)
+	route("PUT "+base+"/{id}/members", a.setMember)
+	route("DELETE "+base+"/{id}/members", a.removeMember)
+	route("GET "+base+"/{id}/items", a.items)
+	route("POST "+base+"/{id}/links", a.link)
+	route("DELETE "+base+"/{id}/links", a.unlink)
+	route("POST "+base+"/{id}/relations", a.relate)
+	route("DELETE "+base+"/{id}/relations/{other}", a.unrelate)
+	route("GET "+base+"/{id}/knowledge", a.knowledge)
+	route("POST "+base+"/{id}/knowledge", a.addPage)
+	route("GET "+base+"/{id}/knowledge/{page}", a.readPage)
+	route("GET /api/v1/portal/project-fields", a.fields)
+	route("GET /api/v1/portal/item-projects", a.projectsOf)
+	if adminWrap != nil {
+		mux.Handle("PUT /api/v1/admin/project-fields", adminWrap(http.HandlerFunc(a.saveField)))
+		mux.Handle("DELETE /api/v1/admin/project-fields/{id}", adminWrap(http.HandlerFunc(a.deleteField)))
+	}
+}
+
+// actor reads the caller, answering 401 when there is none.
+func (a *API) actor(w http.ResponseWriter, r *http.Request) (project.Actor, bool) {
+	actor, ok := a.Actor(r)
+	if !ok {
+		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
+	}
+	return actor, ok
+}
+
+// decode reads a JSON body into v, answering 400 when it cannot.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, "the body is not the JSON this route reads")
+		return false
+	}
+	return true
+}
+
+// fail answers a service error.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	var refused *project.RefusedError
+	switch {
+	case errors.As(err, &refused):
+		httpjson.WriteError(w, http.StatusBadRequest, refused.Msg)
+	case errors.Is(err, project.ErrNotFound):
+		httpjson.WriteError(w, http.StatusNotFound, "no such project")
+	case errors.Is(err, project.ErrNotAllowed):
+		httpjson.WriteError(w, http.StatusForbidden, projecttool.Message(err, r.PathValue(pathID)))
+	default:
+		reqlog.Failed(r, "project request failed", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "the project could not be read or changed")
+	}
+}
+
+func answer(w http.ResponseWriter, r *http.Request, status int, v any, err error) {
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpjson.WriteJSON(w, status, v)
+}
+
+// ProjectList is the body of GET /api/v1/portal/projects.
+type ProjectList struct {
+	Projects []project.Summary `json:"projects"`
+}
+
+// list handles GET /api/v1/portal/projects.
+//
+// @Summary      List projects
+// @Description  The projects the caller is on the team of, directly or through a parent project or a persona, each with the caller's role (#2892). Archived projects are listed only with status=archived or status=any.
+// @Tags         Projects
+// @Produce      json
+// @Param        q       query  string  false  "Name or description holds this"
+// @Param        status  query  string  false  "active (default), archived or any"
+// @Param        parent  query  string  false  "Only this project's sub-projects"
+// @Success      200  {object}  ProjectList
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects [get]
+func (a *API) list(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	list, err := a.Service.List(r.Context(), actor, project.ListFilter{Query: q.Get("q"), Status: q.Get("status"), Parent: q.Get("parent")})
+	answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
+}
+
+// CreateRequest is the body of POST /api/v1/portal/projects.
+type CreateRequest struct {
+	Name        string            `json:"name" example:"Acme website"`
+	Description string            `json:"description" example:"Replace the public site and add booking."`
+	Parent      string            `json:"parent,omitempty"`
+	Fields      map[string]string `json:"fields,omitempty"`
+}
+
+// create handles POST /api/v1/portal/projects.
+//
+// @Summary      Create a project
+// @Description  Creates a project with the caller its first Lead and a brief knowledge page (#2892). Under a parent the caller is Member or Lead of; three levels at most. Every required field is set; a value holding a credential is refused naming the field.
+// @Tags         Projects
+// @Accept       json
+// @Produce      json
+// @Param        body  body  CreateRequest  true  "The project"
+// @Success      201  {object}  project.Project
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects [post]
+func (a *API) create(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	var in CreateRequest
+	if !ok || !decode(w, r, &in) {
+		return
+	}
+	p, err := a.Service.Create(r.Context(), actor, project.CreateInput{Name: in.Name, Description: in.Description, Parent: in.Parent, Values: in.Fields})
+	answer(w, r, http.StatusCreated, p, err)
+}
+
+// get handles GET /api/v1/portal/projects/{id}.
+//
+// @Summary      Read a project
+// @Description  A project as the caller sees it (#2892): the caller's role, the parent when they see it, the fields they may see (a leads-only field to leads; a connection field to a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. A project the caller is on no team of is 404.
+// @Tags         Projects
+// @Produce      json
+// @Param        id  path  string  true  "Project id"
+// @Success      200  {object}  project.View
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id} [get]
+func (a *API) get(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	v, err := a.Service.Get(r.Context(), actor, r.PathValue(pathID))
+	answer(w, r, http.StatusOK, v, err)
+}
+
+// PatchRequest is the body of PATCH /api/v1/portal/projects/{id}; an omitted
+// member is left as it is.
+type PatchRequest struct {
+	Name        *string           `json:"name,omitempty"`
+	Description *string           `json:"description,omitempty"`
+	Status      *string           `json:"status,omitempty" example:"archived"`
+	Parent      *string           `json:"parent,omitempty"`
+	Fields      map[string]string `json:"fields,omitempty"`
+}
+
+// update handles PATCH /api/v1/portal/projects/{id}.
+//
+// @Summary      Change a project
+// @Description  The description and team-visible field values take Member; the name, status (archive or reopen), parent and leads-only fields take Lead (#2892). A move that would put a project under itself or past three levels is refused. A field value "" clears it.
+// @Tags         Projects
+// @Accept       json
+// @Produce      json
+// @Param        id    path  string        true  "Project id"
+// @Param        body  body  PatchRequest  true  "The change"
+// @Success      200  {object}  project.Project
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id} [patch]
+func (a *API) update(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	var in PatchRequest
+	if !ok || !decode(w, r, &in) {
+		return
+	}
+	p, err := a.Service.Update(r.Context(), actor, r.PathValue(pathID), project.Patch{
+		Name: in.Name, Description: in.Description, Status: in.Status, Parent: in.Parent, Values: in.Fields,
+	})
+	answer(w, r, http.StatusOK, p, err)
+}
+
+// remove handles DELETE /api/v1/portal/projects/{id}.
+//
+// @Summary      Delete a project
+// @Description  Deletes a project with no sub-projects (Lead): its team, field values, links and relations, and its knowledge pages (#2892). The linked items themselves are untouched.
+// @Tags         Projects
+// @Param        id  path  string  true  "Project id"
+// @Success      204
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id} [delete]
+func (a *API) remove(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	if err := a.Service.Delete(r.Context(), actor, r.PathValue(pathID)); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// MemberRequest names a person or a persona and, for PUT, the role.
+type MemberRequest struct {
+	Email   string `json:"email,omitempty" example:"sam@example.com"`
+	Persona string `json:"persona,omitempty" example:"web-team"`
+	Role    string `json:"role,omitempty" example:"member"`
+}
+
+// setMember handles PUT /api/v1/portal/projects/{id}/members.
+//
+// @Summary      Add a team member or change their role
+// @Description  Adds a person (email) or a persona to the project's own team as lead, member or viewer, or changes their role (Lead; #2892). A person of an external persona is refused, and so is taking the Lead role from the last named Lead.
+// @Tags         Projects
+// @Accept       json
+// @Produce      json
+// @Param        id    path  string         true  "Project id"
+// @Param        body  body  MemberRequest  true  "The member"
+// @Success      200  {object}  project.Member
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/members [put]
+func (a *API) setMember(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	var in MemberRequest
+	if !ok || !decode(w, r, &in) {
+		return
+	}
+	var external func(string) bool
+	if a.External != nil {
+		external = func(email string) bool { return a.External(r, email) }
+	}
+	m, err := a.Service.SetMember(r.Context(), actor, r.PathValue(pathID), project.MemberInput{Email: in.Email, Persona: in.Persona, Role: in.Role}, external)
+	answer(w, r, http.StatusOK, m, err)
+}
+
+// removeMember handles DELETE /api/v1/portal/projects/{id}/members.
+//
+// @Summary      Remove a team member
+// @Description  Removes a person or persona from the project's own team (Lead; #2892). A member inherited from a parent is removed on the parent.
+// @Tags         Projects
+// @Param        id       path   string  true   "Project id"
+// @Param        email    query  string  false  "The person"
+// @Param        persona  query  string  false  "The persona"
+// @Success      204
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/members [delete]
+func (a *API) removeMember(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	if err := a.Service.RemoveMember(r.Context(), actor, r.PathValue(pathID), q.Get("email"), q.Get("persona")); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ItemList is the linked items the caller may open, by kind.
+type ItemList struct {
+	Items map[string][]project.Item `json:"items"`
+}
+
+// items handles GET /api/v1/portal/projects/{id}/items.
+//
+// @Summary      List a project's linked work
+// @Description  The items linked to the project that the caller may open by each item's own rules, by kind, with the facts each kind's section shows (#2892). An item the caller cannot open is absent, not counted.
+// @Tags         Projects
+// @Produce      json
+// @Param        id    path   string  true   "Project id"
+// @Param        kind  query  string  false  "Only this kind"
+// @Param        q     query  string  false  "Name or facts hold this"
+// @Success      200  {object}  ItemList
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/items [get]
+func (a *API) items(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	items, err := a.Service.ItemsOf(r.Context(), actor, r.PathValue(pathID), r.URL.Query().Get("kind"), r.URL.Query().Get("q"))
+	answer(w, r, http.StatusOK, ItemList{Items: items}, err)
+}
+
+// LinkRequest names an item.
+type LinkRequest struct {
+	Kind string `json:"kind" example:"site"`
+	Item string `json:"item" example:"acme-web"`
+}
+
+// link handles POST /api/v1/portal/projects/{id}/links.
+//
+// @Summary      Link an item to a project
+// @Description  Links an item the caller can open (Member or Lead; #2892). Linking opens the item to nobody.
+// @Tags         Projects
+// @Accept       json
+// @Param        id    path  string       true  "Project id"
+// @Param        body  body  LinkRequest  true  "The item"
+// @Success      204
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/links [post]
+func (a *API) link(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	var in LinkRequest
+	if !ok || !decode(w, r, &in) {
+		return
+	}
+	if err := a.Service.Link(r.Context(), actor, r.PathValue(pathID), in.Kind, in.Item); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// unlink handles DELETE /api/v1/portal/projects/{id}/links.
+//
+// @Summary      Unlink an item
+// @Description  Removes an item from the project (Member or Lead; #2892); the item itself is untouched.
+// @Tags         Projects
+// @Param        id    path   string  true  "Project id"
+// @Param        kind  query  string  true  "The item's kind"
+// @Param        item  query  string  true  "The item's id"
+// @Success      204
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/links [delete]
+func (a *API) unlink(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	if err := a.Service.Unlink(r.Context(), actor, r.PathValue(pathID), q.Get("kind"), q.Get("item")); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// RelateRequest names the other project.
+type RelateRequest struct {
+	Other string `json:"other"`
+	Label string `json:"label,omitempty" example:"same client"`
+}
+
+// relate handles POST /api/v1/portal/projects/{id}/relations.
+//
+// @Summary      Relate two projects
+// @Description  Relates the project to another the caller sees, with a label (Member or Lead; #2892).
+// @Tags         Projects
+// @Accept       json
+// @Param        id    path  string         true  "Project id"
+// @Param        body  body  RelateRequest  true  "The other project"
+// @Success      204
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/relations [post]
+func (a *API) relate(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	var in RelateRequest
+	if !ok || !decode(w, r, &in) {
+		return
+	}
+	if err := a.Service.Relate(r.Context(), actor, r.PathValue(pathID), in.Other, in.Label); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// unrelate handles DELETE /api/v1/portal/projects/{id}/relations/{other}.
+//
+// @Summary      Remove a relation
+// @Description  Removes the relation between two projects (Member or Lead; #2892).
+// @Tags         Projects
+// @Param        id     path  string  true  "Project id"
+// @Param        other  path  string  true  "The other project's id"
+// @Success      204
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/relations/{other} [delete]
+func (a *API) unrelate(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	if err := a.Service.Unrelate(r.Context(), actor, r.PathValue(pathID), r.PathValue("other")); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PageList is a project's knowledge pages.
+type PageList struct {
+	Pages []project.Page `json:"pages"`
+}
+
+// knowledge handles GET /api/v1/portal/projects/{id}/knowledge.
+//
+// @Summary      List a project's knowledge pages
+// @Description  The project's pages, the brief first (#2892). They are knowledge pages: search finds them for the project's team, and nobody else.
+// @Tags         Projects
+// @Produce      json
+// @Param        id  path  string  true  "Project id"
+// @Success      200  {object}  PageList
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/knowledge [get]
+func (a *API) knowledge(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	pages, err := a.Service.Knowledge(r.Context(), actor, r.PathValue(pathID))
+	answer(w, r, http.StatusOK, PageList{Pages: pages}, err)
+}
+
+// PageRequest is a new page.
+type PageRequest struct {
+	Title        string `json:"title" example:"Requirements"`
+	Body         string `json:"body"`
+	ParentPageID string `json:"parent_page_id,omitempty"`
+}
+
+// PageCreated names the page made.
+type PageCreated struct {
+	ID string `json:"id"`
+}
+
+// addPage handles POST /api/v1/portal/projects/{id}/knowledge.
+//
+// @Summary      Add a knowledge page to a project
+// @Description  Adds a page owned by the project, under another of its pages when parent_page_id is set (Member or Lead; #2892). It is edited like every knowledge page.
+// @Tags         Projects
+// @Accept       json
+// @Produce      json
+// @Param        id    path  string       true  "Project id"
+// @Param        body  body  PageRequest  true  "The page"
+// @Success      201  {object}  PageCreated
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/knowledge [post]
+func (a *API) addPage(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	var in PageRequest
+	if !ok || !decode(w, r, &in) {
+		return
+	}
+	id, err := a.Service.AddPage(r.Context(), actor, r.PathValue(pathID), project.PageInput{Title: in.Title, Body: in.Body, ParentPageID: in.ParentPageID})
+	answer(w, r, http.StatusCreated, PageCreated{ID: id}, err)
+}
+
+// readPage handles GET /api/v1/portal/projects/{id}/knowledge/{page}.
+//
+// @Summary      Read one of a project's pages
+// @Description  One knowledge page the project owns, with its body (#2892).
+// @Tags         Projects
+// @Produce      json
+// @Param        id    path  string  true  "Project id"
+// @Param        page  path  string  true  "Page id"
+// @Success      200  {object}  project.Page
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/knowledge/{page} [get]
+func (a *API) readPage(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	p, err := a.Service.ReadPage(r.Context(), actor, r.PathValue(pathID), r.PathValue("page"))
+	answer(w, r, http.StatusOK, p, err)
+}
+
+// FieldList is the field definitions.
+type FieldList struct {
+	Fields []project.Field `json:"fields"`
+}
+
+// fields handles GET /api/v1/portal/project-fields.
+//
+// @Summary      List project fields
+// @Description  The fields an administrator defines for every project, in order (#2892): the new-project form shows them.
+// @Tags         Projects
+// @Produce      json
+// @Success      200  {object}  FieldList
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/project-fields [get]
+func (a *API) fields(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.actor(w, r); !ok {
+		return
+	}
+	f, err := a.Service.Fields(r.Context())
+	answer(w, r, http.StatusOK, FieldList{Fields: f}, err)
+}
+
+// projectsOf handles GET /api/v1/portal/item-projects.
+//
+// @Summary      List the projects an item is in
+// @Description  The projects an item is linked to that the caller is on the team of (#2892): an item's page shows them.
+// @Tags         Projects
+// @Produce      json
+// @Param        kind  query  string  true  "The item's kind"
+// @Param        item  query  string  true  "The item's id"
+// @Success      200  {object}  ProjectList
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/item-projects [get]
+func (a *API) projectsOf(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	list, err := a.Service.ProjectsOf(r.Context(), actor, r.URL.Query().Get("kind"), r.URL.Query().Get("item"))
+	answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
+}
+
+// saveField handles PUT /api/v1/admin/project-fields.
+//
+// @Summary      Add or change a project field
+// @Description  Adds a field every project carries, or changes one by id (#2892): text, long_text, date, link, person, choice or connection; required; visible to the team or to leads. A field with values keeps its type, and an option a project uses stays.
+// @Tags         Projects
+// @Accept       json
+// @Produce      json
+// @Param        body  body  project.Field  true  "The field"
+// @Success      200  {object}  project.Field
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/project-fields [put]
+func (a *API) saveField(w http.ResponseWriter, r *http.Request) {
+	var in project.Field
+	if !decode(w, r, &in) {
+		return
+	}
+	f, err := a.Service.SaveField(r.Context(), a.admin(r), in)
+	answer(w, r, http.StatusOK, f, err)
+}
+
+// deleteField handles DELETE /api/v1/admin/project-fields/{id}.
+//
+// @Summary      Delete a project field
+// @Description  Removes a field and every project's value for it (#2892).
+// @Tags         Projects
+// @Param        id  path  string  true  "Field id"
+// @Success      204
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/project-fields/{id} [delete]
+func (a *API) deleteField(w http.ResponseWriter, r *http.Request) {
+	if err := a.Service.DeleteField(r.Context(), a.admin(r), r.PathValue(pathID)); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

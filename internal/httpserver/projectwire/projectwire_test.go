@@ -1,0 +1,247 @@
+package projectwire
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
+)
+
+func registry(t *testing.T) *persona.Registry {
+	t.Helper()
+	reg := persona.NewRegistry()
+	require.NoError(t, reg.Register(&persona.Persona{Name: "analyst", Roles: []string{"analyst"}}))
+	require.NoError(t, reg.Register(&persona.Persona{Name: "client-a", Roles: []string{"client"}, External: true}))
+	return reg
+}
+
+func TestActorOf(t *testing.T) {
+	reg := registry(t)
+	_, ok := actorOf(context.Background(), reg, nil)
+	assert.False(t, ok, "no identity, no actor")
+
+	pc := middleware.NewPlatformContext("r")
+	pc.UserEmail, pc.UserID, pc.Roles = "Victor@Example.com", "sub-v", []string{"analyst"}
+	a, ok := actorOf(middleware.WithPlatformContext(context.Background(), pc), reg, nil)
+	require.True(t, ok)
+	assert.Equal(t, "victor@example.com", a.Email)
+	assert.Equal(t, []string{"analyst"}, a.Personas)
+	assert.False(t, a.External)
+
+	pc.OnBehalfOfEmail, pc.OnBehalfOfSub = "priya@example.com", "sub-p"
+	a, _ = actorOf(middleware.WithPlatformContext(context.Background(), pc), reg, nil)
+	assert.Equal(t, "priya@example.com", a.Email, "a run acts for its author")
+	assert.Equal(t, "sub-p", a.Subject)
+
+	ctx := access.ContextWithUser(context.Background(), &access.User{UserID: "sub-d", Email: "dana@client.example", Roles: []string{"client"}})
+	a, ok = actorOf(ctx, reg, func([]string) bool { return false })
+	require.True(t, ok)
+	assert.True(t, a.External)
+	assert.True(t, externalPersonas(reg, a.Personas))
+	assert.False(t, externalPersonas(nil, a.Personas))
+}
+
+type logged struct{ events []middleware.AuditEvent }
+
+func (l *logged) Log(_ context.Context, ev middleware.AuditEvent) error {
+	l.events = append(l.events, ev)
+	return nil
+}
+
+func TestRecorder(t *testing.T) {
+	log := &logged{}
+	rec := recorder(log)
+	rec(context.Background(), project.Actor{Email: "a@example.com", Agent: true}, "create", "prj_1", nil)
+	assert.Empty(t, log.events, "a tool call is audited by the tool-call middleware")
+	rec(context.Background(), project.Actor{Email: "a@example.com"}, "set_fields", "prj_1", map[string]any{"fields": []string{"fld_1"}})
+	require.Len(t, log.events, 1)
+	ev := log.events[0]
+	assert.Equal(t, "manage_project", ev.ToolName)
+	assert.Equal(t, "portal", ev.Source)
+	assert.Equal(t, "set_fields", ev.Parameters["action"])
+	assert.Equal(t, []string{"fld_1"}, ev.Parameters["fields"])
+	recorder(nil)(context.Background(), project.Actor{}, "x", "y", nil)
+}
+
+func TestResourceFolder(t *testing.T) {
+	analyst := project.Actor{Email: "v@example.com", Personas: []string{"analyst"}}
+	it, ok := resourceFolder(analyst, "persona/analyst/reports")
+	require.True(t, ok)
+	assert.Equal(t, "reports", it.Name)
+	assert.Equal(t, "/reports", it.Facts["path"])
+	assert.Equal(t, "/portal/resources/lib/analyst/reports", it.Path)
+	_, ok = resourceFolder(analyst, "persona/finance/reports")
+	assert.False(t, ok, "a library the caller does not see")
+	_, ok = resourceFolder(analyst, "nonsense")
+	assert.False(t, ok)
+	it, ok = resourceFolder(analyst, "global/")
+	require.True(t, ok)
+	assert.Equal(t, "global ", it.Name)
+	assert.Equal(t, "/portal/resources/lib/global", it.Path)
+}
+
+func TestLibraryPath(t *testing.T) {
+	me := project.Actor{Email: "v@example.com", Subject: "sub-1"}
+	assert.Equal(t, "/portal/resources/lib/user/a/b", libraryPath(me, resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "v@example.com"}, "a/b"))
+	assert.Equal(t, "/portal/resources/lib/person:w@example.com", libraryPath(me, resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "w@example.com"}, ""))
+	assert.Equal(t, "/portal/projects/prj_1/resources", libraryPath(me, resource.ScopeFilter{Scope: resource.ScopeProject, ScopeID: "prj_1"}, "x"))
+	assert.Equal(t, "/portal/resources/lib/global/my%20docs", libraryPath(me, resource.ScopeFilter{Scope: resource.ScopeGlobal}, "my docs"))
+}
+
+type fakePages struct {
+	knowledgepage.Store
+	inserted knowledgepage.Page
+	// scoped is the project each call's context was marked for.
+	scoped []string
+}
+
+func (f *fakePages) Insert(ctx context.Context, p knowledgepage.Page) error {
+	f.scoped = append(f.scoped, authorizedFor(ctx))
+	f.inserted = p
+	return nil
+}
+
+func (f *fakePages) List(ctx context.Context, filter knowledgepage.Filter) ([]knowledgepage.Page, int, error) {
+	f.scoped = append(f.scoped, authorizedFor(ctx))
+	return []knowledgepage.Page{{ID: "kp_1", Title: "Brief", Body: "hidden", ProjectID: filter.ProjectID}}, 1, nil
+}
+
+func (f *fakePages) Get(ctx context.Context, id string) (*knowledgepage.Page, error) {
+	f.scoped = append(f.scoped, authorizedFor(ctx))
+	return &knowledgepage.Page{ID: id, Title: "Brief", Body: "**Goal.**", CurrentVersion: 2, ProjectID: "prj_1"}, nil
+}
+
+func TestPageStore(t *testing.T) {
+	f := &fakePages{}
+	s := pageStore{store: f}
+	id, err := s.Create(context.Background(), "prj_1", project.PageInput{Title: "Brief", Body: "b", ParentPageID: "kp_0"}, "priya@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, id, f.inserted.ID)
+	assert.Equal(t, "prj_1", f.inserted.ProjectID, "the page is owned by the project")
+	assert.Equal(t, "kp_0", f.inserted.ParentPageID)
+	list, err := s.List(context.Background(), "prj_1")
+	require.NoError(t, err)
+	assert.Empty(t, list[0].Body, "a list carries no bodies")
+	p, err := s.Read(context.Background(), "prj_1", "kp_1")
+	require.NoError(t, err)
+	assert.Equal(t, "**Goal.**", p.Body)
+	assert.Equal(t, 2, p.Version)
+	_, err = s.Read(context.Background(), "prj_2", "kp_1")
+	require.ErrorIs(t, err, knowledgepage.ErrNotFound, "a page of another project is not read through this one")
+	assert.Equal(t, []string{"prj_1", "prj_1", "prj_1", "prj_2"}, f.scoped,
+		"every call is scoped to the project the service authorized, not the caller's held reach")
+}
+
+// TestReachForget: a held reach is dropped on forget and on a notification
+// from another replica, so the next read asks the service again.
+func TestReachForget(t *testing.T) {
+	r := newReach(nil)
+	r.held["a"] = reachEntry{read: []string{"prj_1"}, at: time.Now()}
+	r.forget()
+	assert.Empty(t, r.held)
+	r.held["b"] = reachEntry{read: []string{"prj_1"}, at: time.Now()}
+	r.Notify()
+	assert.Empty(t, r.held)
+	listen("", r) // no DSN: nothing to listen on, and nothing started
+}
+
+// TestAnnounce: a change is announced on the projects channel; a failure is
+// logged, not returned to the caller whose change already happened.
+func TestAnnounce(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close() //nolint:errcheck // test cleanup
+	mock.ExpectExec(`SELECT pg_notify\(\$1, ''\)`).WithArgs(Changed).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`SELECT pg_notify`).WithArgs(Changed).WillReturnError(errors.New("down"))
+	announce(context.Background(), db)
+	announce(context.Background(), db)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// countingReacher answers a fixed reach and counts the reads that reached it.
+type countingReacher struct {
+	read  []string
+	err   error
+	calls int
+}
+
+func (c *countingReacher) Reach(context.Context, string, []string) (read, write []string, err error) {
+	c.calls++
+	return c.read, c.read, c.err
+}
+
+func signedIn(email string, roles ...string) context.Context {
+	pc := middleware.NewPlatformContext("r")
+	pc.UserEmail, pc.Roles = email, roles
+	return middleware.WithPlatformContext(context.Background(), pc)
+}
+
+// TestPageScope: an authorized call reads its one project; an administrator
+// and an internal read read every project; an external person reads none;
+// anyone else reads their team's, held for a few seconds.
+func TestPageScope(t *testing.T) {
+	reg := registry(t)
+	src := &countingReacher{read: []string{"prj_1"}}
+	scope := pageScope(reg, func(roles []string) bool { return slices.Contains(roles, "admin") }, newReach(src))
+
+	assert.Equal(t, []string{"prj_9"}, scope(forProject(context.Background(), "prj_9")).Projects)
+	assert.True(t, scope(context.Background()).All, "an internal read is not narrowed")
+
+	admin := middleware.NewPlatformContext("r")
+	admin.UserEmail, admin.IsAdmin = "root@example.com", true
+	assert.True(t, scope(middleware.WithPlatformContext(context.Background(), admin)).All)
+
+	ext := scope(signedIn("c@client.example", "client"))
+	assert.False(t, ext.All)
+	assert.Empty(t, ext.Projects)
+	assert.NotNil(t, ext.Projects, "none, never unset")
+
+	assert.Equal(t, []string{"prj_1"}, scope(signedIn("Victor@example.com", "analyst")).Projects)
+	assert.Equal(t, []string{"prj_1"}, scope(signedIn("victor@example.com", "analyst")).Projects)
+	assert.Equal(t, 1, src.calls, "the second read is answered from what this replica holds")
+
+	portal := access.ContextWithUser(context.Background(), &access.User{Email: "ana@example.com", Roles: []string{"analyst"}})
+	assert.Equal(t, []string{"prj_1"}, scope(portal).Projects)
+}
+
+// TestFolderRule: an external persona reaches no project folder; a failed
+// reach reads as none rather than as every folder.
+func TestFolderRule(t *testing.T) {
+	reg := registry(t)
+	rule := folderRule(reg, newReach(&countingReacher{read: []string{"prj_1"}}))
+	read, write := rule("c@client.example", []string{"client-a"})
+	assert.Nil(t, read)
+	assert.Nil(t, write)
+	read, write = rule("ana@example.com", []string{"analyst"})
+	assert.Equal(t, []string{"prj_1"}, read)
+	assert.Equal(t, []string{"prj_1"}, write)
+
+	failing := folderRule(reg, newReach(&countingReacher{err: errors.New("down")}))
+	read, write = failing("ana@example.com", []string{"analyst"})
+	assert.Equal(t, []string{}, read)
+	assert.Equal(t, []string{}, write)
+	assert.False(t, externalPersonas(nil, []string{"client-a"}), "no registry, no external persona")
+}
+
+// TestReachStartsOverPastItsBound: a replica holding more people than its
+// bound drops what it holds rather than growing.
+func TestReachStartsOverPastItsBound(t *testing.T) {
+	r := newReach(&countingReacher{read: []string{}})
+	for i := range maxHeld + 2 {
+		r.of(context.Background(), strconv.Itoa(i)+"@example.com", nil)
+	}
+	assert.LessOrEqual(t, len(r.held), maxHeld+1)
+}

@@ -90,6 +90,22 @@ func TestSanitizeParametersReadsQueryText(t *testing.T) {
 	assert.Equal(t, "a=b", got["note"])
 }
 
+// A credential under a key that does not say so (a project field's value) is
+// found by its shape and kept nowhere in the row (#2892).
+func TestSanitizeParametersRedactsCredentialShapes(t *testing.T) {
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
+	got := SanitizeParameters(map[string]any{
+		"command": "update",
+		"fields":  map[string]any{"pf_1": pem, "pf_2": "NW-204"},
+		"notes":   []any{"call with Bearer abcdefghijklmnopqrstuvwx"},
+	})
+	fields, _ := got["fields"].(map[string]any)
+	assert.Equal(t, "[REDACTED]", fields["pf_1"])
+	assert.Equal(t, "NW-204", fields["pf_2"], "ordinary text is kept")
+	assert.Equal(t, []any{"call with [REDACTED]"}, got["notes"])
+	assert.Equal(t, "update", got["command"])
+}
+
 // Every key the platform encrypts at rest, and every key whose value is a map
 // of secrets, is redacted from an audit row's arguments (#2359), so a
 // connection saved through a tool call never leaves one in audit_logs.

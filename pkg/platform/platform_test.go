@@ -1760,7 +1760,7 @@ func (l *syncProbeLogger) count() int {
 
 func TestNewAuditLogger_SyncWritesInline(t *testing.T) {
 	store := &syncProbeLogger{}
-	logger := auditwiring.NewLogger(store, true, nil)
+	logger := auditwiring.NewLogger(store, true, nil, audit.ParameterLimits{})
 
 	// A sync writer performs the store write on the caller's goroutine, so the
 	// event is visible the instant Log returns — no drain, no sleep.
@@ -1776,7 +1776,7 @@ func TestNewAuditLogger_AsyncEnqueues(t *testing.T) {
 	// A held write proves the async writer does NOT block the caller: Log
 	// returns immediately even though the store write is stuck.
 	store := &syncProbeLogger{release: make(chan struct{})}
-	logger := auditwiring.NewLogger(store, false, nil)
+	logger := auditwiring.NewLogger(store, false, nil, audit.ParameterLimits{})
 
 	if err := logger.Log(context.Background(), middleware.AuditEvent{ToolName: "trino_query"}); err != nil {
 		t.Fatalf("Log returned error: %v", err)
@@ -4604,13 +4604,13 @@ func TestWireAPIGatewayRoutePolicy_NoAuthorizer_NoOp(t *testing.T) {
 func TestAsFlusher(t *testing.T) {
 	store := &syncProbeLogger{}
 
-	if f := auditwiring.AsFlusher(auditwiring.NewLogger(store, false, nil)); f == nil {
+	if f := auditwiring.AsFlusher(auditwiring.NewLogger(store, false, nil, audit.ParameterLimits{})); f == nil {
 		t.Error("async delivery must expose a flusher")
 	} else if err := f.Flush(context.Background()); err != nil {
 		t.Errorf("Flush: %v", err)
 	}
 
-	if f := auditwiring.AsFlusher(auditwiring.NewLogger(store, true, nil)); f != nil {
+	if f := auditwiring.AsFlusher(auditwiring.NewLogger(store, true, nil, audit.ParameterLimits{})); f != nil {
 		if err := f.Flush(context.Background()); err != nil {
 			t.Errorf("a sync writer's flush must be a no-op, got %v", err)
 		}

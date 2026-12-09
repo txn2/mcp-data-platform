@@ -1,0 +1,249 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { getResponse } from "msw";
+import { projectHandlers } from "@/mocks/handlers/projects";
+import { renderWithQuery, signIn, type SentRequest } from "@/test/applicationHarness";
+import { ProjectFieldsCard } from "@/pages/settings/ProjectFieldsCard";
+import type { ProjectItem, ProjectSummary } from "@/api/portal/hooks/projects";
+import { ProjectsPage, matches, ordered } from "./ProjectsPage";
+import { ProjectPage, readProjectPath } from "./ProjectPage";
+import { inApp, matchesItem, sortItems } from "./ItemSection";
+
+// The Projects pages (#2892) against the same MSW handlers the dev mock
+// server and the screenshots use.
+
+function serve(): SentRequest[] {
+  const sent: SentRequest[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, window.location.origin);
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+      sent.push({ method: init?.method ?? "GET", path: url.pathname + url.search, body });
+      const res = await getResponse(projectHandlers, new Request(url, init));
+      return res ?? new Response(JSON.stringify({ resources: [], total: 0 }), { status: 200 });
+    }),
+  );
+  return sent;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** last is the most recent request sent with method. */
+function last(sent: SentRequest[], method: string): SentRequest | undefined {
+  const all = sent.filter((r) => r.method === method);
+  return all[all.length - 1];
+}
+
+const summary = (id: string, name: string, parent?: string): ProjectSummary => ({
+  id,
+  name,
+  description: "",
+  status: "active",
+  parent_id: parent,
+  created_by: "",
+  created_at: "",
+  updated_at: "",
+  role: "lead",
+});
+
+describe("project helpers", () => {
+  it("reads a project address", () => {
+    expect(readProjectPath("/projects/prj_1")).toEqual({ id: "prj_1", tab: "overview", page: "" });
+    expect(readProjectPath("/projects/prj_1/knowledge/kp_2")).toEqual({ id: "prj_1", tab: "knowledge", page: "kp_2" });
+    expect(readProjectPath("/projects/prj_1/team")).toEqual({ id: "prj_1", tab: "team", page: "" });
+    expect(readProjectPath("/projects/prj_1/nonsense")).toEqual({ id: "prj_1", tab: "overview", page: "" });
+  });
+
+  it("lists sub-projects under their parent and searches names", () => {
+    const all = [summary("b", "Child", "a"), summary("a", "Parent"), summary("c", "Orphan", "gone")];
+    expect(ordered(all).map((r) => [r.project.id, r.depth])).toEqual([
+      ["a", 0],
+      ["b", 1],
+      ["c", 0],
+    ]);
+    expect(matches(summary("x", "Northwind website"), "WEBSITE")).toBe(true);
+    expect(matches(summary("x", "Northwind"), "board")).toBe(false);
+  });
+
+  it("sorts and searches linked items and strips the portal prefix", () => {
+    const it = (name: string, owner: string): ProjectItem => ({ kind: "asset", id: name, name, facts: { owner } });
+    const items = [it("b", "zed@example.com"), it("a", "amy@example.com")];
+    expect(sortItems(items, (x) => x.name, true).map((x) => x.id)).toEqual(["a", "b"]);
+    expect(sortItems(items, (x) => String(x.facts.owner), false).map((x) => x.id)).toEqual(["b", "a"]);
+    expect(matchesItem(items[0]!, "zed")).toBe(true);
+    expect(matchesItem(items[0]!, "nobody")).toBe(false);
+    expect(inApp("/portal/assets/a")).toBe("/assets/a");
+    expect(inApp(undefined)).toBe("");
+  });
+});
+
+describe("ProjectsPage", () => {
+  it("lists projects with sub-projects under their parent and opens one", async () => {
+    serve();
+    signIn("admin@example.com", false);
+    const onNavigate = vi.fn();
+    renderWithQuery(<ProjectsPage onNavigate={onNavigate} />);
+    const rows = await screen.findAllByRole("row");
+    const names = rows.slice(1).map((r) => within(r).getAllByRole("button")[0]!.textContent);
+    expect(names.indexOf("Northwind website")).toBe(names.indexOf("Northwind") + 1);
+    fireEvent.click(screen.getByRole("button", { name: "Quarterly reporting" }));
+    expect(onNavigate).toHaveBeenCalledWith("/projects/prj_report");
+
+    fireEvent.change(screen.getByLabelText("Search projects"), { target: { value: "board" } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Northwind" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Quarterly reporting" })).toBeInTheDocument();
+  });
+
+  it("starts a project with its fields and opens it", async () => {
+    const sent = serve();
+    signIn("admin@example.com", false);
+    const onNavigate = vi.fn();
+    renderWithQuery(<ProjectsPage onNavigate={onNavigate} />);
+    await screen.findByRole("button", { name: "Northwind" });
+    fireEvent.click(screen.getAllByRole("button", { name: "New project" })[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Launch" } });
+    fireEvent.change(await within(dialog).findByLabelText(/Billing code/), { target: { value: "NW-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^\/projects\/prj_/)));
+    const post = sent.find((r) => r.method === "POST" && r.path === "/api/v1/portal/projects");
+    expect(post?.body).toMatchObject({ name: "Launch", fields: { fld_billing: "NW-1" } });
+  });
+});
+
+describe("ProjectPage", () => {
+  it("shows the brief and a section per kind, narrowed by one search", async () => {
+    serve();
+    signIn("admin@example.com", false);
+    renderWithQuery(<ProjectPage path="/projects/prj_web" onNavigate={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Brief" })).toBeInTheDocument();
+    for (const title of [/^Sites/, /^Applications/, /^Automations/, /^Assets and collections/, /^Prompts/]) {
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("heading", { name: /^Connections/ })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Find in this project"), { target: { value: "competitor" } });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /^Sites/ })).toBeNull());
+    expect(screen.getByRole("button", { name: "Competitor research" })).toBeInTheDocument();
+  });
+
+  it("sorts a section by a column and removes an item", async () => {
+    const sent = serve();
+    signIn("admin@example.com", false);
+    renderWithQuery(<ProjectPage path="/projects/prj_web" onNavigate={vi.fn()} />);
+    const section = (await screen.findByRole("heading", { name: /^Assets and collections/ })).closest("section")!;
+    const names = () => within(section).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("button")[0]!.textContent);
+    expect(names()[0]).toBe("Brand collection");
+    fireEvent.click(within(section).getByRole("button", { name: /^Name/ }));
+    expect(names()[0]).toBe("Sitemap and flows");
+    fireEvent.click(within(section).getByRole("button", { name: "Remove Competitor research from the project" }));
+    await waitFor(() => expect(sent.some((r) => r.method === "DELETE" && r.path.includes("/links?kind=asset&item=ast_research"))).toBe(true));
+  });
+
+  it("adds a persona to the team and changes a role", async () => {
+    const sent = serve();
+    signIn("admin@example.com", false);
+    renderWithQuery(<ProjectPage path="/projects/prj_web/team" onNavigate={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "From the projects above" })).toBeInTheDocument();
+    expect(screen.getByText("Everyone in analyst")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Add a person/), { target: { value: "designers" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PUT")?.body).toEqual({ persona: "designers", role: "member" }));
+    fireEvent.change(screen.getByLabelText("Role of lee@example.com"), { target: { value: "member" } });
+    await waitFor(() => expect(last(sent, "PUT")?.body).toMatchObject({ email: "lee@example.com", role: "member" }));
+  });
+
+  it("reads a knowledge page and adds one", async () => {
+    const sent = serve();
+    signIn("admin@example.com", false);
+    const onNavigate = vi.fn();
+    renderWithQuery(<ProjectPage path="/projects/prj_web/knowledge/kp_web_decisions" onNavigate={onNavigate} />);
+    expect(await screen.findByRole("heading", { name: "Decisions" })).toBeInTheDocument();
+    expect(screen.getByText("Logo option C")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Launch checklist" }));
+    expect(onNavigate).toHaveBeenCalledWith("/projects/prj_web/knowledge/kp_web_launch");
+    fireEvent.click(screen.getByRole("button", { name: "New page" }));
+    const dialog = await screen.findByRole("dialog", { name: "New page" });
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Risks" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add page" }));
+    await waitFor(() => expect(sent.find((r) => r.method === "POST")?.body).toEqual({ title: "Risks", body: "" }));
+  });
+
+  it("saves details and archives", async () => {
+    const sent = serve();
+    signIn("admin@example.com", false);
+    renderWithQuery(<ProjectPage path="/projects/prj_report/details" onNavigate={vi.fn()} />);
+    const due = await screen.findByLabelText("Due");
+    fireEvent.change(due, { target: { value: "2027-01-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent.find((r) => r.method === "PATCH")?.body).toEqual({ fields: { fld_due: "2027-01-15" } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(last(sent, "PATCH")?.body).toEqual({ status: "archived" }));
+  });
+
+  it("uploads into the project's Resources folder", async () => {
+    const forms: FormData[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        const url = new URL(input, window.location.origin);
+        if (init?.body instanceof FormData) {
+          forms.push(init.body);
+          return new Response(JSON.stringify({ id: "res_1" }), { status: 201 });
+        }
+        const res = await getResponse(projectHandlers, new Request(url, init));
+        return res ?? new Response(JSON.stringify({ resources: [], total: 0 }), { status: 200 });
+      }),
+    );
+    signIn("j.martinez@example.com", false);
+    const { container } = renderWithQuery(<ProjectPage path="/projects/prj_web/resources" onNavigate={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Upload" }));
+    expect(await screen.findByText(/This project's Resources/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Display Name"), { target: { value: "Plan" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "the launch plan" } });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["plan"], "plan.txt", { type: "text/plain" })] } });
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(forms).toHaveLength(1));
+    const form = forms[0]!;
+    expect(form.get("scope")).toBe("project");
+    expect(form.get("scope_id")).toBe("prj_web");
+    expect(form.get("path")).toBe("general");
+    expect(form.get("description")).toBe("the launch plan");
+  });
+
+  it("says when a project cannot be opened", async () => {
+    serve();
+    signIn("admin@example.com", false);
+    renderWithQuery(<ProjectPage path="/projects/prj_missing" onNavigate={vi.fn()} />);
+    expect(await screen.findByText(/no project "prj_missing" that you are on the team of/)).toBeInTheDocument();
+  });
+});
+
+describe("ProjectFieldsCard", () => {
+  it("adds a choice field through the admin API", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ProjectFieldsCard isReadOnly={false} />);
+    await screen.findByText("Billing code");
+    fireEvent.click(screen.getByRole("button", { name: "Add field" }));
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Client" } });
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "choice" } });
+    fireEvent.change(screen.getByLabelText(/Choices/), { target: { value: "One, Two" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save field" }));
+    await waitFor(() =>
+      expect(sent.find((r) => r.method === "PUT")).toMatchObject({ path: "/api/v1/admin/project-fields", body: { label: "Client", type: "choice", options: ["One", "Two"] } }),
+    );
+    expect(await screen.findByText("One, Two")).toBeInTheDocument();
+  });
+
+  it("shows no controls read-only", async () => {
+    serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ProjectFieldsCard isReadOnly />);
+    await screen.findByText("Billing code");
+    expect(screen.queryByRole("button", { name: "Add field" })).toBeNull();
+  });
+});

@@ -42,6 +42,7 @@ const PromptViewerPage = lazy(() =>
   import("@/pages/prompts/PromptViewerPage").then((m) => ({ default: m.PromptViewerPage })),
 );
 const PortalScriptRoutes = lazy(() => import("@/pages/scripts/ScriptRoutes").then((m) => ({ default: m.PortalScriptRoutes })));
+const ProjectRoutes = lazy(() => import("@/pages/projects/ProjectRoutes").then((m) => ({ default: m.ProjectRoutes })));
 const ApplicationRoutes = lazy(() => import("@/pages/applications/ApplicationRoutes").then((m) => ({ default: m.ApplicationRoutes })));
 const AssetViewerPage = lazy(() =>
   import("@/pages/viewer/AssetViewerPage").then((m) => ({ default: m.AssetViewerPage })),
@@ -113,6 +114,8 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   { prefix: "/automations/", title: "Automation" },
   // One application (#2411).
   { prefix: "/applications/", title: "Application" },
+  // One project (#2892).
+  { prefix: "/projects/", title: "Project" },
   // One approval request, from the Inbox or its email (#2907).
   { prefix: "/approvals/", title: "Approval request" },
   { prefix: "/sites/", title: "Site" },
@@ -551,6 +554,7 @@ export function AppShell() {
           {!adminRoute && (isInSection(route, "/applications") || isInSection(route, "/sites") || isInSection(route, "/approvals")) && (
             <ApplicationRoutes route={route} onNavigate={navigate} />
           )}
+          {!adminRoute && isInSection(route, "/projects") && <ProjectRoutes route={route} onNavigate={navigate} />}
           {!adminRoute && isInSection(route, "/automations") && (
             <PortalScriptRoutes route={route} onNavigate={navigate} />
           )}

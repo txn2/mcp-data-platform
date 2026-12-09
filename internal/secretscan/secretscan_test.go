@@ -72,3 +72,40 @@ func TestScan_KnownErrorRefuses(t *testing.T) {
 		t.Error("a failed read of the known values was not reported")
 	}
 }
+
+func TestRedact_ReplacesEachShape(t *testing.T) {
+	const r = "[REDACTED]"
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END PRIVATE KEY-----"
+	cases := map[string]struct{ in, want string }{
+		"a private key and its body":   {"key: " + pem + " done", "key: " + r + " done"},
+		"a private key cut before END": {"-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq", r},
+		"a bearer token":               {"Authorization: Bearer abcdefghijklmnopqrstuvwx", "Authorization: " + r},
+		"a provider token":             {"use ghp_abcdefghijklmnopqrstuvwxyz0123 now", "use " + r + " now"},
+		"a signed web token":           {"eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4f", r},
+		"credentials in a URL":         {"postgres://ann:hunter22@db/x", "postgres://%5BREDACTED%5D@db/x"},
+		"an assignment":                {"note password=hunter22x end", "note " + r + " end"},
+		"a value its key already hid":  {"api_key=" + r, "api_key=" + r},
+		"text holding no credential":   {"billing code NW-204", "billing code NW-204"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, changed := Redact(c.in, r)
+			if got != c.want {
+				t.Errorf("Redact(%q) = %q, want %q", c.in, got, c.want)
+			}
+			if changed != (c.in != c.want) {
+				t.Errorf("changed = %v", changed)
+			}
+		})
+	}
+}
+
+// BenchmarkRedact_LargeBody is a 2 MB request body with no credential, the
+// size #2970's criteria send.
+func BenchmarkRedact_LargeBody(b *testing.B) {
+	body := strings.Repeat(`{"name":"widget","count":12,"notes":"plain text"}`, 2_000_000/50)
+	b.ResetTimer()
+	for b.Loop() {
+		_, _ = Redact(body, "[REDACTED]")
+	}
+}

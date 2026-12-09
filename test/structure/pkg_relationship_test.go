@@ -314,7 +314,7 @@ var exemptionClusterCountRe = regexp.MustCompile(`^(\d+) clusters:`)
 func cohesionAllowlist() map[string]cohesionExemption {
 	return map[string]cohesionExemption{
 		"pkg/audit": {
-			why:  "4 clusters: the event/writer core (59 decls), the timeseries query surface (11), the breakdown query surface (8), and the parameter sanitizer that strips secrets from a call's arguments at any depth before the event is stored (#2356), and a SQL tool's bound values before that (#2400). The two analytics clusters share nothing with the write path, and the sanitizer reads arguments only.",
+			why:  "5 clusters: the event/writer core (59 decls), the timeseries query surface (11), the breakdown query surface (8), the parameter sanitizer that strips secrets from a call's arguments at any depth before the event is stored (#2356), and a SQL tool's bound values before that (#2400), and the parameter limits that cut a long argument and a row's oversized arguments to a stated size (#2970). The two analytics clusters share nothing with the write path; the sanitizer and the limits read arguments only.",
 			exit: "extract the timeseries and breakdown query types into pkg/audit/analytics, leaving the event model and writers behind.",
 		},
 		"pkg/memory": {

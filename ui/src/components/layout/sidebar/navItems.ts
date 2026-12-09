@@ -1,4 +1,5 @@
 import {
+  FolderKanban,
   Fingerprint,
   KeySquare,
   Home,
@@ -59,6 +60,7 @@ export const portalMoreNavItems: NavItem[] = [
   { path: "/automations", label: "Automations", icon: FileCode2 },
   { path: "/feedback", label: "Inbox", icon: MessageCircle },
   { path: "/knowledge", label: "Knowledge", icon: BookOpen },
+  { path: "/projects", label: "Projects", icon: FolderKanban },
   { path: "/prompts", label: "Prompts", icon: MessageSquare },
   { path: "/scratch-tables", label: "Scratch Tables", icon: Table2 },
   { path: "/settings", label: "Settings", icon: Settings },

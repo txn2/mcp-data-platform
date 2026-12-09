@@ -148,7 +148,7 @@ func (h *Handler) handleFolderDescribe(w http.ResponseWriter, r *http.Request) {
 // @Description  Returns what a folder holds, as its description says. Empty when none was written.
 // @Tags         Resources
 // @Produce      json
-// @Param        scope     query  string  true   "Library scope"  Enums(global, persona, user)
+// @Param        scope     query  string  true   "Library scope"  Enums(global, persona, user, project)
 // @Param        scope_id  query  string  false  "Persona name or user for a persona or user library"
 // @Param        path      query  string  true   "Folder path"
 // @Success      200  {object}  resource.folderDescriptionRequest

@@ -44,7 +44,8 @@ export interface ApprovalRequest {
     | "site_folder"
     | "application_identity"
     | "application_rename"
-    | "script_rename";
+    | "script_rename"
+    | "application_release";
   kind?: ApprovalKind;
   script_id: string;
   script_name?: string;

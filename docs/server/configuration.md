@@ -797,6 +797,8 @@ audit:
   enabled: true
   log_tool_calls: true
   log_parameters: true
+  max_parameter_chars: 16384    # one string argument (#2970)
+  max_parameters_chars: 65536   # a row's arguments in all
   redact_keys: ["password", "token"]
   delivery: async          # async (default) | sync
   retention_days: 90
@@ -807,6 +809,8 @@ audit:
 | `enabled` | bool | `true` (when a database is available) | Enable audit logging. Set `false` to disable. |
 | `log_tool_calls` | bool | `true` | Log MCP tool call events. Set `false` to keep audit on but skip per-tool-call rows. |
 | `log_parameters` | bool | `true` | Capture tool-call arguments on each event. Set `false` to store a null `parameters` field when arguments may carry sensitive data that redaction cannot make safe to retain. |
+| `max_parameter_chars` | int | `16384` | The most characters one string argument keeps in an audit row, at any depth. A longer one keeps its first characters followed by ` [truncated: N chars]`, N being its full length. Redaction runs on the whole value first. |
+| `max_parameters_chars` | int | `65536` | The most characters a row's serialized arguments take after each string is cut. Past it the largest arguments are replaced by `[truncated: N chars]` until the row fits, so the small ones (a method, a path) stay whole. `request_chars` always records the call's full size. |
 | `redact_keys` | list of strings | `[]` | Top-level argument keys whose values are replaced with `[REDACTED]` before the event leaves the request path. Matching is case-insensitive; nested keys are not matched (top-level only). |
 | `delivery` | string | `async` | Store-write path: `async` (best-effort, never blocks the tool call) or `sync` (writes on the request goroutine for backpressure and zero queue drops). See below. |
 | `retention_days` | int | `90` | Days to retain audit events |
@@ -818,7 +822,7 @@ audit:
 
 **What is captured per event.** Each audit event records: identifiers (`id`, `request_id`, `session_id`, `user_id`, `user_email`, `persona`), the call target (`tool_name`, `toolkit_kind`, `toolkit_name`, `connection`, `event_kind`), the raw tool-call arguments (`parameters`), the outcome (`success`, `error_message`, `authorized`), timing and size (`timestamp`, `duration_ms`, `request_chars`, `response_chars`, `content_blocks`), transport metadata (`transport`, `source`), and enrichment accounting (`enrichment_applied`, `enrichment_tokens_full`, `enrichment_tokens_dedup`, `enrichment_mode`, `enrichment_match_kind`).
 
-**Sensitive data in parameters.** The `parameters` field stores tool-call arguments verbatim, including complete SQL text and anything embedded in it. Unless you set `redact_keys` (to mask named top-level values) or `log_parameters: false` (to drop the field entirely), sensitive values pasted into a query or argument are retained in the audit table. A built-in baseline additionally masks the well-known keys `password`, `secret`, `token`, `api_key`, `authorization`, and `credentials`, but this is a safety net, not a substitute for configuring `redact_keys` for your own sensitive argument names.
+**Sensitive data in parameters.** The `parameters` field stores tool-call arguments as sent, including SQL text and anything embedded in it, up to `max_parameter_chars` per string (a longer one keeps its prefix and is marked `[truncated: N chars]`). Unless you set `redact_keys` (to mask named top-level values) or `log_parameters: false` (to drop the field entirely), sensitive values pasted into a query or argument are retained in the audit table. A built-in baseline additionally masks the well-known keys `password`, `secret`, `token`, `api_key`, `authorization`, and `credentials`, but this is a safety net, not a substitute for configuring `redact_keys` for your own sensitive argument names.
 
 **Async delivery (default).** Events are enqueued on a bounded in-memory writer and persisted by a single background goroutine, so a tool call is never blocked by store latency. This is best-effort: under a sustained store outage or a crash, events in the queue are dropped rather than retained. Every lost event increments the `audit_events_dropped_total` metric, which also covers writes that fail or exceed the per-write timeout.
 

@@ -80,6 +80,7 @@ const shopReleases: ApplicationRelease[] = [
       applied: [],
       reverted: [],
       migrations_kept: "Migration 3 stays applied: a rollback does not revert the schema.",
+      decided_by: "approval",
     },
     note: "The new report total was wrong.",
     created_by: "admin@example.com",

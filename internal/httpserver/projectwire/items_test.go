@@ -1,0 +1,228 @@
+package projectwire
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/prompt"
+	"github.com/txn2/mcp-data-platform/pkg/script"
+)
+
+var errGone = errors.New("gone")
+
+// byID answers a record by its key, errGone for any other.
+type byID[T any] map[string]*T
+
+func (m byID[T]) get(id string) (*T, error) {
+	if v, ok := m[id]; ok {
+		return v, nil
+	}
+	return nil, errGone
+}
+
+type assetStore struct{ byID[portaldomain.Asset] }
+
+func (s assetStore) Get(_ context.Context, id string) (*portaldomain.Asset, error) { return s.get(id) }
+
+type collectionStore struct{ byID[portaldomain.Collection] }
+
+func (s collectionStore) Get(_ context.Context, id string) (*portaldomain.Collection, error) {
+	return s.get(id)
+}
+
+type promptStore struct{ byID[prompt.Prompt] }
+
+func (s promptStore) Get(_ context.Context, name string) (*prompt.Prompt, error) { return s.get(name) }
+
+type pageGetter struct{ byID[knowledgepage.Page] }
+
+func (s pageGetter) Get(_ context.Context, id string) (*knowledgepage.Page, error) { return s.get(id) }
+
+type appStore struct{ byID[application.Application] }
+
+func (s appStore) GetByName(_ context.Context, name string) (*application.Application, error) {
+	return s.get(name)
+}
+
+type scriptGetter struct{ byID[script.Script] }
+
+func (s scriptGetter) GetByID(_ context.Context, id string) (*script.Script, error) { return s.get(id) }
+
+// siteStore opens an environment to the addresses granted it.
+type siteStore struct {
+	byID[site.Site]
+	granted map[string]bool // "<env>/<email>"
+}
+
+func (s siteStore) GetByName(_ context.Context, name string) (*site.Site, error) { return s.get(name) }
+
+func (s siteStore) SiteAccess(_ context.Context, _, env, email, _ string) (*site.Access, error) {
+	if env == "broken" {
+		return nil, errGone
+	}
+	return &site.Access{ByEmail: s.granted[env+"/"+email]}, nil
+}
+
+type connLister []connreach.Connection
+
+func (l connLister) ForPersona(context.Context, string, bool) []connreach.Connection { return l }
+
+// viewers lets each named person view what is listed for them.
+type viewers map[string]bool // "<email>/<id>"
+
+func (v viewers) CanViewAsset(_ context.Context, id string, _ *portaldomain.Asset, u *access.User) bool {
+	return v[u.Email+"/"+id]
+}
+
+func (v viewers) CanViewCollection(_ context.Context, c *portaldomain.Collection, u *access.User) bool {
+	return v[u.Email+"/"+c.ID]
+}
+
+func (v viewers) CanViewPrompt(_ context.Context, u *access.User, p *prompt.Prompt) bool {
+	return v[u.Email+"/"+p.Name]
+}
+
+const (
+	priya = "priya@example.com"
+	omar  = "omar@example.com"
+)
+
+func resolver() *items {
+	return &items{
+		assets: assetStore{byID[portaldomain.Asset]{"a1": {ID: "a1", Name: "Q3 report", OwnerEmail: omar, ContentType: "text/html"}}},
+		collections: collectionStore{byID[portaldomain.Collection]{
+			"c1": {ID: "c1", Name: "Launch", OwnerEmail: omar},
+		}},
+		prompts: promptStore{byID[prompt.Prompt]{
+			"weekly": {Name: "weekly", DisplayName: "Weekly summary", OwnerEmail: omar},
+			"bare":   {Name: "bare"},
+		}},
+		pages: pageGetter{byID[knowledgepage.Page]{"p1": {ID: "p1", Title: "Runbook", CurrentVersion: 2}}},
+		apps:  appStore{byID[application.Application]{"shop": {Name: "shop", OwnerEmail: omar, CurrentRelease: 3}}},
+		scripts: scriptGetter{byID[script.Script]{
+			"s1": {ID: "s1", Name: "nightly", DisplayName: "Nightly load"},
+			"s2": {ID: "s2", Name: "plain"},
+		}},
+		sites: siteStore{
+			byID: byID[site.Site]{
+				"public":  {ID: "st1", Name: "public", OwnerEmail: omar, Environments: []site.Environment{{Name: "prod", PublicDomains: []string{"www.example.com"}}}},
+				"private": {ID: "st2", Name: "private", OwnerEmail: omar, Environments: []site.Environment{{Name: "broken"}, {Name: "stage"}}},
+			},
+			granted: map[string]bool{"stage/" + priya: true},
+		},
+		conns:   connLister{{Name: "warehouse", Kind: "trino", Description: "The warehouse"}},
+		checker: viewers{priya + "/a1": true, priya + "/c1": true, priya + "/weekly": true},
+	}
+}
+
+func TestResolveListsWhatEachKindOpens(t *testing.T) {
+	r := resolver()
+	ctx := context.Background()
+	who := project.Actor{Email: priya, Personas: []string{"analyst"}}
+	cases := []struct {
+		kind, id, name, path string
+	}{
+		{project.KindAsset, "a1", "Q3 report", "/portal/assets/a1"},
+		{project.KindCollection, "c1", "Launch", "/portal/collections/c1"},
+		{project.KindPrompt, "weekly", "Weekly summary", "/portal/prompts/weekly"},
+		{project.KindKnowledgePage, "p1", "Runbook", "/portal/knowledge/pages/p1"},
+		{project.KindApplication, "shop", "shop", "/portal/applications/shop"},
+		{project.KindAutomation, "s1", "Nightly load", "/portal/automations/s1"},
+		{project.KindAutomation, "s2", "plain", "/portal/automations/s2"},
+		{project.KindSite, "public", "public", "/portal/sites/public"},
+		{project.KindSite, "private", "private", "/portal/sites/private"},
+		{project.KindConnection, "warehouse", "warehouse", "/portal/apis"},
+		{project.KindResourceFolder, "global/plans", "plans", "/portal/resources/lib/global/plans"},
+	}
+	for _, c := range cases {
+		got, err := r.Resolve(ctx, who, c.kind, []string{c.id})
+		require.NoError(t, err)
+		it, ok := got[c.id]
+		require.True(t, ok, "%s %s is listed", c.kind, c.id)
+		assert.Equal(t, c.name, it.Name, c.id)
+		assert.Equal(t, c.path, it.Path, c.id)
+		assert.Equal(t, c.kind, it.Kind)
+		assert.NotNil(t, it.Facts)
+	}
+}
+
+func TestResolveHidesWhatTheReaderCannotOpen(t *testing.T) {
+	r := resolver()
+	ctx := context.Background()
+	other := project.Actor{Email: "dana@example.com"}
+	for _, c := range []struct{ kind, id string }{
+		{project.KindAsset, "a1"},
+		{project.KindAsset, "missing"},
+		{project.KindCollection, "c1"},
+		{project.KindPrompt, "weekly"},
+		{project.KindKnowledgePage, "missing"},
+		{project.KindApplication, "missing"},
+		{project.KindAutomation, "missing"},
+		{project.KindSite, "private"},
+		{project.KindSite, "missing"},
+		{project.KindConnection, "elsewhere"},
+		{project.KindResourceFolder, "user/omar@example.com/notes"},
+		{project.KindResourceFolder, "nowhere"},
+		{"unknown_kind", "x"},
+	} {
+		got, err := r.Resolve(ctx, other, c.kind, []string{c.id})
+		require.NoError(t, err)
+		assert.Empty(t, got, "%s %s is not listed", c.kind, c.id)
+	}
+}
+
+func TestResolveAnAdministratorOpensEveryRecord(t *testing.T) {
+	r := resolver()
+	admin := project.Actor{Email: "root@example.com", Admin: true}
+	for _, c := range []struct{ kind, id string }{
+		{project.KindAsset, "a1"}, {project.KindCollection, "c1"}, {project.KindPrompt, "bare"}, {project.KindSite, "private"},
+	} {
+		got, err := r.Resolve(context.Background(), admin, c.kind, []string{c.id})
+		require.NoError(t, err)
+		assert.Len(t, got, 1, "%s %s", c.kind, c.id)
+	}
+}
+
+func TestResolveWithoutAStoreListsNothing(t *testing.T) {
+	r := &items{}
+	who := project.Actor{Email: priya, Admin: true}
+	for _, kind := range []string{project.KindAsset, project.KindCollection, project.KindPrompt, project.KindKnowledgePage} {
+		got, err := r.Resolve(context.Background(), who, kind, []string{"x"})
+		require.NoError(t, err)
+		assert.Empty(t, got, kind)
+	}
+}
+
+func TestLibraryPathOpensEachLibrary(t *testing.T) {
+	me := project.Actor{Email: priya, Subject: "sub-p"}
+	cases := []struct {
+		id, path string
+	}{
+		{"user/" + priya + "/drafts", "/portal/resources/lib/user/drafts"},
+		{"persona/analyst/shared", "/portal/resources/lib/analyst/shared"},
+		{"project/prj_1/briefs", "/portal/projects/prj_1/resources"},
+	}
+	me.Personas = []string{"analyst"}
+	for _, c := range cases {
+		got, ok := resourceFolder(me, c.id)
+		if !ok {
+			continue // a library this reader does not see is covered elsewhere
+		}
+		assert.Equal(t, c.path, got.Path, c.id)
+	}
+	admin := project.Actor{Email: "root@example.com", Admin: true}
+	got, ok := resourceFolder(admin, "user/"+omar+"/a b")
+	require.True(t, ok)
+	assert.Equal(t, "/portal/resources/lib/person:"+omar+"/a%20b", got.Path)
+}

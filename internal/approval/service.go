@@ -593,6 +593,9 @@ func purposeOr(p string) string {
 // SubmitApplicationIdentity asks to name or change an application
 // environment's identity provider (#2878).
 type SubmitApplicationIdentity struct {
+	// Purpose is PurposeApplicationIdentity when empty, or
+	// PurposeApplicationRelease for an agent's move of a release (#2968).
+	Purpose                                 string
 	ApplicationID, Application, Environment string
 	// Rendering is the platform's reading of the provider asked for: its
 	// issuer and client, which the approver reads.
@@ -610,12 +613,28 @@ func (s *Service) SubmitApplicationIdentity(ctx context.Context, actor Actor, in
 	if err != nil {
 		return nil, err
 	}
+	purpose := in.Purpose
+	if purpose != PurposeApplicationRelease {
+		purpose = PurposeApplicationIdentity
+	}
+	in.Purpose = purpose
 	r := &Request{
-		ID: NewID(), SubjectKind: SubjectApplicationEnvironment, Purpose: PurposeApplicationIdentity, SourceSHA256: in.Stamp,
+		ID: NewID(), SubjectKind: SubjectApplicationEnvironment, Purpose: purpose, SourceSHA256: in.Stamp,
 		RequesterEmail: actor.Email, RequesterPersona: actor.Persona, Reason: reason,
 		ApplicationID: in.ApplicationID, ApplicationName: in.Application, Target: in.Environment,
 	}
 	r.Rendering = in.Rendering
+	if purpose == PurposeApplicationRelease {
+		// A move asked again is the same request; another move into the
+		// environment replaces the one waiting, and the person decides what
+		// is asked now.
+		if prior, err := s.pendingApplication(ctx, in); err == nil {
+			if prior.SourceSHA256 == in.Stamp {
+				return prior, nil
+			}
+			s.withdraw(ctx, actor.Email, prior, "Asked again, for another move into "+in.Environment)
+		}
+	}
 	return s.file(ctx, actor, r, func() (*Request, error) { return s.pendingApplication(ctx, in) })
 }
 
@@ -625,7 +644,8 @@ func (s *Service) pendingApplication(ctx context.Context, in SubmitApplicationId
 		return nil, fmt.Errorf("reading the waiting requests: %w", err)
 	}
 	for i := range pending {
-		if pending[i].SubjectKind == SubjectApplicationEnvironment && pending[i].ApplicationID == in.ApplicationID && pending[i].Target == in.Environment {
+		if pending[i].SubjectKind == SubjectApplicationEnvironment && pending[i].ApplicationID == in.ApplicationID &&
+			pending[i].Target == in.Environment && pending[i].Purpose == in.Purpose {
 			return &pending[i], nil
 		}
 	}

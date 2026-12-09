@@ -63,13 +63,13 @@ func TestInjectedLayerCarriesOnlyTheLogger(t *testing.T) {
 func TestNewLoggerSelectsTheDeliveryMode(t *testing.T) {
 	t.Parallel()
 
-	async := NewLogger(nilStore{}, false, nil)
+	async := NewLogger(nilStore{}, false, nil, audit.ParameterLimits{})
 	if AsFlusher(async) == nil {
 		t.Error("the async writer buffers, so it must be offered as a flush barrier")
 	}
 	// The sync adapter exposes the same method, and its flush is a no-op:
 	// what it would wait for is already stored.
-	if f := AsFlusher(NewLogger(nilStore{}, true, nil)); f != nil {
+	if f := AsFlusher(NewLogger(nilStore{}, true, nil, audit.ParameterLimits{})); f != nil {
 		if err := f.Flush(context.Background()); err != nil {
 			t.Errorf("a sync writer's flush must be a no-op, got %v", err)
 		}

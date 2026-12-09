@@ -1,0 +1,272 @@
+import { http, HttpResponse } from "msw";
+import type {
+  ProjectField,
+  ProjectItem,
+  ProjectKind,
+  ProjectMember,
+  ProjectPage,
+  ProjectSummary,
+  ProjectView,
+} from "@/api/portal/hooks/projects";
+
+// Projects (#2892): the portal routes the Projects pages read and write,
+// mirroring internal/project/projecthttp. Module state, so a write within one
+// mock session is what the page reads back. The mock caller leads every
+// project.
+//   GET/POST /portal/projects, GET/PATCH/DELETE /portal/projects/:id
+//   PUT/DELETE /portal/projects/:id/members
+//   POST/DELETE /portal/projects/:id/links, POST /portal/projects/:id/relations, DELETE .../relations/:other
+//   GET/POST /portal/projects/:id/knowledge, GET .../knowledge/:page
+//   GET /portal/project-fields, GET /portal/item-projects
+//   PUT /admin/project-fields, DELETE /admin/project-fields/:id
+
+const PORTAL = "/api/v1/portal";
+const ADMIN = "/api/v1/admin";
+const NOW = "2026-12-08T15:00:00Z";
+const ME = "admin@example.com";
+
+const fields: ProjectField[] = [
+  { id: "fld_phase", label: "Phase", type: "choice", required: false, visibility: "team", options: ["Discovery", "Build", "Launch"], position: 1 },
+  { id: "fld_billing", label: "Billing code", type: "text", required: false, visibility: "leads", help: "The code time on this project is billed to.", options: [], position: 2 },
+  { id: "fld_due", label: "Due", type: "date", required: false, visibility: "team", options: [], position: 3 },
+];
+
+interface Stored {
+  summary: ProjectSummary;
+  values: Record<string, string>;
+  members: ProjectMember[];
+  links: { kind: ProjectKind; item: string }[];
+  related: { other: string; label: string }[];
+  pages: ProjectPage[];
+}
+
+const page = (id: string, title: string, body: string, by = ME): ProjectPage => ({ id, title, body, updated_by: by, updated_at: NOW, version: 1 });
+
+const member = (project: string, email: string, role: ProjectMember["role"], persona = ""): ProjectMember => ({
+  project_id: project,
+  ...(email ? { email } : {}),
+  ...(persona ? { persona } : {}),
+  role,
+  added_by: ME,
+  added_at: NOW,
+});
+
+const project = (id: string, name: string, description: string, parent?: string): ProjectSummary => ({
+  id,
+  name,
+  description,
+  status: "active",
+  ...(parent ? { parent_id: parent } : {}),
+  brief_page_id: `kp_${id}_brief`,
+  created_by: ME,
+  created_at: NOW,
+  updated_at: NOW,
+  role: "lead",
+});
+
+const store = new Map<string, Stored>();
+
+function seed() {
+  store.set("prj_acme", {
+    summary: project("prj_acme", "Northwind", "Everything the team does for Northwind."),
+    values: { fld_phase: "Build" },
+    members: [member("prj_acme", ME, "lead"), member("prj_acme", "", "member", "analyst")],
+    links: [{ kind: "connection", item: "warehouse" }],
+    related: [],
+    pages: [page("kp_prj_acme_brief", "Brief", "**Goal.** Keep Northwind's reporting and website in one place.")],
+  });
+  store.set("prj_web", {
+    summary: project("prj_web", "Northwind website", "Replace the public site and add booking.", "prj_acme"),
+    values: { fld_phase: "Build", fld_billing: "NW-204", fld_due: "2027-03-01" },
+    members: [member("prj_web", ME, "lead"), member("prj_web", "dana@example.com", "member"), member("prj_web", "lee@example.com", "viewer")],
+    links: [
+      { kind: "site", item: "northwind-www" },
+      { kind: "application", item: "booking" },
+      { kind: "automation", item: "scr_sync" },
+      { kind: "asset", item: "ast_sitemap" },
+      { kind: "asset", item: "ast_research" },
+      { kind: "collection", item: "col_brand" },
+      { kind: "prompt", item: "brand-voice" },
+    ],
+    related: [{ other: "prj_report", label: "shares the booking data" }],
+    pages: [
+      page("kp_prj_web_brief", "Brief", "**Goal.** Customers book a session in three taps, on any phone, by March 1.\n\n**Where we are.** Sitemap waiting on sign-off.\n\n**Decisions.** Booking runs on our own application."),
+      page("kp_web_decisions", "Decisions", "- Logo option C\n- Booking on our own application", "dana@example.com"),
+      page("kp_web_launch", "Launch checklist", "1. DNS\n2. Redirects\n3. Analytics"),
+    ],
+  });
+  store.set("prj_report", {
+    summary: project("prj_report", "Quarterly reporting", "The board pack each quarter."),
+    values: {},
+    members: [member("prj_report", ME, "lead")],
+    links: [],
+    related: [{ other: "prj_web", label: "shares the booking data" }],
+    pages: [page("kp_prj_report_brief", "Brief", "**Goal.** The board pack, on time.")],
+  });
+}
+seed();
+
+const ITEMS: Record<string, Omit<ProjectItem, "kind" | "id">> = {
+  "site:northwind-www": { name: "northwind-www", path: "/portal/sites/northwind-www", facts: { description: "Public website", environments: "2", owner: "dana@example.com", updated_at: NOW } },
+  "application:booking": { name: "booking", path: "/portal/applications/app-shop", facts: { description: "Booking pages and their back end", release: 5, owner: ME } },
+  "automation:scr_sync": { name: "Nightly inventory sync", path: "/portal/automations/scr_sync", facts: { description: "Copies stock levels into the booking database", owner: ME } },
+  "asset:ast_sitemap": { name: "Sitemap and flows", path: "/portal/assets/ast_sitemap", facts: { type: "text/html", owner: ME, updated_at: NOW } },
+  "asset:ast_research": { name: "Competitor research", path: "/portal/assets/ast_research", facts: { type: "text/markdown", owner: "dana@example.com", updated_at: "2026-11-18T10:00:00Z" } },
+  "collection:col_brand": { name: "Brand collection", path: "/portal/collections/col_brand", facts: { owner: ME, updated_at: NOW } },
+  "prompt:brand-voice": { name: "Write product copy in the brand voice", path: "/portal/prompts/brand-voice", facts: { owner: "dana@example.com" } },
+  "connection:warehouse": { name: "warehouse", path: "/portal/apis", facts: { kind: "trino", description: "The data warehouse" } },
+};
+
+function itemsOf(s: Stored): Partial<Record<ProjectKind, ProjectItem[]>> {
+  const out: Partial<Record<ProjectKind, ProjectItem[]>> = {};
+  for (const l of s.links) {
+    const it = ITEMS[`${l.kind}:${l.item}`] ?? { name: l.item, facts: {} };
+    (out[l.kind] ??= []).push({ kind: l.kind, id: l.item, ...it });
+  }
+  return out;
+}
+
+function view(s: Stored): ProjectView {
+  const p = s.summary;
+  const parent = p.parent_id ? store.get(p.parent_id) : undefined;
+  const inherited = parent ? parent.members.filter((m) => !s.members.some((o) => o.email === m.email && o.persona === m.persona)).map((m) => ({ ...m, from: parent.summary.id, from_name: parent.summary.name })) : [];
+  const { parent: _name, ...base } = p;
+  return {
+    ...base,
+    role: "lead",
+    ...(parent ? { parent: { id: parent.summary.id, name: parent.summary.name, status: parent.summary.status } } : {}),
+    fields: fields.map((f) => ({ ...f, value: s.values[f.id] ?? "" })),
+    team: { own: s.members, inherited },
+    children: [...store.values()].filter((c) => c.summary.parent_id === p.id).map((c) => ({ id: c.summary.id, name: c.summary.name, status: c.summary.status })),
+    related: s.related.map((r) => ({ id: r.other, name: store.get(r.other)?.summary.name ?? r.other, label: r.label })),
+    brief: s.pages[0],
+    items: itemsOf(s),
+  };
+}
+
+const notFound = (id: string) => HttpResponse.json({ detail: `no project "${id}" that you are on the team of` }, { status: 404 });
+const get = (id: string | readonly string[] | undefined) => store.get(String(id));
+
+export const projectHandlers = [
+  http.get(`${PORTAL}/projects`, ({ request }) => {
+    const status = new URL(request.url).searchParams.get("status") ?? "active";
+    const projects = [...store.values()].map((s) => s.summary).filter((p) => status === "any" || p.status === status);
+    return HttpResponse.json({ projects: projects.map((p) => ({ ...p, parent: p.parent_id ? store.get(p.parent_id)?.summary.name : undefined })) });
+  }),
+  http.post(`${PORTAL}/projects`, async ({ request }) => {
+    const body = (await request.json()) as { name?: string; description?: string; parent?: string; fields?: Record<string, string> };
+    const name = (body.name ?? "").trim();
+    if (!name) return HttpResponse.json({ detail: "a project has a name" }, { status: 400 });
+    const id = `prj_${Math.random().toString(36).slice(2, 8)}`;
+    const summary = project(id, name, body.description ?? "", body.parent || undefined);
+    store.set(id, { summary, values: body.fields ?? {}, members: [member(id, ME, "lead")], links: [], related: [], pages: [page(`kp_${id}_brief`, "Brief", "**Goal.**\n\n**Where we are.**\n\n**Decisions.**")] });
+    return HttpResponse.json(summary, { status: 201 });
+  }),
+  http.get(`${PORTAL}/projects/:id`, ({ params }) => {
+    const s = get(params.id);
+    return s ? HttpResponse.json(view(s)) : notFound(String(params.id));
+  }),
+  http.patch(`${PORTAL}/projects/:id`, async ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const body = (await request.json()) as { name?: string; description?: string; status?: "active" | "archived"; parent?: string; fields?: Record<string, string> };
+    if (body.name !== undefined) s.summary.name = body.name;
+    if (body.description !== undefined) s.summary.description = body.description;
+    if (body.status) s.summary.status = body.status;
+    if (body.parent !== undefined) s.summary.parent_id = body.parent || undefined;
+    if (body.fields) Object.assign(s.values, body.fields);
+    s.summary.updated_at = new Date().toISOString();
+    return HttpResponse.json(s.summary);
+  }),
+  http.delete(`${PORTAL}/projects/:id`, ({ params }) => {
+    if ([...store.values()].some((c) => c.summary.parent_id === params.id)) {
+      return HttpResponse.json({ detail: "a project with sub-projects is not deleted; move or delete them first" }, { status: 400 });
+    }
+    return store.delete(String(params.id)) ? new HttpResponse(null, { status: 204 }) : notFound(String(params.id));
+  }),
+  http.put(`${PORTAL}/projects/:id/members`, async ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const body = (await request.json()) as { email?: string; persona?: string; role: ProjectMember["role"] };
+    const m = member(s.summary.id, body.email ?? "", body.role, body.persona ?? "");
+    s.members = [...s.members.filter((o) => !((o.email ?? "") === (body.email ?? "") && (o.persona ?? "") === (body.persona ?? ""))), m];
+    return HttpResponse.json(m);
+  }),
+  http.delete(`${PORTAL}/projects/:id/members`, ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const q = new URL(request.url).searchParams;
+    s.members = s.members.filter((o) => !((o.email ?? "") === (q.get("email") ?? "") && (o.persona ?? "") === (q.get("persona") ?? "")));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${PORTAL}/projects/:id/items`, ({ params }) => {
+    const s = get(params.id);
+    return s ? HttpResponse.json({ items: Object.values(itemsOf(s)).flat() }) : notFound(String(params.id));
+  }),
+  http.post(`${PORTAL}/projects/:id/links`, async ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const body = (await request.json()) as { kind: ProjectKind; item: string };
+    s.links.push({ kind: body.kind, item: body.item });
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete(`${PORTAL}/projects/:id/links`, ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const q = new URL(request.url).searchParams;
+    s.links = s.links.filter((l) => !(l.kind === q.get("kind") && l.item === q.get("item")));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${PORTAL}/projects/:id/relations`, async ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const body = (await request.json()) as { other: string; label: string };
+    s.related.push(body);
+    get(body.other)?.related.push({ other: s.summary.id, label: body.label });
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete(`${PORTAL}/projects/:id/relations/:other`, ({ params }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    s.related = s.related.filter((r) => r.other !== params.other);
+    const o = get(params.other);
+    if (o) o.related = o.related.filter((r) => r.other !== s.summary.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${PORTAL}/projects/:id/knowledge`, ({ params }) => {
+    const s = get(params.id);
+    return s ? HttpResponse.json({ pages: s.pages.map(({ body: _body, ...p }) => p) }) : notFound(String(params.id));
+  }),
+  http.post(`${PORTAL}/projects/:id/knowledge`, async ({ params, request }) => {
+    const s = get(params.id);
+    if (!s) return notFound(String(params.id));
+    const body = (await request.json()) as { title: string; body: string };
+    const id = `kp_${Math.random().toString(36).slice(2, 8)}`;
+    s.pages.push(page(id, body.title, body.body));
+    return HttpResponse.json({ id }, { status: 201 });
+  }),
+  http.get(`${PORTAL}/projects/:id/knowledge/:page`, ({ params }) => {
+    const p = get(params.id)?.pages.find((x) => x.id === params.page);
+    return p ? HttpResponse.json(p) : HttpResponse.json({ detail: "no such page in this project" }, { status: 404 });
+  }),
+  http.get(`${PORTAL}/project-fields`, () => HttpResponse.json({ fields })),
+  http.get(`${PORTAL}/item-projects`, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const projects = [...store.values()].filter((s) => s.links.some((l) => l.kind === q.get("kind") && l.item === q.get("item"))).map((s) => s.summary);
+    return HttpResponse.json({ projects });
+  }),
+  http.put(`${ADMIN}/project-fields`, async ({ request }) => {
+    const body = (await request.json()) as Partial<ProjectField> & { label: string; type: ProjectField["type"] };
+    if (!body.label?.trim()) return HttpResponse.json({ detail: "a field has a label" }, { status: 400 });
+    const f: ProjectField = { id: body.id || `fld_${Math.random().toString(36).slice(2, 8)}`, label: body.label, type: body.type, required: !!body.required, visibility: body.visibility ?? "team", help: body.help, options: body.options ?? [], position: body.position ?? fields.length + 1 };
+    const at = fields.findIndex((x) => x.id === f.id);
+    if (at >= 0) fields[at] = f;
+    else fields.push(f);
+    return HttpResponse.json(f);
+  }),
+  http.delete(`${ADMIN}/project-fields/:id`, ({ params }) => {
+    const at = fields.findIndex((x) => x.id === params.id);
+    if (at >= 0) fields.splice(at, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+];

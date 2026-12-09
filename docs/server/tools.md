@@ -33,6 +33,7 @@ mcp-data-platform provides tools from five integrated toolkits. Each tool can be
 | Portal | `manage_feedback` | Review, open and respond to feedback (list pending across everything, create, get, reply, resolve, request/respond validation, edit and delete a message) |
 | Platform | `manage_prompt` | Resolve and run prompts by any handle (`use`), plus create, update, delete, list, get, the script-reference commands (attach_script, detach_script), and the content verbs (patch, locate, get_content, outline, stats, diff) |
 | Platform | `manage_application` | Release an application built on the platform (schema, scripts, endpoints, forms, sources, assets) as a pinned set, roll it back, and move it between deployments |
+| Platform | `manage_project` | Keep a team's work together: a brief, knowledge pages, a Resources folder, a team with roles, and links to the sites, applications, automations, assets and connections made for it |
 | Platform | `manage_approval` | Request an administrator's approval of a form's version for people who are not signed in, file a call a policy held, list requests, and decide one (an allowance of calls until a time for a held call) |
 | Platform | `manage_script` | Build and change automations. Author, validate, and dry-run managed scripts: small governed Starlark programs for a process whose logic is settled and will repeat, and the tool for a request to automate work or run it on a schedule |
 
@@ -1477,6 +1478,10 @@ A call a policy held is a request too (#2437): `submit` with `kind` `call`, the 
 ### manage_application
 
 `manage_application` names an application built on the platform (an application database schema with its migrations, managed scripts with their endpoints and forms, webhook sources, portal assets) and releases it as a pinned set (#2411): from a release on, the scripts run and the assets serve the versions it pins, so a saved change goes live at the next release. Commands: `create`, `get` (with what a release would change, `pending`, and what it would refuse, `problems`), `list`, `update`, `delete`, `add_part`, `remove_part`, `release`, `rollback`, `releases`, `export` and `import` (#2412). Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import. A release whose migration fails changes nothing; a rollback reverts migrations only when each has a down migration. An export is a bundle (a managed resource) naming the connections, secrets, webhook sources and bot checks it uses and carrying none of their values; an import is refused until `map` names a local one for each. See [Applications](applications.md).
+
+### manage_project
+
+`manage_project` reads and changes projects (#2892): a project's brief, its own knowledge pages and Resources folder, a team of people and personas as Lead, Member or Viewer (sub-projects take the team of the projects above them, and the nearest project that names someone sets their role), the fields an administrator defined, and links to the work made for it. Commands: `list`, `get`, `create`, `update`, `delete`, `set_member`, `remove_member`, `items`, `link`, `unlink`, `relate`, `unrelate`, `knowledge`, `read_page`, `add_page`, `fields` and `projects_of`. A caller who is not on the team gets the same answer as for a project that does not exist, a linked item is listed only to readers who can open it, and a field value holding a credential is refused. See [Projects](projects.md).
 
 ## Next Steps
 

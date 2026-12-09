@@ -614,6 +614,15 @@ linters:
         linters:
           - revive
         text: "max-public-structs"
+      # A project is one contract (#2892): the record, its team entry and
+      # role, a field and its value, a link, a relation, a page, a linked item
+      # as a reader sees it, and the inputs and views the tool and the portal
+      # routes carry. Each is a value the service, the tool and the routes
+      # hand back.
+      - path: internal/project/
+        linters:
+          - revive
+        text: "max-public-structs"
       # Keeping API catalog specs current is one contract (#2469): a change
       # report and the operations, changes and callers it is made of, a spec's
       # watch and a change record, an upstream warning, and the views the

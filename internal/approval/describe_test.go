@@ -29,6 +29,7 @@ func TestDescribe_OnePerPurpose(t *testing.T) {
 		PurposeApplicationIdentity: "the identity provider https://auth.example.com as client partner for environment prod of application partner",
 		PurposeApplicationRename:   "application orders-portal-dev to be renamed orders-portal",
 		PurposeScriptRename:        "automation sync-invoices-dev to be renamed sync-invoices",
+		PurposeApplicationRelease:  "a release to be moved into environment prod of application orders-portal",
 		"something_new":            `a request of purpose "something_new"`,
 	}
 	for purpose, want := range cases {
@@ -51,6 +52,8 @@ func TestDescribe_OnePerPurpose(t *testing.T) {
 			r.Rendering, r.Target = "orders-portal-dev", "orders-portal"
 		case PurposeScriptRename:
 			r.Rendering, r.Target = "sync-invoices-dev", "sync-invoices"
+		case PurposeApplicationRelease:
+			r.ApplicationName = "orders-portal"
 		}
 		assert.Equal(t, want, Describe(&r), purpose)
 	}

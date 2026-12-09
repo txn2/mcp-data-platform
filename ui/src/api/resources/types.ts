@@ -6,7 +6,7 @@ export type IndexPolicy = "full" | "metadata" | "none";
 
 export interface Resource {
   id: string;
-  scope: "global" | "persona" | "user";
+  scope: "global" | "persona" | "user" | "project";
   scope_id: string;
   /**
    * The slash-separated folder path this resource is filed under inside its
@@ -181,7 +181,7 @@ export interface ResourceUpdate {
   // sent together, and only when the library is actually changing: the server
   // rewrites the canonical URI on a move and records the old one as an alias, so
   // this is not a field to echo back unchanged.
-  scope?: "global" | "persona" | "user";
+  scope?: "global" | "persona" | "user" | "project";
   scope_id?: string;
   // index changes how search indexes the file; the server lowers it to the
   // deployment's ceiling for the folder and records it as chosen (#2111).

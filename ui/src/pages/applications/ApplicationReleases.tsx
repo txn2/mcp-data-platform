@@ -118,6 +118,12 @@ function ReleaseEntry({ release, current }: { release: ApplicationRelease; curre
   );
 }
 
+/** What the release list says about a person's decision on an agent's move (#2968). */
+export const DECIDED_BY: Record<"elicitation" | "approval", string> = {
+  elicitation: "An agent made this; a person accepted it in their client",
+  approval: "An agent made this; a person approved it in Approvals",
+};
+
 function ReleaseChanges({ release }: { release: ApplicationRelease }) {
   const c = release.changes;
   const nothing =
@@ -129,6 +135,7 @@ function ReleaseChanges({ release }: { release: ApplicationRelease }) {
       {c.applied.length > 0 && <p>Applied migrations {c.applied.join(", ")}</p>}
       {c.reverted.length > 0 && <p>Reverted migrations {c.reverted.join(", ")}</p>}
       {c.migrations_kept && <p className="text-muted-foreground">{c.migrations_kept}</p>}
+      {c.decided_by && <p className="text-muted-foreground">{DECIDED_BY[c.decided_by]}</p>}
     </div>
   );
 }

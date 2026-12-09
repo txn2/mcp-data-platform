@@ -839,3 +839,37 @@ func (m *memStore) RenameApproved(_ context.Context, purpose, subjectID, stamp s
 	}
 	return false, nil
 }
+
+// TestSubmitApplicationRelease is #2968: an agent's move of a release files
+// one request per environment under its own purpose, asking again returns it,
+// another move replaces it, and the approval holds for that move's stamp
+// alone.
+func TestSubmitApplicationRelease(t *testing.T) {
+	svc, _, _ := service()
+	ctx := context.Background()
+	in := SubmitApplicationIdentity{
+		Purpose: PurposeApplicationRelease, ApplicationID: "app_1", Application: "shop", Environment: "prod",
+		Stamp: "m1", Rendering: "An agent asks to promote release 3 of application shop from dev to prod.",
+	}
+	r, err := svc.SubmitApplicationIdentity(ctx, jane, in)
+	require.NoError(t, err)
+	assert.Equal(t, PurposeApplicationRelease, r.Purpose)
+	assert.Equal(t, KindApplication, kindOf(r.SubjectKind, r.Purpose))
+	assert.Equal(t, "a release to be moved into environment prod of application shop", Describe(r))
+	again, err := svc.SubmitApplicationIdentity(ctx, jane, in)
+	require.NoError(t, err)
+	assert.Equal(t, r.ID, again.ID)
+
+	in.Stamp = "m2"
+	next, err := svc.SubmitApplicationIdentity(ctx, jane, in)
+	require.NoError(t, err)
+	assert.NotEqual(t, r.ID, next.ID, "another move replaces the one waiting")
+	withdrawn, err := svc.Store.Get(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusWithdrawn, withdrawn.Status)
+
+	_, err = svc.Decide(ctx, admin, next.ID, DecisionApprove, "")
+	require.NoError(t, err)
+	assert.True(t, svc.RenameApproved(ctx, PurposeApplicationRelease, "app_1", "m2"))
+	assert.False(t, svc.RenameApproved(ctx, PurposeApplicationRelease, "app_1", "m1"))
+}

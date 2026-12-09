@@ -43,6 +43,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personashare"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projectwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelevel"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcesharewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/savegatewire"
@@ -240,7 +241,8 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	mux.Handle(assetrefs.PathPrefix, handler)
 	mountPromptVersionPortalAPI(mux, p, wrap, isAdmin)
 	mountScriptPortalAPI(mux, p, wrap, isAdmin)
-	applicationwire.Mount(mux, p, wrap, isAdmin, savegatewire.Gate(p)) // applications (#2411, #2412)
+	applicationwire.Mount(mux, p, wrap, isAdmin, savegatewire.Gate(p))                                                              // applications (#2411, #2412)
+	projectwire.Mount(mux, p, projectwire.Deps{Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail}) // projects (#2892)
 	// The operation browser a caller reads before composing a gateway call
 	// (#1478). Read-only: it names operations and invokes none.
 	apiwire.Mount(mux, wrap, apiwire.Deps{

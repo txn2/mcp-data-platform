@@ -33,6 +33,8 @@ func URIInLibrary(scheme string, scope Scope, scopeID, tail string) string {
 		return fmt.Sprintf("%s://persona/%s/%s", scheme, scopeID, tail)
 	case ScopeUser:
 		return fmt.Sprintf("%s://user/%s/%s", scheme, scopeID, tail)
+	case ScopeProject:
+		return fmt.Sprintf("%s://project/%s/%s", scheme, scopeID, tail)
 	default:
 		return fmt.Sprintf("%s://unknown/%s", scheme, tail)
 	}
@@ -50,12 +52,12 @@ func URIInLibrary(scheme string, scope Scope, scopeID, tail string) string {
 // address the mover never chose, and it is better than refusing the move over
 // it.
 func RelocatedURI(scheme string, r *Resource, scope Scope, scopeID, path string) string {
-	return URIInLibrary(scheme, scope, scopeID, path+"/"+URIFilename(scheme, r))
+	return URIInLibrary(scheme, scope, scopeID, path+"/"+uriFilename(scheme, r))
 }
 
-// URIFilename is the last segment of a resource's stored URI, falling back to
+// uriFilename is the last segment of a resource's stored URI, falling back to
 // its filename column when the stored URI does not parse into one.
-func URIFilename(scheme string, r *Resource) string {
+func uriFilename(scheme string, r *Resource) string {
 	if p, err := ParseURI(scheme, r.URI); err == nil {
 		if i := strings.LastIndex(p.Path, "/"); i >= 0 && i+1 < len(p.Path) {
 			return p.Path[i+1:]
@@ -107,18 +109,12 @@ func ParseURI(scheme, uri string) (ParsedURI, error) {
 	switch scopeStr {
 	case string(ScopeGlobal):
 		return ParsedURI{Scope: ScopeGlobal, Path: remainder}, nil
-	case string(ScopePersona):
+	case string(ScopePersona), string(ScopeUser), string(ScopeProject):
 		subParts := strings.SplitN(remainder, "/", 2)
 		if len(subParts) < 2 {
-			return ParsedURI{}, fmt.Errorf("persona URI missing scope_id: %s", uri)
+			return ParsedURI{}, fmt.Errorf("missing scope_id in %s URI: %s", scopeStr, uri)
 		}
-		return ParsedURI{Scope: ScopePersona, ScopeID: subParts[0], Path: subParts[1]}, nil
-	case string(ScopeUser):
-		subParts := strings.SplitN(remainder, "/", 2)
-		if len(subParts) < 2 {
-			return ParsedURI{}, fmt.Errorf("user URI missing scope_id: %s", uri)
-		}
-		return ParsedURI{Scope: ScopeUser, ScopeID: subParts[0], Path: subParts[1]}, nil
+		return ParsedURI{Scope: Scope(scopeStr), ScopeID: subParts[0], Path: subParts[1]}, nil
 	default:
 		return ParsedURI{}, fmt.Errorf("unknown scope in URI: %s", scopeStr)
 	}

@@ -1,0 +1,133 @@
+import { useProject, type ProjectView } from "@/api/portal/hooks/projects";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { ProjectDetails } from "./ProjectDetails";
+import { ProjectKnowledge } from "./ProjectKnowledge";
+import { ProjectOverview } from "./ProjectOverview";
+import { ProjectResources } from "./ProjectResources";
+import { ProjectTeam, who } from "./ProjectTeam";
+import { ROLE_LABEL } from "./projectFormat";
+
+export type ProjectTab = "overview" | "knowledge" | "resources" | "team" | "details";
+
+/** readProjectPath reads a project page address: its id, tab and open page. */
+export function readProjectPath(path: string): { id: string; tab: ProjectTab; page: string } {
+  const [, , rawId = "", rawTab = "", rawPage = ""] = path.split("?")[0]!.split("/");
+  const tabs: ProjectTab[] = ["knowledge", "resources", "team", "details"];
+  const tab = (tabs as string[]).includes(rawTab) ? (rawTab as ProjectTab) : "overview";
+  return { id: decodeURIComponent(rawId), tab, page: tab === "knowledge" ? decodeURIComponent(rawPage) : "" };
+}
+
+// ProjectPage is one project (#2892): Overview (the brief and the linked
+// work), Knowledge (its pages), Resources (its folder), Team and Details.
+// The server answers 404 to anyone not on its team, so no other page tells
+// whether a project exists.
+export function ProjectPage({ path, onNavigate }: { path: string; onNavigate: (path: string) => void }) {
+  const { id, tab, page } = readProjectPath(path);
+  const { data: view, error, isLoading } = useProject(id);
+  const base = `/projects/${encodeURIComponent(id)}`;
+
+  if (error) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{error.message}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (isLoading || !view) return <p className="text-sm text-muted-foreground">Loading…</p>;
+
+  const tabs: { key: ProjectTab; label: string; count?: number }[] = [
+    { key: "overview", label: "Overview" },
+    { key: "knowledge", label: "Knowledge" },
+    { key: "resources", label: "Resources" },
+    { key: "team", label: "Team", count: view.team.own.length + view.team.inherited.length },
+    { key: "details", label: "Details" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <ProjectHeader view={view} onNavigate={onNavigate} />
+      <div role="tablist" aria-label="Project" className="flex gap-1 overflow-x-auto border-b">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm ${tab === t.key ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            onClick={() => onNavigate(t.key === "overview" ? base : `${base}/${t.key}`)}
+          >
+            {t.label}
+            {t.count !== undefined && <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={tabs.find((t) => t.key === tab)!.label}>
+        <TabPanel tab={tab} view={view} page={page} onNavigate={onNavigate} />
+      </div>
+    </div>
+  );
+}
+
+function TabPanel({ tab, view, page, onNavigate }: { tab: ProjectTab; view: ProjectView; page: string; onNavigate: (path: string) => void }) {
+  switch (tab) {
+    case "knowledge":
+      return <ProjectKnowledge view={view} page={page} onNavigate={onNavigate} />;
+    case "resources":
+      return <ProjectResources view={view} onNavigate={onNavigate} />;
+    case "team":
+      return <ProjectTeam view={view} />;
+    case "details":
+      return <ProjectDetails key={view.updated_at} view={view} onNavigate={onNavigate} />;
+    default:
+      return <ProjectOverview view={view} onNavigate={onNavigate} />;
+  }
+}
+
+/** roleSentence says what the reader is on this project. */
+export function roleSentence(view: Pick<ProjectView, "role">): string {
+  if (!view.role) return "Administrator";
+  return view.role === "lead" ? "You are a Lead" : `You are a ${ROLE_LABEL[view.role]}`;
+}
+
+function ProjectHeader({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
+  const leads = view.team.own.filter((m) => m.role === "lead");
+  const parent = view.parent?.id ? view.parent : undefined;
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <button type="button" className="text-primary hover:underline" onClick={() => onNavigate("/projects")}>
+          Projects
+        </button>
+        {parent && (
+          <>
+            <span aria-hidden="true">›</span>
+            <button type="button" className="text-primary hover:underline" onClick={() => onNavigate(`/projects/${encodeURIComponent(parent.id!)}`)}>
+              {parent.name}
+            </button>
+          </>
+        )}
+        <span aria-hidden="true">›</span>
+        <span>{view.name}</span>
+      </nav>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold">{view.name}</h1>
+          <Badge variant={view.status === "archived" ? "secondary" : "default"}>{view.status === "archived" ? "Archived" : "Active"}</Badge>
+          {view.fields
+            .filter((f) => f.type === "choice" && f.value)
+            .map((f) => (
+              <Badge key={f.id} variant="outline">
+                {f.value}
+              </Badge>
+            ))}
+        </div>
+        <span className="text-sm text-muted-foreground">
+          {roleSentence(view)}
+          {leads.length > 0 && ` · Led by ${leads.map(who).join(", ")}`}
+        </span>
+      </div>
+      {view.description && <p className="max-w-3xl text-sm text-muted-foreground">{view.description}</p>}
+    </>
+  );
+}

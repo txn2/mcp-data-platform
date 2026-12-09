@@ -21,10 +21,8 @@ import {
 } from "./route-actions-scripts";
 import { openScriptProduced } from "./route-actions-refs";
 import { type ScreenshotRoute } from "./route-types";
-
-// Applications are made of automations (#2411); their captures are composed
-// into the manifest beside the automations' own.
-export { applicationRoutes } from "./route-applications";
+import { applicationRoutes } from "./route-applications";
+import { projectRoutes } from "./route-projects";
 
 // Every managed-script capture, on both surfaces: what a person who owns a
 // script reads (#1290), and what an administrator reads across every
@@ -308,4 +306,13 @@ export const adminScriptRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: openScriptRunsTab,
   },
+];
+
+// What a person builds and gathers, captured in one run of the manifest: their
+// automations, the applications made of automations (#2411), and the projects
+// that gather a team's work (#2892).
+export const workRoutes: ScreenshotRoute[] = [
+  ...userScriptRoutes,
+  ...applicationRoutes,
+  ...projectRoutes,
 ];

@@ -43,16 +43,23 @@ type auditFlushWaiter interface {
 
 // auditStoreAdapter adapts an audit store to the middleware.AuditLogger interface.
 type auditStoreAdapter struct {
-	store auditStore
+	store  auditStore
+	limits audit.ParameterLimits
 }
 
 // NewAuditStoreAdapter creates an AuditLogger that converts middleware audit
 // events and writes them to the given store. The store is typically the
 // PostgreSQL audit store wrapped in a bounded async writer, so the adapter's
 // Log enqueues without blocking; passing the store directly writes
-// synchronously (used by tests).
-func NewAuditStoreAdapter(store auditStore) AuditLogger {
-	return &auditStoreAdapter{store: store}
+// synchronously (used by tests). limits, when given, bound what an audit row
+// keeps of a call's arguments (#2970); a zero field, or none given, takes the
+// audit package's default.
+func NewAuditStoreAdapter(store auditStore, limits ...audit.ParameterLimits) AuditLogger {
+	a := &auditStoreAdapter{store: store}
+	if len(limits) > 0 {
+		a.limits = limits[0]
+	}
+	return a
 }
 
 // Log records an audit event by converting from middleware.AuditEvent to audit.Event.
@@ -66,7 +73,11 @@ func (a *auditStoreAdapter) Log(ctx context.Context, event AuditEvent) error {
 		WithToolkit(event.ToolkitKind, event.ToolkitName).
 		WithConnection(event.Connection).
 		WithPurpose(event.Purpose).
-		WithParameters(audit.SanitizeParameters(event.Parameters)).
+		// Redaction reads every value whole; then each long string is cut to
+		// its prefix and the row held under its bound (#2970), here, before
+		// the event is queued, so neither the writer's queue nor the readers
+		// after it (the call catalog, lineage) hold a request's payload.
+		WithParameters(audit.LimitParameters(audit.SanitizeParameters(event.Parameters), a.limits)).
 		WithResult(event.Success, event.ErrorMessage, event.DurationMS).
 		WithErrorCategory(event.ErrorCategory).
 		WithResponseSize(event.ResponseChars, event.ContentBlocks).

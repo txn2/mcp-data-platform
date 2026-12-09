@@ -270,6 +270,10 @@ type Changes struct {
 	// Forced is each site part an administrator released over though its
 	// release does not work with the contract (#2679).
 	Forced []string `json:"forced,omitempty"`
+	// DecidedBy is how a person let an agent's move go ahead (#2968):
+	// elicitation (asked in the agent's client) or approval (a request
+	// approved in the portal); empty when no person's decision was needed.
+	DecidedBy string `json:"decided_by,omitempty"`
 }
 
 // Release is one release row and its pins.
@@ -443,6 +447,9 @@ type Actor struct {
 	// the platform-admin connection, a managed script's self-call). An agent's
 	// move into an environment only people release into is refused (#2709).
 	Agent bool
+	// Decided is the key of the move the person accepted in their client
+	// (#2968), "" for none: the agent's move with that key goes ahead.
+	Decided string
 }
 
 // MayEdit reports whether the actor edits the application's record and

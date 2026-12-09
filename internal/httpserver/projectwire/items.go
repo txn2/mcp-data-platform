@@ -1,0 +1,378 @@
+package projectwire
+
+import (
+	"context"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appstore"
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/pkg/platform"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/prompt"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/script"
+)
+
+// pageStore is the knowledge system as a project uses it. The service has
+// already decided the caller may read or write the project, so each call runs
+// scoped to that one project rather than to the caller's cached reach, which
+// would not yet hold a project they made or joined a moment ago.
+type pageStore struct{ store knowledgepage.Store }
+
+// authorizedProject marks a context with the one project the project service
+// authorized its caller for.
+type authorizedProject struct{}
+
+func forProject(ctx context.Context, projectID string) context.Context {
+	return context.WithValue(ctx, authorizedProject{}, projectID)
+}
+
+// authorizedFor is the project a context was marked for, "" when none.
+func authorizedFor(ctx context.Context) string {
+	id, _ := ctx.Value(authorizedProject{}).(string)
+	return id
+}
+
+// Create adds a page owned by projectID.
+func (s pageStore) Create(ctx context.Context, projectID string, in project.PageInput, by string) (string, error) {
+	id := knowledgepage.NewID()
+	err := s.store.Insert(forProject(ctx, projectID), knowledgepage.Page{
+		ID: id, Title: in.Title, Body: in.Body, Tags: []string{}, CreatedBy: by, CreatedEmail: by, UpdatedBy: by,
+		ProjectID: projectID, ParentPageID: in.ParentPageID,
+	})
+	return id, err //nolint:wrapcheck // the page store says what failed
+}
+
+// List is projectID's pages, without bodies.
+func (s pageStore) List(ctx context.Context, projectID string) ([]project.Page, error) {
+	pages, _, err := s.store.List(forProject(ctx, projectID), knowledgepage.Filter{ProjectID: projectID, Limit: 500})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the page store says what failed
+	}
+	out := make([]project.Page, 0, len(pages))
+	for _, p := range pages {
+		out = append(out, toPage(p, false))
+	}
+	return out, nil
+}
+
+// Read is one page of projectID's, with its body.
+func (s pageStore) Read(ctx context.Context, projectID, id string) (*project.Page, error) {
+	p, err := s.store.Get(forProject(ctx, projectID), id)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the page store says what failed
+	}
+	if p.ProjectID != projectID {
+		return nil, knowledgepage.ErrNotFound
+	}
+	out := toPage(*p, true)
+	return &out, nil
+}
+
+func toPage(p knowledgepage.Page, body bool) project.Page {
+	out := project.Page{ID: p.ID, Title: p.Title, ParentPageID: p.ParentPageID, UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt, Version: p.CurrentVersion}
+	if body {
+		out.Body = p.Body
+	}
+	return out
+}
+
+// items resolves linked items by each kind's own read rule. A store the
+// deployment lacks is nil, and its kind resolves to nothing.
+type items struct {
+	assets interface {
+		Get(ctx context.Context, id string) (*portaldomain.Asset, error)
+	}
+	collections interface {
+		Get(ctx context.Context, id string) (*portaldomain.Collection, error)
+	}
+	prompts interface {
+		Get(ctx context.Context, name string) (*prompt.Prompt, error)
+	}
+	pages interface {
+		Get(ctx context.Context, id string) (*knowledgepage.Page, error)
+	}
+	checker checker
+	apps    interface {
+		GetByName(ctx context.Context, name string) (*application.Application, error)
+	}
+	scripts interface {
+		GetByID(ctx context.Context, id string) (*script.Script, error)
+	}
+	sites interface {
+		GetByName(ctx context.Context, name string) (*site.Site, error)
+		SiteAccess(ctx context.Context, siteID, env, email, persona string) (*site.Access, error)
+	}
+	conns interface {
+		ForPersona(ctx context.Context, personaName string, unrestricted bool) []connreach.Connection
+	}
+}
+
+// checker is the portal's read rule for the kinds it governs.
+type checker interface {
+	CanViewAsset(ctx context.Context, assetID string, asset *portaldomain.Asset, user *access.User) bool
+	CanViewCollection(ctx context.Context, coll *portaldomain.Collection, user *access.User) bool
+	CanViewPrompt(ctx context.Context, user *access.User, pr *prompt.Prompt) bool
+}
+
+func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]string) bool) *items {
+	it := &items{
+		conns: conns,
+		checker: access.New(access.Config{
+			Assets: p.PortalAssetStore(), Collections: p.PortalCollectionStore(), Shares: p.PortalShareStore(),
+			Prompts: p.PromptStore(), AdminRule: isAdmin,
+		}),
+		apps: appstore.New(p.DB()), scripts: scriptstore.New(p.DB()), sites: sitestore.New(p.DB()),
+	}
+	// A typed nil in an interface is not nil: each store is set only when
+	// the deployment has one.
+	if s := p.PortalAssetStore(); s != nil {
+		it.assets = s
+	}
+	if s := p.PortalCollectionStore(); s != nil {
+		it.collections = s
+	}
+	if s := p.PromptStore(); s != nil {
+		it.prompts = s
+	}
+	if s := p.PortalKnowledgePageStore(); s != nil {
+		it.pages = s
+	}
+	return it
+}
+
+// user is the portal identity the item checks read.
+func user(actor project.Actor) *access.User {
+	return &access.User{UserID: actor.Subject, Email: actor.Email, Roles: actor.Roles}
+}
+
+// Resolve answers the items of one kind the actor may open.
+func (i *items) Resolve(ctx context.Context, actor project.Actor, kind string, ids []string) (map[string]project.Item, error) {
+	out := map[string]project.Item{}
+	for _, id := range ids {
+		if it, ok := i.one(ctx, actor, kind, id); ok {
+			it.Kind, it.ID = kind, id
+			if it.Facts == nil {
+				it.Facts = map[string]any{}
+			}
+			out[id] = it
+		}
+	}
+	return out, nil
+}
+
+func (i *items) one(ctx context.Context, actor project.Actor, kind, id string) (project.Item, bool) {
+	switch kind {
+	case project.KindAsset:
+		return i.asset(ctx, actor, id)
+	case project.KindCollection:
+		return i.collection(ctx, actor, id)
+	case project.KindPrompt:
+		return i.prompt(ctx, actor, id)
+	case project.KindKnowledgePage:
+		return i.page(ctx, id)
+	case project.KindApplication:
+		return i.application(ctx, id)
+	case project.KindAutomation:
+		return i.automation(ctx, id)
+	case project.KindSite:
+		return i.site(ctx, actor, id)
+	case project.KindConnection:
+		return i.connection(ctx, actor, id)
+	case project.KindResourceFolder:
+		return resourceFolder(actor, id)
+	}
+	return project.Item{}, false
+}
+
+func (i *items) asset(ctx context.Context, actor project.Actor, id string) (project.Item, bool) {
+	if i.assets == nil {
+		return project.Item{}, false
+	}
+	a, err := i.assets.Get(ctx, id)
+	if err != nil || a == nil || (!actor.Admin && !i.checker.CanViewAsset(ctx, id, a, user(actor))) {
+		return project.Item{}, false
+	}
+	return project.Item{Name: a.Name, Path: "/portal/assets/" + id, Facts: map[string]any{
+		"type": a.ContentType, factOwner: a.OwnerEmail, factUpdatedAt: a.UpdatedAt, factDescription: a.Description,
+	}}, true
+}
+
+func (i *items) collection(ctx context.Context, actor project.Actor, id string) (project.Item, bool) {
+	if i.collections == nil {
+		return project.Item{}, false
+	}
+	c, err := i.collections.Get(ctx, id)
+	if err != nil || c == nil || (!actor.Admin && !i.checker.CanViewCollection(ctx, c, user(actor))) {
+		return project.Item{}, false
+	}
+	return project.Item{Name: c.Name, Path: "/portal/collections/" + id, Facts: map[string]any{
+		factOwner: c.OwnerEmail, factUpdatedAt: c.UpdatedAt,
+	}}, true
+}
+
+func (i *items) prompt(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
+	if i.prompts == nil {
+		return project.Item{}, false
+	}
+	pr, err := i.prompts.Get(ctx, name)
+	if err != nil || pr == nil || (!actor.Admin && !i.checker.CanViewPrompt(ctx, user(actor), pr)) {
+		return project.Item{}, false
+	}
+	display := pr.DisplayName
+	if display == "" {
+		display = pr.Name
+	}
+	return project.Item{Name: display, Path: "/portal/prompts/" + pr.Name, Facts: map[string]any{
+		factOwner: pr.OwnerEmail, factDescription: pr.Description, "scope": pr.Scope,
+	}}, true
+}
+
+// page reads a knowledge page through the store, which applies the caller's
+// vendor and project scope.
+func (i *items) page(ctx context.Context, id string) (project.Item, bool) {
+	if i.pages == nil {
+		return project.Item{}, false
+	}
+	pg, err := i.pages.Get(ctx, id)
+	if err != nil || pg == nil {
+		return project.Item{}, false
+	}
+	return project.Item{Name: pg.Title, Path: "/portal/knowledge/pages/" + id, Facts: map[string]any{
+		"updated_by": pg.UpdatedBy, factUpdatedAt: pg.UpdatedAt, "version": pg.CurrentVersion,
+	}}, true
+}
+
+// application: everyone signed in reads an application.
+func (i *items) application(ctx context.Context, name string) (project.Item, bool) {
+	a, err := i.apps.GetByName(ctx, name)
+	if err != nil || a == nil {
+		return project.Item{}, false
+	}
+	return project.Item{Name: a.Name, Path: "/portal/applications/" + a.Name, Facts: map[string]any{
+		factOwner: a.OwnerEmail, factDescription: a.Description, "release": a.CurrentRelease,
+	}}, true
+}
+
+// automation: a script's definition is readable by everyone signed in.
+func (i *items) automation(ctx context.Context, id string) (project.Item, bool) {
+	s, err := i.scripts.GetByID(ctx, id)
+	if err != nil || s == nil {
+		return project.Item{}, false
+	}
+	name := s.DisplayName
+	if name == "" {
+		name = s.Name
+	}
+	return project.Item{Name: name, Path: "/portal/automations/" + id, Facts: map[string]any{
+		factOwner: s.OwnerEmail, factDescription: s.Description,
+	}}, true
+}
+
+// site: its owner, an administrator, and anyone an environment opens for —
+// one public environment, or a grant to their address or persona.
+func (i *items) site(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
+	st, err := i.sites.GetByName(ctx, name)
+	if err != nil || st == nil || !i.opensSite(ctx, actor, st) {
+		return project.Item{}, false
+	}
+	return project.Item{Name: st.Name, Path: "/portal/sites/" + st.Name, Facts: map[string]any{
+		factOwner: st.OwnerEmail, factDescription: st.Description, "environments": strconv.Itoa(len(st.Environments)), factUpdatedAt: st.UpdatedAt,
+	}}, true
+}
+
+// opensSite reports whether any of st's environments opens for actor.
+func (i *items) opensSite(ctx context.Context, actor project.Actor, st *site.Site) bool {
+	if actor.Admin || strings.EqualFold(st.OwnerEmail, actor.Email) {
+		return true
+	}
+	persona := strings.Join(actor.Personas, personaname.Separator)
+	for _, e := range st.Environments {
+		if e.AnswersAnyone() {
+			return true
+		}
+		if a, err := i.sites.SiteAccess(ctx, st.ID, e.Name, actor.Email, persona); err == nil && (a.ByEmail || a.ByPersona) {
+			return true
+		}
+	}
+	return false
+}
+
+// connection: one the actor's personas reach.
+func (i *items) connection(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
+	for _, c := range i.conns.ForPersona(ctx, strings.Join(actor.Personas, personaname.Separator), actor.Admin) {
+		if c.Name == name {
+			return project.Item{Name: c.Name, Path: "/portal/apis", Facts: map[string]any{"kind": c.Kind, factDescription: c.Description}}, true
+		}
+	}
+	return project.Item{}, false
+}
+
+// resourceFolder reads "<scope>/<scope id>/<path>" ("global/<path>" for
+// Global): a folder of a library the actor sees.
+func resourceFolder(actor project.Actor, id string) (project.Item, bool) {
+	scope, rest, _ := strings.Cut(id, "/")
+	lib := resource.ScopeFilter{Scope: resource.Scope(scope)}
+	path := rest
+	if lib.Scope != resource.ScopeGlobal {
+		lib.ScopeID, path, _ = strings.Cut(rest, "/")
+	}
+	if resource.ValidateScope(lib.Scope, lib.ScopeID) != nil {
+		return project.Item{}, false
+	}
+	claims := resource.Claims{Email: actor.Email, Personas: actor.Personas, IsAdmin: actor.Admin}
+	if !resource.CanSeeLibrary(claims, lib) {
+		return project.Item{}, false
+	}
+	name := path
+	if name == "" {
+		name = scope + " " + lib.ScopeID
+	}
+	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{"scope": scope, "scope_id": lib.ScopeID, "path": pathSep + path}}, true
+}
+
+// libraryPath is where the Resources page opens a folder: the library's tab
+// (global, the caller's own user folder, a person's, a persona's) and the
+// folder inside it; a project's folder opens on that project's page.
+func libraryPath(actor project.Actor, lib resource.ScopeFilter, path string) string {
+	var tab string
+	switch lib.Scope {
+	case resource.ScopeGlobal:
+		tab = "global"
+	case resource.ScopeUser:
+		tab = "person:" + lib.ScopeID
+		if strings.EqualFold(lib.ScopeID, actor.Email) || lib.ScopeID == actor.Subject {
+			tab = "user"
+		}
+	case resource.ScopeProject:
+		return "/portal/projects/" + url.PathEscape(lib.ScopeID) + "/resources"
+	default:
+		tab = lib.ScopeID
+	}
+	var out strings.Builder
+	_, _ = out.WriteString("/portal/resources/lib/" + url.PathEscape(tab))
+	for seg := range strings.SplitSeq(path, pathSep) {
+		if seg != "" {
+			_, _ = out.WriteString(pathSep + url.PathEscape(seg))
+		}
+	}
+	return out.String()
+}
+
+// The fact names several kinds share, and the separator of a folder path.
+const (
+	factOwner       = "owner"
+	factDescription = "description"
+	factUpdatedAt   = "updated_at"
+	pathSep         = "/"
+)

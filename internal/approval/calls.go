@@ -291,6 +291,10 @@ var purposeSentences = map[string]func(r *Request) string{
 	PurposeScriptRename: func(r *Request) string {
 		return fmt.Sprintf("automation %s to be renamed %s", r.Rendering, r.Target)
 	},
+	// Rendering is the question the person would have been asked.
+	PurposeApplicationRelease: func(r *Request) string {
+		return fmt.Sprintf("a release to be moved into environment %s of application %s", r.Target, r.ApplicationName)
+	},
 }
 
 // MayDecide reports whether actor may decide r (#2907): a call request is

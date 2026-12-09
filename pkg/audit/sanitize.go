@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/pglex"
+	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
 // redactedSentinel replaces a sensitive value in a stored parameter map.
@@ -144,7 +145,10 @@ func (s sanitizer) value(v any) any {
 		}
 		return out
 	case string:
-		return pglex.RedactPasswords(s.jsonText(t))
+		// A credential written where no key says so (a project field's value,
+		// a note) is found by its shape (#2892).
+		text, _ := secretscan.Redact(pglex.RedactPasswords(s.jsonText(t)), redactedSentinel)
+		return text
 	}
 	return v
 }

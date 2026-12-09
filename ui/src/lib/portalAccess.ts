@@ -85,9 +85,11 @@ function stripUndefined(p: PortalAccess): PortalAccess {
 
 /**
  * Whether a portal navigation section is part of the persona's portal. A path
- * no area governs is always shown.
+ * no area governs is always shown, but Projects, which belong to no area, to
+ * a person of an external persona, whom the server refuses them (#2892).
  */
 export function portalSectionVisible(path: string, p: ResolvedPortal): boolean {
+  if (path === "/projects") return !p.external;
   const visible = SECTION_VISIBLE[path];
   return visible ? visible(p) : true;
 }

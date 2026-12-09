@@ -1325,6 +1325,7 @@ func (p *Platform) initAudit(opts *Options) error {
 	p.audit = auditwiring.Assemble(auditwiring.Config{
 		DB:                  p.db,
 		RetentionDays:       p.config.Audit.RetentionDays,
+		ParameterLimits:     p.config.Audit.ParameterLimits,
 		SyncDelivery:        delivery == AuditDeliverySync,
 		Metrics:             p.obs.Metrics(),
 		BuildURN:            p.datasetURNFor,
@@ -1340,8 +1341,6 @@ func (p *Platform) initAudit(opts *Options) error {
 		"log_parameters", p.config.Audit.IsParameterLoggingEnabled(),
 		"redact_keys", len(p.config.Audit.RedactKeys),
 		"delivery", delivery,
-		"call_retention_days", callrecord.RetentionDays(p.config.Calls.RetentionDays),
-		"call_excluded_personas", len(p.config.Calls.ExcludePersonas),
 	)
 	return nil
 }

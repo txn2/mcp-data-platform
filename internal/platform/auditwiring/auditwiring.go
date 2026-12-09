@@ -42,6 +42,9 @@ type Config struct {
 	DB *sql.DB
 	// RetentionDays bounds how long audit rows are kept.
 	RetentionDays int
+	// ParameterLimits bounds what an audit row keeps of a call's arguments
+	// (#2970).
+	ParameterLimits audit.ParameterLimits
 	// SyncDelivery writes each event on the request goroutine instead of
 	// through the bounded async writer, trading tool-call latency for
 	// backpressure and zero queue-overflow drops (#898).
@@ -198,6 +201,7 @@ func Assemble(cfg Config) *Layer {
 		ServiceAccounts: cfg.CallServiceAccounts,
 	})
 	calls.StartCleanupRoutine(cleanupInterval)
+	slog.Info("call catalog enabled", "call_retention_days", callrecord.RetentionDays(cfg.CallRetentionDays), "call_excluded_personas", len(cfg.CallExcludePersonas))
 	// One rule, read in three places: the recorder never writes the record, the
 	// call reference hands back no citation to a record that will not exist,
 	// and the store's sweep removes the ones written before the deployment
@@ -210,7 +214,7 @@ func Assemble(cfg Config) *Layer {
 	lineage := sqllineage.New(recorded, catalogstore.New(cfg.DB), sqllineage.TrinoResolver(cfg.Toolkits))
 	// A script run's API call records which operation the script uses
 	// (#2485), the used-by index's view of what a source computes.
-	logger := NewLogger(apichange.NewCallers(lineage, cfg.DB, operationKeys(cfg.Toolkits)), cfg.SyncDelivery, cfg.Metrics)
+	logger := NewLogger(apichange.NewCallers(lineage, cfg.DB, operationKeys(cfg.Toolkits)), cfg.SyncDelivery, cfg.Metrics, cfg.ParameterLimits)
 
 	return &Layer{
 		store:    store,
@@ -230,11 +234,11 @@ func Assemble(cfg Config) *Layer {
 // timeout. Either way the adapter owns the writer; for async it drains the
 // writer on Close through the platform's existing audit-logger Closer path, so
 // no extra field is held anywhere.
-func NewLogger(store audit.Logger, syncDelivery bool, m *observability.Metrics) middleware.AuditLogger {
+func NewLogger(store audit.Logger, syncDelivery bool, m *observability.Metrics, limits audit.ParameterLimits) middleware.AuditLogger {
 	if syncDelivery {
-		return middleware.NewAuditStoreAdapter(audit.NewSyncWriter(store, audit.WithSyncMetrics(m)))
+		return middleware.NewAuditStoreAdapter(audit.NewSyncWriter(store, audit.WithSyncMetrics(m)), limits)
 	}
-	return middleware.NewAuditStoreAdapter(audit.NewAsyncWriter(store, audit.WithMetrics(m)))
+	return middleware.NewAuditStoreAdapter(audit.NewAsyncWriter(store, audit.WithMetrics(m)), limits)
 }
 
 // AsFlusher returns the audit logger as a provenance flush barrier when it

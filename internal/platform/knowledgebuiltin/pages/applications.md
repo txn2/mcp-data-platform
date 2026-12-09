@@ -488,8 +488,11 @@ what differs between environments in variables, not in code: `set_variable`
 with `variable`, `value` and `environment` (none sets the default), read in a
 script with `platform.env("PAYMENTS_CONNECTION")`. A secret is never a
 variable's value: write `{{secret:<name>}}` and the gateway fills it when the
-request is sent. An environment whose `who_may_release` is `people` refuses your release,
-promote or rollback: a person makes it on the application's page. One with
+request is sent. In an environment whose `who_may_release` is `people`, your release,
+promote or rollback waits on a person: your client asks them, or the call
+answers `APPROVAL_REQUIRED` with a request filed in Approvals, and you call
+again with the same arguments once it is approved. The approval covers that one
+move of that one release. One with
 `released_only` runs only the versions its release holds, so a save reaches it
 only once it is promoted there. **An automation never releases**: a script on a
 schedule or an event writes rows or replaces a file, and a release is somebody's

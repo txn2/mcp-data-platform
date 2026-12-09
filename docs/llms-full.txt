@@ -988,13 +988,15 @@ Enabled by default; set `enabled: false` to opt out. Upstream toolkits (Trino, S
 | `audit.enabled` | bool | `true` (when a database is available) | Enable audit logging. Set `false` to disable. |
 | `audit.log_tool_calls` | bool | `true` | Log MCP tool call events. Set `false` to keep audit on but skip per-tool-call rows. |
 | `audit.log_parameters` | bool | `true` | Capture tool-call arguments on each event. Set `false` to drop them; `parameters` then holds only a `result` a tool reports about the call's outcome, or null. |
+| `audit.max_parameter_chars` | int | `16384` | The most characters one string argument keeps in an audit row, at any depth. A longer one keeps its first characters followed by ` [truncated: N chars]`, N being its full length. Redaction runs on the whole value first. |
+| `audit.max_parameters_chars` | int | `65536` | The most characters a row's serialized arguments take after each string is cut. Past it the largest arguments are replaced by `[truncated: N chars]` until the row fits, so the small ones (a method, a path) stay whole. `request_chars` always records the call's full size. |
 | `audit.redact_keys` | list of strings | `[]` | Top-level argument keys whose values are replaced with `[REDACTED]` before the event leaves the request path. Case-insensitive; top-level only. |
 | `audit.delivery` | string | `async` | Store-write path: `async` (best-effort, never blocks the tool call) or `sync` (writes on the request goroutine for backpressure and zero queue drops). |
 | `audit.retention_days` | int | 90 | Days to retain audit events |
 
 Requires `database.dsn`. With a database available and no `audit:` block, both audit and per-tool-call logging are on by default. `enabled: false` disables audit entirely; `log_tool_calls: false` keeps audit on but stops recording per-tool-call events.
 
-Delivery semantics and data captured. Each event records identifiers (`id`, `request_id`, `session_id`, `user_id`, `user_email`, `persona`), the call target (`tool_name`, `toolkit_kind`, `toolkit_name`, `connection`, `event_kind`), the agent's stated reason for the call (`purpose`, see Purpose Configuration), the raw tool-call arguments (`parameters`), the outcome (`success`, `error_message`, `error_category`, `authorized`), timing and size (`timestamp`, `duration_ms`, `request_chars`, `response_chars`, `content_blocks`), transport (`transport`, `source`), and enrichment accounting (`enrichment_applied`, `enrichment_tokens_full`, `enrichment_tokens_dedup`, `enrichment_mode`, `enrichment_match_kind`). The `parameters` field stores arguments verbatim (including full SQL); use `redact_keys` or `log_parameters: false` for sensitive values. Async delivery is best-effort: under sustained backpressure or a crash, queued events are dropped and counted by the `audit_events_dropped_total` metric (which also covers writes that fail or exceed the per-write timeout). Sync delivery writes on the request goroutine with a per-write timeout (5s), trading latency for zero queue-overflow drops; a failed write is still logged, counted, and never fails the tool call. Under a stalled store, sync mode blocks each tool call up to the timeout and draws from the same connection pool as OAuth/sessions/portal (the async writer's single drain goroutine avoids both); graceful shutdown cancels in-flight sync writes.
+Delivery semantics and data captured. Each event records identifiers (`id`, `request_id`, `session_id`, `user_id`, `user_email`, `persona`), the call target (`tool_name`, `toolkit_kind`, `toolkit_name`, `connection`, `event_kind`), the agent's stated reason for the call (`purpose`, see Purpose Configuration), the raw tool-call arguments (`parameters`), the outcome (`success`, `error_message`, `error_category`, `authorized`), timing and size (`timestamp`, `duration_ms`, `request_chars`, `response_chars`, `content_blocks`), transport (`transport`, `source`), and enrichment accounting (`enrichment_applied`, `enrichment_tokens_full`, `enrichment_tokens_dedup`, `enrichment_mode`, `enrichment_match_kind`). The `parameters` field stores arguments as sent (including SQL), each string up to `audit.max_parameter_chars` and the row up to `audit.max_parameters_chars` (a cut value ends `[truncated: N chars]`, #2970); use `redact_keys` or `log_parameters: false` for sensitive values. Async delivery is best-effort: under sustained backpressure or a crash, queued events are dropped and counted by the `audit_events_dropped_total` metric (which also covers writes that fail or exceed the per-write timeout). Sync delivery writes on the request goroutine with a per-write timeout (5s), trading latency for zero queue-overflow drops; a failed write is still logged, counted, and never fails the tool call. Under a stalled store, sync mode blocks each tool call up to the timeout and draws from the same connection pool as OAuth/sessions/portal (the async writer's single drain goroutine avoids both); graceful shutdown cancels in-flight sync writes.
 
 ## Session Configuration
 
@@ -1246,6 +1248,8 @@ audit:
 | `audit.enabled` | bool | `true` (when a database is available) | Master switch for audit logging. Set `false` to disable. |
 | `audit.log_tool_calls` | bool | `true` | Log every `tools/call` request. Set `false` to keep audit on but skip per-tool-call rows. |
 | `audit.log_parameters` | bool | `true` | Capture tool-call arguments. Set `false` to drop them; `parameters` then holds only a `result` a tool reports about the call's outcome, or null. |
+| `audit.max_parameter_chars` | int | `16384` | The most characters one string argument keeps in an audit row, at any depth. A longer one keeps its first characters followed by ` [truncated: N chars]`, N being its full length. Redaction runs on the whole value first. |
+| `audit.max_parameters_chars` | int | `65536` | The most characters a row's serialized arguments take after each string is cut. Past it the largest arguments are replaced by `[truncated: N chars]` until the row fits, so the small ones (a method, a path) stay whole. `request_chars` always records the call's full size. |
 | `audit.redact_keys` | list of strings | `[]` | Top-level argument keys whose values become `[REDACTED]` before the event leaves the request path. Case-insensitive; top-level only. |
 | `audit.delivery` | string | `async` | Store-write path: `async` (best-effort, never blocks the tool call) or `sync` (writes on the request goroutine for backpressure and zero queue drops). |
 | `audit.retention_days` | int | `90` | Days to keep audit logs before automatic cleanup. |
@@ -1280,7 +1284,7 @@ Every audit row carries the `session_id` of the call that wrote it, so grouped b
 
 ## Parameter Sanitization
 
-A built-in baseline replaces with `[REDACTED]`, at any depth of the arguments (#2356), every key that names a secret: one containing `password`, `secret`, `token`, `api_key`, `apikey`, `credential`, `private_key`, `authorization`, `cookie`, `_pem`, `service_account_json` or `dsn`, or ending in `_key`, and every value under `static_headers` and `session_login_headers` (case-insensitive, `-` read as `_`, so `X-API-Key`, `previous_secret` and `Ocp-Apim-Subscription-Key` match); a key ending in `_path`, `_header`, `_name`, `_names`, `_set`, `_url`, `_encoding`, `_until`, `_at`, `_count`, `_type`, `_placement`, `_id` or `_ids` is kept (`token_path`, `secret_name`). A string argument holding a JSON object or array (an `api_invoke_endpoint` body sent as text), or written as a query with no whitespace (a form-encoded body, a path carrying `?api_key=`), is read and redacted the same way, and a call whose `path` is under `/admin/secrets` has its body's `value` replaced, so a stored secret created through `platform-admin` never reaches `audit_logs`. A string holding SQL that gives a role, user or group a password (`manage_schema`'s `up` and `down`, a statement a script executes) has each literal after the `PASSWORD` replaced by `'[REDACTED]'`, by the rule the migration review refuses the statement by (#2475), including a statement inside a dollar-quoted body (a `DO` block, a function's body), which is read the same way; SQL that sets no password is stored as sent.
+A built-in baseline replaces with `[REDACTED]`, at any depth of the arguments (#2356), every key that names a secret: one containing `password`, `secret`, `token`, `api_key`, `apikey`, `credential`, `private_key`, `authorization`, `cookie`, `_pem`, `service_account_json` or `dsn`, or ending in `_key`, and every value under `static_headers` and `session_login_headers` (case-insensitive, `-` read as `_`, so `X-API-Key`, `previous_secret` and `Ocp-Apim-Subscription-Key` match); a key ending in `_path`, `_header`, `_name`, `_names`, `_set`, `_url`, `_encoding`, `_until`, `_at`, `_count`, `_type`, `_placement`, `_id` or `_ids` is kept (`token_path`, `secret_name`). A string argument holding a JSON object or array (an `api_invoke_endpoint` body sent as text), or written as a query with no whitespace (a form-encoded body, a path carrying `?api_key=`), is read and redacted the same way, and a call whose `path` is under `/admin/secrets` has its body's `value` replaced, so a stored secret created through `platform-admin` never reaches `audit_logs`. A string holding SQL that gives a role, user or group a password (`manage_schema`'s `up` and `down`, a statement a script executes) has each literal after the `PASSWORD` replaced by `'[REDACTED]'`, by the rule the migration review refuses the statement by (#2475), including a statement inside a dollar-quoted body (a `DO` block, a function's body), which is read the same way; SQL that sets no password is stored as sent. A credential written where no key names it, such as a project field's value or a note, is found by its shape and replaced the same way (#2892): a PEM private key through its END line, a bearer token, a provider token with its well-known prefix (`ghp_`, `sk-`, `xox`, `AKIA`, `glpat-`, and others), a JSON Web Token, the user and password in a URL (the URL is kept, with `[REDACTED]` as its user), and a `password=`- or `secret:`-style assignment. These are the shapes a project field refuses to store, read from one list.
 
 A call whose `topic` argument is `platform` (a `manage_feedback` platform feedback post) has its `trying_to`, `blocked_by`, `suggestion`, `observed`, `proposal` and `benefit` replaced with `[REDACTED]` (#2820, #2885): a platform feedback post is kept in its own table once it passes the content secret check, and a refused one leaves nothing behind.
 
@@ -5383,7 +5387,7 @@ The review also reads each migration for statements that leave the database open
 
 The down SQL is held to the refused rules too (#2475): it is stored, exported and run like the up SQL. A refusal in it names the statement as `down statement <n>`. Its destructive findings are what a revert is for and are not asked about.
 
-The `password_literal` rule is also what keeps the password out of every copy of the SQL the platform keeps (#2475): the audit row of a `manage_schema` call, of a `platform.execute`, and any other call whose arguments hold SQL, and a script run's recording, have each literal after the `PASSWORD` of a statement the rule reads replaced by `'[REDACTED]'`. SQL that sets no password is stored as sent.
+The `password_literal` rule is also what keeps the password out of every copy of the SQL the platform keeps (#2475): the audit row of a `manage_schema` call, of a `platform.execute`, and any other call whose arguments hold SQL, and a script run's recording, have each literal after the `PASSWORD` of a statement the rule reads replaced by `'[REDACTED]'`. SQL that sets no password is stored as sent. A credential written where no key names it, such as a project field's value or a note, is found by its shape and replaced the same way (#2892): a PEM private key through its END line, a bearer token, a provider token with its well-known prefix (`ghp_`, `sk-`, `xox`, `AKIA`, `glpat-`, and others), a JSON Web Token, the user and password in a URL (the URL is kept, with `[REDACTED]` as its user), and a `password=`- or `secret:`-style assignment. These are the shapes a project field refuses to store, read from one list.
 
 A refused statement stops the save and the refusal names each one: they need privileges an application's role must not hold, or reach outside the database. On a 17 server a statement using an 18 feature, and on 18 an index on a virtual generated column, also fail the apply from zero below; that refusal names what the review found.
 
@@ -5566,13 +5570,13 @@ The last environment is what `/endpoints/<name>`, the page origin and every sche
 
 **Where each environment's endpoints answer** (#2822). The application's page shows, on each environment's card, every endpoint the environment serves and every URL it answers at there, each with a Copy button, and None when the application holds no endpoint handler. `GET /api/v1/portal/applications/{app}` carries the same as `endpoints`, by environment name: each endpoint's `name`, `script`, `methods`, `auth_mode`, `path` and `urls`, an empty list for an environment when there is none. The URLs are the platform's host (`/endpoints/<name>` for the last environment, `/environments/<env>/endpoints/<name>` for another); for the last environment, the application's own address `https://<application>.<pages_domain>` (when `sites.pages_domain` is set) and each domain mapped to the application, at `/endpoints/<name>` and, for the endpoint named like the application, at the root; and each address of a site environment part of the environment's name, at `/endpoints/<name>`. One function computes them (`internal/endpoint/epaddr`): `manage_script handler_list`'s `url` and this route read it, so the two cannot disagree.
 
-`add_environment` puts one after another (`after`; none puts it first), never after the last. `remove_environment` removes one other than the last, with its variables. Two settings say what reaches an environment (#2938), on `add_environment` and `set_environment` and in one sentence on its card. **Who may release** (`who_may_release`), under the name and choices a site's environments have: `anyone`, the default, is everyone who manages the application, agents and scripts included; with `people` an agent's `release`, `promote` or `rollback` into the environment is refused with `APPROVAL_REQUIRED`, and a person carries it out on the application's page. An agent may set `people` and never `anyone`; where it is `people` an agent also cannot turn `released_only` off and, when it is the last environment, remove a part or delete the application. **Run released versions only** (`released_only`, off by default): the environment runs only what its release pins, so a version saved or released since does not run there, by address, handler, schedule or Run, and an environment with no release runs nothing until one is promoted. The last environment of an application is held to it too. A run refused for this ends with cause `refused`. On upgrade to v1.177.0 (migration 000290) an environment that required approval gets both; every other gets neither. Environments are an administrator's to change, promote and roll back.
+`add_environment` puts one after another (`after`; none puts it first), never after the last. `remove_environment` removes one other than the last, with its variables. Two settings say what reaches an environment (#2938), on `add_environment` and `set_environment` and in one sentence on its card. **Who may release** (`who_may_release`), under the name and choices a site's environments have: `anyone`, the default, is everyone who manages the application, agents and scripts included; with `people` an agent's `release`, `promote` or `rollback` into the environment waits on a person (#2968): the agent's client asks them, naming the application, the environment, the release, what it pins and the migrations it applies, or a request (purpose `application_release`) is filed in Approvals with `APPROVAL_REQUIRED` and the agent calls again with the same arguments once an administrator approves it. The approval covers that one move of that one release: anything released or promoted in between, or a save that changes what a release would pin, makes the agent ask again. The move answers `decided_by` (`elicitation` when the person accepted it in their client, `approval` when a request was approved), and a release, or a rollback in the last environment, keeps it in its changes, which the Releases list shows. A person can also carry it out on the application's page. A managed script never releases, promotes or rolls back. An agent may set `people` and never `anyone`; where it is `people` an agent also cannot turn `released_only` off and, when it is the last environment, remove a part or delete the application. **Run released versions only** (`released_only`, off by default): the environment runs only what its release pins, so a version saved or released since does not run there, by address, handler, schedule or Run, and an environment with no release runs nothing until one is promoted. The last environment of an application is held to it too. A run refused for this ends with cause `refused`. On upgrade to v1.177.0 (migration 000290) an environment that required approval gets both; every other gets neither. A last environment so marked that had never been released was then refused every run; migration 000298 (#2967) gives it a first release made by the upgrade (`created_by` `platform-upgrade`), pinning each script's and asset's version it was running and the highest migration its schema has applied, so it keeps running what it ran and every later save waits for a person's release. Environments are an administrator's to change, promote and roll back.
 
 **Each environment runs in a schema of its own** (#2709). `add_environment` takes `schema` (default `<application schema>_<environment>`, a hyphen written as an underscore, at most 50 bytes, a lowercase identifier) on the application's connection. The platform builds it from the structure of the last environment's schema (`internal/appdbdrift` renders it from the catalog with every qualifier pointed at the new schema: tables, views, functions, indexes, types, sequences, constraints, triggers, policies and comments, no rows and no grants) in one transaction, refuses it naming each object that would still reach the source schema (a view, foreign key, default, trigger, policy or function depending on an object there, a function body naming it qualified or a `search_path` setting holding it), records the source's applied migrations as applied in the new schema's own ledger, and creates a run role for it as for the application's schema, its password sealed bound to the application, connection, schema and role and stored in `application_run_roles` (keyed by application and schema since migration 000260). A schema that exists, or another environment's or application's, is refused. Every environment that existed before #2709 keeps the application's schema (migration 000260 sets `application_environments.schema_name` to it), so nothing moves on upgrade. Migration 000260 also keeps every site answering as before, since a site part called the last environment until #2709: a site part whose environment the application lacked is given it, ahead of the others, with the last environment's release on the application's schema, and an environment a site part calls that had no release is given the last environment's release. Such an environment shares the application's schema; to give it its own, prepare, remove the site part and the environment, add the environment again and add the site part back. `release` applies the pending migrations to the first environment's schema; `promote` applies the migrations the promoted release recorded to the target's schema before the target moves, and one that fails refuses the promote with `nothing was promoted` and leaves the target as it was (the answer's `applied` lists what it applied); `rollback` reverts migrations in a schema only its environment runs in, and leaves a schema environments share alone. `remove_environment` drops the environment's run role and keeps its schema until an administrator drops it. A run in one environment logs in as that environment's run role, so a statement naming another environment's schema is refused by the database (`permission denied for schema <name>`). The application's `get` carries `schema.environments`: each environment's schema, its applied migration version, what is pending there and the environment it shares a schema with.
 
 **Prepare.** An application whose scripts, the libraries they load, or pending migrations name its schema or its roles is refused `add_environment`, with the counts: from a new environment such SQL would reach this one's data. `manage_application command=prepare` (and `GET /api/v1/portal/applications/{app}/prepare`, the owner's and administrators') lists each such file with the text proposed without the schema qualifier and the role statements (applied migrations stay as their ledger records them), and puts each changed script and library through the save gate, which replays its recent recorded runs; `save=true` (and `POST .../prepare`, administrators) saves each library as a new version, then each script loading the library's new version, then each pending migration, and saves nothing while the gate refuses a file, as when a replayed run answers differently (`422` with the plan). `get` carries `prepare`, the counts. A script save that adds a name qualified by one of the application's schemas is refused naming the line (`line N names the schema S. Inside an application write T: each environment's runs read their own schema`); what a script already said is left alone. Prepare removes a qualifier only where SQL names an object with it (after a keyword such as `FROM`, `JOIN`, `INTO` or `UPDATE`, in a call, after a comma or an operator; a file such as `hello.css` is left alone), and leaves a name inside a quoted SQL value (`'orders.refunds'`, an outbox `source_table`) as written, listing it for a hand edit to `current_schema() || '.refunds'`. A script that is not yet a part drafts in an application with `manage_script command=run_draft application=<name>` (its owner and administrators): the draft's statements on the application's connection log in as its first environment's run role, so unqualified SQL finds that environment's tables; without it a draft belongs to no application. A site environment or a handler naming the application's last environment runs what `/endpoints/<name>` runs, the script's released version, so an application never released still answers there, unless that environment runs released versions only.
 
-**People only, on every agent surface** (#2706). The `who_may_release` check is the application service's own, keyed on whether the caller is an agent: every `manage_application` call is, and so is a portal API request a tool call made (`selfcall.ByTool`: the platform-admin connection, a managed script calling the platform). An agent's `promote` or `rollback` into such an environment answers `409` with `APPROVAL_REQUIRED` from the tool and the portal API alike; a person signed in to the portal carries it out.
+**People only, on every agent surface** (#2706). The `who_may_release` check is the application service's own, keyed on whether the caller is an agent: every `manage_application` call is, and so is a portal API request a tool call made (`selfcall.ByTool`: the platform-admin connection, a managed script calling the platform). An agent's `promote` or `rollback` into such an environment answers `409` with `APPROVAL_REQUIRED` from the portal API, which has no person to ask; through the tool it waits on the person as described above. A person signed in to the portal carries it out.
 
 **Variables** are `NAME=value` per environment, plus application-wide defaults (no `environment`). A script reads them with `platform.env("NAME", default=None)`: the environment's own value, else the default, else `default`. `platform.environment()` names the environment, or None for a script no application holds. A change takes effect on the next run; no release is needed. `set_variable`, `delete_variable` and `variables` on `manage_application`, the portal's Variables table and `GET`/`PUT`/`DELETE /api/v1/portal/applications/{app}/variables[/{name}]` are the application owner's and administrators'. A name is uppercase letters, digits and underscores, at most 64; a value is at most 8 KiB.
 
@@ -5682,6 +5686,107 @@ A range is clauses of an operator (`>=`, `>`, `<=`, `<`, `=`) and a whole number
 - A breaking change is then a coordinated release: publish front ends that accept both contracts, promote them, release the backend with the new contract, and later drop the old one.
 
 `manage_application get` (and the portal's Parts card) lists each site part under `site_parts` with its mode, the release it serves, the release a move would point it at, the range that release declares and whether it works with the contract. See [Sites and pages](sites.md).
+
+# Projects
+
+A project is where a team keeps one piece of work: a brief, its own knowledge pages, its own Resources folder, a team with roles, and links to the sites, applications, automations, assets, collections, knowledge pages, resource folders, connections and prompts made for it (#2892, #2905). People work with projects in the portal's **Projects** section. Agents use the `manage_project` tool. Both go through one service, so the two surfaces follow the same rules.
+
+Projects need a database and nothing else. No configuration turns them on.
+
+## The record
+
+A project has a name, a description, a status (`active` or `archived`), and optionally a parent. Its fields are the ones an administrator defines for the deployment. When a project is created, the person who creates it becomes its first Lead, and a **Brief** knowledge page is made with three headings (Goal, Where we are, Decisions).
+
+Projects can sit inside other projects, at most three levels deep. A move that would put a project inside itself is refused. A project that still has sub-projects cannot be deleted. Projects can also be marked as related to each other, with an optional note on how they relate.
+
+## The team and roles
+
+A team is made of people (by email) and personas. Each one has a role:
+
+| Role | Can |
+|------|-----|
+| Lead | Everything a Member can, plus rename, archive, delete or move the project, change the team, relate projects, and set fields only Leads may see |
+| Member | Change the description and team fields, link and unlink work, add knowledge pages, and add to the project's Resources |
+| Viewer | Read the project, its pages, its Resources, and the linked work they can open |
+
+The team of a project also covers its sub-projects. For each person, the role comes from the nearest project that names them, so a sub-project can give someone a narrower role than its parent does. A project always keeps at least one Lead the platform can name. Administrators can do everything on every project.
+
+A person of an external persona is never on a project. The service refuses to add an external person to a team, and the project routes, the project knowledge scope and the project Resources folder all refuse an external caller. Being named on a team, including before that person first signs in, gives them no access.
+
+If you are not on a project's team, reading it gets the same answer as reading a project that does not exist: `no project "<id>" that you are on the team of`.
+
+## Linked work
+
+Linking does not copy anything and does not grant access. A Member can link an item only if they can open it themselves, and every reader sees only the linked items they can open. Each kind is checked by its own read rule:
+
+- Assets, collections and prompts: the portal's sharing rules.
+- Knowledge pages: the knowledge page store's own scope.
+- Applications: readable by everyone signed in.
+- Automations: the managed-script store.
+- Sites: the owner, administrators, an environment open to anyone, or a share naming the reader's email or persona.
+- Connections: the reader's persona.
+- Resource folders: the library's visibility.
+
+The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
+
+A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` for Global, for example `persona/analyst/reports`.
+
+## Knowledge and Resources
+
+A project's knowledge pages are ordinary knowledge pages that also carry the project's id. Only people who can open the project can read them, including through search. The Knowledge tab lists the brief first, then the project's other pages. Members and Leads add pages there.
+
+Each project has a Resources folder of scope `project`. Everyone who can open the project reads it, and Leads and Members add to it through the same upload dialog every library uses, into a folder (`general` until the project has others). A change to a project or its team takes effect at once on every replica: each replica holds who reaches which project for a few seconds, and a change is announced on the `projects_changed` channel so every replica drops what it held. Its resources have addresses of the form `mcp://project/<project id>/<path>`. When a project is deleted, its pages are soft-deleted. Its Resources stay, and administrators can move them.
+
+## Fields
+
+An administrator defines the fields every project carries in **Admin > Settings > Projects** (`PUT` and `DELETE /api/v1/admin/project-fields`). Nothing is built in: a client, a billing code, a phase or a due date are all fields an administrator adds.
+
+- **Types:** text, paragraph, choice, date (`YYYY-MM-DD`), person (an email), link (http or https) and connection.
+- **Visibility:** `team` or `leads`. Only Leads see and set a Leads-only field.
+- **Required:** a required field must be set when a project is created.
+
+Once a field has values, its type cannot change, and a choice field keeps every option that some project uses. A connection field that names a connection the reader cannot see shows as set, without the name.
+
+A field value that holds a credential is refused, naming the field: a PEM key, a token, a password assignment, or one of the deployment's own stored secret values written as is or base64-, hex-, URL- or JSON-encoded. The value is never stored, logged or audited.
+
+## The tool
+
+`manage_project` takes a `command`:
+
+| Command | Does |
+|---------|------|
+| `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any`) |
+| `get` | One project with its role, fields, team, sub-projects, related projects, brief and linked work |
+| `create` | `name`, `description`, `parent`, `fields` |
+| `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `fields` |
+| `delete` | Deletes a project with no sub-projects |
+| `set_member`, `remove_member` | `email` or `persona`, with `role` |
+| `items` | Linked work, narrowed by `kind` and `query` |
+| `link`, `unlink` | `kind` and `item` |
+| `relate`, `unrelate` | `other`, with an optional `label` |
+| `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`) |
+| `fields` | The fields an administrator defined |
+| `projects_of` | The projects that link one `kind` and `item` |
+
+## Portal routes
+
+| Route | Does |
+|-------|------|
+| `GET`, `POST /api/v1/portal/projects` | List or create projects |
+| `GET`, `PATCH`, `DELETE /api/v1/portal/projects/{id}` | Read, change or delete one project |
+| `PUT`, `DELETE /api/v1/portal/projects/{id}/members` | Add or change a team member, or remove one |
+| `GET /api/v1/portal/projects/{id}/items` | Linked work |
+| `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
+| `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
+| `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages |
+| `GET /api/v1/portal/project-fields` | The defined fields |
+| `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item |
+
+Every change made in the portal writes an audit row with tool name `manage_project` and source `portal`. The row records the action and the project, never field values. Calls an agent makes are audited like any other tool call.
+
+## Tables
+
+Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`.
 
 # API Operation Browser
 
