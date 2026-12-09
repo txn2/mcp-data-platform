@@ -25,7 +25,7 @@ func TestActingFor_ReadsTheSubjectOnlyBesideAnAddress(t *testing.T) {
 	if c.OnBehalfOf != "" || c.OnBehalfOfSub != "" {
 		t.Fatalf("a subject with no address must name nobody: %+v", c)
 	}
-	if got := PersonSubject(c); got != "sub-1" {
+	if got := personSubject(c); got != "sub-1" {
 		t.Fatalf("PersonSubject = %q, want the caller's own", got)
 	}
 }
@@ -42,7 +42,7 @@ func TestPersonSubject(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := PersonSubject(tc.c); got != tc.want {
+			if got := personSubject(tc.c); got != tc.want {
 				t.Fatalf("PersonSubject = %q, want %q", got, tc.want)
 			}
 		})

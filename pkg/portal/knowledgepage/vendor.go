@@ -43,24 +43,61 @@ func vendorAccessFor(ctx context.Context) VendorAccess {
 	return (*fn)(ctx)
 }
 
-// vendorFilter narrows a builder query to the pages the caller may read.
-func vendorFilter(ctx context.Context, qb sq.SelectBuilder) sq.SelectBuilder {
-	a := vendorAccessFor(ctx)
-	if a.All {
-		return qb
+// ProjectAccess is which projects' pages a caller may read (#2892): every
+// project's, or the listed ones. A project's page is read only by those who
+// see the project.
+type ProjectAccess struct {
+	All      bool
+	Projects []string
+}
+
+// projectScope decides, per request, which projects' pages the caller sees,
+// installed once at startup like vendorScope.
+//
+//nolint:gochecknoglobals // one process-wide decision, like vendorScope
+var projectScope atomic.Pointer[func(context.Context) ProjectAccess]
+
+// SetProjectScope installs the per-request decision every page read applies
+// to project pages. Until one is installed every read sees every page: there
+// are no project pages then, since the projects feature that writes them
+// installs it at startup, before the platform serves.
+func SetProjectScope(fn func(context.Context) ProjectAccess) {
+	projectScope.Store(&fn)
+}
+
+func projectAccessFor(ctx context.Context) ProjectAccess {
+	fn := projectScope.Load()
+	if fn == nil || *fn == nil {
+		return ProjectAccess{All: true}
 	}
-	return qb.Where(sq.Or{sq.Expr("vendor_catalog IS NULL"), sq.Expr("vendor_catalog = ANY(?)", pq.Array(a.Catalogs))})
+	return (*fn)(ctx)
+}
+
+// vendorFilter narrows a builder query to the pages the caller may read: the
+// vendor pages of catalogs they reach and the pages of projects they see.
+func vendorFilter(ctx context.Context, qb sq.SelectBuilder) sq.SelectBuilder {
+	if a := vendorAccessFor(ctx); !a.All {
+		qb = qb.Where(sq.Or{sq.Expr("vendor_catalog IS NULL"), sq.Expr("vendor_catalog = ANY(?)", pq.Array(a.Catalogs))})
+	}
+	if p := projectAccessFor(ctx); !p.All {
+		qb = qb.Where(sq.Or{sq.Expr("project_id IS NULL"), sq.Expr("project_id = ANY(?)", pq.Array(p.Projects))})
+	}
+	return qb
 }
 
 // vendorPredicate is vendorFilter for a hand-written statement: the clause to
-// AND in, bound at placeholder $n, and its argument. Empty when the caller
+// AND in, its first placeholder $n, and its arguments. Empty when the caller
 // reads every page.
 func vendorPredicate(ctx context.Context, n int) (clause string, args []any) {
-	a := vendorAccessFor(ctx)
-	if a.All {
-		return "", nil
+	if a := vendorAccessFor(ctx); !a.All {
+		clause += " AND (vendor_catalog IS NULL OR vendor_catalog = ANY($" + strconv.Itoa(n+len(args)) + "))"
+		args = append(args, pq.Array(a.Catalogs))
 	}
-	return " AND (vendor_catalog IS NULL OR vendor_catalog = ANY($" + strconv.Itoa(n) + "))", []any{pq.Array(a.Catalogs)}
+	if p := projectAccessFor(ctx); !p.All {
+		clause += " AND (project_id IS NULL OR project_id = ANY($" + strconv.Itoa(n+len(args)) + "))"
+		args = append(args, pq.Array(p.Projects))
+	}
+	return clause, args
 }
 
 // VendorAuthor is the author a vendor page's versions carry: the catalog it

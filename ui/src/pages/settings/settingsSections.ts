@@ -23,6 +23,7 @@ export const SETTINGS_SECTIONS = [
   { id: "maps", label: "Maps", group: "Content" },
   { id: "sites", label: "Sites", group: "Content" },
   { id: "embed-hosts", label: "Embed hosts", group: "Content" },
+  { id: "projects", label: "Projects", group: "Content" },
   { id: "bot-checks", label: "Bot checks", group: "Endpoints" },
   { id: "integrations", label: "Integrations", group: "Deployment" },
   { id: "references", label: "References", group: "Deployment" },

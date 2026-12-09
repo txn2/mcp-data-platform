@@ -169,7 +169,7 @@ func ValidateScope(scope Scope, scopeID string) error {
 		if scopeID != "" {
 			return &invalidScopeError{msg: "scope_id must be empty for global scope"}
 		}
-	case ScopePersona, ScopeUser:
+	case ScopePersona, ScopeUser, ScopeProject:
 		if scopeID == "" {
 			return &invalidScopeError{msg: fmt.Sprintf("scope_id is required for %s scope", scope)}
 		}

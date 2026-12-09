@@ -236,6 +236,11 @@ TAG_DESCRIPTIONS = {
         "A signed-in person asking an item's owner for access to an asset, collection or "
         "prompt they cannot open, the owner's answer, and how long a request waits."
     ),
+    "Projects": (
+        "A team's place for a piece of work: its team and roles, the fields an administrator "
+        "defines for every project, its brief and knowledge pages, its linked work by kind, "
+        "related projects and sub-projects."
+    ),
     "Library": (
         "A person's way back to their work: the assets and collections they opened and "
         "starred, and the trash, unused assets and possible duplicates an owner tidies from."
@@ -272,6 +277,7 @@ TAG_GROUPS = [
             "Memory",
             "Portal",
             "Portal Assets",
+            "Projects",
             "Prompts",
             "Resources",
             "Shares",

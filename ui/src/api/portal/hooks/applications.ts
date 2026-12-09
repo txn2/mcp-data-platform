@@ -119,6 +119,8 @@ export interface ApplicationChanges {
   migrations_kept?: string;
   /** Site parts an administrator released over though they excluded the contract (#2679). */
   forced?: string[];
+  /** How a person let an agent's move go ahead (#2968): asked in the agent's client, or a request approved in Approvals. */
+  decided_by?: "elicitation" | "approval";
 }
 
 export type ApplicationReleaseAction = "release" | "rollback" | "import";

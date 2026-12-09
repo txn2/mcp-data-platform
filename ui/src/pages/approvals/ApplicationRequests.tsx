@@ -79,3 +79,29 @@ export function RenameRequest({ request: r }: { request: ApprovalRequest }) {
     </>
   );
 }
+
+// ReleaseMoveRequest is an agent's release, promote or rollback into an
+// application environment only people release into (#2968). rendering is the
+// question the person would have been asked in their client; approving lets
+// the agent's next call make exactly that move.
+export function ReleaseMoveRequest({ request: r }: { request: ApprovalRequest }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{r.application_name}</span>
+        <span className="text-sm text-muted-foreground">{r.target}</span>
+        <Badge variant="warning">Release</Badge>
+        <FromAgent request={r} />
+        <StatusBadges request={r} />
+      </div>
+      <p className="text-sm">
+        {r.rendering?.replace(/ Accept to do it now\.$/, "")} Asked by {r.requester_email} {formatWhen(r.created_at)}.
+      </p>
+      {r.reason && <p className="text-sm text-muted-foreground">“{r.reason}”</p>}
+      <p className="text-xs text-muted-foreground">
+        Approving lets the agent&apos;s next call make this one move. If anything is released or promoted first, the agent has to
+        ask again.
+      </p>
+    </>
+  );
+}

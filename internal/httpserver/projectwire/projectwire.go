@@ -1,0 +1,293 @@
+// Package projectwire assembles projects (#2892) from the platform: the
+// store, the knowledge pages a project owns, the linked items each kind
+// resolves by its own rules, the project scope every knowledge page read
+// and every resource claim applies, manage_project, and the portal and
+// admin routes.
+package projectwire
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/personaname"
+	"github.com/txn2/mcp-data-platform/internal/pglisten"
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projecthttp"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
+	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
+	"github.com/txn2/mcp-data-platform/pkg/platform"
+	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
+)
+
+// Deps is what the routes are mounted with: the portal's and the admin
+// API's authentication, the administrator test, and who an admin change is
+// recorded as.
+type Deps struct {
+	Wrap      func(http.Handler) http.Handler
+	AdminWrap func(http.Handler) http.Handler
+	IsAdmin   func([]string) bool
+	Author    func(*http.Request) string
+}
+
+// Mount assembles projects and mounts them: a deployment with no database
+// has none.
+func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
+	wrap, adminWrap, isAdmin, author := d.Wrap, d.AdminWrap, d.IsAdmin, d.Author
+	if p.DB() == nil {
+		return
+	}
+	reg := p.PersonaRegistry()
+	lister := connreach.New(connreach.Deps{Toolkits: p.ToolkitRegistry(), Personas: reg, Stored: platform.StoredConnections(p)})
+	svc := &project.Service{
+		Repo:    project.NewStore(p.DB()),
+		Secrets: secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)},
+		ConnectionVisible: func(ctx context.Context, a project.Actor, name string) bool {
+			return slices.ContainsFunc(lister.ForPersona(ctx, strings.Join(a.Personas, personaname.Separator), a.Admin),
+				func(c connreach.Connection) bool { return c.Name == name })
+		},
+		Record: recorder(p.Audit().Logger()),
+	}
+	if pages := p.PortalKnowledgePageStore(); pages != nil {
+		svc.Pages = pageStore{store: pages}
+	}
+	svc.Items = newItems(p, lister, isAdmin)
+	reach := newReach(svc)
+	// A change to a project or its team drops every replica's held reach:
+	// this one's at once, the others' when the notification reaches them (and
+	// within reachTTL when it does not).
+	record := svc.Record
+	svc.Record = func(ctx context.Context, a project.Actor, action, id string, detail map[string]any) {
+		reach.forget()
+		announce(ctx, p.DB())
+		if record != nil {
+			record(ctx, a, action, id, detail)
+		}
+	}
+	listen(p.Config().Database.DSN, reach)
+	knowledgepage.SetProjectScope(pageScope(reg, isAdmin, reach))
+	resource.InstallProjectFolderRule(folderRule(reg, reach))
+	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
+	(&projecttool.Tool{
+		Service:  svc,
+		Actor:    func(ctx context.Context) project.Actor { a, _ := actorOf(ctx, reg, isAdmin); return a },
+		External: external,
+	}).Register(p.MCPServer())
+	api := &projecthttp.API{
+		Service: svc,
+		Actor:   func(r *http.Request) (project.Actor, bool) { return actorOf(r.Context(), reg, isAdmin) },
+		External: func(r *http.Request, email string) bool {
+			return external(r.Context(), email)
+		},
+		Author: author,
+	}
+	api.Register(mux, wrap, adminWrap)
+	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")
+}
+
+// pageScope is the project pages a caller reads: the one project the service
+// authorized a call for, every project for an administrator and for a call
+// with no persona-resolved identity (an internal read), none for a person of
+// an external persona, and otherwise the projects their team roles reach.
+func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) func(context.Context) knowledgepage.ProjectAccess {
+	return func(ctx context.Context) knowledgepage.ProjectAccess {
+		if id := authorizedFor(ctx); id != "" {
+			return knowledgepage.ProjectAccess{Projects: []string{id}}
+		}
+		a, ok := actorOf(ctx, reg, isAdmin)
+		if !ok || a.Admin {
+			return knowledgepage.ProjectAccess{All: true}
+		}
+		if a.External {
+			return knowledgepage.ProjectAccess{Projects: []string{}}
+		}
+		read, _ := r.of(ctx, a.Email, a.Personas)
+		return knowledgepage.ProjectAccess{Projects: read}
+	}
+}
+
+// folderRule is the project folders a person reads and writes: none for a
+// person of an external persona, else their team's.
+func folderRule(reg *persona.Registry, r *reach) func(address string, personas []string) (read, write []string) {
+	return func(address string, personas []string) (read, write []string) {
+		if externalPersonas(reg, personas) {
+			return nil, nil
+		}
+		return r.of(context.Background(), address, personas)
+	}
+}
+
+// actorOf is the caller on ctx: an MCP tool call's, else a portal request's.
+// A caller with no persona-resolved identity reads as no actor.
+func actorOf(ctx context.Context, reg *persona.Registry, isAdmin func([]string) bool) (project.Actor, bool) {
+	var email, subject string
+	var roles []string
+	var admin bool
+	switch {
+	case middleware.GetPlatformContext(ctx) != nil:
+		pc := middleware.GetPlatformContext(ctx)
+		email, subject, roles, admin = pc.UserEmail, pc.UserID, pc.Roles, pc.IsAdmin
+		if pc.OnBehalfOfEmail != "" {
+			email, subject = pc.OnBehalfOfEmail, pc.OnBehalfOfSub
+		}
+	case access.GetUser(ctx) != nil:
+		u := access.GetUser(ctx)
+		email, subject, roles = u.Email, u.UserID, u.Roles
+		admin = isAdmin != nil && isAdmin(roles)
+	default:
+		return project.Actor{}, false
+	}
+	a := project.Actor{Email: strings.ToLower(email), Admin: admin, Personas: []string{}, Subject: subject, Roles: roles}
+	if reg != nil {
+		for _, per := range reg.HeldForRoles(roles) {
+			a.Personas = append(a.Personas, per.Name)
+			a.External = a.External || per.External
+		}
+	}
+	return a, true
+}
+
+// externalAddress reports whether the person with this address has signed
+// in with roles resolving to an external persona. A person who never signed
+// in is not known to be external; their address is refused at sign-in if
+// their roles turn out external, since a team names nothing they can reach
+// beyond what their persona already allows.
+func externalAddress(ctx context.Context, p *platform.Platform, reg *persona.Registry, email string) bool {
+	if reg == nil || p.DB() == nil {
+		return false
+	}
+	sets, err := externalfiles.NewStore(p.DB()).RolesOf(ctx, email)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(sets, reg.IsExternalRoles)
+}
+
+// externalPersonas reports whether any of the personas is external.
+func externalPersonas(reg *persona.Registry, names []string) bool {
+	if reg == nil {
+		return false
+	}
+	return slices.ContainsFunc(names, func(n string) bool { per, ok := reg.Get(n); return ok && per.External })
+}
+
+// recorder writes a portal change to the audit log; a manage_project call is
+// audited by the tool-call middleware already. The detail names fields,
+// members and items, never a field's value.
+func recorder(log middleware.AuditLogger) project.Recorder {
+	return func(ctx context.Context, actor project.Actor, action, projectID string, detail map[string]any) {
+		if log == nil || actor.Agent {
+			return
+		}
+		params := map[string]any{"action": action, "project": projectID}
+		maps.Copy(params, detail)
+		ev := middleware.AuditEvent{
+			ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: projecttool.ToolName, ToolkitKind: "portal",
+			Source: "portal", Transport: "http", Authorized: true, Success: true,
+			UserID: actor.Email, UserEmail: actor.Email, Parameters: params,
+		}
+		if err := log.Log(ctx, ev); err != nil {
+			slog.WarnContext(ctx, "project change audit failed", "action", action, "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+		}
+	}
+}
+
+// reach caches each person's project reach for a few seconds: every
+// knowledge page read and resource listing asks it.
+type reach struct {
+	svc  reacher
+	mu   sync.Mutex
+	held map[string]reachEntry
+}
+
+type reachEntry struct {
+	read, write []string
+	at          time.Time
+}
+
+const reachTTL = 5 * time.Second
+
+// maxHeld is how many people's reach a replica holds before it starts over.
+const maxHeld = 4096
+
+// reacher answers the projects a person reads and writes (project.Service).
+type reacher interface {
+	Reach(ctx context.Context, email string, personas []string) (read, write []string, err error)
+}
+
+func newReach(svc reacher) *reach { return &reach{svc: svc, held: map[string]reachEntry{}} }
+
+// Changed is the channel a change to a project or a team is announced on.
+const Changed = "projects_changed"
+
+// announce tells every replica a project or a team changed.
+func announce(ctx context.Context, db *sql.DB) {
+	if _, err := db.ExecContext(context.WithoutCancel(ctx), "SELECT pg_notify($1, '')", Changed); err != nil {
+		slog.WarnContext(ctx, "projects: change not announced; other replicas see it within seconds",
+			"error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+	}
+}
+
+// listen drops r's held reach on every announced change, for the life of the
+// process; with no DSN the held reach only expires.
+func listen(dsn string, r *reach) {
+	if dsn == "" {
+		return
+	}
+	l := pglisten.New(dsn, Changed, r)
+	go func() {
+		if err := l.Start(context.Background()); err != nil && !errors.Is(err, net.ErrClosed) {
+			slog.Warn("projects: not told of other replicas' changes; held reach expires within seconds",
+				"error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+		}
+	}()
+}
+
+// Notify drops every held reach; the listener calls it on every change.
+func (r *reach) Notify() { r.forget() }
+
+// forget drops every held reach, after a change to a project or a team.
+func (r *reach) forget() {
+	r.mu.Lock()
+	r.held = map[string]reachEntry{}
+	r.mu.Unlock()
+}
+
+func (r *reach) of(ctx context.Context, email string, personas []string) (read, write []string) {
+	key := strings.ToLower(email) + "\x00" + strings.Join(personas, "\x00")
+	r.mu.Lock()
+	if e, ok := r.held[key]; ok && time.Since(e.at) < reachTTL {
+		r.mu.Unlock()
+		return e.read, e.write
+	}
+	r.mu.Unlock()
+	read, write, err := r.svc.Reach(ctx, email, personas)
+	if err != nil {
+		slog.WarnContext(ctx, "project reach failed", "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
+		return []string{}, []string{}
+	}
+	r.mu.Lock()
+	if len(r.held) > maxHeld {
+		r.held = map[string]reachEntry{}
+	}
+	r.held[key] = reachEntry{read: read, write: write, at: time.Now()}
+	r.mu.Unlock()
+	return read, write
+}

@@ -71,6 +71,11 @@ const (
 	// the name asked for and SourceSHA256 the rename's stamp (RenameStamp).
 	PurposeApplicationRename = "application_rename"
 	PurposeScriptRename      = "script_rename"
+	// PurposeApplicationRelease moves a release into an application
+	// environment only people release into, as an agent asked (#2968):
+	// Target is the environment, Rendering what the person is asked and
+	// SourceSHA256 the move's stamp, so the approval covers that one move.
+	PurposeApplicationRelease = "application_release"
 )
 
 // The kinds a list filters requests by.
@@ -95,7 +100,7 @@ func kindOf(subject, purpose string) string {
 		return KindForm
 	case purpose == PurposeSitePromote, purpose == PurposeSitePublic, purpose == PurposeSiteRedirect, purpose == PurposeSiteApplication, purpose == PurposeSiteFolder:
 		return KindSite
-	case purpose == PurposeApplicationIdentity, purpose == PurposeApplicationRename, purpose == PurposeScriptRename:
+	case purpose == PurposeApplicationIdentity, purpose == PurposeApplicationRename, purpose == PurposeScriptRename, purpose == PurposeApplicationRelease:
 		return KindApplication
 	}
 	return purpose

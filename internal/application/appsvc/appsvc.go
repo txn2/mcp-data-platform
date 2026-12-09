@@ -56,6 +56,10 @@ type Schema interface {
 
 // Service is the application operations.
 type Service struct {
+	// MoveApprovals reads and files a person's decision on an agent's move
+	// into an environment only people release into (#2968); nil refuses the
+	// move.
+	MoveApprovals MoveApprovals
 	// Identity sets and reads application environments' own identity
 	// providers and their sessions (#2878); nil refuses both.
 	Identity      IdentityManager
@@ -650,16 +654,19 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	if err != nil {
 		return nil, err
 	}
-	if len(a.Environments) > 0 {
-		if err := approved(actor, a, &a.Environments[0]); err != nil {
-			return nil, err
-		}
-	}
 	plan, err := s.releasePins(ctx, a, o)
 	if err != nil {
 		return nil, err
 	}
 	named, pins := plan.named, plan.pins
+	var decidedBy string
+	if len(a.Environments) > 0 {
+		// The person decides this release: its number and the versions it
+		// pins, so a save after they were asked is not released on their word.
+		if decidedBy, err = s.gate(ctx, actor, a, &a.Environments[0], Move{Action: MoveRelease, Detail: pinsDetail(pins)}); err != nil {
+			return nil, err
+		}
+	}
 	// A part loading one of the application's libraries at a version other
 	// than the one this release pins is refused; the other findings are
 	// recorded on the release (#2540).
@@ -673,7 +680,7 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 		return nil, err
 	}
 	rel := application.Release{Action: o.Action, Note: o.Note, CreatedBy: actor.Email, Pins: pins}
-	rel.Changes.Forced = plan.forced
+	rel.Changes.Forced, rel.Changes.DecidedBy = plan.forced, decidedBy
 	rel.MigrationVersion = prev.MigrationVersion
 	rel.Changes.Applied = []int{}
 	if err := s.releaseSchema(ctx, actor, a, &rel); err != nil {
@@ -741,6 +748,11 @@ func actorName(actor application.Actor, a *application.Application) string {
 // since when each has a down migration; the rollback records which it
 // reverted, or why it reverted none.
 func (s *Service) Rollback(ctx context.Context, actor application.Actor, ref string, to int) (*application.Release, error) {
+	return s.rollbackDecided(ctx, actor, ref, to, "")
+}
+
+// rollbackDecided is Rollback recorded with how a person decided it.
+func (s *Service) rollbackDecided(ctx context.Context, actor application.Actor, ref string, to int, decidedBy string) (*application.Release, error) {
 	if !actor.Admin {
 		return nil, errNeedsAdmin
 	}
@@ -763,7 +775,7 @@ func (s *Service) Rollback(ctx context.Context, actor application.Actor, ref str
 		Action: application.ActionRollback, Restored: target.Number, CreatedBy: actor.Email,
 		Pins: target.Pins, MigrationVersion: prev.MigrationVersion,
 	}
-	rel.Changes.Reverted = []int{}
+	rel.Changes.Reverted, rel.Changes.DecidedBy = []int{}, decidedBy
 	// A rollback reverts the migrations of a schema only the last
 	// environment runs in (#2709); one it shares is left alone. Migrations
 	// applied before the schema was added were applied by no release, and no

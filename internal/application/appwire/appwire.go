@@ -160,6 +160,9 @@ func Service(d Deps) *appsvc.Service {
 		svc.AssetVersions = d.AssetVersions
 	}
 	svc.Lister = lister{scripts: scripts, assets: d.Assets, db: d.DB}
+	if q, ok := d.RenameApprovals.(moveQueue); ok {
+		svc.MoveApprovals = moveApprovals{queue: q, personaOf: d.PersonaOf}
+	}
 	if d.Identity != nil {
 		svc.Identity = &appidentity.Manager{Apps: svc, Service: d.Identity, Approvals: d.IdentityApprovals, PersonaOf: d.PersonaOf}
 	}

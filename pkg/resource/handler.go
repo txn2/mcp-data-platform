@@ -606,7 +606,7 @@ type facetsResponse struct { //nolint:unused // swagger model
 // @Produce      json
 // @Param        file         formData  file    true   "File to upload; the ceiling is resources.managed.max_upload_bytes (default 100 MB)"
 // @Param        display_name formData  string  true   "Human-readable display name"
-// @Param        scope        formData  string  true   "Visibility scope"  Enums(global, persona, user)
+// @Param        scope        formData  string  true   "Visibility scope"  Enums(global, persona, user, project)
 // @Param        scope_id     formData  string  false  "Persona name or user sub (required for persona/user scopes)"
 // @Param        path         formData  string  true   "Folder path inside the library (e.g. runbooks, datasets/media-manager)"
 // @Param        description  formData  string  false  "Optional description"
@@ -685,7 +685,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 // @Description  List managed resources the caller may read: their own, their personas', and global. A platform administrator's unfiltered listing spans every library, and a scope they may write to is listable whether or not they belong to it.
 // @Tags         Resources
 // @Produce      json
-// @Param        scope    query  string  false  "Filter by scope"  Enums(global, persona, user)
+// @Param        scope    query  string  false  "Filter by scope"  Enums(global, persona, user, project)
 // @Param        scope_id query  string  false  "Filter by scope ID (persona name or user sub)"
 // @Param        path     query  string  false  "Filter by folder path; returns that folder and everything beneath it"
 // @Param        direct   query  bool    false  "With path, only the resources filed directly at it, none beneath it"
@@ -759,7 +759,7 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 // @Description  The folders of the libraries the caller may read, each with the exact number of resources filed under it at every depth and when anything beneath it last changed, and the distinct tags those resources carry. A folder is listed because a resource is filed under it or because it is stored (created empty, or kept after its last file left), so this is what a tree is drawn from; deriving it from a page of the listing could only ever report what had arrived.
 // @Tags         Resources
 // @Produce      json
-// @Param        scope    query  string  false  "Filter by scope"  Enums(global, persona, user)
+// @Param        scope    query  string  false  "Filter by scope"  Enums(global, persona, user, project)
 // @Param        scope_id query  string  false  "Filter by scope ID (persona name or user sub)"
 // @Param        parent   query  string  false  "Read one level (#2837): only the folders directly inside this folder, each with its subfolders count, the folder itself first; empty is the library's root. Tags are not read."
 // @Success      200  {object}  resource.facetsResponse

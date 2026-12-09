@@ -47,10 +47,15 @@ type Page struct {
 	// Such a page is also Builtin: read-only, hidden rather than deleted.
 	VendorCatalog string `json:"vendor_catalog,omitempty" example:"vectorline"`
 	// Vendor is the vendor's name its archive gives, else the catalog's id.
-	Vendor    string     `json:"vendor,omitempty" example:"Vectorline"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	Vendor string `json:"vendor,omitempty" example:"Vectorline"`
+	// ProjectID names the project that owns the page (#2892): only those
+	// who see the project read it. ParentPageID places it under another of
+	// the project's pages.
+	ProjectID    string     `json:"project_id,omitempty" example:"prj_7c1f..."`
+	ParentPageID string     `json:"parent_page_id,omitempty" example:"kp_51b2..."`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
 }
 
 // Version records a single saved version of a page's content. The
@@ -73,10 +78,12 @@ type Version struct {
 // carrying the tag; Query is a substring match on title for the browse UI. Only
 // non-deleted pages are ever returned.
 type Filter struct {
-	Tag    string
-	Query  string
-	Limit  int
-	Offset int
+	// ProjectID lists one project's pages (#2892).
+	ProjectID string
+	Tag       string
+	Query     string
+	Limit     int
+	Offset    int
 }
 
 // Update carries the editable fields of a page. A nil pointer means
@@ -161,7 +168,7 @@ func IndexText(title, body string, tags []string) string {
 const pageColumns = `id, COALESCE(slug, ''), title, summary, body, tags, ` +
 	`created_by, created_email, updated_by, current_version, builtin, COALESCE(vendor_catalog, ''), ` +
 	`COALESCE((SELECT NULLIF(k.vendor_name, '') FROM api_catalog_knowledge k WHERE k.catalog_id = vendor_catalog), vendor_catalog, ''), ` +
-	`created_at, updated_at, deleted_at`
+	`created_at, updated_at, deleted_at, COALESCE(project_id, ''), COALESCE(parent_page_id, '')`
 
 type postgresStore struct {
 	db *sql.DB
@@ -231,11 +238,11 @@ func (s *postgresStore) Insert(ctx context.Context, page Page) error { //nolint:
 
 	const insertPage = `
 		INSERT INTO portal_knowledge_pages
-		(id, slug, title, summary, body, tags, created_by, created_email, updated_by, current_version)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1)`
+		(id, slug, title, summary, body, tags, created_by, created_email, updated_by, current_version, project_id, parent_page_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, NULLIF($10, ''), NULLIF($11, ''))`
 	if _, err := tx.ExecContext(ctx, insertPage,
 		page.ID, nullableSlug(page.Slug), page.Title, page.Summary, page.Body, tags,
-		page.CreatedBy, page.CreatedEmail, page.CreatedBy,
+		page.CreatedBy, page.CreatedEmail, page.CreatedBy, page.ProjectID, page.ParentPageID,
 	); err != nil {
 		return fmt.Errorf("inserting knowledge page: %w", err)
 	}
@@ -623,6 +630,9 @@ func insertPageVersion(ctx context.Context, tx *sql.Tx, v pageVersionRow) error 
 
 // applyFilter adds the tag/query predicates shared by List and count.
 func applyFilter(qb sq.SelectBuilder, filter Filter) sq.SelectBuilder {
+	if filter.ProjectID != "" {
+		qb = qb.Where(sq.Eq{"project_id": filter.ProjectID})
+	}
 	if filter.Tag != "" {
 		tagJSON, _ := json.Marshal([]string{filter.Tag})
 		qb = qb.Where(sq.Expr("tags @> ?::jsonb", tagJSON))
@@ -641,6 +651,7 @@ func scanDest(page *Page, tagsJSON *[]byte, deletedAt *sql.NullTime) []any {
 		&page.ID, &page.Slug, &page.Title, &page.Summary, &page.Body, tagsJSON,
 		&page.CreatedBy, &page.CreatedEmail, &page.UpdatedBy, &page.CurrentVersion,
 		&page.Builtin, &page.VendorCatalog, &page.Vendor, &page.CreatedAt, &page.UpdatedAt, deletedAt,
+		&page.ProjectID, &page.ParentPageID,
 	}
 }
 

@@ -74,7 +74,33 @@ type Claims struct {
 var (
 	personaFolderMu   sync.RWMutex
 	personaFolderRule func(personas []string) []string
+	projectFolderRule func(address string, personas []string) (read, write []string)
 )
+
+// InstallProjectFolderRule sets the rule every caller's claims read project
+// folders through (#2892): the projects whose folder a person with this
+// address and these personas reads, and the ones they write. The platform
+// installs it from its project store; until it does, nobody but a platform
+// administrator reaches a project folder. nil removes it.
+func InstallProjectFolderRule(rule func(address string, personas []string) (read, write []string)) {
+	personaFolderMu.Lock()
+	defer personaFolderMu.Unlock()
+	projectFolderRule = rule
+}
+
+// projectFolders is the project folders the caller reads and writes, by the
+// installed rule. A caller with no address reaches none: an unattended caller
+// reaches what the person it acts for reaches.
+func projectFolders(c Claims) (read, write []string) {
+	personaFolderMu.RLock()
+	rule := projectFolderRule
+	personaFolderMu.RUnlock()
+	addr := PersonAddress(c)
+	if rule == nil || addr == "" {
+		return nil, nil
+	}
+	return rule(addr, c.Personas)
+}
 
 // InstallPersonaFolderRule sets the rule every caller's claims read their
 // persona folder writes through: which of the named personas give their
@@ -181,6 +207,12 @@ func CanWriteScope(c Claims, scope Scope, scopeID string) bool {
 		return isPlatformAdmin(c) || writesPersona(c, scopeID)
 	case ScopeGlobal:
 		return isPlatformAdmin(c)
+	case ScopeProject:
+		if isPlatformAdmin(c) {
+			return true
+		}
+		_, write := projectFolders(c)
+		return scopeID != "" && slices.Contains(write, scopeID)
 	default:
 		return false
 	}
@@ -381,19 +413,25 @@ func VisibleScopes(c Claims) []ScopeFilter {
 	if c.Sub != "" {
 		filters = append(filters, ScopeFilter{Scope: ScopeUser, ScopeID: c.Sub})
 	}
-	if sub := PersonSubject(c); sub != "" && sub != c.Sub {
+	if sub := personSubject(c); sub != "" && sub != c.Sub {
 		filters = append(filters, ScopeFilter{Scope: ScopeUser, ScopeID: sub})
 	}
 	// The address stays visible beside the subject: a resource an administrator
 	// scoped to somebody by address, or one a run filed before the platform had
 	// seen its author's subject, is keyed by it.
-	if addr := PersonAddress(c); addr != "" && addr != c.Sub && addr != PersonSubject(c) {
+	if addr := PersonAddress(c); addr != "" && addr != c.Sub && addr != personSubject(c) {
 		filters = append(filters, ScopeFilter{Scope: ScopeUser, ScopeID: addr})
 	}
 
 	// User sees resources for each persona they belong to.
 	for _, p := range c.Personas {
 		filters = append(filters, ScopeFilter{Scope: ScopePersona, ScopeID: p})
+	}
+
+	// And the folder of each project they see (#2892).
+	read, _ := projectFolders(c)
+	for _, id := range read {
+		filters = append(filters, ScopeFilter{Scope: ScopeProject, ScopeID: id})
 	}
 
 	return filters
@@ -420,7 +458,7 @@ func PersonAddress(c Claims) string {
 	return c.Email
 }
 
-// PersonSubject is the subject the person these claims speak for authenticates
+// personSubject is the subject the person these claims speak for authenticates
 // as: their own for anyone acting as themselves, and for an unattended caller
 // the subject of the person it acts for, when the platform has seen that person
 // authenticate. It is what keys the user library a write with no scope named
@@ -430,7 +468,7 @@ func PersonAddress(c Claims) string {
 // It falls back to the caller's own Sub, which for a run is its principal. That
 // keys no library a person looks in, which is why ResolveScopeFor consults the
 // address before it for an unattended caller.
-func PersonSubject(c Claims) string {
+func personSubject(c Claims) string {
 	if c.OnBehalfOf != "" && c.OnBehalfOfSub != "" {
 		return c.OnBehalfOfSub
 	}
@@ -453,7 +491,7 @@ func isOwnScope(c Claims, scopeID string) bool {
 	if scopeID == "" {
 		return false
 	}
-	if scopeID == c.Sub || scopeID == PersonSubject(c) {
+	if scopeID == c.Sub || scopeID == personSubject(c) {
 		return true
 	}
 	return scopeID == PersonAddress(c)

@@ -1,0 +1,266 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch, apiFetchRaw, ApiError } from "../client";
+import { apiFetch as adminFetch, apiFetchRaw as adminFetchRaw } from "@/api/admin/client";
+
+// Projects (#2892): a team's place for a piece of work and everything made
+// for it. The server decides every rule: who sees a project (its team, the
+// team of a parent, or a persona on either), what each role may change, which
+// linked items each reader may open. The page hides the controls a caller
+// would be refused, read off their role.
+
+export type ProjectRole = "lead" | "member" | "viewer";
+export type ProjectStatus = "active" | "archived";
+export type ProjectKind =
+  | "site"
+  | "application"
+  | "automation"
+  | "asset"
+  | "collection"
+  | "resource_folder"
+  | "knowledge_page"
+  | "prompt"
+  | "connection";
+export type ProjectFieldType = "text" | "long_text" | "date" | "link" | "person" | "choice" | "connection";
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  status: ProjectStatus;
+  parent_id?: string;
+  brief_page_id?: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectSummary extends Project {
+  role: ProjectRole | "";
+  parent?: string;
+}
+
+export interface ProjectMember {
+  project_id: string;
+  email?: string;
+  persona?: string;
+  role: ProjectRole;
+  added_by: string;
+  added_at: string;
+}
+
+export interface InheritedMember extends ProjectMember {
+  from: string;
+  /** The project's name, absent when the reader cannot open it. */
+  from_name?: string;
+}
+
+export interface ProjectField {
+  id: string;
+  label: string;
+  type: ProjectFieldType;
+  required: boolean;
+  visibility: "team" | "leads";
+  help?: string;
+  options: string[];
+  position: number;
+}
+
+export interface ProjectFieldValue extends ProjectField {
+  value: string;
+  hidden?: boolean;
+}
+
+export interface ProjectRef {
+  id?: string;
+  name: string;
+  status?: ProjectStatus;
+  label?: string;
+}
+
+export interface ProjectPage {
+  id: string;
+  title: string;
+  body?: string;
+  parent_page_id?: string;
+  updated_by?: string;
+  updated_at: string;
+  version: number;
+}
+
+export interface ProjectItem {
+  kind: ProjectKind;
+  id: string;
+  name: string;
+  path?: string;
+  facts: Record<string, unknown>;
+}
+
+export interface ProjectView extends Project {
+  role: ProjectRole | "";
+  admin?: boolean;
+  parent?: ProjectRef;
+  fields: ProjectFieldValue[];
+  team: { own: ProjectMember[]; inherited: InheritedMember[] };
+  children: ProjectRef[];
+  related: ProjectRef[];
+  brief?: ProjectPage;
+  items: Partial<Record<ProjectKind, ProjectItem[]>>;
+}
+
+const RANK: Record<string, number> = { viewer: 1, member: 2, lead: 3 };
+
+/** atLeast reports whether a reader of a project holds role or a stronger one. */
+export function atLeast(view: Pick<ProjectView, "role" | "admin">, role: ProjectRole): boolean {
+  return !!view.admin || (RANK[view.role] ?? 0) >= RANK[role]!;
+}
+
+const key = ["projects"] as const;
+
+/** send makes a change the server answers with no body (204). */
+async function send(path: string, init: RequestInit): Promise<void> {
+  const res = await apiFetchRaw(path, { ...init, headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string>) } });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new ApiError(res.status, body.detail || body.error || res.statusText, body);
+  }
+}
+const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+
+export function useProjects(status: "active" | "archived" | "any" = "active") {
+  return useQuery({
+    queryKey: [...key, "list", status],
+    queryFn: () => apiFetch<{ projects: ProjectSummary[] }>(`/projects?status=${status}`),
+  });
+}
+
+export function useProject(id: string) {
+  return useQuery({
+    queryKey: [...key, id],
+    queryFn: () => apiFetch<ProjectView>(`/projects/${encodeURIComponent(id)}`),
+    enabled: !!id,
+  });
+}
+
+export function useProjectFields() {
+  return useQuery({
+    queryKey: [...key, "fields"],
+    queryFn: () => apiFetch<{ fields: ProjectField[] }>("/project-fields"),
+  });
+}
+
+export function useProjectKnowledge(id: string) {
+  return useQuery({
+    queryKey: [...key, id, "knowledge"],
+    queryFn: () => apiFetch<{ pages: ProjectPage[] }>(`/projects/${encodeURIComponent(id)}/knowledge`),
+  });
+}
+
+export function useProjectPage(id: string, page: string) {
+  return useQuery({
+    queryKey: [...key, id, "knowledge", page],
+    queryFn: () => apiFetch<ProjectPage>(`/projects/${encodeURIComponent(id)}/knowledge/${encodeURIComponent(page)}`),
+    enabled: !!page,
+  });
+}
+
+export function useItemProjects(kind: ProjectKind, item: string) {
+  return useQuery({
+    queryKey: [...key, "of", kind, item],
+    queryFn: () => apiFetch<{ projects: ProjectSummary[] }>(`/item-projects?kind=${kind}&item=${encodeURIComponent(item)}`),
+    enabled: !!item,
+  });
+}
+
+/** useProjectMutation sends one change and refreshes every project read. */
+function useProjectMutation<V, R>(send: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: send, onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+}
+
+export interface NewProject {
+  name: string;
+  description: string;
+  parent?: string;
+  fields?: Record<string, string>;
+}
+
+export function useCreateProject() {
+  return useProjectMutation((p: NewProject) => apiFetch<Project>("/projects", { method: "POST", ...json(p) }));
+}
+
+export interface ProjectPatch {
+  name?: string;
+  description?: string;
+  status?: ProjectStatus;
+  parent?: string;
+  fields?: Record<string, string>;
+}
+
+export function useUpdateProject(id: string) {
+  return useProjectMutation((p: ProjectPatch) => apiFetch<Project>(`/projects/${encodeURIComponent(id)}`, { method: "PATCH", ...json(p) }));
+}
+
+export function useDeleteProject() {
+  return useProjectMutation((id: string) => send(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
+export function useSetMember(id: string) {
+  return useProjectMutation((m: { email?: string; persona?: string; role: ProjectRole }) =>
+    apiFetch<ProjectMember>(`/projects/${encodeURIComponent(id)}/members`, { method: "PUT", ...json(m) }),
+  );
+}
+
+export function useRemoveMember(id: string) {
+  return useProjectMutation((m: { email?: string; persona?: string }) => {
+    const qs = new URLSearchParams();
+    if (m.email) qs.set("email", m.email);
+    if (m.persona) qs.set("persona", m.persona);
+    return send(`/projects/${encodeURIComponent(id)}/members?${qs}`, { method: "DELETE" });
+  });
+}
+
+export function useLinkItem(id: string) {
+  return useProjectMutation((l: { kind: ProjectKind; item: string }) =>
+    send(`/projects/${encodeURIComponent(id)}/links`, { method: "POST", ...json(l) }),
+  );
+}
+
+export function useUnlinkItem(id: string) {
+  return useProjectMutation((l: { kind: ProjectKind; item: string }) =>
+    send(`/projects/${encodeURIComponent(id)}/links?kind=${l.kind}&item=${encodeURIComponent(l.item)}`, { method: "DELETE" }),
+  );
+}
+
+export function useRelateProject(id: string) {
+  return useProjectMutation((r: { other: string; label: string }) =>
+    send(`/projects/${encodeURIComponent(id)}/relations`, { method: "POST", ...json(r) }),
+  );
+}
+
+export function useUnrelateProject(id: string) {
+  return useProjectMutation((other: string) =>
+    send(`/projects/${encodeURIComponent(id)}/relations/${encodeURIComponent(other)}`, { method: "DELETE" }),
+  );
+}
+
+export function useAddProjectPage(id: string) {
+  return useProjectMutation((p: { title: string; body: string; parent_page_id?: string }) =>
+    apiFetch<{ id: string }>(`/projects/${encodeURIComponent(id)}/knowledge`, { method: "POST", ...json(p) }),
+  );
+}
+
+// The field definitions every project carries are an administrator's
+// (Admin > Settings > Projects), saved through the admin API.
+
+export function useSaveProjectField() {
+  return useProjectMutation((f: Partial<ProjectField> & Pick<ProjectField, "label" | "type">) =>
+    adminFetch<ProjectField>("/project-fields", { method: "PUT", body: JSON.stringify(f) }),
+  );
+}
+
+export function useDeleteProjectField() {
+  return useProjectMutation(async (id: string) => {
+    const res = await adminFetchRaw(`/project-fields/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!res.ok) throw new ApiError(res.status, res.statusText, {});
+  });
+}

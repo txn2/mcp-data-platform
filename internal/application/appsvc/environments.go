@@ -79,6 +79,9 @@ type Promoted struct {
 	// Applied is the migrations the promote applied to the target's schema
 	// (#2709), [] for none.
 	Applied []int `json:"applied"`
+	// DecidedBy is how a person let an agent's promote go ahead (#2968),
+	// empty when no decision was needed.
+	DecidedBy string `json:"decided_by,omitempty"`
 }
 
 // NextEnvironment is the environment a promote from env moves into.
@@ -103,14 +106,15 @@ func (s *Service) Promote(ctx context.Context, actor application.Actor, ref, fro
 	if err != nil {
 		return nil, err
 	}
-	if err := approved(actor, a, dst); err != nil {
-		return nil, err
-	}
 	rel, err := s.releaseReadable(ctx, a, src.Release)
 	if err != nil {
 		return nil, err
 	}
-	out := &Promoted{From: src.Name, To: dst.Name, Release: src.Release, Replaced: dst.Release, Applied: []int{}}
+	decidedBy, err := s.gate(ctx, actor, a, dst, Move{Action: MovePromote, From: src.Name, Release: src.Release, Migrations: rel.MigrationVersion})
+	if err != nil {
+		return nil, err
+	}
+	out := &Promoted{From: src.Name, To: dst.Name, Release: src.Release, Replaced: dst.Release, Applied: []int{}, DecidedBy: decidedBy}
 	// The target's schema applies what the release recorded before the
 	// environment moves (#2709); a migration that fails there refuses the
 	// promote and leaves the target as it was.
@@ -193,19 +197,28 @@ func (s *Service) RollbackIn(ctx context.Context, actor application.Actor, ref, 
 	if err != nil {
 		return nil, err
 	}
+	var decidedBy string
 	if e, _, ok := a.EnvironmentNamed(env); ok {
-		if err := approved(actor, a, e); err != nil {
+		if decidedBy, err = s.gate(ctx, actor, a, e, Move{Action: MoveRollback, Release: to}); err != nil {
 			return nil, err
 		}
 	}
 	if lastOrOnly(a, env) {
-		return s.Rollback(ctx, actor, ref, to)
+		return s.rollbackDecided(ctx, actor, ref, to, decidedBy)
 	}
 	e, to, err := rollbackIn(a, env, to)
 	if err != nil {
 		return nil, err
 	}
-	return s.pointAt(ctx, actor, a, e, to)
+	out, err := s.pointAt(ctx, actor, a, e, to)
+	if err != nil {
+		return nil, err
+	}
+	// A rollback in another environment records no release; the answer
+	// says how the person decided it.
+	moved := *out
+	moved.Changes.DecidedBy = decidedBy
+	return &moved, nil
 }
 
 // lastOrOnly reports whether env is the application's last environment, or

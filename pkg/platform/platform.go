@@ -1325,6 +1325,7 @@ func (p *Platform) initAudit(opts *Options) error {
 	p.audit = auditwiring.Assemble(auditwiring.Config{
 		DB:                  p.db,
 		RetentionDays:       p.config.Audit.RetentionDays,
+		ParameterLimits:     p.config.Audit.ParameterLimits,
 		SyncDelivery:        delivery == AuditDeliverySync,
 		Metrics:             p.obs.Metrics(),
 		BuildURN:            p.datasetURNFor,
@@ -1340,8 +1341,6 @@ func (p *Platform) initAudit(opts *Options) error {
 		"log_parameters", p.config.Audit.IsParameterLoggingEnabled(),
 		"redact_keys", len(p.config.Audit.RedactKeys),
 		"delivery", delivery,
-		"call_retention_days", callrecord.RetentionDays(p.config.Calls.RetentionDays),
-		"call_excluded_personas", len(p.config.Calls.ExcludePersonas),
 	)
 	return nil
 }
@@ -3163,6 +3162,9 @@ func (p *Platform) BrowserSessionAuth() *browsersession.Authenticator {
 type ToolInfo struct {
 	Name string
 	Kind string
+	// Late marks a tool registered when the HTTP routes mount, after the
+	// startup tool check, rather than as the platform is built.
+	Late bool
 }
 
 // PlatformTools returns tools registered directly on the platform outside of any
@@ -3190,6 +3192,9 @@ func (p *Platform) PlatformTools() []ToolInfo {
 			ToolInfo{Name: scriptlayer.ToolNameRunScript, Kind: kindPlatform},
 			ToolInfo{Name: apptool.ToolName, Kind: kindPlatform}, ToolInfo{Name: apprtool.ToolName, Kind: kindPlatform}, ToolInfo{Name: scriptwiring.ToolManageSite, Kind: kindPlatform})
 	}
+	if p.db != nil { // projects (#2892) are registered with the portal routes
+		tools = append(tools, ToolInfo{Name: persona.ToolManageProject, Kind: kindPlatform, Late: true})
+	}
 	// notify is registered under wireNotify's condition, with no channels too: its
 	// list action says so, which a tool absent until a channel existed could not.
 	if p.db != nil && p.config.Notifications.IsEnabled() {
@@ -3211,74 +3216,15 @@ func RegisteredToolNames(toolkitTools []string, platformTools []ToolInfo) []stri
 	return names
 }
 
-// injectToolkitPlatformConfig injects platform-level configuration into
-// toolkit instance config maps before the registry loader processes them.
-// This allows platform-wide settings (e.g., progress.enabled, elicitation)
-// to reach toolkit factories via the normal config parsing path.
-//
-// Both progress.enabled and elicitation.enabled default to true, so this
-// runs on nearly every config. It must not clobber an instance that already
-// sets progress_enabled or elicitation explicitly under
-// toolkits.trino.instances.<name> — those per-instance overrides win.
+// injectToolkitPlatformConfig writes the platform-wide progress and
+// elicitation settings into each Trino instance's config before the registry
+// loader reads them; an instance that sets its own keeps it.
 func (p *Platform) injectToolkitPlatformConfig() {
-	instances := p.trinoInstanceConfigs()
-	if instances == nil {
-		return
-	}
-
-	needsProgress := p.config.Progress.IsEnabled()
-	needsElicitation := p.config.Elicitation.IsEnabled()
-
-	if !needsProgress && !needsElicitation {
-		return
-	}
-
-	for name, v := range instances {
-		instanceCfg, ok := v.(map[string]any)
-		if !ok {
-			continue
-		}
-		if needsProgress {
-			if _, exists := instanceCfg["progress_enabled"]; !exists {
-				instanceCfg["progress_enabled"] = true
-			}
-		}
-		if needsElicitation {
-			if _, exists := instanceCfg["elicitation"]; !exists {
-				instanceCfg["elicitation"] = map[string]any{
-					cfgKeyEnabled: true,
-					"cost_estimation": map[string]any{
-						cfgKeyEnabled:   p.config.Elicitation.CostEstimation.IsEnabled(),
-						"row_threshold": p.config.Elicitation.CostEstimation.RowThreshold,
-					},
-					"pii_consent": map[string]any{
-						cfgKeyEnabled: p.config.Elicitation.PIIConsent.IsEnabled(),
-					},
-				}
-			}
-		}
-		instances[name] = instanceCfg
-	}
-}
-
-// trinoInstanceConfigs returns the Trino toolkit instances map, or nil if not found.
-func (p *Platform) trinoInstanceConfigs() map[string]any {
-	if p.config.Toolkits == nil {
-		return nil
-	}
-	trinoCfg, ok := p.config.Toolkits[toolkitKindTrino]
-	if !ok {
-		return nil
-	}
-	kindCfg, ok := trinoCfg.(map[string]any)
-	if !ok {
-		return nil
-	}
-	instances, ok := kindCfg[cfgKeyInstances].(map[string]any)
-	if !ok {
-		return nil
-	}
-	return instances
+	e := p.config.Elicitation
+	toolkitcfg.InjectTrino(p.config.Toolkits, toolkitcfg.TrinoDefaults{
+		Progress: p.config.Progress.IsEnabled(), Elicitation: e.IsEnabled(),
+		CostEstimate: e.CostEstimation.IsEnabled(), RowThreshold: e.CostEstimation.RowThreshold, PIIConsent: e.PIIConsent.IsEnabled(),
+	})
 }
 
 // closeResource closes a resource and appends any error.

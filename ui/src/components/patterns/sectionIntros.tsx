@@ -152,6 +152,13 @@ export const SECTION_INTROS: SectionIntroCopy[] = [
     storageKey: "portal.intro.sites",
   },
   {
+    path: "/projects",
+    summary: "A team's place for one piece of work.",
+    about:
+      "A project gathers the work for one engagement or effort: its brief and Knowledge pages, its Resources folder, and links to the assets, collections, automations, applications, sites, prompts and connections that belong to it. Its team decides who sees and changes it: a Lead manages the project and its team, a Member works in it, a Viewer reads it. A linked item is listed only to people who can already open it. Open a project to see its brief and the work linked to it.",
+    storageKey: "portal.intro.projects",
+  },
+  {
     path: "/applications",
     summary: "Systems built on the platform, each released as one unit.",
     about:

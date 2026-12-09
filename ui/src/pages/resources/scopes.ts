@@ -5,7 +5,7 @@ import { sortNames } from "@/lib/sortByName";
 
 /** A resource library, named the way the create API names it. */
 export interface ScopeTarget {
-  scope: "user" | "persona" | "global";
+  scope: "user" | "persona" | "global" | "project";
   scope_id: string;
 }
 
@@ -332,6 +332,9 @@ function holdsScope(user: UserProfile, target: ScopeTarget): boolean {
     case "persona":
       return writesPersonaFolder(user, target.scope_id);
     case "global":
+    case "project":
+      // A project's folder is written by its Leads and Members, which the
+      // project page reads off the caller's role (#2892).
       return false;
   }
 }
@@ -366,6 +369,13 @@ export function libraryCopy(target: ScopeTarget | null, user: UserProfile | null
     };
   }
   if (target?.scope === "persona") return personaFolderCopy(target.scope_id, user);
+  if (target?.scope === "project") {
+    return {
+      name: "This project's Resources",
+      audience: "Everyone on the project's team can see it; its Leads and Members add to it.",
+      source: "Resources the project's Leads and Members added.",
+    };
+  }
   return {
     name: "My Resources",
     audience: resolvePortal(user?.portal).external

@@ -25,6 +25,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"testing"
 
@@ -50,6 +51,13 @@ func TestRealDB_EveryToolAToolkitNamesIsRegisteredOnTheServer(t *testing.T) {
 	require.Contains(t, named, "graphql_export", "the graphql toolkit names its export tool")
 
 	missing, unexpected := diffNames(named, listed)
+	// A late tool is registered with the HTTP routes, which this platform
+	// never mounts; the startup check expects its absence the same way.
+	for _, pt := range p.PlatformTools() {
+		if pt.Late {
+			missing = slices.DeleteFunc(missing, func(n string) bool { return n == pt.Name })
+		}
+	}
 	require.Empty(t, missing, "named by a toolkit and absent from tools/list")
 	require.Empty(t, unexpected, "carried by tools/list and claimed by no toolkit or platform tool")
 }

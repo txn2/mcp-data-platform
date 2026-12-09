@@ -76,6 +76,85 @@ var shapes = []struct {
 	{KindAssignment, regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\s*[:=]\s*["']?[^\s"',;]{6,}`)},
 }
 
+// redactShapes are shapes as Redact replaces them, each behind a literal
+// every match of it holds, checked first on the lowercased text: a regular
+// expression over a 2 MB body costs tens of milliseconds, and a request body
+// rarely holds any of these. A private key is replaced through its END line,
+// or to the end of the text when the END line is missing.
+var redactShapes = []struct {
+	re  *regexp.Regexp
+	any []string
+}{
+	{regexp.MustCompile(`(?s)-{5}BEGIN [A-Z0-9 ]*PRIVATE KEY-{5}.*?(?:-{5}END [A-Z0-9 ]*PRIVATE KEY-{5}|$)`), []string{"private key-----"}},
+	{shapes[1].re, []string{"bearer"}},
+	{shapes[2].re, []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "sk-", "xox", "akia", "aiza", "_live_", "glpat-"}},
+	{shapes[3].re, []string{"eyj"}},
+	{shapes[4].re, []string{"://"}},
+	{shapes[5].re, []string{"password", "passwd", "pwd", "secret", "api", "token", "private"}},
+}
+
+// urlCreds is the user and password of a URL, kept apart so Redact leaves the
+// URL one: the scheme, then the replacement as its user.
+var urlCreds = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@`)
+
+// Redact is text with every credential shape replaced by replacement, and
+// whether it replaced any (#2892): what a store that keeps text it did not
+// check, such as an audit row, keeps in place of a credential. A match that
+// already holds replacement (a value redacted by its key) is left alone, and
+// so is one holding a stored secret's placeholder ({{secret:<name>}},
+// {{totp:<name>}}), which names a secret and never holds its value (#2051).
+func Redact(text, replacement string) (string, bool) {
+	if !strings.Contains(text, "{{") {
+		return redactShapesIn(text, replacement)
+	}
+	var out strings.Builder
+	changed, last := false, 0
+	for _, loc := range placeholders.FindAllStringIndex(text, -1) {
+		part, c := redactShapesIn(text[last:loc[0]], replacement)
+		_, _ = out.WriteString(part)
+		_, _ = out.WriteString(text[loc[0]:loc[1]])
+		changed, last = changed || c, loc[1]
+	}
+	part, c := redactShapesIn(text[last:], replacement)
+	_, _ = out.WriteString(part)
+	return out.String(), changed || c
+}
+
+// placeholders are a stored secret's placeholders, {{secret:<name>}} and
+// {{totp:<name>}}: each names a secret and never holds its value.
+var placeholders = regexp.MustCompile(`\{\{(?:secret|totp):[^{}]*\}\}`)
+
+// redactShapesIn replaces every credential shape in text.
+func redactShapesIn(text, replacement string) (string, bool) {
+	changed := false
+	lower := strings.ToLower(text)
+	for _, shape := range redactShapes {
+		if !containsAny(lower, shape.any) || !shape.re.MatchString(text) {
+			continue
+		}
+		text = shape.re.ReplaceAllStringFunc(text, func(m string) string {
+			if strings.Contains(m, replacement) {
+				return m
+			}
+			changed = true
+			if sub := urlCreds.FindStringSubmatch(m); sub != nil {
+				return sub[1] + url.QueryEscape(replacement) + "@"
+			}
+			return replacement
+		})
+	}
+	return text, changed
+}
+
+func containsAny(text string, literals []string) bool {
+	for _, l := range literals {
+		if strings.Contains(text, l) {
+			return true
+		}
+	}
+	return false
+}
+
 // Scan reports every field holding a credential. An error reading the known
 // values is returned, so a caller refuses rather than sends text it could not
 // check.

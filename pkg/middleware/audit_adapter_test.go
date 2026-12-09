@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -326,4 +327,42 @@ func TestAuditStoreAdapter_FlushError(t *testing.T) {
 	err := flusher.Flush(ctx)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "flushing audit writer")
+}
+
+// TestAuditStoreAdapter_BoundsPayloadsAfterRedaction pins #2970 where the event
+// is built: a payload nested in an object body is cut to its prefix with its
+// length named, the arguments that say what was called stay whole, a secret
+// inside the payload is redacted before the cut, and request_chars keeps the
+// call's full size.
+func TestAuditStoreAdapter_BoundsPayloadsAfterRedaction(t *testing.T) {
+	store := &mockAuditStore{}
+	adapter := NewAuditStoreAdapter(store, audit.ParameterLimits{MaxValueChars: 32, MaxTotalChars: 2048})
+	image := strings.Repeat("iVBORw0KGgo", 200_000)
+	err := adapter.Log(context.Background(), AuditEvent{
+		ToolName:     "api_invoke_endpoint",
+		RequestChars: 2_200_100,
+		Parameters: map[string]any{
+			"method": "POST",
+			"path":   "/v1/infer",
+			"body":   map[string]any{"image": image, "api_key": "sk_live_" + strings.Repeat("7", 24)},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, store.events, 1)
+	got := store.events[0]
+	assert.Equal(t, "POST", got.Parameters["method"])
+	assert.Equal(t, "/v1/infer", got.Parameters["path"])
+	body, _ := got.Parameters["body"].(map[string]any)
+	assert.Equal(t, image[:32]+" [truncated: 2200000 chars]", body["image"])
+	assert.Equal(t, "[REDACTED]", body["api_key"])
+	assert.Equal(t, 2_200_100, got.RequestChars)
+}
+
+// TestAuditStoreAdapter_KeepsAStatementWithinTheBound: the default bound keeps
+// a long statement worth auditing whole.
+func TestAuditStoreAdapter_KeepsAStatementWithinTheBound(t *testing.T) {
+	store := &mockAuditStore{}
+	sql := "SELECT " + strings.Repeat("x", audit.DefaultMaxParameterChars-16)
+	require.NoError(t, NewAuditStoreAdapter(store).Log(context.Background(), AuditEvent{Parameters: map[string]any{"sql": sql}}))
+	assert.Equal(t, sql, store.events[0].Parameters["sql"])
 }

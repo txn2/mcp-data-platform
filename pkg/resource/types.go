@@ -20,6 +20,9 @@ const (
 	ScopePersona Scope = "persona"
 	// ScopeUser is visible only to the owning user.
 	ScopeUser Scope = "user"
+	// ScopeProject is a project's Resources folder (#2892), keyed by the
+	// project's id: its team reads it, Leads and Members write it.
+	ScopeProject Scope = "project"
 )
 
 // Resource represents a human-uploaded reference material entry.

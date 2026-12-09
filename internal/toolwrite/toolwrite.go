@@ -335,6 +335,11 @@ var actionTools = map[string]actionRule{
 		"prepare",
 		// An environment's own identity provider and its sessions (#2878).
 		"set_identity_provider", "remove_identity_provider", "end_sessions")},
+	// manage_project (#2892): every change to a project's record, team,
+	// links, relations and pages persists.
+	"manage_project": {arg: "command", reads: set(
+		"list", "get", "items", "knowledge", "read_page", "fields", "projects_of",
+	), writes: set("create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page")},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and
 	// set_domain changes who a domain answers (#2619). typecheck queues a

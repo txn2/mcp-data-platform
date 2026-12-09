@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 
 	"gopkg.in/yaml.v3"
 
@@ -1000,6 +1001,8 @@ type AuditConfig struct {
 	// the Audit delivery mode constants.
 	Delivery      string `yaml:"delivery"`
 	RetentionDays int    `yaml:"retention_days"`
+	// ParameterLimits bound one row's arguments (#2970).
+	audit.ParameterLimits `yaml:",inline"`
 }
 
 // IsToolCallLoggingEnabled reports whether per-tool-call audit logging is

@@ -15,7 +15,7 @@ import { adminWebhookRoutes } from "./route-webhooks";
 import { platformFeedbackRoutes } from "./route-platform-feedback";
 import { adminConnectionRoutes } from "./route-connections";
 import { adminPersonaRoutes } from "./route-personas";
-import { adminScriptRoutes, applicationRoutes, userScriptRoutes } from "./route-scripts";
+import { adminScriptRoutes, workRoutes } from "./route-scripts";
 import {
   openCollectionDetailsDialog,
   openKnowledgeGraph,
@@ -198,8 +198,7 @@ export const routes: ScreenshotRoute[] = [
     path: "/portal/prompts",
     category: "user",
   },
-  ...userScriptRoutes,
-  ...applicationRoutes,
+  ...workRoutes,
   {
     // Personal prompt create form.
     slug: "prompt-create",

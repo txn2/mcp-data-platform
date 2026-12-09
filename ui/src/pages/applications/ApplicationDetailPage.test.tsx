@@ -88,6 +88,7 @@ describe("ApplicationDetailPage", () => {
     const rollback = screen.getByTestId("changes-3");
     expect(rollback).toHaveTextContent("script-001 v5 → v4");
     expect(rollback).toHaveTextContent("a rollback does not revert the schema");
+    expect(rollback).toHaveTextContent("a person approved it in Approvals");
 
     fireEvent.click(within(entries[1]!).getByRole("button", { name: "Changes" }));
     const release = screen.getByTestId("changes-2");

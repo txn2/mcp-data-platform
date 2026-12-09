@@ -281,6 +281,8 @@ func ScopePhrase(scope resource.Scope, scopeID string) string {
 		return fmt.Sprintf("the %q persona scope, which is that persona's administrators only", scopeID)
 	case resource.ScopeUser:
 		return "another user's scope"
+	case resource.ScopeProject:
+		return "that project's Resources folder, which its Leads and Members write"
 	default:
 		return fmt.Sprintf("the %q scope", scope)
 	}

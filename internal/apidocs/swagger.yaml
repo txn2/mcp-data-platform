@@ -4188,6 +4188,12 @@ definitions:
         items:
           type: integer
         type: array
+      decided_by:
+        description: |-
+          DecidedBy is how a person let an agent's move go ahead (#2968):
+          elicitation (asked in the agent's client) or approval (a request
+          approved in the portal); empty when no person's decision was needed.
+        type: string
       findings:
         description: |-
           Findings are what the application's diagram found at the release that
@@ -4952,6 +4958,11 @@ definitions:
         items:
           type: integer
         type: array
+      decided_by:
+        description: |-
+          DecidedBy is how a person let an agent's promote go ahead (#2968),
+          empty when no decision was needed.
+        type: string
       from:
         example: dev
         type: string
@@ -10229,6 +10240,16 @@ definitions:
       id:
         example: kp_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
         type: string
+      parent_page_id:
+        example: kp_51b2...
+        type: string
+      project_id:
+        description: |-
+          ProjectID names the project that owns the page (#2892): only those
+          who see the project read it. ParentPageID places it under another of
+          the project's pages.
+        example: prj_7c1f...
+        type: string
       slug:
         example: fiscal-calendar
         type: string
@@ -15142,6 +15163,395 @@ definitions:
       total:
         type: integer
     type: object
+  project.Field:
+    properties:
+      created_at:
+        type: string
+      help:
+        type: string
+      id:
+        example: fld_cost_center
+        type: string
+      label:
+        example: Cost center
+        type: string
+      options:
+        items:
+          type: string
+        type: array
+      position:
+        type: integer
+      required:
+        type: boolean
+      type:
+        example: text
+        type: string
+      updated_at:
+        type: string
+      visibility:
+        example: leads
+        type: string
+    type: object
+  project.FieldValue:
+    properties:
+      created_at:
+        type: string
+      help:
+        type: string
+      hidden:
+        description: |-
+          Hidden is a connection field set to a connection the reader does not
+          see: it reads as set, without the name.
+        type: boolean
+      id:
+        example: fld_cost_center
+        type: string
+      label:
+        example: Cost center
+        type: string
+      options:
+        items:
+          type: string
+        type: array
+      position:
+        type: integer
+      required:
+        type: boolean
+      type:
+        example: text
+        type: string
+      updated_at:
+        type: string
+      value:
+        type: string
+      visibility:
+        example: leads
+        type: string
+    type: object
+  project.InheritedMember:
+    properties:
+      added_at:
+        type: string
+      added_by:
+        type: string
+      email:
+        example: sam@example.com
+        type: string
+      from:
+        type: string
+      from_name:
+        description: FromName is that project's name, empty when the reader cannot
+          open it.
+        type: string
+      persona:
+        example: web-team
+        type: string
+      project_id:
+        type: string
+      role:
+        example: member
+        type: string
+    type: object
+  project.Item:
+    properties:
+      facts:
+        additionalProperties: {}
+        type: object
+      id:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+    type: object
+  project.Member:
+    properties:
+      added_at:
+        type: string
+      added_by:
+        type: string
+      email:
+        example: sam@example.com
+        type: string
+      persona:
+        example: web-team
+        type: string
+      project_id:
+        type: string
+      role:
+        example: member
+        type: string
+    type: object
+  project.Page:
+    properties:
+      body:
+        type: string
+      id:
+        type: string
+      parent_page_id:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+      version:
+        type: integer
+    type: object
+  project.Project:
+    properties:
+      brief_page_id:
+        example: kp_51b2...
+        type: string
+      created_at:
+        type: string
+      created_by:
+        example: priya@example.com
+        type: string
+      description:
+        example: Replace the public site and add booking.
+        type: string
+      id:
+        example: prj_7c1f...
+        type: string
+      name:
+        example: Acme website
+        type: string
+      parent_id:
+        example: prj_3a90...
+        type: string
+      status:
+        example: active
+        type: string
+      updated_at:
+        type: string
+    type: object
+  project.Ref:
+    properties:
+      id:
+        type: string
+      label:
+        type: string
+      name:
+        description: |-
+          Name is "" for a parent the reader does not see: the page says "a
+          parent project".
+        type: string
+      status:
+        type: string
+    type: object
+  project.Summary:
+    properties:
+      brief_page_id:
+        example: kp_51b2...
+        type: string
+      created_at:
+        type: string
+      created_by:
+        example: priya@example.com
+        type: string
+      description:
+        example: Replace the public site and add booking.
+        type: string
+      id:
+        example: prj_7c1f...
+        type: string
+      name:
+        example: Acme website
+        type: string
+      parent:
+        description: |-
+          Parent is the parent's name, "" when it has none or the reader does
+          not see it.
+        type: string
+      parent_id:
+        example: prj_3a90...
+        type: string
+      role:
+        example: lead
+        type: string
+      status:
+        example: active
+        type: string
+      updated_at:
+        type: string
+    type: object
+  project.Team:
+    properties:
+      inherited:
+        items:
+          $ref: '#/definitions/project.InheritedMember'
+        type: array
+      own:
+        items:
+          $ref: '#/definitions/project.Member'
+        type: array
+    type: object
+  project.View:
+    properties:
+      admin:
+        type: boolean
+      brief:
+        $ref: '#/definitions/project.Page'
+      brief_page_id:
+        example: kp_51b2...
+        type: string
+      children:
+        items:
+          $ref: '#/definitions/project.Ref'
+        type: array
+      created_at:
+        type: string
+      created_by:
+        example: priya@example.com
+        type: string
+      description:
+        example: Replace the public site and add booking.
+        type: string
+      fields:
+        items:
+          $ref: '#/definitions/project.FieldValue'
+        type: array
+      id:
+        example: prj_7c1f...
+        type: string
+      items:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/project.Item'
+          type: array
+        type: object
+      name:
+        example: Acme website
+        type: string
+      parent:
+        $ref: '#/definitions/project.Ref'
+      parent_id:
+        example: prj_3a90...
+        type: string
+      related:
+        items:
+          $ref: '#/definitions/project.Ref'
+        type: array
+      role:
+        example: lead
+        type: string
+      status:
+        example: active
+        type: string
+      team:
+        $ref: '#/definitions/project.Team'
+      updated_at:
+        type: string
+    type: object
+  projecthttp.CreateRequest:
+    properties:
+      description:
+        example: Replace the public site and add booking.
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      name:
+        example: Acme website
+        type: string
+      parent:
+        type: string
+    type: object
+  projecthttp.FieldList:
+    properties:
+      fields:
+        items:
+          $ref: '#/definitions/project.Field'
+        type: array
+    type: object
+  projecthttp.ItemList:
+    properties:
+      items:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/project.Item'
+          type: array
+        type: object
+    type: object
+  projecthttp.LinkRequest:
+    properties:
+      item:
+        example: acme-web
+        type: string
+      kind:
+        example: site
+        type: string
+    type: object
+  projecthttp.MemberRequest:
+    properties:
+      email:
+        example: sam@example.com
+        type: string
+      persona:
+        example: web-team
+        type: string
+      role:
+        example: member
+        type: string
+    type: object
+  projecthttp.PageCreated:
+    properties:
+      id:
+        type: string
+    type: object
+  projecthttp.PageList:
+    properties:
+      pages:
+        items:
+          $ref: '#/definitions/project.Page'
+        type: array
+    type: object
+  projecthttp.PageRequest:
+    properties:
+      body:
+        type: string
+      parent_page_id:
+        type: string
+      title:
+        example: Requirements
+        type: string
+    type: object
+  projecthttp.PatchRequest:
+    properties:
+      description:
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      name:
+        type: string
+      parent:
+        type: string
+      status:
+        example: archived
+        type: string
+    type: object
+  projecthttp.ProjectList:
+    properties:
+      projects:
+        items:
+          $ref: '#/definitions/project.Summary'
+        type: array
+    type: object
+  projecthttp.RelateRequest:
+    properties:
+      label:
+        example: same client
+        type: string
+      other:
+        type: string
+    type: object
   prompt.Argument:
     properties:
       description:
@@ -15527,11 +15937,13 @@ definitions:
     - global
     - persona
     - user
+    - project
     type: string
     x-enum-varnames:
     - ScopeGlobal
     - ScopePersona
     - ScopeUser
+    - ScopeProject
   resource.Update:
     properties:
       description:
@@ -31963,6 +32375,56 @@ paths:
       summary: Prompts to post platform feedback, and posts, per persona
       tags:
       - Platform feedback
+  /admin/project-fields:
+    put:
+      consumes:
+      - application/json
+      description: 'Adds a field every project carries, or changes one by id (#2892):
+        text, long_text, date, link, person, choice or connection; required; visible
+        to the team or to leads. A field with values keeps its type, and an option
+        a project uses stays.'
+      parameters:
+      - description: The field
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/project.Field'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/project.Field'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add or change a project field
+      tags:
+      - Projects
+  /admin/project-fields/{id}:
+    delete:
+      description: Removes a field and every project's value for it (#2892).
+      parameters:
+      - description: Field id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a project field
+      tags:
+      - Projects
   /admin/prompt-collections:
     get:
       description: Returns every prompt collection with its member prompt count, ordered
@@ -42917,6 +43379,34 @@ paths:
       summary: List a tool-call handler's failures
       tags:
       - Scripts
+  /portal/item-projects:
+    get:
+      description: 'The projects an item is linked to that the caller is on the team
+        of (#2892): an item''s page shows them.'
+      parameters:
+      - description: The item's kind
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: The item's id
+        in: query
+        name: item
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ProjectList'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the projects an item is in
+      tags:
+      - Projects
   /portal/knowledge-pages:
     get:
       description: Returns canonical, org-shared knowledge pages. Open to every authenticated
@@ -44156,6 +44646,512 @@ paths:
       summary: Count my unread notifications
       tags:
       - Notifications
+  /portal/project-fields:
+    get:
+      description: 'The fields an administrator defines for every project, in order
+        (#2892): the new-project form shows them.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.FieldList'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List project fields
+      tags:
+      - Projects
+  /portal/projects:
+    get:
+      description: The projects the caller is on the team of, directly or through
+        a parent project or a persona, each with the caller's role (#2892). Archived
+        projects are listed only with status=archived or status=any.
+      parameters:
+      - description: Name or description holds this
+        in: query
+        name: q
+        type: string
+      - description: active (default), archived or any
+        in: query
+        name: status
+        type: string
+      - description: Only this project's sub-projects
+        in: query
+        name: parent
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ProjectList'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List projects
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: Creates a project with the caller its first Lead and a brief knowledge
+        page (#2892). Under a parent the caller is Member or Lead of; three levels
+        at most. Every required field is set; a value holding a credential is refused
+        naming the field.
+      parameters:
+      - description: The project
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.CreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/project.Project'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create a project
+      tags:
+      - Projects
+  /portal/projects/{id}:
+    delete:
+      description: 'Deletes a project with no sub-projects (Lead): its team, field
+        values, links and relations, and its knowledge pages (#2892). The linked items
+        themselves are untouched.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete a project
+      tags:
+      - Projects
+    get:
+      description: 'A project as the caller sees it (#2892): the caller''s role, the
+        parent when they see it, the fields they may see (a leads-only field to leads;
+        a connection field to a connection they do not see reads as set, without its
+        name), the team and the members it inherits, sub-projects, related projects,
+        the brief, and the linked items they may open, by kind. A project the caller
+        is on no team of is 404.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/project.View'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read a project
+      tags:
+      - Projects
+    patch:
+      consumes:
+      - application/json
+      description: The description and team-visible field values take Member; the
+        name, status (archive or reopen), parent and leads-only fields take Lead (#2892).
+        A move that would put a project under itself or past three levels is refused.
+        A field value "" clears it.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.PatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/project.Project'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change a project
+      tags:
+      - Projects
+  /portal/projects/{id}/items:
+    get:
+      description: The items linked to the project that the caller may open by each
+        item's own rules, by kind, with the facts each kind's section shows (#2892).
+        An item the caller cannot open is absent, not counted.
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Only this kind
+        in: query
+        name: kind
+        type: string
+      - description: Name or facts hold this
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ItemList'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a project's linked work
+      tags:
+      - Projects
+  /portal/projects/{id}/knowledge:
+    get:
+      description: 'The project''s pages, the brief first (#2892). They are knowledge
+        pages: search finds them for the project''s team, and nobody else.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.PageList'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a project's knowledge pages
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: 'Adds a page owned by the project, under another of its pages when
+        parent_page_id is set (Member or Lead; #2892). It is edited like every knowledge
+        page.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.PageRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/projecthttp.PageCreated'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add a knowledge page to a project
+      tags:
+      - Projects
+  /portal/projects/{id}/knowledge/{page}:
+    get:
+      description: One knowledge page the project owns, with its body (#2892).
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page id
+        in: path
+        name: page
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/project.Page'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Read one of a project's pages
+      tags:
+      - Projects
+  /portal/projects/{id}/links:
+    delete:
+      description: 'Removes an item from the project (Member or Lead; #2892); the
+        item itself is untouched.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The item's kind
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: The item's id
+        in: query
+        name: item
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Unlink an item
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      description: 'Links an item the caller can open (Member or Lead; #2892). Linking
+        opens the item to nobody.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The item
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.LinkRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Link an item to a project
+      tags:
+      - Projects
+  /portal/projects/{id}/members:
+    delete:
+      description: 'Removes a person or persona from the project''s own team (Lead;
+        #2892). A member inherited from a parent is removed on the parent.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The person
+        in: query
+        name: email
+        type: string
+      - description: The persona
+        in: query
+        name: persona
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove a team member
+      tags:
+      - Projects
+    put:
+      consumes:
+      - application/json
+      description: 'Adds a person (email) or a persona to the project''s own team
+        as lead, member or viewer, or changes their role (Lead; #2892). A person of
+        an external persona is refused, and so is taking the Lead role from the last
+        named Lead.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The member
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.MemberRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/project.Member'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add a team member or change their role
+      tags:
+      - Projects
+  /portal/projects/{id}/relations:
+    post:
+      consumes:
+      - application/json
+      description: 'Relates the project to another the caller sees, with a label (Member
+        or Lead; #2892).'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The other project
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/projecthttp.RelateRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Relate two projects
+      tags:
+      - Projects
+  /portal/projects/{id}/relations/{other}:
+    delete:
+      description: 'Removes the relation between two projects (Member or Lead; #2892).'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The other project's id
+        in: path
+        name: other
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove a relation
+      tags:
+      - Projects
   /portal/prompt-collections:
     get:
       description: Returns every prompt collection with its member prompt count, ordered
@@ -50808,6 +51804,7 @@ paths:
         - global
         - persona
         - user
+        - project
         in: query
         name: scope
         type: string
@@ -50898,6 +51895,7 @@ paths:
         - global
         - persona
         - user
+        - project
         in: formData
         name: scope
         required: true
@@ -52013,6 +53011,7 @@ paths:
         - global
         - persona
         - user
+        - project
         in: query
         name: scope
         type: string
@@ -52173,6 +53172,7 @@ paths:
         - global
         - persona
         - user
+        - project
         in: query
         name: scope
         required: true
@@ -52778,6 +53778,8 @@ tags:
     description: "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."
   - name: "Access requests"
     description: "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."
+  - name: "Projects"
+    description: "A team's place for a piece of work: its team and roles, the fields an administrator defines for every project, its brief and knowledge pages, its linked work by kind, related projects and sub-projects."
   - name: "Library"
     description: "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."
   - name: "Views"
@@ -52806,6 +53808,7 @@ x-tagGroups:
       - "Memory"
       - "Portal"
       - "Portal Assets"
+      - "Projects"
       - "Prompts"
       - "Resources"
       - "Shares"
