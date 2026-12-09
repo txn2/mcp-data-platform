@@ -10,7 +10,7 @@ through a tool call.
 
 ```mermaid
 flowchart LR
-    src["The site's source"] --> conv["Layout in _layouts and _includes, records in _data"]
+    src["The site's source"] --> conv["Layout in _layouts and _includes, records in a content folder"]
     conv --> arch["Source tree: archive in Resources or a bucket prefix"]
     arch --> pub["manage_site publish: a rendered release in dev"]
     media["Media: archive extracted or a bucket prefix"] --> folder["A managed-resource folder"]
@@ -35,15 +35,13 @@ List, from the source and the running site:
 - Move the shared shell (header, navigation, footer) into `_layouts/` and the
   repeated fragments into `_includes/`. One change to the layout is then one
   change to every page.
-- Move structured content into `_data/<collection>/`: one file per record, JSON,
-  YAML, or Markdown with front matter. A listing becomes one page with
-  `for_each` and `per_page` over the collection.
-- Sort records first: those that change with the site go in `_data`, and those that
-  change on their own (prices, hours, listings) go in a JSON file in a mounted
-  folder the page loads, which a script updates with `manage_resource
-  replace_content`. An automation never releases, and what is in `_data` cannot
-  change without a release. See "Data that changes" on
-  mcp:knowledge_page:platform-pages-and-sites.
+- Move what people edit (posts, products, people, events) into a content folder:
+  one file per record, JSON, YAML, or Markdown with front matter, in a folder per
+  collection. A template with `for_each` makes each record's page, and adding or
+  changing one needs no release. Keep in `_data/<collection>/` only what changes
+  with the design. See mcp:knowledge_page:platform-building-a-website.
+- A site whose staff work in an editor (WordPress, Drupal) becomes a CMS:
+  mcp:knowledge_page:platform-building-a-cms.
 - Keep each page's existing body markup as HTML. Rewriting working markup into
   another syntax costs more than it saves and changes what people see.
 
@@ -118,8 +116,8 @@ folders its issuer could write when it was issued.
 
 - Write `_redirects` for every URL whose address changes: `from to [status]`,
   with `/old/*` and `:splat`.
-- Replace each form with a platform form, and each dynamic feature with a script
-  endpoint in an application the site is a part of (`mcp:knowledge_page:platform-applications`).
+- Replace each form with a platform form. Search and listings become files the
+  templates make. What must write or sign in becomes a script endpoint in an application the site is a part of (`mcp:knowledge_page:platform-applications`).
 
 ## 6. Prove every URL before cutover
 

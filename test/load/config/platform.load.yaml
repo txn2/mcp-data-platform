@@ -130,3 +130,7 @@ portal:
   rate_limit:
     requests_per_minute: 100000000
     burst_size: 100000
+
+# Sites, for the site-serve scenario (#2965).
+sites:
+  pages_domain: pages.localhost

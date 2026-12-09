@@ -678,3 +678,26 @@ func TestServe_AnOwnerWithNoAccessIs503(t *testing.T) {
 	f.runner.Access = refusals{}
 	assert.Equal(t, http.StatusOK, f.serve(t, Request{Method: "GET", Params: map[string]string{"id": "42"}}).Status)
 }
+
+// While its page is captured an endpoint writes nothing: the call is refused,
+// the failure is not kept as the endpoint's, and the audit row says why (#2949).
+func TestServe_ACaptureWritesNothing(t *testing.T) {
+	f := newFixture(t, `
+def handle(req):
+    """Writes."""
+    platform.call("manage_resource", {"action": "create"})
+    return {"json": {}}
+`)
+	target, err := f.runner.Resolve(context.Background(), "orders")
+	require.NoError(t, err)
+	resp := f.runner.Serve(scriptsession.WithNoWrites(context.Background()), target, Request{Method: "GET", Caller: &Caller{Email: "pat@example.com"}})
+	assert.Equal(t, http.StatusInternalServerError, resp.Status)
+	assert.Empty(t, f.bindings.failures)
+	require.Len(t, f.audit.events, 1)
+	assert.Equal(t, true, f.audit.events[0].Parameters["page_capture"])
+	assert.Contains(t, f.audit.events[0].ErrorMessage, "persists outside this run")
+
+	f.serve(t, Request{Method: "GET"})
+	assert.NotContains(t, f.audit.events[1].Parameters, "page_capture")
+	assert.NotEmpty(t, f.bindings.failures)
+}

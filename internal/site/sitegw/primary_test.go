@@ -14,7 +14,7 @@ import (
 // Cache-Control, and no release read.
 func TestServe_ARedirectDomainAnswersAPermanentRedirectToThePrimary(t *testing.T) {
 	h := newHarness(Deps{Secure: true})
-	h.store.added = append(h.store.added, "www.example.com")
+	h.store.add("www.example.com")
 	h.store.hosts["www.example.com"] = &site.Route{
 		SiteID: testSiteID, Site: "marketing", Environment: "prod",
 		Hostname: "www.example.com", PrimaryHost: "example.com",
@@ -40,7 +40,7 @@ func TestServe_ARedirectDomainAnswersAPermanentRedirectToThePrimary(t *testing.T
 
 	// A development stack answering in the clear redirects in the clear.
 	plain := newHarness(Deps{})
-	plain.store.added = append(plain.store.added, "www.example.com")
+	plain.store.add("www.example.com")
 	plain.store.hosts["www.example.com"] = h.store.hosts["www.example.com"]
 	assert.Equal(t, "http://example.com/a", plain.get("www.example.com", "/a").Header().Get(headerLoc))
 }
@@ -50,7 +50,7 @@ func TestServe_ARedirectDomainAnswersAPermanentRedirectToThePrimary(t *testing.T
 // it, and with no guard it never redirects.
 func TestServe_ARedirectDomainOfAPrivatePrimaryAsksForTheSignIn(t *testing.T) {
 	h := newHarness(Deps{})
-	h.store.added = append(h.store.added, "www.example.com")
+	h.store.add("www.example.com")
 	h.store.hosts["www.example.com"] = &site.Route{
 		SiteID: testSiteID, Site: "marketing", Environment: "prod",
 		Hostname: "www.example.com", PrimaryHost: "example.com", Private: true,

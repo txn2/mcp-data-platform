@@ -156,6 +156,9 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 	if set.RequiresApproval != nil {
 		e.RequiresApproval = *set.RequiresApproval
 	}
+	if set.SharedCacheSeconds != nil {
+		e.SharedCacheSeconds = *set.SharedCacheSeconds
+	}
 	if set.InternalView != nil {
 		e.InternalView = *set.InternalView
 	}
@@ -700,6 +703,7 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 
 	created := do(Input{Command: CmdCreate, Name: siteName, Description: "first"})
 	assert.Equal(t, siteName, created["name"])
+	assert.Contains(t, created["next"], "platform-building-a-website")
 	assert.Equal(t, adminEmail, created["owner_email"])
 
 	got := do(Input{Command: CmdGet, Site: siteName})
@@ -803,6 +807,7 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 
 	// The build reads are exercised on a compiled site by TestBuildCommands.
 	covered[CmdImports], covered[CmdBuildReport], covered[CmdSymbolicate], covered[CmdTypecheck] = true, true, true, true
+	covered[CmdCapture] = true // TestCapture, with a renderer
 	for _, cmd := range Commands {
 		assert.True(t, covered[cmd], "command %s was not exercised", cmd)
 	}
@@ -824,10 +829,13 @@ func TestHandle_SitesTurnedOffRefusesEveryCommand(t *testing.T) {
 	}
 }
 
+// reads is the commands that change nothing.
+var reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate}
+
 func TestHandle_WritesAreRefusedInsideAScriptRunExceptPublish(t *testing.T) {
 	run := ctxAs(adminEmail, true, middleware.SourceScript)
 	for _, cmd := range Commands {
-		if slices.Contains(Reads, cmd) || cmd == CmdPublish {
+		if slices.Contains(reads, cmd) || cmd == CmdPublish {
 			continue
 		}
 		t.Run(cmd, func(t *testing.T) {
@@ -846,7 +854,7 @@ func TestHandle_PublishAndReadsAreAllowedInsideAScriptRun(t *testing.T) {
 
 	published := call(t, f, run, Input{Command: CmdPublish, Site: siteName, Files: files(indexName)})
 	assert.Equal(t, site.EnvDev, published["environment"])
-	for _, cmd := range Reads {
+	for _, cmd := range reads {
 		t.Run(cmd, func(t *testing.T) {
 			if cmd == CmdImports || cmd == CmdSymbolicate {
 				// They need a build file and a trace; what matters is that a run may ask.
@@ -1415,7 +1423,7 @@ func TestSchema_ListsEveryCommand(t *testing.T) {
 }
 
 func TestReads_NameOnlyCommandsThatExist(t *testing.T) {
-	for _, cmd := range append(slices.Clone(Reads), allowedInRun...) {
+	for _, cmd := range reads {
 		assert.Contains(t, Commands, cmd)
 	}
 }

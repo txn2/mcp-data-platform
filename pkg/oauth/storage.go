@@ -23,6 +23,7 @@ func HashToken(token string) string {
 type Storage interface {
 	// Client management
 	CreateClient(ctx context.Context, client *Client) error
+	// GetClient returns an active client, or an error wrapping ErrNotFound.
 	GetClient(ctx context.Context, clientID string) (*Client, error)
 	UpdateClient(ctx context.Context, client *Client) error
 	DeleteClient(ctx context.Context, clientID string) error
@@ -73,6 +74,10 @@ type Client struct {
 	// config-file clients. Only DCR clients are eligible for TTL-based cleanup
 	// of unused registrations.
 	DynamicallyRegistered bool `json:"dynamically_registered"`
+	// ExactRedirectURIs holds the client to its redirect URIs as written, with
+	// no other port on a loopback address: a client an administrator
+	// registered in the portal.
+	ExactRedirectURIs bool `json:"exact_redirect_uris"`
 }
 
 // AuthorizationCode represents an OAuth authorization code.
@@ -122,6 +127,9 @@ func (t *RefreshToken) IsExpired() bool {
 // For loopback redirect URIs (127.0.0.1, [::1], localhost), matching follows
 // RFC 8252 Section 7.3: scheme and host must match, but port and path are ignored.
 func (c *Client) ValidRedirectURI(uri string) bool {
+	if c.ExactRedirectURIs {
+		return slices.Contains(c.RedirectURIs, uri)
+	}
 	for _, registered := range c.RedirectURIs {
 		if matchesRedirectURI(registered, uri) {
 			return true

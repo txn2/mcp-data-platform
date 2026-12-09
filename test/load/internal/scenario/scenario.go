@@ -25,6 +25,9 @@ var registry = map[string]factory{
 	"soak":              func() harness.Scenario { return &soak{} },
 	"endpoint-appdb":    func() harness.Scenario { return &endpointAppDB{} },
 	"endpoint-bytes":    func() harness.Scenario { return &endpointBytes{} },
+	"site-serve":        func() harness.Scenario { return &siteServe{} },
+	"site-busy":         func() harness.Scenario { return &siteServe{busy: true} },
+	"site-idle":         func() harness.Scenario { return &siteServe{platformOnly: true} },
 }
 
 // Get returns a fresh scenario by name.

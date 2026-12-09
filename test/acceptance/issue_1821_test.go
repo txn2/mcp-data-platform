@@ -4,6 +4,7 @@ package acceptance
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -94,12 +95,10 @@ func TestIssue1821_ADraftStillRefusesAStateWrite(t *testing.T) {
 			name := "acc-1821-writer-" + action + "-" + stamp
 			authorScript1664(t, c, name, fmt.Sprintf(
 				"def main():\n    \"\"\"Writes the target's state.\"\"\"\n"+
-					"    platform.call(\"manage_script\", {\"command\": \"state\", \"name\": %q, \"state_action\": %q, \"state\": {}})\n",
-				target, action))
-			// Saving records a draft of the writer with its writes allowed
-			// (saveScript), which wrote the target's state; the criterion is
-			// the refused draft below, so the state is put back first.
-			issue1821SetTarget(c, target)
+					"    action = json.decode(%q)\n"+
+					"    platform.call(\"manage_script\", {\"command\": \"state\", \"name\": %q, \"state_action\": action, \"state\": {}})\n",
+				// Computed, because a save refuses the literal (#2961).
+				strconv.Quote(action), target))
 
 			ran := draftRun1664(t, c, map[string]any{"name": name})
 			if status, _ := ran["status"].(string); status != "failed" {

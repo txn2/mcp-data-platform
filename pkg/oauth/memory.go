@@ -46,7 +46,7 @@ func (m *MemoryStorage) GetClient(_ context.Context, clientID string) (*Client, 
 
 	client, ok := m.clients[clientID]
 	if !ok {
-		return nil, errors.New("client not found")
+		return nil, fmt.Errorf("client: %w", ErrNotFound)
 	}
 	return client, nil
 }

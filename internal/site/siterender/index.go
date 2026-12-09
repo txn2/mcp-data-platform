@@ -37,6 +37,8 @@ type Index struct {
 	// Builds are each compiled entry's report (#2783), compared with the
 	// render before.
 	Builds []sitebuild.Report `json:"builds,omitempty"`
+	// Warnings are what the tree holds or reads to no effect (#2960).
+	Warnings []Warning `json:"warnings,omitempty"`
 	// PrivateMaps is true when the release's source maps are served only to
 	// the site's managers (#2784).
 	PrivateMaps bool `json:"private_maps,omitempty"`

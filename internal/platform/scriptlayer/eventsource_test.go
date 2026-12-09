@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
+	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 )
 
 // webhookSet is handler_set kind=webhook for daily.
@@ -194,10 +195,10 @@ func TestHandlerCommandsAreInTheSchema(t *testing.T) {
 		assert.NotContains(t, enum, removed)
 	}
 	for _, write := range []string{handlercmd.Set, handlercmd.Enable, handlercmd.Disable, handlercmd.Delete} {
-		assert.True(t, scriptWritingCommands[write], write)
+		assert.NotEmpty(t, runrefusal.Command(ToolNameManageScript, write), write)
 	}
 	for _, read := range []string{handlercmd.List, handlercmd.Get} {
-		assert.False(t, scriptWritingCommands[read], read)
+		assert.Empty(t, runrefusal.Command(ToolNameManageScript, read), read)
 	}
 	kind, _ := props["kind"].(map[string]any)
 	assert.Equal(t, scripthandler.Kinds(), kind["enum"])

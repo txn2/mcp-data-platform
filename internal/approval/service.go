@@ -538,12 +538,13 @@ type SubmitEnvironment struct {
 	// alone.
 	Stamp  string
 	Reason string
-	// Purpose is PurposeSitePublic (the default), PurposeSiteRedirect or
-	// PurposeSiteApplication.
+	// Purpose is PurposeSitePublic (the default), PurposeSiteRedirect,
+	// PurposeSiteApplication or PurposeSiteFolder.
 	Purpose string
 	// ApplicationID and Rendering are, for PurposeSiteApplication, the
 	// application whose provider the environment would open to and the
-	// platform's reading of that provider (its issuer and client).
+	// platform's reading of that provider (its issuer and client). For PurposeSiteFolder,
+	// Rendering is the folders it changes.
 	ApplicationID, Rendering string
 }
 

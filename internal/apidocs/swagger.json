@@ -9192,6 +9192,267 @@
                 }
             }
         },
+        "/admin/oauth-clients": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the programs that sign people in to this platform: the ones registered in the portal, defined in the configuration file (source configuration, read-only), left by an earlier configuration, or that registered themselves, and the ones revoked. A secret is never returned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "List OAuth clients",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclientapi.Listing"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Registers a program that signs people in to this platform, on every replica at once. Each redirect URI is matched exactly, with no patterns. The answer holds the client's secret, which is stored only as a hash and never returned again. An agent's tool call is refused: what a tool answers is recorded.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Register an OAuth client",
+                "parameters": [
+                    {
+                        "description": "The client",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Secret"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/oauth-clients/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the name and redirect URIs of a client registered in the portal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Change an OAuth client",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The client",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Client"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The client signs no one in again, and everyone signed in through it is signed out of it at once. It cannot be undone.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Revoke an OAuth client",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Client"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/oauth-clients/{id}/secret": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The secret the client had stops working at once; people already signed in through it stay signed in. The answer holds the new secret, which is never returned again. An agent's tool call is refused: what a tool answers is recorded.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Give an OAuth client a new secret",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Secret"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/oauth/callback": {
             "get": {
                 "description": "Public endpoint hit by the upstream OAuth provider after the operator authenticates. Exchanges the code for tokens and stores them. Renders an HTML page on error so a stranded browser tab still gives a useful message.",
@@ -17098,7 +17359,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every application on the deployment, by name, without parts. Readable by everyone signed in.",
+                "description": "Every application on the deployment, by name, without parts, each with counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.",
                 "produces": [
                     "application/json"
                 ],
@@ -34803,6 +35064,86 @@
                 }
             }
         },
+        "/portal/sites/{site}/environments/{name}/capture": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Capture a page of a site environment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/capturehttp.Body"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/capturehttp.Captured"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/environments/{name}/tile": {
             "get": {
                 "security": [
@@ -35829,7 +36170,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source.",
+                "description": "The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source. For someone who does, warnings lists what the source holds or reads to no effect: a file directly under _data, or a template reading a site.data name with no folder.",
                 "produces": [
                     "application/json"
                 ],
@@ -36155,7 +36496,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/sitehttp.TrafficView"
+                            "$ref": "#/definitions/sitetraffic.TrafficView"
                         }
                     },
                     "400": {
@@ -46437,7 +46778,7 @@
                 "applications": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/application.Application"
+                        "$ref": "#/definitions/appsvc.Listed"
                     }
                 },
                 "total": {
@@ -47497,6 +47838,37 @@
                 }
             }
         },
+        "appsvc.Counts": {
+            "type": "object",
+            "properties": {
+                "blocking": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "known": {
+                    "description": "Known is false when the status, or where a schema's migrations stand,\ncould not be read in time: a zero then says nothing.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "migrations": {
+                    "description": "Migrations is each environment's pending migrations, in promotion order;\nempty for an application holding no schema.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/appsvc.PendingMigrations"
+                    }
+                },
+                "problems": {
+                    "description": "Problems are the status's problems, and Blocking the findings that\nwould refuse a release.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "unreleased": {
+                    "description": "Unreleased is the parts with a version newer than the release's.",
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
         "appsvc.EnvironmentSchema": {
             "type": "object",
             "properties": {
@@ -47526,6 +47898,77 @@
                     "description": "Shared names another environment running in the same schema, as every\nenvironment did before #2709; empty when the schema is its own.",
                     "type": "string",
                     "example": "prod"
+                }
+            }
+        },
+        "appsvc.Listed": {
+            "type": "object",
+            "properties": {
+                "connection": {
+                    "description": "Connection and Schema are the application database schema whose\nmigrations a release applies. Empty for an application with none.",
+                    "type": "string",
+                    "example": "orders"
+                },
+                "contract_version": {
+                    "description": "ContractVersion is the contract its front ends call (#2679), raised by\nhand when a release breaks it; 0 declares none, and every front end is\ncompatible.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "counts": {
+                    "$ref": "#/definitions/appsvc.Counts"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "current_release": {
+                    "description": "CurrentRelease is the number of the release in force, 0 before the\nfirst.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "description": {
+                    "type": "string",
+                    "example": "The storefront, its API and its orders"
+                },
+                "environments": {
+                    "description": "Environments are where the application runs, in promotion order: a\nrelease lands in the first, a promote copies an environment's release\nto the next, and the last is what /endpoints/<name> and every handler\nnaming no environment run (#2696).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Environment"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "app_01J9..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "shop"
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Part"
+                    }
+                },
+                "schema": {
+                    "type": "string",
+                    "example": "shop"
+                },
+                "schema_adopted_version": {
+                    "description": "SchemaAdoptedVersion is the migration version the schema had applied\nwhen it was added to the application (#2539): migrations no release\napplied, which a rollback never reverts.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -47605,6 +48048,19 @@
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "appsvc.PendingMigrations": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "pending": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },
@@ -49476,6 +49932,96 @@
                     "description": "Total is every record in the catalog, the denominator of every share.",
                     "type": "integer",
                     "example": 1426996
+                }
+            }
+        },
+        "capturehttp.Body": {
+            "type": "object",
+            "properties": {
+                "full_page": {
+                    "type": "boolean"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/blog/launch/"
+                },
+                "size": {
+                    "type": "string",
+                    "example": "phone"
+                }
+            }
+        },
+        "capturehttp.Captured": {
+            "type": "object",
+            "properties": {
+                "cut_off": {
+                    "description": "CutOff is true for a full page longer than is captured.",
+                    "type": "boolean"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "dev"
+                },
+                "failed": {
+                    "description": "Failed is each file the page asked for and did not get.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/headless.FailedFile"
+                    }
+                },
+                "height": {
+                    "type": "integer",
+                    "example": 844
+                },
+                "image": {
+                    "description": "Image is the picture as a data: URL.",
+                    "type": "string"
+                },
+                "not_found": {
+                    "description": "NotFound is true when the site has no page at the path, and the picture\nis of its Not found page.",
+                    "type": "boolean"
+                },
+                "notes": {
+                    "description": "Notes says the above in words.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "page_height": {
+                    "type": "integer",
+                    "example": 2160
+                },
+                "page_width": {
+                    "description": "PageWidth and PageHeight are the whole page's.",
+                    "type": "integer",
+                    "example": 612
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/blog/launch/"
+                },
+                "site": {
+                    "type": "string",
+                    "example": "city-news"
+                },
+                "size": {
+                    "type": "string",
+                    "example": "phone"
+                },
+                "status": {
+                    "description": "Status is what the page answered.",
+                    "type": "integer",
+                    "example": 200
+                },
+                "wider_than_screen": {
+                    "description": "WiderThanScreen is true for a page that runs off the side of the screen.",
+                    "type": "boolean"
+                },
+                "width": {
+                    "description": "Width and Height are the picture's, in pixels.",
+                    "type": "integer",
+                    "example": 390
                 }
             }
         },
@@ -53700,6 +54246,23 @@
                 }
             }
         },
+        "headless.FailedFile": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "example": "refused"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "url": {
+                    "type": "string",
+                    "example": "/media/team.jpg"
+                }
+            }
+        },
         "httpjson.ProblemDetail": {
             "type": "object",
             "properties": {
@@ -55400,6 +55963,123 @@
             "properties": {
                 "unread": {
                     "type": "integer"
+                }
+            }
+        },
+        "oauthclient.Client": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "string",
+                    "example": "mcp_7f3k2a9c"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Gemini"
+                },
+                "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "portal",
+                        "configuration",
+                        "removed_configuration",
+                        "registered_itself"
+                    ]
+                }
+            }
+        },
+        "oauthclient.Input": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Gemini"
+                },
+                "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "https://app.example.com/oauth/callback"
+                    ]
+                }
+            }
+        },
+        "oauthclient.Secret": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "string",
+                    "example": "mcp_7f3k2a9c"
+                },
+                "client_secret": {
+                    "description": "#nosec G117 -- answered once, to the administrator who asked for it",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Gemini"
+                },
+                "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "portal",
+                        "configuration",
+                        "removed_configuration",
+                        "registered_itself"
+                    ]
+                }
+            }
+        },
+        "oauthclientapi.Listing": {
+            "type": "object",
+            "properties": {
+                "clients": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/oauthclient.Client"
+                    }
+                },
+                "enabled": {
+                    "description": "Enabled is false when the deployment does not run the OAuth server.",
+                    "type": "boolean"
                 }
             }
         },
@@ -65330,6 +66010,54 @@
                 }
             }
         },
+        "site.ContentFailure": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "description": "File is the file of the site the error is in, when not the record.",
+                    "type": "string",
+                    "example": "post.html"
+                },
+                "line": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "message": {
+                    "type": "string"
+                },
+                "record": {
+                    "description": "Record is the file in the content folder, \"\" when no one record is at\nfault.",
+                    "type": "string",
+                    "example": "posts/launch.json"
+                },
+                "since": {
+                    "description": "Since is when the record first failed, as it has ever since.",
+                    "type": "string"
+                }
+            }
+        },
+        "site.ContentStatus": {
+            "type": "object",
+            "properties": {
+                "failures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.ContentFailure"
+                    }
+                },
+                "pages": {
+                    "type": "integer",
+                    "example": 124
+                },
+                "records": {
+                    "type": "integer",
+                    "example": 120
+                },
+                "rendered_at": {
+                    "type": "string"
+                }
+            }
+        },
         "site.Contract": {
             "type": "object",
             "properties": {
@@ -65460,6 +66188,14 @@
                     "description": "BackAt is when an offline environment's visitors are told it is\nexpected back.",
                     "type": "string"
                 },
+                "content": {
+                    "description": "Content is how its pages from content stand (#2955), absent when no\nfolder of the site is content.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.ContentStatus"
+                        }
+                    ]
+                },
                 "internal_view": {
                     "description": "InternalView opens the environment's private addresses to everyone\nsigned in whose persona is not external: a company intranet.",
                     "type": "boolean"
@@ -65475,6 +66211,13 @@
                 "keep_releases_default": {
                     "description": "KeepDefault is true when Keep is the deployment's default.",
                     "type": "boolean"
+                },
+                "media": {
+                    "description": "Media are the folders the environment serves in place of the site's, by\nprefix (#2956); a prefix not named here serves the site's folder.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Mount"
+                    }
                 },
                 "message": {
                     "description": "StatusMessage is an offline environment's message.",
@@ -65508,6 +66251,11 @@
                 "requires_approval": {
                     "description": "RequiresApproval makes a promotion here, and making one of its domains\npublic, by someone who is not an administrator a request in the\nApprovals queue. It is kept by the environments that had it before\nwho_may_release (#2938): an administrator turns it off, and nothing\nturns it on.",
                     "type": "boolean"
+                },
+                "shared_cache_seconds": {
+                    "description": "SharedCacheSeconds is how long a CDN or proxy may hold the files its\npublic domains answer (#2965), 0 for not at all. A promote, a content\nedit, or making a domain private then takes that long to show.",
+                    "type": "integer",
+                    "example": 10
                 },
                 "status": {
                     "description": "Status is what every address of the environment answers (#2631,\n#2632): online, offline or redirect.",
@@ -65714,6 +66462,11 @@
         "site.Mount": {
             "type": "object",
             "properties": {
+                "content": {
+                    "description": "Content makes the folder's records pages (#2955): each folder directly\nunder it is a collection the site's templates read as site.data.<name>.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -66471,6 +67224,13 @@
                     "type": "string",
                     "example": "50"
                 },
+                "media": {
+                    "description": "Media are the folders the environment serves in place of the site's\n(#2956), each for a prefix the site already serves; a prefix with no\nfolder goes back to the site's, and one left out is left alone.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Mount"
+                    }
+                },
                 "message": {
                     "type": "string"
                 },
@@ -66494,6 +67254,11 @@
                 "requires_approval": {
                     "description": "RequiresApproval false turns off the approval rule an environment had\nbefore who_may_release (#2938); true is refused where it is off.",
                     "type": "boolean"
+                },
+                "shared_cache_seconds": {
+                    "description": "SharedCacheSeconds is how long a CDN or proxy may hold the files its\npublic domains answer, 0 for not at all (#2965).",
+                    "type": "integer",
+                    "example": 10
                 },
                 "status": {
                     "description": "Status is what every address of the environment answers (#2631,\n#2632): online, offline (with message and back_at) or redirect (with\nredirect_to and keep_path).",
@@ -66834,6 +67599,13 @@
                 },
                 "total_bytes": {
                     "type": "integer"
+                },
+                "warnings": {
+                    "description": "Warnings are what the release's source holds or reads to no effect\n(#2960). They name source files, so only someone who manages the site\nis given any.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/siterender.Warning"
+                    }
                 }
             }
         },
@@ -66957,6 +67729,11 @@
         "sitehttp.ReplicaTraffic": {
             "type": "object",
             "properties": {
+                "cached": {
+                    "description": "Cached is how many were answered with a file the replica already held,\nand Refused how many were answered 503 because the site, or every site\ntogether, had too many at once (#2965).",
+                    "type": "integer",
+                    "example": 1180
+                },
                 "classes": {
                     "type": "object",
                     "additionalProperties": {
@@ -66979,6 +67756,10 @@
                 "p99_ms": {
                     "type": "number",
                     "example": 120
+                },
+                "refused": {
+                    "type": "integer",
+                    "example": 0
                 },
                 "requests": {
                     "type": "integer",
@@ -67340,73 +68121,6 @@
                 }
             }
         },
-        "sitehttp.TrafficPoint": {
-            "type": "object",
-            "properties": {
-                "at": {
-                    "type": "string"
-                },
-                "classes": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
-                    }
-                },
-                "p50_ms": {
-                    "type": "number",
-                    "example": 12.5
-                },
-                "p95_ms": {
-                    "type": "number",
-                    "example": 48
-                },
-                "p99_ms": {
-                    "type": "number",
-                    "example": 120
-                },
-                "requests": {
-                    "type": "integer",
-                    "example": 1200
-                }
-            }
-        },
-        "sitehttp.TrafficView": {
-            "type": "object",
-            "properties": {
-                "environment": {
-                    "type": "string"
-                },
-                "environments": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/sitetraffic.Totals"
-                    }
-                },
-                "range": {
-                    "type": "string",
-                    "example": "24h"
-                },
-                "recording": {
-                    "description": "Recording is false where sites.traffic.enabled is off; nothing is\nrecorded then.",
-                    "type": "boolean"
-                },
-                "series": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/sitehttp.TrafficPoint"
-                    }
-                },
-                "step_seconds": {
-                    "description": "StepSeconds is the width of each point of Series.",
-                    "type": "integer",
-                    "example": 900
-                },
-                "total": {
-                    "$ref": "#/definitions/sitetraffic.Totals"
-                }
-            }
-        },
         "siteprune.Report": {
             "type": "object",
             "properties": {
@@ -67502,6 +68216,23 @@
                 "skipped": {
                     "description": "Skipped is a site left for the next sweep because a job was running or\na publish held its stored files.",
                     "type": "boolean"
+                }
+            }
+        },
+        "siterender.Warning": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "type": "string",
+                    "example": "_layouts/base.html"
+                },
+                "line": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "message": {
+                    "type": "string",
+                    "example": "site.data.baners is empty: the site has no folder _data/baners"
                 }
             }
         },
@@ -67920,12 +68651,24 @@
                 "unchanged": {
                     "description": "Unchanged is true when the overlay changed nothing: no release was\nwritten, and Release is the one the environment already serves.",
                     "type": "boolean"
+                },
+                "warnings": {
+                    "description": "Warnings are what the source holds or reads to no effect (#2960).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/siterender.Warning"
+                    }
                 }
             }
         },
         "sitetraffic.Totals": {
             "type": "object",
             "properties": {
+                "cached": {
+                    "description": "Cached is how many were answered with a file the replica already held,\nand Refused how many were answered 503 because the site, or every site\ntogether, had too many at once (#2965).",
+                    "type": "integer",
+                    "example": 1180
+                },
                 "classes": {
                     "type": "object",
                     "additionalProperties": {
@@ -67945,9 +68688,89 @@
                     "type": "number",
                     "example": 120
                 },
+                "refused": {
+                    "type": "integer",
+                    "example": 0
+                },
                 "requests": {
                     "type": "integer",
                     "example": 1200
+                }
+            }
+        },
+        "sitetraffic.TrafficPoint": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "cached": {
+                    "description": "Cached is how many were answered with a file the replica already held,\nand Refused how many were answered 503 because the site, or every site\ntogether, had too many at once (#2965).",
+                    "type": "integer",
+                    "example": 1180
+                },
+                "classes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "p50_ms": {
+                    "type": "number",
+                    "example": 12.5
+                },
+                "p95_ms": {
+                    "type": "number",
+                    "example": 48
+                },
+                "p99_ms": {
+                    "type": "number",
+                    "example": 120
+                },
+                "refused": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "requests": {
+                    "type": "integer",
+                    "example": 1200
+                }
+            }
+        },
+        "sitetraffic.TrafficView": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/sitetraffic.Totals"
+                    }
+                },
+                "range": {
+                    "type": "string",
+                    "example": "24h"
+                },
+                "recording": {
+                    "description": "Recording is false where sites.traffic.enabled is off; nothing is\nrecorded then.",
+                    "type": "boolean"
+                },
+                "series": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitetraffic.TrafficPoint"
+                    }
+                },
+                "step_seconds": {
+                    "description": "StepSeconds is the width of each point of Series.",
+                    "type": "integer",
+                    "example": 900
+                },
+                "total": {
+                    "$ref": "#/definitions/sitetraffic.Totals"
                 }
             }
         },
@@ -71667,6 +72490,10 @@
             "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."
         },
         {
+            "name": "OAuth clients",
+            "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."
+        },
+        {
             "name": "Secrets",
             "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."
         },
@@ -71811,6 +72638,7 @@
                 "External users",
                 "Integrations",
                 "Notifications",
+                "OAuth clients",
                 "People",
                 "Personas",
                 "Platform feedback",

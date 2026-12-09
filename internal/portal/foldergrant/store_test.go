@@ -36,7 +36,7 @@ func TestStore_Reads(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	mock.ExpectQuery("FROM site_media").WithArgs("reports/q3").WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("marketing"))
+	mock.ExpectQuery("FROM site_mounted_folders").WithArgs("reports/q3").WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("marketing"))
 	sites, err := s.Sites(ctx, "reports/q3")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"marketing"}, sites)
@@ -58,7 +58,7 @@ func TestStore_ReadFailures(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS").WillReturnError(down)
 	_, err = s.FolderExists(ctx, "x")
 	require.Error(t, err)
-	mock.ExpectQuery("FROM site_media").WillReturnError(down)
+	mock.ExpectQuery("FROM site_mounted_folders").WillReturnError(down)
 	_, err = s.Sites(ctx, "x")
 	require.Error(t, err)
 	mock.ExpectQuery("SELECT id FROM portal_shares").WillReturnRows(sqlmock.NewRows([]string{"id"}))
@@ -70,7 +70,7 @@ func TestStore_ReadFailures(t *testing.T) {
 	mock.ExpectQuery("FROM portal_shares").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("x"))
 	_, err = s.List(ctx, "reports")
 	require.Error(t, err)
-	mock.ExpectQuery("FROM site_media").WillReturnRows(sqlmock.NewRows([]string{"a", "b"}).AddRow("x", "y"))
+	mock.ExpectQuery("FROM site_mounted_folders").WillReturnRows(sqlmock.NewRows([]string{"a", "b"}).AddRow("x", "y"))
 	_, err = s.Sites(ctx, "x")
 	require.Error(t, err)
 }

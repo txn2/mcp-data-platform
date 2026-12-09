@@ -53,6 +53,20 @@ func TestSetEnvironment_AManagerSetsInternalView(t *testing.T) {
 	assert.True(t, got.Site.Environment("stage").InternalView)
 }
 
+func TestSetEnvironment_SharedCaching(t *testing.T) {
+	svc, store, _, _ := fixture(t)
+	grant(store, manager.Email, site.LevelManage)
+	for _, n := range []int{-1, site.MaxSharedCacheSeconds + 1} {
+		_, err := svc.SetEnvironment(t.Context(), manager, "marketing", "stage", EnvironmentChange{SharedCacheSeconds: &n})
+		require.ErrorContains(t, err, "shared_cache_seconds")
+	}
+	for _, n := range []int{site.MaxSharedCacheSeconds, 0} {
+		got, err := svc.SetEnvironment(t.Context(), manager, "marketing", "stage", EnvironmentChange{SharedCacheSeconds: &n})
+		require.NoError(t, err)
+		assert.Equal(t, n, got.Site.Environment("stage").SharedCacheSeconds)
+	}
+}
+
 // order is the site's environments by name, in its order.
 func order(store *memStore) []string { return store.sites[siteID].Order() }
 

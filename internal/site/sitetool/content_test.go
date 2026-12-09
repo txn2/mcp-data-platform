@@ -3,6 +3,8 @@ package sitetool
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	portalkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
@@ -91,9 +94,6 @@ func TestContent_ReadsATree(t *testing.T) {
 	assert.Len(t, found["files"], 1)
 	assert.EqualValues(t, 2, found["files_scanned"])
 	assert.EqualValues(t, 1, found["files_skipped"])
-
-	msg := contentRefusal(t, c, admin(), portalkit.SiteContentInput{Action: actionGetContent, Target: treeTarget})
-	assert.Contains(t, msg, "outline")
 }
 
 func TestContent_PatchAndDiff(t *testing.T) {
@@ -229,4 +229,63 @@ func TestContent_PatchesSeveralFiles(t *testing.T) {
 	}
 	same := contentCallOK(t, c, ctx, patch(portalkit.SiteContentInput{Edits: editsOf(t, "blue", "blue")}))
 	assert.Equal(t, true, same["unchanged"])
+}
+
+func TestContent_ReadsAFolderWhole(t *testing.T) {
+	_, c := seededContent(t)
+	in := portalkit.SiteContentInput{Action: actionGetContent, Target: treeTarget}
+	got := contentCallOK(t, c, admin(), in)
+	assert.EqualValues(t, 1, got[fieldVersion])
+	assert.EqualValues(t, 3, got["total"])
+	assert.Equal(t, false, got[textpatch.FieldTruncated])
+	assert.NotContains(t, got, "next_offset")
+	assert.Equal(t, []any{"logo.bin"}, pathsOf(t, got["skipped"]))
+	assert.Equal(t, []any{"_redirects", indexName}, pathsOf(t, got["files"]))
+
+	in.PathPattern = "*.html"
+	assert.Equal(t, []any{indexName}, pathsOf(t, contentCallOK(t, c, admin(), in)["files"]))
+	empty := contentCallOK(t, c, admin(), portalkit.SiteContentInput{Action: actionGetContent, Target: treeTarget + "/none/"})
+	assert.Equal(t, []any{}, empty["files"])
+
+	in.PathPattern = "["
+	assert.Contains(t, contentRefusal(t, c, admin(), in), "path_pattern")
+	assert.Contains(t, contentRefusal(t, c, admin(), portalkit.SiteContentInput{Action: actionGetContent, Target: treeTarget, Section: "Intro"}), "one file")
+}
+
+// A model's answer stays within its result budget and says how to go on.
+func TestContent_AFolderPastTheBudgetIsFollowed(t *testing.T) {
+	f, c := seededContent(t)
+	files := make([]File, 0, 30)
+	for i := range 30 {
+		files = append(files, File{Path: fmt.Sprintf("d/%02d.txt", i), Content: new(strings.Repeat("x", 1000))})
+	}
+	call(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Files: files})
+	ctx := mcpcontext.WithResultBudget(admin(), 12<<10)
+	seen := 0
+	in := portalkit.SiteContentInput{Action: actionGetContent, Target: treeTarget + "/d/"}
+	for range 10 {
+		got := contentCallOK(t, c, ctx, in)
+		seen += len(pathsOf(t, got["files"]))
+		if more, _ := got[textpatch.FieldTruncated].(bool); !more {
+			break
+		}
+		next, _ := got["next_offset"].(float64)
+		version, _ := got[fieldVersion].(float64)
+		in.Offset, in.Version = int(next), int(version)
+		assert.Contains(t, got[fieldMessage], fmt.Sprintf("offset %d and version %d", in.Offset, in.Version))
+	}
+	assert.Equal(t, 30, seen)
+	assert.Positive(t, in.Offset)
+}
+
+func pathsOf(t *testing.T, list any) []any {
+	t.Helper()
+	entries, ok := list.([]any)
+	require.True(t, ok)
+	out := make([]any, 0, len(entries))
+	for _, e := range entries {
+		m, _ := e.(map[string]any)
+		out = append(out, m["path"])
+	}
+	return out
 }

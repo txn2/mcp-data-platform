@@ -17,6 +17,8 @@ import (
 	"github.com/osteele/liquid/tags"
 	"github.com/osteele/liquid/values"
 	"github.com/osteele/tuesday"
+
+	"github.com/txn2/mcp-data-platform/internal/site/siteescape"
 )
 
 // meteredBlock wraps every loop and capture body once a template is parsed, so
@@ -100,8 +102,11 @@ func filtersJoin(m *meter) func([]any, func(string) string) (string, error) {
 // dateFilter is the standard filter, refusing the two values that are not a
 // function of the source tree.
 func dateFilter(v any, format func(string) string) (string, error) {
-	if s, ok := v.(string); ok && (s == "now" || s == "today") {
-		return "", errNoClock
+	if s, ok := v.(string); ok {
+		if s == "now" || s == "today" {
+			return "", errNoClock
+		}
+		v = siteescape.Plain(s)
 	}
 	converted, err := values.Convert(v, reflect.TypeFor[time.Time]())
 	if err != nil {

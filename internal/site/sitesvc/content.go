@@ -36,14 +36,20 @@ type sourceTree struct {
 // share of prod reads nothing of dev), and nothing for those who cannot. An
 // email the provider has not verified matches no one.
 func (s *Service) readableTree(ctx context.Context, actor Actor, st *site.Site, env string) (string, error) {
-	if actor.Admin || isOwner(actor, st) {
-		return site.TreeSource, nil
-	}
-	tree, err := s.grantedTree(ctx, actor, st, env)
+	tree, err := s.Sees(ctx, actor, st, env)
 	if err != nil || tree != "" {
 		return tree, err
 	}
 	return "", fmt.Errorf("site %q is read by the people who can open it: %w", st.Name, site.ErrNotAllowed)
+}
+
+// Sees is what actor sees of one environment: site.TreeSource for someone who
+// manages the site, site.TreeOutput for someone it opens for, "" for nobody.
+func (s *Service) Sees(ctx context.Context, actor Actor, st *site.Site, env string) (string, error) {
+	if actor.Admin || isOwner(actor, st) {
+		return site.TreeSource, nil
+	}
+	return s.grantedTree(ctx, actor, st, env)
 }
 
 // grantedTree is what someone other than the owner reads of one environment,
@@ -63,7 +69,7 @@ func (s *Service) grantedTree(ctx context.Context, actor Actor, st *site.Site, e
 	if e := st.Environment(env); e != nil && e.AnswersAnyone() {
 		return site.TreeOutput, nil
 	}
-	ok, err := s.opens(ctx, actor, st, env)
+	ok, err := s.Opens(ctx, actor, st, env)
 	if err != nil || !ok {
 		return "", err
 	}

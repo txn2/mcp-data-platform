@@ -1089,7 +1089,7 @@ The platform presents an authorization server toward MCP clients because the MCP
 
 ## Engineering posture
 
-More than 1.25 lines of test code per line of production Go, with the security-critical packages carrying the highest ratios in the tree: `pkg/oauth` and `pkg/middleware` are both above 2:1. Fuzz targets cover `pkg/oauth`, `pkg/auth`, `pkg/platform` and `pkg/middleware`, and every parser of untrusted input under `internal/`: `internal/pglex`, `internal/pgtext`, `internal/sqltables`, `internal/webhook/jsonpath`, `internal/webhook/whevent`, `internal/webhook/whauth`, `internal/hmacsig`, `internal/unarchive`, `internal/pmtiles`, `internal/imapmail`, `internal/mailtrust`, `internal/untrusted`, `internal/gqlschema`, `internal/swagger2`, `internal/pathtemplate`, `internal/tableparquet`, `internal/scriptprintf`, `internal/scriptre` and `internal/totp`. A daily workflow fuzzes each one, and a failing input is committed so `go test` replays it. Every PR passes race-detector tests, `golangci-lint`, `gosec`, and Semgrep and CodeQL SAST, under a coverage floor enforced in CI. Release artifacts are Cosign-signed with GitHub build-provenance attestations, and supply-chain posture is tracked by OpenSSF Scorecard. These ratios are kept true mechanically: `make posture-check` recomputes them and fails when the tree crosses a stated line.
+More than 1.25 lines of test code per line of production Go, with the security-critical packages carrying the highest ratios in the tree: `pkg/oauth` and `pkg/middleware` are both above 2:1. Fuzz targets cover `pkg/oauth`, `pkg/auth`, `pkg/platform` and `pkg/middleware`, and every parser of untrusted input under `internal/`: `internal/pglex`, `internal/pgtext`, `internal/sqltables`, `internal/webhook/jsonpath`, `internal/webhook/whevent`, `internal/webhook/whauth`, `internal/hmacsig`, `internal/unarchive`, `internal/pmtiles`, `internal/imapmail`, `internal/mailtrust`, `internal/untrusted`, `internal/gqlschema`, `internal/swagger2`, `internal/pathtemplate`, `internal/tableparquet`, `internal/scriptprintf`, `internal/scriptre`, `internal/site/siteescape` and `internal/totp`. A daily workflow fuzzes each one, and a failing input is committed so `go test` replays it. Every PR passes race-detector tests, `golangci-lint`, `gosec`, and Semgrep and CodeQL SAST, under a coverage floor enforced in CI. Release artifacts are Cosign-signed with GitHub build-provenance attestations, and supply-chain posture is tracked by OpenSSF Scorecard. These ratios are kept true mechanically: `make posture-check` recomputes them and fails when the tree crosses a stated line.
 
 ## Transport Security
 
@@ -3257,6 +3257,8 @@ On `manage_asset`, `references` replaces whatever the asset referenced before:
 | `[]` | every reference is removed |
 
 At most **20** references per asset by default, of both kinds together. A deployment sets its own cap, from 1 to 100, with `portal.asset_refs.max`, and `save_asset` and `manage_asset` advertise that number in `references.maxItems`. A save above the cap is refused and the refusal states the number.
+
+A refused save names every reference that cannot be read, each with the closest file name in the same folder that the caller can read (#2962). To retry without sending a long document again, keep it as a managed resource and pass `content_ref` (`mcp:resource:<id>`, or its `mcp://` URI) in place of `content`, on `save_asset` or `manage_asset update`. The file is read as the caller, and the asset gets a copy: a later change to the file does not change it.
 
 ## What declaring one gives away
 
@@ -5607,6 +5609,8 @@ Create refuses a `connection` that names no application database connection (kin
 
 The MCP tool `manage_application` takes `command`: `create`, `get`, `list`, `update` (with `rename_to`, see Renaming), `delete`, `add_part`, `remove_part`, `release`, `rollback`, `releases`, `export` and `import`, and for an environment's own identity provider `identity_providers`, `set_identity_provider`, `remove_identity_provider`, `sessions` and `end_sessions`. A managed-script run may read applications but not change one.
 
+`manage_application list`, and the Applications page, say which applications need attention (#2950): each carries `counts` of its `problems`, the findings `blocking` a release, its parts with `unreleased` changes, and the pending `migrations` of each environment. They agree with `get`. `known` is false for one whose status could not be read in time, such as when its database is down; the list still answers. They are numbers only.
+
 The portal's **Applications** section lists applications; an application's page shows its parts by name, grouped by kind, with the version each is pinned at and whether a newer one exists, what a release would change and anything it would refuse, and its releases with what each changed. `GET /{app}` carries `parts`: each part's `name`, the facts its row is described with (a script's description, its schedules and the webhook sources it runs for, an asset's type, a webhook source's accepted requests in the last day, told to administrators), its `latest_version`, and its `state`: `ok`, `deleted`, or `not_visible` for an asset the caller cannot open, whose name is not told. Add parts searches what the caller may add by name (`GET /{app}/candidates?q=`): their own scripts, assets and site environments (`<site>/<environment>`), every one and the webhook sources for an administrator, at most 50 of each kind, a part already in another application listed with that application, which refuses it. The routes are under `/api/v1/portal/applications`: `GET` and `POST` on the collection, `GET`, `PATCH` and `DELETE` on `/{app}`, `GET /{app}/candidates`, `POST /{app}/parts` and `DELETE /{app}/parts/{kind}/{id}`, `POST /{app}/release`, `POST /{app}/rollback`, `GET /{app}/export` (the bundle as a download) and `POST /import` (an uploaded bundle with its map). Every write is audited as a `manage_application` call from the portal; an import's audit row names the application and the map, never the bundle's content; a refused import's row keeps the refusal, which names the script and the save gate's finding, and a failing test's finding can quote a value the test compared, read from a recording the bundle carried. The section follows the persona's Automations switch.
 
 The Parts card has two tabs, **List** and **Diagram** (#2540). The diagram, `GET /{app}/diagram?version=current|latest|<release>&compare=<release>`, draws how the parts fit together from their sources and stored settings, never from a run: drawing it starts no run and makes no outbound request. Its nodes are the parts and what they reach outside the application (tables on other stores, channels, libraries, outputs, endpoints); its links are a webhook source starting a script, a script reading or writing a table, loading a library at a version, exporting or refreshing an asset, notifying a channel or submitting a form to its source, and an asset calling an endpoint or embedding a form, read from the asset's content and matched to the bindings of the application's scripts. Each schedule and endpoint handler is shown on its script's card. A name a source computes when it runs is a node marked computed and is never matched to a part. `compare` marks each node and link added, removed or unchanged, and a part whose version moved changed. An asset the caller cannot open is drawn unnamed and its content is not read. The diagram's findings, which `manage_application get` reports under `problems` and in `findings`, are a script loading one of the application's libraries at a version other than the one pinned (a release refuses it), a table of the application's schema its scripts read and no part writes (a table its migrations fill counts as written), and a script using a schema the application does not hold. A write is read from `platform.execute`, `tx.execute`, `tx.query`, `tx.batch`, `platform.batch` and rows copied in with `tx.copy_in` or `platform.copy_in`, and a function named as a value (a route table's handler, the function a wrapper returns a lambda calling) is followed as a call (#2665); the schema is drawn as its group's heading, and every table its migrations leave created is drawn inside it, used or not. A `manage_script` update or patch of an application's script returns the findings the save introduced (`application_findings`). A statement list is followed wherever the source says what it holds (#2699): through a parameter to what each caller passed, through a loop variable to the elements it iterates (a list, `d.values()`, `d.items()`, `enumerate(...)`), into a field of a dict constant or a dict a defined function returns, into a defined function's return value, across `+`, `.append`, `.extend` and `+=`, through a comprehension over any of these, through a statement that is a helper's return value, and into a library the script loads, at the version the load names (its constants are their text, its functions are followed). A step whose statements are still built when it runs is one "table named when it runs" card per script and connection; a table no part is known to write says a script that writes a table named only when it runs may write it, and one `runtime_writes` finding names those scripts once. An application with more than twelve script-to-table links is drawn the large way (#2700): rows in four columns shrunk to fit the width, one band between the scripts and the tables in place of every line, a selected script's tables drawn (writes thick, reads thin) and listed in a side column, a selected table's writers and readers listed, and a Drawing | Table switch to a scripts-by-tables table (R, W, R W) with a Written by row flagging a table nothing writes; a phone opens on the table as a list. A smaller application is drawn as before.
@@ -5644,7 +5648,7 @@ The built-in knowledge page `platform-applications` walks through an e-commerce 
 
 The built-in knowledge page `platform-application-environments` (#2709) is the agent's guide to running one application in dev and prod with its own data in each: what an environment holds, connections and keys from variables per environment, unqualified SQL and migrations that name no role, sites calling the environment of their name, what promote and rollback move, bringing an older application over with prepare, and every refusal with its fix. The platform's agent instructions name it beside `platform-applications`, and `manage_script help` lists it.
 
-The built-in knowledge page `platform-public-applications` builds one for the public, whose visitors have no platform account (#2558), in the preferred shape: a storefront site (static pages or a single-page application) whose environment is a part of the application and calls the application's JSON endpoints at `/endpoints/<name>` on the site's own address. It covers one JSON endpoint on `/{route...}` routing the whole API; the site's `_redirects` answering the application's routes with its shell by a 200 rewrite, `404.html`, `robots.txt` naming a sitemap the API builds, and `_headers` naming the payment processor's script, hosted card fields and API; the processor's signed callback on a webhook source; a cart row keyed by `gen_random_uuid()` in an application cookie, which reaches the endpoints a site calls; sign-in by a single-use emailed link from `platform.mint_token`; mail from an outbox through an `api` connection, its `sent_at` and `attempts` columns and a schedule that sends what is owed, since the platform does not re-run a failed run, and the audit log keeping each recipient address for its retention period; `ip_rate_limit` and a bot check on the sign-in request; product images in the site's release with fingerprinted names, served immutable; `www` as a public domain on the site and the apex sent there by a site whose `_redirects` holds a `:splat` rule (an application served by page endpoints takes a hostname with `add_domain application=`); pages rendered on the server by a page endpoint as the option where a page must be readable without script; and the same pieces for a marketing site, an intranet and a single-page application. Its acceptance criteria build the application and the site from the page's own blocks.
+The built-in knowledge page `platform-public-applications` builds one for the public, whose visitors have no platform account (#2558): a site whose product pages are files made from a content folder, and an application that answers only what a file cannot, the cart, checkout and sign-in, at `/endpoints/<name>` on the site's own address. It covers the payment processor's hosted page and its signed callback, a cart in an application cookie, sign-in by emailed link, mail from an outbox, rate limits and the domain. Which kind of site to build is on `platform-building-a-website`, a whole editor on `platform-building-a-cms`, and images and speed on `platform-fast-sites` (#2954).
 
 ---
 
@@ -5784,6 +5788,8 @@ State, what a run carries to the next (#1537): a script has one JSON object of s
 Checkpoints, discarded state and the run budget (#2002, #2003, #2004): `platform.checkpoint(obj)` stages state the platform commits however the run ends (the same object, limit and compare-and-set as `save_state`): a failed or timed-out run commits its last checkpoint, a successful run commits its `save_state` or, with none, its checkpoint. The run row marks it (`state_checkpoint`, migration 000175), `get_run` reports `state_checkpoint: true`, the run page says Checkpoint saved, and a failing automation's notice carries the checkpoint the failed run reached (`checkpoint`). A failed run's `save_state` is discarded, and the tools say so: `run_draft` and the portal dry run report a failed draft's staged state as `state_discarded` rather than `state`; in a test `testing.outputs().state` is None after `assert.fails(main)` with the value under `state_discarded`, and `testing.outputs().checkpoint` is the last checkpoint; the save gate warns, without refusing, where a function reaches `fail()` after `platform.save_state` (lint rule `save-state-before-fail`, returned under `warnings`). `platform.remaining_ms()` is the milliseconds left before the run's deadline, recorded with the run like a tool answer so a test replays what the run read, and `testing.set_run(remaining_ms=N)` sets it in a test.
 
 WAITING, FILES, SOURCE BY REFERENCE AND LONG DRAFTS (#2112-#2117). `platform.sleep(seconds)` waits at most 60 seconds per call (internal/platform/scriptpace), refused before it starts when it would pass the run's deadline, a no-op in a test or replay and not recorded; `help` reports `sleep_max_seconds`. `load("res:<scope>/<path>/<file>", NAME = "text")` binds a managed resource's text (internal/platform/scriptres): a save reads each such file under the saver's access and pins the version read (table `script_resource_pins`, migration 000194), every run of that script version reads the pinned version, `run_draft` reads the current one, a run's or draft's recording keeps the version each load read (recording header `files`) and a test replaying it reads those versions, a test with no recording reads the current one, `validate` reports `resources`, a pinned version survives version pruning, `manage_resource delete` refuses a file the current version of a script loads without `force`, and a library may not load a file. `manage_script create`/`update` take `source_ref` (`mcp:resource:<id>` or its `mcp://` URI) in place of `source` (internal/platform/scriptsrc); a create refused by the gates is kept as a pending create (`script_pending_creates`, migration 000194) that `patch name=<name>` fixes and saves once it passes and `get` reads; a refusal omits the formatted source unless `verbose=true`. A diff or patch diff shows a changed line over 400 characters as the changed span with the rest elided, as does a behavior comparison's result/state difference (pkg/textpatch ElideDiff); `verbose=true` shows it whole. `testing.answer(..., times=n)` answers n matching calls (1-1000) and `testing.answers(tool, args, [a1, a2, ...])` answers successive calls in order; a helper function no run can reach may use `testing` and `assert` (but not `testing.replay`). A draft is held to 60 seconds; an administrator's `run_draft timeout_seconds` may reach `scripts.draft.max_seconds` (60-3600, default 60, internal/platform/scriptbgdraft), and a draft over 60 seconds runs in the background (table `script_draft_runs`, migration 000195, kept 7 days after it ends), answering with its `run_id`; `get_run` reads its log and progress and, once it ends, what run_draft would have answered including its recording; a draft whose replica stopped (past its deadline, or not written for a minute) reads as failed; one replica runs at most four background drafts at once. `help` reports `draft_max_seconds`. The dialect contract is also the built-in page `platform-managed-script-dialect`.
+
+OAUTH CLIENTS IN v1.178.0 (#2958). Admin > OAuth clients registers the programs that sign people in: a name and exact redirect URIs (https, or http on localhost; no wildcard), answered once with a client ID and secret, the secret stored as a hash. New secret retires the old one at once; Revoke ends everything the client was given on the next request on every replica, because every access token's client is checked. A client from `oauth.clients` is listed read-only; `/api/v1/admin/oauth-clients` serves it, and an agent's tool call is refused a secret. With `dcr.enabled: false` the metadata names no `registration_endpoint`. SITES MEASURED: 32,958 requests/s on 2 cores at p95 5.3 ms, and 17,500/s at p95 6.0 ms beside a site over its limit (#2965). A test on `testing.database` reads `platform.query_iter` and `tx.query_iter` as a run does (#2959).
 
 SCRIPTS IN v1.177.0. `run_draft`, `validate` and `test` take `source_ref`, and a draft timeout past the caller's limit runs at the limit and says so (#2942). A refused `patch` or `update` of a saved script is kept 24 hours as its author's pending change (`script_pending_changes`), which the next `patch` edits or agrees to; agreement is to the exact source the gate described, every gate runs again at the save, and a refusal lists every gate that could be checked (#2919). A bare name that is not the caller's own resolves to the one other script of that name for reads and `run_script`; several are refused listing the owners, and a change asks for `owner_email` (#2941). `base64.encode(data, urlsafe=False, pad=True)` and `base64.decode(text)` carry bytes to another tool (#2944). `handler_set` honors `environment` for schedule and webhook handlers and says which version will run (#2943); a due fire that is refused is recorded once per unbroken stretch as a run with cause `refused`, and the handler carries the reason (#2936). An administrator marks an API connection's POST operation as only reading (`/api/v1/admin/connection-instances/api/{name}/read-operations`), and a draft then calls it without `allow_writes` (#2921). Saving a script that publishes, promotes, releases or rolls back is warned about (`automation-releases`): an automation never releases, and changing data belongs in a mounted resource folder a script updates with `manage_resource replace_content` (#2939).
 
@@ -6878,6 +6884,8 @@ sites:
   max_release_files: 20000
   max_file_bytes: 67108864       # 64 MiB
   max_release_bytes: 2147483648  # 2 GiB
+  max_concurrent_requests: 1024          # site requests a replica works on at once (#2965)
+  max_concurrent_requests_per_site: 256  # of them, for any one site
   cache:
     memory_bytes: 268435456      # per replica
     dir: /var/cache/platform-sites
@@ -7203,6 +7211,14 @@ and XML as attachments, and byte ranges, so a video seeks without the file being
 read whole. `_redirects` and `_headers` answer their rendered text, and a path
 outside the tree is refused.
 
+`manage_asset get_content` on a folder (`mcp:site:my-site/dev/posts/`) or a whole site
+returns every text file in it, whole and in path order, from one release (#2963).
+`path_pattern` narrows them. An answer holds what the caller's does: an agent's result
+budget, and 4 MiB for a script. When files remain, `truncated` is true, and calling
+again with `offset` (its `next_offset`) and `version` continues on the same release,
+whatever was published since. A binary file, or one too large to return whole, is
+listed in `skipped` with the reason.
+
 ## Naming a new site
 
 What a person types in **New site** is input, not the name (#2636). The server
@@ -7215,6 +7231,53 @@ name it leaves room for, and the reason it would be refused, creating nothing;
 `create` applies the same rule. A site name is at most 57 characters, since every
 address adds `--` and an environment name to it and one part of an address holds
 63, and a two-character name makes a form DNS reserves.
+
+## Traffic a site takes
+
+Public sites serve heavy traffic from one replica (#2965). Measured figures are in
+[Tuning and scaling](../reference/tuning-and-scaling.md#sites).
+
+- **No visitor waits on a query.** A replica holds what each hostname serves, the
+  release's files and the mounted files in memory, up to `sites.cache.memory_bytes`,
+  and on disk. PostgreSQL tells every replica when one changes, so a promote or a
+  replaced file shows within about a second.
+- **A database outage.** A public address keeps serving what the replica holds for
+  up to 5 minutes. A private one is refused at once: who may open it cannot be
+  checked.
+- **Limits.** A replica works on at most `max_concurrent_requests` site requests at
+  once, `max_concurrent_requests_per_site` of them for one site, and answers any
+  more 503 with `Retry-After`. A request counts until its answer begins, so slow
+  readers use no place. Files that have to be read from storage are read 32 at a
+  time, 8 for one site, and the rest wait their turn. One busy site therefore slows
+  neither the others nor the platform.
+- **Shared caching.** `manage_site set_environment shared_cache_seconds=10`, or the
+  environment's settings, lets a CDN or proxy keep its public files for up to 60
+  seconds. Off (0) by default, because a promote, or making a domain private, then
+  takes that long to show. Nothing private is ever offered to a shared cache.
+
+The Traffic tab shows the share of requests answered from cache, and how many were
+refused.
+
+## Seeing a page
+
+An agent looks at its work with `manage_site capture` (#2949), and a person with
+**Capture** on an environment:
+
+```
+manage_site command=capture site=city-news environment=dev path=/blog/launch/ size=phone
+```
+
+It returns the picture, the files that did not load, and whether the page is wider
+than the screen. `size` is `phone` (390 pixels) or `desktop` (the default),
+`full_page` draws down to 5,000 pixels, and `resource` files the picture in a folder
+the caller can write to. A path the site does not have draws its Not found page and
+says so.
+
+The page is drawn in the renderer that draws tiles, with no network of its own, as
+the person asking. Someone the environment does not open for is told the site does
+not exist. Its application endpoints run with writes refused: a GET or HEAD runs, its
+handler's attempt to change anything fails, and any other method answers 405. Ten
+captures a minute for one person, drawn one at a time on each replica.
 
 ## Response headers
 
@@ -7386,7 +7449,10 @@ A site with a `_layouts/` folder is rendered during publish, inside the platform
 with no build tool: `_layouts/` and `_includes/` hold Liquid templates, `_data/<collection>/`
 holds records as JSON, YAML or Markdown, and any `.html`, `.md`, `.xml`, `.json` or
 `.txt` file with front matter is a page. `for_each` generates one page per record or
-taxonomy value and `per_page` makes paged lists. A site with no `_layouts/` folder is
+taxonomy value and `per_page` makes paged lists. Only folders of `_data` are read: a publish
+succeeds and lists `warnings` for a file directly under it, and for a template that reads
+`site.data.<name>` with no such folder (#2960); the release's page shows them to the people
+who manage the site. A site with no `_layouts/` folder is
 served exactly as published.
 
 A rendered release holds two trees: the output, which is all the gateway reads, and
@@ -7589,8 +7655,9 @@ reads carry `pruned` and `kept_by` (the environments, `application <name>` and
 
 ## Media folders
 
-A site mounts managed-resource folders at URL prefixes for images, video and
-downloads that do not change with its pages:
+A site mounts managed-resource folders at URL prefixes for what changes without a
+release: images, video, downloads, data a page loads, and the records its pages are
+made from:
 
 ```
 manage_site command=update site=marketing
@@ -7598,7 +7665,7 @@ manage_site command=update site=marketing
 ```
 
 `media` is the whole list (`[]` removes every mount), also `PATCH
-/api/v1/portal/sites/{site}` with `{"media": [...]}` and the Media tab in the
+/api/v1/portal/sites/{site}` with `{"media": [...]}` and the Content tab in the
 portal. A prefix is a path under the site such as `/media/`, never `/`, `/_...` or
 `/.well-known/`; a site has at most 20.
 
@@ -7606,7 +7673,10 @@ The gateway answers a path from the release first, then the longest mount whose
 prefix it starts with, then the redirects and the 404 page. A mounted file is
 served by range with its validators on every environment, with that environment's
 access; publish, promote and rollback leave media alone and it counts toward no
-release limit. A file replaced with `manage_resource replace_content` shows at once.
+release limit. Files are held in memory and on disk as release files are (#2956):
+one replaced with `manage_resource replace_content` shows at once on the replica that
+replaced it and within about a second on the others. JSON, CSV and other text is
+sent compressed, and a file whose name carries a content hash is kept by browsers.
 A mount serves only what its folder holds now: a file moved out of it stops
 answering at its old address at once (the library's own reference to the old
 address keeps working for the file's readers), and a file moved within it answers
@@ -7618,6 +7688,49 @@ Mounting publishes the folder: whoever mounts must manage the site and be able t
 read the folder, and its files are then public at a public domain. A file in a
 mounted folder is refused deletion (`manage_resource delete`, or `DELETE
 /api/v1/resources/{id}` answering 409) unless forced (`force=true`).
+
+### Each environment's folders
+
+An environment may put a folder of its own behind one of the site's prefixes (#2956),
+and serves the site's otherwise:
+
+```
+manage_site command=set_environment site=harbor environment=preview
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
+```
+
+A prefix given no `folder` goes back to the site's. Promote and rollback never change
+it, a rename keeps it, and removing the environment removes it. It needs read access
+to the folder, and is decided as a release into the environment is: an agent's change
+anywhere but `dev` waits on a person, unless anyone may release there.
+
+### Content folders
+
+A mount with `content: true` is a folder of records the site's templates make pages
+from, with no release (#2955). Each folder directly in it is a collection and each
+JSON, YAML or Markdown file in that a record, read as `site.data.<collection>` exactly
+as a release's `_data` is. A collection is in one or the other, never both.
+
+- **A release is the code; an environment's pages are that release rendered with the
+  environment's records.** When a record is added, changed, moved or deleted, one
+  replica renders the pages that read it, in the background and a few seconds later,
+  and every replica serves them as files. Other pages are left alone.
+- **Moves.** A publish, promote or rollback renders the release with the target's
+  records first, and is refused, naming the record, when it does not render. None of
+  them changes content.
+- **A bad record breaks nothing.** The last good page stays up. The Content tab, and
+  `content.failures` on the environment in `manage_site get`, name the record, the
+  line and the reason.
+- **A record is not code.** Whoever writes to the folder may not manage the site, so
+  a record's text is escaped wherever a template puts it, and HTML in it loses
+  scripts, event handlers, frames, forms and styles. A record cannot take an address
+  that is in use. A template must not load a script from an address a record gives.
+- **Limits.** 64 MiB of records for one environment, 4 MiB for one record, and
+  `sites.max_release_files` files.
+
+On a site of 10,000 records, rendering one edit took 0.2 seconds on two cores, with the
+heap reaching about 230 MB (`BenchmarkOneEdit` in `internal/site/sitecontent`). A
+render no environment serves is removed, with the pages only it stored.
 
 ## Domains
 
@@ -7682,7 +7795,7 @@ is left out.
 | Command | What it does |
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address |
-| `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
+| `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
 | `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release) |
@@ -7691,6 +7804,7 @@ is left out.
 | `revoke` | `email` or `persona` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size`, `full_page`, `resource`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's type check again (`environment` default `dev`, `release` default the one it serves); `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -7864,6 +7978,14 @@ and XML as attachments, and byte ranges, so a video seeks without the file being
 read whole. `_redirects` and `_headers` answer their rendered text, and a path
 outside the tree is refused.
 
+`manage_asset get_content` on a folder (`mcp:site:my-site/dev/posts/`) or a whole site
+returns every text file in it, whole and in path order, from one release (#2963).
+`path_pattern` narrows them. An answer holds what the caller's does: an agent's result
+budget, and 4 MiB for a script. When files remain, `truncated` is true, and calling
+again with `offset` (its `next_offset`) and `version` continues on the same release,
+whatever was published since. A binary file, or one too large to return whole, is
+listed in `skipped` with the reason.
+
 ## Naming a new site
 
 What a person types in **New site** is input, not the name (#2636). The server
@@ -7876,6 +7998,53 @@ name it leaves room for, and the reason it would be refused, creating nothing;
 `create` applies the same rule. A site name is at most 57 characters, since every
 address adds `--` and an environment name to it and one part of an address holds
 63, and a two-character name makes a form DNS reserves.
+
+## Traffic a site takes
+
+Public sites serve heavy traffic from one replica (#2965). Measured figures are in
+[Tuning and scaling](../reference/tuning-and-scaling.md#sites).
+
+- **No visitor waits on a query.** A replica holds what each hostname serves, the
+  release's files and the mounted files in memory, up to `sites.cache.memory_bytes`,
+  and on disk. PostgreSQL tells every replica when one changes, so a promote or a
+  replaced file shows within about a second.
+- **A database outage.** A public address keeps serving what the replica holds for
+  up to 5 minutes. A private one is refused at once: who may open it cannot be
+  checked.
+- **Limits.** A replica works on at most `max_concurrent_requests` site requests at
+  once, `max_concurrent_requests_per_site` of them for one site, and answers any
+  more 503 with `Retry-After`. A request counts until its answer begins, so slow
+  readers use no place. Files that have to be read from storage are read 32 at a
+  time, 8 for one site, and the rest wait their turn. One busy site therefore slows
+  neither the others nor the platform.
+- **Shared caching.** `manage_site set_environment shared_cache_seconds=10`, or the
+  environment's settings, lets a CDN or proxy keep its public files for up to 60
+  seconds. Off (0) by default, because a promote, or making a domain private, then
+  takes that long to show. Nothing private is ever offered to a shared cache.
+
+The Traffic tab shows the share of requests answered from cache, and how many were
+refused.
+
+## Seeing a page
+
+An agent looks at its work with `manage_site capture` (#2949), and a person with
+**Capture** on an environment:
+
+```
+manage_site command=capture site=city-news environment=dev path=/blog/launch/ size=phone
+```
+
+It returns the picture, the files that did not load, and whether the page is wider
+than the screen. `size` is `phone` (390 pixels) or `desktop` (the default),
+`full_page` draws down to 5,000 pixels, and `resource` files the picture in a folder
+the caller can write to. A path the site does not have draws its Not found page and
+says so.
+
+The page is drawn in the renderer that draws tiles, with no network of its own, as
+the person asking. Someone the environment does not open for is told the site does
+not exist. Its application endpoints run with writes refused: a GET or HEAD runs, its
+handler's attempt to change anything fails, and any other method answers 405. Ten
+captures a minute for one person, drawn one at a time on each replica.
 
 ## Response headers
 
@@ -8025,7 +8194,10 @@ A site with a `_layouts/` folder is rendered during publish, inside the platform
 with no build tool: `_layouts/` and `_includes/` hold Liquid templates, `_data/<collection>/`
 holds records as JSON, YAML or Markdown, and any `.html`, `.md`, `.xml`, `.json` or
 `.txt` file with front matter is a page. `for_each` generates one page per record or
-taxonomy value and `per_page` makes paged lists. A site with no `_layouts/` folder is
+taxonomy value and `per_page` makes paged lists. Only folders of `_data` are read: a publish
+succeeds and lists `warnings` for a file directly under it, and for a template that reads
+`site.data.<name>` with no such folder (#2960); the release's page shows them to the people
+who manage the site. A site with no `_layouts/` folder is
 served exactly as published.
 
 A rendered release holds two trees: the output, which is all the gateway reads, and
@@ -8228,8 +8400,9 @@ reads carry `pruned` and `kept_by` (the environments, `application <name>` and
 
 ## Media folders
 
-A site mounts managed-resource folders at URL prefixes for images, video and
-downloads that do not change with its pages:
+A site mounts managed-resource folders at URL prefixes for what changes without a
+release: images, video, downloads, data a page loads, and the records its pages are
+made from:
 
 ```
 manage_site command=update site=marketing
@@ -8237,7 +8410,7 @@ manage_site command=update site=marketing
 ```
 
 `media` is the whole list (`[]` removes every mount), also `PATCH
-/api/v1/portal/sites/{site}` with `{"media": [...]}` and the Media tab in the
+/api/v1/portal/sites/{site}` with `{"media": [...]}` and the Content tab in the
 portal. A prefix is a path under the site such as `/media/`, never `/`, `/_...` or
 `/.well-known/`; a site has at most 20.
 
@@ -8245,7 +8418,10 @@ The gateway answers a path from the release first, then the longest mount whose
 prefix it starts with, then the redirects and the 404 page. A mounted file is
 served by range with its validators on every environment, with that environment's
 access; publish, promote and rollback leave media alone and it counts toward no
-release limit. A file replaced with `manage_resource replace_content` shows at once.
+release limit. Files are held in memory and on disk as release files are (#2956):
+one replaced with `manage_resource replace_content` shows at once on the replica that
+replaced it and within about a second on the others. JSON, CSV and other text is
+sent compressed, and a file whose name carries a content hash is kept by browsers.
 A mount serves only what its folder holds now: a file moved out of it stops
 answering at its old address at once (the library's own reference to the old
 address keeps working for the file's readers), and a file moved within it answers
@@ -8257,6 +8433,49 @@ Mounting publishes the folder: whoever mounts must manage the site and be able t
 read the folder, and its files are then public at a public domain. A file in a
 mounted folder is refused deletion (`manage_resource delete`, or `DELETE
 /api/v1/resources/{id}` answering 409) unless forced (`force=true`).
+
+### Each environment's folders
+
+An environment may put a folder of its own behind one of the site's prefixes (#2956),
+and serves the site's otherwise:
+
+```
+manage_site command=set_environment site=harbor environment=preview
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
+```
+
+A prefix given no `folder` goes back to the site's. Promote and rollback never change
+it, a rename keeps it, and removing the environment removes it. It needs read access
+to the folder, and is decided as a release into the environment is: an agent's change
+anywhere but `dev` waits on a person, unless anyone may release there.
+
+### Content folders
+
+A mount with `content: true` is a folder of records the site's templates make pages
+from, with no release (#2955). Each folder directly in it is a collection and each
+JSON, YAML or Markdown file in that a record, read as `site.data.<collection>` exactly
+as a release's `_data` is. A collection is in one or the other, never both.
+
+- **A release is the code; an environment's pages are that release rendered with the
+  environment's records.** When a record is added, changed, moved or deleted, one
+  replica renders the pages that read it, in the background and a few seconds later,
+  and every replica serves them as files. Other pages are left alone.
+- **Moves.** A publish, promote or rollback renders the release with the target's
+  records first, and is refused, naming the record, when it does not render. None of
+  them changes content.
+- **A bad record breaks nothing.** The last good page stays up. The Content tab, and
+  `content.failures` on the environment in `manage_site get`, name the record, the
+  line and the reason.
+- **A record is not code.** Whoever writes to the folder may not manage the site, so
+  a record's text is escaped wherever a template puts it, and HTML in it loses
+  scripts, event handlers, frames, forms and styles. A record cannot take an address
+  that is in use. A template must not load a script from an address a record gives.
+- **Limits.** 64 MiB of records for one environment, 4 MiB for one record, and
+  `sites.max_release_files` files.
+
+On a site of 10,000 records, rendering one edit took 0.2 seconds on two cores, with the
+heap reaching about 230 MB (`BenchmarkOneEdit` in `internal/site/sitecontent`). A
+render no environment serves is removed, with the pages only it stored.
 
 ## Domains
 
@@ -8301,6 +8520,7 @@ is left out.
 | `revoke` | `email` or `persona` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size`, `full_page`, `resource`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's type check again (`environment` default `dev`, `release` default the one it serves); `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -8316,7 +8536,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/shared-sites` | The environments a share to the caller's verified email or persona opens, each `{site, environment, address, online, message?}`, in site name order; `[]` for none. Every signed-in person, external included; nothing else of those sites is named (#2718) |
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658). Tiles are drawn by the tile worker from the release's own files read in process, nothing fetched from any hostname, kept in site_tiles (migration 000253) under the release they are of and redrawn when it changes. A tile waits for the fonts and the images in its 1280x960 frame only, never one below the fold (lazy or not), an off-canvas slide or a content-visibility section (#2677); a page that misses the render deadline is the release's failure recorded on its first attempt, carried on the Sites list as the environment's tile_failure and shown as "Can't draw" with the reason; only a renderer that stops answering is retried (#2664) |
-| `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
+| `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, full_page?}`: the page drawn, with `image` as a `data:` URL |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
 | `POST /api/v1/portal/sites/check-name` | `{name}`: what the typed name becomes, its addresses, `environment_name_room` and `refusal?` |
 | `GET /api/v1/portal/sites/{site}/file/content?path=&release=` | One file's bytes for the viewer |

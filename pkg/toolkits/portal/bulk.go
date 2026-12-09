@@ -82,7 +82,7 @@ func bulkTargets(input manageAssetInput) (ids []string, refusal string) {
 func bulkArgsRefusal(input manageAssetInput) string {
 	changesTags := len(input.AddTags) > 0 || len(input.RemoveTags) > 0
 	switch {
-	case input.Content != "" || len(input.Edits) > 0 || input.contentStructured:
+	case input.Content != "" || input.ContentRef != "" || len(input.Edits) > 0 || input.contentStructured:
 		return "content is changed one asset at a time: a call with asset_ids changes name, description, tags, status, retention, sharing or deletes"
 	case len(input.Tags) > 0 && changesTags:
 		return "pass tags to replace an asset's tags, or add_tags and remove_tags to change them, not both"

@@ -67,11 +67,26 @@ func dottedSegment(seg string) bool {
 	return seg == ".." || (strings.HasPrefix(seg, ".") && seg != ".well-known")
 }
 
+// RenderPrefix begins the StoredIn of a file an environment's content render
+// wrote (#2955). Those objects stand apart from the releases' own, which a
+// release sweep decides about.
+const RenderPrefix = "render:"
+
+// RenderObjects is the prefix of every object a site's content renders wrote.
+func RenderObjects(siteID string) string { return "sites/" + siteID + "/renders/" }
+
 // ObjectKey is where one form of a file is stored: "" for the file itself,
 // "gz" or "br" for a compressed variant. Objects are kept by digest, per site,
 // so a release that keeps a file costs nothing and a caller's path never
 // reaches a key; a file written before that stays under its release's prefix.
 func ObjectKey(siteID string, f site.File, encoding string) string {
+	if render, ok := strings.CutPrefix(f.StoredIn, RenderPrefix); ok {
+		key := fmt.Sprintf("sites/%s/renders/%s/%s", siteID, render, f.SHA256)
+		if encoding != "" {
+			key += "." + encoding
+		}
+		return key
+	}
 	if f.StoredIn != "" {
 		form := "files"
 		if encoding != "" {

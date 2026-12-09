@@ -11,10 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChangesFrom } from "./SiteReleaseChanges";
+import { ReleaseWarnings } from "./SiteReleaseWarnings";
 import { ReleaseMoves } from "./SiteReleaseMoves";
 import { PromoteDialog } from "./SitePromote";
 import { SiteTypecheckCard, typecheckBadge } from "./SiteTypecheck";
-import { day, envOpenUrl, formatBytes, when } from "./siteFormat";
+import { day, envOpenUrl, fileRoute, formatBytes, when } from "./siteFormat";
 import { changedFigure, filesFigure, keptByLabel, plural, sizeFigure, type ReleaseFigure } from "./releaseFormat";
 
 const PAGE = 50;
@@ -43,6 +44,7 @@ export function SiteReleasePage({ site, number, onNavigate }: { site: string; nu
       <ReleaseHeader site={site} release={data} owner={owner} manage={manage} onBack={back} compare={compare} />
       {data.pruned && <RemovedNote release={data} />}
       <ReleaseFigures site={site} release={data} manage={manage} />
+      <ReleaseWarnings site={site} release={data} onNavigate={onNavigate} />
       <ReleaseNote note={data.note} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <ReleaseMoves release={data} owner={owner} />
@@ -275,10 +277,6 @@ function useCompareChoices(site: string, number: number, owner?: Site): CompareC
     for (const n of [...live].sort((a, b) => b - a)) add(n, `release ${n}`);
     return out;
   }, [all, number, owner]);
-}
-
-function fileRoute(site: string, number: number, path: string): string {
-  return `/sites/${encodeURIComponent(site)}/releases/${number}/file/${encodeURIComponent(path)}`;
 }
 
 function ReleaseFiles({ site, number, files: all, onNavigate }: { site: string; number: number; files: SiteFile[]; onNavigate: (path: string) => void }) {

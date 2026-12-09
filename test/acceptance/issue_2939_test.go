@@ -15,6 +15,10 @@ import (
 // fetch takes reference as a string. No parameter admits a second form.
 
 const (
+	publishes2939 = `def main():
+    """Publishes the site's prices."""
+    platform.call("manage_site", {"command": "publish", "site": "acc-2939", "files": []})
+`
 	releases2939 = `def main():
     """Publishes the site's prices."""
     platform.call("manage_site", {"command": "promote", "site": "acc-2939", "from": "dev", "to": "prod"})
@@ -28,8 +32,8 @@ const (
 func TestIssue2939_AnAgentIsToldWhereChangingDataBelongs(t *testing.T) {
 	c := connect(t)
 	for slug, wants := range map[string][]string{
-		"platform-pages-and-sites":          {"Data that changes", "replace_content", "fetch("},
-		"platform-sites-from-source":        {"replace_content"},
+		"platform-pages-and-sites":          {"Content folders", "platform-building-a-website"},
+		"platform-building-a-website":       {"content never releases", "replace_content"},
 		"platform-applications":             {"never releases"},
 		"platform-application-environments": {"never releases"},
 	} {
@@ -52,13 +56,14 @@ func TestIssue2939_AnAgentIsToldWhereChangingDataBelongs(t *testing.T) {
 	}
 }
 
-// A script that releases is warned about and not refused; one that updates a
+// A script that publishes is warned about and not refused, one that promotes
+// is refused when it runs (and at save, #2961); one that updates a
 // file is not warned about.
 func TestIssue2939_AScriptThatReleasesIsWarnedAbout(t *testing.T) {
 	c := connect(t)
-	said := asJSON(c.call("manage_script", map[string]any{"command": "validate", "name": "acc-2939", "source": releases2939}))
+	said := asJSON(c.call("manage_script", map[string]any{"command": "validate", "name": "acc-2939", "source": publishes2939}))
 	if !strings.Contains(said, "automation-releases") || !strings.Contains(said, "replace_content") {
-		t.Errorf("validate of a script that promotes: %s", said)
+		t.Errorf("validate of a script that publishes: %s", said)
 	}
 	if clean := asJSON(c.call("manage_script", map[string]any{"command": "validate", "name": "acc-2939", "source": updates2939})); strings.Contains(clean, "automation-releases") {
 		t.Errorf("validate of a script that updates a file: %s", clean)

@@ -197,7 +197,7 @@ func (h *Handle) draftApplication(ctx context.Context, ref string) (id, connecti
 // params bind against the params sent with it, and it reads the empty state a
 // script that has never run reads.
 func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
-	if errResult := refuseReentrantRun(ctx, ToolNameManageScript+" "+cmdRunDraft); errResult != nil {
+	if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: cmdRunDraft}); errResult != nil {
 		return errResult, nil, nil
 	}
 	sc, errResult := h.draftScript(ctx, input)

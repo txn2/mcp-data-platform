@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -13,8 +14,12 @@ import (
 // Media is the resource folders a site serves at URL prefixes (#2591), by
 // prefix.
 func (s *Store) Media(ctx context.Context, siteID string) ([]site.Mount, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT prefix, scope, scope_id, folder, created_by, created_at FROM site_media WHERE site_id = $1 ORDER BY prefix`, siteID)
+	return s.mounts(ctx, `
+		SELECT prefix, scope, scope_id, folder, content, created_by, created_at FROM site_media WHERE site_id = $1 ORDER BY prefix`, siteID)
+}
+
+func (s *Store) mounts(ctx context.Context, query string, args ...any) ([]site.Mount, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list media: %w", err)
 	}
@@ -22,7 +27,7 @@ func (s *Store) Media(ctx context.Context, siteID string) ([]site.Mount, error) 
 	out := []site.Mount{}
 	for rows.Next() {
 		var m site.Mount
-		if err := rows.Scan(&m.Prefix, &m.Scope, &m.ScopeID, &m.Folder, &m.CreatedBy, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.Prefix, &m.Scope, &m.ScopeID, &m.Folder, &m.Content, &m.CreatedBy, &m.CreatedAt); err != nil {
 			return nil, fmt.Errorf("read media: %w", err)
 		}
 		out = append(out, m)
@@ -31,6 +36,44 @@ func (s *Store) Media(ctx context.Context, siteID string) ([]site.Mount, error) 
 		return nil, fmt.Errorf("list media: %w", err)
 	}
 	return out, nil
+}
+
+// ServedMedia is the folders an environment serves, by prefix: its own where it
+// has one, the site's otherwise (#2956).
+func (s *Store) ServedMedia(ctx context.Context, siteID, env string) ([]site.Mount, error) {
+	return s.mounts(ctx, `
+		SELECT m.prefix, COALESCE(o.scope, m.scope), COALESCE(o.scope_id, m.scope_id), COALESCE(o.folder, m.folder), m.content,
+		       COALESCE(o.created_by, m.created_by), COALESCE(o.created_at, m.created_at)
+		  FROM site_media m
+		  LEFT JOIN site_environment_media o ON o.site_id = m.site_id AND o.prefix = m.prefix AND o.environment = $2
+		 WHERE m.site_id = $1 ORDER BY m.prefix`, siteID, env)
+}
+
+// SetEnvironmentMedia makes an environment's own folders exactly these. It
+// refuses with ErrFoldersMoved when they changed after since.
+func (s *Store) SetEnvironmentMedia(ctx context.Context, ref site.EnvironmentRef, mounts []site.Mount, since *time.Time, actor string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE site_environments SET folders_changed_at = NOW(), updated_by = $3, updated_at = NOW()
+			 WHERE site_id = $1 AND name = $2 AND folders_changed_at IS NOT DISTINCT FROM $4::timestamptz`, ref.SiteID, ref.Name, actor, since)
+		if err != nil {
+			return fmt.Errorf("set folders: %w", err)
+		}
+		if err := oneRow(res, site.ErrFoldersMoved); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM site_environment_media WHERE site_id = $1 AND environment = $2`, ref.SiteID, ref.Name); err != nil {
+			return fmt.Errorf("clear folders: %w", err)
+		}
+		for _, m := range mounts {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO site_environment_media (site_id, environment, prefix, scope, scope_id, folder, created_by)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)`, ref.SiteID, ref.Name, m.Prefix, m.Scope, m.ScopeID, m.Folder, actor); err != nil {
+				return fmt.Errorf("set folder %s: %w", m.Prefix, err)
+			}
+		}
+		return nil
+	})
 }
 
 // SetMedia makes a site's mounts exactly these, in one transaction: a mount
@@ -46,11 +89,11 @@ func (s *Store) SetMedia(ctx context.Context, siteID string, mounts []site.Mount
 		}
 		for _, m := range mounts {
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO site_media (site_id, prefix, scope, scope_id, folder, created_by) VALUES ($1, $2, $3, $4, $5, $6)
-				ON CONFLICT (site_id, prefix) DO UPDATE SET scope = EXCLUDED.scope, scope_id = EXCLUDED.scope_id, folder = EXCLUDED.folder,
+				INSERT INTO site_media (site_id, prefix, scope, scope_id, folder, created_by, content) VALUES ($1, $2, $3, $4, $5, $6, $7)
+				ON CONFLICT (site_id, prefix) DO UPDATE SET scope = EXCLUDED.scope, scope_id = EXCLUDED.scope_id, folder = EXCLUDED.folder, content = EXCLUDED.content,
 				    created_by = CASE WHEN (site_media.scope, site_media.scope_id, site_media.folder) = (EXCLUDED.scope, EXCLUDED.scope_id, EXCLUDED.folder)
 				                      THEN site_media.created_by ELSE EXCLUDED.created_by END`,
-				siteID, m.Prefix, m.Scope, m.ScopeID, m.Folder, actor); err != nil {
+				siteID, m.Prefix, m.Scope, m.ScopeID, m.Folder, actor, m.Content); err != nil {
 				return fmt.Errorf("mount %s: %w", m.Prefix, err)
 			}
 		}

@@ -17,12 +17,12 @@ var prod = Key{Kind: KindSite, Subject: "site_1", Environment: "prod"}
 func TestTally_CountsClassesAndBuckets(t *testing.T) {
 	tl := NewTally()
 	for range 50 {
-		tl.Record(prod, 200, 3*time.Millisecond)
+		tl.Record(prod, Answer{Status: 200, Took: 3 * time.Millisecond})
 	}
 	for range 10 {
-		tl.Record(prod, 404, 40*time.Millisecond)
+		tl.Record(prod, Answer{Status: 404, Took: 40 * time.Millisecond})
 	}
-	tl.Record(Key{Kind: KindPages, Subject: "shop"}, 503, 20*time.Second)
+	tl.Record(Key{Kind: KindPages, Subject: "shop"}, Answer{Status: 503, Took: 20 * time.Second})
 	d := tl.Drain()
 	got := d.Keys[prod]
 	assert.Equal(t, int64(50), got.Classes[0])
@@ -37,18 +37,18 @@ func TestTally_CountsClassesAndBuckets(t *testing.T) {
 func TestTally_OffRecordsNothing(t *testing.T) {
 	tl := NewTally()
 	tl.SetEnabled(false)
-	tl.Record(prod, 200, time.Millisecond)
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	assert.Empty(t, tl.Drain().Keys)
 	assert.False(t, tl.Enabled())
 	var none *Tally
-	none.Record(prod, 200, time.Millisecond)
+	none.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	none.SetEnabled(true)
 	assert.False(t, none.Enabled())
 }
 
 func TestTally_LetsGoOfIdleKeysAndBoundsThem(t *testing.T) {
 	tl := NewTally()
-	tl.Record(prod, 200, time.Millisecond)
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	for range idleFlushes + 1 {
 		tl.Drain()
 	}
@@ -56,9 +56,9 @@ func TestTally_LetsGoOfIdleKeysAndBoundsThem(t *testing.T) {
 
 	tl.maxKeys = 100
 	for i := range tl.maxKeys {
-		tl.Record(Key{Kind: KindSite, Subject: strconv.Itoa(i)}, 200, time.Millisecond)
+		tl.Record(Key{Kind: KindSite, Subject: strconv.Itoa(i)}, Answer{Status: 200, Took: time.Millisecond})
 	}
-	tl.Record(Key{Kind: KindSite, Subject: "one more"}, 200, time.Millisecond)
+	tl.Record(Key{Kind: KindSite, Subject: "one more"}, Answer{Status: 200, Took: time.Millisecond})
 	d := tl.Drain()
 	assert.Len(t, d.Keys, 100)
 	assert.Equal(t, int64(1), d.Dropped, "a key past the bound is counted as dropped")
@@ -106,14 +106,14 @@ func BenchmarkTally_Record(b *testing.B) {
 	keys := make([]Key, 64)
 	for i := range keys {
 		keys[i] = Key{Kind: KindSite, Subject: "site_" + strconv.Itoa(i), Environment: "prod"}
-		tl.Record(keys[i], 200, time.Millisecond)
+		tl.Record(keys[i], Answer{Status: 200, Took: time.Millisecond})
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		i := 0
 		for pb.Next() {
-			tl.Record(keys[i%len(keys)], 200, 3*time.Millisecond)
+			tl.Record(keys[i%len(keys)], Answer{Status: 200, Took: 3 * time.Millisecond})
 			i++
 		}
 	})
@@ -123,8 +123,8 @@ func BenchmarkTally_Record(b *testing.B) {
 // run.
 func TestTally_RecordAllocatesNothing(t *testing.T) {
 	tl := NewTally()
-	tl.Record(prod, 200, time.Millisecond)
-	assert.Zero(t, testing.AllocsPerRun(1000, func() { tl.Record(prod, 200, 3*time.Millisecond) }))
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
+	assert.Zero(t, testing.AllocsPerRun(1000, func() { tl.Record(prod, Answer{Status: 200, Took: 3 * time.Millisecond}) }))
 }
 
 func TestTally_ConcurrentRecordAndDrainLoseNothing(t *testing.T) {
@@ -151,7 +151,7 @@ func TestTally_ConcurrentRecordAndDrainLoseNothing(t *testing.T) {
 		writers.Go(func() {
 			k := Key{Kind: KindSite, Subject: strconv.Itoa(w)}
 			for range 1000 {
-				tl.Record(k, 200, time.Millisecond)
+				tl.Record(k, Answer{Status: 200, Took: time.Millisecond})
 			}
 		})
 	}
@@ -192,7 +192,7 @@ func TestFlusher_OneRowPerKeyAndGrain(t *testing.T) {
 	adder := &fakeAdder{}
 	f, tl := flusherAt(adder, &at)
 	for range 10000 {
-		tl.Record(prod, 200, time.Millisecond)
+		tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	}
 	require.NoError(t, f.Flush(context.Background()))
 	require.Equal(t, 1, adder.calls)
@@ -213,13 +213,13 @@ func TestFlusher_HoldsAFailedMinuteAndNeverCountsOneTwice(t *testing.T) {
 	at := time.Date(2026, 11, 14, 13, 5, 0, 0, time.UTC)
 	adder := &fakeAdder{err: errors.New("database down")}
 	f, tl := flusherAt(adder, &at)
-	tl.Record(prod, 200, time.Millisecond)
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	require.Error(t, f.Flush(context.Background()))
 	assert.Equal(t, 1, f.Held(), "a flush that failed before its commit is held")
 
 	adder.err = nil
 	at = at.Add(time.Minute)
-	tl.Record(prod, 200, time.Millisecond)
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	require.NoError(t, f.Flush(context.Background()))
 	assert.Zero(t, f.Held())
 	var hour int64
@@ -232,7 +232,7 @@ func TestFlusher_HoldsAFailedMinuteAndNeverCountsOneTwice(t *testing.T) {
 	assert.Len(t, adder.rows[0], 3, "two minute rows and one hour row")
 
 	adder.err, adder.unknown = errors.New("connection lost at commit"), true
-	tl.Record(prod, 200, time.Millisecond)
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	require.Error(t, f.Flush(context.Background()))
 	assert.Zero(t, f.Held(), "an unknown outcome is dropped, never retried")
 	assert.Equal(t, int64(1), f.Unknown.Load())
@@ -240,7 +240,7 @@ func TestFlusher_HoldsAFailedMinuteAndNeverCountsOneTwice(t *testing.T) {
 	adder.unknown = false
 	for i := range MaxHeld + 5 {
 		at = at.Add(time.Minute)
-		tl.Record(prod, 200, time.Millisecond)
+		tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 		_ = f.Flush(context.Background())
 		_ = i
 	}
@@ -253,7 +253,7 @@ func TestFlusher_OffDropsAndRecordsNothing(t *testing.T) {
 	adder := &fakeAdder{}
 	f, tl := flusherAt(adder, &at)
 	f.Enabled = func() bool { return false }
-	tl.Record(prod, 200, time.Millisecond)
+	tl.Record(prod, Answer{Status: 200, Took: time.Millisecond})
 	require.NoError(t, f.Flush(context.Background()))
 	assert.Zero(t, adder.calls)
 	assert.False(t, tl.Enabled(), "the flush turns the tally off with the setting")
@@ -267,7 +267,7 @@ func TestFlusher_FiveHundredSitesAreOneWrite(t *testing.T) {
 	adder := &fakeAdder{}
 	f, tl := flusherAt(adder, &at)
 	for i := range 500 {
-		tl.Record(Key{Kind: KindSite, Subject: "site_" + strconv.Itoa(i), Environment: "prod"}, 200, time.Millisecond)
+		tl.Record(Key{Kind: KindSite, Subject: "site_" + strconv.Itoa(i), Environment: "prod"}, Answer{Status: 200, Took: time.Millisecond})
 	}
 	require.NoError(t, f.Flush(context.Background()))
 	assert.Equal(t, 1, adder.calls)

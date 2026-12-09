@@ -107,6 +107,9 @@ type Route struct {
 	// A private host answers only to people who have signed in and may open
 	// the environment.
 	Private bool
+	// SharedCacheSeconds is how long a CDN or proxy may hold a public answer,
+	// 0 for not at all (#2965).
+	SharedCacheSeconds int
 	// PartOf is the application this environment is a part of, "" for none;
 	// its endpoints answer on the environment's own hosts.
 	PartOf string

@@ -34,8 +34,8 @@ type ReplicaRow struct {
 	Counts   Counts
 }
 
-const insertSiteRows = `INSERT INTO site_traffic (grain, bucket, kind, subject, environment, c2xx, c3xx, c4xx, c5xx, cother, l0, l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11)
-	SELECT * FROM unnest($1::text[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[], $12::bigint[], $13::bigint[], $14::bigint[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[], $19::bigint[], $20::bigint[], $21::bigint[], $22::bigint[])
+const insertSiteRows = `INSERT INTO site_traffic (grain, bucket, kind, subject, environment, c2xx, c3xx, c4xx, c5xx, cother, l0, l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, cached, refused)
+	SELECT * FROM unnest($1::text[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[], $12::bigint[], $13::bigint[], $14::bigint[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[], $19::bigint[], $20::bigint[], $21::bigint[], $22::bigint[], $23::bigint[], $24::bigint[])
 	ON CONFLICT (grain, bucket, kind, subject, environment) DO UPDATE SET
 		c2xx = site_traffic.c2xx + EXCLUDED.c2xx,
 		c3xx = site_traffic.c3xx + EXCLUDED.c3xx,
@@ -53,10 +53,12 @@ const insertSiteRows = `INSERT INTO site_traffic (grain, bucket, kind, subject, 
 		l8 = site_traffic.l8 + EXCLUDED.l8,
 		l9 = site_traffic.l9 + EXCLUDED.l9,
 		l10 = site_traffic.l10 + EXCLUDED.l10,
-		l11 = site_traffic.l11 + EXCLUDED.l11`
+		l11 = site_traffic.l11 + EXCLUDED.l11,
+		cached = site_traffic.cached + EXCLUDED.cached,
+		refused = site_traffic.refused + EXCLUDED.refused`
 
-const insertReplicaRows = `INSERT INTO site_traffic_replicas (grain, bucket, instance, c2xx, c3xx, c4xx, c5xx, cother, l0, l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11)
-	SELECT * FROM unnest($1::text[], $2::timestamptz[], $3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[], $12::bigint[], $13::bigint[], $14::bigint[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[], $19::bigint[], $20::bigint[])
+const insertReplicaRows = `INSERT INTO site_traffic_replicas (grain, bucket, instance, c2xx, c3xx, c4xx, c5xx, cother, l0, l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, cached, refused)
+	SELECT * FROM unnest($1::text[], $2::timestamptz[], $3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[], $12::bigint[], $13::bigint[], $14::bigint[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[], $19::bigint[], $20::bigint[], $21::bigint[], $22::bigint[])
 	ON CONFLICT (grain, bucket, instance) DO UPDATE SET
 		c2xx = site_traffic_replicas.c2xx + EXCLUDED.c2xx,
 		c3xx = site_traffic_replicas.c3xx + EXCLUDED.c3xx,
@@ -74,10 +76,12 @@ const insertReplicaRows = `INSERT INTO site_traffic_replicas (grain, bucket, ins
 		l8 = site_traffic_replicas.l8 + EXCLUDED.l8,
 		l9 = site_traffic_replicas.l9 + EXCLUDED.l9,
 		l10 = site_traffic_replicas.l10 + EXCLUDED.l10,
-		l11 = site_traffic_replicas.l11 + EXCLUDED.l11`
+		l11 = site_traffic_replicas.l11 + EXCLUDED.l11,
+		cached = site_traffic_replicas.cached + EXCLUDED.cached,
+		refused = site_traffic_replicas.refused + EXCLUDED.refused`
 
 // countColumns is how many count columns a row has.
-const countColumns = NumClasses + NumBuckets
+const countColumns = NumClasses + NumBuckets + 2
 
 // columnsOf is the count columns of rows as arrays, one per column.
 func columnsOf(counts []Counts) []any {
@@ -93,6 +97,7 @@ func columnsOf(counts []Counts) []any {
 		for i, v := range c.Buckets {
 			cols[NumClasses+i][r] = v
 		}
+		cols[NumClasses+NumBuckets][r], cols[NumClasses+NumBuckets+1][r] = c.Cached, c.Refused
 	}
 	for i := range cols {
 		out[i] = pq.Array(cols[i])
@@ -142,22 +147,22 @@ func (s *Store) Add(ctx context.Context, rows []Row, replicas []ReplicaRow) (unk
 // readTraffic wraps a failed read.
 const readTraffic = "read traffic: %w"
 
-const selectSeries = `SELECT date_bin($5::interval, bucket, TIMESTAMPTZ 'epoch') AS at, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0)
+const selectSeries = `SELECT date_bin($5::interval, bucket, TIMESTAMPTZ 'epoch') AS at, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0), COALESCE(SUM(cached), 0), COALESCE(SUM(refused), 0)
 	  FROM site_traffic
 	 WHERE kind = $1 AND subject = $2 AND ($3 = '' OR environment = $3) AND grain = $4 AND bucket >= $6
 	 GROUP BY at ORDER BY at`
 
-const selectByEnvironment = `SELECT environment, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0)
+const selectByEnvironment = `SELECT environment, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0), COALESCE(SUM(cached), 0), COALESCE(SUM(refused), 0)
 	  FROM site_traffic
 	 WHERE kind = $1 AND subject = $2 AND grain = $3 AND bucket >= $4
 	 GROUP BY environment ORDER BY environment`
 
-const selectBySubject = `SELECT subject, environment, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0)
+const selectBySubject = `SELECT subject, environment, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0), COALESCE(SUM(cached), 0), COALESCE(SUM(refused), 0)
 	  FROM site_traffic
 	 WHERE kind = $1 AND grain = 'hour' AND bucket >= $2
 	 GROUP BY subject, environment`
 
-const selectReplicas = `SELECT instance, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0)
+const selectReplicas = `SELECT instance, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0), COALESCE(SUM(cached), 0), COALESCE(SUM(refused), 0)
 	  FROM site_traffic_replicas
 	 WHERE grain = $1 AND bucket >= $2
 	 GROUP BY instance ORDER BY instance`
@@ -172,6 +177,7 @@ func scanCounts(rows *sql.Rows, lead ...any) (Counts, error) {
 	for i := range c.Buckets {
 		dest = append(dest, &c.Buckets[i])
 	}
+	dest = append(dest, &c.Cached, &c.Refused)
 	if err := rows.Scan(dest...); err != nil {
 		return c, fmt.Errorf(readTraffic, err)
 	}

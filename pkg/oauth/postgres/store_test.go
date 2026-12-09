@@ -152,11 +152,11 @@ func TestGetClient(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id", "client_id", "client_secret", "name", "redirect_uris",
-		"grant_types", "require_pkce", "created_at", "active", "dcr",
+		"grant_types", "require_pkce", "created_at", "active", "dcr", "managed",
 	}).AddRow(
 		client.ID, client.ClientID, client.ClientSecret, client.Name,
 		redirectJSON, grantJSON, client.RequirePKCE, client.CreatedAt, client.Active,
-		client.DynamicallyRegistered,
+		client.DynamicallyRegistered, client.ExactRedirectURIs,
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM oauth_clients").
@@ -236,11 +236,11 @@ func TestListClients(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id", "client_id", "client_secret", "name", "redirect_uris",
-		"grant_types", "require_pkce", "created_at", "active", "dcr",
+		"grant_types", "require_pkce", "created_at", "active", "dcr", "managed",
 	}).AddRow(
 		client.ID, client.ClientID, client.ClientSecret, client.Name,
 		redirectJSON, grantJSON, client.RequirePKCE, client.CreatedAt, client.Active,
-		client.DynamicallyRegistered,
+		client.DynamicallyRegistered, client.ExactRedirectURIs,
 	)
 
 	mock.ExpectQuery("SELECT .+ FROM oauth_clients").WillReturnRows(rows)

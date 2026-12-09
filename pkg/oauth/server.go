@@ -1260,11 +1260,15 @@ func (s *Server) handleMetadata(w http.ResponseWriter, _ *http.Request) {
 		"issuer":                                s.config.Issuer,
 		"authorization_endpoint":                s.config.Issuer + "/authorize",
 		"token_endpoint":                        s.config.Issuer + "/token",
-		"registration_endpoint":                 s.config.Issuer + "/register",
 		"response_types_supported":              []string{paramCode},
 		"grant_types_supported":                 []string{grantTypeAuthCode, grantTypeRefreshToken},
 		"code_challenge_methods_supported":      []string{string(PKCEMethodS256)},
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},
+	}
+	// A client that reads of a registration endpoint registers itself there
+	// rather than use the ID it was given, so it is named only while it works.
+	if s.dcr != nil {
+		metadata["registration_endpoint"] = s.config.Issuer + "/register"
 	}
 
 	s.writeJSON(w, http.StatusOK, metadata)

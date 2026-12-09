@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefs"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
@@ -65,6 +67,18 @@ func (s *Service) readIndex(ctx context.Context, siteID string, rel *site.Releas
 		return nil, nil //nolint:nilnil,nilerr // a lost record costs a full render, never the publish
 	}
 	return decodeIndex(data), nil
+}
+
+// Warnings are what a release's render warned of (#2960), [] for none.
+func (s *Service) Warnings(ctx context.Context, rel *site.Release) ([]siterender.Warning, error) {
+	if !rel.Rendered || rel.Pruned {
+		return []siterender.Warning{}, nil
+	}
+	index, err := s.readIndex(ctx, rel.SiteID, rel)
+	if err != nil || index == nil || index.Warnings == nil {
+		return []siterender.Warning{}, err
+	}
+	return index.Warnings, nil
 }
 
 func decodeIndex(data []byte) *siterender.Index {
@@ -166,7 +180,7 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 		return nil, err
 	}
 	out.changes(p.base.output, sink.output())
-	out.Builds = index.Builds
+	out.Builds, out.Warnings = index.Builds, index.Warnings
 	return out, nil
 }
 
@@ -235,18 +249,12 @@ type renderJob struct {
 }
 
 func (s *Service) render(ctx context.Context, job renderJob, p publication, sink *outputSink) (*siterender.Index, error) {
-	s.rendering.Lock()
-	defer s.rendering.Unlock()
-	if p.req.Phase != nil {
-		p.req.Phase("Rendering")
+	opts := siterender.Options{Previous: p.base.index, Changed: changedPaths(p.base.files, job.whole), Site: p.meta}
+	if s.Content != nil && p.st.HasContent() {
+		// A collection the release does not hold is in a content folder.
+		opts.Content = &siterender.Content{}
 	}
-	ctx, cancel := context.WithTimeout(ctx, renderTimeout)
-	defer cancel()
-	limits := s.cfg().Limits()
-	index, err := siterender.Render(ctx, job.fsys, siterender.Options{
-		Limits:   siterender.Limits{PageBytes: limits.MaxFileBytes, TotalBytes: limits.MaxReleaseBytes, Pages: limits.MaxFiles},
-		Previous: p.base.index, Changed: changedPaths(p.base.files, job.whole), Fetch: s.Fetch, Site: p.meta, Stylesheets: s.Stylesheets,
-	}, sink)
+	index, err := s.RenderTree(ctx, job.fsys, opts, sink, p.req.Phase)
 	if werr := sink.wait(); err == nil {
 		err = werr
 	}
@@ -255,6 +263,107 @@ func (s *Service) render(ctx context.Context, job renderJob, p publication, sink
 	}
 	return index, nil
 }
+
+// RenderTree renders a tree within the deployment's limits, one at a time on a
+// replica, telling phase when it starts.
+func (s *Service) RenderTree(ctx context.Context, fsys fs.FS, opts siterender.Options, sink siterender.Sink, phase func(string)) (*siterender.Index, error) {
+	s.rendering.Lock()
+	defer s.rendering.Unlock()
+	if phase != nil {
+		phase("Rendering")
+	}
+	ctx, cancel := context.WithTimeout(ctx, renderTimeout)
+	defer cancel()
+	limits := s.cfg().Limits()
+	opts.Limits = siterender.Limits{PageBytes: limits.MaxFileBytes, TotalBytes: limits.MaxReleaseBytes, Pages: limits.MaxFiles}
+	opts.Fetch, opts.Stylesheets = s.Fetch, s.Stylesheets
+	return siterender.Render(ctx, fsys, opts, sink) //nolint:wrapcheck // the renderer's own sentence, naming the files
+}
+
+// ContentRenderer renders a release with an environment's content (#2955).
+type ContentRenderer interface {
+	// Prepare renders the release for an environment about to serve it, and
+	// refuses one that does not render with the environment's records.
+	Prepare(ctx context.Context, st *site.Site, env string, t ReleaseTrees) (site.Rendering, error)
+	// Forget removes what it stored for a deleted site.
+	Forget(ctx context.Context, siteID string)
+}
+
+// ReleaseTrees are a release's files as a content render takes them: what it
+// is rendered from, what it serves on its own, and what each output read.
+type ReleaseTrees struct {
+	Redirects      []site.Redirect
+	Source, Output []site.File
+	Index          *siterender.Index
+	// Meta is what the release was compiled with.
+	Meta *sitebuild.SiteMeta
+}
+
+// Trees reads a release's.
+func (s *Service) Trees(ctx context.Context, siteID, name string, rel *site.Release) (ReleaseTrees, error) {
+	output, err := s.Store.Files(ctx, rel.ID)
+	if err != nil {
+		return ReleaseTrees{}, err //nolint:wrapcheck // read by identity
+	}
+	t := ReleaseTrees{Redirects: rel.Redirects, Source: output, Output: output, Meta: &sitebuild.SiteMeta{
+		Release: rel.Number, PublishedAt: rel.CreatedAt.UTC().Format(time.RFC3339), Site: name,
+	}}
+	if !rel.Rendered {
+		return t, nil
+	}
+	if t.Source, err = s.Store.Tree(ctx, rel.ID, site.TreeSource); err != nil {
+		return t, err //nolint:wrapcheck // read by identity
+	}
+	t.Index, err = s.readIndex(ctx, siteID, rel)
+	return t, err
+}
+
+// moveContent renders the release an environment is about to move to with the
+// environment's content.
+func (s *Service) moveContent(ctx context.Context, m repoint) (site.Rendering, error) {
+	if s.Content == nil || !m.st.HasContent() {
+		return site.Rendering{}, nil
+	}
+	rel, err := s.Store.Release(ctx, m.st.ID, m.to)
+	if err != nil {
+		return site.Rendering{}, err //nolint:wrapcheck // read by identity
+	}
+	t, err := s.Trees(ctx, m.st.ID, m.st.Name, rel)
+	if err != nil {
+		return site.Rendering{}, err
+	}
+	return s.prepareContent(ctx, m.st, m.env.Name, t)
+}
+
+func (s *Service) prepareContent(ctx context.Context, st *site.Site, env string, t ReleaseTrees) (site.Rendering, error) {
+	out, err := s.Content.Prepare(ctx, st, env, t)
+	if _, ok := errors.AsType[*siterender.RenderError](err); ok {
+		return out, refused("the release does not render with the content of %s, so %s is unchanged: %s", env, env, err.Error())
+	}
+	return out, err //nolint:wrapcheck // the renderer's own sentence
+}
+
+// PutFile stores a file a content render wrote, under the render's own prefix.
+func (s *Service) PutFile(ctx context.Context, siteID, storedIn, name string, body []byte) (*site.File, error) {
+	clean, err := CleanPath(name)
+	if err != nil {
+		return nil, refusedBy(err)
+	}
+	sum := sha256.Sum256(body)
+	return s.storeFile(ctx, siteID, InputFile{Path: clean, Body: body, sum: hex.EncodeToString(sum[:]), storedIn: storedIn}, &basis{})
+}
+
+// ReadStored reads one of a site's stored files.
+func (s *Service) ReadStored(ctx context.Context, siteID string, f site.File) ([]byte, error) {
+	body, _, err := s.Objects.GetObject(ctx, s.Bucket, ObjectKey(siteID, f, ""))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", f.Path, err)
+	}
+	return body, nil
+}
+
+// Limits are what a site may hold.
+func (s *Service) Limits() siteconfig.Config { return s.cfg().Limits() }
 
 // changedPaths is every source path that differs between two trees.
 func changedPaths(base, target []site.File) []string {

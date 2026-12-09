@@ -225,7 +225,7 @@ func (s *Service) OpenableEnvironments(ctx context.Context, actor Actor, st *sit
 			out = append(out, e)
 			continue
 		}
-		ok, err := s.opens(ctx, actor, st, e.Name)
+		ok, err := s.Opens(ctx, actor, st, e.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -236,8 +236,8 @@ func (s *Service) OpenableEnvironments(ctx context.Context, actor Actor, st *sit
 	return out, nil
 }
 
-// opens is the gateway's check of one private environment, for the portal.
-func (s *Service) opens(ctx context.Context, actor Actor, st *site.Site, env string) (bool, error) {
+// Opens is the gateway's check of one private environment, for the portal.
+func (s *Service) Opens(ctx context.Context, actor Actor, st *site.Site, env string) (bool, error) {
 	if actor.Admin {
 		return true, nil
 	}

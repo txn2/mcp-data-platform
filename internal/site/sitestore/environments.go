@@ -55,7 +55,7 @@ func (s *Store) RenameEnvironment(ctx context.Context, siteID, from, to, actor s
 			{`UPDATE approval_requests SET target = $3
 			   WHERE status = 'pending' AND target = $2
 			     AND (site_id = $1 OR site_release_id IN (SELECT id FROM site_releases WHERE site_id = $1))
-			     AND purpose IN ('site_promote', 'site_redirect')`, []any{siteID, from, to}},
+			     AND purpose IN ('site_promote', 'site_redirect', 'site_folder')`, []any{siteID, from, to}},
 			{`INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, detail)
 			  VALUES ($1, $2, 'rename', $3, $3, $4, $5)`, []any{siteID, to, release, actor, from}},
 		} {
@@ -123,7 +123,7 @@ func afterRemoval(ctx context.Context, tx *sql.Tx, siteID, name string) error {
 		`UPDATE approval_requests SET status = 'withdrawn'
 		  WHERE status = 'pending' AND target = $2
 		    AND (site_id = $1 OR site_release_id IN (SELECT id FROM site_releases WHERE site_id = $1))
-		    AND purpose IN ('site_promote', 'site_redirect')`,
+		    AND purpose IN ('site_promote', 'site_redirect', 'site_folder')`,
 		`DELETE FROM site_grants WHERE site_id = $1 AND environments = ARRAY[$2]::text[]`,
 		`UPDATE site_grants SET environments = array_remove(environments, $2) WHERE site_id = $1 AND $2 = ANY(environments)`,
 		`UPDATE site_deployments SET removed_at = NOW() WHERE site_id = $1 AND environment = $2 AND removed_at IS NULL`,

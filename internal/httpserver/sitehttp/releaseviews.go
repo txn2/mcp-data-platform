@@ -2,6 +2,7 @@ package sitehttp
 
 import (
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 )
 
 // ReleaseList is a site's releases and where each is served.
@@ -29,6 +30,10 @@ type ReleaseDetail struct {
 	// took it out, newest first, in the environments the caller can open
 	// (#2895).
 	Deployments []site.Deployment `json:"deployments"`
+	// Warnings are what the release's source holds or reads to no effect
+	// (#2960). They name source files, so only someone who manages the site
+	// is given any.
+	Warnings []siterender.Warning `json:"warnings"`
 }
 
 // ApplicationAddresses is where an application answers.

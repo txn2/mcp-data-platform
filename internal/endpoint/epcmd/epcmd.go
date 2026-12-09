@@ -252,6 +252,10 @@ func (h *Handler) setOut(scriptName string, b *epbinding.Binding) map[string]any
 	if b.IPRateLimit > 0 && h.NoTrustedProxies {
 		out["warning"] = NoTrustedProxiesWarning
 	}
+	if b.ResponseMode == epbinding.ResponsePage || b.AuthMode == epbinding.AuthPublic {
+		out["guide"] = "What is the same for every visitor is a file of a site, never an endpoint's answer: " +
+			"fetch mcp:knowledge_page:platform-building-a-website."
+	}
 	return out
 }
 

@@ -49,6 +49,7 @@ export const pageTitles: Record<string, string> = {
   "/admin/keys": "Keys",
   "/admin/users": "Users",
   "/admin/platform-feedback": "Platform feedback",
+  "/admin/oauth-clients": "OAuth clients",
   "/admin/secrets": "Secrets",
   "/admin/webhooks": "Webhooks",
   "/admin/catalog": "Catalog",

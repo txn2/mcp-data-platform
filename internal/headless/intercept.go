@@ -38,6 +38,7 @@ var forwardedResponseHeaders = []string{
 // pausedRequest is the part of a Fetch.requestPaused event a decision needs.
 type pausedRequest struct {
 	RequestID string `json:"requestId"`
+	FrameID   string `json:"frameId"`
 	// ResourceType is what the browser is loading the URL as: Document,
 	// Stylesheet, Script, Font, Image and so on.
 	ResourceType string `json:"resourceType"`
@@ -58,6 +59,7 @@ func (rs *render) answer(m message) {
 	}
 	done := rs.track()
 	defer done()
+	rs.drawn.asked(m.SessionID, p, rs.host)
 	ctx, cancel := context.WithTimeout(context.Background(), publicFetchTimeout+disposeTimeout)
 	defer cancel()
 
@@ -82,7 +84,7 @@ func (rs *render) answer(m message) {
 	switch {
 	case rs.substitute(ctx, b, m.SessionID, p.RequestID, u):
 	case strings.EqualFold(u.Host, rs.host):
-		rs.serveOwn(ctx, b, pausedAt{m.SessionID, p.RequestID}, u.Path, requestHeader(p.Request.Headers))
+		rs.serveOwn(ctx, b, pausedAt{m.SessionID, p.RequestID}, rs.page.target(u), requestHeader(p.Request.Headers))
 	case rs.r.public != nil && fetchable(u, p.Request.Method):
 		rs.servePublic(ctx, b, m.SessionID, p)
 	default:
@@ -94,7 +96,7 @@ func (rs *render) answer(m message) {
 // whether it did. The document at the page's own root is never substituted.
 func (rs *render) substitute(ctx context.Context, b *budget, session, requestID string, u *url.URL) bool {
 	own := strings.EqualFold(u.Host, rs.host)
-	if rs.page.Substitute == nil || (own && (u.Path == "/" || u.Path == "")) {
+	if rs.page.Substitute == nil || (own && rs.page.Address == "" && (u.Path == "/" || u.Path == "")) {
 		return false
 	}
 	f, ok := rs.page.Substitute(u, own)
@@ -138,7 +140,7 @@ func (rs *render) refuseWrite(ctx context.Context, session, requestID string, u 
 // root, a file the page declared, or a 404.
 func (rs *render) serveOwn(ctx context.Context, b *budget, at pausedAt, path string, header http.Header) {
 	session, requestID := at.session, at.requestID
-	if path == "/" || path == "" {
+	if rs.page.Address == "" && (path == "/" || path == "") {
 		rs.fulfill(ctx, b, session, requestID, reply{http.StatusOK, map[string]string{"Content-Type": "text/html; charset=utf-8"}, rs.page.Document})
 		return
 	}
@@ -342,6 +344,7 @@ type reply struct {
 // it and two encodings around it held a file four times over.
 func (rs *render) fulfill(ctx context.Context, b *budget, session, requestID string, r reply) {
 	b.fit(len(r.body))
+	rs.drawn.answered(session, requestID, r.status, "")
 	entries := make([]header, 0, len(r.headers))
 	for k, v := range r.headers {
 		entries = append(entries, header{Name: k, Value: v})
@@ -377,10 +380,12 @@ type fulfillParams struct {
 
 // refuse fails a request the page is not allowed to make.
 func (rs *render) refuse(ctx context.Context, session, requestID string) {
+	rs.drawn.answered(session, requestID, 0, "refused")
 	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{"requestId": requestID, "errorReason": "BlockedByClient"}, nil) //nolint:errcheck // see fulfill
 }
 
 // fail fails a request the platform tried and could not complete.
 func (rs *render) fail(ctx context.Context, session, requestID string) {
+	rs.drawn.answered(session, requestID, 0, "could not be fetched")
 	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{"requestId": requestID, "errorReason": "Failed"}, nil) //nolint:errcheck // see fulfill
 }

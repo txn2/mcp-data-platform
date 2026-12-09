@@ -15,7 +15,7 @@ import (
 
 // CountMounting counts, up to limit, the sites whose mounted folder holds a
 // file: the folder is the file's own or one of its ancestors, in the same
-// library (site_media).
+// library (site_mounted_folders).
 func (s *postgresStore) CountMounting(ctx context.Context, resourceID string, limit int) (int, error) { //nolint:revive // read through an interface
 	var n int
 	err := s.db.QueryRowContext(ctx, countMountingQuery(), resourceID, limit).Scan(&n)
@@ -30,7 +30,7 @@ func countMountingQuery() string {
 	// #nosec G202 -- the predicate is the fixed segment rule; values are bound.
 	return `SELECT COUNT(*) FROM (
 		SELECT DISTINCT sm.site_id FROM resources r
-		JOIN site_media sm ON sm.scope = r.scope AND sm.scope_id = COALESCE(r.scope_id, '')
+		JOIN site_mounted_folders sm ON sm.scope = r.scope AND sm.scope_id = COALESCE(r.scope_id, '')
 		 AND ` + grantsource.UnderSQL("r.path", "sm.folder") + `
 		WHERE r.id = $1 LIMIT $2) mounting`
 }

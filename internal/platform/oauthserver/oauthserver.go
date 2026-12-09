@@ -14,6 +14,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -127,6 +128,19 @@ func (h *Handle) Server() *oauth.Server {
 		return nil
 	}
 	return h.server
+}
+
+// ClientRevoked reports whether the client a token was issued to may no longer
+// use it; with no server there is no one to ask.
+func (h *Handle) ClientRevoked(ctx context.Context, clientID string) (bool, error) {
+	if h == nil || h.server == nil {
+		return false, errors.New("the OAuth server is not running")
+	}
+	revoked, err := h.server.ClientRevoked(ctx, clientID)
+	if err != nil {
+		return false, fmt.Errorf("oauth: %w", err)
+	}
+	return revoked, nil
 }
 
 // StateStoreCleanup returns the cancel for the in-memory authorization-state

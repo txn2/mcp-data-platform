@@ -97,3 +97,25 @@ def test_it():
 		})
 	}
 }
+
+// An answer to a call no run may make is refused, its failure is not, and one
+// the saved version already declared is still taken (#2961).
+func TestAnAnswerToACallNoRunMayMakeIsRefused(t *testing.T) {
+	const call = `testing.answer("manage_script", {"command": "handler_disable"}, `
+	src := func(declare string) string {
+		return "def main():\n    \"\"\"Doc.\"\"\"\n    return 1\n\ndef test_it():\n    " + declare + "\n    assert.eq(main(), 1)\n"
+	}
+	run := func(declare string, known map[string]int) Result {
+		rep, err := Run(context.Background(), Request{Source: src(declare), RunRefused: known})
+		require.NoError(t, err)
+		return rep.Tests[0]
+	}
+	res := run(call+`{"ok": True})`, nil)
+	assert.False(t, res.Passed)
+	assert.Contains(t, res.Failure, "no run may make this call")
+	assert.Contains(t, res.Failure, "error=")
+	assert.False(t, run(`testing.answers("run_script", {}, [{"ok": True}])`, nil).Passed)
+	assert.True(t, run(call+`error = "refused")`, nil).Passed)
+	assert.True(t, run(`testing.answer("manage_script", {"command": "get"}, {"ok": True})`, nil).Passed)
+	assert.True(t, run(call+`{"ok": True})`, map[string]int{"manage_script handler_disable": 0}).Passed)
+}

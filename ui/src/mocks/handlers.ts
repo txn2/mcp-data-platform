@@ -46,6 +46,7 @@ import { sessionHandlers } from "./handlers/sessions";
 import { callHandlers } from "./handlers/calls";
 import { assetRefHandlers, rewriteRefs } from "./handlers/assetRefs";
 import { producerHandlers } from "./handlers/producers";
+import { oauthClientHandlers } from "./handlers/oauthClients";
 import { secretHandlers } from "./handlers/secrets";
 import { platformFeedbackHandlers } from "./handlers/platformFeedback";
 import { personaAccessHandlers } from "./handlers/personaAccess";
@@ -5129,6 +5130,7 @@ export const handlers = [
   ...callHandlers,
   ...assetRefHandlers,
   ...producerHandlers,
+  ...oauthClientHandlers,
   ...secretHandlers,
   ...platformFeedbackHandlers,
   ...webhookHandlers,

@@ -11,9 +11,14 @@ import (
 type Totals struct {
 	Requests int64            `json:"requests" example:"1200"`
 	Classes  map[string]int64 `json:"classes"`
-	P50      float64          `json:"p50_ms" example:"12.5"`
-	P95      float64          `json:"p95_ms" example:"48"`
-	P99      float64          `json:"p99_ms" example:"120"`
+	// Cached is how many were answered with a file the replica already held,
+	// and Refused how many were answered 503 because the site, or every site
+	// together, had too many at once (#2965).
+	Cached  int64   `json:"cached" example:"1180"`
+	Refused int64   `json:"refused" example:"0"`
+	P50     float64 `json:"p50_ms" example:"12.5"`
+	P95     float64 `json:"p95_ms" example:"48"`
+	P99     float64 `json:"p99_ms" example:"120"`
 }
 
 // classNames name the status classes in a reader's words.
@@ -21,7 +26,7 @@ var classNames = [NumClasses]string{"2xx", "3xx", "4xx", "5xx", "other"}
 
 // TotalsOf reads counts.
 func TotalsOf(c Counts) Totals {
-	t := Totals{Requests: c.Total(), Classes: make(map[string]int64, NumClasses)}
+	t := Totals{Requests: c.Total(), Cached: c.Cached, Refused: c.Refused, Classes: make(map[string]int64, NumClasses)}
 	for i, n := range c.Classes {
 		t.Classes[classNames[i]] = n
 	}

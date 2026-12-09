@@ -108,6 +108,9 @@ type Release struct {
 	// it, recorded when it was written (#2895); nil when there was nothing
 	// to compare against.
 	Changes *ReleaseChanges `json:"changes,omitempty"`
+	// RenderID is the render of it the environment routed to serves (#2955),
+	// "" for the release's own files.
+	RenderID string `json:"-"`
 }
 
 // ReleaseChanges counts what a release changed from the one before it, by

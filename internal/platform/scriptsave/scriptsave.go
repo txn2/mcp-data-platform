@@ -184,7 +184,7 @@ func (r Result) Refused() bool { return r.Refusal != "" }
 // be evaluated and refused (#2919), so an author fixes them in one edit.
 func (g *Gate) Check(ctx context.Context, req Request) Result {
 	res := Result{Differences: []scriptbehavior.Difference{}, Replayed: []string{}, SharedCode: []scriptshare.Match{}}
-	res.Lint = scriptlint.Check(req.Source)
+	res.Lint = scriptlint.CheckEdit(req.Source, savedSource(req))
 	source := res.Lint.Source
 	var refused []string
 	refuse := func(why string) bool {
@@ -289,7 +289,7 @@ func (g *Gate) testRequest(req Request, source string) scripttest.Request {
 	return scripttest.Request{
 		Source: source, Name: req.Name, Destinations: g.Destinations,
 		Load:           rewritten(carriedFirst(req.Carried, g.Loader(req.Existing, req.Caller)), req.RecordingText),
-		MaxMemoryBytes: g.MaxMemoryBytes, Contracts: g.Contracts, Libraries: g.libraries(req.Caller),
+		MaxMemoryBytes: g.MaxMemoryBytes, Contracts: g.Contracts, RunRefused: scriptlint.RunRefused(savedSource(req)), Libraries: g.libraries(req.Caller),
 	}
 }
 
@@ -350,11 +350,7 @@ func (g *Gate) checkLibraries(ctx context.Context, req Request, source string) s
 			return refusal
 		}
 	}
-	previous := ""
-	if req.Existing != nil {
-		previous = req.Existing.Source
-	}
-	problems := scriptlib.CheckEdit(ctx, g.Libraries, source, previous, self)
+	problems := scriptlib.CheckEdit(ctx, g.Libraries, source, savedSource(req), self)
 	if len(problems) == 0 {
 		return ""
 	}
@@ -363,6 +359,14 @@ func (g *Gate) checkLibraries(ctx context.Context, req Request, source string) s
 		parts = append(parts, fmt.Sprintf("line %d: %s", p.Line, p.Message))
 	}
 	return "a load names a library that cannot be loaded, so the source was not saved: " + strings.Join(parts, " | ")
+}
+
+// savedSource is the source the save edits, "" for a new script.
+func savedSource(req Request) string {
+	if req.Existing == nil {
+		return ""
+	}
+	return req.Existing.Source
 }
 
 // kindChange refuses a save that would turn a script into a library: the

@@ -240,3 +240,21 @@ func TestCredentialed_OnlyTheOwnOriginGetsCredentials(t *testing.T) {
 		}
 	})
 }
+
+// A page that was given an upload link may PUT to it, with no credentials; no
+// other path takes a PUT from another origin.
+func TestCorsMiddleware_AnUploadLinkTakesAPut(t *testing.T) {
+	handler := Middleware(http.NotFoundHandler())
+	for path, want := range map[string]bool{"/api/v1/resources/uploads/token": true, "/api/v1/resources/abc": false, "/api/v1/resources/uploads": false} {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodOptions, path, http.NoBody)
+		req.Header.Set("Origin", "https://editor.example.com")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if got := strings.Contains(w.Header().Get("Access-Control-Allow-Methods"), "PUT"); got != want {
+			t.Errorf("%s takes a PUT: %t, want %t", path, got, want)
+		}
+		if w.Header().Get("Access-Control-Allow-Credentials") != "" {
+			t.Errorf("%s is answered with credentials", path)
+		}
+	}
+}

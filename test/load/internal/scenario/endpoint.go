@@ -149,11 +149,11 @@ func saveHandler(ctx context.Context, session *mcp.ClientSession, name, source s
 func call(ctx context.Context, session *mcp.ClientSession, tool string, args map[string]any) (map[string]any, error) {
 	res := mcpc.Call(ctx, session, tool, args)
 	if err := res.Err(); err != nil {
-		return nil, fmt.Errorf("endpoint-appdb setup: %s %v: %w", tool, args["command"], err)
+		return nil, fmt.Errorf("%s %v: %w", tool, args["command"], err)
 	}
 	out := map[string]any{}
 	if err := json.Unmarshal([]byte(res.Text), &out); err != nil {
-		return nil, fmt.Errorf("endpoint-appdb setup: %s %v answered %q: %w", tool, args["command"], res.Text, err)
+		return nil, fmt.Errorf("%s %v answered %q: %w", tool, args["command"], res.Text, err)
 	}
 	return out, nil
 }

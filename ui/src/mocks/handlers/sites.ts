@@ -102,9 +102,9 @@ function makeSites(): Site[] {
     ),
   ].map((st) => ({
     ...st,
-    media: st.name === "marketing" ? [media("/media/", "sites/marketing/media"), media("/downloads/", "sites/marketing/downloads")] : [],
+    media: st.name === "marketing" ? [media("/media/", "sites/marketing/media"), media("/downloads/", "sites/marketing/downloads"), media("/news/", "Newsroom/live", true)] : [],
     ...withApplication(st, st.name === "annual-report" ? { id: "app_reports", name: "reports" } : undefined),
-  }));
+  })).map((st) => (st.name === "marketing" ? { ...st, environments: st.environments.map(withContent) } : st));
 }
 
 // withApplication makes every environment of st a part of app (#2735), as the
@@ -148,8 +148,24 @@ function twoCharSite(): Site {
   });
 }
 
-function media(prefix: string, folder: string) {
-  return { prefix, scope: "global" as const, scope_id: "", folder, created_by: "jane.doe@example.com", created_at: at };
+/** An environment's pages from content (#2955): dev reads a folder of its own (#2956), and one of prod's records does not render. */
+function withContent(e: SiteEnvironment): SiteEnvironment {
+  const failures = e.name === "prod" ? [{ record: "posts/launch.json", line: 4, message: 'date: "next Tuesday" is not a date', since: at }] : [];
+  return {
+    ...e,
+    media: e.name === "dev" ? [media("/news/", "Newsroom/drafts", true)] : [],
+    shared_cache_seconds: e.name === "prod" ? 10 : 0,
+    content: { records: 1204, pages: 1318, rendered_at: at, failures },
+  };
+}
+
+function media(prefix: string, folder: string, content = false) {
+  return { prefix, scope: "global" as const, scope_id: "", folder, content, created_by: "jane.doe@example.com", created_at: at };
+}
+
+/** The folder an environment serves at a prefix, the site's with no environment. */
+function folderNow(s: Site, e: SiteEnvironment | undefined, prefix: string): string {
+  return (e?.media?.find((m) => m.prefix === prefix) ?? s.media?.find((m) => m.prefix === prefix))?.folder ?? "";
 }
 
 /** A media address as the server stores it, or why it cannot be one. */
@@ -196,6 +212,12 @@ const releases: SiteRelease[] = [
 ];
 // Release 9's previous release, 8, was removed before it was counted.
 delete releases[3]!.changes;
+
+/** What release 12's source holds or reads to no effect (#2960). */
+const WARNINGS = [
+  { file: "_data/authors.json", message: "Not read: a collection is a folder under _data. Move it into _data/authors/." },
+  { file: "blog/index.html", line: 14, message: "site.data.post has no folder _data/post. Did you mean posts?" },
+];
 
 /** The moves each release's page lists (#2895), newest first, as the server sends them. */
 const releaseMoves = (n: number) =>
@@ -322,7 +344,7 @@ export const siteHandlers = [
   http.patch(`${base}/:site`, async ({ params, request }) => {
     const s = find(params.site as string);
     if (!s) return missing();
-    const b = (await request.json()) as Partial<Site> & { media?: { prefix: string; scope: string; scope_id: string; folder: string }[] };
+    const b = (await request.json()) as Partial<Site> & { media?: { prefix: string; scope: string; scope_id: string; folder: string; content?: boolean }[] };
     if (b.media) {
       if (!s.permissions.manage) return HttpResponse.json({ detail: "you do not have permission to do this on this site" }, { status: 403 });
       const next = [];
@@ -331,7 +353,7 @@ export const siteHandlers = [
         if (typeof prefix !== "string") return HttpResponse.json(prefix, { status: 422 });
         if (m.folder.startsWith("reports/")) return HttpResponse.json({ detail: `there is no folder ${m.folder} in that library that you can read` }, { status: 422 });
         const kept = s.media?.find((x) => x.prefix === prefix && x.folder === m.folder);
-        next.push(kept ?? { ...media(prefix, m.folder), scope: m.scope as "global", scope_id: m.scope_id, created_by: "admin@example.com" });
+        next.push(kept && kept.content === !!m.content ? kept : { ...media(prefix, m.folder, m.content), scope: m.scope as "global", scope_id: m.scope_id, created_by: "admin@example.com" });
       }
       s.media = next;
       delete b.media;
@@ -355,7 +377,7 @@ export const siteHandlers = [
       { path: "index.html", content_type: "text/html", size: 38000, gzip_size: 9000, brotli_size: 7000 },
       { path: "404.html", content_type: "text/html", size: 6000 },
     ];
-    return HttpResponse.json({ ...r, files, deployments: releaseMoves(r.number) });
+    return HttpResponse.json({ ...r, files, deployments: releaseMoves(r.number), warnings: params.site === "marketing" && r.number === 12 ? WARNINGS : [] });
   }),
   http.get(`${base}/:site/compare`, ({ request }) => {
     const q = new URL(request.url).searchParams;
@@ -472,7 +494,8 @@ export const siteHandlers = [
     const b = (await request.json()) as {
       requires_approval?: boolean; public?: boolean; internal_view?: boolean; keep_releases?: number | "default"; after?: string;
       status?: "online" | "offline" | "redirect"; message?: string; back_at?: string; redirect_to?: string; keep_path?: boolean; rename_to?: string; who_may_release?: "anyone" | "people";
-      access?: "platform" | "application";
+      access?: "platform" | "application"; shared_cache_seconds?: number;
+      media?: { prefix: string; scope: "global" | "user" | "persona" | ""; scope_id: string; folder: string }[];
     };
     const name = params.name as string;
     const named = s.environments.find((x) => x.name === name);
@@ -507,6 +530,20 @@ export const siteHandlers = [
         });
       }
     }
+    if (b.media && named) {
+      const changes = b.media.map((m) => `${m.prefix} from global:${folderNow(s, named, m.prefix)} to global:${m.folder || folderNow(s, undefined, m.prefix)}`);
+      if (named.requires_approval && !s.permissions.delete) {
+        return HttpResponse.json({
+          site: s, status: "awaiting_approval",
+          approval: { id: "apr_site_folder", subject_kind: "site_environment", purpose: "site_folder", status: "pending", rendering: changes.join("\n") },
+        });
+      }
+      for (const m of b.media) {
+        named.media = (named.media ?? []).filter((x) => x.prefix !== m.prefix);
+        if (m.folder) named.media.push({ ...media(m.prefix, m.folder), scope: m.scope || "global", scope_id: m.scope_id });
+      }
+    }
+    if (b.shared_cache_seconds !== undefined && named) named.shared_cache_seconds = b.shared_cache_seconds;
     if (b.access !== undefined && named) named.access = b.access;
     if (b.keep_releases !== undefined && !s.permissions.own) return HttpResponse.json({ detail: "you do not have permission to do this on this site" }, { status: 403 });
     let e = s.environments.find((x) => x.name === name);

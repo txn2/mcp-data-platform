@@ -23,6 +23,10 @@ const (
 	DefaultCrawlBytes      = int64(512 << 20)
 	DefaultMemoryCache     = int64(256 << 20)
 	DefaultDiskCache       = int64(2 << 30)
+	// DefaultMaxConcurrent and DefaultMaxConcurrentPerSite bound the site
+	// requests a replica works on at once (#2965).
+	DefaultMaxConcurrent        = 1024
+	DefaultMaxConcurrentPerSite = 256
 	// DefaultKeepReleases is how many releases each environment keeps when
 	// neither it nor the deployment says otherwise (#2602).
 	DefaultKeepReleases = 50
@@ -56,7 +60,12 @@ type Config struct {
 	MaxFileBytes    int64       `yaml:"max_file_bytes"`
 	MaxReleaseBytes int64       `yaml:"max_release_bytes"`
 	Cache           CacheConfig `yaml:"cache"`
-	Crawl           CrawlConfig `yaml:"crawl"`
+	// MaxConcurrent is how many site requests a replica works on at once, and
+	// MaxConcurrentPerSite how many of them for one site (#2965); a request
+	// past either is answered 503.
+	MaxConcurrent        int         `yaml:"max_concurrent_requests"`
+	MaxConcurrentPerSite int         `yaml:"max_concurrent_requests_per_site"`
+	Crawl                CrawlConfig `yaml:"crawl"`
 	// Releases is how many releases an environment keeps, and the sweep that
 	// prunes the rest (#2602).
 	Releases ReleasesConfig `yaml:"releases"`
@@ -277,6 +286,12 @@ func (c Config) Limits() Config {
 	}
 	if c.Crawl.MaxBytes <= 0 {
 		c.Crawl.MaxBytes = DefaultCrawlBytes
+	}
+	if c.MaxConcurrent <= 0 {
+		c.MaxConcurrent = DefaultMaxConcurrent
+	}
+	if c.MaxConcurrentPerSite <= 0 {
+		c.MaxConcurrentPerSite = DefaultMaxConcurrentPerSite
 	}
 	if c.Cache.MemoryBytes <= 0 {
 		c.Cache.MemoryBytes = DefaultMemoryCache

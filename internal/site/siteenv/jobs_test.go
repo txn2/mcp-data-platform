@@ -1,4 +1,4 @@
-package sitesvc
+package siteenv
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
 
 // awaitJob waits for a job's goroutine to record how it ended. It never sleeps:
@@ -25,24 +26,24 @@ func awaitJob(t *testing.T, store *memStore) site.Job {
 	}
 }
 
-func readFiles(files ...InputFile) func(context.Context) ([]InputFile, error) {
-	return func(context.Context) ([]InputFile, error) { return files, nil }
+func readFiles(files ...sitesvc.InputFile) func(context.Context) ([]sitesvc.InputFile, error) {
+	return func(context.Context) ([]sitesvc.InputFile, error) { return files, nil }
 }
 
 type ctxKey struct{}
 
 func TestStartPublish_RunsApartFromTheRequest(t *testing.T) {
-	svc, store, _, _ := fixture(t)
+	svc, store, _ := fixture(t)
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), ctxKey{}, "jane"))
 	proceed := make(chan struct{})
 	var readErr error
 	var who any
 	job, err := svc.StartPublish(ctx, owner, PublishJob{
 		Site: "marketing", Source: "upload", Note: "first",
-		Read: func(c context.Context) ([]InputFile, error) {
+		Read: func(c context.Context) ([]sitesvc.InputFile, error) {
 			<-proceed
 			readErr, who = c.Err(), c.Value(ctxKey{})
-			return []InputFile{page("index.html")}, nil
+			return []sitesvc.InputFile{page("index.html")}, nil
 		},
 	})
 	require.NoError(t, err)
@@ -76,7 +77,7 @@ func TestStartPublish_RefusesInTheRequest(t *testing.T) {
 	ctx := context.Background()
 	cases := []struct {
 		name  string
-		actor Actor
+		actor sitesvc.Actor
 		in    PublishJob
 		want  error
 	}{
@@ -85,8 +86,8 @@ func TestStartPublish_RefusesInTheRequest(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc, store, _, _ := fixture(t)
-			tc.in.Read = func(context.Context) ([]InputFile, error) {
+			svc, store, _ := fixture(t)
+			tc.in.Read = func(context.Context) ([]sitesvc.InputFile, error) {
 				t.Error("a refused job reads nothing")
 				return nil, nil
 			}
@@ -98,16 +99,16 @@ func TestStartPublish_RefusesInTheRequest(t *testing.T) {
 
 	for _, env := range []string{envProd, "stage", "qa"} {
 		t.Run("an environment other than dev: "+env, func(t *testing.T) {
-			svc, store, _, _ := fixture(t)
+			svc, store, _ := fixture(t)
 			_, err := svc.StartPublish(ctx, admin, PublishJob{Site: "marketing", Environment: env, Read: readFiles()})
-			var r *RefusedError
+			var r *sitesvc.RefusedError
 			require.ErrorAs(t, err, &r)
 			assert.Contains(t, r.Msg, "is read-only")
 			assert.Empty(t, store.jobs)
 		})
 	}
 	t.Run("the job cannot be recorded", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		boom := errors.New("down")
 		store.failJob = boom
 		_, err := svc.StartPublish(ctx, owner, PublishJob{Site: "marketing", Read: readFiles()})
@@ -120,20 +121,20 @@ func TestStartPublish_EachWayItEnds(t *testing.T) {
 	const secret = "dial tcp 10.1.2.3:5432: password authentication failed for user admin"
 	cases := []struct {
 		name      string
-		read      func(context.Context) ([]InputFile, error)
+		read      func(context.Context) ([]sitesvc.InputFile, error)
 		wantError string
 	}{
-		{"a read that is refused says why", func(context.Context) ([]InputFile, error) {
-			return nil, &RefusedError{Msg: "the archive is not a zip"}
+		{"a read that is refused says why", func(context.Context) ([]sitesvc.InputFile, error) {
+			return nil, &sitesvc.RefusedError{Msg: "the archive is not a zip"}
 		}, "the archive is not a zip"},
-		{"a read that breaks is said in general terms", func(context.Context) ([]InputFile, error) {
+		{"a read that breaks is said in general terms", func(context.Context) ([]sitesvc.InputFile, error) {
 			return nil, errors.New(secret)
 		}, jobBroke},
 		{"a publish that is refused says why", readFiles(), "holds no files"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc, store, _, _ := fixture(t)
+			svc, store, _ := fixture(t)
 			_, err := svc.StartPublish(ctx, owner, PublishJob{Site: "marketing", Read: tc.read})
 			require.NoError(t, err)
 			done := awaitJob(t, store)
@@ -146,7 +147,7 @@ func TestStartPublish_EachWayItEnds(t *testing.T) {
 	}
 
 	t.Run("a job whose end cannot be recorded is logged", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		store.failFinish = errors.New("down")
 		_, err := svc.StartPublish(ctx, owner, PublishJob{Site: "marketing", Read: readFiles(page("a.html"))})
 		require.NoError(t, err)
@@ -155,13 +156,13 @@ func TestStartPublish_EachWayItEnds(t *testing.T) {
 }
 
 func TestStartCopy_PublishesWhatItBroughtAcross(t *testing.T) {
-	svc, store, _, _ := fixture(t)
+	svc, store, _ := fixture(t)
 	skipped := []site.Skipped{{Address: "/gone", Reason: "answered 404"}}
 	job, err := svc.StartCopy(context.Background(), owner, CopyJob{
 		Site: "marketing", Source: "https://old.example.org/", Note: "moved",
 		Copy: func(_ context.Context, progress func(CopyStats) bool) (*CopyResult, error) {
 			assert.False(t, progress(CopyStats{Pages: 1, Known: 4, Bytes: 9, Redirects: 2, Skipped: 1}), "nothing asked it to stop")
-			return &CopyResult{Files: []InputFile{page("index.html")}, Pages: 3, Redirects: 2, Skipped: skipped}, nil
+			return &CopyResult{Files: []sitesvc.InputFile{page("index.html")}, Pages: 3, Redirects: 2, Skipped: skipped}, nil
 		},
 	})
 	require.NoError(t, err)
@@ -181,7 +182,7 @@ func TestStartCopy_PublishesWhatItBroughtAcross(t *testing.T) {
 
 func TestStartCopy_StoppedOnRequest(t *testing.T) {
 	ctx := context.Background()
-	svc, store, _, _ := fixture(t)
+	svc, store, _ := fixture(t)
 	proceed := make(chan struct{})
 	stopped := make(chan bool, 1)
 	job, err := svc.StartCopy(ctx, owner, CopyJob{
@@ -209,7 +210,7 @@ func TestStartCopy_StoppedOnRequest(t *testing.T) {
 func TestStartCopy_Failures(t *testing.T) {
 	ctx := context.Background()
 	t.Run("a copy that breaks", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		_, err := svc.StartCopy(ctx, owner, CopyJob{
 			Site: "marketing",
 			Copy: func(context.Context, func(CopyStats) bool) (*CopyResult, error) {
@@ -222,7 +223,7 @@ func TestStartCopy_Failures(t *testing.T) {
 		assert.Equal(t, jobBroke, done.Error)
 	})
 	t.Run("a publish refused afterwards keeps the copy's counts", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		skipped := []site.Skipped{{Address: "/x", Reason: "answered 500"}}
 		_, err := svc.StartCopy(ctx, owner, CopyJob{
 			Site: "marketing",
@@ -239,13 +240,13 @@ func TestStartCopy_Failures(t *testing.T) {
 		assert.Equal(t, skipped, done.Skipped)
 	})
 	t.Run("refused in the request", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		_, err := svc.StartCopy(ctx, stranger, CopyJob{Site: "marketing"})
 		require.ErrorIs(t, err, site.ErrNotAllowed)
 		assert.Empty(t, store.jobs)
 	})
 	t.Run("the job cannot be recorded", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		boom := errors.New("down")
 		store.failJob = boom
 		_, err := svc.StartCopy(ctx, owner, CopyJob{Site: "marketing"})
@@ -257,7 +258,7 @@ func TestReporter_PacesWritesAndKeepsTheLastStop(t *testing.T) {
 	ctx := context.Background()
 	store := newMem()
 	store.jobs["sjob_1"] = &site.Job{ID: "sjob_1", Status: site.JobRunning}
-	r := &reporter{s: &Service{Store: store}, id: "sjob_1"}
+	r := &reporter{o: New(&sitesvc.Service{Store: store}), id: "sjob_1"}
 	set := func(n int) func(*site.JobProgress) { return func(p *site.JobProgress) { p.Done = n } }
 
 	assert.False(t, r.update(ctx, set(1), false), "the first report is written")
@@ -280,8 +281,8 @@ func TestReporter_PacesWritesAndKeepsTheLastStop(t *testing.T) {
 
 func TestFailed(t *testing.T) {
 	ctx := context.Background()
-	assert.Equal(t, site.JobResult{Status: site.JobFailed, Error: "why"}, failed(ctx, &RefusedError{Msg: "why"}))
-	wrapped := errors.Join(errors.New("context"), &RefusedError{Msg: "inner"})
+	assert.Equal(t, site.JobResult{Status: site.JobFailed, Error: "why"}, failed(ctx, &sitesvc.RefusedError{Msg: "why"}))
+	wrapped := errors.Join(errors.New("context"), &sitesvc.RefusedError{Msg: "inner"})
 	assert.Equal(t, "inner", failed(ctx, wrapped).Error, "a wrapped refusal is still a refusal")
 	assert.Equal(t, site.JobResult{Status: site.JobFailed, Error: jobBroke}, failed(ctx, errors.New("password=hunter2")))
 }
@@ -294,7 +295,7 @@ func TestJobOf(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("a job of the site", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		store.jobs["sjob_1"] = &site.Job{ID: "sjob_1", SiteID: siteID, Status: site.JobRunning, UpdatedAt: time.Now()}
 		got, err := svc.JobOf(ctx, "marketing", "sjob_1")
 		require.NoError(t, err)
@@ -302,7 +303,7 @@ func TestJobOf(t *testing.T) {
 		assert.Empty(t, got.Error)
 	})
 	t.Run("nobody has reported on it for a while", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		store.jobs["sjob_old"] = staleJob(site.JobRunning)
 		got, err := svc.JobOf(ctx, "marketing", "sjob_old")
 		require.NoError(t, err)
@@ -310,25 +311,25 @@ func TestJobOf(t *testing.T) {
 		assert.Equal(t, jobLost, got.Error)
 	})
 	t.Run("a job that finished long ago stays finished", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		store.jobs["sjob_old"] = staleJob(site.JobDone)
 		got, err := svc.JobOf(ctx, "marketing", "sjob_old")
 		require.NoError(t, err)
 		assert.Equal(t, site.JobDone, got.Status)
 	})
 	t.Run("another site's job is not found", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		store.jobs["sjob_x"] = &site.Job{ID: "sjob_x", SiteID: "site_other", Status: site.JobRunning, UpdatedAt: time.Now()}
 		_, err := svc.JobOf(ctx, "marketing", "sjob_x")
 		require.ErrorIs(t, err, site.ErrNoJob)
 	})
 	t.Run("no such site", func(t *testing.T) {
-		svc, _, _, _ := fixture(t)
+		svc, _, _ := fixture(t)
 		_, err := svc.JobOf(ctx, "nope", "sjob_1")
 		require.ErrorIs(t, err, site.ErrNotFound)
 	})
 	t.Run("no such job", func(t *testing.T) {
-		svc, _, _, _ := fixture(t)
+		svc, _, _ := fixture(t)
 		_, err := svc.JobOf(ctx, "marketing", "sjob_none")
 		require.ErrorIs(t, err, site.ErrNoJob)
 	})
@@ -336,7 +337,7 @@ func TestJobOf(t *testing.T) {
 
 func TestActiveJobs(t *testing.T) {
 	ctx := context.Background()
-	svc, store, _, _ := fixture(t)
+	svc, store, _ := fixture(t)
 
 	none, err := svc.ActiveJobs(ctx, "marketing")
 	require.NoError(t, err)
@@ -369,15 +370,15 @@ func TestStopJob(t *testing.T) {
 	}
 
 	t.Run("someone who manages the site", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		grant(store, manager.Email, site.LevelManage)
 		store.jobs["sjob_1"] = live()
 		require.NoError(t, svc.StopJob(ctx, manager, "marketing", "sjob_1"))
 		assert.Equal(t, site.JobStopped, store.jobs["sjob_1"].Status)
 	})
-	for name, actor := range map[string]Actor{"a stranger": stranger, "a viewer": viewer, "an unverified owner": unverified(owner)} {
+	for name, actor := range map[string]sitesvc.Actor{"a stranger": stranger, "a viewer": viewer, "an unverified owner": unverified(owner)} {
 		t.Run(name, func(t *testing.T) {
-			svc, store, _, _ := fixture(t)
+			svc, store, _ := fixture(t)
 			grant(store, viewer.Email, site.LevelView)
 			store.jobs["sjob_1"] = live()
 			require.ErrorIs(t, svc.StopJob(ctx, actor, "marketing", "sjob_1"), site.ErrNotAllowed)
@@ -385,24 +386,33 @@ func TestStopJob(t *testing.T) {
 		})
 	}
 	t.Run("another site's job", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		store.jobs["sjob_x"] = &site.Job{ID: "sjob_x", SiteID: "site_other", Status: site.JobRunning, UpdatedAt: time.Now()}
 		require.ErrorIs(t, svc.StopJob(ctx, owner, "marketing", "sjob_x"), site.ErrNoJob)
 		assert.Equal(t, site.JobRunning, store.jobs["sjob_x"].Status)
 	})
 	t.Run("no such site", func(t *testing.T) {
-		svc, _, _, _ := fixture(t)
+		svc, _, _ := fixture(t)
 		require.ErrorIs(t, svc.StopJob(ctx, owner, "nope", "sjob_1"), site.ErrNotFound)
 	})
 	t.Run("no such job", func(t *testing.T) {
-		svc, _, _, _ := fixture(t)
+		svc, _, _ := fixture(t)
 		require.ErrorIs(t, svc.StopJob(ctx, owner, "marketing", "sjob_none"), site.ErrNoJob)
 	})
 	t.Run("the store refuses", func(t *testing.T) {
-		svc, store, _, _ := fixture(t)
+		svc, store, _ := fixture(t)
 		boom := errors.New("down")
 		store.jobs["sjob_1"] = live()
 		store.failStop = boom
 		require.ErrorIs(t, svc.StopJob(ctx, owner, "marketing", "sjob_1"), boom)
 	})
+}
+
+func page(path string) sitesvc.InputFile {
+	return sitesvc.InputFile{Path: path, Body: []byte("<p>" + path + "</p>")}
+}
+
+func unverified(a sitesvc.Actor) sitesvc.Actor {
+	a.EmailUnverified = true
+	return a
 }

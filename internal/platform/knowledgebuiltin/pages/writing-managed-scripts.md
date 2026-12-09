@@ -253,10 +253,12 @@ refresh or patch a dashboard you own the same way you would. An asset merely
 SHARED with you is not inherited, and `manage_asset list` from a script shows
 that script's outputs rather than your whole library.
 
-`run_script` and `manage_script run_draft` are the two refusals, and they are
-about runaway work rather than authority: a run waiting on a run it started
-holds a worker slot while it waits, and runs waiting on each other can hold
-every slot there is. Give the second script its own schedule.
+A run may not start another run, change a script or a handler, release a site or
+an application, or decide an approval. A save refuses a call to one of these that
+it can read in the source, and a test may declare its error but never a success.
+To start another script, write a row to an outbox table in an application
+database, have a webhook source read that table, and give the second script a
+webhook handler on that source.
 
 ## Reading an XML or SOAP answer
 

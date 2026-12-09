@@ -195,8 +195,14 @@ func newAppDBCaller(ctx context.Context) *appdbCaller {
 	if a == nil {
 		return nil
 	}
+	return newAppDBCallerOn(ctx, a)
+}
+
+// newAppDBCallerOn is the caller of a session on db: the one a run's session
+// and a script test's databases both make.
+func newAppDBCallerOn(ctx context.Context, db *AppDB) *appdbCaller {
 	return &appdbCaller{
-		ctx: ctx, db: a, authorized: make(map[string]string), txs: make(map[string]AppDBTx),
+		ctx: ctx, db: db, authorized: make(map[string]string), txs: make(map[string]AppDBTx),
 		cursors: make(map[string]AppDBCursor), apps: make(map[string]string),
 	}
 }
@@ -366,13 +372,17 @@ func (c *appdbCaller) inTx(ctx context.Context, name string, args map[string]any
 	}
 	switch name {
 	case AppDBCommit:
+		if NoWrites(c.ctx) {
+			tx.Rollback() // a rehearsal answers as the commit would and keeps nothing
+			return map[string]any{argTransaction: id, fieldCommitted: true}, nil
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, appdbRefusal(err)
 		}
-		return map[string]any{argTransaction: id, "committed": true}, nil
+		return map[string]any{argTransaction: id, fieldCommitted: true}, nil
 	case AppDBRollback:
 		tx.Rollback()
-		return map[string]any{argTransaction: id, "committed": false}, nil
+		return map[string]any{argTransaction: id, fieldCommitted: false}, nil
 	case AppDBTxBatch:
 		return c.txBatch(ctx, tx, args)
 	case AppDBSavepoint, AppDBRelease, AppDBRollbackTo:
@@ -945,3 +955,6 @@ func (c *appdbCaller) maintain(ctx context.Context, args map[string]any) (map[st
 	}
 	return map[string]any{"statement": out.Statement, "duration_ms": out.DurationMS}, nil
 }
+
+// fieldCommitted says whether a transaction that ended was committed.
+const fieldCommitted = "committed"

@@ -5,18 +5,20 @@ platform users: they sign in to the portal, and every order is written from
 `mcp.email`. This page builds one for the public: anyone with a browser
 browses, fills a cart, pays and is mailed, with no platform account.
 
-The preferred shape is a **site that calls JSON endpoints**. The storefront is
-a static site, plain pages or a single-page application, published like any
-other site; its environment is a part of the application, so its pages call
-the application's endpoints at `/endpoints/<name>` on the site's own address.
-The data, the rules and the side effects live in the application: its schema,
-its endpoints, its events and its schedule.
+**The pages are files; the endpoints do what only a server can.** The storefront is
+a static site. Its product pages, listing and sitemap are rendered from a content
+folder (mcp:knowledge_page:platform-building-a-website), so they are fast, are
+complete in the HTML and need no release when a price changes. Its `prod`
+environment is a part of the application, so a script on the page calls the
+application's JSON endpoint at `/endpoints/<name>` on the site's own address for
+the cart, the checkout and the sign-in, and nothing else.
 
 ```mermaid
 flowchart LR
-  V["Visitor"] -- "www.store.example" --> S["store-web site, prod<br/>pages, app.js, images"]
-  S -- "/endpoints/store-api" --> A["store-api endpoint<br/>JSON, cart cookie"]
+  V["Visitor"] -- "www.store.example" --> S["store-web site, prod<br/>product pages, app.js, images"]
+  S -- "cart, checkout, sign-in<br/>/endpoints/store-api" --> A["store-api endpoint<br/>JSON, cart cookie"]
   A --> D[("store schema<br/>products, carts,<br/>orders, mails")]
+  D --> C["store-catalog<br/>every 5 minutes"] -- "a file per product" --> F["sites/store"] -- "rendered" --> S
   D -- "outbox" --> M["store-mail<br/>per event, and every 10 minutes"]
   M -- "api connection" --> X["mail provider"]
   P["processor"] -- "signed callback" --> W["webhook source<br/>store-payments"] --> Y["store-paid"] --> D
@@ -149,7 +151,7 @@ schema as their search path.
 
 ## 2. The JSON API
 
-One endpoint answers the whole API. Its path ends in a catch-all, so the
+One endpoint answers the cart, the checkout and the sign-in. Its path ends in a catch-all, so the
 handler reads the rest of the path as `req["params"]["route"]` and routes it.
 Save it as `store-api`, add it to the application (`manage_application add_part
 kind=script`), and bind it:
@@ -165,8 +167,7 @@ ORIGIN = "https://www.store.example"
 SIGN_IN_KEY = "store-sign-in"
 UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
-PRODUCTS = "SELECT slug, name, price, image FROM products ORDER BY name"
-PRODUCT = "SELECT slug, name, price, image FROM products WHERE slug = :slug"
+A_PRODUCT = "SELECT slug FROM products ORDER BY slug LIMIT 1"
 NEW_CART = "INSERT INTO carts DEFAULT VALUES RETURNING id"
 CART = "SELECT jsonb_array_length(lines) AS items FROM carts WHERE id = CAST(:cart AS uuid)"
 ADD_LINE = """
@@ -203,13 +204,6 @@ def cart_of(req):
 def body_of(req, key):
     """One field of the JSON body as trimmed text, empty when it is absent."""
     return str((req["json"] or {}).get(key, "")).strip()
-
-def list_products(_req, rest):
-    """Every product, or the one rest names."""
-    if not rest:
-        return answer(platform.query(PRODUCTS, connection = CONNECTION)["rows"])
-    rows = platform.query(PRODUCT, connection = CONNECTION, params = {"slug": rest})["rows"]
-    return answer(rows[0]) if rows else answer({"error": "no such product"}, 404)
 
 def cart_items(req, _rest):
     """The visitor's cart, or a product a POST adds to it, making the cart first when they have none."""
@@ -274,24 +268,14 @@ def sign_in(req, rest):
     platform.execute(QUEUE_MAIL, connection = CONNECTION, params = {"to": email, "subject": "Your sign-in link", "body": body})
     return answer({"sent": True})
 
-def sitemap(_req, _rest):
-    """sitemap.xml: the home page and every product page, which robots.txt names."""
-    rows = platform.query(PRODUCTS, connection = CONNECTION)["rows"]
-    urls = [ORIGIN + "/"] + [ORIGIN + "/products/" + p["slug"] for p in rows]
-    entries = "".join(["<url><loc>" + u + "</loc></url>" for u in urls])
-    doc = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" + entries + "</urlset>"
-    return {"headers": {"Content-Type": "application/xml"}, "body": doc}
-
 def not_found(_req, _rest):
     """What any other path answers."""
     return answer({"error": "not found"}, 404)
 
 ROUTES = {
-    "products": list_products,
     "cart": cart_items,
     "checkout": check_out,
     "signin": sign_in,
-    "sitemap.xml": sitemap,
 }
 
 def handle(req):
@@ -313,11 +297,8 @@ def visit(route, method = "GET", body = None, cart = ""):
     return {"method": method, "params": {"route": route}, "json": body, "cookies": cookies, "caller": None}
 
 def main():
-    """Walks one visitor through the API: browse, fill a cart, check out, ask for a sign-in link."""
-    listed = handle(visit("products"))["json"]
-    slug = listed[0]["slug"]
-    handle(visit("products/" + slug))
-    handle(visit("products/none"))
+    """Walks one visitor through the API: fill a cart, check out, ask for a sign-in link."""
+    slug = platform.query(A_PRODUCT, connection = CONNECTION)["rows"][0]["slug"]
     cart = handle(visit("cart", "POST", {"slug": slug}))["cookies"][0]["value"]
     handle(visit("cart", "POST", {"slug": slug}, cart))
     handle(visit("cart", "GET", None, cart))
@@ -326,46 +307,150 @@ def main():
     handle(visit("signin", "POST", {"email": "draft@example.com"}, cart))
     handle(visit("signin/verify", "POST", {"token": "not-a-token"}))
     handle(visit("signin"))
-    handle(visit("sitemap.xml"))
     handle(visit("nowhere"))
     platform.result({"order": order["json"]["order"]})
 ```
 
-## 3. The storefront, a site
+## 3. The catalog, a file per product
 
-The storefront is a site (`manage_site create name=store-web`) whose files are
-published into `dev` and promoted. It can be plain pages, a site rendered from
-`_layouts` at publish, or, as here, a single-page application: one shell page
-and a script that renders each route from the API. Its `prod` environment is a
-part of the application (`manage_application add_part kind=site
-part_id=store-web/prod release_mode=coupled`), which is what lets its pages call
-`/endpoints/store-api/...` on the site's own address. Coupled makes every
+`store-catalog` writes each product's file into a folder the site renders, when the
+product changes. Save it, run it once, and give it a schedule (`handler_set
+kind=schedule cron="*/5 * * * *" timezone=UTC`):
+
+```python
+CONNECTION = "orders"
+FOLDER = "sites/store/products"
+
+PRODUCTS = "SELECT slug, name, price, image FROM products ORDER BY slug"
+
+def address(slug):
+    """Where a product's file is."""
+    return {"scope": "global", "path": FOLDER, "filename": slug + ".json"}
+
+def write(product):
+    """Writes a product's file, which is its page."""
+    platform.call("manage_resource", dict(address(product["slug"]),
+        action = "create",
+        if_exists = "replace",
+        display_name = product["name"],
+        description = "A product page of the store",
+        content_type = "application/json",
+        index = "none",
+        content = json.encode(product),
+    ))
+
+def remove(slug):
+    """Takes a product's page off the site."""
+    platform.call("manage_resource", dict(address(slug), action = "delete", force = True))
+
+def main():
+    """Writes the products that changed since the last run and removes the ones that are gone."""
+    rows = platform.query(PRODUCTS, connection = CONNECTION)["rows"]
+    before = run.state.get("files", {})
+    now = {p["slug"]: hash.sha256(json.encode(p)) for p in rows}
+    changed = [p for p in rows if before.get(p["slug"]) != now[p["slug"]]]
+    gone = [slug for slug in before if slug not in now]
+    for product in changed:
+        write(product)
+    for slug in gone:
+        remove(slug)
+    platform.save_state({"files": now})
+    platform.result({"written": len(changed), "removed": len(gone)})
+
+def test_only_what_changed_is_written():
+    """A new product is written, one no longer sold is removed, and one that did not change is left alone."""
+    testing.database(CONNECTION, schemas = ["store"])
+    platform.execute("DELETE FROM products", connection = CONNECTION)
+    platform.execute("INSERT INTO products VALUES ('mug', 'Mug', 12.50, 'mug.png'), ('tee', 'Tee', 20, 'tee.png')", connection = CONNECTION)
+    mug = [p for p in platform.query(PRODUCTS, connection = CONNECTION)["rows"] if p["slug"] == "mug"][0]
+    testing.answer("manage_resource", {}, {"reference": "mcp:resource:1"}, times = 2)
+    testing.set_run(state = {"files": {"mug": hash.sha256(json.encode(mug)), "hat": "old"}})
+    main()
+    calls = [(c.args["action"], c.args["filename"]) for c in testing.outputs().calls if c.tool == "manage_resource"]
+    assert.eq(calls, [("create", "tee.json"), ("delete", "hat.json")])
+    assert.eq(testing.outputs().result, {"written": 1, "removed": 1})
+    assert.eq(sorted(testing.outputs().state["files"]), ["mug", "tee"])
+```
+
+## The storefront, a site
+
+Create the site (`manage_site create name=store-web`) and have it render the folder:
+
+```
+manage_site command=update site=store-web
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/store","content":true}]
+```
+
+Its `prod` environment is a part of the application (`manage_application add_part
+kind=site part_id=store-web/prod release_mode=coupled`), which is what lets its pages
+call `/endpoints/store-api/...` on the site's own address. Coupled makes every
 release ship it; a part added without `release_mode` is linked and moves only by
-`manage_site promote`.
+`manage_site promote`. Publish these files into `dev`. The layout:
 
-`index.html` is the shell every route answers with:
-
-```html
+```html _layouts/store.html
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Store</title>
+<title>{{ item.name | default: page.title }}</title>
+<meta property="og:title" content="{{ item.name | default: page.title }}">
+<script type="module" src="/app.js"></script>
 </head>
 <body>
-<main id="app">Loading the store...</main>
-<script type="module" src="/app.js"></script>
+<header><a href="/">Store</a> <a href="/cart">Your cart</a></header>
+<main>{{ content }}</main>
 </body>
 </html>
 ```
 
-`app.js` renders the route from the API:
+The home page, a page for each product, the cart and the sign-in:
+
+```html index.html
+---
+layout: store
+title: Store
+---
+<h1>Store</h1>
+{% for product in site.data.products %}<p><a href="/products/{{ product.slug }}">{{ product.name }}</a> ${{ product.price }}</p>
+{% endfor %}
+```
+
+```html product.html
+---
+layout: store
+for_each: products
+permalink: /products/{{ item.slug }}.html
+---
+<h1>{{ item.name }}</h1>
+<img src="/images/{{ item.image }}" alt="{{ item.name }}">
+<p>${{ item.price }}</p>
+<button type="button" data-add="{{ item.slug }}">Add to cart</button>
+```
+
+```html cart.html
+---
+layout: store
+title: Your cart
+---
+<h1>Your cart</h1>
+<p id="items"></p>
+<form id="checkout"><input name="email" type="email" placeholder="you@example.com" aria-label="Email" required><button>Check out</button></form>
+```
+
+```html signin.html
+---
+layout: store
+title: Sign in
+---
+<p id="signin">Signing you in...</p>
+```
+
+`app.js` does what needs the server:
 
 ```javascript
-// app.js: the storefront, one page that renders each route from the store's API.
-const app = document.getElementById("app");
-const money = (v) => "$" + Number(v).toFixed(2);
+// app.js: the cart, the checkout and the sign-in. Every page is complete without it.
+const find = (selector) => document.querySelector(selector);
 
 function api(path, body) {
   const init = body === undefined ? {} : {
@@ -376,68 +461,49 @@ function api(path, body) {
   return fetch("/endpoints/store-api/" + path, init).then((r) => r.json());
 }
 
-function el(tag, text, attrs = {}) {
-  const node = Object.assign(document.createElement(tag), attrs);
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+const add = find("[data-add]");
+if (add) add.onclick = async () => {
+  const cart = await api("cart", { slug: add.dataset.add });
+  add.textContent = "In your cart: " + cart.items;
+};
 
-async function home() {
-  const items = await api("products");
-  app.replaceChildren(el("h1", "Store"), ...items.map((p) => el("a", p.name, { href: "/products/" + p.slug })));
-}
+const items = find("#items");
+if (items) items.textContent = (await api("cart")).items + " items";
 
-async function product(slug) {
-  const p = await api("products/" + encodeURIComponent(slug));
-  if (p.error) return location.replace("/404.html");
-  const add = el("button", "Add to cart", { type: "button" });
-  add.onclick = async () => {
-    const cart = await api("cart", { slug: p.slug });
-    add.textContent = "In your cart: " + cart.items;
-  };
-  app.replaceChildren(el("h1", p.name), el("img", undefined, { src: "/images/" + p.image, alt: p.name }), el("p", money(p.price)), add);
-}
+const checkout = find("#checkout");
+if (checkout) checkout.onsubmit = async (event) => {
+  event.preventDefault();
+  const order = await api("checkout", { email: checkout.email.value });
+  items.textContent = order.error || "Order " + order.order + " is placed: $" + order.total;
+};
 
-async function cart() {
-  const current = await api("cart");
-  const email = el("input", undefined, { type: "email", placeholder: "you@example.com", required: true });
-  const pay = el("button", "Check out", { type: "button" });
-  pay.onclick = async () => {
-    const order = await api("checkout", { email: email.value });
-    app.replaceChildren(el("p", order.error || "Order " + order.order + " is placed: " + money(order.total)));
-  };
-  app.replaceChildren(el("h1", "Your cart"), el("p", current.items + " items"), email, pay);
+const signIn = find("#signin");
+if (signIn) {
+  const done = await api("signin/verify", { token: new URLSearchParams(location.search).get("token") });
+  signIn.textContent = done.error || "You are signed in as " + done.email + ".";
 }
-
-async function signIn() {
-  const token = new URLSearchParams(location.search).get("token");
-  const done = await api("signin/verify", { token });
-  app.replaceChildren(el("p", done.error || "You are signed in as " + done.email + "."));
-}
-
-const path = location.pathname;
-if (path === "/") home();
-else if (path.startsWith("/products/")) product(path.slice("/products/".length));
-else if (path === "/cart" || path === "/checkout") cart();
-else if (path === "/signin") signIn();
-else location.replace("/404.html");
 ```
 
-`_redirects` answers each of the application's routes with the shell, in
-place: a rule with status 200 is a rewrite, so the address the visitor typed
-stays and the file named answers it. A path nothing matches answers the site's
-`404.html` with status 404.
+`sitemap.xml` is rendered with the products, so it never goes stale:
+
+```xml
+---
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://www.store.example/</loc></url>
+{% for product in site.data.products %}<url><loc>https://www.store.example/products/{{ product.slug }}</loc></url>
+{% endfor -%}
+</urlset>
+```
+
+and `robots.txt` names it:
 
 ```text
-/products/* /index.html 200
-/cart /index.html 200
-/checkout /index.html 200
-/signin /index.html 200
+User-agent: *
+Allow: /
+Sitemap: https://www.store.example/sitemap.xml
 ```
-
-A single-page application that owns every path writes `/* /index.html 200`
-instead; a file the release holds (`app.js`, `robots.txt`) always answers
-itself first.
 
 `_headers` sets the policy every page is served with. It names the payment
 processor's script, its hosted card fields and its API, and nothing else:
@@ -448,16 +514,7 @@ processor's script, its hosted card fields and its API, and nothing else:
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
-`robots.txt` names the sitemap the API builds from the products, so it never
-goes stale:
-
-```text
-User-agent: *
-Allow: /
-Sitemap: https://www.store.example/endpoints/store-api/sitemap.xml
-```
-
-and `404.html` is the not-found page:
+`404.html` is the not-found page:
 
 ```html
 <!doctype html>
@@ -465,16 +522,12 @@ and `404.html` is the not-found page:
 <body><h1>We could not find that page.</h1><a href="/">Back to the store</a></body></html>
 ```
 
-Product images ship with the site's release, under `images/` and named with a
-hash of their content (`images/tee.3f2a9c1b.png`, which a build tool writes).
-A release never changes, so on a public domain a name carrying a hash is
-served `Cache-Control: public, max-age=31536000, immutable` and a browser
-never asks for it again; a new image is a new name in the next release. The
-images are on the site's own address, so `img-src 'self'` covers them. A file
-that changes without a release, such as a price list replaced in place, belongs
-in a mounted media folder instead (`manage_site update media=[...]`), which is
-revalidated on every request because its content can change under the same
-name.
+Product images ship with the site's release under `images/`, named with a hash of
+their content (`images/tee.3f2a9c1b.png`), or live in a mounted media folder when
+staff add them. Either way a name carrying a hash is kept by browsers for good
+(`Cache-Control: immutable`) on
+a public domain, and a new image is a new name. Make each in several sizes:
+mcp:knowledge_page:platform-fast-sites.
 
 Publish the files with `manage_site publish site=store-web files=[...]` into
 `dev`, check them at the dev address, and the application's `release` moves
@@ -681,17 +734,14 @@ An application served by its page endpoints rather than by a site takes a
 hostname of its own the same way, `manage_site add_domain
 hostname=www.store.example application=store public=true`.
 
-## 10. Pages rendered on the server
+## 10. Pages an endpoint builds
 
-Search engines run a page's script, but a page that must be readable without it
-(a product page shared to a service that does not run script, or one whose
-first paint must not wait for the API) can be rendered on the server: an
-endpoint bound with `response_mode: "page"` on the application's own address,
-whose path ends in a catch-all, answers every path with HTML it builds, and its
-content policy lists the sites the page frames, calls and posts to
-(`page_frame_origins`, `page_connect_origins`, `page_form_origins`). See
-mcp:knowledge_page:platform-pages-and-sites. The JSON API, the schema and
-everything else on this page stay the same.
+Only a page that differs for each visitor, or must be right to the second, is built
+by an endpoint: one bound with `response_mode: "page"` on the application's own
+address, whose path ends in a catch-all. Its content policy lists the sites the page
+frames, calls and posts to (`page_frame_origins`, `page_connect_origins`,
+`page_form_origins`). See mcp:knowledge_page:platform-pages-and-sites. A catalog, a
+post or a listing never is: each visit would run a script to make the same page.
 
 Both the JSON API and a rendered page are sent brotli or gzip when the browser
 accepts it and the answer is text of 1 KiB or more, with nothing to set. An
@@ -701,7 +751,7 @@ as it is, so a secret is never compressed beside text a visitor can choose.
 ## 11. The same pieces for other sites
 
 - **A marketing site**: a static site, its layout rendered from `_layouts` at
-  publish, images in a mounted media folder, `_redirects` for old addresses,
+  publish, its news from a content folder, images in a mounted media folder, `_redirects` for old addresses,
   `_headers` for its policy, and a public domain. It needs no application.
 - **A company intranet**: a site whose environments stay private. Every
   address asks for the platform's sign-in and opens only to the people and
@@ -712,13 +762,14 @@ as it is, so a secret is never compressed beside text a visitor can choose.
 - **A partner portal**: a site whose people sign in with the partner's own
   provider (see People your own identity provider signs in above), its
   permissions in the application's own table keyed on `issuer` and `subject`.
-- **A single-page application**: one shell page, `/* /index.html 200` in
-  `_redirects`, and the API it calls on its own address, as above.
+- **A single-page application**, for a tool people work in rather than pages they
+  read: one shell page, `/* /index.html 200` in `_redirects`, and the API it calls
+  on its own address.
 
 ## 12. The release
 
-Add the parts (the schema, `store-api`, `store-signin`, `store-mail`,
-`store-paid`, the two webhook sources, and `store-web/prod` with
+Add the parts (the schema, `store-api`, `store-catalog`, `store-signin`,
+`store-mail`, `store-paid`, the two webhook sources, and `store-web/prod` with
 `release_mode=coupled`) and `release`, as on
 mcp:knowledge_page:platform-applications. The endpoints, events and schedule
 then run the pinned versions, the release moves `store-web`'s `prod` to the

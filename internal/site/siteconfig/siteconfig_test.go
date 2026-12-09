@@ -26,7 +26,7 @@ func TestLimits_FillsEveryUnsetBound(t *testing.T) {
 	for name, c := range map[string]Config{
 		"zero": {},
 		"negative": {
-			MaxFiles: -1, MaxFileBytes: -1, MaxReleaseBytes: -1,
+			MaxFiles: -1, MaxFileBytes: -1, MaxReleaseBytes: -1, MaxConcurrent: -1, MaxConcurrentPerSite: -1,
 			Crawl: CrawlConfig{MaxPages: -1, MaxBytes: -1},
 			Cache: CacheConfig{MemoryBytes: -1, DiskBytes: -1},
 		},
@@ -46,7 +46,7 @@ func TestLimits_FillsEveryUnsetBound(t *testing.T) {
 
 func TestLimits_KeepsWhatIsSet(t *testing.T) {
 	c := Config{
-		PagesDomain: "pages.example.net", MaxFiles: 7, MaxFileBytes: 8, MaxReleaseBytes: 9,
+		PagesDomain: "pages.example.net", MaxFiles: 7, MaxFileBytes: 8, MaxReleaseBytes: 9, MaxConcurrent: 14, MaxConcurrentPerSite: 15,
 		Crawl: CrawlConfig{MaxPages: 10, MaxBytes: 11},
 		Cache: CacheConfig{MemoryBytes: 12, DiskBytes: 13, Dir: "/var/cache/sites"},
 	}

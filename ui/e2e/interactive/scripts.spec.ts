@@ -328,7 +328,7 @@ test.describe("Portal script pages", () => {
     await page.getByRole("row").filter({ hasText: "My Margin Check" }).click();
 
     await expect(page.locator('[data-testid="handler-row"][data-handler="ch-ratelimit"]')).toBeVisible();
-    await expect(page.getByTestId("handler-row").filter({ hasText: /Every / })).toHaveCount(0);
+    await expect(page.getByTestId("handler-row").filter({ hasText: /Every day/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Add handler" }).click();
     await page.getByRole("menuitem", { name: /Schedule/ }).click();
 

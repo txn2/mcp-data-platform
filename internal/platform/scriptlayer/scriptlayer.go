@@ -45,6 +45,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/toolanswer"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -329,43 +330,23 @@ var errNotYours = errors.New("only a script's owner or an administrator can run,
 	"and state of it; its definition is readable by everyone with command=get, get_content, outline, stats, locate, " +
 	"diff, versions or list, and through search and fetch")
 
-// refuseReentrantRun refuses a run asked for from inside a run, naming what was
-// asked for.
+// refuseInRun refuses a call a run may never make when a run made it: the
+// rules, and why, are internal/runrefusal's, which a save reads too (#2961).
 //
-// This is a runaway-work guard, not an authorization rule. A script may call
-// every tool its author's persona authorizes (#1419), and run_script is one of
-// them — but a script that starts a run can start a script that starts a run,
-// and while Starlark has no while and no recursion, so a single run cannot
-// loop, a cycle ACROSS runs has nothing to stop it. It would also deadlock on
-// the way there: a run waiting on a run it queued holds one of the worker's
-// slots while it waits (internal/platform/scriptexec/worker.go), and once the
-// waiters hold every slot a replica admits, nothing is left to execute the
-// runs they wait on.
-//
-// The signal is PlatformContext.Source, which the run layer sets to
-// SourceScript for every call a run makes, so the guard covers a platform run
-// and a draft alike and needs nothing threaded through the interpreter.
-func refuseReentrantRun(ctx context.Context, what string) *mcp.CallToolResult {
+// Refusing a run from inside a run is a runaway-work guard, not an
+// authorization rule. A script may call every tool its author's persona
+// authorizes (#1419), but a script that starts a run can start a script that
+// starts a run, and a cycle ACROSS runs has nothing to stop it. It would also
+// deadlock: a run waiting on a run it queued holds one of the worker's slots
+// while it waits (internal/platform/scriptexec/worker.go).
+func refuseInRun(ctx context.Context, tool string, args map[string]any) *mcp.CallToolResult {
 	if !insideRun(ctx) {
 		return nil
 	}
-	return errorResult(what + " cannot be called from inside a script run: a run waiting on a run it started " +
-		"holds a worker slot while it waits, and runs waiting on each other can hold every slot there is. " +
-		"Do the work in this script, or give the second script its own schedule.")
-}
-
-// refuseScriptAuthoring refuses a command that would author, edit, delete or
-// schedule a script when it was issued from inside a run. See
-// scriptWritingCommands for why the surface is closed to a run rather than
-// merely the two execution verbs.
-func refuseScriptAuthoring(ctx context.Context, what string) *mcp.CallToolResult {
-	if !insideRun(ctx) {
-		return nil
+	if why := runrefusal.Reason(tool, args); why != "" {
+		return errorResult(why)
 	}
-	return errorResult(what + " cannot be called from inside a script run: a run may read the script " +
-		"surface but never change what exists or what will execute. A script that could write a script " +
-		"could schedule unbounded work, and a script that could edit itself would capture the roles it " +
-		"is running with as a new version's authority. Make the change from your own session.")
+	return nil
 }
 
 // insideRun reports whether the current call is one a managed-script run made.

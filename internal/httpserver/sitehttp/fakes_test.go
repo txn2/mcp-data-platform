@@ -169,6 +169,9 @@ func (m *memStore) SetEnvironment(_ context.Context, siteID, name string, set si
 	if set.RequiresApproval != nil {
 		e.RequiresApproval = *set.RequiresApproval
 	}
+	if set.SharedCacheSeconds != nil {
+		e.SharedCacheSeconds = *set.SharedCacheSeconds
+	}
 	if set.InternalView != nil {
 		e.InternalView = *set.InternalView
 	}

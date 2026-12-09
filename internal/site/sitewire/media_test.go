@@ -81,9 +81,9 @@ func TestMediaSource_FindsTheFileAMountedPathNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, none)
 
-	mock.ExpectQuery(regexp.QuoteMeta("FROM site_media WHERE site_id = $1")).WithArgs("site_1").
-		WillReturnRows(sqlmock.NewRows([]string{"prefix", "scope", "scope_id", "folder", "created_by", "created_at"}).AddRow("/media/", "global", "", "sites/m", "a", time.Now()))
-	mounts, err := src.Mounts(ctx, "site_1")
+	mock.ExpectQuery(regexp.QuoteMeta("LEFT JOIN site_environment_media o")).WithArgs("site_1", "prod").
+		WillReturnRows(sqlmock.NewRows([]string{"prefix", "scope", "scope_id", "folder", "content", "created_by", "created_at"}).AddRow("/media/", "global", "", "sites/m", false, "a", time.Now()))
+	mounts, err := src.Mounts(ctx, "site_1", "prod")
 	require.NoError(t, err)
 	require.Len(t, mounts, 1)
 }

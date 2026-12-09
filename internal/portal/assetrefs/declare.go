@@ -209,8 +209,9 @@ func (d *Declarer) Available() bool {
 // words, so the two doors onto one mechanism agree about what a legal
 // reference is.
 //
-// Every reference is checked before any is accepted, so a declaration naming
-// one unreadable target yields none of the others: a partially applied
+// Every reference is checked before any is accepted, and a refusal names every
+// one that cannot be used (#2962). A declaration naming one unreadable target
+// yields none of the others: a partially applied
 // declaration would leave the asset's markup referring to things that resolve
 // for some readers and not others, with no record of which.
 //
@@ -234,6 +235,7 @@ func (d *Declarer) Resolve(
 
 	out := make([]Declared, 0, len(uris))
 	seen := make(map[string]bool, len(uris))
+	refused := refusals{d: d, claims: author.Claims}
 	for _, raw := range uris {
 		uri := strings.TrimSpace(raw)
 		if seen[uri] {
@@ -241,13 +243,20 @@ func (d *Declarer) Resolve(
 		}
 		seen[uri] = true
 		declared, err := d.readable(ctx, uri, author)
-		if err != nil {
+		if err == nil && declared.Kind == TargetAsset && declared.TargetID == selfID && selfID != "" {
+			err = fmt.Errorf("an asset cannot reference itself: %w", ErrRefused)
+		}
+		switch {
+		case errors.Is(err, ErrRefused):
+			refused.add(ctx, uri, err)
+		case err != nil:
 			return nil, err
+		default:
+			out = append(out, declared)
 		}
-		if declared.Kind == TargetAsset && declared.TargetID == selfID && selfID != "" {
-			return nil, fmt.Errorf("an asset cannot reference itself: %w", ErrRefused)
-		}
-		out = append(out, declared)
+	}
+	if err := refused.err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

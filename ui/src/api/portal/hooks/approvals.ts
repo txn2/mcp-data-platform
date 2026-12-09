@@ -41,6 +41,7 @@ export interface ApprovalRequest {
     | "call_allowance"
     | "call_handler"
     | "site_application"
+    | "site_folder"
     | "application_identity"
     | "application_rename"
     | "script_rename";

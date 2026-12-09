@@ -34,9 +34,9 @@ type mediaSource struct {
 	reader *scriptsrc.Reader
 }
 
-// Mounts is a site's mounts.
-func (m mediaSource) Mounts(ctx context.Context, siteID string) ([]site.Mount, error) {
-	return m.store.Media(ctx, siteID) //nolint:wrapcheck // the store's own sentence
+// Mounts is the folders an environment serves.
+func (m mediaSource) Mounts(ctx context.Context, siteID, env string) ([]site.Mount, error) {
+	return m.store.ServedMedia(ctx, siteID, env) //nolint:wrapcheck // the store's own sentence
 }
 
 // Find is the file at rel under a mount, read from the library's bucket by

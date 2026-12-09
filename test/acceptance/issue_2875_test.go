@@ -239,21 +239,26 @@ func TestIssue2875_TheOldAddressStopsAndItsCookiesOpenNothingTaken(t *testing.T)
 	t.Cleanup(func() {
 		_, _, _ = app.admin.callRaw("manage_application", map[string]any{"command": "delete", "application": app.name + "-r"})
 	})
-	pollUntil2518(t, func() (pageResponse, bool) {
-		r := onHost(t, app.host, http.MethodGet, "/_viewer", nil, "")
-		return r, r.status == http.StatusNotFound
-	})
+	served := replicas(t)
+	for _, rep := range served {
+		pollUntil2518(t, func() (pageResponse, bool) {
+			r := onHostAt2878(t, rep.base, app.host, http.MethodGet, "/_viewer", nil)
+			return r, r.status == http.StatusNotFound
+		})
+	}
 	// Someone else takes the old name.
 	app.admin.call("manage_application", map[string]any{"command": "create", "name": app.name, "description": "took the old name"})
 	t.Cleanup(func() {
 		_, _, _ = app.admin.callRaw("manage_application", map[string]any{"command": "delete", "application": app.name})
 	})
-	got := pollUntil2518(t, func() (pageResponse, bool) {
-		r := onHost(t, app.host, http.MethodGet, "/_viewer", map[string]string{"Cookie": "page_viewer=" + cookie}, "")
-		return r, r.status != http.StatusNotFound
-	})
-	if got.status == http.StatusOK {
-		t.Errorf("a cookie issued for the renamed application opened the one that took its name: %s", got.body)
+	for _, rep := range served {
+		got := pollUntil2518(t, func() (pageResponse, bool) {
+			r := onHostAt2878(t, rep.base, app.host, http.MethodGet, "/_viewer", map[string]string{"Cookie": "page_viewer=" + cookie})
+			return r, r.status != http.StatusNotFound
+		})
+		if got.status == http.StatusOK {
+			t.Errorf("%s: a cookie issued for the renamed application opened the one that took its name: %s", rep.name, got.body)
+		}
 	}
 }
 

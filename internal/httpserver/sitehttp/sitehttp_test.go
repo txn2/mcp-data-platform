@@ -68,6 +68,8 @@ func (gatewayStore) RouteOwn(context.Context, string) (*site.Route, error) {
 	return nil, site.ErrNoDomain
 }
 
+func (gatewayStore) RenderFiles(context.Context, string) ([]site.File, error) { return nil, nil }
+
 func (gatewayStore) Files(context.Context, string) ([]site.File, error) { return nil, nil }
 
 func (gatewayStore) Hosts(context.Context) ([]string, error) { return nil, nil }

@@ -143,17 +143,6 @@ func TestRefusalMiddleware_NamesAcceptedParameters(t *testing.T) {
 	}
 }
 
-func TestEditDistance(t *testing.T) {
-	for _, tc := range []struct {
-		a, b string
-		want int
-	}{{"", "", 0}, {"abc", "abc", 0}, {"limt", "limit", 1}, {"query", "intent", 5}, {"", "ab", 2}} {
-		if got := editDistance(tc.a, tc.b); got != tc.want {
-			t.Errorf("editDistance(%q, %q) = %d, want %d", tc.a, tc.b, got, tc.want)
-		}
-	}
-}
-
 func TestJSONTypeAndDeclaredTypes(t *testing.T) {
 	for v, want := range map[any]string{nil: "null", true: "boolean", 1.0: "integer", 1.5: "number", "s": "string"} {
 		if got := jsonType(v); got != want {

@@ -310,3 +310,27 @@ func TestPage_AFileLargerThanTheRendererTakesIsNotHeld(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "larger than the 16 MiB")
 }
+
+// TestCapture_IsThePageAsTheViewerSeesIt (#2949): the page at its address, its
+// query with it, drawn for the viewer, and read to its foot when asked.
+func TestCapture_IsThePageAsTheViewerSeesIt(t *testing.T) {
+	g := newGateway()
+	viewer := &epform.Viewer{Email: "pat@example.com"}
+	route := &site.Route{SiteID: "s1"}
+	rel := Release{Server: g, PlatformHost: "platform.example.com"}
+	p := rel.Capture(context.Background(), route, viewer, View{Address: "/?q=1", Width: 390, Height: 844, Phone: true}, platformRoutes)
+	assert.Equal(t, "/?q=1", p.Address)
+	assert.True(t, p.Phone)
+	assert.False(t, p.RequireSubresources, "what does not load is reported, not retried")
+	f, ok := p.Files("/data.json?page=2", nil)
+	require.True(t, ok)
+	assert.Equal(t, `{"ok":true}`, string(f.Body))
+	assert.Equal(t, []string{"s1:/data.json?page=2"}, g.asked)
+	assert.Equal(t, []*epform.Viewer{viewer}, g.owners)
+	_, ok = p.Files("%zz", nil)
+	assert.False(t, ok)
+	assert.NotContains(t, p.Ready, "lazy")
+	whole := rel.Capture(context.Background(), route, nil, View{Address: "/", FullHeight: 5000}, platformRoutes)
+	assert.Contains(t, whole.Ready, "lazy")
+	assert.Equal(t, 5000, whole.FullHeight)
+}

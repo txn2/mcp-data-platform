@@ -30,12 +30,15 @@ function totals(requests: number, p95: number) {
   return {
     requests,
     classes: { "2xx": Math.round(requests * 0.92), "3xx": Math.round(requests * 0.03), "4xx": Math.round(requests * 0.04), "5xx": requests - Math.round(requests * 0.92) - Math.round(requests * 0.03) - Math.round(requests * 0.04), other: 0 },
+    cached: Math.floor(requests * 0.992),
+    refused: requests > 10_000 ? 340 : 0,
     p50_ms: Math.round(p95 / 3),
     p95_ms: p95,
     p99_ms: Math.round(p95 * 2.2),
   };
 }
 
+const CAPTURED = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 export function siteOpsHandlers(find: (name: string) => Site | undefined, names: () => string[]) {
@@ -77,6 +80,18 @@ export function siteOpsHandlers(find: (name: string) => Site | undefined, names:
       const path = new URL(request.url).searchParams.get("path") ?? "";
       if (/\.(png|webp)$/.test(path)) return new HttpResponse(PNG, { headers: { "Content-Type": "image/png" } });
       return new HttpResponse(`# ${path}\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }),
+    http.post(`${base}/:site/environments/:name/capture`, async ({ params, request }) => {
+      const b = (await request.json()) as { path: string; size: "phone" | "desktop"; full_page: boolean };
+      if (b.path.startsWith("/busy")) return HttpResponse.json({ detail: "You have captured 10 pages in the last minute. Try again in 40 seconds." }, { status: 422 });
+      const phone = b.size === "phone";
+      const missing = b.path.startsWith("/blog/lunch");
+      const failed = missing ? [] : [{ url: "/media/team.jpg", status: 404 }];
+      return HttpResponse.json({
+        site: params.site, environment: params.name, path: b.path, size: b.size, width: phone ? 390 : 1280, height: phone ? 844 : 800,
+        page_width: phone && !missing ? 612 : phone ? 390 : 1280, page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
+        not_found: missing, failed, notes: [], image: CAPTURED,
+      });
     }),
     http.delete(`${base}/:site/environments/:name`, ({ params }) => {
       const s = find(params.site as string);

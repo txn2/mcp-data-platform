@@ -28,6 +28,7 @@ const (
 	MovePromote  = "promote"
 	MoveRollback = "rollback"
 	MovePublic   = "public_domain"
+	MoveFolder   = "folder"
 )
 
 // AgentMove is one move an agent asked for, as the person is asked about it.
@@ -40,8 +41,12 @@ type AgentMove struct {
 	ReleaseID string `json:"-"`
 	Digest    string `json:"-"`
 	Hostname  string `json:"hostname,omitempty"`
-	// Stamp is a public domain's access stamp, which its approval names.
+	// Stamp is what the approval of a public domain or of a change of folders
+	// names: the access, or the folders, it was asked against.
 	Stamp string `json:"-"`
+	// Folders are the folders a move changes behind the environment, each as
+	// its prefix, what it serves and what it would (#2956).
+	Folders []string `json:"folders,omitempty"`
 	// Current is the release the environment serves now.
 	Current int `json:"current_release,omitempty"`
 	// DevAddress is where the person looks at the release first.
@@ -66,6 +71,8 @@ func (m AgentMove) Question() string {
 		fmt.Fprintf(&b, "An agent asks to promote release %d of site %s to %s, where it replaces release %d.", m.Release, m.Site, m.Target, m.Current)
 	case MoveRollback:
 		fmt.Fprintf(&b, "An agent asks to roll %s of site %s back to release %d, from release %d.", m.Target, m.Site, m.Release, m.Current)
+	case MoveFolder:
+		fmt.Fprintf(&b, "An agent asks to change the folders that site %s serves in %s: %s.", m.Site, m.Target, strings.Join(m.Folders, "; "))
 	default:
 		fmt.Fprintf(&b, "An agent asks to make %s, a domain of %s on site %s, public: anyone could open it without signing in.", m.Hostname, m.Target, m.Site)
 	}
@@ -135,6 +142,9 @@ func (o Ops) moveApproved(ctx context.Context, m AgentMove) bool {
 	if m.Kind == MovePublic {
 		return o.Approvals.EnvironmentApproved(ctx, m.SiteID, m.Hostname, m.Stamp)
 	}
+	if m.Kind == MoveFolder {
+		return o.Approvals.EnvironmentApproved(ctx, m.SiteID, m.Target, m.Stamp)
+	}
 	return o.Approvals.ReleaseApproved(ctx, m.ReleaseID, m.Target, m.Digest)
 }
 
@@ -145,17 +155,26 @@ func (o Ops) RequestMove(ctx context.Context, actor sitesvc.Actor, m AgentMove) 
 	if o.Approvals == nil {
 		return nil, refused("this deployment has no approvals queue: ask the person to carry this out in the portal")
 	}
-	who := approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin, Agent: true}
-	reason := strings.TrimSpace("From an agent. " + m.Reason)
+	who := approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin, Agent: actor.Agent}
+	reason := m.Reason
+	if actor.Agent {
+		reason = strings.TrimSpace("From an agent. " + m.Reason)
+	}
 	var (
 		r   *approval.Request
 		err error
 	)
-	if m.Kind == MovePublic {
+	switch m.Kind {
+	case MoveFolder:
+		r, err = o.Approvals.SubmitEnvironment(ctx, who, approval.SubmitEnvironment{
+			SiteID: m.SiteID, Site: m.Site, Target: m.Target, Stamp: m.Stamp, Reason: reason,
+			Purpose: approval.PurposeSiteFolder, Rendering: strings.Join(m.Folders, "\n"),
+		})
+	case MovePublic:
 		r, err = o.Approvals.SubmitEnvironment(ctx, who, approval.SubmitEnvironment{
 			SiteID: m.SiteID, Site: m.Site, Target: m.Hostname, Stamp: m.Stamp, Reason: reason,
 		})
-	} else {
+	default:
 		r, err = o.Approvals.SubmitRelease(ctx, who, approval.SubmitRelease{
 			ReleaseID: m.ReleaseID, Site: m.Site, Number: m.Release, Target: m.Target, Digest: m.Digest, Reason: reason,
 		})
@@ -352,17 +371,6 @@ func wrapDomain(res *sitesvc.DomainResult, decided string) *DomainResult {
 		return nil
 	}
 	return &DomainResult{DomainResult: res, DecidedBy: decided}
-}
-
-// SetEnvironment is the service's, with who may release (#2938): anyone who
-// manages the site restricts an environment to people, and an administrator
-// acting themselves opens it to agents. dev takes every publish, so it has no
-// such setting. The approval rule it replaced is turned off here, never on.
-func (o Ops) SetEnvironment(ctx context.Context, actor sitesvc.Actor, ref, name string, c sitesvc.EnvironmentChange) (*sitesvc.EnvironmentResult, error) {
-	if err := o.checkRelease(ctx, actor, ref, name, c); err != nil {
-		return nil, err
-	}
-	return o.Service.SetEnvironment(ctx, actor, ref, name, c) //nolint:wrapcheck // the service's answer
 }
 
 func (o Ops) checkRelease(ctx context.Context, actor sitesvc.Actor, ref, name string, c sitesvc.EnvironmentChange) error {

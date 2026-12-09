@@ -11,6 +11,9 @@
 ./internal/jsonwalk	BenchmarkStringsOverArguments	17
 ./internal/pathtemplate	BenchmarkMatchAgainstASpec	32
 ./internal/secretref	BenchmarkRedactAnAnswer	2
+./internal/site/sitegw	BenchmarkServeAMiss	27
+./internal/site/sitegw	BenchmarkServeAPage	40
+./internal/site/sitegw	BenchmarkServeARevalidation	29
 ./internal/sqltables	BenchmarkExtract	24
 ./internal/sqltables	BenchmarkStatementKindAndSummary	29
 ./pkg/middleware	BenchmarkAuditLayer	46

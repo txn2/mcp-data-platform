@@ -2,12 +2,14 @@ package scriptdraft
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 
 	"github.com/txn2/mcp-data-platform/internal/apireadop"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -245,4 +247,28 @@ func TestAMarkedOperationReads(t *testing.T) {
 	none := New(nil, nil).WithReadOperations(nil, reg)
 	assert.Nil(t, none.classifier.OnlyReads)
 	assert.Nil(t, apiToolkit(registry.NewRegistry()))
+}
+
+// appdbNamed is an application database nothing is ever run on.
+type appdbNamed struct{ scriptsession.AppDBRunner }
+
+// A draft's session persists nothing unless the draft may write (#2949).
+func TestRun_TheSessionOfARehearsalPersistsNothing(t *testing.T) {
+	var rehearsal []bool
+	scriptsession.InstallAppDB(scriptsession.AppDB{
+		Runner: func() scriptsession.AppDBRunner { return appdbNamed{} },
+		Authorize: func(ctx context.Context, _ string) (string, error) {
+			rehearsal = append(rehearsal, scriptsession.NoWrites(ctx))
+			return "", errors.New("no")
+		},
+	})
+	t.Cleanup(func() { scriptsession.InstallAppDB(scriptsession.AppDB{}) })
+	var calls []string
+	for _, allow := range []bool{false, true} {
+		_, err := New(writingServer(t, &calls), nil).Run(context.Background(), Request{
+			Source: `platform.transaction("shop", lambda tx: tx.query("SELECT 1"))`, Name: "x", Identity: jane, AllowWrites: allow,
+		})
+		require.NoError(t, err)
+	}
+	assert.Equal(t, []bool{true, false}, rehearsal)
 }

@@ -9198,6 +9198,267 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/oauth-clients": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the programs that sign people in to this platform: the ones registered in the portal, defined in the configuration file (source configuration, read-only), left by an earlier configuration, or that registered themselves, and the ones revoked. A secret is never returned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "List OAuth clients",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclientapi.Listing"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Registers a program that signs people in to this platform, on every replica at once. Each redirect URI is matched exactly, with no patterns. The answer holds the client's secret, which is stored only as a hash and never returned again. An agent's tool call is refused: what a tool answers is recorded.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Register an OAuth client",
+                "parameters": [
+                    {
+                        "description": "The client",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Secret"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/oauth-clients/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the name and redirect URIs of a client registered in the portal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Change an OAuth client",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The client",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Client"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The client signs no one in again, and everyone signed in through it is signed out of it at once. It cannot be undone.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Revoke an OAuth client",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Client"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/oauth-clients/{id}/secret": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The secret the client had stops working at once; people already signed in through it stay signed in. The answer holds the new secret, which is never returned again. An agent's tool call is refused: what a tool answers is recorded.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "OAuth clients"
+                ],
+                "summary": "Give an OAuth client a new secret",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/oauthclient.Secret"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/oauth/callback": {
             "get": {
                 "description": "Public endpoint hit by the upstream OAuth provider after the operator authenticates. Exchanges the code for tokens and stores them. Renders an HTML page on error so a stranded browser tab still gives a useful message.",
@@ -17104,7 +17365,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every application on the deployment, by name, without parts. Readable by everyone signed in.",
+                "description": "Every application on the deployment, by name, without parts, each with counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.",
                 "produces": [
                     "application/json"
                 ],
@@ -34809,6 +35070,86 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/sites/{site}/environments/{name}/capture": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Capture a page of a site environment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/capturehttp.Body"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/capturehttp.Captured"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/environments/{name}/tile": {
             "get": {
                 "security": [
@@ -35835,7 +36176,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source.",
+                "description": "The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source. For someone who does, warnings lists what the source holds or reads to no effect: a file directly under _data, or a template reading a site.data name with no folder.",
                 "produces": [
                     "application/json"
                 ],
@@ -36161,7 +36502,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/sitehttp.TrafficView"
+                            "$ref": "#/definitions/sitetraffic.TrafficView"
                         }
                     },
                     "400": {
@@ -46443,7 +46784,7 @@ const docTemplate = `{
                 "applications": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/application.Application"
+                        "$ref": "#/definitions/appsvc.Listed"
                     }
                 },
                 "total": {
@@ -47503,6 +47844,37 @@ const docTemplate = `{
                 }
             }
         },
+        "appsvc.Counts": {
+            "type": "object",
+            "properties": {
+                "blocking": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "known": {
+                    "description": "Known is false when the status, or where a schema's migrations stand,\ncould not be read in time: a zero then says nothing.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "migrations": {
+                    "description": "Migrations is each environment's pending migrations, in promotion order;\nempty for an application holding no schema.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/appsvc.PendingMigrations"
+                    }
+                },
+                "problems": {
+                    "description": "Problems are the status's problems, and Blocking the findings that\nwould refuse a release.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "unreleased": {
+                    "description": "Unreleased is the parts with a version newer than the release's.",
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
         "appsvc.EnvironmentSchema": {
             "type": "object",
             "properties": {
@@ -47532,6 +47904,77 @@ const docTemplate = `{
                     "description": "Shared names another environment running in the same schema, as every\nenvironment did before #2709; empty when the schema is its own.",
                     "type": "string",
                     "example": "prod"
+                }
+            }
+        },
+        "appsvc.Listed": {
+            "type": "object",
+            "properties": {
+                "connection": {
+                    "description": "Connection and Schema are the application database schema whose\nmigrations a release applies. Empty for an application with none.",
+                    "type": "string",
+                    "example": "orders"
+                },
+                "contract_version": {
+                    "description": "ContractVersion is the contract its front ends call (#2679), raised by\nhand when a release breaks it; 0 declares none, and every front end is\ncompatible.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "counts": {
+                    "$ref": "#/definitions/appsvc.Counts"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "current_release": {
+                    "description": "CurrentRelease is the number of the release in force, 0 before the\nfirst.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "description": {
+                    "type": "string",
+                    "example": "The storefront, its API and its orders"
+                },
+                "environments": {
+                    "description": "Environments are where the application runs, in promotion order: a\nrelease lands in the first, a promote copies an environment's release\nto the next, and the last is what /endpoints/\u003cname\u003e and every handler\nnaming no environment run (#2696).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Environment"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "app_01J9..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "shop"
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "parts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Part"
+                    }
+                },
+                "schema": {
+                    "type": "string",
+                    "example": "shop"
+                },
+                "schema_adopted_version": {
+                    "description": "SchemaAdoptedVersion is the migration version the schema had applied\nwhen it was added to the application (#2539): migrations no release\napplied, which a rollback never reverts.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -47611,6 +48054,19 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "appsvc.PendingMigrations": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "pending": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },
@@ -49482,6 +49938,96 @@ const docTemplate = `{
                     "description": "Total is every record in the catalog, the denominator of every share.",
                     "type": "integer",
                     "example": 1426996
+                }
+            }
+        },
+        "capturehttp.Body": {
+            "type": "object",
+            "properties": {
+                "full_page": {
+                    "type": "boolean"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/blog/launch/"
+                },
+                "size": {
+                    "type": "string",
+                    "example": "phone"
+                }
+            }
+        },
+        "capturehttp.Captured": {
+            "type": "object",
+            "properties": {
+                "cut_off": {
+                    "description": "CutOff is true for a full page longer than is captured.",
+                    "type": "boolean"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "dev"
+                },
+                "failed": {
+                    "description": "Failed is each file the page asked for and did not get.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/headless.FailedFile"
+                    }
+                },
+                "height": {
+                    "type": "integer",
+                    "example": 844
+                },
+                "image": {
+                    "description": "Image is the picture as a data: URL.",
+                    "type": "string"
+                },
+                "not_found": {
+                    "description": "NotFound is true when the site has no page at the path, and the picture\nis of its Not found page.",
+                    "type": "boolean"
+                },
+                "notes": {
+                    "description": "Notes says the above in words.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "page_height": {
+                    "type": "integer",
+                    "example": 2160
+                },
+                "page_width": {
+                    "description": "PageWidth and PageHeight are the whole page's.",
+                    "type": "integer",
+                    "example": 612
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/blog/launch/"
+                },
+                "site": {
+                    "type": "string",
+                    "example": "city-news"
+                },
+                "size": {
+                    "type": "string",
+                    "example": "phone"
+                },
+                "status": {
+                    "description": "Status is what the page answered.",
+                    "type": "integer",
+                    "example": 200
+                },
+                "wider_than_screen": {
+                    "description": "WiderThanScreen is true for a page that runs off the side of the screen.",
+                    "type": "boolean"
+                },
+                "width": {
+                    "description": "Width and Height are the picture's, in pixels.",
+                    "type": "integer",
+                    "example": 390
                 }
             }
         },
@@ -53706,6 +54252,23 @@ const docTemplate = `{
                 }
             }
         },
+        "headless.FailedFile": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "example": "refused"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 404
+                },
+                "url": {
+                    "type": "string",
+                    "example": "/media/team.jpg"
+                }
+            }
+        },
         "httpjson.ProblemDetail": {
             "type": "object",
             "properties": {
@@ -55406,6 +55969,123 @@ const docTemplate = `{
             "properties": {
                 "unread": {
                     "type": "integer"
+                }
+            }
+        },
+        "oauthclient.Client": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "string",
+                    "example": "mcp_7f3k2a9c"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Gemini"
+                },
+                "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "portal",
+                        "configuration",
+                        "removed_configuration",
+                        "registered_itself"
+                    ]
+                }
+            }
+        },
+        "oauthclient.Input": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Gemini"
+                },
+                "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "https://app.example.com/oauth/callback"
+                    ]
+                }
+            }
+        },
+        "oauthclient.Secret": {
+            "type": "object",
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "added_by": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "string",
+                    "example": "mcp_7f3k2a9c"
+                },
+                "client_secret": {
+                    "description": "#nosec G117 -- answered once, to the administrator who asked for it",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Gemini"
+                },
+                "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "portal",
+                        "configuration",
+                        "removed_configuration",
+                        "registered_itself"
+                    ]
+                }
+            }
+        },
+        "oauthclientapi.Listing": {
+            "type": "object",
+            "properties": {
+                "clients": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/oauthclient.Client"
+                    }
+                },
+                "enabled": {
+                    "description": "Enabled is false when the deployment does not run the OAuth server.",
+                    "type": "boolean"
                 }
             }
         },
@@ -65336,6 +66016,54 @@ const docTemplate = `{
                 }
             }
         },
+        "site.ContentFailure": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "description": "File is the file of the site the error is in, when not the record.",
+                    "type": "string",
+                    "example": "post.html"
+                },
+                "line": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "message": {
+                    "type": "string"
+                },
+                "record": {
+                    "description": "Record is the file in the content folder, \"\" when no one record is at\nfault.",
+                    "type": "string",
+                    "example": "posts/launch.json"
+                },
+                "since": {
+                    "description": "Since is when the record first failed, as it has ever since.",
+                    "type": "string"
+                }
+            }
+        },
+        "site.ContentStatus": {
+            "type": "object",
+            "properties": {
+                "failures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.ContentFailure"
+                    }
+                },
+                "pages": {
+                    "type": "integer",
+                    "example": 124
+                },
+                "records": {
+                    "type": "integer",
+                    "example": 120
+                },
+                "rendered_at": {
+                    "type": "string"
+                }
+            }
+        },
         "site.Contract": {
             "type": "object",
             "properties": {
@@ -65466,6 +66194,14 @@ const docTemplate = `{
                     "description": "BackAt is when an offline environment's visitors are told it is\nexpected back.",
                     "type": "string"
                 },
+                "content": {
+                    "description": "Content is how its pages from content stand (#2955), absent when no\nfolder of the site is content.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.ContentStatus"
+                        }
+                    ]
+                },
                 "internal_view": {
                     "description": "InternalView opens the environment's private addresses to everyone\nsigned in whose persona is not external: a company intranet.",
                     "type": "boolean"
@@ -65481,6 +66217,13 @@ const docTemplate = `{
                 "keep_releases_default": {
                     "description": "KeepDefault is true when Keep is the deployment's default.",
                     "type": "boolean"
+                },
+                "media": {
+                    "description": "Media are the folders the environment serves in place of the site's, by\nprefix (#2956); a prefix not named here serves the site's folder.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Mount"
+                    }
                 },
                 "message": {
                     "description": "StatusMessage is an offline environment's message.",
@@ -65514,6 +66257,11 @@ const docTemplate = `{
                 "requires_approval": {
                     "description": "RequiresApproval makes a promotion here, and making one of its domains\npublic, by someone who is not an administrator a request in the\nApprovals queue. It is kept by the environments that had it before\nwho_may_release (#2938): an administrator turns it off, and nothing\nturns it on.",
                     "type": "boolean"
+                },
+                "shared_cache_seconds": {
+                    "description": "SharedCacheSeconds is how long a CDN or proxy may hold the files its\npublic domains answer (#2965), 0 for not at all. A promote, a content\nedit, or making a domain private then takes that long to show.",
+                    "type": "integer",
+                    "example": 10
                 },
                 "status": {
                     "description": "Status is what every address of the environment answers (#2631,\n#2632): online, offline or redirect.",
@@ -65720,6 +66468,11 @@ const docTemplate = `{
         "site.Mount": {
             "type": "object",
             "properties": {
+                "content": {
+                    "description": "Content makes the folder's records pages (#2955): each folder directly\nunder it is a collection the site's templates read as site.data.\u003cname\u003e.",
+                    "type": "boolean",
+                    "example": false
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -66477,6 +67230,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "50"
                 },
+                "media": {
+                    "description": "Media are the folders the environment serves in place of the site's\n(#2956), each for a prefix the site already serves; a prefix with no\nfolder goes back to the site's, and one left out is left alone.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Mount"
+                    }
+                },
                 "message": {
                     "type": "string"
                 },
@@ -66500,6 +67260,11 @@ const docTemplate = `{
                 "requires_approval": {
                     "description": "RequiresApproval false turns off the approval rule an environment had\nbefore who_may_release (#2938); true is refused where it is off.",
                     "type": "boolean"
+                },
+                "shared_cache_seconds": {
+                    "description": "SharedCacheSeconds is how long a CDN or proxy may hold the files its\npublic domains answer, 0 for not at all (#2965).",
+                    "type": "integer",
+                    "example": 10
                 },
                 "status": {
                     "description": "Status is what every address of the environment answers (#2631,\n#2632): online, offline (with message and back_at) or redirect (with\nredirect_to and keep_path).",
@@ -66840,6 +67605,13 @@ const docTemplate = `{
                 },
                 "total_bytes": {
                     "type": "integer"
+                },
+                "warnings": {
+                    "description": "Warnings are what the release's source holds or reads to no effect\n(#2960). They name source files, so only someone who manages the site\nis given any.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/siterender.Warning"
+                    }
                 }
             }
         },
@@ -66963,6 +67735,11 @@ const docTemplate = `{
         "sitehttp.ReplicaTraffic": {
             "type": "object",
             "properties": {
+                "cached": {
+                    "description": "Cached is how many were answered with a file the replica already held,\nand Refused how many were answered 503 because the site, or every site\ntogether, had too many at once (#2965).",
+                    "type": "integer",
+                    "example": 1180
+                },
                 "classes": {
                     "type": "object",
                     "additionalProperties": {
@@ -66985,6 +67762,10 @@ const docTemplate = `{
                 "p99_ms": {
                     "type": "number",
                     "example": 120
+                },
+                "refused": {
+                    "type": "integer",
+                    "example": 0
                 },
                 "requests": {
                     "type": "integer",
@@ -67346,73 +68127,6 @@ const docTemplate = `{
                 }
             }
         },
-        "sitehttp.TrafficPoint": {
-            "type": "object",
-            "properties": {
-                "at": {
-                    "type": "string"
-                },
-                "classes": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer",
-                        "format": "int64"
-                    }
-                },
-                "p50_ms": {
-                    "type": "number",
-                    "example": 12.5
-                },
-                "p95_ms": {
-                    "type": "number",
-                    "example": 48
-                },
-                "p99_ms": {
-                    "type": "number",
-                    "example": 120
-                },
-                "requests": {
-                    "type": "integer",
-                    "example": 1200
-                }
-            }
-        },
-        "sitehttp.TrafficView": {
-            "type": "object",
-            "properties": {
-                "environment": {
-                    "type": "string"
-                },
-                "environments": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/sitetraffic.Totals"
-                    }
-                },
-                "range": {
-                    "type": "string",
-                    "example": "24h"
-                },
-                "recording": {
-                    "description": "Recording is false where sites.traffic.enabled is off; nothing is\nrecorded then.",
-                    "type": "boolean"
-                },
-                "series": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/sitehttp.TrafficPoint"
-                    }
-                },
-                "step_seconds": {
-                    "description": "StepSeconds is the width of each point of Series.",
-                    "type": "integer",
-                    "example": 900
-                },
-                "total": {
-                    "$ref": "#/definitions/sitetraffic.Totals"
-                }
-            }
-        },
         "siteprune.Report": {
             "type": "object",
             "properties": {
@@ -67508,6 +68222,23 @@ const docTemplate = `{
                 "skipped": {
                     "description": "Skipped is a site left for the next sweep because a job was running or\na publish held its stored files.",
                     "type": "boolean"
+                }
+            }
+        },
+        "siterender.Warning": {
+            "type": "object",
+            "properties": {
+                "file": {
+                    "type": "string",
+                    "example": "_layouts/base.html"
+                },
+                "line": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "message": {
+                    "type": "string",
+                    "example": "site.data.baners is empty: the site has no folder _data/baners"
                 }
             }
         },
@@ -67926,12 +68657,24 @@ const docTemplate = `{
                 "unchanged": {
                     "description": "Unchanged is true when the overlay changed nothing: no release was\nwritten, and Release is the one the environment already serves.",
                     "type": "boolean"
+                },
+                "warnings": {
+                    "description": "Warnings are what the source holds or reads to no effect (#2960).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/siterender.Warning"
+                    }
                 }
             }
         },
         "sitetraffic.Totals": {
             "type": "object",
             "properties": {
+                "cached": {
+                    "description": "Cached is how many were answered with a file the replica already held,\nand Refused how many were answered 503 because the site, or every site\ntogether, had too many at once (#2965).",
+                    "type": "integer",
+                    "example": 1180
+                },
                 "classes": {
                     "type": "object",
                     "additionalProperties": {
@@ -67951,9 +68694,89 @@ const docTemplate = `{
                     "type": "number",
                     "example": 120
                 },
+                "refused": {
+                    "type": "integer",
+                    "example": 0
+                },
                 "requests": {
                     "type": "integer",
                     "example": 1200
+                }
+            }
+        },
+        "sitetraffic.TrafficPoint": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "cached": {
+                    "description": "Cached is how many were answered with a file the replica already held,\nand Refused how many were answered 503 because the site, or every site\ntogether, had too many at once (#2965).",
+                    "type": "integer",
+                    "example": 1180
+                },
+                "classes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                },
+                "p50_ms": {
+                    "type": "number",
+                    "example": 12.5
+                },
+                "p95_ms": {
+                    "type": "number",
+                    "example": 48
+                },
+                "p99_ms": {
+                    "type": "number",
+                    "example": 120
+                },
+                "refused": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "requests": {
+                    "type": "integer",
+                    "example": 1200
+                }
+            }
+        },
+        "sitetraffic.TrafficView": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/sitetraffic.Totals"
+                    }
+                },
+                "range": {
+                    "type": "string",
+                    "example": "24h"
+                },
+                "recording": {
+                    "description": "Recording is false where sites.traffic.enabled is off; nothing is\nrecorded then.",
+                    "type": "boolean"
+                },
+                "series": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitetraffic.TrafficPoint"
+                    }
+                },
+                "step_seconds": {
+                    "description": "StepSeconds is the width of each point of Series.",
+                    "type": "integer",
+                    "example": 900
+                },
+                "total": {
+                    "$ref": "#/definitions/sitetraffic.Totals"
                 }
             }
         },
@@ -71581,7 +72404,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Memory", "Portal", "Portal Assets", "Prompts", "Resources", "Shares", "Tables", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

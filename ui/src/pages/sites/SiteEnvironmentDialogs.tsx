@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import {
   DEV_ENVIRONMENT,
   answersAnyone,
+  folderChanges,
   placeChoices,
   useSetMainEnvironment,
   useSetSiteEnvironment,
@@ -16,6 +17,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/stores/auth";
+import { CaptureDialog } from "./SiteCapture";
+import { EnvironmentFolders, FoldersWaiting, SharedCaching } from "./SiteEnvironmentFolders";
+import { folderSaves, ownFoldersOf } from "./siteFolders";
 import { AddDomainDialog } from "./SiteDomains";
 import { RemoveDialog, RenameDialog } from "./SiteEnvironmentMenu";
 import { RedirectDialog, TakeOfflineDialog } from "./SiteStatus";
@@ -28,7 +32,7 @@ import { JobDialog } from "./SitePublishJob";
 import { ShareDialog } from "./SiteShare";
 import { bareAddress, errorText, orderedEnvironments } from "./siteFormat";
 
-type EnvKind = "promote" | "rollback" | "share" | "settings" | "move" | "offline" | "redirect" | "rename" | "remove";
+type EnvKind = "capture" | "promote" | "rollback" | "share" | "settings" | "move" | "offline" | "redirect" | "rename" | "remove";
 
 export type EnvDialog =
   | { kind: EnvKind; env: SiteEnvironment }
@@ -56,26 +60,20 @@ export function EnvironmentDialogs({ site, dialog, onClose, onNavigate }: { site
 
 // EnvironmentDialog is a dialog about one environment.
 function EnvironmentDialog({ site, dialog, onClose }: { site: Site; dialog: { kind: EnvKind; env: SiteEnvironment }; onClose: () => void }) {
-  switch (dialog.kind) {
-    case "offline":
-      return <TakeOfflineDialog site={site} env={dialog.env} onClose={onClose} />;
-    case "redirect":
-      return <RedirectDialog site={site} env={dialog.env} onClose={onClose} />;
-    case "rename":
-      return <RenameDialog site={site} env={dialog.env} onClose={onClose} />;
-    case "remove":
-      return <RemoveDialog site={site} env={dialog.env} onClose={onClose} />;
-    case "move":
-      return <MoveDialog site={site} env={dialog.env} onClose={onClose} />;
-    case "share":
-      return <ShareDialog site={site} env={dialog.env.name} onClose={onClose} />;
-    case "settings":
-      return <EnvironmentSettingsDialog site={site} env={dialog.env} onClose={onClose} />;
-    case "promote":
-      return <PromoteDialog site={site} target={dialog.env} onClose={onClose} />;
-    case "rollback":
-      return <RollbackDialog site={site} env={dialog.env} onClose={onClose} />;
-  }
+  const { env } = dialog;
+  const dialogs: Record<EnvKind, () => ReactElement> = {
+    capture: () => <CaptureDialog site={site} env={env} onClose={onClose} />,
+    offline: () => <TakeOfflineDialog site={site} env={env} onClose={onClose} />,
+    redirect: () => <RedirectDialog site={site} env={env} onClose={onClose} />,
+    rename: () => <RenameDialog site={site} env={env} onClose={onClose} />,
+    remove: () => <RemoveDialog site={site} env={env} onClose={onClose} />,
+    move: () => <MoveDialog site={site} env={env} onClose={onClose} />,
+    share: () => <ShareDialog site={site} env={env.name} onClose={onClose} />,
+    settings: () => <EnvironmentSettingsDialog site={site} env={env} onClose={onClose} />,
+    promote: () => <PromoteDialog site={site} target={env} onClose={onClose} />,
+    rollback: () => <RollbackDialog site={site} env={env} onClose={onClose} />,
+  };
+  return dialogs[dialog.kind]();
 }
 
 export function NewEnvironmentDialog({ site, onClose }: { site: Site; onClose: () => void }) {
@@ -264,6 +262,10 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
   const [keep, setKeep] = useState<KeepChoice>(() => keepChoiceOf(env));
   const [who, setWho] = useState(env.who_may_release);
   const [access, setAccess] = useState(accessOf(env));
+  const [own, setOwn] = useState(() => ownFoldersOf(env));
+  const [cache, setCache] = useState(cacheOf(env));
+  const folders = folderSaves(site, env, own);
+  const unnamed = Object.values(own).some((f) => f && !f.folder.trim());
   const [waiting, setWaiting] = useState<EnvironmentChanged | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const admin = useAuthStore((st) => st.user?.is_admin === true);
@@ -278,6 +280,8 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
       ...(keepReleases !== undefined ? { keep_releases: keepReleases } : {}),
       ...(who !== env.who_may_release ? { who_may_release: who } : {}),
       ...accessChange(env, access),
+      ...(folders.length > 0 ? { media: folders } : {}),
+      ...(cache !== cacheOf(env) ? { shared_cache_seconds: cache } : {}),
     };
     set.mutate(body, {
       onSuccess: (res) => (res.status === "awaiting_approval" ? setWaiting(res) : onClose()),
@@ -294,14 +298,10 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
         <div className="space-y-3">
           <SettingNote
             title="Access"
-            text={
-              answersAnyone(env)
-                ? `${env.public_domains.join(", ")} ${env.public_domains.length === 1 ? "answers" : "answer"} anyone. Every other address of ${env.name} asks for a sign-in. Change a domain's access on the Domains tab.`
-                : `Every address of ${env.name} asks for a sign-in and opens for whoever it is shared with. To open it to anyone, add a domain and make that domain public on the Domains tab.`
-            }
+            text={accessNote(env)}
           />
           <WhoCanOpen env={env} value={access} onChange={setAccess} />
-          {waiting && <AccessWaiting env={env.name} changed={waiting} />}
+          {waiting && <SettingsWaiting env={env.name} changed={waiting} />}
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
             <span>
@@ -320,6 +320,8 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
           {site.main_environment === env.name && site.address && (
             <SettingNote title="Main address" text={`${env.name} serves the main address, ${bareAddress(site.address)}. Change that with Main address on the Environments tab.`} />
           )}
+          <EnvironmentFolders site={site} env={env} own={own} onOwn={setOwn} />
+          {(!working || cache > 0) && <SharedCaching value={cache} onChange={setCache} />}
           <ReleasesKeptSection site={site} env={env} choice={keep} onChange={setKeep} />
           <Failure text={failure} />
         </div>
@@ -327,13 +329,24 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={set.isPending}>
+          <Button onClick={submit} disabled={set.isPending || unnamed}>
             Save
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** How long a shared cache may keep env's pages, 0 for not at all. */
+function cacheOf(env: SiteEnvironment): number {
+  return env.shared_cache_seconds ?? 0;
+}
+
+/** accessNote says who each of env's addresses opens for. */
+function accessNote(env: SiteEnvironment): string {
+  if (!answersAnyone(env)) return `Every address of ${env.name} asks for a sign-in and opens for whoever it is shared with. To open it to anyone, add a domain and make that domain public on the Domains tab.`;
+  return `${env.public_domains.join(", ")} ${env.public_domains.length === 1 ? "answers" : "answer"} anyone. Every other address of ${env.name} asks for a sign-in. Change a domain's access on the Domains tab.`;
 }
 
 type Access = "platform" | "application";
@@ -379,6 +392,12 @@ function WhoCanOpen({ env, value, onChange }: { env: SiteEnvironment; value: Acc
       </label>
     </fieldset>
   );
+}
+
+// SettingsWaiting says which change of a save waits in Approvals.
+function SettingsWaiting({ env, changed }: { env: string; changed: EnvironmentChanged }) {
+  if (changed.approval?.purpose !== "site_folder") return <AccessWaiting env={env} changed={changed} />;
+  return <FoldersWaiting env={env} prefixes={folderChanges(changed.approval.rendering).map((c) => c.prefix)} approval={changed.approval} />;
 }
 
 // AccessWaiting says an access change waits in Approvals.

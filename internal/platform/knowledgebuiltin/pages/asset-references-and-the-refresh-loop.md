@@ -278,6 +278,9 @@ missing.
 - **The target does not exist**: refused, naming the URI or reference you
   wrote. A resource and an asset answer the same way, in the terms you wrote
   them in, so a typo reads as a typo rather than as a fault below the platform.
+  Every one that is wrong is named at once, with the closest file name in its
+  folder. Keep a long document as a managed resource and save it with
+  `content_ref`, and a retry does not send it again.
 - **The file loads and nothing renders it**: the reference resolved and the
   stored media type is wrong. An SVG written with no declared type is stored
   `text/plain`, served under `nosniff`, and shows as a broken image on every

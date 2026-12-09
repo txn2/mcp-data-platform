@@ -167,14 +167,14 @@ func (r *Reader) Text(ctx context.Context, res *resource.Resource, version int, 
 		key, size = v.S3Key, v.SizeBytes
 	}
 	if size > limit {
-		return "", fmt.Errorf("file %s is %d bytes, more than the %d a script reads as text", res.URI, size, limit)
+		return "", fmt.Errorf("file %s is %d bytes, more than the %d this reads as text", res.URI, size, limit)
 	}
 	body, _, err := r.blobs.GetObject(ctx, r.bucket, key)
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", res.URI, err)
 	}
 	if int64(len(body)) > limit {
-		return "", fmt.Errorf("file %s is %d bytes, more than the %d a script reads as text", res.URI, len(body), limit)
+		return "", fmt.Errorf("file %s is %d bytes, more than the %d this reads as text", res.URI, len(body), limit)
 	}
 	if !utf8.Valid(body) {
 		return "", fmt.Errorf("file %s is not UTF-8 text", res.URI)
@@ -187,7 +187,7 @@ func (r *Reader) Text(ctx context.Context, res *resource.Resource, version int, 
 // have, under the caller's own access.
 func (r *Reader) Source(ctx context.Context, ref string, claims resource.Claims, limit int64) (string, error) {
 	if r == nil {
-		return "", errors.New("this deployment has no managed-resource library to read a source from; send source")
+		return "", errors.New("this deployment has no managed-resource library to read a file from; send its text instead")
 	}
 	res, err := r.Resolve(ctx, ref, claims)
 	if err != nil {

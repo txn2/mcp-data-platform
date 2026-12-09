@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/txn2/mcp-data-platform/internal/editdist"
 )
 
 // DefaultPerTag is how many existing tags are suggested for one given tag.
@@ -72,7 +74,7 @@ func Close(a, b string) bool {
 		return true
 	}
 	shorter := min(len([]rune(sa)), len([]rune(sb)))
-	switch d := distance(sa, sb); {
+	switch d := editdist.Between(sa, sb); {
 	case shorter >= longTag:
 		return d <= 2
 	case shorter >= shortTag:
@@ -89,38 +91,4 @@ func squash(s string) string {
 		}
 		return -1
 	}, s)
-}
-
-// maxDistanceRunes bounds the strings distance compares.
-const maxDistanceRunes = 256
-
-// distance is the Levenshtein distance between two strings, by rune.
-func distance(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	// A tag is at most portaldomain's 100 characters; bounding the operand
-	// keeps the row size from overflowing on any input.
-	if len(rb) > maxDistanceRunes {
-		rb = rb[:maxDistanceRunes]
-	}
-	if len(ra) > maxDistanceRunes {
-		ra = ra[:maxDistanceRunes]
-	}
-	width := len(rb) + 1
-	prev := make([]int, width)
-	cur := make([]int, width)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(ra); i++ {
-		cur[0] = i
-		for j := 1; j <= len(rb); j++ {
-			cost := 1
-			if ra[i-1] == rb[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev, cur = cur, prev
-	}
-	return prev[len(rb)]
 }

@@ -73,6 +73,8 @@ On `manage_asset`, `references` replaces whatever the asset referenced before:
 
 At most **20** references per asset by default, of both kinds together. A deployment sets its own cap, from 1 to 100, with [`portal.asset_refs.max`](configuration.md#portal-configuration), and `save_asset` and `manage_asset` advertise that number in `references.maxItems`. A save above the cap is refused and the refusal states the number.
 
+A refused save names every reference that cannot be read, each with the closest file name in the same folder that the caller can read (#2962). To retry without sending a long document again, keep it as a managed resource and pass `content_ref` (`mcp:resource:<id>`, or its `mcp://` URI) in place of `content`, on `save_asset` or `manage_asset update`. The file is read as the caller, and the asset gets a copy: a later change to the file does not change it.
+
 ### From a managed script
 
 A [managed script](../scripts/running.md) that publishes a document declares its references in the same call that writes it: `platform.export(name, html, format="html", references=["mcp://global/brand/logo.png"])`. The declaration is `manage_asset update` on the asset the export wrote, issued over the run's own session, so the author-can-read check, the table above and the grant notice are the ones an agent's save gets. Because it lives in the script's source, a new script's first run renders the logo, and a renamed script's new output asset carries it too.

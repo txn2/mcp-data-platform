@@ -754,6 +754,7 @@ its rule, its line in the formatted source, and the fix, in the shape
 | `missing-docstring` | a function's body does not open with a docstring |
 | `sql-built-from-values` | the SQL passed to `platform.query`, `platform.execute`, or a `platform.call` to `trino_query` or `trino_execute` is built with `+`, `%` or `.format()` from values rather than bound with `params=` |
 | `call-in-loop` | `platform.query`, `platform.execute`, `platform.call` or `platform.export` runs once per element of a collection; a loop over `range()` that fetches one page per pass is not counted |
+| `call-a-run-may-not-make` | a `platform.call` whose tool and command are written in the source is one no run may make: starting another run, changing scripts or handlers, releasing, deciding an approval (#2961). A test may declare its error, never a success. To start another script, write a row to an outbox table a webhook source reads |
 | `save-state-without-read` | `platform.save_state` is called and `run.state` is never read |
 | `test-called` | the script calls one of its `test_*` functions, which only the test runner calls |
 | `test-module-outside-test` | `testing` or `assert` is used outside a `test_*` function |

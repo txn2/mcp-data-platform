@@ -69,11 +69,15 @@ func (s *Store) CreateClient(ctx context.Context, client *oauth.Client) error {
 // GetClient retrieves a client by client_id.
 func (s *Store) GetClient(ctx context.Context, clientID string) (*oauth.Client, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, client_id, client_secret, name, redirect_uris, grant_types, require_pkce, created_at, active, dcr
+		SELECT id, client_id, client_secret, name, redirect_uris, grant_types, require_pkce, created_at, active, dcr, managed
 		FROM oauth_clients
 		WHERE client_id = $1 AND active = true`, clientID)
 
-	return scanClient(row)
+	client, err := scanClient(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("client: %w", oauth.ErrNotFound)
+	}
+	return client, err
 }
 
 // UpdateClient updates an existing client.
@@ -121,7 +125,7 @@ func (s *Store) DeleteClient(ctx context.Context, clientID string) error {
 // ListClients returns all active clients.
 func (s *Store) ListClients(ctx context.Context) (_ []*oauth.Client, retErr error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, client_id, client_secret, name, redirect_uris, grant_types, require_pkce, created_at, active, dcr
+		SELECT id, client_id, client_secret, name, redirect_uris, grant_types, require_pkce, created_at, active, dcr, managed
 		FROM oauth_clients
 		WHERE active = true`)
 	if err != nil {
@@ -414,7 +418,7 @@ func scanClient(row *sql.Row) (*oauth.Client, error) {
 	err := row.Scan(
 		&client.ID, &client.ClientID, &client.ClientSecret, &client.Name,
 		&redirectURIsJSON, &grantTypesJSON, &client.RequirePKCE,
-		&client.CreatedAt, &client.Active, &client.DynamicallyRegistered,
+		&client.CreatedAt, &client.Active, &client.DynamicallyRegistered, &client.ExactRedirectURIs,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scanning client: %w", err)
@@ -435,7 +439,7 @@ func scanClientRow(rows *sql.Rows) (*oauth.Client, error) {
 	err := rows.Scan(
 		&client.ID, &client.ClientID, &client.ClientSecret, &client.Name,
 		&redirectURIsJSON, &grantTypesJSON, &client.RequirePKCE,
-		&client.CreatedAt, &client.Active, &client.DynamicallyRegistered,
+		&client.CreatedAt, &client.Active, &client.DynamicallyRegistered, &client.ExactRedirectURIs,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scanning client row: %w", err)

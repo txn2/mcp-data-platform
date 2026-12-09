@@ -15,11 +15,11 @@ func TestCountMounting(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	s := &postgresStore{db: db}
-	mock.ExpectQuery("JOIN site_media sm").WithArgs("res_1", 50).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
+	mock.ExpectQuery("JOIN site_mounted_folders sm").WithArgs("res_1", 50).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
 	n, err := s.CountMounting(context.Background(), "res_1", 50)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
-	mock.ExpectQuery("JOIN site_media sm").WillReturnError(errors.New("down"))
+	mock.ExpectQuery("JOIN site_mounted_folders sm").WillReturnError(errors.New("down"))
 	_, err = s.CountMounting(context.Background(), "res_1", 50)
 	require.ErrorContains(t, err, "sites serving a file")
 }

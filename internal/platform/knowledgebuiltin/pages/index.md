@@ -16,10 +16,10 @@ flowchart LR
   R --> V["documents that fit any screen,<br/>presentations and maps"]
   V --> T["the media type<br/>a stored file declares"]
   C["naming sources and<br/>capturing what was learned"] --> O
+  B["building a website"] --> M["a CMS"] --> Q["fast sites"]
+  B --> N["an application,<br/>public or signed in,<br/>and its environments"]
+  B --> S["bringing a site in<br/>from its source"]
+  M & N & S --> K["pages and sites,<br/>the reference"]
 ```
 
 {{PAGE_INDEX}}
-
-- `mcp:knowledge_page:platform-pages-and-sites`: browser pages and static sites on hostnames of their own.
-- `mcp:knowledge_page:platform-public-applications`: a public application start to finish, for visitors with no platform account.
-- `mcp:knowledge_page:platform-sites-from-source`: bringing an existing site in from its source, with its media and every URL proved before cutover.

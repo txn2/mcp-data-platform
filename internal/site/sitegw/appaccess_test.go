@@ -127,7 +127,7 @@ func TestAppPerson_OnAPublicDomain(t *testing.T) {
 	public := *r
 	public.Private = false
 	h.store.hosts["www.partner.example"] = &public
-	h.store.added = append(h.store.added, "www.partner.example")
+	h.store.add("www.partner.example")
 	h.gateway.Invalidate("www.partner.example")
 	viewer := h.do(http.MethodGet, "www.partner.example", pathViewer, withCookie("dana"))
 	assert.Equal(t, http.StatusOK, viewer.Code)

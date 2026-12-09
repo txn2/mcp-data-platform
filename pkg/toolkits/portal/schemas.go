@@ -66,7 +66,7 @@ func withRefCap(schema json.RawMessage, limit int) json.RawMessage {
 // saveAssetSchema is the JSON Schema for the save_asset tool input.
 var saveAssetSchema = json.RawMessage(`{
   "type": "object",
-  "required": ["name", "content", "content_type"],
+  "required": ["name", "content_type"],
   "additionalProperties": false,
   "properties": {
     "name": {
@@ -76,7 +76,11 @@ var saveAssetSchema = json.RawMessage(`{
     },
     "content": {
       "type": ["string", "object", "array"],
-      "description": "The asset content as a string. For a JSON content type it may instead be the JSON object or array itself, stored as its JSON text."
+      "description": "The asset content as a string. For a JSON content type it may instead be the JSON object or array itself, stored as its JSON text. Send this or content_ref."
+    },
+    "content_ref": {
+      "type": "string",
+      "description": "A managed resource whose text becomes the content, in place of content: mcp:resource:<id>, or its mcp:// URI. The asset gets a copy; a later change to the file does not change it. Use it for a document already stored, or to retry a refused save without sending the document again."
     },
     "content_type": {
       "type": "string",
@@ -158,7 +162,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "asset_id": {
       "type": "string",
-      "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch). The content actions (get_content, outline, locate, stats, diff, patch) also take a site's files by reference: mcp:site:<site>/<environment>/<path> for one file, a path ending in / for a folder, or mcp:site:<site>/<environment> for the whole tree. On a site file version is the release number, and patch needs manage access to the site and lands only on the default environment, as a new release derived from the current one; promote it with manage_site to reach any other environment."
+      "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch). The content actions (get_content, outline, locate, stats, diff, patch) also take a site's files by reference: mcp:site:<site>/<environment>/<path> for one file, a path ending in / for a folder, or mcp:site:<site>/<environment> for the whole tree. get_content of a folder or the whole tree returns every text file whole, in path order and from one release, as many as one answer holds: truncated says more remain, read with next_offset as offset and the version it names. On a site file version is the release number, and patch needs manage access to the site and lands only on the default environment, as a new release derived from the current one; promote it with manage_site to reach any other environment."
     },
     "rendered": {
       "type": "boolean",
@@ -166,7 +170,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "path_pattern": {
       "type": "string",
-      "description": "Which of a site's files a patch of a folder edits (patch action): *.html is every HTML file in any folder, blog/**/*.md every Markdown file under blog. Omit it for every text file the reference names. A file no edit matches is left as it is; an edit that matches no file at all refuses the call."
+      "description": "Which of a site's files a patch of a folder edits, or a get_content of a folder returns: *.html is every HTML file in any folder, blog/**/*.md every Markdown file under blog. Omit it for every text file the reference names. In a patch, a file no edit matches is left as it is; an edit that matches no file at all refuses the call."
     },
     "asset_ids": {
       "type": "array",
@@ -240,6 +244,10 @@ var manageAssetSchemaBase = json.RawMessage(`{
       "type": ["string", "object", "array"],
       "description": "New content (for update action only — replaces S3 object). A string, or for a JSON content type the JSON object or array itself."
     },
+    "content_ref": {
+      "type": "string",
+      "description": "A managed resource whose text becomes the new content, in place of content (update action): mcp:resource:<id>, or its mcp:// URI. The asset gets a copy."
+    },
     "max_versions": {
       "type": ["integer", "null"],
       "minimum": 0,
@@ -296,7 +304,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "version": {
       "type": "integer",
-      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted)"
+      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content of a site folder the release the previous answer named, to go on reading the same one)"
     },
     "collection_id": {
       "type": "string",
@@ -316,7 +324,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "offset": {
       "type": "integer",
-      "description": "Offset for paginated results (list, search, list_collections), or captures to skip counting back from the newest (provenance)"
+      "description": "Offset for paginated results (list, search, list_collections), captures to skip counting back from the newest (provenance), or the next_offset of the previous answer (get_content of a site folder)"
     },
     "sections": {
       "type": "array",

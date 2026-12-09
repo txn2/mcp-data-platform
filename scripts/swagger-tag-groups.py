@@ -126,6 +126,11 @@ TAG_DESCRIPTIONS = {
         "for, and approve a version — which binds the capability grant it executes "
         "under and is the only thing that makes a script executable."
     ),
+    "OAuth clients": (
+        "The programs that sign people in through the platform's OAuth server: "
+        "register one, change its name and redirect URIs, give it a new secret, "
+        "and revoke it. A secret is answered once and stored as a hash."
+    ),
     "Secrets": (
         "Stored secrets a request references by placeholder: {{secret:<name>}} in an "
         "api_invoke_endpoint or api_export request's body, query_params, path_params or "
@@ -289,6 +294,7 @@ TAG_GROUPS = [
             "External users",
             "Integrations",
             "Notifications",
+            "OAuth clients",
             "People",
             "Personas",
             "Platform feedback",

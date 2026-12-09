@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -68,11 +69,11 @@ type Request struct {
 	MaxBytes int64
 	// Progress is told after each address how many pages were copied and how
 	// many addresses are known, and returns true to stop; nil copies to the end.
-	Progress func(sitesvc.CopyStats) (stop bool)
+	Progress func(siteenv.CopyStats) (stop bool)
 }
 
 // ErrStopped is what a copy that was asked to stop returns.
-var ErrStopped = sitesvc.ErrStopped
+var ErrStopped = siteenv.ErrStopped
 
 // Result is what a crawl found.
 type Result struct {
@@ -158,7 +159,7 @@ func (c *Crawler) Crawl(ctx context.Context, req Request) (*Result, error) {
 		if err := r.fetch(ctx, next); err != nil {
 			return nil, err
 		}
-		if req.Progress != nil && req.Progress(sitesvc.CopyStats{Pages: r.pages, Known: len(r.seen), Bytes: r.total, Redirects: len(r.redirects), Skipped: len(r.skipped)}) {
+		if req.Progress != nil && req.Progress(siteenv.CopyStats{Pages: r.pages, Known: len(r.seen), Bytes: r.total, Redirects: len(r.redirects), Skipped: len(r.skipped)}) {
 			return nil, ErrStopped
 		}
 	}

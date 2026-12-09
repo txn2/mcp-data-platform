@@ -9,6 +9,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 )
 
 // chunkPrefix is the path a compiled entry's chunks are served under (#2778).
@@ -36,19 +37,31 @@ func (g *Gateway) earlierChunk(ctx context.Context, route *site.Route, p string)
 	if !ok {
 		return site.File{}, false
 	}
-	releases, err := lister.Releases(ctx, route.SiteID)
-	if err != nil {
+	outlives := func(*site.File) bool { return !route.Private }
+	f, err := g.chunks.Get(ctx, "chunk "+route.Release.ID+" "+p, outlives, func(ctx context.Context) (sitecache.Loaded[*site.File], error) {
+		return g.findChunk(ctx, lister, route, strings.TrimPrefix(p, pathSep))
+	})
+	if err != nil || f == nil {
 		return site.File{}, false
 	}
-	name := strings.TrimPrefix(p, pathSep)
+	return *f, true
+}
+
+func (g *Gateway) findChunk(ctx context.Context, lister releaseLister, route *site.Route, name string) (sitecache.Loaded[*site.File], error) {
+	releases, err := lister.Releases(ctx, route.SiteID)
+	if err != nil {
+		return sitecache.Loaded[*site.File]{}, err //nolint:wrapcheck // answered as a path the site does not hold
+	}
 	for _, rel := range before(releases, route.Release.Number) {
-		if m, err := g.manifestOf(ctx, &rel); err == nil {
-			if f, ok := m.files[name]; ok {
-				return f, true
-			}
+		m, err := g.manifestOf(ctx, &rel)
+		if err != nil {
+			return sitecache.Loaded[*site.File]{}, err
+		}
+		if f, ok := m.files[name]; ok {
+			return sitecache.Loaded[*site.File]{Value: &f, Size: fileSize(f)}, nil
 		}
 	}
-	return site.File{}, false
+	return sitecache.Loaded[*site.File]{Miss: true}, nil
 }
 
 // before are the releases kept before number, newest first, at most

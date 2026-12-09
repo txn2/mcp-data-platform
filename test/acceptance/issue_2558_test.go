@@ -81,6 +81,8 @@ func fence2558(t *testing.T, lang, marker string) string {
 type store2558 struct {
 	admin    *client
 	app      string
+	catalog  string
+	folder   string
 	schema   string
 	api      string
 	web      string
@@ -102,6 +104,7 @@ func (s *store2558) names(src string) string {
 		`PROVIDER = "mail-provider"`:    `PROVIDER = "` + s.mailConn + `"`,
 		`SEND_PATH = "/v1/send"`:        `SEND_PATH = "/v1/echo"`,
 		`CONNECTION = "orders"`:         `CONNECTION = "` + conn2539 + `"`,
+		`"sites/store/products"`:        `"` + s.folder + `/products"`,
 		`connection = "orders"`:         `connection = "` + conn2539 + `"`,
 	} {
 		src = strings.ReplaceAll(src, from, to)
@@ -114,10 +117,14 @@ func (s *store2558) siteFiles(t *testing.T) []map[string]any {
 	t.Helper()
 	file := func(path, body string) map[string]any { return map[string]any{"path": path, "content": s.names(body)} }
 	return []map[string]any{
-		file("index.html", fence2558(t, "html", `<main id="app">`)),
+		file("_layouts/store.html", fence2558(t, "html _layouts/store.html", "{{ content }}")),
+		file("index.html", fence2558(t, "html index.html", "site.data.products")),
+		file("product.html", fence2558(t, "html product.html", "for_each: products")),
+		file("cart.html", fence2558(t, "html cart.html", "checkout")),
+		file("signin.html", fence2558(t, "html signin.html", "signin")),
 		file("404.html", fence2558(t, "html", "We could not find that page.")),
-		file("app.js", fence2558(t, "javascript", "app.js: the storefront")),
-		file("_redirects", fence2558(t, "text", "/index.html 200")),
+		file("app.js", fence2558(t, "javascript", "app.js: the cart")),
+		file("sitemap.xml", fence2558(t, "xml", "<urlset")),
 		file("_headers", fence2558(t, "text", "Content-Security-Policy")),
 		file("robots.txt", fence2558(t, "text", "User-agent")),
 		{"path": "images/tee.3f2a9c1b.png", "content": base64.StdEncoding.EncodeToString(tinyPNG2558), "encoding": "base64"},
@@ -133,7 +140,7 @@ func newStore2558(t *testing.T, ipLimit int) *store2558 {
 	s := &store2558{
 		admin: admin, app: "acc2558-" + stamp, schema: schema2539(t, "s2558"), api: "acc2558-api-" + stamp,
 		web: "acc2558-web-" + stamp, mailConn: "acc2558-mail-" + stamp, source: "acc2558-outbox-" + stamp,
-		mail: "acc2558-mail-" + stamp,
+		mail: "acc2558-mail-" + stamp, catalog: "acc2558-catalog-" + stamp, folder: "sites/s" + stamp,
 	}
 	s.webHost = s.web + ".example.test"
 	admin.call("manage_application", map[string]any{"command": "create", "name": s.app, "description": "Acceptance #2558: the public applications guide"})
@@ -177,13 +184,21 @@ func newStore2558(t *testing.T, ipLimit int) *store2558 {
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "script", "part_id": scriptID2540(admin, s.mail)})
 	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "source", "part_id": s.source})
 
+	if saved := admin.call("manage_script", map[string]any{"command": "create", "name": s.catalog, "source": s.names(fence2558(t, "python", "FOLDER = ")), "description": "Acceptance #2558: the store's catalog", "application": s.app}); saved["id"] == nil {
+		t.Fatalf("saving the catalog script: %v", saved)
+	}
+	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "script", "part_id": scriptID2540(admin, s.catalog)})
+	if ran := admin.call("run_script", map[string]any{"name": s.catalog, "wait_seconds": 60}); ran["status"] != "succeeded" {
+		t.Fatalf("writing the catalog: %v", ran)
+	}
+
 	s.storefront(t)
 	admin.call("manage_application", map[string]any{"command": "release", "application": s.app, "note": "first"})
 	t.Cleanup(func() {
 		_, _, _ = admin.callRaw("manage_application", map[string]any{"command": "delete", "application": s.app})
 		_, _, _ = admin.callRaw("manage_site", map[string]any{"command": "delete", "site": s.web})
 		admin.webhookOff(s.mail, s.source)
-		for _, name := range []string{s.api, s.mail} {
+		for _, name := range []string{s.api, s.mail, s.catalog} {
 			_, _, _ = admin.callRaw("manage_script", map[string]any{"command": "delete", "name": name})
 		}
 	})
@@ -201,6 +216,7 @@ func newStore2558(t *testing.T, ipLimit int) *store2558 {
 func (s *store2558) storefront(t *testing.T) {
 	t.Helper()
 	s.admin.call("manage_site", map[string]any{"command": "create", "name": s.web, "description": "Acceptance #2558: the storefront"})
+	s.admin.call("manage_site", map[string]any{"command": "update", "site": s.web, "media": []map[string]any{{"prefix": "/content/", "scope": "global", "folder": s.folder, "content": true}}})
 	if got := s.admin.call("manage_site", map[string]any{"command": "publish", "site": s.web, "files": s.siteFiles(t), "note": "storefront"}); got["release"] == nil {
 		t.Fatalf("publishing the storefront: %v", got)
 	}
@@ -323,18 +339,18 @@ func TestIssue2558_AVisitorBrowsesTheStorefrontAndChecksOutWithNoAccount(t *test
 	s := newStore2558(t, 60)
 
 	route := s.visit(t, http.MethodGet, "/products/tee", "", nil)
-	if route.status != http.StatusOK || !strings.Contains(route.body, `<main id="app">`) || route.header.Get("Location") != "" {
+	if route.status != http.StatusOK || !strings.Contains(route.body, "<h1>Tee</h1>") || !strings.Contains(route.body, "<title>Tee</title>") || !strings.Contains(route.body, "$20") || route.header.Get("Location") != "" {
 		t.Errorf("/products/tee answered %d (Location %q): %s", route.status, route.header.Get("Location"), route.body)
 	}
-	if got := decode2558(t, s.call(t, http.MethodGet, "products/tee", "", nil)); got["name"] != "Tee" || got["image"] != "tee.3f2a9c1b.png" {
-		t.Errorf("the API's product answered %v", got)
+	if home := s.visit(t, http.MethodGet, "/", "", nil); !strings.Contains(home.body, `<a href="/products/tee">Tee</a>`) {
+		t.Errorf("the home page answered %d: %s", home.status, home.body)
 	}
 	robots := s.visit(t, http.MethodGet, "/robots.txt", "", nil)
-	sitemapURL := "http://" + s.webHost + "/endpoints/" + s.api + "/sitemap.xml"
+	sitemapURL := "http://" + s.webHost + "/sitemap.xml"
 	if robots.status != http.StatusOK || !strings.Contains(robots.body, "Sitemap: "+sitemapURL) {
 		t.Errorf("robots.txt answered %d: %s", robots.status, robots.body)
 	}
-	if sm := s.call(t, http.MethodGet, "sitemap.xml", "", nil); sm.status != http.StatusOK || !strings.Contains(sm.body, "<loc>http://"+s.webHost+"/products/tee</loc>") {
+	if sm := s.visit(t, http.MethodGet, "/sitemap.xml", "", nil); sm.status != http.StatusOK || !strings.Contains(sm.body, "<loc>http://"+s.webHost+"/products/tee</loc>") {
 		t.Errorf("the sitemap answered %d: %s", sm.status, sm.body)
 	}
 	missing := s.visit(t, http.MethodGet, "/no/such/page", "", nil)
@@ -342,7 +358,7 @@ func TestIssue2558_AVisitorBrowsesTheStorefrontAndChecksOutWithNoAccount(t *test
 		t.Errorf("an unknown path answered %d: %s", missing.status, missing.body)
 	}
 
-	policy := s.visit(t, http.MethodGet, "/checkout", "", nil).header.Get("Content-Security-Policy")
+	policy := s.visit(t, http.MethodGet, "/cart", "", nil).header.Get("Content-Security-Policy")
 	for directive, want := range map[string][]string{
 		"frame-src":   {"https://js.stripe.com", "https://*.js.stripe.com"},
 		"connect-src": {"'self'", "https://api.stripe.com"},
@@ -428,7 +444,7 @@ func TestIssue2558_ASignInLinkWorksOnce(t *testing.T) {
 	if !found || token == "" {
 		t.Fatalf("the mail carries no link: %q", body)
 	}
-	if page := s.visit(t, http.MethodGet, "/signin?token="+token, "", nil); page.status != http.StatusOK || !strings.Contains(page.body, `<main id="app">`) {
+	if page := s.visit(t, http.MethodGet, "/signin?token="+token, "", nil); page.status != http.StatusOK || !strings.Contains(page.body, `id="signin"`) {
 		t.Fatalf("the link's page answered %d: %s", page.status, page.body)
 	}
 	first := s.call(t, http.MethodPost, "signin/verify", "", map[string]any{"token": token})

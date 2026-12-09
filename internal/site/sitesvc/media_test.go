@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,10 @@ func (f *fakeMedia) SetMedia(_ context.Context, siteID string, mounts []site.Mou
 	}
 	f.set[siteID] = mounts
 	f.store.sites[siteID].Media = mounts
+	return nil
+}
+
+func (*fakeMedia) SetEnvironmentMedia(context.Context, site.EnvironmentRef, []site.Mount, *time.Time, string) error {
 	return nil
 }
 

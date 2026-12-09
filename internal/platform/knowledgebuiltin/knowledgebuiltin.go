@@ -81,6 +81,9 @@ const (
 	slugAppDB         = "platform-application-databases"
 	slugApps          = "platform-applications"
 	slugSites         = "platform-pages-and-sites"
+	slugWebsite       = "platform-building-a-website"
+	slugCMS           = "platform-building-a-cms"
+	slugFastSites     = "platform-fast-sites"
 	slugFromSource    = "platform-sites-from-source"
 	slugPublicApps    = "platform-public-applications"
 	slugAppEnvs       = "platform-application-environments"
@@ -169,23 +172,44 @@ var pageMetas = []pageMeta{
 	{
 		file:    "public-applications.md",
 		slug:    slugPublicApps,
-		summary: "A public application start to finish, a shop for visitors with no platform account: one page endpoint answering every path with robots.txt, a sitemap and a 404 page, hosted payment fields and a signed processor callback, a cart in an application cookie, sign-in by a single-use emailed link, mail from an outbox through an api connection with a scheduled re-send, per-address limits and a bot check, product images as a site, and the shop's own hostname.",
+		summary: "An online store, shop or other public application start to finish, for visitors with no platform account, who browse and sell or buy products online: product pages rendered as files from a content folder, one JSON endpoint for the cart and the checkout, hosted payment fields and a signed processor callback, a cart in an application cookie, sign-in by a single-use emailed link, mail from an outbox through an api connection with a scheduled re-send, per-address limits and a bot check, product images as a site, and the shop's own hostname.",
 		tags:    []string{tagApplications, tagEndpoints, tagPages, tagSites, "public"},
-		related: []string{slugApps, slugSites, slugAppDB},
+		related: []string{slugWebsite, slugFastSites, slugApps, slugSites, slugAppDB},
+	},
+	{
+		file:    "building-a-website.md",
+		slug:    slugWebsite,
+		summary: "Build or make a website, web page, blog, news section, landing page, event site or online tool: start here. Two rules (what can be a file is never an endpoint; content never releases), the five kinds of site from one static page to a blog staff post to, a CMS and an application, the smallest working example of each, when to move to the next, and what to build for what people ask for.",
+		tags:    []string{tagSites, tagPages, "website", "blog", "content"},
+		related: []string{slugCMS, slugFastSites, slugSites, slugPublicApps, slugFromSource},
+	},
+	{
+		file:    "building-a-cms.md",
+		slug:    slugCMS,
+		summary: "Build a CMS, or replace WordPress, Drupal or another content management system: a complete editor for staff with drafts, preview, scheduling, history and photos, whose Publish button writes a file the site renders with no release; its folders, templates, tables, script, tests and editor page, what replaces each WordPress feature, and how to move a WordPress site over.",
+		tags:    []string{tagSites, "cms", "wordpress", "content", tagApplications},
+		related: []string{slugWebsite, slugFastSites, slugApps, slugFromSource},
+	},
+	{
+		file:    "fast-sites.md",
+		slug:    slugFastSites,
+		summary: "Make a site load fast, or speed up a slow website: a page complete as served, responsive images made in every size once with an image service (picture, srcset, sizes, AVIF and WebP), fonts, scripts and bundle size, data files, browser and CDN caching, and how to check how fast a site loads.",
+		tags:    []string{tagSites, "performance", "images", "caching"},
+		related: []string{slugWebsite, slugCMS, slugSites},
 	},
 	{
 		file:    "pages-and-sites.md",
 		slug:    slugSites,
-		summary: "Browser pages and static sites the platform serves on hostnames of their own: response_mode page and its content policy and nonce, an application's own origin and how a viewer signs in to it, and sites with environments, releases, promote and rollback, hostnames, TLS and moving a site off a CMS with crawl.",
+		summary: "The reference for what the platform serves on hostnames of its own: response_mode page with its content policy and nonce, an application's own origin and how a viewer signs in to it, environments, releases, promote and rollback, content folders, layouts, source builds, hostnames, TLS and crawl.",
 		tags:    []string{tagPages, tagSites, tagApplications, tagEndpoints, "hosting"},
-		related: []string{slugApps, slugWriting, slugFromSource, slugPublicApps},
+		related: []string{slugWebsite, slugCMS, slugApps, slugWriting, slugFromSource, slugPublicApps},
 	},
 	{
 		file:    "sites-from-source.md",
 		slug:    slugFromSource,
 		summary: "Bringing an existing site in from its source rather than crawling it: list its content types, listings and dynamic features, extract the layout and records, load the source tree from an archive or a bucket prefix, load media into a mounted folder, write the redirect map, and prove every URL before cutover.",
 		tags:    []string{tagSites, "migration", "media", "hosting"},
-		related: []string{slugSites, slugApps},
+		related: []string{slugWebsite, slugCMS, slugSites, slugApps},
 	},
 	{
 		file:    "reference-script.md",

@@ -369,6 +369,9 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 	defer release()
 	// A draft of a saved script runs as the script does on an application
 	// database: as its application's run role (#2539).
+	if !req.AllowWrites {
+		ctx = scriptsession.WithNoWrites(ctx)
+	}
 	caller, cleanup, err := r.connect(scriptsession.WithScript(ctx, draftScriptID(req)), runID, req.Identity)
 	if err != nil {
 		return nil, err

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
+	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -59,9 +59,6 @@ var Commands = []string{
 	CmdPromote, CmdAddEnvironment, CmdRemoveEnvironment, CmdSetEnvironment, CmdVariables, CmdSetVariable, CmdDeleteVariable,
 	CmdPrepare, CmdIdentityProviders, CmdSetIdentityProvider, CmdRemoveIdentityProvider, CmdSessions, CmdEndSessions,
 }
-
-// Reads is the commands that change nothing.
-var Reads = []string{CmdGet, CmdList, CmdReleases, CmdIdentityProviders, CmdSessions}
 
 // Input is the tool's arguments.
 type Input struct {
@@ -284,8 +281,6 @@ func insideRun(ctx context.Context) bool {
 	return pc != nil && pc.Source == middleware.SourceScript
 }
 
-func isRead(cmd string) bool { return slices.Contains(Reads, cmd) }
-
 // Handle runs one command with no request to ask the person through: a
 // rename that waits on them is filed in Approvals.
 func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, error) {
@@ -295,10 +290,8 @@ func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, 
 // HandleRequest runs one command. A rename that waits on the person asks
 // them through their client, or files a request (#2875).
 func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
-	if !isRead(in.Command) && insideRun(ctx) {
-		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: an automation never " +
-			"releases. A script changes data: rows in the application's tables, or a file in a resource folder a site mounts " +
-			"(manage_resource replace_content), which shows at once. Release from your own session.")
+	if why := runrefusal.Command(ToolName, in.Command); why != "" && insideRun(ctx) {
+		return errorResult(why)
 	}
 	if in.Command == CmdUpdate && in.RenameTo != "" {
 		return t.update(ctx, req, actorOf(ctx), in), nil, nil
@@ -327,7 +320,7 @@ func (t *Tool) handlers() map[string]handler {
 			return s.StatusOf(ctx, in.Application) //nolint:wrapcheck // the caller's message
 		},
 		CmdList: func(ctx context.Context, _ application.Actor, _ Input) (any, error) {
-			return listResult(s.Store.List(ctx))
+			return listResult(s.List(ctx))
 		},
 		CmdUpdate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
 			return t.updateRecord(ctx, actor, in.Application, in)
@@ -386,11 +379,11 @@ func (t *Tool) run(ctx context.Context, actor application.Actor, in Input) (any,
 
 // listed is what list answers.
 type listed struct {
-	Applications []application.Application `json:"applications"`
-	Total        int                       `json:"total"`
+	Applications []appsvc.Listed `json:"applications"`
+	Total        int             `json:"total"`
 }
 
-func listResult(apps []application.Application, err error) (any, error) {
+func listResult(apps []appsvc.Listed, err error) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listing applications: %w", err)
 	}

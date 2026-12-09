@@ -71,7 +71,8 @@ func Properties() map[string]any {
 				"working browser page on the application's own origin (<application>.<pages_domain>), where its script runs, " +
 				"loads the application's assets from /_static/<asset name>, and calls the application's endpoints at " +
 				"/endpoints/<name>. The script must be a part of an application, and the deployment needs sites.pages_domain. " +
-				"An inline script needs nonce=\"req[\"csp_nonce\"]\". Read fetch mcp:knowledge_page:platform-pages-and-sites.",
+				"An inline script needs nonce=\"req[\"csp_nonce\"]\". A page that is the same for every visitor " +
+				"is a file, not an endpoint: read fetch mcp:knowledge_page:platform-building-a-website first.",
 		},
 		"page_cdns": strings("For an endpoint handler on a page: the https origins it may load scripts, styles, images and fonts " +
 			"from besides its own, such as https://cdn.jsdelivr.net. Each list here takes at most 20 origins, no path, and " +

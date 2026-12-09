@@ -5,10 +5,10 @@
 // portal, admin, MCP or API route, and a request to any other hostname passes
 // through untouched.
 //
-// Nothing is cached by hostname beyond a moment: which release a hostname
-// serves is read again every routeTTL and at once on the replica that moved
-// it, so a promote or a rollback takes effect immediately. File bytes are
-// cached by their digest, which never goes stale.
+// Which release a hostname serves is held until something it was read from
+// changes (#2965, held.go): at once on the replica that moved it, and within a
+// second on the others. File bytes are cached by their digest, which never
+// goes stale.
 package sitegw
 
 import (
@@ -16,11 +16,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +29,9 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/sitelimit"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 
@@ -37,7 +39,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
@@ -45,7 +46,6 @@ import (
 const (
 	routeTTL   = 500 * time.Millisecond
 	hostsTTL   = time.Second
-	maxRoutes  = 10000
 	notFound   = "404.html"
 	indexFile  = "index.html"
 	hdrVary    = "Vary"
@@ -69,6 +69,8 @@ type Store interface {
 	RouteOwn(ctx context.Context, siteName string) (*site.Route, error)
 	RouteEnv(ctx context.Context, siteName, env string) (*site.Route, error)
 	Files(ctx context.Context, releaseID string) ([]site.File, error)
+	// RenderFiles is what a render from content serves (#2955).
+	RenderFiles(ctx context.Context, renderID string) ([]site.File, error)
 	Hosts(ctx context.Context) ([]string, error)
 }
 
@@ -114,6 +116,10 @@ type Deps struct {
 	// written there. The tile page's gateway reads a file once per draw, and
 	// reading a large one whole cost its size for each file a page asked for.
 	NoDiskCache bool
+	// Routes and MediaChanges are what this replica hears of changes to what
+	// a hostname serves and to the files mounts serve (#2965); with none, what
+	// is held is read again every routeTTL.
+	Routes, MediaChanges *sitecache.Changes
 }
 
 // Gateway routes by Host.
@@ -122,17 +128,15 @@ type Gateway struct {
 	cache *cache
 	group singleflight.Group
 
-	mu       sync.Mutex
-	routes   map[string]routeEntry
-	hosts    map[string]bool
-	hostsAt  time.Time
-	manifest map[string]*manifest
-	media    map[string]mediaEntry
-}
+	heldLookups
+	manifests *sitecache.LRU
+	// compressing bounds the mounted files compressed at once.
+	compressing chan struct{}
+	limiter     *sitelimit.Limiter
+	reads       *sitelimit.Reads
 
-type routeEntry struct {
-	route *site.Route
-	until time.Time
+	mu    sync.Mutex
+	hosts heldHosts
 }
 
 // manifest is one release's files by path.
@@ -147,9 +151,12 @@ func New(d Deps) *Gateway {
 	if d.NoDiskCache {
 		dir = ""
 	}
+	memory := limits.Cache.MemoryBytes
 	g := &Gateway{
-		deps: d, cache: newCache(limits.Cache.MemoryBytes, dir, limits.Cache.DiskBytes),
-		routes: map[string]routeEntry{}, manifest: map[string]*manifest{}, media: map[string]mediaEntry{},
+		deps: d, cache: newCache(memory*filesShare/wholePercent, dir, limits.Cache.DiskBytes),
+		manifests: sitecache.NewLRU(memory * manifestsShare / wholePercent), heldLookups: newHeldLookups(d, memory),
+		compressing: make(chan struct{}, 1), limiter: sitelimit.New(limits.MaxConcurrent, limits.MaxConcurrentPerSite),
+		reads: sitelimit.NewReads(maxReads, maxReadsPerSite),
 	}
 	if d.Pages != nil {
 		d.Pages.gateway = g
@@ -171,11 +178,11 @@ func (g *Gateway) pagesDomain() string {
 // Invalidate forgets every route this replica holds, so a move it made shows
 // on its very next request.
 func (g *Gateway) Invalidate(string) {
+	g.forget()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.routes = map[string]routeEntry{}
-	g.media = map[string]mediaEntry{}
-	g.hostsAt = time.Time{}
+	g.hosts.epoch++
+	g.hosts.stale = true
 }
 
 // Wrap sends a request for a served hostname to the gateway, and any other
@@ -189,45 +196,6 @@ func (g *Gateway) Wrap(next http.Handler) http.Handler {
 		}
 		g.serve(w, r, host)
 	})
-}
-
-// serves reports whether host is under the pages domain or an added domain.
-// It answers from memory: the portal's own traffic costs no query here.
-func (g *Gateway) serves(ctx context.Context, host string) bool {
-	if site.SameOrUnder(host, g.pagesDomain()) {
-		return true
-	}
-	g.mu.Lock()
-	fresh := time.Now().Before(g.hostsAt.Add(hostsTTL))
-	known := g.hosts[host]
-	g.mu.Unlock()
-	if fresh {
-		return known
-	}
-	return g.refreshHosts(ctx)[host]
-}
-
-func (g *Gateway) refreshHosts(ctx context.Context) map[string]bool {
-	shared := context.WithoutCancel(ctx)
-	v, _, _ := g.group.Do("hosts", func() (any, error) {
-		list, err := g.deps.Store.Hosts(shared)
-		if err != nil {
-			slog.WarnContext(ctx, "sites: reading the added hostnames failed", logKeyError, logsan.SanitizeForLog(err.Error()))
-			g.mu.Lock()
-			defer g.mu.Unlock()
-			return g.hosts, nil
-		}
-		set := make(map[string]bool, len(list))
-		for _, h := range list {
-			set[h] = true
-		}
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		g.hosts, g.hostsAt = set, time.Now()
-		return set, nil
-	})
-	set, _ := v.(map[string]bool)
-	return set
 }
 
 // serve answers a request for a served hostname. The request never reaches
@@ -252,6 +220,9 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, host string) {
 	}
 	sw := g.observe(w, r, route)
 	defer sw.done()
+	if !sw.take() {
+		return
+	}
 	w = sw
 	if route.Application != "" {
 		if g.deps.Pages == nil {
@@ -384,30 +355,6 @@ func (g *Gateway) serveSiteRoutes(w http.ResponseWriter, r *http.Request, route 
 	return false
 }
 
-// route is what host serves, held for a moment per replica.
-func (g *Gateway) route(ctx context.Context, host string) (*site.Route, error) {
-	g.mu.Lock()
-	entry, ok := g.routes[host]
-	g.mu.Unlock()
-	if ok && time.Now().Before(entry.until) {
-		if entry.route == nil {
-			return nil, site.ErrNoDomain
-		}
-		return entry.route, nil
-	}
-	route, err := g.lookup(ctx, host)
-	if err != nil && !errors.Is(err, site.ErrNoDomain) {
-		return nil, err
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if len(g.routes) >= maxRoutes {
-		g.routes = map[string]routeEntry{}
-	}
-	g.routes[host] = routeEntry{route: route, until: time.Now().Add(routeTTL)}
-	return route, err
-}
-
 // lookup reads a hostname's route. A label under the pages domain is an
 // application's page origin or a site's own address; a site and an application
 // cannot be created with one name, and a pair from before that rule goes to the
@@ -426,7 +373,11 @@ func (g *Gateway) lookup(ctx context.Context, host string) (*site.Route, error) 
 	if strings.Contains(label, ".") {
 		return nil, site.ErrNoDomain
 	}
-	if g.deps.Pages != nil && g.deps.Pages.application(ctx, label) != nil {
+	isApp, err := g.namesApplication(ctx, label)
+	if err != nil {
+		return nil, err
+	}
+	if isApp {
 		return &site.Route{Application: label}, nil
 	}
 	if siteName, env, ok := site.ParseEnvLabel(label); ok {
@@ -435,33 +386,32 @@ func (g *Gateway) lookup(ctx context.Context, host string) (*site.Route, error) 
 	return g.deps.Store.RouteOwn(ctx, label) //nolint:wrapcheck // read by identity
 }
 
-// manifestOf is a release's files by path, held per release: a release never
-// changes.
+// manifestOf is the files by path of a release, or of the render of it the
+// environment serves, held while there is room: neither ever changes.
 func (g *Gateway) manifestOf(ctx context.Context, rel *site.Release) (*manifest, error) {
-	g.mu.Lock()
-	m := g.manifest[rel.ID]
-	g.mu.Unlock()
-	if m != nil {
+	id, read := rel.ID, g.deps.Store.Files
+	if rel.RenderID != "" {
+		id, read = rel.RenderID, g.deps.Store.RenderFiles
+	}
+	if v, ok := g.manifests.Get(id); ok {
+		m, _ := v.(*manifest)
 		return m, nil
 	}
 	// One caller's fetch serves every caller waiting, so a client that hangs
 	// up must not fail the others.
 	shared := context.WithoutCancel(ctx)
-	v, err, _ := g.group.Do("manifest:"+rel.ID, func() (any, error) {
-		files, err := g.deps.Store.Files(shared, rel.ID)
+	v, err, _ := g.group.Do("manifest:"+id, func() (any, error) {
+		files, err := read(shared, id)
 		if err != nil {
 			return nil, err //nolint:wrapcheck // said by the caller
 		}
 		built := &manifest{files: make(map[string]site.File, len(files))}
+		var size int64
 		for _, f := range files {
 			built.files[f.Path] = f
+			size += fileSize(f)
 		}
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		if len(g.manifest) >= maxRoutes {
-			g.manifest = map[string]*manifest{}
-		}
-		g.manifest[rel.ID] = built
+		g.manifests.Put(id, built, size)
 		return built, nil
 	})
 	if err != nil {
@@ -654,33 +604,49 @@ func (g *Gateway) serveFile(w http.ResponseWriter, r *http.Request, route *site.
 		if !route.Private {
 			h.Set(hdrCache, "no-cache")
 		}
-		body, err := g.bytes(r.Context(), cacheKey, key)
+		body, held, err := g.bytes(r.Context(), route.SiteID, cacheKey, key)
 		if err != nil {
 			g.unreadable(w, r, err)
 			return
 		}
+		if held {
+			fromCache(w)
+		}
 		w.WriteHeader(status)
 		if r.Method != http.MethodHead {
-			_, _ = w.Write(body)
+			_, _ = w.Write(body) // #nosec G705 -- a file the site published, on the site's own origin; the request only chooses which
 		}
 		return
 	}
 	h.Set("ETag", `"`+f.SHA256+suffix(enc)+`"`)
-	switch {
-	case route.Private:
-		h.Set(hdrCache, cachePrivate)
-	case strings.HasPrefix(pathSep+f.Path, chunkPrefix) && !strings.HasSuffix(f.Path, ".map"), fingerprinted(path.Base(f.Path)):
-		h.Set(hdrCache, cacheImmutable)
-	default:
-		h.Set(hdrCache, cacheRevalidate)
-	}
-	content, closer, err := g.open(r.Context(), cacheKey, key, sizeOf(f, enc))
+	chunk := strings.HasPrefix(pathSep+f.Path, chunkPrefix) && !strings.HasSuffix(f.Path, ".map")
+	h.Set(hdrCache, cacheFor(route, chunk || fingerprinted(path.Base(f.Path))))
+	content, err := g.open(r.Context(), route.SiteID, cacheKey, key, sizeOf(f, enc))
 	if err != nil {
 		g.unreadable(w, r, err)
 		return
 	}
-	defer closer()
+	defer content.close()
+	if content.held {
+		fromCache(w)
+	}
 	http.ServeContent(w, r, "", time.Time{}, content)
+}
+
+// cacheFor is how long a file may be held: for good when its name changes with
+// its content, and otherwise checked each time, or by a shared cache every few
+// seconds where the environment allows one (#2965). No shared cache holds a
+// private address's.
+func cacheFor(route *site.Route, immutable bool) string {
+	switch {
+	case route.Private:
+		return cachePrivate
+	case immutable:
+		return cacheImmutable
+	case route.SharedCacheSeconds > 0:
+		return "public, max-age=0, s-maxage=" + strconv.Itoa(route.SharedCacheSeconds) + ", must-revalidate"
+	}
+	return cacheRevalidate
 }
 
 func suffix(enc string) string {
@@ -708,17 +674,51 @@ func (g *Gateway) cacheRead(ctx context.Context, outcome string) {
 	g.deps.Metrics.RecordSiteCacheRead(ctx, outcome)
 }
 
-// bytes is an object of the sites bucket's content.
-func (g *Gateway) bytes(ctx context.Context, cacheKey, objectKey string) ([]byte, error) {
-	return g.bytesFrom(ctx, g.deps.Bucket, cacheKey, objectKey)
+// bytes is an object of the sites bucket's content, and whether this replica
+// held it.
+func (g *Gateway) bytes(ctx context.Context, siteID, cacheKey, objectKey string) (body []byte, held bool, err error) {
+	return g.bytesFrom(ctx, g.deps.Objects, object{site: siteID, bucket: g.deps.Bucket, key: objectKey}, cacheKey)
+}
+
+// wholeReader reads an object whole.
+type wholeReader interface {
+	GetObject(ctx context.Context, bucket, key string) ([]byte, string, error)
+}
+
+// object is where an object is stored, and the site whose turn it is read in.
+type object struct{ site, bucket, key string }
+
+// How many stored files a replica reads at once, in all and for any one site.
+const maxReads, maxReadsPerSite = 32, 8
+
+// rangeReader reads part of an object.
+type rangeReader interface {
+	GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) ([]byte, int64, error)
+}
+
+// turns reads parts of objects as a site's turn comes.
+type turns struct {
+	rangeReader
+	reads *sitelimit.Reads
+	site  string
+}
+
+// GetObjectRange waits for the site's turn and reads part of an object.
+func (t turns) GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) (part []byte, size int64, err error) {
+	done, err := t.reads.Wait(ctx, t.site)
+	if err != nil {
+		return nil, 0, err //nolint:wrapcheck // says what it waited for
+	}
+	defer done()
+	return t.rangeReader.GetObjectRange(ctx, bucket, key, offset, length) //nolint:wrapcheck // said by the caller
 }
 
 // bytesFrom is an object's content: from memory, disk, or object storage, one
-// fetch per object at a time.
-func (g *Gateway) bytesFrom(ctx context.Context, bucket, cacheKey, objectKey string) ([]byte, error) {
+// fetch per object at a time. held is false for one read from storage.
+func (g *Gateway) bytesFrom(ctx context.Context, from wholeReader, obj object, cacheKey string) (body []byte, held bool, err error) {
 	if body, ok := g.cache.get(cacheKey); ok {
 		g.cacheRead(ctx, cacheReadMemory)
-		return body, nil
+		return body, true, nil
 	}
 	shared := context.WithoutCancel(ctx)
 	v, err, _ := g.group.Do("object:"+cacheKey, func() (any, error) {
@@ -728,23 +728,34 @@ func (g *Gateway) bytesFrom(ctx context.Context, bucket, cacheKey, objectKey str
 			if _, err := buf.ReadFrom(f); err == nil {
 				g.cache.put(cacheKey, buf.Bytes())
 				g.cacheRead(ctx, cacheReadDisk)
-				return buf.Bytes(), nil
+				return fetched{buf.Bytes(), true}, nil
 			}
 		}
-		body, _, err := g.deps.Objects.GetObject(shared, bucket, objectKey)
+		done, err := g.reads.Wait(shared, obj.site)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // says what it waited for
+		}
+		defer done()
+		body, _, err := from.GetObject(shared, obj.bucket, obj.key)
 		if err != nil {
 			return nil, err //nolint:wrapcheck // said by the caller
 		}
 		g.cache.put(cacheKey, body)
 		g.cache.writeDisk(cacheKey, body)
 		g.cacheRead(ctx, cacheReadObject)
-		return body, nil
+		return fetched{body, false}, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("reading object: %w", err)
+		return nil, false, fmt.Errorf("reading object: %w", err)
 	}
-	body, _ := v.([]byte)
-	return body, nil
+	got, _ := v.(fetched)
+	return got.body, got.held, nil
+}
+
+// fetched is an object's content, and whether this replica's disk held it.
+type fetched struct {
+	body []byte
+	held bool
 }
 
 // minHashLen is the shortest name segment read as a content hash.

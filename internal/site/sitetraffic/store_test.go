@@ -31,7 +31,7 @@ func countCols(lead ...string) []string {
 	for i := range NumBuckets {
 		cols = append(cols, "l"+string(rune('a'+i)))
 	}
-	return cols
+	return append(cols, "cached", "refused")
 }
 
 func countVals(lead ...driver.Value) []driver.Value {
@@ -44,7 +44,7 @@ func countVals(lead ...driver.Value) []driver.Value {
 		}
 		out = append(out, int64(0))
 	}
-	return out
+	return append(out, int64(40), int64(2))
 }
 
 // TestAdd is #2647's criterion 11 at the store: a flush is two statements
@@ -112,6 +112,8 @@ func TestReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, series, 1)
 	assert.Equal(t, int64(60), series[0].Counts.Total())
+	assert.Equal(t, int64(40), series[0].Counts.Cached)
+	assert.Equal(t, int64(2), series[0].Counts.Refused)
 
 	mock.ExpectQuery(q("GROUP BY environment")).WithArgs(KindSite, "site_1", GrainMinute, since).
 		WillReturnRows(sqlmock.NewRows(countCols("environment")).AddRow(countVals("prod")...))

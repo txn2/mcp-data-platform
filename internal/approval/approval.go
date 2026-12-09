@@ -51,6 +51,10 @@ const (
 	// application environment's identity provider signs in (#2878): Target
 	// is the environment and SourceSHA256 the provider it was asked against.
 	PurposeSiteApplication = "site_application"
+	// PurposeSiteFolder changes the folders a site environment serves (#2956):
+	// Rendering says which, one to a line, and SourceSHA256 fixes the approval
+	// to them.
+	PurposeSiteFolder = "site_folder"
 	// SubjectApplicationEnvironment is one environment of an application,
 	// by ApplicationID and Target (#2878).
 	SubjectApplicationEnvironment = "application_environment"
@@ -89,7 +93,7 @@ func kindOf(subject, purpose string) string {
 		return KindHandlerVersion
 	case purpose == PurposeFormPublic:
 		return KindForm
-	case purpose == PurposeSitePromote, purpose == PurposeSitePublic, purpose == PurposeSiteRedirect, purpose == PurposeSiteApplication:
+	case purpose == PurposeSitePromote, purpose == PurposeSitePublic, purpose == PurposeSiteRedirect, purpose == PurposeSiteApplication, purpose == PurposeSiteFolder:
 		return KindSite
 	case purpose == PurposeApplicationIdentity, purpose == PurposeApplicationRename, purpose == PurposeScriptRename:
 		return KindApplication

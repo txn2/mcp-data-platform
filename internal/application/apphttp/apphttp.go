@@ -227,7 +227,7 @@ func (h *handler) record(r *http.Request, actor application.Actor, command strin
 // list answers every application.
 //
 // @Summary      List applications
-// @Description  Every application on the deployment, by name, without parts. Readable by everyone signed in.
+// @Description  Every application on the deployment, by name, without parts, each with counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.
 // @Success      200  {object}  listResponse
 // @Tags         Applications
 // @Produce      json
@@ -244,7 +244,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.actor(w, r); !ok {
 		return
 	}
-	apps, err := h.cfg.Service.Store.List(r.Context())
+	apps, err := h.cfg.Service.List(r.Context())
 	h.answer(w, listResponse{Applications: apps, Total: len(apps)}, err)
 }
 
@@ -305,8 +305,8 @@ func (h *handler) databases(w http.ResponseWriter, r *http.Request) {
 
 // listResponse is every application.
 type listResponse struct {
-	Applications []application.Application `json:"applications"`
-	Total        int                       `json:"total"`
+	Applications []appsvc.Listed `json:"applications"`
+	Total        int             `json:"total"`
 }
 
 // createRequest, updateRequest, partRequest, releaseRequest and

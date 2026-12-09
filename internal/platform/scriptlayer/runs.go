@@ -211,7 +211,7 @@ func (h *Handle) handleState(ctx context.Context, input manageScriptInput) (*mcp
 	case stateActionGet:
 		return h.stateGet(ctx, sc)
 	case stateActionSet, stateActionClear:
-		if errResult := refuseScriptAuthoring(ctx, ToolNameManageScript+" state "+action); errResult != nil {
+		if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: cmdState, "state_action": action}); errResult != nil {
 			return errResult, nil, nil
 		}
 		return h.stateWrite(ctx, sc, action, input.State)

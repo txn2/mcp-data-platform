@@ -127,3 +127,38 @@ func TestTestDatabases_MaintainRunsOnTheClone(t *testing.T) {
 	assert.Contains(t, refusal.Text, `testing.database("warehouse")`)
 	dbs.Close()
 }
+
+// A test reads a query in pages as a run does, in a transaction and outside
+// one, and what it leaves open is closed before its database is dropped (#2959).
+func TestTestDatabases_CursorsReadInPagesAndCloseWithTheTest(t *testing.T) {
+	clone := &fakeAppDB{result: &postgres.Result{Connection: "shop"}}
+	closedAtDrop := false
+	InstallAppDB(AppDB{
+		Runner: func() AppDBRunner { return &fakeAppDB{err: errors.New("the real database is never reached")} },
+		TestDatabase: func(context.Context, string, []string) (AppDBRunner, func(), error) {
+			return clone, func() { closedAtDrop = clone.cursors[0].closed && clone.cursors[1].closed }, nil
+		},
+	})
+	t.Cleanup(func() { installed.Store(nil) })
+
+	ctx := context.Background()
+	dbs := NewTestDatabases(ctx)
+	require.NoError(t, dbs.Open("shop", nil))
+
+	own, err := dbs.Call(ctx, AppDBCursorOpen, map[string]any{"connection": "shop", "sql": "SELECT n FROM t", "page_rows": 1})
+	require.NoError(t, err)
+	for n, done := range []bool{false, true} {
+		page, err := dbs.Call(ctx, AppDBCursorFetch, map[string]any{"cursor": own["cursor"]})
+		require.NoError(t, err)
+		assert.Equal(t, []any{map[string]any{"n": int64(n + 1)}}, page["rows"])
+		assert.Equal(t, done, page["done"])
+	}
+
+	tx, err := dbs.Call(ctx, AppDBBegin, map[string]any{"connection": "shop"})
+	require.NoError(t, err)
+	_, err = dbs.Call(ctx, AppDBCursorOpen, map[string]any{"transaction": tx["transaction"], "sql": "SELECT n FROM t"})
+	require.NoError(t, err)
+
+	dbs.Close()
+	assert.True(t, closedAtDrop, "both cursors are closed before the database is dropped")
+}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
@@ -20,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
+	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/siteshared"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
@@ -78,11 +80,8 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/portal/application-addresses/{name}", a.applicationAddresses)
 	mux.HandleFunc("GET "+portalSites, a.list)
 	mux.HandleFunc(siteshared.Route, siteshared.Handler(a.d.Runtime.Store, a.svc().Addressing, func(w http.ResponseWriter, r *http.Request) (sitesvc.Actor, bool) {
-		c, _, ok := a.who(w, r)
-		if !ok {
-			return sitesvc.Actor{}, false
-		}
-		return c.actor, true
+		actor, _, ok := a.actorOf(w, r)
+		return actor, ok
 	}))
 	mux.HandleFunc("POST "+portalSites, a.create)
 	mux.HandleFunc("POST "+portalSites+"/check-name", a.checkName)
@@ -92,6 +91,7 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+pathSite+"/releases", a.releases)
 	mux.HandleFunc("GET "+pathSite+"/releases/{number}", a.release)
 	typecheckhttp.Register(mux, typecheckhttp.Deps{Site: a.typecheckSite, Queue: a.d.Runtime.Typechecks, Releases: a.svc(), Fail: fail})
+	capturehttp.Register(mux, capturehttp.Deps{Capturer: a.d.Runtime.Captures, Fail: fail, Who: a.actorOf})
 	mux.HandleFunc("GET "+pathSite+"/compare", a.compare)
 	mux.HandleFunc("GET "+pathSite+"/deployments", a.deployments)
 	mux.HandleFunc("GET "+pathSite+"/traffic", a.traffic)
@@ -145,6 +145,15 @@ func (a *portalAPI) who(w http.ResponseWriter, r *http.Request) (*caller, *http.
 	pc := middleware.NewPlatformContext("")
 	pc.UserID, pc.UserEmail, pc.PersonaName, pc.Roles, pc.IsAdmin = user.UserID, user.Email, c.personaName(), user.Roles, admin
 	return c, r.WithContext(middleware.WithPlatformContext(r.Context(), pc)), true
+}
+
+// actorOf is who as a route of another package asks it.
+func (a *portalAPI) actorOf(w http.ResponseWriter, r *http.Request) (sitesvc.Actor, *http.Request, bool) {
+	c, r, ok := a.who(w, r)
+	if !ok {
+		return sitesvc.Actor{}, r, false
+	}
+	return c.actor, r, true
 }
 
 func (c *caller) personaName() string {
@@ -683,7 +692,7 @@ func (a *portalAPI) update(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	st, err := a.svc().Update(r.Context(), c.actor, r.PathValue(paramSite), sitesvc.UpdateRequest{
+	st, err := a.ops().Update(r.Context(), c.actor, r.PathValue(paramSite), sitesvc.UpdateRequest{
 		Description: in.Description, Owner: in.Owner, Media: in.Media,
 	})
 	a.record(r.Context(), c, sitetool.CmdUpdate, map[string]any{paramSite: r.PathValue(paramSite)}, err)
@@ -782,7 +791,7 @@ func servedIn(st *site.Site, number int) []string {
 // release handles GET /api/v1/portal/sites/{site}/releases/{number}.
 //
 // @Summary      Read a release
-// @Description  The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source.
+// @Description  The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source. For someone who does, warnings lists what the source holds or reads to no effect: a file directly under _data, or a template reading a site.data name with no folder.
 // @Tags         Sites
 // @Produce      json
 // @Param        site    path      string  true  "Site name or id"
@@ -830,8 +839,15 @@ func (a *portalAPI) release(w http.ResponseWriter, r *http.Request) {
 	if moves == nil {
 		moves = []site.Deployment{}
 	}
+	warnings := []siterender.Warning{}
+	if ss.scope.manage {
+		if warnings, err = a.svc().Warnings(r.Context(), rel); err != nil {
+			fail(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, ReleaseDetail{
-		ReleaseView: ss.scope.releaseView(ss.Site, *rel, kept[number]), Files: files, Deployments: moves,
+		ReleaseView: ss.scope.releaseView(ss.Site, *rel, kept[number]), Files: files, Deployments: moves, Warnings: warnings,
 	})
 }
 

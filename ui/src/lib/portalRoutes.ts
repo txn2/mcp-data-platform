@@ -83,6 +83,7 @@ const KNOWN_ROUTES: readonly string[] = [
   "/admin/calls",
   "/admin/keys",
   "/admin/users",
+  "/admin/oauth-clients",
   "/admin/secrets",
   "/admin/platform-feedback",
   "/admin/webhooks",

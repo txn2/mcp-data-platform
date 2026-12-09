@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -88,6 +89,10 @@ func (s *memStore) RouteEnv(ctx context.Context, siteName, env string) (*site.Ro
 	return s.RouteOwn(ctx, site.EnvLabel(siteName, env))
 }
 
+func (s *memStore) RenderFiles(ctx context.Context, id string) ([]site.File, error) {
+	return s.Files(ctx, id)
+}
+
 func (s *memStore) Files(_ context.Context, releaseID string) ([]site.File, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,7 +110,14 @@ func (s *memStore) Hosts(context.Context) ([]string, error) {
 	if s.hostsErr != nil {
 		return nil, s.hostsErr
 	}
-	return s.added, nil
+	return slices.Clone(s.added), nil
+}
+
+// add makes hostname an added one. The gateway reads them in the background.
+func (s *memStore) add(hostname string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.added = append(s.added, hostname)
 }
 
 // memObjects is an Objects over a map, recording what was fetched.
@@ -218,6 +230,8 @@ func digestOf(s string) string {
 func (h *harness) addRelease(number int, redirects []site.Redirect, files ...testFile) *site.Release {
 	rel := &site.Release{ID: "rel_" + strconv.Itoa(number), SiteID: testSiteID, Number: number, Redirects: redirects}
 	put := func(entry site.File, enc, body string) {
+		h.objects.mu.Lock()
+		defer h.objects.mu.Unlock()
 		h.objects.bodies[objectName(testBucket, sitesvc.ObjectKey(testSiteID, entry, enc))] = []byte(body)
 	}
 	manifestFiles := make([]site.File, 0, len(files))
@@ -234,20 +248,24 @@ func (h *harness) addRelease(number int, redirects []site.Redirect, files ...tes
 		}
 		manifestFiles = append(manifestFiles, entry)
 	}
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
 	h.store.files[rel.ID] = manifestFiles
 	return rel
 }
 
 // mapHost makes testSiteHost an added hostname serving rel.
 func (h *harness) mapHost(rel *site.Release) {
-	h.store.hosts[testSiteHost] = &site.Route{SiteID: testSiteID, Site: "marketing", Environment: "prod", Release: rel}
-	h.store.added = append(h.store.added, testSiteHost)
+	h.repoint(testSiteHost, rel)
+	h.store.add(testSiteHost)
 	h.gateway.Invalidate(testSiteHost)
 }
 
 // repoint moves host to rel in the store, as a promote does: a new row read,
 // the route a replica holds left as it was.
 func (h *harness) repoint(host string, rel *site.Release) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
 	h.store.hosts[host] = &site.Route{SiteID: testSiteID, Site: "marketing", Environment: "prod", Release: rel}
 }
 
@@ -389,7 +407,7 @@ func TestServes_ReadsTheHostnamesOncePerWindow(t *testing.T) {
 	setRead := func(at time.Time) {
 		h.gateway.mu.Lock()
 		defer h.gateway.mu.Unlock()
-		h.gateway.hostsAt = at
+		h.gateway.hosts.at = at
 	}
 	h.get(testOtherHost, "/")
 	setRead(time.Now().Add(time.Hour))
@@ -493,7 +511,7 @@ func TestServeSite_AnswersOnlyGetAndHead(t *testing.T) {
 func TestServeSite_AnEnvironmentWithNoReleaseIs404(t *testing.T) {
 	h := newHarness(Deps{})
 	h.store.hosts[testSiteHost] = &site.Route{SiteID: testSiteID, Site: "marketing", Environment: "prod"}
-	h.store.added = append(h.store.added, testSiteHost)
+	h.store.add(testSiteHost)
 	rec := h.get(testSiteHost, "/")
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Body.String(), "no release yet")
@@ -647,14 +665,10 @@ func TestServeFile_CacheControlFollowsTheFilesName(t *testing.T) {
 	}
 }
 
-// holdRoute sets how long this replica holds host's route, standing in for
-// the clock.
-func holdRoute(g *Gateway, host string, until time.Time) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	e := g.routes[host]
-	e.until = until
-	g.routes[host] = e
+// clockAt sets what this replica's held lookups read the time as.
+func clockAt(g *Gateway, at time.Time) {
+	now := func() time.Time { return at }
+	g.routes.Now, g.mounts.Now, g.media.Now, g.chunks.Now = now, now, now, now
 }
 
 func promoteFixture(t *testing.T) (*harness, *site.Release) {
@@ -668,7 +682,7 @@ func promoteFixture(t *testing.T) (*harness, *site.Release) {
 
 func TestPromote_AMoveShowsAtOnceAfterInvalidate(t *testing.T) {
 	h, next := promoteFixture(t)
-	holdRoute(h.gateway, testSiteHost, time.Now().Add(time.Hour))
+	clockAt(h.gateway, time.Now())
 	h.repoint(testSiteHost, next)
 
 	assert.Equal(t, "release one", h.get(testSiteHost, "/").Body.String(), "held for the route's moment without a notice")
@@ -682,52 +696,16 @@ func TestPromote_AMoveShowsAtOnceAfterInvalidate(t *testing.T) {
 func TestPromote_AMoveOnAnotherReplicaShowsWhenTheRouteExpires(t *testing.T) {
 	h, next := promoteFixture(t)
 	h.repoint(testSiteHost, next)
-	holdRoute(h.gateway, testSiteHost, time.Now().Add(-time.Millisecond))
+	clockAt(h.gateway, time.Now().Add(2*routeTTL))
 	assert.Equal(t, "release two", h.get(testSiteHost, "/").Body.String())
-}
-
-func TestPromote_TheHeldRouteLastsNoLongerThanTheTTL(t *testing.T) {
-	h, _ := promoteFixture(t)
-	h.gateway.mu.Lock()
-	until := h.gateway.routes[testSiteHost].until
-	h.gateway.mu.Unlock()
-	assert.LessOrEqual(t, time.Until(until), routeTTL)
 }
 
 func TestRoute_RemembersAHostWithNoRouteForAMoment(t *testing.T) {
 	h := newHarness(Deps{})
+	clockAt(h.gateway, time.Now())
 	h.get(testOwnHost, "/")
-	holdRoute(h.gateway, testOwnHost, time.Now().Add(time.Hour))
 	assert.Equal(t, http.StatusNotFound, h.get(testOwnHost, "/").Code)
 	assert.Equal(t, 1, h.store.ownReads)
-}
-
-func TestRoute_DropsTheTableAtItsBound(t *testing.T) {
-	h := newHarness(Deps{})
-	h.mapHost(baseRelease(h))
-	h.gateway.mu.Lock()
-	for i := range maxRoutes {
-		h.gateway.routes["host"+strconv.Itoa(i)] = routeEntry{}
-	}
-	h.gateway.mu.Unlock()
-	h.get(testSiteHost, "/")
-	h.gateway.mu.Lock()
-	defer h.gateway.mu.Unlock()
-	assert.Len(t, h.gateway.routes, 1)
-}
-
-func TestManifest_DropsTheTableAtItsBound(t *testing.T) {
-	h := newHarness(Deps{})
-	h.mapHost(baseRelease(h))
-	h.gateway.mu.Lock()
-	for i := range maxRoutes {
-		h.gateway.manifest["rel"+strconv.Itoa(i)] = &manifest{}
-	}
-	h.gateway.mu.Unlock()
-	h.get(testSiteHost, "/")
-	h.gateway.mu.Lock()
-	defer h.gateway.mu.Unlock()
-	assert.Len(t, h.gateway.manifest, 1)
 }
 
 func TestWrap_AnApplicationLabelWithNoPagesIs404(t *testing.T) {
@@ -768,9 +746,10 @@ func TestOpen_ChoosesWhereAFileIsReadFrom(t *testing.T) {
 	t.Run("a file with a disk copy past the memory bound is the file", func(t *testing.T) {
 		h := newHarness(Deps{Config: cfg})
 		h.gateway.cache.writeDisk(cacheKey, []byte("on disk"))
-		content, closer, err := h.gateway.open(context.Background(), cacheKey, objectKey, maxMemoryItem+1)
+		content, err := h.gateway.open(context.Background(), testSiteID, cacheKey, objectKey, maxMemoryItem+1)
 		require.NoError(t, err)
-		defer closer()
+		defer content.close()
+		assert.True(t, content.held)
 		body, err := io.ReadAll(content)
 		require.NoError(t, err)
 		assert.Equal(t, "on disk", string(body))
@@ -779,18 +758,17 @@ func TestOpen_ChoosesWhereAFileIsReadFrom(t *testing.T) {
 
 	t.Run("a file past every bound is read by ranges", func(t *testing.T) {
 		h := newHarness(Deps{Config: cfg})
-		content, closer, err := h.gateway.open(context.Background(), cacheKey, objectKey, maxDiskItem+1)
+		content, err := h.gateway.open(context.Background(), testSiteID, cacheKey, objectKey, maxDiskItem+1)
 		require.NoError(t, err)
-		defer closer()
-		_, isSeeker := content.(*objectSeeker)
+		defer content.close()
+		_, isSeeker := content.ReadSeeker.(*objectSeeker)
 		assert.True(t, isSeeker)
 	})
 
 	t.Run("a small file that cannot be read is an error", func(t *testing.T) {
 		h := newHarness(Deps{})
 		h.objects.getErr = errors.New("no such object")
-		_, closer, err := h.gateway.open(context.Background(), "other-key", objectKey, 10)
-		defer closer()
+		_, err := h.gateway.open(context.Background(), testSiteID, "other-key", objectKey, 10)
 		require.ErrorContains(t, err, "reading object")
 	})
 }

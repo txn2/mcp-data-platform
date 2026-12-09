@@ -71,7 +71,7 @@ func (a *portalAPI) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	job, err := a.svc().StartPublish(r.Context(), c.actor, sitesvc.PublishJob{
+	job, err := a.ops().StartPublish(r.Context(), c.actor, siteenv.PublishJob{
 		Site: r.PathValue(paramSite), Environment: in.Environment, Note: in.Note, Source: cmp.Or(in.Source, label), Read: read,
 	})
 	a.record(r.Context(), c, sitetool.CmdPublish, map[string]any{paramSite: r.PathValue(paramSite), paramEnv: in.Environment}, err)
@@ -151,9 +151,9 @@ func (a *portalAPI) copySite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limits := a.limits()
-	job, err := a.svc().StartCopy(r.Context(), c.actor, sitesvc.CopyJob{
+	job, err := a.ops().StartCopy(r.Context(), c.actor, siteenv.CopyJob{
 		Site: r.PathValue(paramSite), Environment: in.Environment, Note: in.Note, Source: "crawl " + sitecrawl.SourceOf(in.URL),
-		Copy: func(ctx context.Context, progress func(sitesvc.CopyStats) bool) (*sitesvc.CopyResult, error) {
+		Copy: func(ctx context.Context, progress func(siteenv.CopyStats) bool) (*siteenv.CopyResult, error) {
 			got, err := crawler.Crawl(ctx, sitecrawl.Request{
 				Start: in.URL, FormMap: in.FormMap, PortalURL: a.d.Runtime.PortalURL, Progress: progress,
 				MaxPages: lowered(in.MaxPages, limits.CrawlMaxPages), MaxBytes: lowered(in.MaxBytes, limits.CrawlMaxBytes),
@@ -161,7 +161,7 @@ func (a *portalAPI) copySite(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return nil, err //nolint:wrapcheck // said by the job
 			}
-			return &sitesvc.CopyResult{Files: got.Files, Pages: got.Pages, Redirects: got.Redirects, Skipped: got.Skipped}, nil
+			return &siteenv.CopyResult{Files: got.Files, Pages: got.Pages, Redirects: got.Redirects, Skipped: got.Skipped}, nil
 		},
 	})
 	a.record(r.Context(), c, sitetool.CmdCrawl, map[string]any{paramSite: r.PathValue(paramSite), paramEnv: in.Environment, "source": sitecrawl.SourceOf(in.URL)}, err)
@@ -232,7 +232,7 @@ func (a *portalAPI) jobs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := a.svc().ActiveJobs(r.Context(), r.PathValue(paramSite))
+	list, err := a.ops().ActiveJobs(r.Context(), r.PathValue(paramSite))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -265,7 +265,7 @@ func (a *portalAPI) job(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	j, err := a.svc().JobOf(r.Context(), r.PathValue(paramSite), r.PathValue("id"))
+	j, err := a.ops().JobOf(r.Context(), r.PathValue(paramSite), r.PathValue("id"))
 	if err == nil && !ss.scope.sees(j.Environment) {
 		err = site.ErrNoJob
 	}
@@ -303,7 +303,7 @@ func (a *portalAPI) stopJob(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := a.svc().StopJob(r.Context(), c.actor, r.PathValue(paramSite), r.PathValue("id")); err != nil {
+	if err := a.ops().StopJob(r.Context(), c.actor, r.PathValue(paramSite), r.PathValue("id")); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -462,7 +462,7 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 	out := &environmentOutcome{Status: sitesvc.StatusDone}
 	if in.settings() || in.Status == "" {
 		res, err := a.ops().SetEnvironment(ctx, c.actor, ref, name, sitesvc.EnvironmentChange{
-			RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, WhoMayRelease: optionalText(in.WhoMayRelease),
+			RequiresApproval: in.RequiresApproval, Public: in.Public, InternalView: in.InternalView, SharedCacheSeconds: in.SharedCacheSeconds, Folders: in.Media, Reason: in.Reason, WhoMayRelease: optionalText(in.WhoMayRelease),
 			Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in.After), Access: optionalText(in.Access),
 		})
 		if err != nil {

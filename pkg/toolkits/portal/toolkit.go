@@ -187,6 +187,9 @@ type saveAssetInput struct {
 	// it has none.
 	statusArgs
 
+	// ContentRef is a managed resource whose text is the content (#2962).
+	ContentRef string `json:"content_ref,omitempty"`
+
 	// contentStructured reports that content arrived as a JSON object or
 	// array rather than a string (#2296); see decodeContent.
 	contentStructured bool
@@ -199,10 +202,12 @@ type manageAssetInput struct {
 	// AssetIDs applies update, delete or share to several assets at once
 	// (#2507), each authorized as its own call is; AddTags and RemoveTags
 	// change tags on update without replacing them.
-	AssetIDs    []string `json:"asset_ids,omitempty"`
-	AddTags     []string `json:"add_tags,omitempty"`
-	RemoveTags  []string `json:"remove_tags,omitempty"`
-	Content     string   `json:"content,omitempty"`
+	AssetIDs   []string `json:"asset_ids,omitempty"`
+	AddTags    []string `json:"add_tags,omitempty"`
+	RemoveTags []string `json:"remove_tags,omitempty"`
+	Content    string   `json:"content,omitempty"`
+	// ContentRef is a managed resource whose text is the content (#2962).
+	ContentRef  string   `json:"content_ref,omitempty"`
 	Name        string   `json:"name,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
@@ -466,6 +471,7 @@ type Toolkit struct {
 	sharingAllowed    func(persona string) bool
 	historyAllowed    func(persona string) bool
 	siteContent       SiteContent
+	contentFiles      ContentFiles
 	// contentRefs declares the managed resources an asset's content names.
 	// Nil-safe: every method it is called through checks Available first.
 	contentRefs *assetrefs.Declarer
@@ -732,7 +738,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 		// A save lands a new asset, or a new version of one with the
 		// earlier versions kept, so it only adds.
 		Annotations: toolkit.WriteAnnotations(false),
-	}, t.handleSaveAsset)
+	}, t.saveAssetFrom)
 
 	toolkit.AddTool(s, &mcp.Tool{
 		Name:        ManageToolName,
@@ -1053,7 +1059,7 @@ func (t *Toolkit) buildActions() map[string]manageActionHandler {
 	return map[string]manageActionHandler{
 		actionList:             t.handleList,
 		actionGet:              t.handleGet,
-		actionUpdate:           t.handleUpdate,
+		actionUpdate:           t.updateFrom,
 		actionDelete:           t.handleDelete,
 		actionListVersions:     t.handleListVersions,
 		actionRevert:           t.handleRevert,
@@ -1254,7 +1260,7 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageAssetInput) (*mc
 
 	if !hasContent && !hasMetadata && !hasRefs && input.Status == "" {
 		return toolkit.ErrorResult(
-			"no fields to update: provide content, name, description, tags, max_versions, references, or status"), nil, nil
+			"no fields to update: provide content or content_ref, name, description, tags, max_versions, references, or status"), nil, nil
 	}
 	if refusal := checkStatus(input.Status, true); refusal != "" {
 		return toolkit.ErrorResult(refusal), nil, nil
@@ -1864,7 +1870,7 @@ func validateSaveInput(input saveAssetInput) error {
 		return fmt.Errorf(validationFmt, err)
 	}
 	if input.Content == "" {
-		return errors.New("content is required")
+		return errors.New("content is required: send it as content, or name the stored file that holds it as content_ref")
 	}
 	if refusal := structuredContentRefusal(input.contentStructured, input.ContentType); refusal != "" {
 		return errors.New(refusal)

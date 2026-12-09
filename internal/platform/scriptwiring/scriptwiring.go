@@ -201,7 +201,7 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 	}
 	rt, err := sitewire.Register(deps.Server, sitewire.Deps{
 		DB: deps.DB, Objects: objectsOf(deps), Bucket: deps.Bucket, Config: deps.Sites, PortalURL: deps.PortalURL,
-		CookieDomain: deps.CookieDomain, ReservedURLs: deps.ReservedURLs, Approvals: endpoints.Approvals, Sources: deps.Sources,
+		CookieDomain: deps.CookieDomain, ReservedURLs: deps.ReservedURLs, Approvals: endpoints.Approvals, Sources: deps.Sources, Lander: deps.Lander,
 		Buckets: bucketsource.FromToolkits(deps.Toolkits, deps.Personas),
 	})
 	if err != nil {
