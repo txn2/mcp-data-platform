@@ -52,6 +52,9 @@ type Request struct {
 	MaxMemoryBytes int64
 	// Contracts is what a declared answer is held to; nil checks none.
 	Contracts Contracts
+	// RunRefused is the calls no run may make that the saved version of the
+	// source already showed (#2961): an answer for one is still taken.
+	RunRefused map[string]int
 	// Libraries is where the libraries the source loads are read from
 	// (#1941), the same pinned source a run reads.
 	Libraries scriptlib.Source
@@ -219,7 +222,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 	entry, recording, cover := e.entry, e.recording, e.cover
 	h := rec.Header
 	live := scriptlive.New(scriptrun.MaxLogBytes, 0)
-	answers := &declared{contracts: req.Contracts, alter: e.alter}
+	answers := &declared{contracts: req.Contracts, known: req.RunRefused, alter: e.alter}
 	replay.WithAnswers(answers)
 	inputs := &scriptrun.TestInputs{}
 	out := &produced{replay: replay, live: live, declared: answers, reads: e.reads}

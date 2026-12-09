@@ -308,6 +308,28 @@ PKCE (Proof Key for Code Exchange) is **required** for all authorization request
 - The server validates the `code_verifier` during token exchange
 - This prevents authorization code interception attacks
 
+## Registering a client in the portal
+
+An administrator registers the programs that sign people in under **Admin > OAuth clients** (#2958), with no change to the configuration and no restart. A program that cannot use an API key or register itself connects this way.
+
+1. Select **Register client**, give the program's name, and paste each redirect URI exactly as the program shows it. An address that differs at all is refused, another port on `localhost` included. It is `https`, or `http` on `localhost`, with no wildcard.
+2. Copy the client ID and secret into the program. The secret is shown once and stored only as a hash.
+3. Connect from the program, which opens the platform's sign-in.
+
+| Action | Effect |
+|---|---|
+| **Edit** | Changes the name and redirect URIs, from the next sign-in |
+| **New secret** | The current secret stops working at once. People stay signed in until the program next needs it |
+| **Revoke** | The program can sign no one in, and everything it was given stops working on the next request, on every replica. It cannot be undone |
+
+A client from `oauth.clients` is listed and changed only there. One that registered itself, or was removed from the file, can be revoked. Every change is audited without the secret. The routes are under `/api/v1/admin/oauth-clients`; an agent's call to them can list, edit and revoke, and is refused a secret, since what a tool answers is recorded.
+
+The OAuth server must be on (`oauth.enabled: true`) with an upstream identity provider. With `dcr.enabled: false` a client still cannot register itself, and the metadata names no `registration_endpoint`.
+
+### Google Gemini
+
+Gemini's custom MCP apps sign in only with OAuth. Add the platform's MCP address (`https://<platform>/mcp`) as a custom app in Gemini, register a client with every redirect URI Gemini shows for your account, and give Gemini the client ID and secret.
+
 ## Dynamic Client Registration
 
 !!! warning "Security Consideration"
@@ -370,6 +392,9 @@ Response:
 
 ## Troubleshooting
 
+**"invalid client_id":**
+- The client is not registered, or was revoked: register it under Admin > OAuth clients
+
 **"Invalid redirect_uri":**
 - Ensure the redirect URI exactly matches a configured pattern
 - Check for trailing slashes or port mismatches
@@ -401,13 +426,14 @@ Expected response:
   "issuer": "https://mcp.example.com",
   "authorization_endpoint": "https://mcp.example.com/oauth/authorize",
   "token_endpoint": "https://mcp.example.com/oauth/token",
-  "registration_endpoint": "https://mcp.example.com/oauth/register",
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token"],
   "code_challenge_methods_supported": ["S256"],
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"]
 }
 ```
+
+`registration_endpoint` is there too when Dynamic Client Registration is on.
 
 ## Next Steps
 

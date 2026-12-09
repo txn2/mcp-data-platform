@@ -49,8 +49,9 @@ var junkNames = []string{".DS_Store", "Thumbs.db"}
 type InputFile struct {
 	Path string
 	Body []byte
-	// sum is Body's digest, set when the file is taken into a release.
-	sum string
+	// sum is Body's digest, set when the file is taken into a release, and
+	// storedIn the prefix it is stored under (site.File.StoredIn).
+	sum, storedIn string
 }
 
 // CleanPath is a file's path as the release keys it, or a refusal.
@@ -304,7 +305,7 @@ func (s *Service) storeFile(ctx context.Context, siteID string, in InputFile, ba
 	if err := sitestore.HoldOf(ctx).Renew(ctx); err != nil {
 		return nil, err //nolint:wrapcheck // the hold's own sentence
 	}
-	f := &site.File{Path: in.Path, SHA256: in.sum, ContentType: contentType, Size: int64(len(in.Body))}
+	f := &site.File{Path: in.Path, SHA256: in.sum, ContentType: contentType, Size: int64(len(in.Body)), StoredIn: in.storedIn}
 	if err := s.Objects.PutObject(ctx, s.Bucket, ObjectKey(siteID, *f, ""), in.Body, contentType); err != nil {
 		return nil, fmt.Errorf("putting the file: %w", err)
 	}
@@ -383,6 +384,8 @@ type Published struct {
 	// their change from the release before, its largest inputs, the URLs it
 	// loads at start, and any budget it exceeds.
 	Builds []sitebuild.Report `json:"builds,omitempty"`
+	// Warnings are what the source holds or reads to no effect (#2960).
+	Warnings []siterender.Warning `json:"warnings,omitempty"`
 }
 
 // Publish writes a new release and points the environment at it. An
@@ -428,7 +431,7 @@ func (s *Service) Publish(ctx context.Context, actor Actor, req PublishRequest) 
 		s.Invalidate(st.Name)
 	}
 	rel.Files, rel.Removed = nil, nil
-	return &Published{Release: rel, Env: env.Name, Address: s.Address(ctx, st, env.Name), Builds: p.builds}, nil
+	return &Published{Release: rel, Env: env.Name, Address: s.Address(ctx, st, env.Name), Builds: p.builds, Warnings: p.warnings}, nil
 }
 
 // releaseMeta is import.meta.site (#2784): the number the write then checks.
@@ -442,6 +445,30 @@ func (s *Service) releaseMeta(ctx context.Context, st *site.Site) (*sitebuild.Si
 		next = max(next, r.Number+1)
 	}
 	return &sitebuild.SiteMeta{Release: next, PublishedAt: time.Now().UTC().Format(time.RFC3339), Site: st.Name}, nil
+}
+
+// MayPublish refuses a caller who could not publish to the environment, so
+// that a copy fetches nothing on their behalf before being refused.
+func (s *Service) MayPublish(ctx context.Context, actor Actor, ref, environment string) error {
+	_, _, err := s.PublishTarget(ctx, actor, ref, environment)
+	return err
+}
+
+// PublishTarget is the site and environment a publish would land in, or why not, so a
+// refusal is answered to the request rather than found later.
+func (s *Service) PublishTarget(ctx context.Context, actor Actor, ref, environment string) (*site.Site, *site.Environment, error) {
+	st, err := s.Find(ctx, ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.MayEdit(ctx, actor, st); err != nil {
+		return nil, nil, err
+	}
+	env, err := s.publishTarget(st, PublishRequest{Environment: environment})
+	if err != nil {
+		return nil, nil, err
+	}
+	return st, env, nil
 }
 
 // publishTarget is the environment a publish lands in, or why it cannot.
@@ -493,8 +520,9 @@ type publication struct {
 	built *built
 	base  *basis
 	meta  *sitebuild.SiteMeta
-	// builds is what the render reported, once it has run.
-	builds []sitebuild.Report
+	// builds and warnings are what the render reported, once it has run.
+	builds   []sitebuild.Report
+	warnings []siterender.Warning
 }
 
 // record stores the files and writes the release with the move to it, in the
@@ -520,12 +548,19 @@ func (s *Service) record(ctx context.Context, actor Actor, p *publication) (*sit
 	}
 	trees.fill(rel, p.base, p.req.Base != 0)
 	if trees.builds != nil {
-		rel.PrivateMaps, p.builds = trees.builds.PrivateMaps, trees.builds.Builds
+		rel.PrivateMaps, p.builds, p.warnings = trees.builds.PrivateMaps, trees.builds.Builds, trees.builds.Warnings
 	}
 	if p.req.Phase != nil {
 		p.req.Phase("Switching " + p.env.Name + " to the new release")
 	}
 	move := &site.Pointer{SiteID: p.st.ID, Environment: p.env.Name, After: p.env.Release, Action: site.ActionPublish, Actor: actor.Email}
+	if s.Content != nil && p.st.HasContent() {
+		if move.Render, err = s.prepareContent(ctx, p.st, p.env.Name, ReleaseTrees{
+			Redirects: rel.Redirects, Source: trees.source, Output: trees.output, Index: trees.builds, Meta: p.meta,
+		}); err != nil {
+			return nil, holdRefusal(err)
+		}
+	}
 	if err := s.Store.RecordRelease(ctx, rel, move); err != nil {
 		return nil, holdRefusal(err)
 	}

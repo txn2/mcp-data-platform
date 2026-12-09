@@ -117,14 +117,22 @@ func targets(tree Tree, req Request, out *Result) ([]*file, error) {
 	case len(req.Edits) == 0:
 		return nil, bad("edits is required")
 	}
-	if _, err := path.Match(strings.ReplaceAll(req.PathPattern, "**", "x"), ""); err != nil {
-		return nil, bad("path_pattern %q does not read as a pattern: * is any part of a name, ** any folders", req.PathPattern)
+	if err := CheckPattern(req.PathPattern); err != nil {
+		return nil, err
 	}
 	files := matching(tree, req, out)
 	if len(files) == 0 {
 		return nil, bad("no text file here matches")
 	}
 	return files, bounded(len(files))
+}
+
+// CheckPattern refuses a path pattern that does not read as one.
+func CheckPattern(pattern string) error {
+	if _, err := path.Match(strings.ReplaceAll(pattern, "**", "x"), ""); err != nil {
+		return bad("path_pattern %q does not read as a pattern: * is any part of a name, ** any folders", pattern)
+	}
+	return nil
 }
 
 // matching is the tree's text files the pattern matches.

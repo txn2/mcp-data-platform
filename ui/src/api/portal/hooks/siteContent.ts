@@ -1,0 +1,103 @@
+import { useMutation } from "@tanstack/react-query";
+import { apiFetch } from "../client";
+import type { Site, SiteEnvironment } from "./sites";
+
+// What a site serves besides its releases: the Resources folders behind its
+// addresses (#2591), each environment's own folder there (#2956), the pages
+// made from a folder's records (#2955), and a picture of a page (#2949).
+// Re-exported by ./sites.
+
+/** A Resources folder a site serves at an address on every environment. */
+export interface SiteMedia {
+  /** The address, normalized to "/media/". */
+  prefix: string;
+  scope: "global" | "user" | "persona";
+  scope_id?: string;
+  folder: string;
+  /** The folder's records are pages the site's templates make (#2955); otherwise its files are served as they are. */
+  content?: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+/** A folder as a save names it. */
+export type FolderBody = Pick<SiteMedia, "prefix" | "folder"> & { scope: SiteMedia["scope"] | ""; scope_id: string; content?: boolean };
+
+/** Every field of a folder a save sends back, so the ones left alone keep theirs. */
+export function folderBody(m: SiteMedia): FolderBody {
+  return { prefix: m.prefix, scope: m.scope, scope_id: m.scope_id ?? "", folder: m.folder, content: m.content ?? false };
+}
+
+/** A content record that does not render. */
+export interface ContentFailure {
+  /** The file in the content folder, "" when no one record is at fault. */
+  record: string;
+  /** The site's file the error is in, when not the record. */
+  file?: string;
+  line?: number;
+  message: string;
+  since?: string;
+}
+
+/** How an environment's pages from content stand. */
+export interface ContentStatus {
+  records: number;
+  pages: number;
+  rendered_at?: string;
+  failures: ContentFailure[];
+}
+
+/** The folder an environment serves at a prefix: its own, else the site's. */
+export function folderAt(site: Pick<Site, "media">, env: Pick<SiteEnvironment, "media"> | undefined, prefix: string): SiteMedia | undefined {
+  return env?.media?.find((m) => m.prefix === prefix) ?? site.media?.find((m) => m.prefix === prefix);
+}
+
+/** A folder as the server writes it in an approval: "global:news/live". */
+export function folderLibrary(m: Pick<SiteMedia, "scope" | "scope_id" | "folder">): string {
+  return m.scope_id ? `${m.scope}/${m.scope_id}:${m.folder}` : `${m.scope}:${m.folder}`;
+}
+
+/** One line of what a folder request changes: "/news/ from global:a to global:b". */
+export interface FolderChange {
+  prefix: string;
+  from: string;
+  to: string;
+}
+
+export function folderChanges(rendering: string | undefined): FolderChange[] {
+  return (rendering ?? "").split("\n").flatMap((line) => {
+    const m = /^(\S+) from (.+) to (.+)$/.exec(line);
+    return m ? [{ prefix: m[1]!, from: m[2]!, to: m[3]! }] : [];
+  });
+}
+
+export type CaptureSize = "phone" | "desktop";
+
+export interface CaptureBody {
+  path: string;
+  size: CaptureSize;
+  full_page: boolean;
+}
+
+/** A page drawn as the person asking, and what was found drawing it. */
+export interface SiteCapture {
+  path: string;
+  size: CaptureSize;
+  width: number;
+  page_width: number;
+  wider_than_screen: boolean;
+  cut_off?: boolean;
+  status: number;
+  not_found: boolean;
+  failed: { url: string; status?: number; reason?: string }[];
+  notes: string[];
+  /** The picture, as a data URL. */
+  image: string;
+}
+
+export function useCaptureSite(site: string, environment: string) {
+  return useMutation({
+    mutationFn: (b: CaptureBody) =>
+      apiFetch<SiteCapture>(`/sites/${encodeURIComponent(site)}/environments/${encodeURIComponent(environment)}/capture`, { method: "POST", body: JSON.stringify(b) }),
+  });
+}

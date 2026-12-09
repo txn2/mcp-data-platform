@@ -441,7 +441,7 @@ func (r *Runner) Serve(ctx context.Context, t *Target, req Request) Response {
 	}
 	failure = redactFailure(red, failure)
 	o := outcome{sessionID: sessionID, status: resp.Status, failure: failure, elapsed: time.Since(started)}
-	if failure != nil {
+	if failure != nil && !scriptsession.NoWrites(ctx) {
 		r.recordFailure(ctx, t, req.Method, o)
 	}
 	r.recordAudit(ctx, t, req, o)
@@ -492,7 +492,11 @@ func (r *Runner) invoke(ctx context.Context, t *Target, sessionID string, call *
 	opts.Caller, opts.Destinations, opts.Exporter = caller, r.Destinations, refuseExports{}
 	opts.Environment, opts.Variables = t.Environment, t.variables
 	var watch *secretWatch
-	if tokens := r.Tokens.Bind(scripttoken.Binding{Endpoint: t.Binding.Name}, t.Version.AuthorRoles); tokens != nil {
+	if scriptsession.NoWrites(ctx) {
+		// The page a capture draws (#2949): a call that writes is refused, and
+		// so is a token, whose single use verifying it spends.
+		opts.Writes = scriptrun.WritesRefused
+	} else if tokens := r.Tokens.Bind(scripttoken.Binding{Endpoint: t.Binding.Name}, t.Version.AuthorRoles); tokens != nil {
 		watch = &secretWatch{Caller: tokens}
 		opts.Tokens = watch
 	}
@@ -633,6 +637,9 @@ func (r *Runner) recordAudit(ctx context.Context, t *Target, req Request, o outc
 			// as a platform user.
 			params["caller_issuer"], params["caller_subject"] = req.Caller.Issuer, req.Caller.Subject
 		}
+	}
+	if scriptsession.NoWrites(ctx) {
+		params["page_capture"] = true
 	}
 	if req.Asset != "" {
 		params["asset"] = req.Asset

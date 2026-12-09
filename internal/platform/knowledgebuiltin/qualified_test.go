@@ -18,6 +18,7 @@ import (
 var applicationSQLPages = map[string][]string{
 	"applications.md":             {"shop"},
 	"public-applications.md":      {"store"},
+	"building-a-cms.md":           {"harbor"},
 	"application-environments.md": {"shop", "orders", "orders_dev"},
 	"application-databases.md":    {"shop", "app"},
 }

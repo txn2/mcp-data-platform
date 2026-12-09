@@ -28,7 +28,7 @@ export type SiteTab = (typeof SITE_TABS)[number];
 const TAB_LABELS: Record<SiteTab, string> = {
   environments: "Environments",
   files: "Files",
-  media: "Media",
+  media: "Content",
   releases: "Releases",
   traffic: "Traffic",
   access: "Access",
@@ -73,7 +73,7 @@ export function SiteDetailPage({ site, tab, onNavigate }: { site: string; tab: S
   );
 }
 
-// shows says who sees a tab: Access and Media (#2591) are for whoever manages
+// shows says who sees a tab: Access and Content (#2591) are for whoever manages
 // the site, and Files (#2590) for whoever can open dev, its tree.
 function shows(tab: SiteTab, site: Site): boolean {
   if (tab === "access" || tab === "media") return site.permissions.manage;

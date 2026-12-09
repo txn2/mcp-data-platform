@@ -157,6 +157,15 @@ type Environment struct {
 	// the application environment of its name signs in, with no platform
 	// account.
 	Access string `json:"access" example:"platform"`
+	// Media are the folders the environment serves in place of the site's, by
+	// prefix (#2956); a prefix not named here serves the site's folder.
+	Media []Mount `json:"media"`
+	// FoldersChangedAt is when Media last changed, nil for never.
+	FoldersChangedAt *time.Time `json:"-"`
+	// SharedCacheSeconds is how long a CDN or proxy may hold the files its
+	// public domains answer (#2965), 0 for not at all. A promote, a content
+	// edit, or making a domain private then takes that long to show.
+	SharedCacheSeconds int `json:"shared_cache_seconds" example:"10"`
 	// Status is what every address of the environment answers (#2631,
 	// #2632): online, offline or redirect.
 	Status string `json:"status" example:"online"`
@@ -184,6 +193,9 @@ type Environment struct {
 	// Application is the application that holds the environment as one of its
 	// parts (#2735), absent when none does. A part belongs to one application.
 	Application *EnvironmentApplication `json:"application,omitempty"`
+	// Content is how its pages from content stand (#2955), absent when no
+	// folder of the site is content.
+	Content *ContentStatus `json:"content,omitempty"`
 }
 
 // EnvironmentApplication names the application an environment is a part of.
@@ -244,11 +256,16 @@ func (e *Environment) TakesApprovalOff(requiresApproval *bool) bool {
 // signed in at any of its addresses: whether one of its domains is public.
 func (e *Environment) AnswersAnyone() bool { return len(e.PublicDomains) > 0 }
 
+// MaxSharedCacheSeconds is the longest a shared cache may hold a site's files.
+const MaxSharedCacheSeconds = 60
+
 // EnvironmentSettings is a change to an environment; a nil field is left
 // alone, and a new environment takes false for each.
 type EnvironmentSettings struct {
 	RequiresApproval *bool
 	InternalView     *bool
+	// SharedCacheSeconds is 0 to MaxSharedCacheSeconds (#2965).
+	SharedCacheSeconds *int
 	// Access sets who signs in at its private addresses (#2878).
 	Access *string
 	// WhoMayRelease sets who promotes here (#2938).
@@ -286,6 +303,9 @@ type Pointer struct {
 	// (#2643): DecidedByElicitation, DecidedByApproval or
 	// DecidedByEnvironment; "" for a move a person made.
 	DecidedBy string
+	// Render is the release rendered with the environment's content, the zero
+	// value when it has none.
+	Render Rendering
 }
 
 // Whose decision carried out a move an agent asked for (#2643).

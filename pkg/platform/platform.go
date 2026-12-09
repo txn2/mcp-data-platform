@@ -1226,8 +1226,10 @@ func (p *Platform) authInput() iam.Input {
 			Issuer:              p.config.OAuth.Issuer,
 			SigningKey:          p.oauthKeys.current,
 			PreviousSigningKeys: p.oauthKeys.previous,
-			RoleClaimPath:       oidc.RoleClaimPath,
-			RolePrefix:          oidc.RolePrefix,
+			// The server is assembled after this; its handle is read per token.
+			ClientRevoked: func(ctx context.Context, id string) (bool, error) { return p.oauthHandle.ClientRevoked(ctx, id) },
+			RoleClaimPath: oidc.RoleClaimPath,
+			RolePrefix:    oidc.RolePrefix,
 		},
 		OIDCEnabled: oidc.Enabled,
 		OIDC: auth.OIDCConfig{

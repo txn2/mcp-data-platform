@@ -10,8 +10,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/sitefolder"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
+	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch/patchmcp"
@@ -163,7 +167,39 @@ func (c *Content) onTree(ctx context.Context, actor sitesvc.Actor, q contentCall
 		}
 		return map[string]any{fieldVersion: list.Release, fieldEnv: list.Environment, fieldTotal: list.Total}, nil
 	}
-	return nil, &sitesvc.RefusedError{Msg: "get_content reads one file: use outline to list them, then name one with mcp:site:<site>/<environment>/<path>"}
+	return c.folder(ctx, actor, q)
+}
+
+// folder answers get_content of a folder or a whole site (#2963): each text
+// file whole, from one release, as many as the caller's answer holds.
+func (c *Content) folder(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
+	in := q.in
+	if in.Section != "" || in.Selector != "" || in.LineStart != 0 || in.LineEnd != 0 {
+		return nil, &sitesvc.RefusedError{Msg: "section, selector and line_start and line_end read part of one file: name one with mcp:site:<site>/<environment>/<path>"}
+	}
+	if err := sitepatch.CheckPattern(in.PathPattern); err != nil {
+		return nil, err //nolint:wrapcheck // read by fail
+	}
+	open, err := c.Service.OpenFolder(ctx, actor, q.ref, in.Version)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // read by fail
+	}
+	got, err := sitefolder.Read(ctx, open.Tree, sitefolder.Request{
+		Match:  func(p string) bool { return sitepatch.Matches(in.PathPattern, p) },
+		Offset: in.Offset, Limit: sitefolder.Limit(mcpcontext.ResultBudget(ctx)),
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // read by fail
+	}
+	fields := map[string]any{
+		fieldVersion: open.Release, fieldEnv: open.Environment, fieldFiles: got.Files, fieldTotal: got.Total,
+		"skipped": got.Skipped, textpatch.FieldTruncated: got.More,
+	}
+	if got.More {
+		fields["next_offset"] = got.Next
+		fields[fieldMessage] = fmt.Sprintf("More files remain: call again with offset %d and version %d.", got.Next, open.Release)
+	}
+	return fields, nil
 }
 
 func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
@@ -189,9 +225,7 @@ func (c *Content) patch(ctx context.Context, actor sitesvc.Actor, q contentCall)
 	}
 	fields := textpatch.PatchFields(done.Result, q.in.Verbose)
 	maps.Copy(fields, map[string]any{fieldVersion: done.Release, fieldType: done.ContentType, "change_summary": summary, "address": done.Address})
-	if len(done.Builds) > 0 {
-		fields[fieldBuilds] = done.Builds
-	}
+	addRendered(fields, done.Builds, done.Warnings)
 	switch {
 	case q.in.DryRun:
 		fields["dry_run"], fields[fieldMessage], fields["outputs_changed"] = true, "Dry run: no release was created.", done.OutputsChanged
@@ -240,15 +274,23 @@ func (c *Content) patchFiles(ctx context.Context, actor sitesvc.Actor, q content
 	return patchedFields(q, pub, changed, res, summary), nil
 }
 
+// addRendered adds what a patch's render reported.
+func addRendered(fields map[string]any, builds []sitebuild.Report, warnings []siterender.Warning) {
+	if len(builds) > 0 {
+		fields[fieldBuilds] = builds
+	}
+	if len(warnings) > 0 {
+		fields["warnings"] = warnings
+	}
+}
+
 // patchedFields is the answer to a patch of several files.
 func patchedFields(q contentCall, pub *sitesvc.Published, changed []map[string]any, res *sitepatch.Result, summary string) map[string]any {
 	fields := map[string]any{
 		fieldFiles: changed, "files_changed": len(changed), "files_unmatched": res.Unmatched, "files_skipped": res.NotRead,
 		fieldVersion: pub.Release.Number, "change_summary": summary, "address": pub.Address,
 	}
-	if len(pub.Builds) > 0 {
-		fields[fieldBuilds] = pub.Builds
-	}
+	addRendered(fields, pub.Builds, pub.Warnings)
 	switch {
 	case q.in.DryRun:
 		fields["dry_run"], fields[fieldMessage] = true, "Dry run: no release was created."

@@ -13,36 +13,44 @@ import (
 // rangeChunk is how much one read of a large file fetches.
 const rangeChunk = int64(4 << 20)
 
+// opened is a file being read.
+type opened struct {
+	io.ReadSeeker
+	close func()
+	// held is true for a file this replica's memory or disk held.
+	held bool
+}
+
 // open is a seekable view of an object: its bytes when it is small enough to
 // hold, a disk copy when it is not, and ranges of the object itself past what
 // is cached at all.
-func (g *Gateway) open(ctx context.Context, cacheKey, objectKey string, size int64) (io.ReadSeeker, func(), error) {
+func (g *Gateway) open(ctx context.Context, siteID, cacheKey, objectKey string, size int64) (*opened, error) {
 	noop := func() {}
 	// Past what memory holds, with no disk to hold it, ranges of the object
 	// are what serve it: fetching it whole per request would cost a full read
 	// for every Range.
 	if size <= maxDiskItem && (size <= maxMemoryItem || g.cache.dir != "") {
-		if f := g.cache.readDisk(cacheKey); f != nil && size > maxMemoryItem {
-			g.cacheRead(ctx, cacheReadDisk)
-			return f, func() { _ = f.Close() }, nil
-		} else if f != nil {
-			_ = f.Close()
+		if size > maxMemoryItem {
+			if f := g.cache.readDisk(cacheKey); f != nil {
+				g.cacheRead(ctx, cacheReadDisk)
+				return &opened{ReadSeeker: f, close: func() { _ = f.Close() }, held: true}, nil
+			}
 		}
-		body, err := g.bytes(ctx, cacheKey, objectKey)
+		body, held, err := g.bytes(ctx, siteID, cacheKey, objectKey)
 		if err != nil {
-			return nil, noop, err
+			return nil, err
 		}
-		return bytes.NewReader(body), noop, nil
+		return &opened{ReadSeeker: bytes.NewReader(body), close: noop, held: held}, nil
 	}
 	g.cacheRead(ctx, cacheReadRange)
-	return &objectSeeker{ctx: ctx, objects: g.deps.Objects, bucket: g.deps.Bucket, key: objectKey, size: size}, noop, nil
+	return &opened{ReadSeeker: &objectSeeker{ctx: ctx, objects: turns{g.deps.Objects, g.reads, siteID}, bucket: g.deps.Bucket, key: objectKey, size: size}, close: noop}, nil
 }
 
 // objectSeeker reads an object through ranged GETs, for a file too large to
 // cache: a media file played from the middle costs only the part played.
 type objectSeeker struct {
 	ctx     context.Context //nolint:containedctx // scoped to one request's ServeContent call
-	objects Objects
+	objects rangeReader
 	bucket  string
 	key     string
 	size    int64

@@ -49,6 +49,11 @@ const ftsExpr = `search_fts`
 // hybrid arms inline the every-word tsquery at $2.
 var ftsQueryLexical = ftsquery.AnyWord("$1")
 
+// headlineFTS is what a page says it is about. A long page repeats many words
+// in passing, so the lexical fallback weighs a match here over one in the body
+// (#2954): "make a website" finds the page of that name first.
+const headlineFTS = `setweight(to_tsvector('english', title || ' ' || coalesce(summary, '') || ' ' || coalesce(tags::text, '')), 'A')`
+
 // chunkTable holds one vector per embeddable chunk of a page (#1242). A page's
 // content is embedded as a SET of chunks, each within the provider's input
 // budget, so no part of a large page is trimmed away before it is embedded.
@@ -234,17 +239,18 @@ func (s *postgresStore) SemanticSearch(ctx context.Context, embedding []float32,
 
 // searchPagesLexical ranks non-deleted pages by full-text relevance only (the
 // no-embedding-provider fallback), ordered by a length-normalized ts_rank_cd
-// score (lexRankNormalization) so single-match pages do not collapse to a flat 0.1.
+// score (lexRankNormalization) so single-match pages do not collapse to a flat
+// 0.1, three parts of it what the page's title, summary and tags match.
 func (s *postgresStore) searchPagesLexical(ctx context.Context, q SearchQuery) ([]ScoredPage, error) {
 	scope, scopeArgs := vendorPredicate(ctx, 2)
 	// #nosec G201 -- column list and FTS expr are constants; the query text is a
 	// parameterized placeholder ($1) and the vendor scope binds only $2; limit
 	// and the normalization bitmask are sanitized ints.
 	query := fmt.Sprintf(
-		"SELECT %s, ts_rank_cd(%s, %s, %d) AS lex_rank "+
+		"SELECT %s, 0.25 * ts_rank_cd(%s, %s, %d) + 0.75 * ts_rank_cd(%s, %s, %d) AS lex_rank "+
 			"FROM portal_knowledge_pages WHERE deleted_at IS NULL%s AND %s @@ %s "+
 			"ORDER BY lex_rank DESC LIMIT %d",
-		pageColumns, ftsExpr, ftsQueryLexical, lexRankNormalization,
+		pageColumns, ftsExpr, ftsQueryLexical, lexRankNormalization, headlineFTS, ftsQueryLexical, lexRankNormalization,
 		scope, ftsExpr, ftsQueryLexical, q.EffectiveLimit())
 
 	rows, err := s.db.QueryContext(ctx, query, append([]any{q.QueryText}, scopeArgs...)...)

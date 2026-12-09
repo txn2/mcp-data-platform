@@ -37,6 +37,14 @@ func (r *run) compileAll(index *Index) error {
 	if r.build == nil {
 		return nil
 	}
+	if compiled := bySource(r.opts.Compiled.current()); len(compiled) > 0 {
+		for _, entry := range r.build.Entries {
+			if err := r.keepBuild(entry, compiled[entry], index); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	styles, err := r.stylesheets()
 	if err != nil {
 		// Reported with the others; the render goes on to report them all.
@@ -108,12 +116,14 @@ func (r *run) sharedChunk(output string) bool {
 
 // previousBySource is the last render's compiled outputs by the entry they
 // were compiled from.
-func (r *run) previousBySource() map[string][]Entry {
+func (r *run) previousBySource() map[string][]Entry { return bySource(r.prior) }
+
+func bySource(i *Index) map[string][]Entry {
 	out := map[string][]Entry{}
-	if r.prior == nil {
+	if i == nil {
 		return out
 	}
-	for _, e := range r.prior.Entries {
+	for _, e := range i.Entries {
 		if e.Build != "" {
 			out[e.Source] = append(out[e.Source], e)
 		}

@@ -31,6 +31,23 @@ type KnowledgePage struct {
 // the reverse import would cycle; a test there fails when the two sets drift.
 var KnowledgePages = []KnowledgePage{
 	{
+		Slug:      "platform-building-a-website",
+		Reference: knowledgePageRefPrefix + "platform-building-a-website",
+		Summary: "Any website, page or blog: what is a file and what is an endpoint, content that never " +
+			"releases, and which of five kinds of site to build.",
+	},
+	{
+		Slug:      "platform-building-a-cms",
+		Reference: knowledgePageRefPrefix + "platform-building-a-cms",
+		Summary: "An editor for staff, the way to replace WordPress: the script, tables, templates and page of one " +
+			"whose Publish writes a file the site renders.",
+	},
+	{
+		Slug:      "platform-fast-sites",
+		Reference: knowledgePageRefPrefix + "platform-fast-sites",
+		Summary:   "A site that loads fast: pages complete as served, images in every size made once, fonts, scripts and caching.",
+	},
+	{
 		Slug:      "platform-pages-and-sites",
 		Reference: knowledgePageRefPrefix + "platform-pages-and-sites",
 		Summary: "A script answering a browser: response_mode page and its nonce, an application's own " +
@@ -77,8 +94,8 @@ var KnowledgePages = []KnowledgePage{
 	{
 		Slug:      "platform-public-applications",
 		Reference: knowledgePageRefPrefix + "platform-public-applications",
-		Summary: "An application for visitors with no platform account: one page endpoint answering " +
-			"every path, hosted payment fields, a cart in an application cookie, single-use sign-in links, " +
+		Summary: "An application for visitors with no platform account, a shop: pages rendered as files, one " +
+			"JSON endpoint for the cart and checkout, hosted payment fields, a cart in an application cookie, single-use sign-in links, " +
 			"mail from an outbox with a scheduled re-send, per-address limits and images as a site.",
 	},
 	{

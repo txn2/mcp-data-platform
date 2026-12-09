@@ -29,6 +29,7 @@ import {
   fromAgent,
 } from "./ApprovalViews";
 import { ApplicationAccessRequest, ApplicationIdentityRequest, RenameRequest } from "./ApplicationRequests";
+import { SiteFolderRequest } from "./SiteFolderRequest";
 
 // ApprovalsPage is the Approvals queue (#2437, #2494). An administrator reads
 // every request and decides the pending ones, their own included; anyone else
@@ -182,6 +183,7 @@ function ScriptRequest({ request: r, onNavigate }: { request: ApprovalRequest; o
 function SiteRequest({ request: r }: { request: ApprovalRequest }) {
   if (r.purpose === "site_public") return <SitePublicRequest request={r} />;
   if (r.purpose === "site_redirect") return <SiteRedirectRequest request={r} />;
+  if (r.purpose === "site_folder") return <SiteFolderRequest request={r} />;
   if (r.purpose === "site_application") return <ApplicationAccessRequest request={r} />;
   return (
     <>

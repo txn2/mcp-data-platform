@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
 import type { ApprovalRequest } from "./approvals";
+import type { ContentStatus, FolderBody, SiteMedia } from "./siteContent";
 import type { EnvironmentStatus } from "./siteOps";
 import type { Routing } from "./siteRouting";
 
@@ -41,6 +42,11 @@ export interface SiteEnvironment {
   keep_releases_default: boolean;
   /** How many releases the limit keeps for it now. */
   releases_kept: number;
+  /** The folders it serves in place of the site's, by prefix (#2956). */
+  media?: SiteMedia[];
+  /** How long a CDN or proxy may hold what its public domains answer, in seconds; 0 is not at all (#2965). */
+  shared_cache_seconds?: number;
+  content?: ContentStatus;
   /** What every address answers (#2631, #2632): online serves the release. dev is always online. */
   status?: EnvironmentStatus;
   /** An offline environment's message, and when its visitors are told it is back. */
@@ -117,17 +123,6 @@ export interface SitePermissions {
   manage: boolean;
   own: boolean;
   delete: boolean;
-}
-
-/** A managed-resource folder a site serves at an address on every environment (#2591). */
-export interface SiteMedia {
-  /** The address, normalized to "/media/". */
-  prefix: string;
-  scope: "global" | "user" | "persona";
-  scope_id: string;
-  folder: string;
-  created_by: string;
-  created_at: string;
 }
 
 export interface Site {
@@ -222,7 +217,14 @@ export interface SiteFile {
 }
 
 /** One release with its files and every move that put it into an environment or took it out, newest first (#2895). */
-export type SiteReleaseDetail = SiteRelease & { files: SiteFile[]; deployments: SiteDeployment[] };
+export type SiteReleaseDetail = SiteRelease & { files: SiteFile[]; deployments: SiteDeployment[]; warnings?: SiteWarning[] };
+
+/** Something a release's source holds or reads to no effect (#2960). */
+export interface SiteWarning {
+  file: string;
+  line?: number;
+  message: string;
+}
 
 export interface SiteComparison {
   from: number;
@@ -395,7 +397,7 @@ export interface SiteUpdate {
   description?: string;
   owner_email?: string;
   /** Replaces the whole list of media folders; [] removes every one. */
-  media?: Pick<SiteMedia, "prefix" | "scope" | "scope_id" | "folder">[];
+  media?: FolderBody[];
 }
 
 export function useUpdateSite(site: string) {
@@ -561,6 +563,9 @@ export interface EnvironmentBody {
   after?: string;
   /** How many releases it keeps: a number (0 for every release) or "default". The owner and administrators only. */
   keep_releases?: number | "default";
+  /** The folders it changes, one to a prefix; no folder goes back to the site's (#2956). */
+  media?: FolderBody[];
+  shared_cache_seconds?: number;
 }
 
 export interface EnvironmentChanged {
@@ -592,8 +597,4 @@ export function useSetMainEnvironment(site: string) {
   });
 }
 
-/** Where an application answers: its page origin and the domains mapped to it. */
-
 export * from "./siteOps";
-export * from "./siteDomains";
-export * from "./siteRouting";

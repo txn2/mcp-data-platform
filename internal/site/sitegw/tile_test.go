@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
@@ -158,4 +159,30 @@ func TestSiteOf(t *testing.T) {
 	assert.False(t, served)
 	_, served = h.gateway.SiteOf(context.Background(), "")
 	assert.False(t, served)
+}
+
+// TestTile_ACaptureIsDrawnAsThePersonAsking (#2949): a capture's endpoint runs
+// as the person asking, or as a visitor who is not signed in, with the mark
+// that has the run write nothing.
+func TestTile_ACaptureIsDrawnAsThePersonAsking(t *testing.T) {
+	tp := tileWithPages(t)
+	var callers []*eprun.Caller
+	tp.h.gateway.deps.Pages.Server = &pageServer{fn: func(_ http.ResponseWriter, r *http.Request, route ephttp.PageRoute) {
+		c, err := route.Caller(r)
+		require.NoError(t, err)
+		assert.True(t, scriptsession.NoWrites(r.Context()))
+		assert.True(t, route.CookiesWithheld)
+		callers = append(callers, c)
+	}}
+	ask := func(viewer *epform.Viewer, method string) int {
+		req := httptest.NewRequestWithContext(scriptsession.WithNoWrites(context.Background()), method, "http://tile.invalid"+prefixEP+"state", nil)
+		rec := httptest.NewRecorder()
+		tp.h.gateway.Tile(rec, req, tp.route, viewer)
+		return rec.Code
+	}
+	ask(&epform.Viewer{UserID: "sub-pat", Email: "pat@example.com", Persona: personaUser}, http.MethodGet)
+	ask(nil, http.MethodGet)
+	assert.Equal(t, []*eprun.Caller{{UserID: "sub-pat", Email: "pat@example.com", AuthType: eprun.AuthTypeSiteCapture, Persona: personaUser}, nil}, callers)
+	assert.Equal(t, http.StatusMethodNotAllowed, ask(nil, http.MethodPost))
+	assert.Len(t, callers, 2)
 }

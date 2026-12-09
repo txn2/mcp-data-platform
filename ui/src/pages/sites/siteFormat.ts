@@ -98,3 +98,7 @@ export function cardAddresses(site: Site, env: string): CardAddress[] {
   if (own) out.push({ href: own, text: bareAddress(own), tag: site.main_environment === env ? "Main address" : "Pages address", public: false });
   return out;
 }
+
+export function fileRoute(site: string, number: number, path: string): string {
+  return `/sites/${encodeURIComponent(site)}/releases/${number}/file/${encodeURIComponent(path)}`;
+}

@@ -121,6 +121,16 @@ type File struct {
 type Page struct {
 	// Document is served as the page itself.
 	Document []byte
+	// Address, when set, is the path and query the page is loaded at, "/blog/?p=2"
+	// (#2949): Document is not read, and Files answers the page as it answers
+	// every other request of the page's origin, given its path and query.
+	Address string
+	// Phone lays the page out as a phone does: a page with no viewport of its
+	// own is laid out wide and shown small.
+	Phone bool
+	// FullHeight, when set, is the most CSS pixels down a Shot captures of a
+	// page taller than its viewport.
+	FullHeight int
 	// Files answers a request for a path on the page's own origin, given the
 	// request's headers. A path it does not know is answered 404, which is
 	// what the document would see from a real server.
@@ -231,6 +241,8 @@ type render struct {
 	// missing is each needed public file that did not arrive, for a page
 	// that requires them.
 	missing []string
+	// drawn is what a Shot reports of the page's requests, nil for a Render.
+	drawn *drawn
 	// outstanding counts the paused requests not yet answered, and lastSeen
 	// is when one was last paused or answered: what Quiet is read from.
 	outstanding int
@@ -262,8 +274,14 @@ func (r *Renderer) PrintPDF(ctx context.Context, p Page) (pdf []byte, err error)
 }
 
 // draw is one render from dial to teardown, ending in capture.
-func (r *Renderer) draw(ctx context.Context, p Page, capture func(*render, context.Context, string) ([]byte, error)) (out []byte, err error) {
-	rs := &render{r: r, page: p, host: originHost(), sessions: map[string]bool{}, changed: make(chan struct{}, 1)}
+func (r *Renderer) draw(ctx context.Context, p Page, capture func(*render, context.Context, string) ([]byte, error)) ([]byte, error) {
+	return r.drawNoting(ctx, p, nil, capture)
+}
+
+// drawNoting is draw, noting what the page's requests were answered with in
+// noted when it is set.
+func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture func(*render, context.Context, string) ([]byte, error)) (out []byte, err error) {
+	rs := &render{r: r, page: p, host: originHost(), sessions: map[string]bool{}, changed: make(chan struct{}, 1), drawn: noted}
 	c, err := dial(ctx, r.local, r.endpoint, rs.onEvent)
 	if err != nil {
 		return nil, err
@@ -343,7 +361,7 @@ func (rs *render) openPage(ctx context.Context, browserContext string) (string, 
 		freezeAnimations[0],
 		freezeAnimations[1],
 		{"Emulation.setDeviceMetricsOverride", map[string]any{
-			"width": rs.page.Width, "height": rs.page.Height, "deviceScaleFactor": paintDensity(rs.page.Scale), "mobile": false,
+			keyWidth: rs.page.Width, keyHeight: rs.page.Height, "deviceScaleFactor": paintDensity(rs.page.Scale), "mobile": rs.page.Phone,
 		}},
 		// A document that honors reduced motion draws its settled state
 		// without being frozen into it.
@@ -376,7 +394,7 @@ func (rs *render) navigate(ctx context.Context, session string) error {
 	var nav struct {
 		ErrorText string `json:"errorText"`
 	}
-	if err := rs.c.call(ctx, session, "Page.navigate", map[string]any{"url": "http://" + rs.host + "/"}, &nav); err != nil {
+	if err := rs.c.call(ctx, session, "Page.navigate", map[string]any{"url": "http://" + rs.host + rs.page.address()}, &nav); err != nil {
 		return err
 	}
 	if nav.ErrorText != "" {
@@ -481,7 +499,7 @@ func (rs *render) awaitReady(ctx context.Context, session string) error {
 		} `json:"exceptionDetails"`
 	}
 	err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{
-		"expression": rs.page.Ready, "awaitPromise": true, "returnByValue": true,
+		keyExpression: rs.page.Ready, "awaitPromise": true, "returnByValue": true,
 	}, &res)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -511,7 +529,7 @@ func (rs *render) screenshot(ctx context.Context, session string) ([]byte, error
 	if err := rs.c.call(ctx, session, "Page.captureScreenshot", map[string]any{
 		"format": "png",
 		"clip": map[string]any{
-			"x": 0, "y": 0, "width": rs.page.Width, "height": rs.page.Height, "scale": 1,
+			"x": 0, "y": 0, keyWidth: rs.page.Width, keyHeight: rs.page.Height, "scale": 1,
 		},
 	}, &shot); err != nil {
 		return nil, err
@@ -549,7 +567,7 @@ func (rs *render) snap(ctx context.Context) {
 				continue
 			}
 			_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{ //nolint:errcheck // a frame not snapped is drawn frozen
-				"expression": snapAnimations, "contextId": world.ExecutionContextID,
+				keyExpression: snapAnimations, "contextId": world.ExecutionContextID,
 			}, nil)
 		}
 	}
@@ -606,7 +624,7 @@ func (rs *render) dispose(ctx context.Context, browserContext string) error {
 // scrubStep is s, or a no-op in its place when the scrub layer is switched off.
 func (rs *render) scrubStep(s step) step {
 	if rs.r.withoutScrub {
-		return step{"Runtime.evaluate", map[string]any{"expression": "0"}}
+		return step{"Runtime.evaluate", map[string]any{keyExpression: "0"}}
 	}
 	return s
 }
@@ -686,7 +704,7 @@ func (rs *render) arm(m message) {
 	required := []step{
 		// A worker's requests are paused on the page that owns it; what it
 		// needs of its own is the scrub, before its script runs.
-		rs.scrubStep(step{"Runtime.evaluate", map[string]any{"expression": scrub}}),
+		rs.scrubStep(step{"Runtime.evaluate", map[string]any{keyExpression: scrub}}),
 	}
 	document := p.TargetInfo.Type == "iframe" || p.TargetInfo.Type == "page"
 	if document {

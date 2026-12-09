@@ -73,6 +73,9 @@ Config toggles (set on `load-up`):
 | `portal-read` | portal REST list/read endpoints plus the public viewer path |
 | `audit-burst` | high-concurrency audited calls sized past the async audit queue |
 | `endpoint-bytes` | a JSON endpoint fetched with and without compression; reports the bytes per view before and after (#2655) |
+| `site-serve` | public site pages, assets, unchanged files, missing paths and a mounted file, with the portal and MCP search beside them (#2965) |
+| `site-idle` | the same portal and MCP calls with no site traffic, to compare |
+| `site-busy` | many small sites while one site is over its own request limit |
 | `soak` | fixed moderate rate for a long duration; asserts flat memory and goroutines |
 
 **On `oauth-token`:** the platform's token endpoint is not headless-drivable for
@@ -114,5 +117,5 @@ test/load/
     ├── report/                 JSON report + human summary
     ├── runner/                 concurrency/duration/rate driver
     ├── harness/                run pipeline + Scenario/Worker contract
-    └── scenario/               the six named workloads
+    └── scenario/               the named workloads
 ```

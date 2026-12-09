@@ -67,6 +67,9 @@ type finding struct {
 	// warn makes the finding a warning: reported with the save, never a
 	// reason to refuse it.
 	warn bool
+	// key is what the finding is about, where an edit is held only to what
+	// it adds.
+	key string
 }
 
 // Result is what the gates made of a source.
@@ -85,9 +88,15 @@ type Result struct {
 // Check formats source and holds it to the gates. A source that does not
 // parse or resolve yields no findings here: the validator reports that, and a
 // save is refused for it before this matters.
-func Check(source string) Result {
+func Check(source string) Result { return CheckEdit(source, "") }
+
+// CheckEdit is Check for an edit of the saved source previous: a call no run
+// may make that previous already made is a warning (#2961), so a script saved
+// before the rule can still be edited elsewhere.
+func CheckEdit(source, previous string) Result {
 	formatted := scriptfmt.Format(source)
 	found := lint(formatted)
+	tolerate(found, previous)
 	res := Result{Source: formatted, Findings: make([]scriptrun.Finding, 0, len(found)), Refused: make([]scriptrun.Finding, 0, len(found))}
 	res.Warnings = make([]scriptrun.Finding, 0)
 	for _, f := range found {
@@ -113,7 +122,7 @@ func lint(source string) []finding {
 	if err != nil {
 		return nil
 	}
-	l := &linter{file: file, consts: scriptconst.Collect(file)}
+	l := newLinter(file)
 	l.entryPoint()
 	l.functions()
 	l.names()
@@ -135,6 +144,10 @@ type linter struct {
 	file   *syntax.File
 	consts scriptconst.Table
 	found  []finding
+}
+
+func newLinter(file *syntax.File) *linter {
+	return &linter{file: file, consts: scriptconst.Collect(file)}
 }
 
 func (l *linter) add(f finding) { l.found = append(l.found, f) }

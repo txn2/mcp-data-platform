@@ -164,6 +164,12 @@ func (w *Worker) files(extra map[string]headless.File) func(string, http.Header)
 	}
 }
 
+// PublicFiles answers a page's requests for the platform's own public routes
+// from routes, for a page drawn outside the tile worker (#2949).
+func PublicFiles(routes http.Handler) func(string, http.Header) (headless.File, bool) {
+	return (&Worker{deps: Deps{Routes: routes}}).files(nil)
+}
+
 func servedInProcess(p string) bool {
 	for _, prefix := range inProcessPrefixes {
 		if strings.HasPrefix(p, prefix) {

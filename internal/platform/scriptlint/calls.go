@@ -120,6 +120,7 @@ func (h *hostScan) visit(n syntax.Node, inLoop bool) {
 		h.l.sqlFromValues(c, "platform.copy_out", callArg(c, argSQL, 2), h.assigned)
 	case memberCall:
 		h.releases(c)
+		h.runRefused(c)
 		if tool, sql := sqlToolCall(c, h.assigned); sql != nil {
 			h.l.sqlFromValues(c, fmt.Sprintf("platform.call(%q)", tool), sql, h.assigned)
 		}
@@ -337,4 +338,77 @@ func platformMember(c *syntax.CallExpr) (string, bool) {
 func isName(e syntax.Expr, name string) bool {
 	id, ok := e.(*syntax.Ident)
 	return ok && id.Name == name
+}
+
+// stateBeforeFail warns where a function calls fail() after
+// platform.save_state (#2002).
+//
+// The platform commits a run's save_state only when the run succeeds, so a
+// script that saves its progress and then fails -- one page would not answer,
+// so it fails retryably -- saves nothing, and its next run starts where this
+// one did. That is right for a run whose work is atomic and wrong for one that
+// made durable progress first, which wants platform.checkpoint. The rule is a
+// warning, not a refusal: a save_state followed by a fail() on a path that has
+// not done its work is correct, and the lint cannot tell the two apart.
+func (l *linter) stateBeforeFail() {
+	for _, d := range l.defs() {
+		var saved *syntax.CallExpr
+		syntax.Walk(d, func(n syntax.Node) bool {
+			if inner, ok := n.(*syntax.DefStmt); ok && inner != d {
+				return false
+			}
+			c, ok := n.(*syntax.CallExpr)
+			if !ok {
+				return true
+			}
+			switch {
+			case saved == nil && isPlatformMember(c, memberSaveState):
+				saved = c
+			case saved != nil && isName(c.Fn, "fail"):
+				l.add(finding{
+					rule: RuleStateDiscardedOnFail, line: line(c), warn: true,
+					message: "fail() is reached after platform.save_state, and the platform discards a failed run's save_state",
+					hint: "A failed run keeps its state where it was, so the next run starts from the same point. " +
+						"If the work before this fail() landed (rows merged, files written), record how far it got " +
+						"with platform.checkpoint, which is committed however the run ends.",
+				})
+				return false
+			}
+			return true
+		})
+	}
+}
+
+// isPlatformMember reports whether c calls platform.<member>.
+func isPlatformMember(c *syntax.CallExpr, member string) bool {
+	dot, ok := c.Fn.(*syntax.DotExpr)
+	return ok && isName(dot.X, "platform") && dot.Name.Name == member
+}
+
+// RuleAutomationReleases warns of a script that publishes a site (#2939,
+// #2954): an automation changes data, and a script behind an editor's Save
+// button releases the site on every save. It never refuses; the moves a run
+// may not make at all are RuleRunRefused's.
+const RuleAutomationReleases = "automation-releases"
+
+// releases warns of each call that publishes a site.
+func (h *hostScan) releases(c *syntax.CallExpr) {
+	tool, _ := h.l.knownText(callArg(c, "tool", 0))
+	args := callArg(c, "args", 1)
+	if tool != "manage_site" || args == nil {
+		return
+	}
+	for _, e := range resolved(args, h.assigned) {
+		command, _ := h.l.knownText(dictEntry(e, "command"))
+		if command != "publish" {
+			continue
+		}
+		h.l.add(finding{
+			rule: RuleAutomationReleases, line: line(c), warn: true,
+			message: "this script calls manage_site publish: each run, and each save in an editor built on it, releases the site",
+			hint: "Content never releases. Put content in a managed-resource folder the site mounts (manage_site update with media, content true " +
+				"to have its templates make a page of each record) and write the file with manage_resource create or replace_content, " +
+				"which shows in seconds and leaves the site's code alone: fetch mcp:knowledge_page:platform-building-a-website.",
+		})
+	}
 }

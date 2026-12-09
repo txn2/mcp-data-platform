@@ -13,9 +13,11 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/oauthclientapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/resindexapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/secretapi"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personaaccesswire"
+	"github.com/txn2/mcp-data-platform/internal/oauthclient"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
@@ -62,6 +64,14 @@ func MountDatabaseAPIs(mux *http.ServeMux, p *platform.Platform,
 	slog.Info("Stored secret admin API enabled on /api/v1/admin/secrets")
 	// The tag list over every asset, with rename and merge (#2508).
 	assettags.RegisterAdmin(mux, auth(p), assettags.AdminConfig{Store: assettags.New(p.DB()), Author: author, Audit: p.Audit().Logger()})
+	// The programs that sign people in through the OAuth server (#2958).
+	configured := make([]string, 0, len(p.Config().OAuth.Clients))
+	for _, c := range p.Config().OAuth.Clients {
+		configured = append(configured, c.ID)
+	}
+	oauthclientapi.Register(mux, auth(p), oauthclientapi.Config{
+		Clients: oauthclient.New(p.DB(), configured), Enabled: p.OAuthServer() != nil, Author: author, Audit: p.Audit().Logger(),
+	})
 	if p.ResourceStore() != nil {
 		resindexapi.Mount(mux, auth(p), p.DB(), p.Config().Resources.Index.Resolver(), embedding.IsConfigured(p.EmbeddingProvider()))
 	}

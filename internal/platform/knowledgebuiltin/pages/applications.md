@@ -499,9 +499,12 @@ worked example, is mcp:knowledge_page:platform-application-environments.
 
 ## Giving it a front
 
-An endpoint with `response_mode: "page"` is a working browser page on the
-application's own origin, and a static site's environment can be a part of the
-application: mcp:knowledge_page:platform-pages-and-sites.
+Pages that are the same for everyone are files of a site, and its script calls the
+application's endpoints: start at mcp:knowledge_page:platform-building-a-website. A
+site's environment can be a part of the application. An endpoint with
+`response_mode: "page"` is, for a page that differs for each visitor, a working browser page on the
+application's own origin:
+mcp:knowledge_page:platform-pages-and-sites.
 
 A site part is **linked** (the default) or **coupled** (`release_mode` on
 `add_part`, changed with `set_part`). Both call the application's

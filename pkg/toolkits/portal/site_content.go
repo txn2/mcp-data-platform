@@ -21,8 +21,10 @@ type SiteContentInput struct {
 	LineStart, LineEnd, ContextBytes int
 	Limit, Offset, BaseVersion       int
 	FromVersion, ToVersion           int
-	DryRun, Verbose, Rendered        bool
-	Edits                            []textpatch.Edit
+	// Version is the release a folder read continues from (#2963).
+	Version                   int
+	DryRun, Verbose, Rendered bool
+	Edits                     []textpatch.Edit
 	// PathPattern narrows the files a patch of a folder edits, and Files are
 	// files each with its own edits (#2948).
 	PathPattern string
@@ -53,7 +55,7 @@ func (t *Toolkit) handleSiteTarget(ctx context.Context, input manageAssetInput) 
 		Find: input.Find, Pattern: input.Pattern, Section: input.Section, Selector: input.Selector,
 		Occurrence: input.Occurrence, ChangeSummary: input.ChangeSummary,
 		LineStart: input.LineStart, LineEnd: input.LineEnd, ContextBytes: input.ContextBytes,
-		Limit: input.Limit, Offset: input.Offset, BaseVersion: input.BaseVersion,
+		Limit: input.Limit, Offset: input.Offset, BaseVersion: input.BaseVersion, Version: input.Version,
 		FromVersion: input.FromVersion, ToVersion: input.ToVersion, DryRun: input.DryRun, Verbose: input.Verbose, Rendered: input.Rendered, Edits: input.Edits,
 		PathPattern: input.PathPattern, Files: input.Files,
 	})

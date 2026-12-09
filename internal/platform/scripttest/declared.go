@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
+	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 )
 
 // Contracts holds a declared answer to what its tool always answers
@@ -29,6 +30,9 @@ type Contracts interface {
 type declared struct {
 	answers   []declaredAnswer
 	contracts Contracts
+	// known is the calls no run may make that an answer is taken for all the
+	// same (Request.RunRefused).
+	known map[string]int
 	// alter, when set, is applied to the rows of every answer declared, as
 	// the altered-rows check applies it to a recording's query results.
 	alter func([]any) []any
@@ -220,9 +224,15 @@ func declaredFailure(v starlark.Value) (*scriptsession.RefusalError, error) {
 	return scriptsession.NewRefusal(text, env), nil
 }
 
-// hold checks one declared answer against its tool's contract and applies the
+// hold refuses an answer to a call no run may make (#2961), checks one
+// declared answer against its tool's contract and applies the
 // altered-rows check's alteration to its rows.
 func (d *declared) hold(tool string, args, out map[string]any) error {
+	if why := runrefusal.Reason(tool, args); why != "" {
+		if _, ok := d.known[runrefusal.Named(why)]; !ok {
+			return fmt.Errorf("no run may make this call, so it never answers this: %s Declare its failure with error= instead", why)
+		}
+	}
 	checked := false
 	if d.contracts != nil {
 		var err error

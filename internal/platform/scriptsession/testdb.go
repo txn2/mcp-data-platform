@@ -55,7 +55,7 @@ func NewTestDatabases(ctx context.Context) *TestDatabases {
 	}
 	d := &TestDatabases{ctx: ctx, open: a.TestDatabase, runners: map[string]AppDBRunner{}, scopes: map[string][]string{}}
 	db := &AppDB{Runner: func() AppDBRunner { return testRunner{d} }, Authorize: a.Authorize, AdminPersona: a.AdminPersona}
-	d.caller = &appdbCaller{ctx: ctx, db: db, authorized: map[string]string{}, txs: map[string]AppDBTx{}}
+	d.caller = newAppDBCallerOn(ctx, db)
 	return d
 }
 
@@ -109,8 +109,8 @@ func (d *TestDatabases) Call(ctx context.Context, name string, args map[string]a
 	return d.caller.call(ctx, name, args)
 }
 
-// Close rolls back the transactions the test left open and drops every
-// database it opened.
+// Close closes the cursors and rolls back the transactions the test left open,
+// then drops every database it opened.
 func (d *TestDatabases) Close() {
 	if d == nil {
 		return

@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 )
 
 const (
@@ -1529,4 +1530,52 @@ func TestClaimable_ReservedHostsAndWhatIsUnderThem(t *testing.T) {
 		require.ErrorAs(t, svc.claimable(host), &r, host)
 	}
 	require.NoError(t, svc.claimable("other.internal.example"))
+}
+
+// fakeContent renders a release with an environment's content.
+type fakeContent struct {
+	err      error
+	prepared []string
+	trees    []ReleaseTrees
+	forgot   string
+}
+
+func (f *fakeContent) Prepare(_ context.Context, _ *site.Site, env string, t ReleaseTrees) (site.Rendering, error) {
+	f.prepared, f.trees = append(f.prepared, env), append(f.trees, t)
+	return site.Rendering{ID: "r_" + env}, f.err
+}
+
+func (f *fakeContent) Forget(_ context.Context, id string) { f.forgot = id }
+
+// A release is rendered with an environment's content before the environment
+// moves to it (#2955).
+func TestAMoveIsRenderedWithTheContentOfItsTarget(t *testing.T) {
+	ctx := context.Background()
+	svc, store, _, _ := fixture(t)
+	content := &fakeContent{}
+	svc.Content = content
+	released(store, 1, site.EnvDev)
+	_, err := svc.Promote(ctx, owner, PromoteRequest{Site: "marketing", To: "stage"})
+	require.NoError(t, err)
+	assert.Empty(t, content.prepared, "a site with no content moves as it did")
+
+	store.sites[siteID].Media = []site.Mount{{Prefix: "/content/", Content: true}}
+	pub, err := svc.Publish(ctx, owner, publishReq(InputFile{Path: "index.html", Body: []byte("---\n---\n{% for p in site.data.posts %}{{ p.title }}{% endfor %}")}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{site.EnvDev}, content.prepared)
+	assert.NotEmpty(t, content.trees[0].Source)
+
+	content.err = &siterender.RenderError{Failures: []siterender.Failure{{File: "post.html", Message: "posts/a.json: bad"}}}
+	_, err = svc.Promote(ctx, owner, PromoteRequest{Site: "marketing", To: "stage"})
+	require.ErrorContains(t, err, "posts/a.json")
+	var r *RefusedError
+	require.ErrorAs(t, err, &r)
+	assert.Equal(t, 1, store.sites[siteID].Environment("stage").Release, "stage is unchanged")
+	content.err = nil
+	_, err = svc.Promote(ctx, owner, PromoteRequest{Site: "marketing", To: "stage"})
+	require.NoError(t, err)
+	assert.Equal(t, pub.Release.Number, store.sites[siteID].Environment("stage").Release)
+
+	require.NoError(t, svc.Delete(ctx, Actor{Email: "admin@example.com", Admin: true}, "marketing"))
+	assert.Equal(t, siteID, content.forgot)
 }

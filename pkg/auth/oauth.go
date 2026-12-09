@@ -43,6 +43,11 @@ type OAuthJWTConfig struct {
 
 	// RolePrefix filters roles to those with this prefix.
 	RolePrefix string
+
+	// ClientRevoked reports whether the client a token was issued to was
+	// revoked since, asked on every token so that a revocation ends the ones
+	// already issued. Nil asks nothing.
+	ClientRevoked func(ctx context.Context, clientID string) (bool, error)
 }
 
 // OAuthJWTAuthenticator validates JWT access tokens issued by our OAuth server.
@@ -99,6 +104,10 @@ func (a *OAuthJWTAuthenticator) Authenticate(ctx context.Context) (*middleware.U
 		return nil, errors.New("missing sub claim")
 	}
 
+	if err := a.checkClient(ctx, claims); err != nil {
+		return nil, err
+	}
+
 	// Extract nested user claims (from upstream IdP)
 	var userClaims map[string]any
 	if nested, ok := claims["claims"].(map[string]any); ok {
@@ -128,6 +137,26 @@ func (a *OAuthJWTAuthenticator) Authenticate(ctx context.Context) (*middleware.U
 		Roles:    roles,
 		AuthType: middleware.AuthTypeOAuth,
 	}, nil
+}
+
+// checkClient refuses a token whose client was revoked. A store that cannot be
+// read leaves the token unvalidated, which is no sign-in either.
+func (a *OAuthJWTAuthenticator) checkClient(ctx context.Context, claims map[string]any) error {
+	if a.cfg.ClientRevoked == nil {
+		return nil
+	}
+	clientID, _ := claims["client_id"].(string)
+	if clientID == "" {
+		return claimError("missing client_id claim")
+	}
+	revoked, err := a.cfg.ClientRevoked(ctx, clientID)
+	if err != nil {
+		return fmt.Errorf("checking the OAuth client: %w: %w", middleware.ErrValidationUnavailable, err)
+	}
+	if revoked {
+		return errClientRevoked
+	}
+	return nil
 }
 
 // parseAndValidateToken parses and validates the JWT.

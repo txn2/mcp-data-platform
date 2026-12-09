@@ -20,7 +20,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
+	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
@@ -64,16 +66,8 @@ const (
 var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
-	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck,
+	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture,
 }
-
-// Reads is the commands that change nothing.
-var Reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate}
-
-// allowedInRun is what a script run may do beyond reading: a build publishes
-// to an environment that needs no approval. Anything that changes what a
-// public address serves is a person's.
-var allowedInRun = []string{CmdPublish}
 
 // File is one file handed to publish.
 type File struct {
@@ -101,7 +95,9 @@ type Input struct {
 	// InternalView, Public and Main are pointers so false can be told from
 	// unset.
 	InternalView *bool `json:"internal_view,omitempty"`
-	Public       *bool `json:"public,omitempty"`
+	// SharedCacheSeconds is set_environment's, 0 to turn shared caching off (#2965).
+	SharedCacheSeconds *int  `json:"shared_cache_seconds,omitempty"`
+	Public             *bool `json:"public,omitempty"`
 	// Access is who signs in at an environment's private addresses (#2878):
 	// platform or application.
 	Access string `json:"access,omitempty"`
@@ -121,7 +117,8 @@ type Input struct {
 	// of digits, or "default" (#2602).
 	KeepReleases json.RawMessage `json:"keep_releases,omitempty"`
 	// Media, on update, is every resource folder the site serves; nil leaves
-	// them, [] removes them all (#2591).
+	// them, [] removes them all (#2591). On set_environment, the folders that
+	// change behind the environment (#2956).
 	Media   []site.Mount `json:"media,omitempty"`
 	From    string       `json:"from,omitempty"`
 	To      string       `json:"to,omitempty"`
@@ -162,6 +159,11 @@ type Input struct {
 	RenameTo string `json:"rename_to,omitempty"`
 	// WhoMayRelease is who promotes into the environment (#2938).
 	WhoMayRelease string `json:"who_may_release,omitempty"`
+	// Path, Size, FullPage and Resource are capture's (#2949).
+	Path     string                       `json:"path,omitempty"`
+	Size     string                       `json:"size,omitempty"`
+	FullPage bool                         `json:"full_page,omitempty"`
+	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
 }
 
 // Sources reads the files a publish names by reference.
@@ -201,6 +203,10 @@ type Tool struct {
 	// Typechecks queues and reads releases' type checks (#2793); nil where
 	// the deployment runs none.
 	Typechecks TypecheckQueue
+	// Captures draws pages (#2949), and Lander files their pictures; nil where
+	// the deployment does neither.
+	Captures *sitecapture.Service
+	Lander   toolkit.ResourceLander
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -237,8 +243,9 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"no job running. AN AGENT STOPS AT dev: promote, rollback, and add_domain or set_domain with public true on any other " +
 	"environment ask the person (their client shows the question) or file a request a person decides in the portal, and answer " +
 	"APPROVAL_REQUIRED; give the person the dev address and stop. Promote and rollback go ahead at once where the environment's " +
-	"who_may_release is anyone, which an administrator sets in the portal; a public domain always waits. AN AUTOMATION NEVER RELEASES: a scheduled " +
-	"script that refreshes numbers writes a file in a resource folder the site mounts (update with media), which shows at once. " +
+	"who_may_release is anyone, which an administrator sets in the portal; a public domain always waits. CONTENT NEVER RELEASES, AN AUTOMATION NEVER RELEASES: " +
+	"posts, products and numbers are files in a resource folder the site mounts (update with media; content true has the site's templates make a " +
+	"page of each record), so saving one shows in seconds. " +
 	"COMMANDS: publish writes a new release into dev (from files, an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
 	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy, " +
 	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options; a release " +
@@ -247,18 +254,31 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"diff, and patch, whose version is the release number), and mcp:site:<site>/dev names the whole tree; publish with base " +
 	"overlays the release dev serves now. A site with a _layouts folder is rendered at publish (Liquid layouts, includes, " +
 	"_data records, front matter); manage_asset rendered=true reads what it renders. promote serves the release of the environment before the target, rollback returns one to a release it served before; " +
-	"neither copies a file. set_environment creates, places or changes an environment (after, internal_view, who_may_release, " +
+	"neither copies a file. set_environment creates, places or changes an environment (after, internal_view, shared_cache_seconds, who_may_release, " +
 	"keep_releases, main true to give it the main address); update with media mounts resource folders at URL prefixes (images and " +
 	"files outside releases, public at a public domain); RELEASES ARE KEPT PER ENVIRONMENT: each keeps its last keep_releases " +
 	"releases (the deployment's default, 50 unless an administrator changed it), and a daily sweep removes the rest, so a rollback " +
 	"reaches only a kept release; update with main_environment moves the main address (\"\" for none). An " +
 	"environment that requires approval is reached only by promote: an administrator's promote records its own approval, " +
 	"anyone else's files a request in manage_approval and goes through when they promote again after it is approved. crawl " +
-	"copies an existing site into dev. \"default\" is the old name of dev and is read as dev for one release. Read fetch " +
-	"mcp:knowledge_page:platform-pages-and-sites first. " +
+	"copies an existing site into dev. \"default\" is the old name of dev and is read as dev for one release. BUILDING A SITE: " +
+	"fetch mcp:knowledge_page:platform-building-a-website first; the reference is mcp:knowledge_page:platform-pages-and-sites. " +
 	"TYPE CHECKS: a site whose _build.json sets \"typecheck\": {\"tsconfig\": \"tsconfig.json\"} has each release type-checked " +
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
-	"line, column, code and message), and typecheck runs it again."
+	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
+	"phone or desktop, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
+	"screen; check both sizes after a change of layout, before giving the person the dev address."
+
+// nextGuide is where a new site's builder is sent before the first publish
+// (#2954).
+const nextGuide = "Before you publish, fetch mcp:knowledge_page:platform-building-a-website: " +
+	"which kind of site to build, what is a file and what is an endpoint, and where content goes."
+
+// created is a new site and what to read before filling it.
+type created struct {
+	*site.Site
+	Next string `json:"next"`
+}
 
 const (
 	keyType   = "type"
@@ -282,7 +302,7 @@ const (
 func schema() map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{keyType: typString, keyDesc: desc} }
 	num := func(desc string) map[string]any { return map[string]any{keyType: "integer", keyDesc: desc} }
-	return map[string]any{
+	out := map[string]any{
 		keyType: typObject, keyReq: []string{"command"},
 		keyProps: map[string]any{
 			"command":     map[string]any{keyType: typString, keyEnum: Commands, keyDesc: "The operation."},
@@ -295,7 +315,9 @@ func schema() map[string]any {
 			"offset":      num("list: how many matching sites to skip."),
 			"media": map[string]any{
 				keyType: typArray,
-				keyDesc: "update: EVERY managed-resource folder the site serves as media, replacing the list ([] removes them all). Each is " +
+				keyDesc: "set_environment: the folders this environment serves in place of the site's, each {prefix, scope, scope_id, folder} " +
+					"for a prefix the site already serves; a prefix with no folder goes back to the site's, and a prefix left out is left " +
+					"alone. Promote and rollback never change them. Outside dev an agent's change waits on a person. update: EVERY managed-resource folder the site serves as media, replacing the list ([] removes them all). Each is " +
 					"{prefix, scope, scope_id, folder}: prefix the URL path it answers at (\"/media/\"), scope global, persona or user " +
 					"(scope_id the persona or the person's subject), folder the folder in that library. A file under a mount is served on every " +
 					"environment after the release's own files, so a release file at the same path wins, and it is PUBLIC on a public " +
@@ -303,11 +325,16 @@ func schema() map[string]any {
 					"releases (publish, promote and rollback leave it alone, and it counts toward no release limit), a file replaced with " +
 					"manage_resource replace_content shows at once, HTML, SVG, JavaScript and XML in a mount are sent as downloads, and a file in " +
 					"a mounted folder cannot be deleted unless forced.",
-				keyItems: map[string]any{keyType: typObject, keyReq: []string{keyPrefix, keyScope, keyFolder}, keyProps: map[string]any{
+				keyItems: map[string]any{keyType: typObject, keyReq: []string{keyPrefix}, keyProps: map[string]any{
 					keyPrefix: str("The URL path, \"/media/\"."), keyScope: str("global, persona or user."),
 					"scope_id": str("The persona's name or the person's subject; none for global."), keyFolder: str("The folder in the library."),
+					"content": map[string]any{keyType: typBool, keyDesc: "update: true makes the folder's records pages. Each folder directly under it is a collection, read as " +
+						"site.data.<name>; saving, moving or deleting a record changes the site's pages with no release. Anyone who can write to the folder can then publish to the site."},
 				}},
 			},
+			"shared_cache_seconds": num("set_environment: how many seconds " +
+				"(0 to 60) a CDN or proxy may hold the files its public domains answer; 0, the default, is not at all. A promote, a content edit, or " +
+				"making a domain private then takes that long to show."),
 			"internal_view": map[string]any{keyType: typBool, keyDesc: "set_environment: open this private environment to everyone signed in whose persona is not external."},
 			"access": map[string]any{
 				keyType: typString, "enum": []string{site.AccessPlatform, site.AccessApplication},
@@ -388,6 +415,10 @@ func schema() map[string]any {
 			},
 		},
 	}
+	if props, ok := out[keyProps].(map[string]any); ok {
+		captureSchema(props)
+	}
+	return out
 }
 
 // ops is the environment operations over the tool's service.
@@ -433,10 +464,8 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 	if !t.Service.Config.IsEnabled() {
 		return errorResult("sites are turned off on this deployment (sites.enabled is false)")
 	}
-	if !slices.Contains(Reads, in.Command) && !slices.Contains(allowedInRun, in.Command) && insideRun(ctx) {
-		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: an automation never releases. " +
-			"Data a page shows belongs in a resource folder the site mounts (manage_site update with media): the page loads the file and the script " +
-			"calls manage_resource replace_content, which shows at once. Pages and code are promoted from a person's session.")
+	if why := runrefusal.Command(ToolName, in.Command); why != "" && insideRun(ctx) {
+		return errorResult(why)
 	}
 	h, ok := t.handlers()[in.Command]
 	if !ok {
@@ -445,8 +474,12 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 	aliased := canonicalize(&in)
 	actor := actorOf(ctx)
 	result := func(v any) *mcp.CallToolResult {
+		shot, pictured := v.(captured)
 		if aliased {
 			v = withNote(v)
+		}
+		if pictured {
+			return captureResult(shot, v)
 		}
 		res, _, _ := jsonResult(v)
 		return res
@@ -497,8 +530,13 @@ func withNote(v any) any {
 func (t *Tool) handlers() map[string]handler {
 	s := t.Service
 	return map[string]handler{
+		CmdCapture: t.capture,
 		CmdCreate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
-			return s.Create(ctx, a, in.Name, in.Description)
+			made, err := s.Create(ctx, a, in.Name, in.Description)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
+			}
+			return created{Site: made, Next: nextGuide}, nil
 		},
 		CmdGet: t.get,
 		CmdList: func(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
@@ -523,7 +561,7 @@ func (t *Tool) handlers() map[string]handler {
 			if in.Media != nil {
 				u.Media = &in.Media
 			}
-			return s.Update(ctx, a, in.Site, u)
+			return t.ops().Update(ctx, a, in.Site, u)
 		},
 		CmdDelete: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			return map[string]any{"deleted": in.Site}, s.Delete(ctx, a, in.Site)
@@ -609,7 +647,7 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 		return nil, &sitesvc.RefusedError{Msg: err.Error()}
 	}
 	res, err := t.ops().SetEnvironment(ctx, a, in.Site, in.Environment, sitesvc.EnvironmentChange{
-		Public: in.Public, InternalView: in.InternalView, Access: optional(in.Access),
+		Public: in.Public, InternalView: in.InternalView, SharedCacheSeconds: in.SharedCacheSeconds, Folders: in.Media, Reason: in.Reason, Access: optional(in.Access),
 		WhoMayRelease: optional(in.WhoMayRelease), Keep: keep.Keep, KeepDefault: keep.Default, Place: placeOf(in),
 	})
 	if err == nil && in.Status != "" {
@@ -627,7 +665,7 @@ func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (a
 // settingsGiven reports whether a set_environment call changes a setting, not
 // only the status.
 func settingsGiven(in Input) bool {
-	return in.Public != nil || in.InternalView != nil || in.WhoMayRelease != "" ||
+	return in.Public != nil || in.InternalView != nil || in.SharedCacheSeconds != nil || len(in.Media) > 0 || in.WhoMayRelease != "" ||
 		len(in.KeepReleases) > 0 || in.After != "" || in.Main != nil || in.Access != ""
 }
 

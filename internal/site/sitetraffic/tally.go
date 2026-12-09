@@ -51,6 +51,8 @@ type Key struct {
 type counters struct {
 	classes [NumClasses]atomic.Int64
 	buckets [NumBuckets]atomic.Int64
+	// cached and refused are Answer's.
+	cached, refused atomic.Int64
 	// idle is how many flushes in a row found it empty; read and written by
 	// the flusher alone.
 	idle int
@@ -60,6 +62,16 @@ type counters struct {
 type Counts struct {
 	Classes [NumClasses]int64
 	Buckets [NumBuckets]int64
+	// Cached are the requests answered with a file this replica held, and
+	// Refused those over a limit (#2965); both are also counted in Classes.
+	Cached, Refused int64
+}
+
+// Answer is how one request was answered.
+type Answer struct {
+	Status          int
+	Took            time.Duration
+	Cached, Refused bool
 }
 
 // Total is the requests counted.
@@ -79,11 +91,19 @@ func (c *Counts) Add(o Counts) {
 	for i := range c.Buckets {
 		c.Buckets[i] += o.Buckets[i]
 	}
+	c.Cached += o.Cached
+	c.Refused += o.Refused
 }
 
-func (c *counters) record(class, bucket int) {
-	c.classes[class].Add(1)
-	c.buckets[bucket].Add(1)
+func (c *counters) record(a Answer) {
+	c.classes[ClassOf(a.Status)].Add(1)
+	c.buckets[BucketOf(a.Took)].Add(1)
+	if a.Cached {
+		c.cached.Add(1)
+	}
+	if a.Refused {
+		c.refused.Add(1)
+	}
 }
 
 func (c *counters) drain() Counts {
@@ -94,6 +114,7 @@ func (c *counters) drain() Counts {
 	for i := range c.buckets {
 		out.Buckets[i] = c.buckets[i].Swap(0)
 	}
+	out.Cached, out.Refused = c.cached.Swap(0), c.refused.Swap(0)
 	return out
 }
 
@@ -137,20 +158,19 @@ func (t *Tally) SetEnabled(on bool) {
 // Enabled reports whether the tally records.
 func (t *Tally) Enabled() bool { return t != nil && t.enabled.Load() }
 
-// Record counts one request answered under k with status and duration. It is
+// Record counts one request answered under k. It is
 // safe from any goroutine and, once k has been seen, allocates nothing.
-func (t *Tally) Record(k Key, status int, d time.Duration) {
+func (t *Tally) Record(k Key, a Answer) {
 	if t == nil || !t.enabled.Load() {
 		return
 	}
-	class, bucket := ClassOf(status), BucketOf(d)
-	t.replica.record(class, bucket)
+	t.replica.record(a)
 	if c := (*t.keys.Load())[k]; c != nil {
-		c.record(class, bucket)
+		c.record(a)
 		return
 	}
 	if c := t.add(k); c != nil {
-		c.record(class, bucket)
+		c.record(a)
 		return
 	}
 	t.dropped.Add(1)

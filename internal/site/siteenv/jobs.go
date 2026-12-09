@@ -1,4 +1,4 @@
-package sitesvc
+package siteenv
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
 
 const (
@@ -40,16 +41,9 @@ type CopyStats struct {
 	Skipped   int
 }
 
-// MayPublish refuses a caller who could not publish to the environment, so
-// that a copy fetches nothing on their behalf before being refused.
-func (s *Service) MayPublish(ctx context.Context, actor Actor, ref, environment string) error {
-	_, _, err := s.jobTarget(ctx, actor, ref, environment)
-	return err
-}
-
 // CopyResult is what a copy of a site brought across.
 type CopyResult struct {
-	Files     []InputFile
+	Files     []sitesvc.InputFile
 	Pages     int
 	Redirects int
 	Skipped   []site.Skipped
@@ -62,7 +56,7 @@ type PublishJob struct {
 	Environment string
 	Source      string
 	Note        string
-	Read        func(ctx context.Context) ([]InputFile, error)
+	Read        func(ctx context.Context) ([]sitesvc.InputFile, error)
 }
 
 // CopyJob copies an existing site in the background. Copy reports progress and
@@ -77,7 +71,7 @@ type CopyJob struct {
 
 // reporter paces one job's writes.
 type reporter struct {
-	s    *Service
+	o    Ops
 	id   string
 	mu   sync.Mutex
 	last time.Time
@@ -95,7 +89,7 @@ func (r *reporter) update(ctx context.Context, change func(*site.JobProgress), f
 		return r.stop
 	}
 	r.last = time.Now()
-	stop, err := r.s.Store.ReportJob(ctx, r.id, r.p)
+	stop, err := r.o.Store.ReportJob(ctx, r.id, r.p)
 	if err != nil {
 		slog.WarnContext(ctx, "sites: reporting a job failed", "error", logsan.SanitizeForLog(err.Error()))
 		return r.stop
@@ -106,41 +100,41 @@ func (r *reporter) update(ctx context.Context, change func(*site.JobProgress), f
 
 // StartPublish checks the caller may publish, records the job, and runs it
 // apart from the request: closing the dialog does not stop it.
-func (s *Service) StartPublish(ctx context.Context, actor Actor, in PublishJob) (*site.Job, error) {
-	st, env, err := s.jobTarget(ctx, actor, in.Site, in.Environment)
+func (o Ops) StartPublish(ctx context.Context, actor sitesvc.Actor, in PublishJob) (*site.Job, error) {
+	st, env, err := o.PublishTarget(ctx, actor, in.Site, in.Environment)
 	if err != nil {
 		return nil, err
 	}
-	job, err := s.newJob(ctx, &site.Job{SiteID: st.ID, Kind: site.JobPublish, Environment: env.Name, Source: in.Source, Phase: phaseReading, CreatedBy: actor.Email})
+	job, err := o.newJob(ctx, &site.Job{SiteID: st.ID, Kind: site.JobPublish, Environment: env.Name, Source: in.Source, Phase: phaseReading, CreatedBy: actor.Email})
 	if err != nil {
 		return nil, err
 	}
-	s.run(ctx, job, func(ctx context.Context, r *reporter) site.JobResult {
+	o.run(ctx, job, func(ctx context.Context, r *reporter) site.JobResult {
 		files, err := in.Read(ctx)
 		if err != nil {
 			return failed(ctx, err)
 		}
-		return s.publishFiles(ctx, actor, r, in.publishRequest(files), site.JobResult{})
+		return o.publishFiles(ctx, actor, r, in.publishRequest(files), site.JobResult{})
 	})
 	return job, nil
 }
 
-func (in PublishJob) publishRequest(files []InputFile) PublishRequest {
-	return PublishRequest{Site: in.Site, Environment: in.Environment, Source: in.Source, Note: in.Note, Files: files}
+func (in PublishJob) publishRequest(files []sitesvc.InputFile) sitesvc.PublishRequest {
+	return sitesvc.PublishRequest{Site: in.Site, Environment: in.Environment, Source: in.Source, Note: in.Note, Files: files}
 }
 
 // StartCopy checks the caller may publish, records the job, and copies the
 // site apart from the request.
-func (s *Service) StartCopy(ctx context.Context, actor Actor, in CopyJob) (*site.Job, error) {
-	st, env, err := s.jobTarget(ctx, actor, in.Site, in.Environment)
+func (o Ops) StartCopy(ctx context.Context, actor sitesvc.Actor, in CopyJob) (*site.Job, error) {
+	st, env, err := o.PublishTarget(ctx, actor, in.Site, in.Environment)
 	if err != nil {
 		return nil, err
 	}
-	job, err := s.newJob(ctx, &site.Job{SiteID: st.ID, Kind: site.JobCrawl, Environment: env.Name, Source: in.Source, Phase: phaseCopying, CreatedBy: actor.Email})
+	job, err := o.newJob(ctx, &site.Job{SiteID: st.ID, Kind: site.JobCrawl, Environment: env.Name, Source: in.Source, Phase: phaseCopying, CreatedBy: actor.Email})
 	if err != nil {
 		return nil, err
 	}
-	s.run(ctx, job, func(ctx context.Context, r *reporter) site.JobResult {
+	o.run(ctx, job, func(ctx context.Context, r *reporter) site.JobResult {
 		got, err := in.Copy(ctx, func(c CopyStats) bool {
 			return r.update(ctx, func(p *site.JobProgress) {
 				p.Pages, p.Done, p.Total, p.Bytes, p.Redirects, p.Skipped = c.Pages, c.Pages, c.Known, c.Bytes, c.Redirects, c.Skipped
@@ -153,33 +147,16 @@ func (s *Service) StartCopy(ctx context.Context, actor Actor, in CopyJob) (*site
 			return failed(ctx, err)
 		}
 		base := site.JobResult{Pages: got.Pages, Redirects: got.Redirects, Skipped: got.Skipped}
-		return s.publishFiles(ctx, actor, r, PublishRequest{
+		return o.publishFiles(ctx, actor, r, sitesvc.PublishRequest{
 			Site: in.Site, Environment: in.Environment, Source: in.Source, Note: in.Note, Files: got.Files,
 		}, base)
 	})
 	return job, nil
 }
 
-// jobTarget is the site and environment a job would land in, or why not, so a
-// refusal is answered to the request rather than found later.
-func (s *Service) jobTarget(ctx context.Context, actor Actor, ref, environment string) (*site.Site, *site.Environment, error) {
-	st, err := s.Find(ctx, ref)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
-		return nil, nil, err
-	}
-	env, err := s.publishTarget(st, PublishRequest{Environment: environment})
-	if err != nil {
-		return nil, nil, err
-	}
-	return st, env, nil
-}
-
-func (s *Service) newJob(ctx context.Context, job *site.Job) (*site.Job, error) {
+func (o Ops) newJob(ctx context.Context, job *site.Job) (*site.Job, error) {
 	job.ID = sitestore.NewJobID()
-	if err := s.Store.CreateJob(ctx, job); err != nil {
+	if err := o.Store.CreateJob(ctx, job); err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
 	return job, nil
@@ -187,26 +164,26 @@ func (s *Service) newJob(ctx context.Context, job *site.Job) (*site.Job, error) 
 
 // run does the work on a context that outlives the request and keeps who
 // asked, and records how it ended.
-func (s *Service) run(ctx context.Context, job *site.Job, work func(context.Context, *reporter) site.JobResult) {
-	r := &reporter{s: s, id: job.ID, p: site.JobProgress{Phase: job.Phase}}
+func (o Ops) run(ctx context.Context, job *site.Job, work func(context.Context, *reporter) site.JobResult) {
+	r := &reporter{o: o, id: job.ID, p: site.JobProgress{Phase: job.Phase}}
 	detached := context.WithoutCancel(ctx)
 	go func() {
 		bounded, cancel := context.WithTimeout(detached, jobTimeout)
 		defer cancel()
 		result := work(bounded, r)
-		if err := s.Store.FinishJob(detached, job.ID, result); err != nil {
+		if err := o.Store.FinishJob(detached, job.ID, result); err != nil {
 			slog.ErrorContext(detached, "sites: recording a job's end failed", "error", logsan.SanitizeForLog(err.Error()))
 		}
 	}()
 }
 
-func (s *Service) publishFiles(ctx context.Context, actor Actor, r *reporter, req PublishRequest, out site.JobResult) site.JobResult {
+func (o Ops) publishFiles(ctx context.Context, actor sitesvc.Actor, r *reporter, req sitesvc.PublishRequest, out site.JobResult) site.JobResult {
 	r.update(ctx, func(p *site.JobProgress) { p.Phase = phaseWriting }, true)
 	req.Progress = func(done, total int) {
 		r.update(ctx, func(p *site.JobProgress) { p.Done, p.Total = done, total }, done == total)
 	}
 	req.Phase = func(phase string) { r.update(ctx, func(p *site.JobProgress) { p.Phase = phase }, true) }
-	pub, err := s.Publish(ctx, actor, req)
+	pub, err := o.Publish(ctx, actor, req)
 	if err != nil {
 		res := failed(ctx, err)
 		res.Pages, res.Redirects, res.Skipped = out.Pages, out.Redirects, out.Skipped
@@ -219,7 +196,7 @@ func (s *Service) publishFiles(ctx context.Context, actor Actor, r *reporter, re
 // failed is the end of a job that did not finish. A refusal names the file and
 // the limit and is shown; anything else is logged and said in general terms.
 func failed(ctx context.Context, err error) site.JobResult {
-	if r, ok := errors.AsType[*RefusedError](err); ok {
+	if r, ok := errors.AsType[*sitesvc.RefusedError](err); ok {
 		return site.JobResult{Status: site.JobFailed, Error: r.Msg}
 	}
 	slog.ErrorContext(ctx, "sites: a job failed", "error", logsan.SanitizeForLog(err.Error()))
@@ -228,12 +205,12 @@ func failed(ctx context.Context, err error) site.JobResult {
 
 // JobOf reads a job of the site, reading one nobody has reported on for a
 // while as failed.
-func (s *Service) JobOf(ctx context.Context, ref, id string) (*site.Job, error) {
-	st, err := s.Find(ctx, ref)
+func (o Ops) JobOf(ctx context.Context, ref, id string) (*site.Job, error) {
+	st, err := o.Find(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
-	job, err := s.Store.Job(ctx, id)
+	job, err := o.Store.Job(ctx, id)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
@@ -251,12 +228,12 @@ func markLost(job *site.Job) {
 }
 
 // ActiveJobs lists the site's jobs still running.
-func (s *Service) ActiveJobs(ctx context.Context, ref string) ([]site.Job, error) {
-	st, err := s.Find(ctx, ref)
+func (o Ops) ActiveJobs(ctx context.Context, ref string) ([]site.Job, error) {
+	st, err := o.Find(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := s.Store.ActiveJobs(ctx, st.ID)
+	jobs, err := o.Store.ActiveJobs(ctx, st.ID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
@@ -271,20 +248,20 @@ func (s *Service) ActiveJobs(ctx context.Context, ref string) ([]site.Job, error
 }
 
 // StopJob asks a copy to stop.
-func (s *Service) StopJob(ctx context.Context, actor Actor, ref, id string) error {
-	st, err := s.Find(ctx, ref)
+func (o Ops) StopJob(ctx context.Context, actor sitesvc.Actor, ref, id string) error {
+	st, err := o.Find(ctx, ref)
 	if err != nil {
 		return err
 	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
+	if err := o.MayEdit(ctx, actor, st); err != nil {
 		return err
 	}
-	job, err := s.Store.Job(ctx, id)
+	job, err := o.Store.Job(ctx, id)
 	if err != nil {
 		return err //nolint:wrapcheck // read by identity
 	}
 	if job.SiteID != st.ID {
 		return site.ErrNoJob
 	}
-	return s.Store.StopJob(ctx, id) //nolint:wrapcheck // read by identity
+	return o.Store.StopJob(ctx, id) //nolint:wrapcheck // read by identity
 }

@@ -73,25 +73,19 @@ func TestCheck_SaveStateBeforeFailWarnsAndSaves(t *testing.T) {
 }
 
 // TestCheck_AnAutomationThatReleasesIsWarned is #2939's rule: a script that
-// releases a site or an application is told to keep the page's data apart from
-// its release, and is saved.
+// publishes a site is told to keep the page's data apart from its release, and
+// is saved.
 func TestCheck_AnAutomationThatReleasesIsWarned(t *testing.T) {
 	with := func(call string) Result {
 		return Check(strings.Replace(clean, "    platform.save_state(", "    "+call+"\n    platform.save_state(", 1))
 	}
+	res := with(`platform.call("manage_site", {"command": "publish", "site": "docs"})`)
+	assert.Empty(t, res.Refused)
+	require.Len(t, res.Warnings, 1)
+	assert.Equal(t, RuleAutomationReleases, res.Warnings[0].Rule)
+	assert.Contains(t, res.Warnings[0].Hint, "replace_content")
 	for _, call := range []string{
-		`platform.call("manage_site", {"command": "publish", "site": "docs"})`,
-		`platform.call("manage_site", {"command": "promote", "site": "docs"})`,
-		`platform.call("manage_application", args = {"command": "release", "application": "shop"})`,
-	} {
-		res := with(call)
-		assert.Empty(t, res.Refused, call)
-		require.Len(t, res.Warnings, 1, call)
-		assert.Equal(t, RuleAutomationReleases, res.Warnings[0].Rule)
-		assert.Contains(t, res.Warnings[0].Hint, "replace_content")
-	}
-	for _, call := range []string{
-		`platform.call("manage_site", {"command": "status", "site": "docs"})`,
+		`platform.call("manage_site", {"command": "get", "site": "docs"})`,
 		`platform.call("manage_resource", {"command": "publish"})`,
 		`platform.call("manage_site", {"site": "docs"})`,
 	} {

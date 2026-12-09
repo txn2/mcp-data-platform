@@ -749,3 +749,22 @@ func TestRecordedArgsRedactAPasswordLiteral(t *testing.T) {
 	plain := map[string]any{"sql": "SELECT 'password'"}
 	assert.Equal(t, plain, RecordedArgs(AppDBExecute, plain))
 }
+
+// A session that persists nothing rolls back what it commits: a statement that
+// writes can be read with tx.query, which the write barrier admits (#2949).
+func TestAppDBCaller_ASessionThatPersistsNothingRollsItsCommitsBack(t *testing.T) {
+	db := &fakeAppDB{result: &postgres.Result{Connection: "shop", RowsAffected: 1}}
+	install(t, db, nil)
+	ctx := WithNoWrites(context.Background())
+	c := newAppDBCaller(ctx)
+	_, err := c.call(ctx, AppDBBegin, map[string]any{"connection": "shop"})
+	require.NoError(t, err)
+	_, err = c.call(ctx, AppDBTxQuery, map[string]any{"transaction": "tx1", "sql": "INSERT INTO orders VALUES (1) RETURNING id"})
+	require.NoError(t, err)
+	out, err := c.call(ctx, AppDBCommit, map[string]any{"transaction": "tx1"})
+	require.NoError(t, err)
+	assert.Equal(t, true, out["committed"], "the script reads on as it would")
+	assert.True(t, db.txs[0].rolledBack)
+	assert.False(t, db.txs[0].committed)
+	assert.False(t, NoWrites(context.Background()))
+}

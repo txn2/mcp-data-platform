@@ -40,6 +40,12 @@ export function count(n: number): string {
   return new Intl.NumberFormat(undefined, { notation: n >= 10000 ? "compact" : "standard" }).format(n);
 }
 
+/** Part of a whole as a percentage, never 100% while some is left. */
+export function share(part: number, whole: number): string {
+  if (!whole) return "–";
+  return `${(Math.floor((part / whole) * 1000) / 10).toFixed(1).replace(/\.0$/, "")}%`;
+}
+
 function tick(iso: string, range: TrafficRange): string {
   const d = new Date(iso);
   return range === "1h" || range === "24h" ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
@@ -138,9 +144,11 @@ function Figures({ totals }: { totals: TrafficTotals }) {
     ["p95", ms(totals.p95_ms)],
     ["p99", ms(totals.p99_ms)],
     ["5xx", count(errors)],
+    ["From cache", share(totals.cached, totals.requests)],
+    ["Over the limit", count(totals.refused)],
   ];
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" data-testid="traffic-figures">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" data-testid="traffic-figures">
       {items.map(([label, value]) => (
         <div key={label} className="rounded-lg border bg-card p-3">
           <p className="text-xs text-muted-foreground">{label}</p>

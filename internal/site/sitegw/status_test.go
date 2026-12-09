@@ -24,7 +24,7 @@ func statusHarness(t *testing.T, st site.EnvironmentStatus) *harness {
 		testFile{path: "pricing/index.html", body: "RELEASE BYTES", contentType: ctHTML},
 		testFile{path: "img/logo.png", body: "PNG", contentType: "image/png"})
 	h.store.hosts[testSiteHost] = &site.Route{SiteID: testSiteID, Site: "marketing", Environment: "prod", Release: rel, Hostname: testSiteHost, Status: st}
-	h.store.added = append(h.store.added, testSiteHost)
+	h.store.add(testSiteHost)
 	h.gateway.Invalidate(testSiteHost)
 	return h
 }

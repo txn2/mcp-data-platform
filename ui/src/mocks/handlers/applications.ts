@@ -38,6 +38,14 @@ import {
 
 const BASE = "/api/v1/portal/applications";
 
+/** What each application's status reports (#2950): shop has work, warehouse's could not be read. */
+function countsOf(name: string) {
+  const none = { known: true, problems: 0, blocking: 0, unreleased: 0, migrations: [] as { environment: string; pending: number }[] };
+  if (name === "shop") return { ...none, problems: 2, blocking: 1, unreleased: 3, migrations: [{ environment: "dev", pending: 2 }, { environment: "prod", pending: 1 }] };
+  if (name === "warehouse") return { ...none, known: false };
+  return none;
+}
+
 const details: Record<string, ApplicationDetail> = JSON.parse(
   JSON.stringify(mockApplicationDetails),
 ) as Record<string, ApplicationDetail>;
@@ -198,7 +206,7 @@ export const applicationHandlers = [
   }),
 
   http.get(BASE, () => {
-    const applications = Object.values(details).map((d) => d.application);
+    const applications = Object.values(details).map((d) => ({ ...d.application, counts: countsOf(d.application.name) }));
     return HttpResponse.json({ applications, total: applications.length });
   }),
 

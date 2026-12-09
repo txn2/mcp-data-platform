@@ -321,8 +321,9 @@ func TestIssue2588_AHiddenPathAndAFolderReferenceAreRefusedOrScoped(t *testing.T
 	if number2588(folder["total"]) != 1 {
 		t.Errorf("a folder reference lists only that folder: %v", folder)
 	}
-	if msg := refused2588(t, c, map[string]any{"action": "get_content", "asset_id": s.ref("")}); !strings.Contains(msg, "outline") {
-		t.Errorf("get_content on a tree says what to do instead: %s", msg)
+	tree := c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": s.ref("about/")})
+	if files, _ := tree["files"].([]any); len(files) != 1 { // a folder's files are read in one call (#2963)
+		t.Errorf("get_content on a folder reads only that folder: %v", tree)
 	}
 	if msg := refused2588(t, c, map[string]any{"action": "patch", "asset_id": s.ref("logo.bin"), "edits": editOf("a", "b")}); !strings.Contains(msg, "PATCH_NOT_TEXT") {
 		t.Errorf("a binary file: %s", msg)

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -113,29 +112,6 @@ type EnvironmentResponse struct {
 	Approval *sitesvc.ApprovalRequest `json:"approval,omitempty"`
 }
 
-// TrafficPoint is one step of the Traffic view's series.
-type TrafficPoint struct {
-	At time.Time `json:"at"`
-	sitetraffic.Totals
-}
-
-// TrafficView is a site's traffic over a range (#2647): requests by status
-// class and latency percentiles over time, the range's totals, and the same by
-// environment. Its figures are the platform's own, recorded by every replica
-// into shared rows, so it needs no Prometheus backend.
-type TrafficView struct {
-	Range string `json:"range" example:"24h"`
-	// StepSeconds is the width of each point of Series.
-	StepSeconds int64 `json:"step_seconds" example:"900"`
-	// Recording is false where sites.traffic.enabled is off; nothing is
-	// recorded then.
-	Recording    bool                          `json:"recording"`
-	Environment  string                        `json:"environment,omitempty"`
-	Total        sitetraffic.Totals            `json:"total"`
-	Series       []TrafficPoint                `json:"series"`
-	Environments map[string]sitetraffic.Totals `json:"environments"`
-}
-
 // SiteTraffic is the Sites list's figures for one site: its last 24 hours.
 type SiteTraffic struct {
 	Requests int64   `json:"requests_24h" example:"1200"`
@@ -151,7 +127,7 @@ type SiteTraffic struct {
 // @Param        site         path   string  true   "Site name or id"
 // @Param        range        query  string  false  "1h, 24h (default), 7d or 30d"
 // @Param        environment  query  string  false  "One environment; absent for every one the caller sees"
-// @Success      200  {object}  TrafficView
+// @Success      200  {object}  sitetraffic.TrafficView
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -177,7 +153,10 @@ func (a *portalAPI) traffic(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, noSuchEnvironment(env))
 		return
 	}
-	out, err := a.trafficView(r.Context(), ss, rg, env)
+	out, err := a.d.Runtime.TrafficStore.View(r.Context(), sitetraffic.ViewQuery{
+		Kind: sitetraffic.KindSite, Subject: ss.ID, Environment: env, Range: rg, Recording: a.d.Runtime.Live.Get().Traffic.IsEnabled(),
+		Sees: ss.scope.sees, Series: viewedEnvironments(ss, env),
+	})
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -187,37 +166,6 @@ func (a *portalAPI) traffic(w http.ResponseWriter, r *http.Request) {
 
 func noSuchEnvironment(env string) error {
 	return fmt.Errorf("environment %q: %w", env, site.ErrNoEnvironment)
-}
-
-// trafficView reads the view. Someone who does not manage the site reads only
-// the environments they can open: the series is then the sum of those.
-func (a *portalAPI) trafficView(ctx context.Context, ss *scopedSite, rg sitetraffic.Range, env string) (*TrafficView, error) {
-	store := a.d.Runtime.TrafficStore
-	out := &TrafficView{
-		Range: rg.Name, StepSeconds: int64(rg.Step / time.Second), Recording: a.d.Runtime.Live.Get().Traffic.IsEnabled(),
-		Environment: env, Series: []TrafficPoint{}, Environments: map[string]sitetraffic.Totals{},
-	}
-	if store == nil {
-		return out, nil
-	}
-	since := rg.Since(time.Now())
-	by, _, err := store.ByEnvironment(ctx, sitetraffic.KindSite, ss.ID, rg.Grain, since)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // answered by fail
-	}
-	var total sitetraffic.Counts
-	for e, c := range by {
-		if !ss.scope.sees(e) {
-			continue
-		}
-		out.Environments[e] = sitetraffic.TotalsOf(c)
-		if env == "" || env == e {
-			total.Add(c)
-		}
-	}
-	out.Total = sitetraffic.TotalsOf(total)
-	out.Series, err = seriesOf(ctx, store, sitetraffic.SeriesQuery{Kind: sitetraffic.KindSite, Subject: ss.ID, Range: rg, Since: since}, viewedEnvironments(ss, env))
-	return out, err
 }
 
 // viewedEnvironments are the environments a series sums: the one asked for,
@@ -231,32 +179,6 @@ func viewedEnvironments(ss *scopedSite, env string) []string {
 		envs = append(envs, e)
 	}
 	return envs
-}
-
-// seriesOf is the summed series of envs, in time order.
-func seriesOf(ctx context.Context, store *sitetraffic.Store, q sitetraffic.SeriesQuery, envs []string) ([]TrafficPoint, error) {
-	points := map[time.Time]*sitetraffic.Counts{}
-	var order []time.Time
-	for _, e := range envs {
-		q.Environment = e
-		series, err := store.Series(ctx, q)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // answered by fail
-		}
-		for _, p := range series {
-			if points[p.At] == nil {
-				points[p.At] = &sitetraffic.Counts{}
-				order = append(order, p.At)
-			}
-			points[p.At].Add(p.Counts)
-		}
-	}
-	slices.SortFunc(order, time.Time.Compare)
-	out := make([]TrafficPoint, 0, len(order))
-	for _, at := range order {
-		out = append(out, TrafficPoint{At: at, Totals: sitetraffic.TotalsOf(*points[at])})
-	}
-	return out, nil
 }
 
 // listTraffic is every site's last 24 hours, read once for the Sites list

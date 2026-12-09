@@ -29,6 +29,8 @@ var (
 	// errKeyRevoked is the refusal of a key the key store no longer holds:
 	// still "invalid API key" to the caller, a revocation to the metric.
 	errKeyRevoked error = revokedKeyError{}
+	// errClientRevoked is the refusal of a token whose OAuth client was revoked.
+	errClientRevoked = errors.New("the OAuth client this token was issued to was revoked")
 )
 
 // revokedKeyError reads as errInvalidAPIKey to every caller.
@@ -83,7 +85,7 @@ func AttemptReason(err error) string {
 		return opsobs.AuthReasonIDPUnavailable
 	case errors.Is(err, jwt.ErrTokenExpired), errors.Is(err, errTokenExpired), errors.Is(err, errKeyExpired):
 		return opsobs.AuthReasonExpired
-	case errors.Is(err, errKeyRevoked):
+	case errors.Is(err, errKeyRevoked), errors.Is(err, errClientRevoked):
 		return opsobs.AuthReasonRevoked
 	case errors.Is(err, jwt.ErrTokenSignatureInvalid):
 		return opsobs.AuthReasonBadSignature

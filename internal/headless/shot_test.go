@@ -1,0 +1,161 @@
+package headless
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// sized is a browser whose page is w by h.
+func sized(w, h int, shot func(call) answer) func(call) answer {
+	return happy(map[string]func(call) answer{
+		"Runtime.evaluate": func(c call) answer {
+			if c.Params["expression"] == measure {
+				return ok(map[string]any{"result": map[string]any{"value": []int{w, h}}})
+			}
+			return ok(map[string]any{"result": map[string]any{"value": ""}})
+		},
+		"Page.captureScreenshot": shot,
+	})
+}
+
+func TestShot_MeasuresThePageAndCapturesToItsFoot(t *testing.T) {
+	for _, c := range []struct{ full, page, want int }{
+		{0, 3000, 844},     // the first screen
+		{5000, 3000, 3000}, // the page
+		{5000, 9000, 5000}, // as far as is captured
+		{5000, 100, 844},   // a short page
+	} {
+		fb := newFakeBrowser(t, sized(612, c.page, func(call) answer { return ok(map[string]any{"data": shot}) }))
+		got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/a/?q=1", Ready: "x", Phone: true, Width: 390, Height: 844, FullHeight: c.full})
+		require.NoError(t, err)
+		assert.Equal(t, []int{390, c.want, 612, c.page}, []int{got.Width, got.Height, got.PageWidth, got.PageHeight})
+		assert.Equal(t, "image/png", got.ContentType)
+		assert.NotNil(t, got.Failed)
+		calls := fb.waitFor(func(cs []call) bool { return has(cs, "Target.disposeBrowserContext") })
+		address, _ := find(t, calls, "Page.navigate", "page1").Params["url"].(string)
+		assert.True(t, strings.HasSuffix(address, originSuffix+"/a/?q=1"))
+		assert.Equal(t, true, find(t, calls, "Emulation.setDeviceMetricsOverride", "page1").Params["mobile"])
+		assert.Equal(t, c.want > 844, find(t, calls, "Page.captureScreenshot", "page1").Params["captureBeyondViewport"])
+	}
+}
+
+func TestShot_ALargePictureIsAJPEG(t *testing.T) {
+	large := base64.StdEncoding.EncodeToString(make([]byte, maxPNG+1))
+	fb := newFakeBrowser(t, sized(10, 10, func(c call) answer {
+		if c.Params["format"] == formatPNG {
+			return ok(map[string]any{"data": large})
+		}
+		return ok(map[string]any{"data": shot})
+	}))
+	got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/", Ready: "x", Width: 10, Height: 10})
+	require.NoError(t, err)
+	assert.Equal(t, "image/jpeg", got.ContentType)
+	assert.Equal(t, "hello", string(got.Image))
+}
+
+func TestShot_Failures(t *testing.T) {
+	page := Page{Address: "/", Ready: "x", Width: 10, Height: 10}
+	for name, reply := range map[string]func(call) answer{
+		"no size":       happy(nil),
+		"empty":         sized(1, 1, func(call) answer { return ok(map[string]any{"data": ""}) }),
+		"not base64":    sized(1, 1, func(call) answer { return ok(map[string]any{"data": "!"}) }),
+		"refused":       sized(1, 1, func(call) answer { return refused("no") }),
+		"not measured":  happy(map[string]func(call) answer{"Runtime.evaluate": func(c call) answer { return pick(c.Params["expression"] == measure) }}),
+		"scale refused": nil,
+	} {
+		p := page
+		if name == "scale refused" {
+			p.Phone = true
+			base := sized(1, 1, func(call) answer { return ok(map[string]any{"data": shot}) })
+			reply = func(c call) answer {
+				if c.Method == "Emulation.setPageScaleFactor" {
+					return refused("no")
+				}
+				return base(c)
+			}
+		}
+		_, err := New(newFakeBrowser(t, reply).endpoint(), nil).Shot(context.Background(), p)
+		assert.Error(t, err, name)
+	}
+}
+
+func pick(refuse bool) answer {
+	if refuse {
+		return refused("no")
+	}
+	return ok(map[string]any{"result": map[string]any{"value": ""}})
+}
+
+func TestDrawn_ReportsThePageAndWhatItDidNotGet(t *testing.T) {
+	d := &drawn{asks: map[pausedAt]ask{}, seen: map[string]bool{}, failed: []FailedFile{}}
+	answer := func(id, frame, kind, url string, status int, reason string) {
+		p := pausedRequest{RequestID: id, FrameID: frame, ResourceType: kind}
+		p.Request.URL = url
+		d.asked("s", p, "h")
+		d.answered("s", id, status, reason)
+	}
+	answer("1", "f", "Document", "http://h/old", http.StatusFound, "")
+	answer("2", "f", "Document", "http://h/gone", http.StatusNotFound, "")
+	answer("3", "g", "Document", "http://h/frame", http.StatusForbidden, "")
+	answer("4", "f", "Image", "http://h/team.jpg?v=1", http.StatusNotFound, "")
+	answer("5", "f", "Image", "http://h/team.jpg?v=1", http.StatusNotFound, "")
+	answer("6", "f", "Image", "http://h/fine.jpg", http.StatusOK, "")
+	answer("7", "f", "Script", "http://10.0.0.1/x.js", 0, "refused")
+	answer("8", "f", "Image", "http://h/"+strings.Repeat("é", maxFailedURL), http.StatusNotFound, "")
+	d.answered("s", "never asked", http.StatusNotFound, "")
+
+	status, failed := d.report()
+	assert.Equal(t, http.StatusNotFound, status, "the page's own last answer, never a frame's")
+	require.Len(t, failed, 4)
+	assert.Equal(t, []FailedFile{
+		{URL: "/frame", Status: http.StatusForbidden}, {URL: "/team.jpg?v=1", Status: http.StatusNotFound}, {URL: "http://10.0.0.1/x.js", Reason: "refused"},
+	}, failed[:3])
+	assert.LessOrEqual(t, len(failed[3].URL), maxFailedURL+3)
+	for i := range maxFailed * 2 {
+		answer("n", "f", "Image", strings.Repeat("x", i), http.StatusNotFound, "")
+	}
+	_, failed = d.report()
+	assert.Len(t, failed, maxFailed)
+
+	var none *drawn
+	none.asked("s", pausedRequest{}, "h")
+	none.answered("s", "1", 0, "")
+}
+
+// A page loaded at an address is asked of Files with its query, its root too,
+// and its files that fail are reported.
+func TestShot_AnAddressIsAnsweredByFiles(t *testing.T) {
+	asked := make(chan string, 4)
+	fb := newFakeBrowser(t, nil)
+	base := sized(10, 10, func(call) answer { return ok(map[string]any{"data": shot}) })
+	fb.reply = func(c call) answer {
+		if c.Method == "Page.navigate" {
+			u, _ := c.Params["url"].(string)
+			for id, target := range map[string]string{"r1": u, "r2": strings.TrimSuffix(u, "/") + "/x.png?v=2"} {
+				fb.emit("page1", "Fetch.requestPaused", map[string]any{
+					"requestId": id, "frameId": "f1", "resourceType": map[string]string{"r1": "Document", "r2": "Image"}[id],
+					"request": map[string]any{"url": target, "method": "GET"},
+				})
+			}
+		}
+		return base(c)
+	}
+	got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/", Ready: "x", Width: 10, Height: 10, Quiet: 50 * time.Millisecond, QuietMax: 5 * time.Second, Files: func(p string, _ http.Header) (File, bool) {
+		asked <- p
+		return File{Status: map[string]int{"/": http.StatusOK}[p]}, p == "/"
+	}})
+	require.NoError(t, err)
+	targets := []string{<-asked, <-asked}
+	slices.Sort(targets)
+	assert.Equal(t, []string{"/", "/x.png?v=2"}, targets)
+	assert.Equal(t, http.StatusOK, got.Status)
+	assert.Equal(t, []FailedFile{{URL: "/x.png?v=2", Status: http.StatusNotFound}}, got.Failed)
+}

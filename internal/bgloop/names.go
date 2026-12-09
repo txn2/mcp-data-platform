@@ -103,6 +103,13 @@ const (
 	NameSiteTrafficSweep = "site_traffic_sweep"
 	// NameSiteSettingsRefresh reads the sites settings another replica saved.
 	NameSiteSettingsRefresh = "site_settings_refresh"
+	// NameSiteWatch confirms that a replica has seen every change to what its
+	// site gateway holds, and NameSiteChanges takes each one (#2965).
+	NameSiteWatch   = "site_watch"
+	NameSiteChanges = "site_changes"
+	// NameSiteContent renders pages from a site's content folders as they
+	// change (#2955).
+	NameSiteContent = "site_content"
 	// NameSiteReleaseSweep prunes releases past each environment's limit and
 	// removes objects no release names (#2602).
 	NameSiteReleaseSweep = "site_release_sweep"

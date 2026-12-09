@@ -1,76 +1,64 @@
 import { useState } from "react";
 import { Folder, Plus } from "lucide-react";
-import { answersAnyone, useUpdateSite, type Site, type SiteMedia } from "@/api/portal/hooks/sites";
+import { answersAnyone, folderBody, useUpdateSite, type Site, type SiteMedia } from "@/api/portal/hooks/sites";
 import { useFacets } from "@/api/resources/hooks";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuthStore } from "@/stores/auth";
+import { PagesFromContent } from "./SiteContent";
 import { Failure } from "./SiteParts";
-import { day, errorText, orderedEnvironments } from "./siteFormat";
+import { libraryLabel } from "./siteFolders";
+import { errorText, orderedEnvironments } from "./siteFormat";
 
-// SiteMediaTab is a site's media folders (#2591): Resources folders it serves
-// at an address on every environment, outside its releases. Publish, promote
-// and roll back leave them alone, they do not count toward release limits, and
-// a file replaced in Resources shows on the site at once. Mounting a folder
-// publishes what is in it, so the person adding one must be able to read it;
-// the server checks, and refuses a folder they cannot read.
+// The Content tab (#2591, #2955): the Resources folders a site serves outside
+// its releases, the files of one served as they are, the records of another
+// made into pages by the site's templates. Publish, promote and roll back leave
+// them alone. Adding a folder publishes what is in it, so the person adding one
+// must be able to read it; the server checks, and refuses one they cannot.
 
 type Library = "global" | "user";
 
-const LIBRARY_LABEL: Record<SiteMedia["scope"], string> = { global: "Global", user: "My Resources", persona: "Persona" };
-
-/** The media list a PATCH sends: every folder but the one removed, or with one added. */
-function listOf(media: SiteMedia[]) {
-  return media.map(({ prefix, scope, scope_id, folder }) => ({ prefix, scope, scope_id, folder }));
-}
-
 export function SiteMediaTab({ site }: { site: Site }) {
   const media = site.media ?? [];
-  const update = useUpdateSite(site.name);
-  const [adding, setAdding] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const remove = (m: SiteMedia) => {
-    setFailure(null);
-    update.mutate({ media: listOf(media.filter((x) => x !== m)) }, { onError: (e) => setFailure(errorText(e, "The media folder could not be removed")) });
-  };
+  const [dialog, setDialog] = useState<{ change?: SiteMedia } | null>(null);
   return (
-    <SectionCard
-      title="Media folders"
-      action={
-        media.length > 0 && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <Plus className="h-4 w-4" aria-hidden />
-            Add media folder
-          </Button>
-        )
-      }
-    >
-      <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          A media folder serves files from Resources under an address on every environment of this site. It is not part of a release: publish, promote and roll back leave it alone, and it doesn’t
-          count toward release limits. Replacing a file in Resources shows on the site at once. A release file at the same path wins over a media file.
-        </p>
-        {media.length > 0 && <PublicNotice site={site} media={media} />}
-        <Failure text={failure} />
-        {media.length === 0 ? (
-          <div className="rounded border border-dashed p-6 text-center" data-testid="media-empty">
-            <p className="font-medium">No media folders yet</p>
-            <p className="text-xs text-muted-foreground">Keep images, video and downloads in Resources and serve them here, so a site with thousands of them stays small and rolls back at once.</p>
-            <Button size="sm" className="mt-3" onClick={() => setAdding(true)}>
-              Add media folder
+    <>
+      <SectionCard
+        title="Folders"
+        action={
+          media.length > 0 && (
+            <Button size="sm" onClick={() => setDialog({})}>
+              <Plus className="h-4 w-4" aria-hidden />
+              Add folder
             </Button>
-          </div>
-        ) : (
-          <MediaTable media={media} busy={update.isPending} onRemove={remove} />
-        )}
-      </div>
-      {adding && <AddMediaDialog site={site} onClose={() => setAdding(false)} />}
-    </SectionCard>
+          )
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Files from Resources, served on this site with no release.</p>
+          {media.length > 0 && <PublicNotice site={site} media={media} />}
+          {media.length === 0 ? (
+            <div className="rounded border border-dashed p-6 text-center" data-testid="media-empty">
+              <p className="font-medium">No folders yet</p>
+              <p className="text-xs text-muted-foreground">Keep images, downloads, and the records pages are made from in Resources. A change there shows on the site at once.</p>
+              <Button size="sm" className="mt-3" onClick={() => setDialog({})}>
+                Add folder
+              </Button>
+            </div>
+          ) : (
+            <FolderTable site={site} media={media} onChange={(change) => setDialog({ change })} />
+          )}
+        </div>
+      </SectionCard>
+      <PagesFromContent site={site} />
+      {dialog && <FolderDialog site={site} change={dialog.change} onClose={() => setDialog(null)} />}
+    </>
   );
 }
 
@@ -90,105 +78,93 @@ function PublicNotice({ site, media }: { site: Site; media: SiteMedia[] }) {
   );
 }
 
-function MediaTable({ media, busy, onRemove }: { media: SiteMedia[]; busy: boolean; onRemove: (m: SiteMedia) => void }) {
+/** The environments with a folder of their own at a prefix, as "dev: Newsroom/drafts". */
+function ownFolders(site: Site, prefix: string): string {
+  return orderedEnvironments(site.environments)
+    .flatMap((e) => (e.media ?? []).filter((m) => m.prefix === prefix).map((m) => `${e.name}: ${m.folder}`))
+    .join(", ");
+}
+
+function FolderTable({ site, media, onChange }: { site: Site; media: SiteMedia[]; onChange: (m: SiteMedia) => void }) {
   return (
     <div className="overflow-x-auto" data-testid="media-table">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Address</TableHead>
-            <TableHead>Library</TableHead>
+            <TableHead>Used for</TableHead>
             <TableHead>Folder</TableHead>
-            <TableHead>Added</TableHead>
+            <TableHead>Environments with their own</TableHead>
             <TableHead />
           </TableRow>
         </TableHeader>
         <TableBody>
           {media.map((m) => (
-            <TableRow key={m.prefix + m.folder}>
+            <TableRow key={m.prefix}>
               <TableCell className="font-mono text-sm">{m.prefix}</TableCell>
-              <TableCell>{m.scope === "persona" ? `Persona: ${m.scope_id}` : LIBRARY_LABEL[m.scope]}</TableCell>
-              <TableCell className="break-all font-mono text-sm">{m.folder}</TableCell>
-              <TableCell>
-                <div>{day(m.created_at)}</div>
-                <div className="text-xs text-muted-foreground">{m.created_by}</div>
-              </TableCell>
+              <TableCell>{m.content ? <Badge variant="info">Pages</Badge> : <Badge variant="muted">Files</Badge>}</TableCell>
+              <TableCell className="whitespace-normal break-all">{libraryLabel(m)}</TableCell>
+              <TableCell className="whitespace-normal break-all">{ownFolders(site, m.prefix) || "None"}</TableCell>
               <TableCell className="text-right">
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => onRemove(m)}>
-                  Remove
+                <Button size="sm" variant="outline" aria-label={`Change ${m.prefix}`} onClick={() => onChange(m)}>
+                  Change
                 </Button>
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      <p className="mt-2 text-xs text-muted-foreground">Remove takes the address off the site; the folder stays in Resources.</p>
     </div>
   );
 }
 
-function AddMediaDialog({ site, onClose }: { site: Site; onClose: () => void }) {
+/** Where a folder starts in the dialog: the one being changed, or a new one. */
+function startOf(change: SiteMedia | undefined) {
+  if (!change) return { prefix: "/media/", scope: "global" as const, scopeID: "", folder: "", pages: false };
+  return { prefix: change.prefix, scope: change.scope, scopeID: change.scope_id ?? "", folder: change.folder, pages: change.content ?? false };
+}
+
+// FolderDialog adds a folder to a site, or changes or removes one it serves.
+function FolderDialog({ site, change, onClose }: { site: Site; change?: SiteMedia; onClose: () => void }) {
   const update = useUpdateSite(site.name);
   const userId = useAuthStore((s) => s.user?.user_id ?? "");
-  const [prefix, setPrefix] = useState("/media/");
-  const [library, setLibrary] = useState<Library>("global");
-  const [folder, setFolder] = useState("");
+  const [f, setF] = useState(() => startOf(change));
   const [failure, setFailure] = useState<string | null>(null);
-  const pub = site.environments.filter(answersAnyone).map((e) => e.name);
-  const submit = () => {
+  const others = (site.media ?? []).filter((m) => m !== change).map(folderBody);
+  const save = (media: typeof others) => {
     setFailure(null);
-    const entry = { prefix: prefix.trim(), scope: library, scope_id: library === "user" ? userId : "", folder: folder.trim().replace(/^\/+|\/+$/g, "") };
-    update.mutate({ media: [...listOf(site.media ?? []), entry] }, { onSuccess: onClose, onError: (e) => setFailure(errorText(e, "The media folder could not be added")) });
+    update.mutate({ media }, { onSuccess: onClose, onError: (e) => setFailure(errorText(e, "The folder could not be saved")) });
   };
+  const submit = () =>
+    save([...others, { prefix: f.prefix.trim(), scope: f.scope, scope_id: f.scopeID, folder: f.folder.trim().replace(/^\/+|\/+$/g, ""), content: f.pages }]);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[620px]">
         <DialogHeader>
-          <DialogTitle>Add a media folder to {site.name}</DialogTitle>
-          <DialogDescription>Served on every environment of the site</DialogDescription>
+          <DialogTitle>{change ? `Change ${change.prefix}` : `Add a folder to ${site.name}`}</DialogTitle>
+          <DialogDescription>Served on every environment of {site.name}, unless an environment has its own folder there</DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-3">
           <div className="space-y-1">
             <Label htmlFor="media-prefix">Address</Label>
-            <Input id="media-prefix" className="font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Every environment serves the folder here, for example {prefix.trim() || "/media/"}hero.jpg.</p>
+            <Input id="media-prefix" className="font-mono" value={f.prefix} disabled={!!change} onChange={(e) => setF({ ...f, prefix: e.target.value })} />
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="media-library">Library</Label>
-            <select
-              id="media-library"
-              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-              value={library}
-              onChange={(e) => {
-                setLibrary(e.target.value as Library);
-                setFolder("");
-              }}
-            >
-              <option value="global">Global</option>
-              <option value="user">My Resources</option>
-            </select>
-          </div>
-          <FolderPick library={library} userId={userId} folder={folder} onFolder={setFolder} />
-          {pub.length > 0 && (
-            <Alert variant="warning" data-testid="media-goes-public">
-              <AlertTitle>Files in this folder become public at the public domains of {pub.join(", ")}</AlertTitle>
-              <AlertDescription>
-                {pub.join(", ")} {pub.length === 1 ? "has a public domain" : "have public domains"}, so anyone can open them there. Adding a folder publishes what is in it, and whatever is added to it later.
-              </AlertDescription>
-            </Alert>
-          )}
-          <p className="text-xs text-muted-foreground">
-            HTML, SVG, JavaScript and XML files are sent as downloads when opened directly, so a media folder can’t serve pages. Images, video, audio, fonts and PDFs open in the browser, and an SVG still
-            shows in an image tag.
-          </p>
+          <FolderPick id="media" value={f} userId={userId} onChange={(v) => setF({ ...f, ...v })} />
+          <UsedFor pages={f.pages} onPages={(pages) => setF({ ...f, pages })} />
+          <GoesPublic site={site} />
           <Failure text={failure} testId="media-refused" />
         </div>
         <DialogFooter>
+          {change && (
+            <Button variant="outline" className="sm:mr-auto" disabled={update.isPending} onClick={() => save(others)}>
+              Remove from site
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!folder.trim() || !prefix.trim() || update.isPending}>
-            Add media folder
+          <Button onClick={submit} disabled={!f.folder.trim() || !f.prefix.trim() || update.isPending}>
+            {change ? "Save" : "Add"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -196,37 +172,91 @@ function AddMediaDialog({ site, onClose }: { site: Site; onClose: () => void }) 
   );
 }
 
-// FolderPick lists the library's folders the person can read, from the same
-// facets the Resources page draws its tree from; a typed path is checked by the
-// server when the folder is added.
-function FolderPick({ library, userId, folder, onFolder }: { library: Library; userId: string; folder: string; onFolder: (f: string) => void }) {
-  const facets = useFacets(library === "user" ? { scope: "user", scope_id: userId } : { scope: "global" });
-  const folders = (facets.data?.folders ?? []).filter((f) => f.path);
+function UsedFor({ pages, onPages }: { pages: boolean; onPages: (p: boolean) => void }) {
+  const choices: [boolean, string, string][] = [
+    [true, "Pages", "The site's templates turn each record into a page. Anyone who can write to this folder can publish to this site."],
+    [false, "Files", "Images, downloads and data, served as they are."],
+  ];
   return (
-    <div className="space-y-1">
-      <Label htmlFor="media-folder">Folder</Label>
-      <Input id="media-folder" className="font-mono" placeholder="sites/marketing/media" value={folder} onChange={(e) => onFolder(e.target.value)} />
-      {folders.length > 0 && (
-        <ul className="max-h-48 overflow-auto rounded border text-sm" data-testid="media-folders">
-          {folders.map((f) => (
-            <li key={f.path}>
-              <button
-                type="button"
-                className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-muted ${folder === f.path ? "bg-primary/10" : ""}`}
-                onClick={() => onFolder(f.path)}
-              >
-                <span className="flex min-w-0 items-center gap-2 font-mono">
-                  <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="break-all">{f.path}</span>
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {f.count.toLocaleString()} {f.count === 1 ? "file" : "files"}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Used for</legend>
+      {choices.map(([value, label, text]) => (
+        <label key={label} className="flex items-start gap-2 rounded-md border p-2">
+          <input type="radio" name="used-for" className="mt-1" checked={pages === value} onChange={() => onPages(value)} />
+          <span>
+            <span className="block font-medium">{label}</span>
+            <span className="block text-xs text-muted-foreground">{text}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function GoesPublic({ site }: { site: Site }) {
+  const pub = site.environments.filter(answersAnyone).map((e) => e.name);
+  if (pub.length === 0) return null;
+  return (
+    <Alert variant="warning" data-testid="media-goes-public">
+      <AlertTitle>This folder becomes public at the public domains of {pub.join(", ")}</AlertTitle>
+      <AlertDescription>Anyone can open what is in it there, and whatever is added to it later.</AlertDescription>
+    </Alert>
+  );
+}
+
+export interface FolderValue {
+  scope: SiteMedia["scope"];
+  scopeID: string;
+  folder: string;
+}
+
+// FolderPick names a folder of Resources: a library, and one of the folders in
+// it the person can read, from the same facets the Resources page draws its
+// tree from; a typed path is checked by the server when it is saved.
+export function FolderPick({ id, value, userId, onChange }: { id: string; value: FolderValue; userId: string; onChange: (v: FolderValue) => void }) {
+  const facets = useFacets(value.scope === "global" ? { scope: "global" } : { scope: value.scope, scope_id: value.scopeID });
+  const folders = (facets.data?.folders ?? []).filter((f) => f.path);
+  // A folder of a persona, or of another person, keeps its library; the two
+  // below are the ones anyone picks from.
+  const kept = value.scope === "persona" || (value.scope === "user" && value.scopeID !== userId);
+  const pick = (library: string) => {
+    if (library !== "kept") onChange({ scope: library as Library, scopeID: library === "user" ? userId : "", folder: "" });
+  };
+  return (
+    <>
+      <div className="space-y-1">
+        <Label htmlFor={`${id}-library`}>Library</Label>
+        <select id={`${id}-library`} className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={kept ? "kept" : value.scope} onChange={(e) => pick(e.target.value)}>
+          {kept && <option value="kept">{value.scope === "persona" ? `Persona: ${value.scopeID}` : "Another person's Resources"}</option>}
+          <option value="global">Global</option>
+          <option value="user">My Resources</option>
+        </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={`${id}-folder`}>Folder</Label>
+        <Input id={`${id}-folder`} className="font-mono" placeholder="Newsroom/live" value={value.folder} onChange={(e) => onChange({ ...value, folder: e.target.value })} />
+        {folders.length > 0 && (
+          <ul className="max-h-48 overflow-auto rounded border text-sm" data-testid={`${id}-folders`}>
+            {folders.map((f) => (
+              <li key={f.path}>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-muted ${value.folder === f.path ? "bg-primary/10" : ""}`}
+                  onClick={() => onChange({ ...value, folder: f.path })}
+                >
+                  <span className="flex min-w-0 items-center gap-2 font-mono">
+                    <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="break-all">{f.path}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {f.count.toLocaleString()} {f.count === 1 ? "file" : "files"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }

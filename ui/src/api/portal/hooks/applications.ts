@@ -68,6 +68,18 @@ export interface Application {
    * what /endpoints/<name> serves.
    */
   environments?: ApplicationEnvironment[];
+  /** What its status reports, in the list (#2950). */
+  counts?: ApplicationCounts;
+}
+
+/** How many of each thing an application's status reports; a zero says nothing when known is false. */
+export interface ApplicationCounts {
+  known: boolean;
+  problems: number;
+  /** Findings that would refuse a release. */
+  blocking: number;
+  unreleased: number;
+  migrations: { environment: string; pending: number }[];
 }
 
 /** One place an application runs (#2696). */

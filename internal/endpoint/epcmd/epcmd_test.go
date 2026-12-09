@@ -194,6 +194,7 @@ func TestSet_StoresTheBindingAndReportsItsAddress(t *testing.T) {
 	assert.Equal(t, b.ID, out["handler"], "the result names the handler, by the id handler_get reads")
 	assert.Equal(t, "endpoint", out["kind"])
 	assert.Equal(t, 50, b.RateLimit)
+	assert.NotContains(t, out, "guide")
 
 	// A script holding one binding changes it when the call names none.
 	out, err = handler(s).Set(context.Background(), setReq(Input{
@@ -207,6 +208,14 @@ func TestSet_StoresTheBindingAndReportsItsAddress(t *testing.T) {
 	held, err := s.ByScript(context.Background(), "s2")
 	require.NoError(t, err)
 	assert.Empty(t, held)
+}
+
+// What every visitor is sent alike belongs in a file, so whoever binds an
+// endpoint that could be sending it is pointed to where that is said (#2954).
+func TestSetOut_PointsToTheGuide(t *testing.T) {
+	for _, b := range []*epbinding.Binding{{AuthMode: epbinding.AuthPublic}, {AuthMode: epbinding.AuthAuthenticated, ResponseMode: epbinding.ResponsePage}} {
+		assert.Contains(t, handler(newStore()).setOut("lookup", b)["guide"], "platform-building-a-website")
+	}
 }
 
 // TestSet_ScriptHoldsSeveralEndpoints is the several-endpoints model

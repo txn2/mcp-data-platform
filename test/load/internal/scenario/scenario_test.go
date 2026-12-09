@@ -10,7 +10,7 @@ import (
 )
 
 func TestRegistryHasAllSpecifiedScenarios(t *testing.T) {
-	want := []string{"audit-burst", "endpoint-appdb", "endpoint-bytes", "mcp-session-churn", "mcp-tool-call", "oauth-token", "portal-read", "soak"}
+	want := []string{"audit-burst", "endpoint-appdb", "endpoint-bytes", "mcp-session-churn", "mcp-tool-call", "oauth-token", "portal-read", "site-busy", "site-idle", "site-serve", "soak"}
 	got := Names()
 	if len(got) != len(want) {
 		t.Fatalf("scenario count = %d, want %d (%v)", len(got), len(want), got)

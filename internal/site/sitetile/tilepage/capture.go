@@ -1,0 +1,50 @@
+package tilepage
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
+	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/site"
+)
+
+// View is how a page is captured (#2949).
+type View struct {
+	// Address is the path and query of the page.
+	Address       string
+	Width, Height int
+	Phone         bool
+	// FullHeight, when set, captures the page down to that many CSS pixels.
+	FullHeight int
+}
+
+// wholePage has a page about to be captured to its foot load the images a
+// browser leaves until they are scrolled to, and waits for them.
+const wholePage = `Promise.all(Array.prototype.map.call(document.images, function(i){
+  if (i.loading === "lazy") { i.loading = "eager"; }
+  return i.decode().catch(function(){});
+})).then(function(){ return ""; })`
+
+// Capture is a page of what route serves, drawn as viewer, nil being a visitor
+// who is not signed in. The page is answered as a tile's is; what does not
+// load is left for the renderer to report.
+func (r Release) Capture(ctx context.Context, route *site.Route, viewer *epform.Viewer, v View, platform Platform) headless.Page {
+	t := tile{ctx: ctx, server: r.Server, route: route, owner: viewer, platformHost: r.PlatformHost, platform: platform}
+	p := headless.Page{
+		Address: v.Address, Width: v.Width, Height: v.Height, Phone: v.Phone, FullHeight: v.FullHeight,
+		Files: func(target string, h http.Header) (headless.File, bool) {
+			u, err := url.ParseRequestURI(target)
+			if err != nil {
+				return headless.File{}, false
+			}
+			return t.serve(u, h), true
+		},
+		Substitute: t.substitute, Ready: ready, Quiet: quiet, QuietMax: quietMax,
+	}
+	if v.FullHeight > 0 {
+		p.Ready = "(" + ready + ").then(function(){ return " + wholePage + "; })"
+	}
+	return p
+}

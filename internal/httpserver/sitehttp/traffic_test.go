@@ -20,7 +20,7 @@ func trafficCols(lead ...string) []string {
 	for i := range sitetraffic.NumClasses + sitetraffic.NumBuckets {
 		cols = append(cols, "n"+string(rune('a'+i)))
 	}
-	return cols
+	return append(cols, "cached", "refused")
 }
 
 // trafficRow is 50 2xx and 10 4xx, every one under 5ms.
@@ -30,7 +30,7 @@ func trafficRow(lead ...driver.Value) []driver.Value {
 	for range sitetraffic.NumBuckets - 1 {
 		out = append(out, int64(0))
 	}
-	return out
+	return append(out, int64(30), int64(3))
 }
 
 func withTraffic(t *testing.T, f *fixture) sqlmock.Sqlmock {
@@ -51,7 +51,7 @@ func TestTraffic(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("GROUP BY environment")).WillReturnRows(sqlmock.NewRows(trafficCols("environment")).AddRow(trafficRow("prod")...))
 	mock.ExpectQuery(regexp.QuoteMeta("GROUP BY at")).WillReturnRows(sqlmock.NewRows(trafficCols("at")).AddRow(trafficRow(time.Date(2026, 11, 14, 13, 0, 0, 0, time.UTC))...))
 
-	got := decodeBody[TrafficView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/traffic?range=1h", nil}, userOwner))
+	got := decodeBody[sitetraffic.TrafficView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/traffic?range=1h", nil}, userOwner))
 	assert.Equal(t, "1h", got.Range)
 	assert.Equal(t, int64(60), got.StepSeconds)
 	assert.True(t, got.Recording)
@@ -75,9 +75,9 @@ func TestTraffic_NoStoreAndOff(t *testing.T) {
 	cfg := f.rt.Live.Get()
 	cfg.Traffic.Enabled = &off
 	f.rt.Live.Set(cfg)
-	got := decodeBody[TrafficView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/traffic", nil}, userOwner))
+	got := decodeBody[sitetraffic.TrafficView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/traffic", nil}, userOwner))
 	assert.False(t, got.Recording, "recording off says so")
-	assert.Equal(t, []TrafficPoint{}, got.Series)
+	assert.Equal(t, []sitetraffic.TrafficPoint{}, got.Series)
 }
 
 // TestList_CarriesEachSitesLast24Hours pins criterion 2.
@@ -124,7 +124,7 @@ func TestTraffic_AViewerReadsOnlyTheEnvironmentsTheyOpen(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("GROUP BY at")).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), "stage", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows(trafficCols("at")).AddRow(trafficRow(time.Date(2026, 11, 14, 13, 0, 0, 0, time.UTC))...))
 
-	got := decodeBody[TrafficView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/traffic?range=1h", nil}, userViewer))
+	got := decodeBody[sitetraffic.TrafficView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/traffic?range=1h", nil}, userViewer))
 	assert.NotContains(t, got.Environments, envProd)
 	assert.Equal(t, int64(60), got.Environments["stage"].Requests)
 	assert.Equal(t, int64(60), got.Total.Requests, "the totals are stage's alone")

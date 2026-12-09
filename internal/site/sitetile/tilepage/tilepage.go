@@ -130,7 +130,7 @@ func (r Release) Page(ctx context.Context, siteID, environment string, number in
 		return headless.Page{}, err
 	}
 	t := tile{ctx: ctx, server: r.Server, route: route, owner: owner, platformHost: r.PlatformHost, platform: platform}
-	root := t.serve(slash, nil)
+	root := t.serve(&url.URL{Path: slash}, nil)
 	if root.Status == http.StatusRequestEntityTooLarge {
 		return headless.Page{}, fmt.Errorf("the release's index.html is larger than the %d MiB a tile's page is read up to", headless.MaxFileBytes>>20)
 	}
@@ -140,7 +140,7 @@ func (r Release) Page(ctx context.Context, siteID, environment string, number in
 	return headless.Page{
 		Document: root.Body,
 		Files: func(p string, h http.Header) (headless.File, bool) {
-			return t.serve(p, h), true
+			return t.serve(&url.URL{Path: p}, h), true
 		},
 		Substitute:          t.substitute,
 		Ready:               ready,
@@ -193,12 +193,9 @@ type tile struct {
 	platform     Platform
 }
 
-// serve is the release's answer to a path of the page's own origin.
-func (t tile) serve(p string, h http.Header) headless.File {
-	target := &url.URL{Scheme: "http", Host: "tile.invalid", Path: p}
-	if i := strings.IndexAny(p, "?#"); i >= 0 {
-		target.Path, target.RawQuery = p[:i], strings.TrimPrefix(p[i:], "?")
-	}
+// serve is the release's answer to the path and query of u.
+func (t tile) serve(u *url.URL, h http.Header) headless.File {
+	target := &url.URL{Scheme: "http", Host: "tile.invalid", Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}
 	req := httptest.NewRequestWithContext(t.ctx, http.MethodGet, target.String(), http.NoBody)
 	for k, v := range h {
 		if strings.EqualFold(k, "Range") || strings.EqualFold(k, "Accept") {
@@ -226,10 +223,6 @@ func (t tile) substitute(u *url.URL, own bool) (headless.File, bool) {
 		return headless.File{}, false
 	}
 	host := strings.ToLower(u.Hostname())
-	path := u.EscapedPath()
-	if u.RawQuery != "" {
-		path += "?" + u.RawQuery
-	}
 	if t.platformHost != "" && strings.EqualFold(host, t.platformHost) {
 		if t.platform != nil {
 			if f, ok := t.platform(u.Path, nil); ok {
@@ -243,7 +236,7 @@ func (t tile) substitute(u *url.URL, own bool) (headless.File, bool) {
 	case !served:
 		return headless.File{}, false
 	case siteID == t.route.SiteID:
-		return t.serve(path, nil), true
+		return t.serve(u, nil), true
 	default:
 		return headless.File{Status: http.StatusNotFound}, true
 	}

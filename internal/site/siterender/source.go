@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/siteescape"
 )
 
 // The folders of a source tree that are read, not served.
@@ -23,6 +24,8 @@ const (
 const (
 	frontMatterFence = "---"
 	extJSON          = ".json"
+	extYAMLShort     = ".yml"
+	extYAML          = ".yaml"
 	extMarkdownShort = ".md"
 	extMarkdown      = ".markdown"
 )
@@ -245,7 +248,12 @@ func (r *run) decodeRecord(name string) (sortedMap, error) {
 	}
 	record, err := parseRecord(name, data)
 	if err != nil {
-		return nil, fmt.Errorf("record %s: %w", name, err)
+		return nil, &recordError{file: name, line: lineOf(data, err), err: err}
+	}
+	if r.isContent(path.Base(path.Dir(name))) {
+		delete(record, recordFile)
+		record, _ = marked(record).(sortedMap)
+		name = siteescape.Mark(name)
 	}
 	if _, set := record["slug"]; !set {
 		record["slug"] = strings.TrimSuffix(path.Base(name), path.Ext(name))
@@ -253,6 +261,16 @@ func (r *run) decodeRecord(name string) (sortedMap, error) {
 	record[recordFile] = name
 	return record, nil
 }
+
+// recordError is a record that could not be read.
+type recordError struct {
+	file string
+	line int
+	err  error
+}
+
+func (e *recordError) Error() string { return fmt.Sprintf("record %s: %v", e.file, e.err) }
+func (e *recordError) Unwrap() error { return e.err }
 
 func parseRecord(name string, data []byte) (sortedMap, error) {
 	switch strings.ToLower(path.Ext(name)) {
@@ -267,7 +285,7 @@ func parseRecord(name string, data []byte) (sortedMap, error) {
 		}
 		m, _ := settled.(sortedMap)
 		return m, nil
-	case ".yaml", ".yml":
+	case extYAML, extYAMLShort:
 		return decodeYAML(data)
 	}
 	doc, err := splitFrontMatter(data)
@@ -322,6 +340,10 @@ func (c *collection) load() error {
 			continue
 		}
 		record, err := c.run.decodeRecord(path.Join(dir, entry.Name()))
+		if bad, ok := errors.AsType[*recordError](err); ok && c.run.isContent(c.name) {
+			c.run.report(Failure{File: bad.file, Line: bad.line, Record: bad.file, Message: bad.err.Error()})
+			continue
+		}
 		if err != nil {
 			c.err = err
 			return err
@@ -333,7 +355,7 @@ func (c *collection) load() error {
 
 func isRecord(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case extJSON, ".yaml", ".yml", extMarkdownShort, extMarkdown:
+	case extJSON, extYAML, extYAMLShort, extMarkdownShort, extMarkdown:
 		return true
 	}
 	return false

@@ -62,7 +62,9 @@ const (
 	queryCode       = "code"
 	queryPath       = "path"
 	queryHost       = "host"
-	appTTL          = 500 * time.Millisecond
+	// maxApps bounds the names held.
+	maxApps = 1000
+	appTTL  = 500 * time.Millisecond
 	// missTTL is how long a name that is no application is remembered as
 	// none, so requests for an unknown label read the store at most once in
 	// that window.
@@ -223,8 +225,16 @@ func (p *Pages) loadApp(ctx context.Context, name string) appEntry {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.appCache == nil || len(p.appCache) >= maxRoutes {
+	if p.appCache == nil {
 		p.appCache = map[string]appEntry{}
+	}
+	if len(p.appCache) >= maxApps {
+		// Any one of them: each lasts a moment, and a flood of names that are
+		// no application must not empty the table.
+		for held := range p.appCache {
+			delete(p.appCache, held)
+			break
+		}
 	}
 	p.appCache[name] = built
 	return built
@@ -551,10 +561,13 @@ func (p *Pages) static(w http.ResponseWriter, r *http.Request, entry *appEntry, 
 		return
 	}
 	cacheKey := fmt.Sprintf("asset/%s/%d", as.ID, as.CurrentVersion)
-	body, err := p.gateway.bytesFrom(r.Context(), as.S3Bucket, cacheKey, as.S3Key)
+	body, held, err := p.gateway.bytesFrom(r.Context(), p.gateway.deps.Objects, object{site: kindPages + pathSep + entry.app.Name, bucket: as.S3Bucket, key: as.S3Key}, cacheKey)
 	if err != nil {
 		p.gateway.unreadable(w, r, err)
 		return
+	}
+	if held {
+		fromCache(w)
 	}
 	h := w.Header()
 	h.Set(hdrType, as.ContentType)

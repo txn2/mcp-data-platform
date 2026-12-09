@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
+	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
 // PublishBody names what to publish: a managed-resource archive or folder, or
@@ -61,6 +62,13 @@ type EnvironmentBody struct {
 	// Public is refused (#2619): public is a setting of a domain.
 	Public       *bool `json:"public,omitempty"`
 	InternalView *bool `json:"internal_view,omitempty"`
+	// SharedCacheSeconds is how long a CDN or proxy may hold the files its
+	// public domains answer, 0 for not at all (#2965).
+	SharedCacheSeconds *int `json:"shared_cache_seconds,omitempty" example:"10"`
+	// Media are the folders the environment serves in place of the site's
+	// (#2956), each for a prefix the site already serves; a prefix with no
+	// folder goes back to the site's, and one left out is left alone.
+	Media []site.Mount `json:"media,omitempty"`
 	// Access is who signs in at its private addresses (#2878): platform, or
 	// application for everyone its application environment's identity
 	// provider signs in. Opening it waits in Approvals where the environment
@@ -93,6 +101,6 @@ type EnvironmentBody struct {
 
 // settings reports whether the body changes a setting, beyond status.
 func (b EnvironmentBody) settings() bool {
-	return b.RequiresApproval != nil || b.Public != nil || b.InternalView != nil || b.WhoMayRelease != "" ||
+	return b.RequiresApproval != nil || b.Public != nil || b.InternalView != nil || b.SharedCacheSeconds != nil || len(b.Media) > 0 || b.WhoMayRelease != "" ||
 		b.After != "" || len(b.KeepReleases) > 0 || b.Access != ""
 }

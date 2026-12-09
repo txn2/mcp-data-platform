@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,10 +21,55 @@ type Mount struct {
 	Scope   string `json:"scope" example:"global"`
 	ScopeID string `json:"scope_id,omitempty"`
 	// Folder is the folder in that library, "sites/marketing/media".
-	Folder    string    `json:"folder" example:"sites/marketing/media"`
+	Folder string `json:"folder" example:"sites/marketing/media"`
+	// Content makes the folder's records pages (#2955): each folder directly
+	// under it is a collection the site's templates read as site.data.<name>.
+	Content   bool      `json:"content" example:"false"`
 	CreatedBy string    `json:"created_by,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// Rendering is one render of a release with an environment's content (#2955):
+// the render served, "" for the release's own files, the records it was made
+// for, and the ones that failed.
+type Rendering struct {
+	ID       string
+	Stamp    string
+	Failures []ContentFailure
+}
+
+// ContentFailure is a content record that does not render.
+type ContentFailure struct {
+	// Record is the file in the content folder, "" when no one record is at
+	// fault.
+	Record string `json:"record" example:"posts/launch.json"`
+	// File is the file of the site the error is in, when not the record.
+	File    string `json:"file,omitempty" example:"post.html"`
+	Line    int    `json:"line,omitempty" example:"12"`
+	Message string `json:"message"`
+	// Since is when the record first failed, as it has ever since.
+	Since *time.Time `json:"since,omitempty"`
+}
+
+// ContentStatus is how an environment's pages from content stand.
+type ContentStatus struct {
+	Records    int              `json:"records" example:"120"`
+	Pages      int              `json:"pages" example:"124"`
+	RenderedAt *time.Time       `json:"rendered_at,omitempty"`
+	Failures   []ContentFailure `json:"failures"`
+}
+
+// HasContent reports whether any folder the site serves is content.
+func (s *Site) HasContent() bool {
+	return slices.ContainsFunc(s.Media, func(m Mount) bool { return m.Content })
+}
+
+// EnvironmentRef names one environment of a site.
+type EnvironmentRef struct{ SiteID, Name string }
+
+// ErrFoldersMoved is a change of an environment's folders decided against
+// folders that changed since.
+var ErrFoldersMoved = errors.New("the environment's folders changed while this was being decided; read it and try again")
 
 // MaxMounts bounds a site's mounts, and maxPathLen a prefix or folder.
 const (
@@ -138,6 +184,9 @@ func mountLibrary(m Mount) error {
 	return nil
 }
 
+// CleanPrefix is a prefix in its one form, or why it cannot be one.
+func CleanPrefix(raw string) (string, error) { return mountPrefix(raw) }
+
 // ValidateMounts checks every mount and that no two share a prefix.
 func ValidateMounts(in []Mount) ([]Mount, error) {
 	if len(in) > MaxMounts {
@@ -157,6 +206,19 @@ func ValidateMounts(in []Mount) ([]Mount, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// SameFolder reports whether two mounts serve one folder.
+func (m Mount) SameFolder(o Mount) bool {
+	return m.Scope == o.Scope && m.ScopeID == o.ScopeID && m.Folder == o.Folder
+}
+
+// Library is the mount's folder as a reader reads it: "global:news/live".
+func (m Mount) Library() string {
+	if m.ScopeID == "" {
+		return m.Scope + ":" + m.Folder
+	}
+	return m.Scope + "/" + m.ScopeID + ":" + m.Folder
 }
 
 // MountFor is the mount serving p, the longest prefix, and the path under it;

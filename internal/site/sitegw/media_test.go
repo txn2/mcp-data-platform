@@ -26,7 +26,7 @@ type fakeMedia struct {
 	mountRead int
 }
 
-func (f *fakeMedia) Mounts(context.Context, string) ([]site.Mount, error) {
+func (f *fakeMedia) Mounts(context.Context, string, string) ([]site.Mount, error) {
 	f.mountRead++
 	return f.mounts, f.mountErr
 }
@@ -122,6 +122,7 @@ func TestMedia_ReadsAreCachedAndFailuresAnswer(t *testing.T) {
 	assert.Equal(t, 2, media.mountRead, "a change on this replica is read at once")
 
 	media.findErr = errors.New("down")
+	h.gateway.Invalidate("")
 	assert.Equal(t, http.StatusServiceUnavailable, h.get(testSiteHost, "/media/logo.png").Code)
 
 	media.findErr, media.mountErr = nil, errors.New("down")
@@ -134,4 +135,32 @@ func TestMedia_ReadsAreCachedAndFailuresAnswer(t *testing.T) {
 	rec := h.get(testSiteHost, "/media/logo.png")
 	assert.Equal(t, http.StatusNotFound, rec.Code, "a record whose object is gone answers not found")
 	assert.Empty(t, rec.Header().Get(hdrCache))
+}
+
+// A content folder's records are pages, not files (#2955).
+func TestMedia_AContentRecordIsNotServedAsAFile(t *testing.T) {
+	h, media := mediaHarness(t)
+	media.mounts[0].Content = true
+	for _, p := range []string{"posts/a.json", "posts/a.png", "posts/deep/a.json", "a.json"} {
+		media.files["sites/m/"+p] = "image/png"
+		h.objects.bodies[objectName(mediaBucket, "resources/global/sites/m/"+p)] = []byte("x")
+	}
+	h.mapHost(h.addRelease(1, nil, testFile{path: indexFile, body: "home", contentType: ctHTML}))
+	assert.Equal(t, http.StatusNotFound, h.get(testSiteHost, "/media/posts/a.json").Code)
+	for _, p := range []string{"posts/a.png", "posts/deep/a.json", "a.json"} {
+		assert.Equal(t, http.StatusOK, h.get(testSiteHost, "/media/"+p).Code, p)
+	}
+}
+
+// An environment that serves a render serves its files in place of the
+// release's.
+func TestARenderIsServedInPlaceOfItsRelease(t *testing.T) {
+	h := newHarness(Deps{})
+	rel := h.addRelease(1, nil, testFile{path: indexFile, body: "release", contentType: ctHTML})
+	other := h.addRelease(2, nil, testFile{path: indexFile, body: "rendered", contentType: ctHTML}, testFile{path: "posts/a/index.html", body: "post", contentType: ctHTML})
+	h.mapHost(rel)
+	assert.Equal(t, "release", h.get(testSiteHost, "/").Body.String())
+	rel.RenderID = other.ID
+	assert.Equal(t, "rendered", h.get(testSiteHost, "/").Body.String())
+	assert.Equal(t, "post", h.get(testSiteHost, "/posts/a/").Body.String())
 }

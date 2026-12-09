@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -99,6 +100,9 @@ type Service struct {
 	// Stylesheets builds the Tailwind compiler a release asks for (#2780);
 	// nil refuses such a release.
 	Stylesheets func(ctx context.Context, cfg *sitebuild.Config, src fs.FS) (sitebuild.StylesheetCompiler, error)
+	// Content renders a release with an environment's content (#2955); nil
+	// where the deployment has no managed-resource library.
+	Content ContentRenderer
 	// rendering lets one render run at a time on a replica, which is what
 	// bounds the memory they can hold.
 	rendering sync.Mutex
@@ -276,6 +280,9 @@ func (s *Service) Delete(ctx context.Context, actor Actor, ref string) error {
 		return err //nolint:wrapcheck // read by identity
 	}
 	s.removeObjects(ctx, keys)
+	if s.Content != nil {
+		s.Content.Forget(ctx, st.ID)
+	}
 	return nil
 }
 
@@ -327,6 +334,13 @@ type EnvironmentChange struct {
 	// only so the refusal can say so.
 	Public       *bool
 	InternalView *bool
+	// SharedCacheSeconds is how long a CDN or proxy may hold its public files (#2965).
+	SharedCacheSeconds *int
+	// Folders changes what it serves behind its site's prefixes (#2956), by
+	// siteenv: a folder of its own, or with Folder "" the site's again. Reason
+	// goes with a change that waits on a person.
+	Folders []site.Mount
+	Reason  string
 	// Access is who signs in at its private addresses (#2878): platform or application.
 	Access *string
 	// WhoMayRelease is #2938's setting, checked by siteenv.
@@ -391,7 +405,7 @@ func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name str
 	case waiting != nil:
 		return &EnvironmentResult{Site: st, Status: StatusAwaitingApproval, Approval: waiting}, nil
 	}
-	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, Access: c.Access, WhoMayRelease: c.WhoMayRelease, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
+	set := site.EnvironmentSettings{RequiresApproval: c.RequiresApproval, InternalView: c.InternalView, SharedCacheSeconds: c.SharedCacheSeconds, Access: c.Access, WhoMayRelease: c.WhoMayRelease, Keep: c.Keep, KeepDefault: c.KeepDefault, Place: place}
 	if err := s.Store.SetEnvironment(ctx, st.ID, name, set, actor.Email); err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
@@ -417,6 +431,9 @@ func publicOnEnvironment(env string) error {
 func (s *Service) checkEnvironmentChange(ctx context.Context, actor Actor, t envTarget, c EnvironmentChange) error {
 	if c.Public != nil {
 		return publicOnEnvironment(t.name)
+	}
+	if n := c.SharedCacheSeconds; n != nil && (*n < 0 || *n > site.MaxSharedCacheSeconds) {
+		return refused("shared_cache_seconds: 0 for no shared caching, or up to %d", site.MaxSharedCacheSeconds)
 	}
 	if t.env == nil {
 		if err := s.CheckNewEnvironment(ctx, t.st, t.name); err != nil {
@@ -525,8 +542,12 @@ type repoint struct {
 }
 
 func (s *Service) move(ctx context.Context, actor Actor, m repoint) error {
-	err := s.Store.Point(ctx, site.Pointer{
-		SiteID: m.st.ID, Environment: m.env.Name, After: m.env.Release, To: m.to, Action: m.action, Actor: actor.Email, DecidedBy: actor.DecidedBy,
+	rendered, err := s.moveContent(ctx, m)
+	if err != nil {
+		return err
+	}
+	err = s.Store.Point(ctx, site.Pointer{
+		SiteID: m.st.ID, Environment: m.env.Name, After: m.env.Release, To: m.to, Action: m.action, Actor: actor.Email, DecidedBy: actor.DecidedBy, Render: rendered,
 	})
 	if errors.Is(err, site.ErrPruned) {
 		// A sweep pruned the release after it was checked (#2602).
@@ -630,6 +651,9 @@ type MediaFolders interface {
 // MediaStore keeps a site's mounts.
 type MediaStore interface {
 	SetMedia(ctx context.Context, siteID string, mounts []site.Mount, actor string) error
+	// SetEnvironmentMedia makes an environment's own folders exactly mounts,
+	// ErrFoldersMoved when they changed after since (#2956).
+	SetEnvironmentMedia(ctx context.Context, env site.EnvironmentRef, mounts []site.Mount, since *time.Time, actor string) error
 }
 
 // ErrNoFolder is a folder the caller cannot read or the library does not hold.
@@ -668,5 +692,5 @@ func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, moun
 }
 
 func sameMount(a, b site.Mount) bool {
-	return a.Prefix == b.Prefix && a.Scope == b.Scope && a.ScopeID == b.ScopeID && a.Folder == b.Folder
+	return a.Content == b.Content && a.Prefix == b.Prefix && a.Scope == b.Scope && a.ScopeID == b.ScopeID && a.Folder == b.Folder
 }

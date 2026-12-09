@@ -56,6 +56,7 @@ func (h *Handle) BindResourceWrites(d ResourceWriteDeps) {
 	// reference and the text a res: load names (#2113, #2114).
 	if h != nil {
 		h.sources = scriptsrc.New(d.Store, d.Blobs, d.Bucket, d.URIScheme)
+		h.bindContentFiles()
 	}
 	w := resourcewrite.New(resourcewrite.Deps{
 		Store: d.Store, Blobs: d.Blobs, Bucket: d.Bucket, URIScheme: d.URIScheme, MaxVersions: d.MaxVersions,
@@ -155,6 +156,16 @@ func (h *Handle) ResourceSources() *scriptsrc.Reader {
 		return nil
 	}
 	return h.sources
+}
+
+// bindContentFiles lets save_asset and manage_asset read content_ref (#2962).
+func (h *Handle) bindContentFiles() {
+	if h.toolkit == nil || h.sources == nil {
+		return
+	}
+	h.toolkit.SetContentFiles(func(ctx context.Context, ref string, limit int64) (string, error) {
+		return h.sources.Source(ctx, ref, resourcewrite.CallerClaims(ctx), limit)
+	})
 }
 
 // bindUploadLinks gives manage_resource action=upload_link its issuer and the

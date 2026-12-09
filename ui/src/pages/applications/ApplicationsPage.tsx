@@ -3,6 +3,7 @@ import { Boxes } from "lucide-react";
 import { useApplications, type Application } from "@/api/portal/hooks/applications";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import {
 import { useAuthStore } from "@/stores/auth";
 import { ImportApplicationDialog } from "./ImportApplicationDialog";
 import { NewApplicationDialog } from "./NewApplicationDialog";
+import { ApplicationStatus, needsAttention } from "./ApplicationStatus";
 import { formatWhen } from "./applicationFormat";
 
 // ApplicationsPage lists every application (#2411). Everyone signed in reads
@@ -28,8 +30,9 @@ import { formatWhen } from "./applicationFormat";
 // The search (#2874) narrows the list as it is typed, ignoring case, on name,
 // description and owner, and is kept in the address (?q=) so a filtered list
 // survives a reload and can be linked. The list arrives whole, so it is
-// filtered here. On a narrow screen each application is one row: name, two
-// lines of description, then owner, parts and release.
+// filtered here. Needs attention (?show=attention, #2950) keeps the applications
+// whose status has something to do, or could not be read. On a narrow screen each application is one row: name, two
+// lines of description, then owner, release and status.
 
 /** readQuery is the search a page address carries. */
 function readQuery(): string {
@@ -41,6 +44,22 @@ function keepQuery(q: string) {
   const url = new URL(window.location.href);
   if (q) url.searchParams.set("q", q);
   else url.searchParams.delete("q");
+  window.history.replaceState(null, "", url);
+}
+
+/** Which applications the list shows. */
+type Show = "all" | "attention";
+
+/** readShow is which applications a page address asks for. */
+function readShow(): Show {
+  return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("show") === "attention" ? "attention" : "all";
+}
+
+/** keepShow puts which applications the list shows in the page address. */
+function keepShow(show: Show) {
+  const url = new URL(window.location.href);
+  if (show === "attention") url.searchParams.set("show", show);
+  else url.searchParams.delete("show");
   window.history.replaceState(null, "", url);
 }
 
@@ -61,12 +80,19 @@ export function ApplicationsPage({ onNavigate }: Props) {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [query, setQuery] = useState(readQuery);
+  const [show, setShow] = useState(readShow);
   const open = (app: string) => onNavigate(`/applications/${encodeURIComponent(app)}`);
   const all = data?.applications ?? [];
   const search = (q: string) => {
     setQuery(q);
     keepQuery(q.trim());
   };
+
+  const narrow = (s: Show) => {
+    setShow(s);
+    keepShow(s);
+  };
+  const attention = all.filter(needsAttention);
 
   const actions = (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -78,6 +104,17 @@ export function ApplicationsPage({ onNavigate }: Props) {
           className="h-9 w-full sm:w-80"
           value={query}
           onChange={(e) => search(e.target.value)}
+        />
+      )}
+      {all.length > 0 && (
+        <SegmentedControl
+          label="Show"
+          value={show}
+          onChange={narrow}
+          options={[
+            { value: "all", label: "Every application", text: `All ${all.length}` },
+            { value: "attention", label: "Applications that need attention", text: `Needs attention ${attention.length}` },
+          ]}
         />
       )}
       {isAdmin && (
@@ -94,14 +131,10 @@ export function ApplicationsPage({ onNavigate }: Props) {
   return (
     <div className="space-y-4">
       <SectionCard title="Applications" action={actions}>
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error.message}</AlertDescription>
-          </Alert>
-        ) : isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+        {error || isLoading ? (
+          <NotListed error={error} />
         ) : (
-          <ApplicationList applications={all} query={query.trim()} onOpen={open} onClear={() => search("")} />
+          <Listed all={all} attention={attention} show={show} onAll={() => narrow("all")} query={query.trim()} onOpen={open} onClear={() => search("")} />
         )}
       </SectionCard>
       {creating && (
@@ -127,13 +160,54 @@ export function ApplicationsPage({ onNavigate }: Props) {
   );
 }
 
+/** Why there is no list yet: it is being read, or could not be. */
+function NotListed({ error }: { error: Error | null }) {
+  if (!error) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>{error.message}</AlertDescription>
+    </Alert>
+  );
+}
+
+interface ListedProps {
+  all: Application[];
+  attention: Application[];
+  show: Show;
+  query: string;
+  onAll: () => void;
+  onOpen: (app: string) => void;
+  onClear: () => void;
+}
+
+/** The applications being shown: all of them, or those that need attention. */
+function Listed({ all, attention, show, onAll, ...list }: ListedProps) {
+  const narrowed = show === "attention";
+  if (narrowed && all.length > 0 && attention.length === 0) return <NoneNeedAttention onAll={onAll} />;
+  return <ApplicationList applications={narrowed ? attention : all} attention={narrowed} {...list} />;
+}
+
+function NoneNeedAttention({ onAll }: { onAll: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center" data-testid="applications-none-attention">
+      <p className="text-base font-medium">No application needs attention</p>
+      <Button variant="outline" size="sm" onClick={onAll}>
+        Show all
+      </Button>
+    </div>
+  );
+}
+
 function ApplicationList({
   applications,
+  attention,
   query,
   onOpen,
   onClear,
 }: {
   applications: Application[];
+  /** The list shows only the applications that need attention. */
+  attention: boolean;
   query: string;
   onOpen: (app: string) => void;
   onClear: () => void;
@@ -162,6 +236,11 @@ function ApplicationList({
           {shown.length} {shown.length === 1 ? "application matches" : "applications match"} {query}
         </p>
       )}
+      {attention && !query && (
+        <p className="text-sm text-muted-foreground">
+          {shown.length} {shown.length === 1 ? "application needs" : "applications need"} attention
+        </p>
+      )}
     </div>
   );
 }
@@ -186,7 +265,10 @@ function ApplicationRows({ applications, onOpen }: { applications: Application[]
             <span className="block font-medium">{a.name}</span>
             {a.description && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{a.description}</span>}
             <span className="mt-1.5 block text-sm text-muted-foreground">
-              {a.owner_email} · {a.parts.length} {a.parts.length === 1 ? "part" : "parts"} · {releaseText(a)}
+              {a.owner_email} · {releaseText(a)}
+            </span>
+            <span className="mt-1.5 block">
+              <ApplicationStatus application={a} />
             </span>
           </button>
         </li>
@@ -207,9 +289,9 @@ function ApplicationTable({
       <TableHeader>
         <TableRow>
           <TableHead>Name</TableHead>
+          <TableHead>Status</TableHead>
           <TableHead>Owner</TableHead>
-          <TableHead>Parts</TableHead>
-          <TableHead>Current release</TableHead>
+          <TableHead>Release</TableHead>
           <TableHead>Updated</TableHead>
         </TableRow>
       </TableHeader>
@@ -227,8 +309,10 @@ function ApplicationTable({
                 <div className="line-clamp-2 text-xs text-muted-foreground">{a.description}</div>
               )}
             </TableCell>
+            <TableCell className="whitespace-normal">
+              <ApplicationStatus application={a} />
+            </TableCell>
             <TableCell className="text-sm">{a.owner_email}</TableCell>
-            <TableCell className="text-sm">{a.parts.length}</TableCell>
             <TableCell>
               {a.current_release > 0 ? (
                 <Badge variant="info">{a.current_release}</Badge>

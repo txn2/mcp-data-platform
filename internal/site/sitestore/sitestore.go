@@ -148,18 +148,25 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT e.name, COALESCE(e.release_number, 0), e.requires_approval, e.internal_view, e.updated_by, e.updated_at,
 		       e.keep_releases, e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
-		       e.status_changed_by, e.status_changed_at, CASE WHEN e.name = 'dev' THEN 'anyone' ELSE e.who_may_release END,
+		       e.status_changed_by, e.status_changed_at, e.shared_cache_seconds, e.folders_changed_at,
+		       COALESCE((SELECT json_agg(json_build_object('prefix', o.prefix, 'scope', o.scope, 'scope_id', o.scope_id, 'folder', o.folder,
+		                                                    'created_by', o.created_by, 'created_at', o.created_at) ORDER BY o.prefix)
+		                   FROM site_environment_media o WHERE o.site_id = e.site_id AND o.environment = e.name), '[]'),
+		       CASE WHEN e.name = 'dev' THEN 'anyone' ELSE e.who_may_release END,
 		       (SELECT COUNT(*) FROM (`+windowOf+`) w
 		          JOIN site_releases r ON r.site_id = e.site_id AND r.number = w.to_release AND r.pruned_at IS NULL),
 		       COALESCE((SELECT array_agg(d.hostname ORDER BY d.hostname) FROM site_domains d
 		                  WHERE d.site_id = e.site_id AND d.environment = e.name AND d.public), '{}'),
 		       COALESCE((SELECT t.failure FROM site_tiles t
 		                  WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number), ''),
-		       COALESCE(a.id::text, ''), COALESCE(a.name, ''), e.access
+		       COALESCE(a.id::text, ''), COALESCE(a.name, ''), e.access,
+		       e.content_failures, e.content_rendered_at, COALESCE(n.records, 0), COALESCE(n.pages, 0),
+		       e.render_id IS NOT NULL OR EXISTS (SELECT 1 FROM site_media m WHERE m.site_id = e.site_id AND m.content)
 		  FROM site_environments e
 		  JOIN sites s ON s.id = e.site_id
 		  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name
 		  LEFT JOIN applications a ON a.id = p.application_id
+		  LEFT JOIN site_renders n ON n.id = e.render_id
 		 WHERE e.site_id = $1 ORDER BY e.position, e.name`, siteID, s.keepDefault())
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
@@ -170,18 +177,32 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		var e site.Environment
 		var keep sql.NullInt64
 		e.PublicDomains = []string{}
-		var backAt, changedAt sql.NullTime
+		var backAt, changedAt, foldersAt sql.NullTime
+		var media, failures []byte
+		var renderedAt sql.NullTime
+		var hasContent bool
+		content := &site.ContentStatus{}
 		var appID, appName string
 		if err := rows.Scan(&e.Name, &e.Release, &e.RequiresApproval, &e.InternalView, &e.UpdatedBy, &e.UpdatedAt,
 			&keep, &e.Status, &e.StatusMessage, &backAt, &e.RedirectTo, &e.RedirectKeepPath,
-			&e.StatusChangedBy, &changedAt, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
-			&appID, &appName, &e.Access); err != nil {
+			&e.StatusChangedBy, &changedAt, &e.SharedCacheSeconds, &foldersAt, &media, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
+			&appID, &appName, &e.Access, &failures, &renderedAt, &content.Records, &content.Pages, &hasContent); err != nil {
 			return nil, fmt.Errorf("read environment: %w", err)
 		}
 		if appID != "" {
 			e.Application = &site.EnvironmentApplication{ID: appID, Name: appName}
 		}
-		e.BackAt, e.StatusChangedAt = timePtr(backAt), timePtr(changedAt)
+		e.BackAt, e.StatusChangedAt, e.FoldersChangedAt = timePtr(backAt), timePtr(changedAt), timePtr(foldersAt)
+		if err := json.Unmarshal(media, &e.Media); err != nil {
+			return nil, fmt.Errorf("read an environment's folders: %w", err)
+		}
+		if hasContent {
+			content.RenderedAt = timePtr(renderedAt)
+			if err := json.Unmarshal(failures, &content.Failures); err != nil {
+				return nil, fmt.Errorf("read an environment's content: %w", err)
+			}
+			e.Content = content
+		}
 		e.Keep, e.KeepDefault = s.keepDefault(), !keep.Valid
 		if keep.Valid {
 			n := int(keep.Int64)
@@ -269,17 +290,18 @@ func (s *Store) SetEnvironment(ctx context.Context, siteID, name string, set sit
 		}
 		var created bool
 		err := tx.QueryRowContext(ctx, `
-			INSERT INTO site_environments (site_id, name, requires_approval, internal_view, updated_by, keep_releases, who_may_release, access)
-			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE), $5, $6::int, COALESCE($8, 'people'), COALESCE($9, 'platform'))
+			INSERT INTO site_environments (site_id, name, requires_approval, internal_view, updated_by, keep_releases, who_may_release, access, shared_cache_seconds)
+			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE), $5, $6::int, COALESCE($8, 'people'), COALESCE($9, 'platform'), COALESCE($10, 0))
 			ON CONFLICT (site_id, name) DO UPDATE
 			   SET requires_approval = COALESCE($3, site_environments.requires_approval),
 			       internal_view = COALESCE($4, site_environments.internal_view),
 			       access = COALESCE($9, site_environments.access),
+			       shared_cache_seconds = COALESCE($10, site_environments.shared_cache_seconds),
 			       who_may_release = COALESCE($8, site_environments.who_may_release),
 			       keep_releases = CASE WHEN $7 THEN NULL ELSE COALESCE($6::int, site_environments.keep_releases) END,
 			       updated_by = EXCLUDED.updated_by, updated_at = NOW()
 			RETURNING xmax = 0`,
-			siteID, name, set.RequiresApproval, set.InternalView, actor, keep, set.KeepDefault, set.WhoMayRelease, set.Access).Scan(&created)
+			siteID, name, set.RequiresApproval, set.InternalView, actor, keep, set.KeepDefault, set.WhoMayRelease, set.Access, set.SharedCacheSeconds).Scan(&created)
 		if err != nil {
 			return fmt.Errorf("set environment: %w", err)
 		}
@@ -686,9 +708,15 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 	if pruned {
 		return site.ErrPruned
 	}
+	failures, err := encodeFailures(p.Render.Failures)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE site_environments SET release_number = $3, updated_by = $4, updated_at = NOW()
-		 WHERE site_id = $1 AND name = $2`, p.SiteID, p.Environment, p.To, p.Actor); err != nil {
+		UPDATE site_environments SET release_number = $3, updated_by = $4, updated_at = NOW(),
+		       render_id = NULLIF($5, ''), content_stamp = $6, content_failures = `+failuresSince+`,
+		       content_rendered_at = CASE WHEN $5 = '' THEN NULL ELSE NOW() END
+		 WHERE site_id = $1 AND name = $2`, p.SiteID, p.Environment, p.To, p.Actor, p.Render.ID, p.Render.Stamp, failures); err != nil {
 		return fmt.Errorf("move environment: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -960,7 +988,7 @@ const routeSelect = `
 	SELECT s.id, s.name, e.name, COALESCE(e.release_number, 0), $1::boolean, COALESCE(a.name, ''),
 	       COALESCE(ae.name, ''),
 	       e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
-	       COALESCE(a.id, ''), e.access = 'application'
+	       COALESCE(a.id, ''), e.access = 'application', e.shared_cache_seconds, COALESCE(e.render_id, '')
 	  FROM site_environments e JOIN sites s ON s.id = e.site_id
 	  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name
 	  LEFT JOIN applications a ON a.id = p.application_id
@@ -1001,9 +1029,10 @@ func (s *Store) RouteEnv(ctx context.Context, siteName, env string) (*site.Route
 func (s *Store) routeOf(ctx context.Context, query string, args ...any) (*site.Route, error) {
 	r := &site.Route{}
 	var number int
+	var render string
 	var backAt sql.NullTime
 	err := s.db.QueryRowContext(ctx, query, args...).Scan(&r.SiteID, &r.Site, &r.Environment, &number, &r.Private, &r.PartOf, &r.PartOfEnvironment,
-		&r.Status.Status, &r.Status.Message, &backAt, &r.Status.RedirectTo, &r.Status.KeepPath, &r.PartOfID, &r.ApplicationAccess)
+		&r.Status.Status, &r.Status.Message, &backAt, &r.Status.RedirectTo, &r.Status.KeepPath, &r.PartOfID, &r.ApplicationAccess, &r.SharedCacheSeconds, &render)
 	r.Status.BackAt = timePtr(backAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, site.ErrNoDomain
@@ -1015,6 +1044,7 @@ func (s *Store) routeOf(ctx context.Context, query string, args ...any) (*site.R
 		if r.Release, err = s.Release(ctx, r.SiteID, number); err != nil {
 			return nil, err
 		}
+		r.Release.RenderID = render
 	}
 	return r, nil
 }

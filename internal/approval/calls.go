@@ -278,6 +278,9 @@ var purposeSentences = map[string]func(r *Request) string{
 	PurposeSiteApplication: func(r *Request) string {
 		return fmt.Sprintf("environment %s of site %s to be opened to anyone %s's identity provider signs in", r.Target, r.SiteName, r.ApplicationName)
 	},
+	PurposeSiteFolder: func(r *Request) string {
+		return fmt.Sprintf("environment %s of site %s to serve %s", r.Target, r.SiteName, strings.ReplaceAll(r.Rendering, "\n", "; "))
+	},
 	PurposeApplicationIdentity: func(r *Request) string {
 		return fmt.Sprintf("the identity provider %s for environment %s of application %s", r.Rendering, r.Target, r.ApplicationName)
 	},

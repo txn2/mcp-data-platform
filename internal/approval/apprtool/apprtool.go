@@ -7,12 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -31,9 +31,6 @@ const (
 
 // Commands is every command, in the order the schema lists them.
 var Commands = []string{CmdSubmit, CmdList, CmdGet, CmdDecide}
-
-// Reads is the commands that change nothing.
-var Reads = []string{CmdList, CmdGet}
 
 // Input is the tool's arguments.
 type Input struct {
@@ -176,9 +173,8 @@ func insideRun(ctx context.Context) bool {
 
 // Handle runs one command.
 func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, error) {
-	if !slices.Contains(Reads, in.Command) && insideRun(ctx) {
-		return errorResult(ToolName + " " + in.Command + " cannot be called from inside a script run: a run never " +
-			"asks for or decides an approval. Do it from your own session.")
+	if why := runrefusal.Command(ToolName, in.Command); why != "" && insideRun(ctx) {
+		return errorResult(why)
 	}
 	v, err := t.run(ctx, t.actorOf(ctx), in)
 	if err != nil {

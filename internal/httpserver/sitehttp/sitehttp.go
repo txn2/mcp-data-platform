@@ -16,9 +16,11 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitepages"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
+	"github.com/txn2/mcp-data-platform/internal/site/sitewatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -34,6 +36,8 @@ const (
 type Layer struct {
 	gateway *sitegw.Gateway
 	runtime *sitewire.Runtime
+	// watcher tells the gateway what changed (#2965); nil where nothing does.
+	watcher *sitewatch.Watcher
 	// instance is this process's X-Platform-Instance, the name its traffic
 	// is recorded under (#2647).
 	instance string
@@ -58,7 +62,10 @@ func Build(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 	gateway := sitegw.New(deps)
 	rt.Service.Invalidate = gateway.Invalidate
 	rt.Service.External, rt.Service.PersonaExists = peopleChecks(p)
-	layer := &Layer{gateway: gateway, runtime: rt}
+	layer := &Layer{gateway: gateway, runtime: rt, watcher: sitewatch.New(p.Config().Database.DSN, deps.Routes, deps.MediaChanges)}
+	if rt.ContentPages != nil {
+		layer.watcher.OnChange = rt.ContentPages.Wake
+	}
 	if p.Config().Admin.IsEnabled() {
 		(&adminAPI{rt: rt, author: author}).mount(mux, adminAuth())
 	}
@@ -87,7 +94,7 @@ func gatewayDeps(p *platform.Platform, rt *sitewire.Runtime) (sitegw.Deps, error
 	deps := sitegw.Deps{
 		Store: rt.Store, Objects: objects, Bucket: p.Config().Portal.S3Bucket, Config: rt.Config, Live: rt.Live, PortalHost: rt.Service.PortalHost,
 		Access: accessOver(p, rt, portal), Metrics: p.Metrics(), Media: rt.Media, Secure: portal.Scheme == schemeHTTPS,
-		Traffic: rt.Traffic,
+		Traffic: rt.Traffic, Routes: &sitecache.Changes{}, MediaChanges: &sitecache.Changes{},
 	}
 	if p.Endpoints().Handler != nil {
 		deps.Pages = sitepages.Over(p, rt, portal)
@@ -176,6 +183,12 @@ func (l *Layer) Start(ctx context.Context, instance string) (stop func()) {
 	loops.Go(func() {
 		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameSiteSettingsRefresh, Every: refreshEvery, Stop: l.stop, Body: l.runtime.Refresh})
 	})
+	if l.watcher != nil {
+		loops.Go(func() { l.watcher.Run(ctx, l.stop) })
+	}
+	if l.runtime.ContentPages != nil {
+		loops.Go(func() { l.runtime.ContentPages.Run(ctx, l.stop) })
+	}
 	if l.runtime.Prune != nil {
 		loops.Go(func() { l.runtime.Prune.Loop(ctx, l.stop) })
 	}

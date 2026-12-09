@@ -367,10 +367,11 @@ WHAT IS AVAILABLE
       script reaches without reading the Starlark: a computed tool name is
       reported as a gap in the tool list, and a computed args dict as a gap
       in the connection list.
-      run_script and manage_script run_draft are refused from inside a run.
-      A run waiting on a run it started holds a worker slot while it waits,
-      and runs waiting on each other can hold every slot there is. Give the
-      second script its own schedule.
+      No run may call run_script; manage_script run_draft or a command that
+      changes a script; manage_site but to read or publish; or
+      manage_application and manage_approval but to read. A save refuses it.
+      To start another script, write a row to an outbox table that a webhook
+      source reads, and give it a webhook handler.
   platform.save_state(state)  Replace the script's state: one JSON object the
       platform keeps for the script and hands the next run as run.state. Keys
       mean whatever you say they mean; a watermark is

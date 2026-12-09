@@ -53,6 +53,23 @@ type runAsKey struct{}
 
 type environmentKey struct{}
 
+type noWritesKey struct{}
+
+// WithNoWrites marks ctx as a session's that persists nothing: a draft run
+// without allow_writes, and an endpoint run while its page is captured (#2949).
+// The run's write barrier refuses the calls that write; a transaction's commit
+// is rolled back here, because a statement that writes can be read with
+// tx.query (INSERT ... RETURNING), which the barrier admits.
+func WithNoWrites(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noWritesKey{}, true)
+}
+
+// NoWrites reports whether WithNoWrites marked ctx.
+func NoWrites(ctx context.Context) bool {
+	marked, _ := ctx.Value(noWritesKey{}).(bool)
+	return marked
+}
+
 // WithEnvironment records on ctx the application environment the session's
 // script runs in, "" for the last (#2709): its statements log in as the run
 // role of the schema that environment runs in.

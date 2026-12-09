@@ -152,6 +152,21 @@ Both stayed well within tolerance. The small goroutine and RSS rise is pool and
 cache warm-up that settles, not unbounded growth - RSS is essentially flat and
 goroutine count plateaus. The scenario asserts these bounds and passes.
 
+### Sites
+
+Public sites (`site-serve` and `site-busy`), on the reference host with `GOMAXPROCS=2` and `GOMEMLIMIT=2GiB`, 64 connections, 30s. One site of 400 pages and 40 small ones are asked in turn for a page, a stylesheet, an unchanged file, a path that does not exist and a 100 KB mounted JSON file, while the portal and MCP `search` are measured beside them (#2965).
+
+| | Before v1.178.0 | Now |
+| --- | --- | --- |
+| Site requests | 7,216/s | 32,958/s |
+| Page p50 / p95 / p99 | 1.8 / 11.3 / 31.1 ms | 1.2 / 5.3 / 15.6 ms |
+| Small sites' page p95 | 50.9 ms | 5.3 ms |
+| Mounted JSON p95 | 53.7 ms | 5.3 ms |
+| Portal p95 (idle 1.4 ms) | 12.3 ms | 7.4 ms |
+| MCP `search` p95 (idle 49.3 ms) | 172 ms | 89.1 ms |
+
+With one site held over its own limit by 300 clients whose every request reads the object store, the other sites answered 17,500 requests/s at p95 6.0 ms, the portal at 7.7 ms and `search` at 96.1 ms.
+
 ### What saturates first
 
 - **The async audit writer is the first thing to give.** It is a single drain

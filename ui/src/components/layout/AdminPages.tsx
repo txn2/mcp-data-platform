@@ -106,6 +106,11 @@ const AdminPlatformFeedbackRoutes = lazy(() =>
     default: m.AdminPlatformFeedbackRoutes,
   })),
 );
+const OAuthClientsPage = lazy(() =>
+  import("@/pages/oauth-clients/OAuthClientsPage").then((m) => ({
+    default: m.OAuthClientsPage,
+  })),
+);
 const AdminSecretRoutes = lazy(() =>
   import("@/pages/secrets/AdminSecretRoutes").then((m) => ({
     default: m.AdminSecretRoutes,
@@ -313,6 +318,26 @@ export function AdminPages({
   );
 }
 
+// CredentialSections are the sections that hold what signs something in.
+function CredentialSections({
+  route,
+  navigate,
+  onBack,
+}: {
+  route: string;
+  navigate: AdminPagesProps["onNavigate"];
+  onBack: AdminPagesProps["onBack"];
+}) {
+  return (
+    <>
+      {route === "/admin/oauth-clients" && <OAuthClientsPage />}
+      {isInSection(route, "/admin/secrets") && (
+        <AdminSecretRoutes route={route} onNavigate={navigate} onBack={onBack} />
+      )}
+    </>
+  );
+}
+
 // SubtreeSections are the sections that own a subtree and match inside it.
 // Each is guarded here so mounting one does not fetch the others (#1351).
 function SubtreeSections({
@@ -345,13 +370,7 @@ function SubtreeSections({
       {isInSection(route, "/admin/platform-feedback") && (
         <AdminPlatformFeedbackRoutes route={route} onNavigate={navigate} onBack={onBack} />
       )}
-      {isInSection(route, "/admin/secrets") && (
-        <AdminSecretRoutes
-          route={route}
-          onNavigate={navigate}
-          onBack={onBack}
-        />
-      )}
+      <CredentialSections route={route} navigate={navigate} onBack={onBack} />
       {isInSection(route, "/admin/settings") && (
         <AdminSettingsPage route={route} onNavigate={navigate} />
       )}

@@ -8,6 +8,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
+	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -39,6 +40,8 @@ type Patched struct {
 	Outputs *sitetree.Outputs
 	// Builds is each compiled entry's report (#2783).
 	Builds []sitebuild.Report
+	// Warnings are the publish's (#2960).
+	Warnings []siterender.Warning
 }
 
 // PatchFile applies anchored edits to one file and writes the result as a new
@@ -82,7 +85,7 @@ func (s *Service) PatchFile(ctx context.Context, actor Actor, req PatchRequest) 
 	}
 	return &Patched{
 		Result: res, Path: name, ContentType: contentType, Release: pub.Release.Number, Address: pub.Address,
-		Unchanged: pub.Unchanged, OutputsChanged: pub.OutputsChanged, Outputs: pub.Outputs, Builds: pub.Builds,
+		Unchanged: pub.Unchanged, OutputsChanged: pub.OutputsChanged, Outputs: pub.Outputs, Builds: pub.Builds, Warnings: pub.Warnings,
 	}, nil
 }
 

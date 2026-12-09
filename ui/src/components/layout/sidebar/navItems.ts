@@ -1,4 +1,5 @@
 import {
+  Fingerprint,
   KeySquare,
   Home,
   Wrench,
@@ -86,6 +87,7 @@ export const adminNavItems: NavItem[] = [
   { path: "/admin/description", label: "Description", icon: FileText },
   { path: "/admin/domains", label: "Domains", icon: Globe },
   { path: "/admin/keys", label: "Keys", icon: KeyRound },
+  { path: "/admin/oauth-clients", label: "OAuth clients", icon: Fingerprint },
   { path: "/admin/personas", label: "Personas", icon: Users },
   { path: "/admin/platform-feedback", label: "Platform feedback", icon: MessageSquareWarning },
   { path: "/admin/prompts", label: "Prompts", icon: MessageSquare },

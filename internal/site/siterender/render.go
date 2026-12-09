@@ -21,6 +21,7 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
+	"github.com/txn2/mcp-data-platform/internal/site/siteescape"
 )
 
 // Sink receives a render's output one file at a time, so a site larger than
@@ -50,6 +51,11 @@ type Options struct {
 	// Stylesheets builds the stylesheet compiler a build file asks for
 	// (Tailwind, #2780); nil refuses a build file that asks for one.
 	Stylesheets func(ctx context.Context, cfg *sitebuild.Config, src fs.FS) (sitebuild.StylesheetCompiler, error)
+	// Content, when set, renders with content from outside the release.
+	Content *Content
+	// Compiled is a render of this same release, whose compiled outputs are
+	// kept as they are.
+	Compiled *Index
 }
 
 // Failure is one place a render could not get past.
@@ -58,6 +64,8 @@ type Failure struct {
 	Line    int    `json:"line,omitempty"`
 	Column  int    `json:"column,omitempty"`
 	Message string `json:"message"`
+	// Record is the content record at fault, "" when it is not one's alone.
+	Record string `json:"record,omitempty"`
 }
 
 // RenderError is every failure of a render, so that they can be fixed together.
@@ -124,16 +132,18 @@ type instance struct {
 
 // run is one render.
 type run struct {
-	ctx      context.Context
-	src      fs.FS
-	limits   Limits
-	meter    *meter
-	engine   *engine
-	sink     Sink
-	pages    []*page
-	layouts  map[string]bool
-	data     map[string]*collection
-	outputs  map[string]string
+	ctx     context.Context
+	src     fs.FS
+	limits  Limits
+	meter   *meter
+	engine  *engine
+	sink    Sink
+	pages   []*page
+	layouts map[string]bool
+	data    map[string]*collection
+	outputs map[string]string
+	// copied are the files served as they are.
+	copied   map[string]bool
 	failures []Failure
 	cut      bool
 	deps     map[string]bool
@@ -157,6 +167,9 @@ type run struct {
 	builds []sitebuild.Report
 
 	parsedLayouts map[string]*layoutFile
+	// strays are the files directly under _data, and templates every file
+	// Liquid runs, in path order.
+	strays, templates []string
 }
 
 // ReadTemplate gives the engine a template file of the tree.
@@ -175,7 +188,7 @@ func Render(ctx context.Context, src fs.FS, opts Options, sink Sink) (*Index, er
 	limits := opts.Limits.withDefaults()
 	r := &run{
 		ctx: ctx, src: src, limits: limits, meter: newMeter(ctx, limits), sink: sink,
-		layouts: map[string]bool{}, data: map[string]*collection{}, outputs: map[string]string{},
+		layouts: map[string]bool{}, data: map[string]*collection{}, outputs: map[string]string{}, copied: map[string]bool{},
 		previous: opts.Previous.byOutput(), changes: newChanges(opts.Changed), parsedLayouts: map[string]*layoutFile{},
 		compiling: compiles(src), fetch: opts.Fetch, opts: opts, prior: opts.Previous.current(), chunks: map[string][sha256.Size]byte{},
 	}
@@ -184,6 +197,9 @@ func Render(ctx context.Context, src fs.FS, opts Options, sink Sink) (*Index, er
 		return nil, err
 	}
 	r.engine, engine.onRead = engine, r.dep
+	if opts.Content != nil {
+		engine.contentFilters()
+	}
 	// A tree with layouts runs Liquid, and so does one that does not compile
 	// and holds includes or records. One that compiles and has no layouts is
 	// compiled and nothing else, and one rendered only to keep its guide or a
@@ -192,6 +208,7 @@ func Render(ctx context.Context, src fs.FS, opts Options, sink Sink) (*Index, er
 	if err := r.scan(); err != nil {
 		return nil, err
 	}
+	r.contentLast()
 	return r.renderAll()
 }
 
@@ -231,8 +248,15 @@ func (r *run) scanFile(name string) error {
 		// or not Liquid runs (#2779); nor is the site's guide (#2782), nor a
 		// tooling dotfile (#2785).
 		r.layouts[name] = true
+		r.templates = append(r.templates, name)
 		return nil
-	case first == includesDir, first == dataDir, name == sitebuild.GuideFile, sitebuild.ToolingDotfile(name):
+	case first == includesDir:
+		r.templates = append(r.templates, name)
+		return nil
+	case path.Dir(name) == dataDir:
+		r.strays = append(r.strays, name)
+		return nil
+	case first == dataDir, name == sitebuild.GuideFile, sitebuild.ToolingDotfile(name):
 		return nil
 	case first == sitebuild.ChunkDir && r.build != nil && r.build.Splits():
 		r.report(Failure{File: name, Message: fmt.Sprintf("%s/ is where the compile writes the code entries load later; move this file out of it", sitebuild.ChunkDir)})
@@ -241,6 +265,11 @@ func (r *run) scanFile(name string) error {
 	case isTemplated(name):
 		return r.scanTemplated(name)
 	}
+	return r.copyFile(name)
+}
+
+func (r *run) copyFile(name string) error {
+	r.copied[name] = true
 	return r.sink.Copy(name) //nolint:wrapcheck // the sink's own sentence
 }
 
@@ -255,7 +284,7 @@ func (r *run) scanTemplated(name string) error {
 		return nil //nolint:nilerr // reported, with the others, when the scan ends
 	}
 	if parsed == nil {
-		return r.sink.Copy(name) //nolint:wrapcheck // the sink's own sentence
+		return r.copyFile(name)
 	}
 	if draft, _ := parsed.meta["draft"].(bool); draft {
 		return nil
@@ -264,6 +293,9 @@ func (r *run) scanTemplated(name string) error {
 		return err
 	}
 	r.pages = append(r.pages, &page{src: name, meta: parsed.meta})
+	if on, set := parsed.meta["liquid"].(bool); on || !set {
+		r.templates = append(r.templates, name)
+	}
 	return nil
 }
 
@@ -307,7 +339,7 @@ func (r *run) renderAll() (*Index, error) {
 	if err := r.failed(); err != nil {
 		return nil, err
 	}
-	index.Builds = r.builds
+	index.Builds, index.Warnings = r.builds, r.warnings()
 	index.PrivateMaps = r.build != nil && r.build.Sourcemap == sitebuild.SourcemapPrivate
 	return index, nil
 }
@@ -368,7 +400,7 @@ func sourceInput(source string) string {
 // what it was generated from when the value has no file of its own.
 func itemInputs(v any, whole []string) []string {
 	if m, ok := v.(sortedMap); ok {
-		if file, ok := m[recordFile].(string); ok {
+		if file := fileOf(m); file != "" {
 			return []string{file}
 		}
 	}
@@ -413,6 +445,9 @@ func (r *run) values(source string) ([]any, error) {
 		return r.taxonomy(source), nil
 	}
 	c, ok := r.data[source]
+	if !ok && r.opts.Content != nil {
+		return []any{}, nil
+	}
 	if !ok {
 		return nil, fmt.Errorf("for_each: %q is neither tags, categories nor a folder of %s", source, dataDir)
 	}
@@ -505,6 +540,9 @@ func suffix(output string) string {
 func (r *run) site() sortedMap {
 	data := make(sortedMap, len(r.data))
 	for name, c := range r.data {
+		if r.isContent(name) {
+			name = siteescape.Mark(name)
+		}
 		data[name] = c
 	}
 	return sortedMap{
@@ -538,8 +576,11 @@ func (r *run) renderInstance(in instance, index *Index) error {
 	}
 	vars := r.vars(in)
 	output, err := r.outputFor(in, vars)
+	if err == nil {
+		err = r.checkAddress(in.page, output)
+	}
 	if err != nil {
-		r.reportErr(in.page.src, r.settled(err))
+		r.reportRecord(in, r.settled(err))
 		return nil
 	}
 	if entry, ok := r.current(output, in.page.src); ok {
@@ -547,8 +588,11 @@ func (r *run) renderInstance(in instance, index *Index) error {
 	}
 	body, err := r.guardedBody(in, output, vars)
 	if err = r.settled(err); err != nil {
-		r.reportErr(in.page.src, err)
+		r.reportRecord(in, err)
 		return nil
+	}
+	if r.opts.Content != nil {
+		body = siteescape.Escape(output, body)
 	}
 	return r.emit(in, output, body, index)
 }
@@ -603,7 +647,7 @@ func (r *run) keep(entry Entry, index *Index) error {
 
 func (r *run) emit(in instance, output string, body []byte, index *Index) error {
 	if other, taken := r.outputs[output]; taken {
-		r.report(Failure{File: in.page.src, Message: fmt.Sprintf("%s also produces %s", other, output)})
+		r.report(Failure{File: in.page.src, Record: r.recordOf(in), Message: fmt.Sprintf("%s also produces %s", other, output)})
 		return nil
 	}
 	r.outputs[output] = in.page.src
@@ -616,7 +660,17 @@ func (r *run) emit(in instance, output string, body []byte, index *Index) error 
 	return nil
 }
 
-func (r *run) reportErr(file string, err error) {
+func (r *run) reportErr(file string, err error) { r.report(failureOf(file, err)) }
+
+// reportRecord reports an output that failed, and the content record it is
+// generated from.
+func (r *run) reportRecord(in instance, err error) {
+	f := failureOf(in.page.src, err)
+	f.Record = r.recordOf(in)
+	r.report(f)
+}
+
+func failureOf(file string, err error) Failure {
 	f := Failure{File: file, Message: err.Error()}
 	var located interface {
 		Path() string
@@ -628,12 +682,12 @@ func (r *run) reportErr(file string, err error) {
 			f.File = p
 		}
 	}
-	r.report(f)
+	return f
 }
 
 // renderBody renders one output's content and wraps it in its layouts.
 func (r *run) renderBody(in instance, output string, vars map[string]any) ([]byte, error) {
-	vars["page"] = withURL(in.page.meta, output)
+	vars["page"] = withURL(in.page.meta, r.addressIn(in.page, output))
 	content, err := r.body(in, vars)
 	if err != nil {
 		return nil, err
@@ -652,12 +706,12 @@ func (r *run) vars(in instance) map[string]any {
 	return vars
 }
 
-func withURL(meta sortedMap, output string) sortedMap {
+func withURL(meta sortedMap, address string) sortedMap {
 	page := maps.Clone(meta)
 	if page == nil {
 		page = sortedMap{}
 	}
-	page["url"] = urlOf(output)
+	page["url"] = address
 	return page
 }
 
@@ -673,7 +727,7 @@ func (r *run) outputFor(in instance, vars map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return outputOf(rendered)
+	return outputOf(siteescape.Plain(rendered))
 }
 
 func (r *run) inline(name, source string, vars map[string]any) (string, error) {

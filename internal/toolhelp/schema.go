@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/editdist"
 )
 
 // argumentReport is what a call's arguments got wrong against a tool's
@@ -143,7 +145,7 @@ func mismatch(name string, prop map[string]any, value any) string {
 func closestName(name string, props map[string]any, missing []string) string {
 	best, bestDist := "", -1
 	for candidate := range props {
-		d := editDistance(strings.ToLower(name), strings.ToLower(candidate))
+		d := editdist.Between(strings.ToLower(name), strings.ToLower(candidate))
 		if d <= max(1, len(candidate)/3) && (bestDist < 0 || d < bestDist || (d == bestDist && candidate < best)) {
 			best, bestDist = candidate, d
 		}
@@ -261,26 +263,4 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// editDistance is the Levenshtein distance between two strings.
-func editDistance(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	prev := make([]int, 0, len(rb))
-	for j := 0; j <= len(rb); j++ {
-		prev = append(prev, j)
-	}
-	for i := 1; i <= len(ra); i++ {
-		cur := append(make([]int, 0, len(prev)), i)
-		cur = append(cur, make([]int, len(rb))...)
-		for j := 1; j <= len(rb); j++ {
-			cost := 1
-			if ra[i-1] == rb[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev = cur
-	}
-	return prev[len(rb)]
 }

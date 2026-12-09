@@ -62,7 +62,7 @@ var (
 		OR EXISTS (SELECT 1 FROM resources WHERE scope = 'global' AND ` + grantsource.UnderSQL("path", "$1") + `)`
 	// sitesQuery is the sites serving the folder, or one above it, as media.
 	// #nosec G202 -- the predicate is the fixed segment rule; values are bound.
-	sitesQuery = `SELECT DISTINCT s.name FROM site_media sm JOIN sites s ON s.id = sm.site_id
+	sitesQuery = `SELECT DISTINCT s.name FROM site_mounted_folders sm JOIN sites s ON s.id = sm.site_id
 		WHERE sm.scope = 'global' AND ` + grantsource.UnderSQL("$1", "sm.folder") + ` ORDER BY s.name`
 	// byPersonaQuery is the grants a persona holds.
 	byPersonaQuery = `SELECT ` + grantColumns + ` FROM portal_shares

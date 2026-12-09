@@ -30,3 +30,4 @@ issue_2837_test.go:TestIssue2837_EachLevelOfALargeLibraryAnswersWithinASecond th
 issue_2839_test.go:TestIssue2839_ASearchIsAnsweredWhileAPagesChunksAreAtTheEmbedder the claim is a latency; the bound is the platform's own longest wait (5s plus the 20s allowance) with a margin, not a workstation figure
 issue_2853_test.go:TestIssue2853_ABulkImportOfFilesNoTileIsOwedForLeavesTheDueSetInSeconds the claim is a latency: the day level answers within a second after the import
 issue_2112_test.go:TestIssue2112_ATestOfThePollingScriptRunsInstantly the script sleeps 20s in total; 10s is half of that, so the bound separates a test that waited from one that did not on any runner
+issue_2965_test.go:TestIssue2965_APublicPageOutlivesTheDatabase the database is stalled, so a page that waits on it answers only at a query timeout of seconds and one served from memory in milliseconds; the bound tells them apart on any runner

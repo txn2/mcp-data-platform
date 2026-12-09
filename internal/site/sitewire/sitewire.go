@@ -18,13 +18,16 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/procload"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetypecheck"
 
 	sgpostgres "github.com/txn2/mcp-data-platform/pkg/searchgate/postgres"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
 
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecontent"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -71,6 +74,8 @@ type Deps struct {
 	// Buckets reads a bucket prefix on an S3 connection as the caller, the
 	// source a publish names with from_bucket (#2593); nil refuses it.
 	Buckets *bucketsource.Access
+	// Lander files a captured page's picture (#2949); nil files none.
+	Lander toolkit.ResourceLander
 }
 
 // Runtime is the assembled feature.
@@ -96,6 +101,9 @@ type Runtime struct {
 	// Media is what a site's mounted resource folders serve (#2591); nil
 	// where the deployment has no managed-resource library.
 	Media sitegw.Media
+	// ContentPages renders pages from content folders (#2955); nil where there is
+	// no library to hold them or no bucket to serve them from.
+	ContentPages *sitecontent.Loop
 	// PortalURL and CookieDomain are what a saved pages domain is checked against.
 	PortalURL    string
 	CookieDomain string
@@ -108,6 +116,8 @@ type Runtime struct {
 	// Typechecks runs the type checks releases ask for (#2793); nil where the
 	// deployment has no bucket to keep the compiler in, or turned checks off.
 	Typechecks *sitetypecheck.Queue
+	// Captures draws pages of sites (#2949); the HTTP server binds its renderer.
+	Captures *sitecapture.Service
 	// Routing is the Site routing integration's statuses (#2659); its Service
 	// is set where the deployment has integrations.
 	Routing *siterouting.Lookup
@@ -190,7 +200,8 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		svc.MediaFolders, svc.MediaStore = mediaFolders{reader: d.Sources}, store
 	}
 	routing := &siterouting.Lookup{Addressing: svc.Addressing}
-	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing}
+	captures := sitecapture.New(svc, store)
+	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander}
 	if d.Sources != nil {
 		tool.Sources = sources{reader: d.Sources, live: live, buckets: d.Buckets}
 	}
@@ -218,16 +229,41 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Sources:  tool.Sources, Crawler: crawler, PortalURL: d.PortalURL, CookieDomain: d.CookieDomain,
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
-		Routing: routing, Typechecks: typechecks,
+		Routing: routing, Typechecks: typechecks, Captures: captures,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {
 		rt.Media = mediaSource{store: store, reader: d.Sources}
+		rt.ContentPages = contentPages(d, store, svc)
 	}
 	ctx := context.Background()
 	err = rt.Refresh(ctx)
 	warnReservedLabels(ctx, store, live.Get().PagesDomain)
 	return rt, err
+}
+
+// contentPages renders pages from content folders, read from the library's
+// bucket and stored in the sites' own.
+func contentPages(d Deps, store *sitestore.Store, svc *sitesvc.Service) *sitecontent.Loop {
+	objects, ok := svc.Objects.(sitecontent.Objects)
+	if !ok || svc.Bucket == "" {
+		return nil
+	}
+	blobs, bucket := d.Sources.Blobs()
+	r := &sitecontent.Renderer{
+		Store: store, Service: svc, Objects: objects, Bucket: svc.Bucket, MaxFiles: func() int { return svc.Limits().MaxFiles },
+		Read: func(ctx context.Context, key string) ([]byte, error) {
+			body, _, err := blobs.GetObject(ctx, bucket, key)
+			return body, err //nolint:wrapcheck // said by the renderer
+		},
+		Invalidate: func(name string) {
+			if svc.Invalidate != nil {
+				svc.Invalidate(name)
+			}
+		},
+	}
+	svc.Content = r
+	return sitecontent.NewLoop(d.DB, r)
 }
 
 // typecheckQueue is the type check queue (#2793) over the deployment's

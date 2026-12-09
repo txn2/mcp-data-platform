@@ -1,5 +1,8 @@
 # Pages and sites the platform serves
 
+This is the reference. To choose how to build a site, start at
+mcp:knowledge_page:platform-building-a-website.
+
 The platform answers two kinds of browser traffic on hostnames of their own,
 outside the portal: an application's **pages** and a **static site**. Neither
 origin ever sees a portal session, which is what makes it safe to run a page's
@@ -344,7 +347,7 @@ tool. A site without one is served exactly as published.
 |---|---|
 | `_layouts/<name>.html` | A Liquid layout. `{{ content }}` is what it wraps; its own front matter can name a parent `layout`. |
 | `_includes/<file>` | `{% include "nav.html", title: page.title %}` shares the page's variables; `render` sees only its arguments. |
-| `_data/<collection>/<file>` | One record per file: JSON, YAML, or Markdown with front matter. `slug` defaults to the file name. `site.data.<collection>` is the list. |
+| `_data/<collection>/<file>` | One record per file: JSON, YAML, or Markdown with front matter. `slug` defaults to the file name. `site.data.<collection>` is the list. Only folders are read: a file directly under `_data` is ignored. Publish `warnings` name it, and any `site.data.<name>` with no folder. |
 | Any `.html`, `.md`, `.xml`, `.json` or `.txt` with front matter | A page. Without front matter a file is copied as it is. |
 
 Front matter keys: `layout`, `title`, `permalink`, `date`, `tags`, `categories`,
@@ -583,32 +586,6 @@ endpoints answer 401). A file the page loads is answered to the tile up to
 it, a video gets its first 16 MiB as a range, and an `index.html` larger than
 that cannot be drawn, so keep a first screen's images under the bound.
 
-### Two shapes
-
-An intranet: `dev` for its developers, `prod` on the main address for a persona.
-Everyone signs in; no domain is needed.
-
-```
-manage_site command=create name=intranet
-manage_site command=set_environment site=intranet environment=prod who_may_release=people
-manage_site command=grant site=intranet persona=management-team environments=["prod"]
-manage_site command=publish site=intranet files=[...]
-manage_site command=promote site=intranet to=prod
-```
-
-A client site: `stage` for the client, `prod` public on the client's domain after
-approval.
-
-```
-manage_site command=grant site=cool-site persona=web-team environments=["dev"]
-manage_site command=set_environment site=cool-site environment=stage
-manage_site command=set_environment site=cool-site environment=prod who_may_release=people
-manage_site command=grant site=cool-site email=client@example.com level=view environments=["stage"]
-manage_site command=add_domain site=cool-site hostname=cool-site.example.com environment=prod public=true
-manage_site command=promote site=cool-site to=stage
-manage_site command=promote site=cool-site to=prod
-```
-
 ### What a release holds
 
 | File | Meaning |
@@ -650,63 +627,54 @@ release changed, read those, and `compare` with the release before it for the
 paths; a release with no `changes` came after a removed one, so there is nothing to
 count it against.
 
-### Data that changes
+### Content folders
 
-**An automation never releases.** A script on a schedule or an event changes data.
-A release changes the site itself, and a person decides it. Build it this way
-without being asked:
-
-| What changes | Where it lives | How it is updated |
-|---|---|---|
-| Data a page shows: prices, hours, listings, status | JSON or CSV in a mounted folder, loaded by the page | the script calls `manage_resource replace_content` |
-| Data that differs by visitor, or is private | an application endpoint | nothing to update; it reads live |
-| Application records | the application's tables | the script writes rows |
-| Pages, layout, code | a site or application release | released in dev, then promoted |
-
-Asked to "keep the prices on the site current every hour", mount a folder once:
+A mount with `content: true` is a folder of records the site's templates make pages
+from, with no release (#2955). What to keep there, and why an automation or an
+editor never releases, is on mcp:knowledge_page:platform-building-a-website; a whole
+editor is on mcp:knowledge_page:platform-building-a-cms.
 
 ```
-manage_resource action=create scope=global path=sites/marketing/data filename=prices.json
-  content_type=application/json content='[{"name":"Standard","price":"$10"}]'
-manage_site command=update site=marketing
-  media=[{"prefix":"/data/","scope":"global","folder":"sites/marketing/data"}]
+manage_site command=update site=harbor
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/live","content":true}]
 ```
 
-`media` replaces the list, so repeat the mounts the site already has. The page loads
-the file, in a release that is promoted once:
+- Each folder directly in it is a collection, and each `.json`, `.yaml`, `.yml` or
+  `.md` file directly in that folder a record: `posts/opening.json` is one of
+  `site.data.posts`, and `for_each: posts` makes a page of it. A collection that
+  does not exist is empty. Other files (pictures) are served under the prefix;
+  records never are.
+- The release needs a `_layouts/` folder. A collection is in the release's `_data` or
+  in a content folder, never both; moving one from `_data` changes no template.
+- A record added, changed or deleted shows in a few seconds. An unchanged page is
+  not rendered again.
+- **A record is not code.** Its text is escaped wherever a template puts it. HTML in
+  it keeps ordinary markup and loses scripts, event handlers, frames, forms and
+  styles. A record cannot take an address that is in use, or one whose ending its
+  template's `permalink` does not name.
+- **A record that fails breaks nothing.** The last good page stays up, every other
+  record is rendered, and `get` names the record, line and reason under the
+  environment's `content.failures`, as the portal does.
+- A publish, promote or rollback renders the release with the target's content
+  first, and is refused, naming the record, when it does not render. So a release
+  that breaks on real content never goes live. Rolling back keeps the content.
+- Anyone who can write to the folder can publish to the site, so its permissions
+  are the site's.
 
-```html
-<ul id="prices"></ul>
-<script>
-  fetch("/data/prices.json").then(r => r.json()).then(rows => {
-    document.getElementById("prices").replaceChildren(...rows.map(row => {
-      const li = document.createElement("li");
-      li.textContent = row.name + ": " + row.price;
-      return li;
-    }));
-  });
-</script>
+### Each environment's folders
+
+An environment may put a folder of its own behind one of the site's prefixes
+(#2956), so `dev` or a `preview` shows drafts and `prod` what is live:
+
+```
+manage_site command=set_environment site=harbor environment=preview
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
 ```
 
-And the script, on an hourly schedule, replaces the file, which the live site serves
-at once:
-
-```python
-PRICES = "mcp:resource:<id>"  # what manage_resource create answered
-
-def main():
-    """Puts the current prices on the site."""
-    rows = platform.query("SELECT name, price FROM prices ORDER BY name", connection = "warehouse")["rows"]
-    platform.call("manage_resource", {
-        "action": "replace_content",
-        "reference": PRICES,
-        "content": json.encode([{"name": r["name"], "price": r["price"]} for r in rows]),
-    })
-```
-
-Two limits. Everything in a mounted folder is public on a public site, so nothing
-private goes in one. And what a release writes into its HTML (`_data`, layouts)
-cannot change without another release, so nothing that changes on its own goes there.
+A prefix with no `folder` goes back to the site's. Promote and rollback never change
+it, a rename keeps it, and removing the environment removes it. It changes what
+people see, so it is decided like a release: yours waits on a person anywhere but
+`dev`.
 
 ### Media folders
 
@@ -720,7 +688,8 @@ manage_site command=update site=marketing
 
 `media` is every mount, replacing the list (`[]` removes them all). A mounted file
 answers on every environment after the release's own files, so a release file at the
-same path wins, and it is public at a public domain: mounting publishes the
+same path wins, JSON, CSV and other text is sent compressed, a name carrying a
+content hash is kept by browsers, and it is public at a public domain: mounting publishes the
 folder, so it needs manage access to the site and read access to the folder. Publish,
 promote and rollback leave media alone, it counts toward no release limit, and a file
 replaced with `manage_resource replace_content` shows at once, and a file moved out

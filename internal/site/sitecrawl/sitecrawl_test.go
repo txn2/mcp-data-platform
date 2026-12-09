@@ -16,6 +16,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
 
@@ -457,7 +458,7 @@ func TestCrawl_ProgressReportsAndCanStop(t *testing.T) {
 	t.Run("told after each address", func(t *testing.T) {
 		s := serve(t, routes)
 		var pages, known []int
-		got, err := crawler(s).Crawl(context.Background(), Request{Start: s.URL, Progress: func(c sitesvc.CopyStats) bool {
+		got, err := crawler(s).Crawl(context.Background(), Request{Start: s.URL, Progress: func(c siteenv.CopyStats) bool {
 			p, k := c.Pages, c.Known
 			pages, known = append(pages, p), append(known, k)
 			return false
@@ -471,7 +472,7 @@ func TestCrawl_ProgressReportsAndCanStop(t *testing.T) {
 	t.Run("stops when told to", func(t *testing.T) {
 		s := serve(t, routes)
 		calls := 0
-		got, err := crawler(s).Crawl(context.Background(), Request{Start: s.URL, Progress: func(sitesvc.CopyStats) bool {
+		got, err := crawler(s).Crawl(context.Background(), Request{Start: s.URL, Progress: func(siteenv.CopyStats) bool {
 			calls++
 			return true
 		}})

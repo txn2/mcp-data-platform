@@ -36,6 +36,9 @@ type observedWriter struct {
 	subject string
 	start   time.Time
 	status  int
+	// slot is the limiter's name for the site, "" once given back.
+	slot            string
+	cached, refused bool
 }
 
 // observe names the request on its server span and returns the writer that
@@ -56,6 +59,7 @@ func (o *observedWriter) WriteHeader(code int) {
 	if o.status == 0 {
 		o.status = code
 	}
+	o.giveBack()
 	o.ResponseWriter.WriteHeader(code)
 }
 
@@ -64,6 +68,7 @@ func (o *observedWriter) Write(b []byte) (int, error) {
 	if o.status == 0 {
 		o.status = http.StatusOK
 	}
+	o.giveBack()
 	return o.ResponseWriter.Write(b) //nolint:wrapcheck // the writer's own error, passed through
 }
 
@@ -75,7 +80,40 @@ func (o *observedWriter) Flush() {
 // Unwrap lets http.ResponseController reach the writer underneath.
 func (o *observedWriter) Unwrap() http.ResponseWriter { return o.ResponseWriter }
 
+// take admits the request, or answers it 503 over a limit (#2965). The work is
+// what is limited, not the sending: a request's place is given back when its
+// answer begins, so a site's slow readers do not fill it.
+func (o *observedWriter) take() bool {
+	slot := o.kind + pathSep + o.subject
+	if o.g.limiter.Take(slot) {
+		o.slot = slot
+		return true
+	}
+	o.refused = true
+	h := o.Header()
+	h.Set("Retry-After", "1")
+	h.Set(hdrCache, "no-store")
+	http.Error(o, "this site is very busy; try again in a moment", http.StatusServiceUnavailable)
+	return false
+}
+
+func (o *observedWriter) giveBack() {
+	if o.slot != "" {
+		o.g.limiter.Done(o.slot)
+		o.slot = ""
+	}
+}
+
+// fromCache counts the request w answers as answered with a file this replica
+// held.
+func fromCache(w http.ResponseWriter) {
+	if o, ok := w.(*observedWriter); ok {
+		o.cached = true
+	}
+}
+
 func (o *observedWriter) done() {
+	o.giveBack()
 	status := o.status
 	if status == 0 {
 		status = http.StatusOK
@@ -83,5 +121,6 @@ func (o *observedWriter) done() {
 	took := time.Since(o.start)
 	o.g.deps.Metrics.RecordSiteRequest(o.r.Context(), o.kind, o.name, o.env, observability.HTTPStatusClass(status), took)
 	// The tally's key is the route's and nothing the request carried.
-	o.g.deps.Traffic.Record(sitetraffic.Key{Kind: o.kind, Subject: o.subject, Environment: o.env}, status, took)
+	o.g.deps.Traffic.Record(sitetraffic.Key{Kind: o.kind, Subject: o.subject, Environment: o.env},
+		sitetraffic.Answer{Status: status, Took: took, Cached: o.cached, Refused: o.refused})
 }

@@ -265,18 +265,19 @@ func TestPages_AnApplicationIsHeldAMomentByTheInjectedClock(t *testing.T) {
 	assert.Equal(t, reads+1, ph.apps.reads, "past it")
 }
 
-func TestPages_TheTableIsDroppedAtItsBound(t *testing.T) {
+func TestPages_TheTableGivesUpOneNameAtItsBound(t *testing.T) {
 	ph := newPageHarness()
 	ph.pages.mu.Lock()
 	ph.pages.appCache = map[string]appEntry{}
-	for i := range maxRoutes {
+	for i := range maxApps {
 		ph.pages.appCache["app"+strconv.Itoa(i)] = appEntry{}
 	}
 	ph.pages.mu.Unlock()
 	ph.get(hostShop, "/")
 	ph.pages.mu.Lock()
 	defer ph.pages.mu.Unlock()
-	assert.Len(t, ph.pages.appCache, 1)
+	assert.Len(t, ph.pages.appCache, maxApps, "a name read past the bound takes one held name's place")
+	assert.Contains(t, ph.pages.appCache, "shop")
 }
 
 func TestPages_TwoAssetsSharingANameAnswerToNeitherNameButEachToItsID(t *testing.T) {
@@ -714,7 +715,7 @@ func TestHandoff_WithSecureTheCookiesCarryTheHostPrefix(t *testing.T) {
 func TestHandoff_AVerifiedMappingCompletesOnItsOwnHost(t *testing.T) {
 	ph := newPageHarness()
 	ph.store.hosts[hostMapped] = &site.Route{Application: appShop, Hostname: hostMapped}
-	ph.store.added = append(ph.store.added, hostMapped)
+	ph.store.add(hostMapped)
 	ph.gateway.Invalidate(hostMapped)
 
 	state, loc := ph.signIn(t, hostMapped, "/")

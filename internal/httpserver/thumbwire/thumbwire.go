@@ -18,12 +18,14 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/contentviewer"
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitepages"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttiles"
 	"github.com/txn2/mcp-data-platform/internal/platform/thumbworker"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
+	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
@@ -65,14 +67,46 @@ const tileCacheBytes = 32 << 20
 // own over the same store, objects and media the serving layer reads, so a
 // tile shows the release as the environment's address serves it (#2681).
 func sitePage(p *platform.Platform) thumbworker.SitePage {
+	rel, ok := siteRelease(p)
+	if !ok {
+		return nil
+	}
+	return rel.Page
+}
+
+// BindCaptures gives the sites of a deployment with a renderer what a page of
+// one is captured with (#2949): a renderer and a gateway of their own, so a
+// capture shares neither with the tiles being drawn.
+func BindCaptures(p *platform.Platform, routes http.Handler) {
+	if p == nil || !p.Config().Thumbnails.IsEnabled() {
+		return
+	}
+	rel, ok := siteRelease(p)
+	if !ok {
+		return
+	}
+	renderer, err := NewRenderer(p.Config())
+	if err != nil {
+		slog.Warn("Pages cannot be captured", "error", err)
+		return
+	}
+	public := thumbworker.PublicFiles(routes)
+	p.Endpoints().Sites.Captures.Bind(renderer, func(ctx context.Context, route *site.Route, viewer *epform.Viewer, v tilepage.View) headless.Page {
+		return rel.Capture(ctx, route, viewer, v, public)
+	})
+}
+
+// siteRelease is where a drawn page of a site is read and served from, false
+// where the deployment serves none.
+func siteRelease(p *platform.Platform) (tilepage.Release, bool) {
 	e := p.Endpoints()
 	if e == nil || e.Sites == nil || !e.Sites.Serving() {
-		return nil
+		return tilepage.Release{}, false
 	}
 	rt := e.Sites
 	objects, ok := p.PortalS3Client().(sitegw.Objects)
 	if !ok {
-		return nil
+		return tilepage.Release{}, false
 	}
 	// A memory cache of its own and no disk (#2721): a file past what memory
 	// holds is read by range, so a large one costs the part a page is
@@ -90,7 +124,7 @@ func sitePage(p *platform.Platform) thumbworker.SitePage {
 	if u, err := url.Parse(p.Config().Portal.PublicBaseURL); err == nil {
 		host = u.Hostname()
 	}
-	return tilepage.Release{Store: rt.Store, Server: gw, PlatformHost: host, Owner: sitepages.TileOwner(p)}.Page
+	return tilepage.Release{Store: rt.Store, Server: gw, PlatformHost: host, Owner: sitepages.TileOwner(p)}, true
 }
 
 // ScriptTiles is the reader a script's tile is served from (#1909): the tile

@@ -25,6 +25,7 @@ func TestDescribe_OnePerPurpose(t *testing.T) {
 		PurposeCallHandler:         "version 2 of guard to run as a policy, transform or watch",
 		PurposeCallAllowance:       "3 addSubscribers call(s) on billing-api, which a policy held",
 		PurposeSiteApplication:     "environment prod of site marketing to be opened to anyone partner's identity provider signs in",
+		PurposeSiteFolder:          "environment prod of site marketing to serve /news/ from global:a to global:b; /faq/ from global:c to global:d",
 		PurposeApplicationIdentity: "the identity provider https://auth.example.com as client partner for environment prod of application partner",
 		PurposeApplicationRename:   "application orders-portal-dev to be renamed orders-portal",
 		PurposeScriptRename:        "automation sync-invoices-dev to be renamed sync-invoices",
@@ -44,6 +45,8 @@ func TestDescribe_OnePerPurpose(t *testing.T) {
 			r.ApplicationName = "partner"
 		case PurposeApplicationIdentity:
 			r.ApplicationName, r.Rendering = "partner", "https://auth.example.com as client partner"
+		case PurposeSiteFolder:
+			r.Rendering = "/news/ from global:a to global:b\n/faq/ from global:c to global:d"
 		case PurposeApplicationRename:
 			r.Rendering, r.Target = "orders-portal-dev", "orders-portal"
 		case PurposeScriptRename:

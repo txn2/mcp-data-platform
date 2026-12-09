@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/maphttp"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourceupload"
 	whreceiver "github.com/txn2/mcp-data-platform/internal/webhook/receiver"
 )
 
@@ -142,7 +143,7 @@ func credentialed(w http.ResponseWriter, r *http.Request, next http.Handler, tru
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
 		}
 	}
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", methodsFor(r.URL.Path))
 	w.Header().Set("Access-Control-Allow-Headers",
 		"Content-Type, Authorization, Accept, X-API-Key, "+
 			"Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID")
@@ -154,6 +155,17 @@ func credentialed(w http.ResponseWriter, r *http.Request, next http.Handler, tru
 		return
 	}
 	next.ServeHTTP(w, r)
+}
+
+// methodsFor is what a page on another origin may send to a path. An upload
+// link is its own credential, and takes no session, so any page that was given
+// one may PUT a file to it (#2954): an editor's photo need not pass through the
+// script behind the editor.
+func methodsFor(path string) string {
+	if strings.HasPrefix(path, resourceupload.RoutePrefix) {
+		return "PUT, OPTIONS"
+	}
+	return "GET, POST, DELETE, OPTIONS"
 }
 
 // ownCORSPrefixes are the routes that answer their own cross-origin

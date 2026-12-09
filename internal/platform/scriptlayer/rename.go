@@ -16,7 +16,7 @@ func (h *Handle) SetRenamer(r *scriptrename.Renamer) { h.renamer = r }
 // waits on a person changes nothing yet, and the record's other fields are
 // another update's.
 func (h *Handle) rename(ctx context.Context, req *mcp.CallToolRequest, input manageScriptInput) *mcp.CallToolResult {
-	if errResult := refuseScriptAuthoring(ctx, ToolNameManageScript+" "+cmdUpdate); errResult != nil {
+	if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: cmdUpdate}); errResult != nil {
 		return errResult
 	}
 	if h.renamer == nil {

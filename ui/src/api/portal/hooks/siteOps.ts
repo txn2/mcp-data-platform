@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
+import { folderAt, folderChanges, folderLibrary } from "./siteContent";
 import { useApprovals, type ApprovalRequest } from "./approvals";
 import type { Site, SiteEnvironment } from "./sites";
 import { apiFetch as adminFetch } from "../../admin/client";
@@ -34,6 +35,9 @@ export function useSiteNameCheck(input: string) {
 export interface TrafficTotals {
   requests: number;
   classes: Record<"2xx" | "3xx" | "4xx" | "5xx" | "other", number>;
+  /** Answered from memory, and refused because the site had too many at once (#2965). */
+  cached: number;
+  refused: number;
   p50_ms: number;
   p95_ms: number;
   p99_ms: number;
@@ -101,6 +105,12 @@ export function useRemoveSiteEnvironment(site: string) {
   });
 }
 
+/** Whether a prefix still serves another folder than the one asked for. */
+function foldersDiffer(site: Site, env: SiteEnvironment | undefined, prefix: string, to: string): boolean {
+  const now = folderAt(site, env, prefix);
+  return now !== undefined && folderLibrary(now) !== to.replace(/ as (pages|files)$/, "");
+}
+
 /** The newest approval per target and purpose (a promote names an environment, making public a domain), until carried out. */
 export function useApprovalForSite(site: Site): (ApprovalRequest & { target: string })[] {
   const { data } = useApprovals();
@@ -111,12 +121,19 @@ export function useApprovalForSite(site: Site): (ApprovalRequest & { target: str
     const held = newest.get(key);
     if (!held || r.created_at > held.created_at) newest.set(key, r as ApprovalRequest & { target: string });
   }
-  return [...newest.values()].filter((r) => {
-    const env = site.environments.find((e) => e.name === r.target);
-    if (r.status === "pending" || r.status === "denied") return true;
-    if (r.status !== "approved") return false;
-    if (r.purpose === "site_public") return site.domains.some((d) => d.hostname === r.target && !d.public);
-    if (r.purpose === "site_redirect") return env !== undefined && statusOf(env) !== "redirect";
-    return env?.release !== r.version;
-  });
+  return [...newest.values()].filter((r) => r.status === "pending" || r.status === "denied" || (r.status === "approved" && toCarryOut(site, r)));
 }
+
+/** Whether what an approved request asks for is still to be done. */
+function toCarryOut(site: Site, r: ApprovalRequest & { target: string }): boolean {
+  const env = site.environments.find((e) => e.name === r.target);
+  if (r.purpose === "site_public") return site.domains.some((d) => d.hostname === r.target && !d.public);
+  if (r.purpose === "site_redirect") return env !== undefined && statusOf(env) !== "redirect";
+  if (r.purpose === "site_application") return env !== undefined && env.access !== "application";
+  if (r.purpose === "site_folder") return folderChanges(r.rendering).some((c) => foldersDiffer(site, env, c.prefix, c.to));
+  return env?.release !== r.version;
+}
+
+export * from "./siteContent";
+export * from "./siteDomains";
+export * from "./siteRouting";

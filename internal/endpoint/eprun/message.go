@@ -40,6 +40,11 @@ const tokenChars = "!#$%&'*+-.^_`|~" // #nosec G101 -- the RFC 9110 token punctu
 // marked tile_draw, so a draw is told apart from the owner's own visit.
 const AuthTypeSiteTile = "site_tile"
 
+// AuthTypeSiteCapture is the AuthType of a caller a page is captured as
+// (#2949): the person who asked for the picture. The run writes nothing
+// (scriptsession.WithNoWrites), and its audit row is marked page_capture.
+const AuthTypeSiteCapture = "site_capture"
+
 // AuthTypeApplication is the AuthType of a person an application
 // environment's own identity provider signed in (#2878): never a platform
 // user, with no persona, administrator or API key.
