@@ -77,15 +77,18 @@ func TestRedact_ReplacesEachShape(t *testing.T) {
 	const r = "[REDACTED]"
 	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END PRIVATE KEY-----"
 	cases := map[string]struct{ in, want string }{
-		"a private key and its body":   {"key: " + pem + " done", "key: " + r + " done"},
-		"a private key cut before END": {"-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq", r},
-		"a bearer token":               {"Authorization: Bearer abcdefghijklmnopqrstuvwx", "Authorization: " + r},
-		"a provider token":             {"use ghp_abcdefghijklmnopqrstuvwxyz0123 now", "use " + r + " now"},
-		"a signed web token":           {"eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4f", r},
-		"credentials in a URL":         {"postgres://ann:hunter22@db/x", "postgres://%5BREDACTED%5D@db/x"},
-		"an assignment":                {"note password=hunter22x end", "note " + r + " end"},
-		"a value its key already hid":  {"api_key=" + r, "api_key=" + r},
-		"text holding no credential":   {"billing code NW-204", "billing code NW-204"},
+		"a private key and its body":        {"key: " + pem + " done", "key: " + r + " done"},
+		"a private key cut before END":      {"-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq", r},
+		"a bearer token":                    {"Authorization: Bearer abcdefghijklmnopqrstuvwx", "Authorization: " + r},
+		"a provider token":                  {"use ghp_abcdefghijklmnopqrstuvwxyz0123 now", "use " + r + " now"},
+		"a signed web token":                {"eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4f", r},
+		"credentials in a URL":              {"postgres://ann:hunter22@db/x", "postgres://%5BREDACTED%5D@db/x"},
+		"an assignment":                     {"note password=hunter22x end", "note " + r + " end"},
+		"a value its key already hid":       {"api_key=" + r, "api_key=" + r},
+		"text holding no credential":        {"billing code NW-204", "billing code NW-204"},
+		"a stored secret's placeholder":     {"Authorization: Bearer {{secret:stripe-key}}", "Authorization: Bearer {{secret:stripe-key}}"},
+		"an authenticator placeholder":      {"password={{totp:okta-seed}}", "password={{totp:okta-seed}}"},
+		"a credential beside a placeholder": {"password=hunter22x then {{secret:k}}", r + " then {{secret:k}}"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

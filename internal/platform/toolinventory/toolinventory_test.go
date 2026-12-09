@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/pkg/query"
@@ -108,6 +109,19 @@ func TestVerifyCoversThePlatformsOwnTools(t *testing.T) {
 	err := Verify(context.Background(), d)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "platform: platform_info")
+}
+
+// A tool registered when the HTTP routes mount (manage_project, #2892) is
+// named before it is registered: the check runs first, so its absence is not
+// a failure, and it still claims its listing once registered.
+func TestVerifyExpectsALateToolToBeAbsent(t *testing.T) {
+	t.Parallel()
+	d := newDeps(t,
+		inventoryToolkit{kind: "graphql", name: "gql", named: []string{"graphql_query"}, register: []string{"graphql_query"}},
+		PlatformTool{Name: "manage_project", Kind: "platform", Late: true},
+	)
+	require.NoError(t, Verify(context.Background(), d))
+	assert.Empty(t, unclaimed(d, []string{"manage_project"}), "a late tool claims its listing")
 }
 
 // The leak direction warns rather than failing: a name on the server that

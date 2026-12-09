@@ -54,6 +54,11 @@ const (
 // a persona was granted adds it to the toolkits' tools.
 const ToolManageSite = "manage_site"
 
+// ToolManageProject is the projects tool (#2892), registered on the platform
+// wherever there is a database, and named here so the platform lists it among
+// its own tools and a persona's rules grant or deny it.
+const ToolManageProject = "manage_project"
+
 // PortalGrants is tools, the persona's toolkit tools, with the platform-level
 // tool the portal's defaults also read from when the persona is allowed it.
 func PortalGrants(p *Persona, tools []string) []string {

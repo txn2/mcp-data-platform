@@ -100,8 +100,32 @@ var urlCreds = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]
 // Redact is text with every credential shape replaced by replacement, and
 // whether it replaced any (#2892): what a store that keeps text it did not
 // check, such as an audit row, keeps in place of a credential. A match that
-// already holds replacement (a value redacted by its key) is left alone.
+// already holds replacement (a value redacted by its key) is left alone, and
+// so is one holding a stored secret's placeholder ({{secret:<name>}},
+// {{totp:<name>}}), which names a secret and never holds its value (#2051).
 func Redact(text, replacement string) (string, bool) {
+	if !strings.Contains(text, "{{") {
+		return redactShapesIn(text, replacement)
+	}
+	var out strings.Builder
+	changed, last := false, 0
+	for _, loc := range placeholders.FindAllStringIndex(text, -1) {
+		part, c := redactShapesIn(text[last:loc[0]], replacement)
+		_, _ = out.WriteString(part)
+		_, _ = out.WriteString(text[loc[0]:loc[1]])
+		changed, last = changed || c, loc[1]
+	}
+	part, c := redactShapesIn(text[last:], replacement)
+	_, _ = out.WriteString(part)
+	return out.String(), changed || c
+}
+
+// placeholders are a stored secret's placeholders, {{secret:<name>}} and
+// {{totp:<name>}}: each names a secret and never holds its value.
+var placeholders = regexp.MustCompile(`\{\{(?:secret|totp):[^{}]*\}\}`)
+
+// redactShapesIn replaces every credential shape in text.
+func redactShapesIn(text, replacement string) (string, bool) {
 	changed := false
 	lower := strings.ToLower(text)
 	for _, shape := range redactShapes {

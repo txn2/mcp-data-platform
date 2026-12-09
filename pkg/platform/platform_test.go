@@ -3079,7 +3079,7 @@ func TestInjectToolkitPlatformConfig_Elicitation(t *testing.T) {
 
 		p.injectToolkitPlatformConfig()
 
-		instances := p.trinoInstanceConfigs()
+		instances := trinoInstancesOf(p)
 		primaryCfg, ok := instances["primary"].(map[string]any)
 		if !ok {
 			t.Fatal("primary instance config not found")
@@ -3136,7 +3136,7 @@ func TestInjectToolkitPlatformConfig_Elicitation(t *testing.T) {
 
 		p.injectToolkitPlatformConfig()
 
-		instances := p.trinoInstanceConfigs()
+		instances := trinoInstancesOf(p)
 		trustedCfg, ok := instances["trusted"].(map[string]any)
 		if !ok {
 			t.Fatal("trusted instance config not found")
@@ -3181,7 +3181,7 @@ func TestInjectToolkitPlatformConfig_Elicitation(t *testing.T) {
 
 		p.injectToolkitPlatformConfig()
 
-		instances := p.trinoInstanceConfigs()
+		instances := trinoInstancesOf(p)
 		primaryCfg, ok := instances["primary"].(map[string]any)
 		if !ok {
 			t.Fatal("primary instance config not found")
@@ -4638,4 +4638,11 @@ func TestCaptureProvenanceWithoutAnAuditStore(t *testing.T) {
 	if capture.CapturedAt.IsZero() {
 		t.Error("a capture must carry the moment it was taken")
 	}
+}
+
+// trinoInstancesOf is the Trino kind's instances map in p's config.
+func trinoInstancesOf(p *Platform) map[string]any {
+	kind, _ := p.config.Toolkits[toolkitKindTrino].(map[string]any)
+	instances, _ := kind[cfgKeyInstances].(map[string]any)
+	return instances
 }

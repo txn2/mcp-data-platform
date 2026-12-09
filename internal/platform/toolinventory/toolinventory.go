@@ -39,6 +39,9 @@ const clientName = "tool-inventory-check"
 type PlatformTool struct {
 	Name string
 	Kind string
+	// Late is a tool registered when the HTTP routes mount, after this
+	// check runs: it claims its listing, and its absence here is expected.
+	Late bool
 }
 
 // Deps is what the comparison reads.
@@ -119,7 +122,7 @@ func unregistered(d Deps, held map[string]bool) []string {
 		}
 	}
 	for _, pt := range d.PlatformTools {
-		if held[pt.Name] || !d.visible(pt.Name) {
+		if pt.Late || held[pt.Name] || !d.visible(pt.Name) {
 			continue
 		}
 		missing = append(missing, fmt.Sprintf("%s: %s", pt.Kind, pt.Name))

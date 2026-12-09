@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
 type actorKey struct{}
@@ -164,4 +165,13 @@ func TestManageProject_Refusals(t *testing.T) {
 	assert.Contains(t, textOf(res), "external persona")
 	assert.Contains(t, Message(assert.AnError, "x"), "could not be read or changed")
 	(&Tool{}).Register(nil)
+}
+
+// TestToolNameIsThePlatformsName: the platform names manage_project among its
+// own tools through pkg/persona, so a persona's rules grant or deny it; the
+// two spellings are one name.
+func TestToolNameIsThePlatformsName(t *testing.T) {
+	if ToolName != persona.ToolManageProject {
+		t.Fatalf("ToolName = %q, persona.ToolManageProject = %q", ToolName, persona.ToolManageProject)
+	}
 }

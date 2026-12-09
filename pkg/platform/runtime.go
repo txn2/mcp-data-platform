@@ -124,7 +124,7 @@ func toolInventoryDeps(ctx context.Context, p *Platform) toolinventory.Deps {
 	own := p.PlatformTools()
 	platformTools := make([]toolinventory.PlatformTool, 0, len(own))
 	for _, pt := range own {
-		platformTools = append(platformTools, toolinventory.PlatformTool{Name: pt.Name, Kind: pt.Kind})
+		platformTools = append(platformTools, toolinventory.PlatformTool{Name: pt.Name, Kind: pt.Kind, Late: pt.Late})
 	}
 	return toolinventory.Deps{
 		Server:        p.mcpServer,
