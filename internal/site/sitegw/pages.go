@@ -143,6 +143,8 @@ type appEntry struct {
 	app    *application.Application // nil: the name is no application
 	assets map[string]*portaldomain.Asset
 	until  time.Time
+	// gen is the generation it was read at.
+	gen uint64
 }
 
 func (p *Pages) now() time.Time {
@@ -183,7 +185,8 @@ func (p *Pages) application(ctx context.Context, name string) *appEntry {
 	if entry, ok := p.cachedApp(name); ok {
 		return entry.found()
 	}
-	v, _, _ := p.loads.Do(name, func() (any, error) {
+	// A load begun before a change is joined by nobody after it.
+	v, _, _ := p.loads.Do(fmt.Sprintf("%d %s", p.generation(), name), func() (any, error) {
 		if entry, ok := p.cachedApp(name); ok {
 			return entry, nil
 		}
@@ -201,17 +204,29 @@ func (e appEntry) found() *appEntry {
 	return &e
 }
 
-// cachedApp is the entry held for name while it is fresh.
+// generation counts the changes this replica knows of, an application's name
+// among them.
+func (p *Pages) generation() uint64 {
+	if p.gateway == nil {
+		return 0
+	}
+	return p.gateway.deps.Routes.Generation()
+}
+
+// cachedApp is the entry held for name while it is fresh. One read before a
+// change is not: its name may be another application's by now, and a route
+// read since would hand it that application's visitors (#2875).
 func (p *Pages) cachedApp(name string) (appEntry, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	entry, ok := p.appCache[name]
-	return entry, ok && p.now().Before(entry.until)
+	return entry, ok && entry.gen == p.generation() && p.now().Before(entry.until)
 }
 
 // loadApp reads the application and its assets and holds the entry; a name
 // the store does not hold is held as none, and a failed read is not held.
 func (p *Pages) loadApp(ctx context.Context, name string) appEntry {
+	gen := p.generation()
 	a, err := p.Apps.GetByName(ctx, name)
 	var built appEntry
 	switch {
@@ -223,6 +238,7 @@ func (p *Pages) loadApp(ctx context.Context, name string) appEntry {
 	default:
 		built = appEntry{app: a, assets: p.loadAssets(ctx, a), until: p.now().Add(appTTL)}
 	}
+	built.gen = gen
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.appCache == nil {

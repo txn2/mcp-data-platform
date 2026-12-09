@@ -159,9 +159,11 @@ func TestIssue2955_AFileIsAPageWithNoRelease(t *testing.T) {
 
 	c.call("manage_resource", map[string]any{"action": "delete", "reference": "mcp:resource:" + id, "force": true})
 	gone2955(t, s, "/posts/launch/")
-	if r := getMedia2591(t, s, "/", nil); strings.Contains(r.body, "Launch") {
-		t.Errorf("the listing still holds the deleted record: %s", r.body)
-	}
+	// Polled: the request may reach the replica that did not answer the last.
+	pollUntil2518(t, func() (pageResponse, bool) {
+		r := getMedia2591(t, s, "/", nil)
+		return r, r.status == http.StatusOK && !strings.Contains(r.body, "Launch")
+	})
 }
 
 // A site that moves a collection from _data to a content folder serves the same

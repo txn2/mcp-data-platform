@@ -87,6 +87,7 @@ func TestHeld_AMoveOnThisReplicaIsNeverOutlived(t *testing.T) {
 func TestHeld_PathsAndHostsThatDoNotExistEvictNothingThatDoes(t *testing.T) {
 	h := newHarness(Deps{Config: siteconfig.Config{Cache: siteconfig.CacheConfig{MemoryBytes: 1 << 20}}, Routes: &sitecache.Changes{}})
 	h.mapHost(baseRelease(h))
+	clockAt(h.gateway, time.Now())
 	h.get(testSiteHost, "/")
 	reads := h.store.routeHostReads
 	for i := range 2000 {
@@ -160,9 +161,13 @@ func (m *sizedMedia) Find(_ context.Context, _ site.Mount, rel string) (*MediaFi
 func TestMedia_AMountedFileIsHeldAndCompressed(t *testing.T) {
 	h, m := bigMedia(t)
 	for _, enc := range []string{"br", "gzip"} {
-		rec := h.do(http.MethodGet, testSiteHost, "/content/listings.json", http.Header{headerAcceptEnc: {enc}})
+		// A file not yet compressed is sent as it is after compressWait.
+		var rec *httptest.ResponseRecorder
+		require.Eventually(t, func() bool {
+			rec = h.do(http.MethodGet, testSiteHost, "/content/listings.json", http.Header{headerAcceptEnc: {enc}})
+			return rec.Header().Get(headerContentEnc) == enc
+		}, 30*time.Second, 5*time.Millisecond)
 		require.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, enc, rec.Header().Get(headerContentEnc))
 		assert.Less(t, rec.Body.Len(), len(m.body)/10)
 		assert.Contains(t, rec.Header().Values(hdrVary), headerAcceptEnc)
 		assert.Equal(t, "application/json", rec.Header().Get(hdrType))

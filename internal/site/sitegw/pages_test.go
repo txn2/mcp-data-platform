@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 )
 
 const (
@@ -263,6 +264,21 @@ func TestPages_AnApplicationIsHeldAMomentByTheInjectedClock(t *testing.T) {
 	ph.expireApps()
 	ph.get(hostShop, "/")
 	assert.Equal(t, reads+1, ph.apps.reads, "past it")
+}
+
+// A name freed by a rename and taken by another application: the entry read
+// before is not what the route read since is answered from (#2875).
+func TestPages_AnEntryReadBeforeAChangeIsNotAnsweredFrom(t *testing.T) {
+	ph := newPageHarness()
+	changes := &sitecache.Changes{}
+	ph.pages.gateway.deps.Routes = changes
+	first := ph.pages.application(t.Context(), appShop)
+	require.NotNil(t, first)
+
+	ph.apps.byName[appShop] = &application.Application{ID: "taker", Name: appShop}
+	assert.Equal(t, first.app.ID, ph.pages.application(t.Context(), appShop).app.ID, "held while nothing is known to have changed")
+	changes.Changed()
+	assert.Equal(t, "taker", ph.pages.application(t.Context(), appShop).app.ID)
 }
 
 func TestPages_TheTableGivesUpOneNameAtItsBound(t *testing.T) {

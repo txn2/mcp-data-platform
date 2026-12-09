@@ -41,7 +41,7 @@ func TestIssue2956_AMountedFileIsHeldAndCompressed(t *testing.T) {
 	for _, enc := range []string{"br", "gzip"} {
 		r := pollUntil2518(t, func() (pageResponse, bool) {
 			r := getMedia2591(t, s, "/content/news.json", map[string]string{"Accept-Encoding": enc})
-			return r, r.status == http.StatusOK
+			return r, r.status == http.StatusOK && r.header.Get("Content-Encoding") == enc
 		})
 		if r.header.Get("Content-Encoding") != enc || !strings.Contains(r.header.Get("Vary"), "Accept-Encoding") || len(r.body) > 600 {
 			t.Errorf("%s: %d bytes, %v", enc, len(r.body), r.header)

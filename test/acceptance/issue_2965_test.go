@@ -49,17 +49,23 @@ func TestIssue2965_APublicPageOutlivesTheDatabase(t *testing.T) {
 	private := s.host("dev")
 	cookie := signIn2604(t, private, emailAdminKC2604, passAdminKC2604)
 	opens2604(t, private, cookie, "v1")
-	for _, p := range []string{"/", "/missing"} {
-		onHost(t, public, http.MethodGet, p, nil, "")
+	// Each replica holds what it has itself served.
+	served := replicas(t)
+	for _, rep := range served {
+		for _, p := range []string{"/", "/missing"} {
+			onHostAt2878(t, rep.base, public, http.MethodGet, p, nil)
+		}
 	}
 
 	resume := pauseDatabase2965(t)
 	time.Sleep(3 * time.Second) // past every bound a route is held for while the database answers
-	for p, want := range map[string]int{"/": http.StatusOK, "/missing": http.StatusNotFound} {
-		start := time.Now()
-		r := onHost(t, public, http.MethodGet, p, nil, "")
-		if r.status != want || time.Since(start) > 2*time.Second {
-			t.Errorf("public %s with the database stalled: %d after %s", p, r.status, time.Since(start))
+	for _, rep := range served {
+		for p, want := range map[string]int{"/": http.StatusOK, "/missing": http.StatusNotFound} {
+			start := time.Now()
+			r := onHostAt2878(t, rep.base, public, http.MethodGet, p, nil)
+			if r.status != want || time.Since(start) > 2*time.Second {
+				t.Errorf("%s: public %s with the database stalled: %d after %s", rep.name, p, r.status, time.Since(start))
+			}
 		}
 	}
 	if r := onHost(t, private, http.MethodGet, "/", withCookie2559(cookie), ""); r.status == http.StatusOK || strings.Contains(r.body, "v1") {
