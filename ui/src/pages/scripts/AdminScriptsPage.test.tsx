@@ -11,6 +11,7 @@ vi.mock("@/api/portal/hooks/projects", async (importOriginal) => ({
   useProjects: () => ({ data: { projects: [] } }),
   useItemProjects: () => ({ data: { projects: [] } }),
   useItemsProjects: () => ({ data: {} }),
+  useProjectCounts: () => ({ data: undefined }),
   useProjectKindItems: () => ({ data: [] }),
   useProjectKnowledge: () => ({ data: { pages: [] } }),
   useLinkToProject: () => ({ mutateAsync: vi.fn(), isPending: false }),

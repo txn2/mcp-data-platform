@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projecthttp"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
@@ -92,6 +93,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	listen(p.Config().Database.DSN, reach)
 	knowledgepage.SetProjectScope(pageScope(reg, isAdmin, reach))
 	resource.InstallProjectFolderRule(folderRule(reg, reach))
+	linkfilter.Install(listFilter(svc, reg, isAdmin))
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
 	(&projecttool.Tool{
 		Service:  svc,
@@ -299,4 +301,20 @@ func (r *reach) of(ctx context.Context, email string, personas []string) (read, 
 	r.held[key] = reachEntry{read: read, write: write, at: time.Now()}
 	r.mu.Unlock()
 	return read, write
+}
+
+// listFilter answers each kind's list tool which items a project holds
+// (#2990), for the caller of the tool call, refusing as manage_project does.
+func listFilter(svc *project.Service, reg *persona.Registry, isAdmin func([]string) bool) linkfilter.Source {
+	return func(ctx context.Context, id, kind string, sub bool) ([]string, error) {
+		a, ok := actorOf(ctx, reg, isAdmin)
+		if !ok {
+			return nil, &project.RefusedError{Msg: projecttool.Message(project.ErrNotFound, id)}
+		}
+		ids, err := svc.LinkedIDs(ctx, a, id, kind, sub)
+		if err != nil {
+			return nil, &project.RefusedError{Msg: projecttool.Message(err, id)}
+		}
+		return ids, nil
+	}
 }

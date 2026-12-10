@@ -71,6 +71,7 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("GET "+base+"/{id}/knowledge/{page}", a.readPage)
 	route("GET /api/v1/portal/project-fields", a.fields)
 	route("GET /api/v1/portal/item-projects", a.projectsOf)
+	route("GET /api/v1/portal/project-counts", a.counts)
 	route("GET /api/v1/portal/project-connections", a.connections)
 	if adminWrap != nil {
 		mux.Handle("PUT /api/v1/admin/project-fields", adminWrap(http.HandlerFunc(a.saveField)))
@@ -640,6 +641,33 @@ func (a *API) projectsOf(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := a.Service.ProjectsOf(r.Context(), actor, q.Get(queryKind), q.Get("item"))
 	answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
+}
+
+// counts handles GET /api/v1/portal/project-counts.
+//
+// @Summary      Count each project's items of a kind
+// @Description  For each active project the caller is on, how many items of the kind linked to it the caller can open, its sub-projects' included unless sub=0 (#2990): the counts the Project filter shows.
+// @Tags         Projects
+// @Produce      json
+// @Param        kind  query  string  true   "The kind counted"
+// @Param        sub   query  string  false  "0 leaves out sub-projects' items"
+// @Success      200  {object}  ProjectCounts
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/project-counts [get]
+func (a *API) counts(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	c, err := a.Service.KindCounts(r.Context(), actor, q.Get(queryKind), q.Get("sub") != "0")
+	answer(w, r, http.StatusOK, ProjectCounts{Counts: c}, err)
+}
+
+// ProjectCounts is each project's count of the asked kind, by project id.
+type ProjectCounts struct {
+	Counts map[string]int `json:"counts"`
 }
 
 // ItemsProjects is each asked item's projects, by item id.

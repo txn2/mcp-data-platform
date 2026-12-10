@@ -34,7 +34,7 @@ export function KnowledgePageList({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CorpusCount total={browse.total} tag={searching ? "" : tag} />
         <div className="flex flex-wrap items-center gap-2">
-          <ProjectFilter value={projects.param} onChange={projects.setParam} />
+          <ProjectFilter kind="knowledge_page" value={projects.param} onChange={projects.setParam} />
           <ViewToggle value={browse.view} onChange={browse.setView} />
           {canEdit && (
             <>

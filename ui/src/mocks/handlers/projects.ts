@@ -17,7 +17,7 @@ import type {
 //   PUT/DELETE /portal/projects/:id/members
 //   POST/DELETE /portal/projects/:id/links, POST /portal/projects/:id/relations, DELETE .../relations/:other
 //   GET/POST /portal/projects/:id/knowledge, GET .../knowledge/:page
-//   GET /portal/project-fields, GET /portal/item-projects
+//   GET /portal/project-fields, GET /portal/item-projects, GET /portal/project-counts
 //   PUT /admin/project-fields, DELETE /admin/project-fields/:id
 
 const PORTAL = "/api/v1/portal";
@@ -262,6 +262,19 @@ export const projectHandlers = [
     }
     const projects = [...store.values()].filter((s) => s.links.some((l) => l.kind === q.get("kind") && l.item === q.get("item"))).map((s) => s.summary);
     return HttpResponse.json({ projects });
+  }),
+  http.get(`${PORTAL}/project-counts`, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const kind = q.get("kind");
+    const sub = q.get("sub") !== "0";
+    const within = (id: string): string[] => [id, ...(sub ? [...store.values()].filter((c) => c.summary.parent_id === id).flatMap((c) => within(c.summary.id)) : [])];
+    const counts: Record<string, number> = {};
+    for (const s of store.values()) {
+      if (s.summary.status !== "active") continue;
+      const items = new Set(within(s.summary.id).flatMap((id) => (store.get(id)?.links ?? []).filter((l) => l.kind === kind).map((l) => l.item)));
+      counts[s.summary.id] = items.size;
+    }
+    return HttpResponse.json({ counts });
   }),
   http.put(`${ADMIN}/project-fields`, async ({ request }) => {
     const body = (await request.json()) as Partial<ProjectField> & { label: string; type: ProjectField["type"] };

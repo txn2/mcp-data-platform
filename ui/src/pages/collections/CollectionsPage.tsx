@@ -76,7 +76,7 @@ export function CollectionsPage({ onNavigate }: Props) {
       />
 
       <div className="flex justify-end empty:hidden">
-        <ProjectFilter value={projects.param} onChange={projects.setParam} />
+        <ProjectFilter kind="collection" value={projects.param} onChange={projects.setParam} />
       </div>
 
       {projects.scoped && <ProjectScopedList kind="collection" param={projects.param} noun="collections" onNavigate={onNavigate} />}

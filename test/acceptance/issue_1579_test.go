@@ -267,7 +267,7 @@ func TestIssue1579_ARunDoesNotOwnAnotherOwnersSameNamedScriptsOutput(t *testing.
 	if status, _ := refused["status"].(string); status != "failed" {
 		t.Fatalf("a run of the peer's daily-sales wrote over the owner's output: %v", refused)
 	}
-	if failure, _ := refused["error"].(string); !strings.Contains(failure, "your own assets") {
+	if failure, _ := refused["error"].(string); !strings.Contains(failure, "hold no editor share") {
 		t.Fatalf("the refusal did not come from the ownership check: %q", failure)
 	}
 
@@ -276,7 +276,7 @@ func TestIssue1579_ARunDoesNotOwnAnotherOwnersSameNamedScriptsOutput(t *testing.
 	_, text, err := c.peer.callRaw("manage_asset", map[string]any{
 		"action": "update", "asset_id": c.ownerAsset, "description": "by hand",
 	})
-	if err == nil && !strings.Contains(text, "your own assets") {
+	if err == nil && !strings.Contains(text, "hold no editor share") {
 		t.Fatalf("the premise fails: the peer can write over the owner's asset by hand: %q", text)
 	}
 

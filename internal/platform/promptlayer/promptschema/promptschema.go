@@ -9,8 +9,10 @@
 package promptschema
 
 import (
+	"maps"
 	"sort"
 
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -171,6 +173,9 @@ func ManagePrompt(commands []string) any {
 		"additionalProperties": false,
 	}
 	addPatchProperties(schema)
+	if props, ok := schema["properties"].(map[string]any); ok {
+		maps.Copy(props, linkfilter.Properties("prompts (list)"))
+	}
 	return schema
 }
 

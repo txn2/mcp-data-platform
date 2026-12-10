@@ -11,7 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { ProjectFilter, ProjectScopedList, useProjectListing, type ProjectListing } from "@/components/projects/ProjectListing";
+import {
+  GroupHeading,
+  GroupToggle,
+  ProjectFilter,
+  ProjectScopedList,
+  groupByProject,
+  useGroupByProject,
+  useProjectListing,
+  type ProjectListing,
+} from "@/components/projects/ProjectListing";
 import { RowProjects } from "@/components/projects/RowProjects";
 import { SiteTable } from "./SiteList";
 import { ReplicasSection } from "./SiteTraffic";
@@ -64,6 +73,7 @@ export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }
   const { data, isLoading, error } = useSitePage(search.query, search.offset);
   const [creating, setCreating] = useState(false);
   const projects = useProjectListing("site", siteNames(data));
+  const [grouped, setGrouped] = useGroupByProject("sites");
   const open = (site: string) => onNavigate(`/sites/${encodeURIComponent(site)}`);
   const newSite = data?.can_create ? (
     <Button size="sm" onClick={() => setCreating(true)}>
@@ -86,7 +96,8 @@ export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }
               value={search.typed}
               onChange={(e) => search.setTyped(e.target.value)}
             />
-            <ProjectFilter value={projects.param} onChange={projects.setParam} />
+            <ProjectFilter kind="site" value={projects.param} onChange={projects.setParam} />
+            <GroupToggle on={grouped} onChange={setGrouped} />
             {newSite}
           </div>
         }
@@ -94,6 +105,7 @@ export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }
         <SitesBody
           list={data}
           projects={projects}
+          grouped={grouped}
           onNavigate={onNavigate}
           loading={isLoading}
           error={error}
@@ -130,9 +142,11 @@ function SitesBody({
   offset,
   onPage,
   projects,
+  grouped,
   onNavigate,
 }: {
   projects: ProjectListing;
+  grouped: boolean;
   onNavigate: (path: string) => void;
   list?: SiteList;
   loading: boolean;
@@ -175,15 +189,28 @@ function SitesBody({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">A new site starts with dev, its working copy, and prod, on its main address. Promote releases one step at a time when people should use them.</p>
-      <SiteTable
-        list={{ ...list, sites: list.sites.filter((s) => projects.keep(s.name)) }}
-        onOpen={onOpen}
-        query={query}
-        extra={(s) => <RowProjects kind="site" id={s.name} name={s.name} refs={projects.tags[s.name]} onNavigate={onNavigate} inline />}
-      />
+      {siteGroups(list, projects, grouped).map((g) => (
+        <div key={g.id} className="space-y-1">
+          {grouped && <GroupHeading group={g} onNavigate={onNavigate} />}
+          <SiteTable
+            list={{ ...list, sites: g.rows }}
+            onOpen={onOpen}
+            query={query}
+            extra={(s) => (
+              <RowProjects kind="site" id={s.name} name={s.name} refs={projects.tags[s.name]} onNavigate={onNavigate} inline offerAdd={grouped && g.id === ""} />
+            )}
+          />
+        </div>
+      ))}
       <SitesPager total={list.total} shown={list.sites.length} offset={offset} query={query} onPage={onPage} />
     </div>
   );
+}
+
+/** siteGroups is the sites a page lists, one group per project when grouped (#2990), else one. */
+function siteGroups(list: SiteList, projects: ProjectListing, grouped: boolean) {
+  const kept = list.sites.filter((s) => projects.keep(s.name));
+  return grouped ? groupByProject(kept, (s) => s.name, projects.tags) : [{ id: "-", title: "", rows: kept }];
 }
 
 /** SitesPager says which sites the page shows and moves between pages. */

@@ -219,6 +219,15 @@ export function useItemsProjects(kind: ProjectKind, ids: string[]) {
   });
 }
 
+/** useProjectCounts is, per project the reader is on, how many items of kind they can open in it, its sub-projects' included when sub is on (#2990). */
+export function useProjectCounts(kind: ProjectKind | undefined, sub: boolean) {
+  return useQuery({
+    queryKey: [...key, "counts", kind, sub],
+    queryFn: () => apiFetch<{ counts: Record<string, number> }>(`/project-counts?kind=${kind}${sub ? "" : "&sub=0"}`).then((r) => r.counts ?? {}),
+    enabled: !!kind,
+  });
+}
+
 /** useProjectKindItems is the items of one kind linked to a project, and its sub-projects' when sub is on (#2990). */
 export function useProjectKindItems(id: string, kind: ProjectKind, sub: boolean) {
   return useQuery({

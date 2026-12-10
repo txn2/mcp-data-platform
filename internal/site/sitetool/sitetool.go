@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -84,6 +86,8 @@ type File struct {
 // Input is the tool's arguments.
 type Input struct {
 	Command string `json:"command"`
+	// Filter narrows list to a project (#2990).
+	linkfilter.Filter
 	// Query, Limit and Offset narrow and page list (#2658).
 	Query       string `json:"query,omitempty"`
 	Limit       int    `json:"limit,omitempty"`
@@ -417,6 +421,7 @@ func schema() map[string]any {
 	}
 	if props, ok := out[keyProps].(map[string]any); ok {
 		captureSchema(props)
+		maps.Copy(props, linkfilter.Properties("sites (list)"))
 	}
 	return out
 }
@@ -964,7 +969,13 @@ func listSites(ctx context.Context, s *sitesvc.Service, in Input) (any, error) {
 	for _, d := range domains {
 		bySite[d.SiteID] = append(bySite[d.SiteID], d)
 	}
-	list = slices.DeleteFunc(list, func(st site.Site) bool { return !site.Matches(&st, bySite[st.ID], in.Query) })
+	ids, narrows, err := in.IDs(ctx, linkfilter.KindSite)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // worded for the caller
+	}
+	list = slices.DeleteFunc(list, func(st site.Site) bool {
+		return !site.Matches(&st, bySite[st.ID], in.Query) || !linkfilter.Keep(ids, narrows, st.Name)
+	})
 	total := len(list)
 	list = pageOf(list, in.Offset, in.Limit)
 	at := s.Addressing()

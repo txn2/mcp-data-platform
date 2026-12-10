@@ -13,14 +13,16 @@ export function ProjectedScripts({
   const kept = rows.filter((r) => projects.keep(r.script.id));
   const groups = grouped ? groupByProject(kept, (r) => r.script.id, projects.tags) : [{ id: "-", title: "", rows: kept }];
   return (
-    <RowProjectsContext.Provider value={{ kind: "automation", tags: projects.tags, onNavigate: section.onNavigate }}>
+    <>
       {groups.map((g) => (
-        <div key={g.id} className="space-y-1">
-          {grouped && <GroupHeading group={g} onNavigate={section.onNavigate} />}
-          <ScriptsSection rows={g.rows} {...section} />
-        </div>
+        <RowProjectsContext.Provider key={g.id} value={{ kind: "automation", tags: projects.tags, onNavigate: section.onNavigate, offerAdd: grouped && g.id === "" }}>
+          <div className="space-y-1">
+            {grouped && <GroupHeading group={g} onNavigate={section.onNavigate} />}
+            <ScriptsSection rows={g.rows} {...section} />
+          </div>
+        </RowProjectsContext.Provider>
       ))}
-    </RowProjectsContext.Provider>
+    </>
   );
 }
 

@@ -83,9 +83,16 @@ func Toolkits(reg *registry.Registry) []*graphqlkit.Toolkit {
 // Every step is nil-safe and idempotent, so Wire is safe to call once
 // per boot whatever the deployment is missing.
 func Wire(ctx context.Context, d Deps) {
+	Hydrate(ctx, Attach(d))
+}
+
+// Attach is Wire's first half: every live graphql toolkit given what it
+// needs to answer a call, returned for Hydrate. A call made before Hydrate
+// has read a connection's schema waits for it (#2707).
+func Attach(d Deps) []*graphqlkit.Toolkit {
 	toolkits := Toolkits(d.Registry)
 	if len(toolkits) == 0 {
-		return
+		return nil
 	}
 	var store *graphqlstore.Store
 	if d.DB != nil {
@@ -94,11 +101,16 @@ func Wire(ctx context.Context, d Deps) {
 	for _, tk := range toolkits {
 		attach(tk, d, store)
 	}
+	slog.Info("graphql connections wired", "toolkits", len(toolkits), "schema_store", store != nil)
+	return toolkits
+}
+
+// Hydrate is Wire's second half: each connection's schema read, from the
+// store or the endpoint.
+func Hydrate(ctx context.Context, toolkits []*graphqlkit.Toolkit) {
 	for _, tk := range toolkits {
 		tk.HydrateSchemas(ctx)
 	}
-	slog.InfoContext(ctx, "graphql connections wired",
-		"toolkits", len(toolkits), "schema_store", store != nil)
 }
 
 // ReloadStoredSchema installs the stored schema on every live graphql

@@ -23,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
@@ -197,7 +198,9 @@ type saveAssetInput struct {
 
 // manageAssetInput defines the input for manage_asset.
 type manageAssetInput struct {
-	Action  string `json:"action"`
+	Action string `json:"action"`
+	// Filter narrows list and list_collections to a project (#2990).
+	linkfilter.Filter
 	AssetID string `json:"asset_id,omitempty"`
 	// AssetIDs applies update, delete or share to several assets at once
 	// (#2507), each authorized as its own call is; AddTags and RemoveTags
@@ -1166,6 +1169,13 @@ func (t *Toolkit) handleList(ctx context.Context, input manageAssetInput) (*mcp.
 	// produced, which no scope widens.
 	if reach := callerReach(ctx, input.Scope, portaldomain.ScopeMine); reach != nil {
 		filter.Owner, filter.Reach = portaldomain.AssetOwner{}, reach
+	}
+	ids, narrows, err := input.IDs(ctx, linkfilter.KindAsset)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	if narrows {
+		filter.IDs = ids
 	}
 	assets, total, err := t.assetStore.List(ctx, filter)
 	if err != nil {

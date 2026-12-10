@@ -158,6 +158,7 @@ func TestEveryRouteRefusesNobodyAndAMalformedBody(t *testing.T) {
 		{http.MethodGet, base + "/prj_x/knowledge/page_1", false},
 		{http.MethodGet, "/api/v1/portal/project-fields", false},
 		{http.MethodGet, "/api/v1/portal/item-projects?kind=asset&item=a1", false},
+		{http.MethodGet, "/api/v1/portal/project-counts?kind=asset", false},
 	}
 	for _, rt := range routes {
 		req, err := http.NewRequestWithContext(t.Context(), rt.method, srv.URL+rt.path, strings.NewReader("{}"))
@@ -211,6 +212,17 @@ func TestSubProjectItemsAndConnections(t *testing.T) {
 	byItem, _ := out["items"].(map[string]any)
 	assert.Len(t, byItem["acme-web"], 1)
 	assert.Equal(t, []any{}, byItem["none"])
+
+	// #2990: the Project filter's counts, sub-projects' items included
+	// unless sub=0.
+	code, out = h.do(priya, http.MethodGet, "/api/v1/portal/project-counts?kind=site", nil)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, map[string]any{pid: float64(1), cid: float64(1)}, out["counts"])
+	code, out = h.do(priya, http.MethodGet, "/api/v1/portal/project-counts?kind=site&sub=0", nil)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, map[string]any{pid: float64(0), cid: float64(1)}, out["counts"])
+	code, _ = h.do(priya, http.MethodGet, "/api/v1/portal/project-counts?kind=spreadsheet", nil)
+	assert.Equal(t, http.StatusBadRequest, code)
 
 	code, out = h.do(priya, http.MethodGet, "/api/v1/portal/project-connections", nil)
 	require.Equal(t, http.StatusOK, code)

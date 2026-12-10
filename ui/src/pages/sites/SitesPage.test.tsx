@@ -287,3 +287,27 @@ describe("the portal holds no copy of the site-name rule", () => {
     }
   });
 });
+
+// #2990: Sites groups by project like Applications and Automations, and only
+// the In no project section offers Add to project in place, so a click on an
+// ungrouped row's name opens the site.
+describe("the Sites list by project", () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.removeItem("portal.group-by-project.sites");
+  });
+
+  it("offers no Add to project on an ungrouped row", async () => {
+    const { found } = await row();
+    expect(within(found).queryByRole("button", { name: "Add to project" })).toBeNull();
+  });
+
+  it("groups by project, with In no project rows offering Add to project", async () => {
+    renderWithQuery(<SitesPage onNavigate={vi.fn()} />);
+    await screen.findByTestId("site-row-marketing");
+    fireEvent.click(screen.getByLabelText("Group by project"));
+    expect(await screen.findByText("In no project")).toBeInTheDocument();
+    const r = await screen.findByTestId("site-row-marketing");
+    expect(await within(r).findByRole("button", { name: "Add to project" })).toBeInTheDocument();
+  });
+});

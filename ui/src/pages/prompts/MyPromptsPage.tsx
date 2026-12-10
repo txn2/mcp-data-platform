@@ -239,7 +239,7 @@ export function MyPromptsPage({ onNavigate }: Props) {
       )}
 
       <div className="flex justify-end empty:hidden">
-        <ProjectFilter value={projects.param} onChange={projects.setParam} />
+        <ProjectFilter kind="prompt" value={projects.param} onChange={projects.setParam} />
       </div>
 
       {projects.scoped ? (

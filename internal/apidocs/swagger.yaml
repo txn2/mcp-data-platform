@@ -15618,6 +15618,13 @@ definitions:
         example: archived
         type: string
     type: object
+  projecthttp.ProjectCounts:
+    properties:
+      counts:
+        additionalProperties:
+          type: integer
+        type: object
+    type: object
   projecthttp.ProjectList:
     properties:
       projects:
@@ -44796,6 +44803,34 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: List the connections the caller can link
+      tags:
+      - Projects
+  /portal/project-counts:
+    get:
+      description: 'For each active project the caller is on, how many items of the
+        kind linked to it the caller can open, its sub-projects'' included unless
+        sub=0 (#2990): the counts the Project filter shows.'
+      parameters:
+      - description: The kind counted
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: 0 leaves out sub-projects' items
+        in: query
+        name: sub
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ProjectCounts'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Count each project's items of a kind
       tags:
       - Projects
   /portal/project-fields:

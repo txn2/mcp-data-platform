@@ -2,12 +2,14 @@ package portal
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -126,4 +128,59 @@ type filterRecordingStore struct {
 func (s *filterRecordingStore) List(ctx context.Context, f portal.AssetFilter) (assets []portal.Asset, total int, err error) {
 	s.last = f
 	return s.inMemoryAssetStore.List(ctx, f)
+}
+
+// TestHandleList_ProjectFilter holds #2990: list and list_collections narrow
+// to the ids a project holds, refuse a project the caller cannot open with
+// the project's own sentence, and narrow nothing without a project.
+func TestHandleList_ProjectFilter(t *testing.T) {
+	t.Cleanup(func() { linkfilter.Install(nil) })
+	var asked []string
+	linkfilter.Install(func(_ context.Context, project, kind string, _ bool) ([]string, error) {
+		asked = append(asked, kind)
+		if project == "prj_x" {
+			return nil, errors.New(`no project "prj_x" that you are on the team of`)
+		}
+		return []string{kind + "-1"}, nil
+	})
+	store := &filterRecordingStore{inMemoryAssetStore: newInMemoryAssetStore()}
+	tk := New(Config{Name: "test", AssetStore: store, S3Bucket: "bucket"})
+
+	_, _, err := tk.handleManageAsset(searchCtx(), nil, manageAssetInput{Action: actionList})
+	require.NoError(t, err)
+	assert.Nil(t, store.last.IDs, "no project narrows nothing")
+
+	in := manageAssetInput{Action: actionList, Project: "prj_1"}
+	_, _, err = tk.handleManageAsset(searchCtx(), nil, in)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"asset-1"}, store.last.IDs)
+
+	in.Project = "prj_x"
+	res, _, err := tk.handleManageAsset(searchCtx(), nil, in)
+	require.NoError(t, err)
+	require.True(t, res.IsError)
+	assert.Contains(t, resultText(t, res), "that you are on the team of")
+
+	cs := &collectionFilterRecorder{inMemoryCollectionStore: newInMemoryCollectionStore()}
+	ctk := toolkitWithCollections(cs.inMemoryCollectionStore)
+	ctk.collectionStore = cs
+	cin := manageAssetInput{Action: "list_collections", Project: "prj_1"}
+	_, _, err = ctk.handleManageAsset(collCtx("user1", "user1@example.com"), nil, cin)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"collection-1"}, cs.last.IDs)
+	cin.Project = "prj_x"
+	res, _, err = ctk.handleManageAsset(collCtx("user1", "user1@example.com"), nil, cin)
+	require.NoError(t, err)
+	assert.True(t, res.IsError)
+	assert.Equal(t, []string{"asset", "asset", "collection", "collection"}, asked)
+}
+
+type collectionFilterRecorder struct {
+	*inMemoryCollectionStore
+	last portal.CollectionFilter
+}
+
+func (s *collectionFilterRecorder) List(ctx context.Context, f portal.CollectionFilter) (collections []portal.Collection, total int, err error) {
+	s.last = f
+	return s.inMemoryCollectionStore.List(ctx, f)
 }

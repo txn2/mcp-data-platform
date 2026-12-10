@@ -23,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -432,6 +433,13 @@ func (h *Handle) handleList(ctx context.Context, input manageScriptInput) (*mcp.
 	filter := script.ListFilter{
 		Status: input.Status, Search: input.Search, Limit: input.Limit,
 		Category: derefOr(input.Category), Tags: input.Tags, Library: input.Library,
+	}
+	ids, narrows, err := input.IDs(ctx, linkfilter.KindAutomation)
+	if err != nil {
+		return errorResult(err.Error()), nil, nil
+	}
+	if narrows {
+		filter.IDs = ids
 	}
 	scripts, err := h.store.List(ctx, filter)
 	if err != nil {

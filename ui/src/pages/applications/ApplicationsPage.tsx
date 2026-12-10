@@ -207,7 +207,7 @@ function ApplicationsActions(p: {
           ]}
         />
       )}
-      <ProjectFilter value={p.projects.param} onChange={p.projects.setParam} />
+      <ProjectFilter kind="application" value={p.projects.param} onChange={p.projects.setParam} />
       <GroupToggle on={p.grouped} onChange={p.onGrouped} />
       {p.admin && (
         <Button size="sm" variant="outline" onClick={p.onImport}>
@@ -304,9 +304,9 @@ function ApplicationList({
         <div key={g.id} className="space-y-1">
           {grouped && <GroupHeading group={g} onNavigate={onNavigate} />}
           {mobile ? (
-            <ApplicationRows applications={g.rows} onOpen={onOpen} projects={projects} onNavigate={onNavigate} />
+            <ApplicationRows applications={g.rows} onOpen={onOpen} projects={projects} onNavigate={onNavigate} offerAdd={grouped && g.id === ""} />
           ) : (
-            <ApplicationTable applications={g.rows} onOpen={onOpen} projects={projects} onNavigate={onNavigate} />
+            <ApplicationTable applications={g.rows} onOpen={onOpen} projects={projects} onNavigate={onNavigate} offerAdd={grouped && g.id === ""} />
           )}
         </div>
       ))}
@@ -335,11 +335,13 @@ function ApplicationRows({
   onOpen,
   projects,
   onNavigate,
+  offerAdd,
 }: {
   applications: Application[];
   onOpen: (app: string) => void;
   projects: ProjectListing;
   onNavigate: (path: string) => void;
+  offerAdd: boolean;
 }) {
   return (
     <ul className="divide-y rounded-md border" data-testid="application-rows">
@@ -361,7 +363,7 @@ function ApplicationRows({
             </span>
           </button>
           <div className="px-3 pb-2">
-            <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} />
+            <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} offerAdd={offerAdd} />
           </div>
         </li>
       ))}
@@ -375,11 +377,13 @@ function ApplicationTable({
   onOpen,
   projects,
   onNavigate,
+  offerAdd,
 }: {
   applications: Application[];
   onOpen: (app: string) => void;
   projects: ProjectListing;
   onNavigate: (path: string) => void;
+  offerAdd: boolean;
 }) {
   return (
     <Table>
@@ -405,7 +409,7 @@ function ApplicationTable({
               {a.description && (
                 <div className="line-clamp-2 text-xs text-muted-foreground">{a.description}</div>
               )}
-              <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} />
+              <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} offerAdd={offerAdd} />
             </TableCell>
             <TableCell className="whitespace-normal">
               <ApplicationStatus application={a} />

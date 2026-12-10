@@ -2646,6 +2646,9 @@ wiring what a run's calls go through (#2982): a run queued before a restart is
 claimed after the start logs `platform: runtime wiring finished`, then
 `scripts: the run worker is claiming runs`, so its first call through an api
 connection whose key is a stored secret finds the secret store attached.
+Each graphql connection's schema is read after that line, so a slow endpoint
+does not hold every run back; a run that calls a connection whose schema is
+still being read waits for it (#2707).
 
 The platform never re-executes a failed run on its own, whatever the cause: a
 run that already queried or wrote must not be replayed on the chance that its

@@ -161,7 +161,7 @@ export function ScriptListing({ audience, basePath, onNavigate }: Props) {
         title={audience === "admin" ? "All automations" : "Automations"}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <ProjectFilter value={projects.param} onChange={projects.setParam} />
+            <ProjectFilter kind="automation" value={projects.param} onChange={projects.setParam} />
             <GroupToggle on={grouped} onChange={setGrouped} />
             <SegmentedControl label="Listing layout" value={view} onChange={chooseView} options={VIEW_OPTIONS} />
           </div>

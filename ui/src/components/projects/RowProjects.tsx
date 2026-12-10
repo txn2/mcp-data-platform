@@ -3,8 +3,11 @@ import type { ProjectKind, ProjectRef } from "@/api/portal/hooks/projects";
 import { AddToProjectDialog } from "./AddToProjectDialog";
 import { ProjectTags } from "./ProjectTags";
 
-// RowProjects is a list row's projects (#2990): its tags, and Add to project
-// in place for a row in none. Clicks stay inside it, so the row does not open.
+// RowProjects is a list row's projects (#2990): its tags, and, where the list
+// offers it (the In no project section of a list grouped by project), Add to
+// project in place for a row in none. A click on a tag, on Add to project or in its
+// dialog stays inside, so the row does not open; a click beside them opens
+// the row as a click anywhere else on it does.
 // Nothing shows until the row's projects are known. inline sits at the end of
 // a line the row already has, for a list whose rows keep to two lines.
 export function RowProjects({
@@ -14,6 +17,7 @@ export function RowProjects({
   refs,
   onNavigate,
   inline,
+  offerAdd,
 }: {
   kind: ProjectKind;
   id: string;
@@ -21,18 +25,31 @@ export function RowProjects({
   refs: ProjectRef[] | undefined;
   onNavigate: (path: string) => void;
   inline?: boolean;
+  offerAdd?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   if (!refs) return null;
   return (
-    <span className={inline ? "flex min-w-0 shrink-0 items-center gap-1 overflow-hidden" : "mt-1 flex flex-wrap items-center gap-1"} onClick={(e) => e.stopPropagation()}>
+    <span className={inline ? "flex min-w-0 shrink-0 items-center gap-1 overflow-hidden" : "mt-1 flex flex-wrap items-center gap-1"}>
       <ProjectTags refs={refs} onNavigate={onNavigate} />
-      {refs.length === 0 && (
-        <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => setAdding(true)}>
+      {offerAdd && refs.length === 0 && (
+        <button
+          type="button"
+          className="text-[11px] text-primary hover:underline"
+          onClick={(e) => {
+            e.stopPropagation();
+            setAdding(true);
+          }}
+        >
           Add to project
         </button>
       )}
-      {adding && <AddToProjectDialog kind={kind} items={[{ id, name }]} onClose={() => setAdding(false)} />}
+      {adding && (
+        // A dialog's clicks reach the row through React's tree, portal or not.
+        <span onClick={(e) => e.stopPropagation()}>
+          <AddToProjectDialog kind={kind} items={[{ id, name }]} onClose={() => setAdding(false)} />
+        </span>
+      )}
     </span>
   );
 }
@@ -42,6 +59,8 @@ export interface RowProjectsSource {
   kind: ProjectKind;
   tags: Record<string, ProjectRef[]>;
   onNavigate: (path: string) => void;
+  /** Rows offer Add to project in place: the In no project section of a grouped list. */
+  offerAdd?: boolean;
 }
 
 export const RowProjectsContext = createContext<RowProjectsSource | null>(null);
@@ -50,5 +69,5 @@ export const RowProjectsContext = createContext<RowProjectsSource | null>(null);
 export function ListedProjects({ id, name, inline }: { id: string; name: string; inline?: boolean }) {
   const src = useContext(RowProjectsContext);
   if (!src) return null;
-  return <RowProjects kind={src.kind} id={id} name={name} refs={src.tags[id]} onNavigate={src.onNavigate} inline={inline} />;
+  return <RowProjects kind={src.kind} id={id} name={name} refs={src.tags[id]} onNavigate={src.onNavigate} inline={inline} offerAdd={src.offerAdd} />;
 }

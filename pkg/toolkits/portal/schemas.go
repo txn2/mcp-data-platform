@@ -3,7 +3,9 @@ package portal
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -125,7 +127,12 @@ var saveAssetSchema = json.RawMessage(`{
 // manageAssetSchema is the JSON Schema for the manage_asset tool input: the
 // asset and collection arguments below, plus the shared content-editing grammar
 // spliced in from pkg/textpatch so it reads identically on manage_prompt.
-var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits)
+var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits, withProjectFilter)
+
+// withProjectFilter adds list's and list_collections' project filter (#2990).
+func withProjectFilter(props map[string]any) {
+	maps.Copy(props, linkfilter.Properties("assets or collections (list, list_collections)"))
+}
 
 // withFileEdits adds the files argument, whose edits are the patch grammar's.
 func withFileEdits(props map[string]any) {

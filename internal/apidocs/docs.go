@@ -29267,6 +29267,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/project-counts": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For each active project the caller is on, how many items of the kind linked to it the caller can open, its sub-projects' included unless sub=0 (#2990): the counts the Project filter shows.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Count each project's items of a kind",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The kind counted",
+                        "name": "kind",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "0 leaves out sub-projects' items",
+                        "name": "sub",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ProjectCounts"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/project-fields": {
             "get": {
                 "security": [
@@ -62633,6 +62676,17 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "archived"
+                }
+            }
+        },
+        "projecthttp.ProjectCounts": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
                 }
             }
         },

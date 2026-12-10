@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { useProjects, type ProjectSummary } from "@/api/portal/hooks/projects";
+import { useProjectCounts, useProjects, type ProjectKind, type ProjectSummary } from "@/api/portal/hooks/projects";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { compareNames } from "@/lib/sortByName";
@@ -35,9 +35,12 @@ function filterLabel(project: string, projects: Pick<ProjectSummary, "id" | "nam
 
 // ProjectFilter is the Project filter every list page carries (#2990): a
 // searchable picker over the projects the person is on, nested by parent,
-// with In no project, and Include sub-projects on by default.
-export function ProjectFilter({ value, onChange }: { value: ProjectParam; onChange: (p: ProjectParam) => void }) {
+// each with how many of the page's items the person can open in it, with In
+// no project, and Include sub-projects on by default.
+export function ProjectFilter({ kind, value, onChange }: { kind?: ProjectKind; value: ProjectParam; onChange: (p: ProjectParam) => void }) {
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const counts = useProjectCounts(open ? kind : undefined, value.sub).data;
   const data = useProjects("active").data;
   const projects = useMemo(() => data?.projects ?? [], [data]);
   const tree = useMemo(() => projectTree(projects), [projects]);
@@ -46,7 +49,7 @@ export function ProjectFilter({ value, onChange }: { value: ProjectParam; onChan
   if (projects.length === 0 && !value.project) return null;
   const pick = (project: string) => onChange({ project, sub: value.sub });
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={`Project: ${current}`} className={cn("inline-flex h-9 items-center gap-1 rounded-md border bg-background px-3 text-sm", value.project && "border-primary text-primary")}>
           Project: {current}
@@ -58,7 +61,7 @@ export function ProjectFilter({ value, onChange }: { value: ProjectParam; onChan
         <div role="listbox" aria-label="Projects" className="max-h-64 overflow-auto">
           <Choice label="Any" selected={!value.project} onPick={() => pick("")} />
           {shown.map((p) => (
-            <Choice key={p.id} label={p.name} depth={p.depth} selected={value.project === p.id} onPick={() => pick(p.id)} />
+            <Choice key={p.id} label={p.name} depth={p.depth} count={counts?.[p.id]} selected={value.project === p.id} onPick={() => pick(p.id)} />
           ))}
           <Choice label="In no project" selected={value.project === "none"} onPick={() => pick("none")} />
         </div>
@@ -71,7 +74,7 @@ export function ProjectFilter({ value, onChange }: { value: ProjectParam; onChan
   );
 }
 
-function Choice({ label, depth = 0, selected, onPick }: { label: string; depth?: number; selected: boolean; onPick: () => void }) {
+function Choice({ label, depth = 0, count, selected, onPick }: { label: string; depth?: number; count?: number; selected: boolean; onPick: () => void }) {
   return (
     <button
       type="button"
@@ -79,9 +82,10 @@ function Choice({ label, depth = 0, selected, onPick }: { label: string; depth?:
       aria-selected={selected}
       onClick={onPick}
       style={{ paddingLeft: `${0.5 + depth * 1}rem` }}
-      className={cn("block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-accent", selected && "bg-accent font-medium")}
+      className={cn("flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-accent", selected && "bg-accent font-medium")}
     >
-      {label}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count !== undefined && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{count}</span>}
     </button>
   );
 }

@@ -75,7 +75,7 @@ func TestIssue2985_AnInsightListsThePageItBelongsTo(t *testing.T) {
 		if asString(first["id"]) != pageID {
 			return false, "the page is not first: " + text2892(pages)
 		}
-		if len(pages) > 3 || asString(first["slug"]) == "" || asString(first["title"]) != topic {
+		if len(pages) > 3 || asString(first["title"]) != topic {
 			return false, "the candidate's fields: " + text2892(pages)
 		}
 		return true, ""

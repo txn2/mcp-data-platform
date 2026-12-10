@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
@@ -728,6 +729,25 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	paged := do(Input{Command: CmdList, Offset: 5})
 	assert.EqualValues(t, 1, paged["total"], "total counts every match, whatever the page")
 	assert.Equal(t, []any{}, paged["sites"])
+	// #2990: project narrows the list to the sites a project holds, by name.
+	t.Cleanup(func() { linkfilter.Install(nil) })
+	linkfilter.Install(func(_ context.Context, project, kind string, sub bool) ([]string, error) {
+		assert.Equal(t, "site", kind)
+		if project == "prj_x" {
+			return nil, errors.New(`no project "prj_x" that you are on the team of`)
+		}
+		if sub {
+			return []string{siteName}, nil
+		}
+		return []string{}, nil
+	})
+	alone := Input{Command: CmdList, Project: "prj_1"}
+	assert.EqualValues(t, 0, do(alone)["total"], "a project holding no site lists none")
+	alone.IncludeSubProjects = true
+	assert.EqualValues(t, 1, do(alone)["total"], "its sub-project's site")
+	alone.Project = "prj_x"
+	assert.Contains(t, refusal(t, f, admin(), alone), "that you are on the team of")
+	linkfilter.Install(nil)
 	assert.Len(t, do(Input{Command: CmdList, Limit: 1})["sites"], 1)
 
 	updated := do(Input{Command: CmdUpdate, Site: siteName, Description: "second", OwnerEmail: "jane@example.com"})

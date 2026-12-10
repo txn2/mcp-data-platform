@@ -158,3 +158,65 @@ func descendants(id string, all []Summary) []string {
 	}
 	return out
 }
+
+// LinkedIDs is the ids of the items of kind linked to project id, and with sub
+// to every sub-project below it the reader can open (#2990): what a kind's
+// list tool narrows its list to. A project the reader cannot open is refused
+// as not found, so a list says no more about it than Get does. The ids are
+// links only; the list that reads them applies its own read rule.
+func (s *Service) LinkedIDs(ctx context.Context, actor Actor, id, kind string, sub bool) ([]string, error) {
+	if !slices.Contains(Kinds, kind) {
+		return nil, refused("unknown project item kind " + kind)
+	}
+	if _, err := s.open(ctx, actor, id); err != nil {
+		return nil, err
+	}
+	projects := []string{id}
+	if sub {
+		all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
+		if err != nil {
+			return nil, err
+		}
+		projects = slices.DeleteFunc(descendants(id, all), func(pid string) bool {
+			_, err := s.open(ctx, actor, pid)
+			return pid != id && err != nil
+		})
+	}
+	links, err := s.Repo.Links(ctx, projects)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store says what failed
+	}
+	ids := []string{}
+	for _, l := range links {
+		if l.Kind == kind && !slices.Contains(ids, l.ItemID) {
+			ids = append(ids, l.ItemID)
+		}
+	}
+	return ids, nil
+}
+
+// KindCounts is how many items of kind each active project the reader is on
+// holds that the reader can open, its sub-projects' included with sub (#2990):
+// the counts the Project filter shows.
+func (s *Service) KindCounts(ctx context.Context, actor Actor, kind string, sub bool) (map[string]int, error) {
+	if !slices.Contains(Kinds, kind) {
+		return nil, refused("unknown project item kind " + kind)
+	}
+	all, err := s.List(ctx, actor, ListFilter{Status: StatusActive})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(all))
+	for _, p := range all {
+		ids, err := s.LinkedIDs(ctx, actor, p.ID, kind, sub)
+		if err != nil || s.Items == nil {
+			continue // a project the reader cannot open counts nothing
+		}
+		items, err := s.resolveKind(ctx, actor, kind, ids, "")
+		if err != nil {
+			return nil, err
+		}
+		out[p.ID] = len(items)
+	}
+	return out, nil
+}

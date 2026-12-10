@@ -245,3 +245,55 @@ func TestReachStartsOverPastItsBound(t *testing.T) {
 	}
 	assert.LessOrEqual(t, len(r.held), maxHeld+1)
 }
+
+// filterRepo is the few reads LinkedIDs makes; any other call panics on the
+// nil embedded interface, which is the point.
+type filterRepo struct {
+	project.Repo
+	linksErr error
+}
+
+func (filterRepo) Get(_ context.Context, id string) (*project.Project, error) {
+	if id != "prj_1" {
+		return nil, project.ErrNotFound
+	}
+	return &project.Project{ID: id, Name: "Acme"}, nil
+}
+func (filterRepo) Chain(_ context.Context, id string) ([]string, error) { return []string{id}, nil }
+func (filterRepo) Members(context.Context, []string) (map[string][]project.Member, error) {
+	return map[string][]project.Member{}, nil
+}
+
+func (r filterRepo) Links(context.Context, []string) ([]project.Link, error) {
+	return []project.Link{{Kind: project.KindSite, ItemID: "acme-web"}, {Kind: project.KindAsset, ItemID: "logo"}}, r.linksErr
+}
+
+// TestListFilter holds what each kind's list tool is answered with (#2990):
+// the ids of the kind for the tool call's caller, and the project's own
+// refusal for a caller it does not open for.
+func TestListFilter(t *testing.T) {
+	reg := registry(t)
+	admin := func([]string) bool { return true }
+	src := listFilter(&project.Service{Repo: filterRepo{}}, reg, admin)
+
+	_, err := src(context.Background(), "prj_1", project.KindSite, false)
+	require.EqualError(t, err, `no project "prj_1" that you are on the team of`, "no identity is refused like a missing project")
+
+	ext := access.ContextWithUser(context.Background(), &access.User{UserID: "sub-d", Email: "dana@client.example", Roles: []string{"client"}})
+	_, err = listFilter(&project.Service{Repo: filterRepo{}}, reg, nil)(ext, "prj_1", project.KindSite, false)
+	require.EqualError(t, err, `no project "prj_1" that you are on the team of`, "an external person is on no project")
+
+	pc := middleware.NewPlatformContext("r")
+	pc.UserEmail, pc.Roles, pc.IsAdmin = "admin@example.com", []string{"admin"}, true
+	ctx := middleware.WithPlatformContext(context.Background(), pc)
+	ids, err := src(ctx, "prj_1", project.KindSite, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"acme-web"}, ids)
+
+	_, err = src(ctx, "prj_missing", project.KindSite, false)
+	require.EqualError(t, err, `no project "prj_missing" that you are on the team of`)
+
+	broken := listFilter(&project.Service{Repo: filterRepo{linksErr: errors.New("db down")}}, reg, admin)
+	_, err = broken(ctx, "prj_1", project.KindSite, false)
+	require.ErrorContains(t, err, "db down")
+}

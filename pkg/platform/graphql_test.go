@@ -112,7 +112,7 @@ func TestWireGraphQLAttachesWhatThePlatformHas(t *testing.T) {
 	// The endpoint is unreachable, which is the ordinary startup case for
 	// a connection whose upstream is down: wiring completes and the
 	// connection carries its cause.
-	p.WireGraphQL(context.Background())
+	p.WireGraphQL()(context.Background())
 
 	tk := p.GraphQLToolkits()[0]
 	// Two, not three: the export dependencies are attached before the

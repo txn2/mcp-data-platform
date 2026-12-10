@@ -138,7 +138,7 @@ function NameLines({ site, extra }: { site: Site; extra?: ReactNode }) {
     <>
       <span className="flex min-w-0 items-center gap-2">
         <span className="min-w-0 truncate font-medium">{site.name}</span>
-        {extra}
+        {extra && <span className="ml-auto shrink-0">{extra}</span>}
       </span>
       {site.description && (
         <span className="block truncate text-xs text-muted-foreground" title={site.description} data-testid="site-description">

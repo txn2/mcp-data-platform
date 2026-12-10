@@ -30,17 +30,19 @@ func (p *Platform) GraphQLToolkits() []*graphqlkit.Toolkit {
 const graphQLHydrateTimeout = 30 * time.Second
 
 // WireGraphQL attaches the platform's dependencies to every live
-// graphql toolkit and brings each connection's schema up. The substance
-// is in internal/platform/graphqlwiring; this assembles what only the
-// facade holds.
+// graphql toolkit and returns the read of each connection's schema. The
+// substance is in internal/platform/graphqlwiring; this assembles what only
+// the facade holds.
+//
+// WireRuntime reads the schemas after it marks the runtime wired, so a slow
+// endpoint does not hold every run back at startup (#2982); a run that calls
+// a connection whose schema is still being read waits for it (#2707).
 //
 // Nil-safe and idempotent, like every other Wire step, so a deployment
 // missing a database, an embedding provider or a portal wires what it
 // has and leaves the rest absent.
-func (p *Platform) WireGraphQL(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, graphQLHydrateTimeout)
-	defer cancel()
-	graphqlwiring.Wire(ctx, graphqlwiring.Deps{
+func (p *Platform) WireGraphQL() (readSchemas func(context.Context)) {
+	toolkits := graphqlwiring.Attach(graphqlwiring.Deps{
 		Registry:    p.toolkitRegistry,
 		DB:          p.db,
 		Embedder:    p.embeddingProv,
@@ -52,6 +54,11 @@ func (p *Platform) WireGraphQL(ctx context.Context) {
 		Catalog:     graphqlcatalog.Store(p.APIGatewayCatalogStore()),
 		Connections: p.savedConnections(graphqlkit.Kind, graphqlkit.ErrConnectionNotFound),
 	})
+	return func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, graphQLHydrateTimeout)
+		defer cancel()
+		graphqlwiring.Hydrate(ctx, toolkits)
+	}
 }
 
 // wireGraphQLExport attaches graphql_export's dependencies to every live

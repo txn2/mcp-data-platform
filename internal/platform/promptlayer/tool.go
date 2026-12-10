@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/promptlayer/promptschema"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -45,7 +47,9 @@ const (
 
 // managePromptInput is the input schema for the manage_prompt tool.
 type managePromptInput struct {
-	Command      string            `json:"command"`
+	Command string `json:"command"`
+	// Filter narrows list to a project (#2990).
+	linkfilter.Filter
 	Name         string            `json:"name,omitempty"`
 	DisplayName  string            `json:"display_name,omitempty"`
 	Description  string            `json:"description,omitempty"`
@@ -582,8 +586,12 @@ func (h *Handle) handlePromptDelete(ctx context.Context, input managePromptInput
 // query is supplied it ranks the caller's visible prompts by relevance; otherwise
 // it returns the visible set filtered by the substring Search and scope.
 func (h *Handle) handlePromptList(ctx context.Context, input managePromptInput) (*mcp.CallToolResult, any, error) {
+	inProject, err := projectPrompts(ctx, input.Filter)
+	if err != nil {
+		return promptErrorResult(err.Error()), nil, nil
+	}
 	if strings.TrimSpace(input.Query) != "" {
-		return h.handlePromptSearch(ctx, input)
+		return h.handlePromptSearch(ctx, input, inProject)
 	}
 
 	filter := prompt.ListFilter{
@@ -618,6 +626,7 @@ func (h *Handle) handlePromptList(ctx context.Context, input managePromptInput) 
 	if !isAdmin {
 		prompts = h.mergeNonAdminExtras(ctx, prompts, input.Scope, &enabled)
 	}
+	prompts = slices.DeleteFunc(prompts, func(p prompt.Prompt) bool { return !inProject(&p) })
 
 	ptrs := make([]*prompt.Prompt, len(prompts))
 	for i := range prompts {
@@ -739,7 +748,7 @@ func (h *Handle) mergeExtraScopes(ctx context.Context, prompts []prompt.Prompt, 
 // admin ranks across every owner. Ranking is hybrid (semantic + lexical) when an
 // embedding provider is configured and lexical-only otherwise, reported as the
 // "ranking" field so the caller knows which path produced the results.
-func (h *Handle) handlePromptSearch(ctx context.Context, input managePromptInput) (*mcp.CallToolResult, any, error) {
+func (h *Handle) handlePromptSearch(ctx context.Context, input managePromptInput, inProject func(*prompt.Prompt) bool) (*mcp.CallToolResult, any, error) {
 	searcher, ok := h.store.(prompt.Searcher)
 	if !ok {
 		return promptErrorResult("prompt search is unavailable: semantic discovery is not enabled"), nil, nil
@@ -770,6 +779,7 @@ func (h *Handle) handlePromptSearch(ctx context.Context, input managePromptInput
 		slog.ErrorContext(ctx, "failed to search prompts", promptLogKeyErr, err)
 		return h.promptErrorDetail(ctx, "failed to search prompts", err), nil, nil
 	}
+	scored = slices.DeleteFunc(scored, func(sp prompt.ScoredPrompt) bool { return !inProject(&sp.Prompt) })
 
 	ptrs := make([]*prompt.Prompt, len(scored))
 	for i := range scored {
@@ -1007,4 +1017,18 @@ func promptJSONResult(v any) (*mcp.CallToolResult, any, error) {
 			&mcp.TextContent{Text: string(data)},
 		},
 	}, nil, nil
+}
+
+// projectPrompts is which prompts a list narrowed to a project keeps (#2990):
+// a prompt is linked by its id, and a shared prompt also by its name, as a
+// link made before personal prompts could be linked names one.
+func projectPrompts(ctx context.Context, f linkfilter.Filter) (func(*prompt.Prompt) bool, error) {
+	ids, narrows, err := f.IDs(ctx, linkfilter.KindPrompt)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // worded for the caller
+	}
+	return func(p *prompt.Prompt) bool {
+		return linkfilter.Keep(ids, narrows, p.ID) ||
+			(p.Scope != prompt.ScopePersonal && linkfilter.Keep(ids, narrows, p.Name))
+	}, nil
 }

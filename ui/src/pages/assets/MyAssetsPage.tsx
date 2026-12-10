@@ -89,7 +89,7 @@ export function MyAssetsPage({ onNavigate }: Props) {
       />
 
       <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
-        <ProjectFilter value={projects.param} onChange={projects.setParam} />
+        <ProjectFilter kind="asset" value={projects.param} onChange={projects.setParam} />
         <SaveAsView filters={{ scope, search, contentType, tag, owners, status, verified, sort }} onNavigate={onNavigate} />
       </div>
 

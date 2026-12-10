@@ -55,7 +55,9 @@ A parent project's Overview opens with a table of its sub-projects (#2987): name
 
 ### Every list, by project
 
-Every list in the portal (Assets, Collections, Sites, Applications, Automations, Knowledge, Prompts) can be filtered to a project, its sub-projects included unless switched off, or to the items in no project, and the address carries the filter (`?project=<id>`, `&sub=0`, `?project=none`) (#2990). Each row names the projects it is in, and Applications, Sites and Automations can be grouped by project. Each item's own page lists its projects and offers **Add to project**, which also takes it out of one; the Assets bulk bar and the asset viewer's **Add to…** menu do the same. Each section of a project's Overview links to its list filtered to the project.
+Every list in the portal (Assets, Collections, Sites, Applications, Automations, Knowledge, Prompts) can be filtered to a project, its sub-projects included unless switched off, or to the items in no project, and the address carries the filter (`?project=<id>`, `&sub=0`, `?project=none`) (#2990). Each row names the projects it is in, and Applications, Sites and Automations can be grouped by project. Each item's own page lists its projects and offers **Add to project**, which also takes it out of one; the Assets bulk bar and the asset viewer's **Add to…** menu do the same. Each section of a project's Overview links to its list filtered to the project. The Project filter shows, beside each project, how many of the page's items the person can open in it, its sub-projects' included unless switched off (`GET /api/v1/portal/project-counts?kind=`).
+
+An agent filters the same lists with `project` (a project id) and `include_sub_projects` (a boolean, default false) on `manage_asset` (list, list_collections), `manage_script list`, `manage_application list`, `manage_site list` and `manage_prompt list`. The list keeps its own read rule, so only items the caller can open are listed, and a project the caller is not on the team of is refused as `manage_project get` refuses it. A project's own Resources folder is `manage_resource list scope=project scope_id=<id>`, and its pages are `manage_project command=knowledge`.
 
 The filter for items in no project, and a list grouped by project, act on the rows a list has loaded; filtered to a project, a list shows the project's linked items of that kind.
 
@@ -112,6 +114,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages |
 | `GET /api/v1/portal/project-fields` | The defined fields |
 | `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
+| `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990) |
 | `GET /api/v1/portal/project-connections` | The connections the reader can link, by name |
 
 Every change made in the portal writes an audit row with tool name `manage_project` and source `portal`. The row records the action and the project, never field values. Calls an agent makes are audited like any other tool call.
