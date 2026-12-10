@@ -170,6 +170,11 @@ jobs:
       id: ${{ matrix.id }}
       repeat: ${{ github.event_name == 'pull_request' }}
       repeat-tickets: ${{ needs.repeat-set.outputs.tickets }}
+      # A pull request's run repeats its time-sensitive and changed criteria
+      # five more times after the suite, so its limit covers both: the
+      # embeddings job took 92 to 96 minutes of 100 on pull requests and was
+      # cut off at 100 once a branch changed one of its tickets.
+      timeout-minutes: ${{ github.event_name == 'pull_request' && 160 || 100 }}
 
   # A red night opens (or comments on) the one tracking issue, and a green one
   # closes it (#2036): a failure nobody reads is how the suite stayed red for

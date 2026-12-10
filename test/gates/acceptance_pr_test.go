@@ -131,3 +131,19 @@ func TestEveryPullRequestRunsTheNightlyBeforeMerge(t *testing.T) {
 		t.Error("the tracking-issue report no longer runs on main alone; a pull request's run would open or close it")
 	}
 }
+
+// TestARepeatingRunIsGivenTimeForTheRepeat holds the nightly's limit on a
+// pull request above the plain run's: the repeat runs every time-sensitive
+// and changed criterion five more times after the suite, and the embeddings
+// job, at 92 to 96 of its 100 minutes, was cut off once a branch changed one
+// of its tickets.
+func TestARepeatingRunIsGivenTimeForTheRepeat(t *testing.T) {
+	repo, err := filepath.Abs(filepath.Join("..", ".."))
+	require(t, err)
+	data, err := os.ReadFile(filepath.Join(repo, ".github", "workflows", "e2e-nightly.yml")) // #nosec G304 -- the repository's own workflow
+	require(t, err)
+	want := "timeout-minutes: ${{ github.event_name == 'pull_request' && 160 || 100 }}"
+	if !strings.Contains(string(data), want) {
+		t.Errorf("the nightly's acceptance call must give a pull request's repeating run more time: want %q", want)
+	}
+}
