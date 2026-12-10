@@ -633,13 +633,13 @@ describe("dragging rows", () => {
 });
 
 describe("the context menu, inline rename and the keyboard", () => {
-  it("offers Open, Rename, Move, Tag, Copy URI, Copy link and Delete on a row", () => {
+  it("offers Open, Rename, Move, Tag, Add to project, Copy URI, Copy link and Delete on a row", () => {
     renderPage();
     fireEvent.contextMenu(row("f-orders"));
     const items = within(screen.getByTestId("context-menu"))
       .getAllByRole("menuitem")
       .map((b) => b.textContent?.replace(/(Enter|F2|⌘⌫)$/, ""));
-    expect(items).toEqual(["Open", "Rename", "Move to...", "Tag...", "Copy URI", "Copy link", "Delete"]);
+    expect(items).toEqual(["Open", "Rename", "Move to...", "Tag...", "Add to project...", "Copy URI", "Copy link", "Delete"]);
   });
 
   it("copies a single-download link from a row's Copy link (#2847)", async () => {

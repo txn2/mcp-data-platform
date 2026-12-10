@@ -1,4 +1,5 @@
 import { rowDate } from "@/components/listView";
+import { ListedProjects } from "@/components/projects/RowProjects";
 import { Eye, FolderOpen } from "lucide-react";
 import type { Asset, ShareSummary } from "@/api/portal/types";
 import { contentTypeIcon, ContentTypeBadge } from "@/components/ContentTypeBadge";
@@ -217,6 +218,7 @@ function NameCell({
               {share ? secondary : markdownToPlainText(secondary)}
             </span>
           )}
+          <ListedProjects id={asset.id} name={asset.name} />
         </div>
         <FeedbackCountBadge count={threadCount} />
       </div>

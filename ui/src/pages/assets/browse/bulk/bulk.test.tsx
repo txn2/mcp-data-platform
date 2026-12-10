@@ -102,20 +102,21 @@ describe("selection (#2507)", () => {
 });
 
 describe("BulkBar and the select-all banner (#2507)", () => {
-  it("shows the count and the six actions, and nothing with no selection", () => {
+  it("shows the count and the seven actions, and nothing with no selection", () => {
     const onOpen = vi.fn();
     const onClear = vi.fn();
     const { container, rerender } = render(<BulkBar count={0} onOpen={onOpen} onClear={onClear} />);
     expect(container).toBeEmptyDOMElement();
     rerender(<BulkBar count={60} onOpen={onOpen} onClear={onClear} />);
     expect(screen.getAllByText("60 selected")).toHaveLength(2);
-    for (const label of ["Add tags", "Remove tags", "Add to collection", "Set status", "Share", "Delete"]) {
+    for (const label of ["Add tags", "Remove tags", "Add to collection", "Add to project", "Set status", "Share", "Delete"]) {
       fireEvent.click(screen.getByRole("button", { name: label }));
     }
     expect(onOpen.mock.calls.map((c) => c[0])).toEqual([
       "add_tags",
       "remove_tags",
       "add_to_collection",
+      "add_to_project",
       "status",
       "share",
       "delete",

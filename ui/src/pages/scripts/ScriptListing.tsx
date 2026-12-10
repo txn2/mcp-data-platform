@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { FileCode2 } from "lucide-react";
 import { useScriptListing } from "@/api/portal/hooks/scripts";
 import type {
   PortalScriptRow,
@@ -8,7 +7,6 @@ import type {
   ScriptListFilter,
   ScriptListResponse,
 } from "@/api/portal/hooks/scripts";
-import { EmptyState } from "@/components/patterns/EmptyState";
 import { FilterSelect, type FilterOption } from "@/components/patterns/FilterSelect";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -30,9 +28,9 @@ import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useDebounced } from "@/lib/useDebounced";
 import { facetOptions } from "./facetOptions";
-import { ScriptTable } from "./ScriptTable";
+import { GroupToggle, ProjectFilter, useGroupByProject, useProjectListing } from "@/components/projects/ProjectListing";
+import { ProjectedScripts } from "./ProjectedScripts";
 import { PhoneFilters } from "./PhoneFilters";
-import { ScriptGrid } from "./ScriptGrid";
 import { LayoutGrid, List } from "lucide-react";
 import { getStoredViewMode, storeViewMode, type ViewMode } from "@/components/listView";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
@@ -72,7 +70,8 @@ const VIEW_OPTIONS = [
 const SEARCH_DEBOUNCE_MS = 250;
 
 /** Audience is who is reading, which decides the wording. */
-export type Audience = "owner" | "admin";
+export type { Audience } from "./ScriptsSection";
+import type { Audience } from "./ScriptsSection";
 
 interface Props {
   audience: Audience;
@@ -119,6 +118,8 @@ const KIND_OPTIONS: FilterOption[] = [
 
 export function ScriptListing({ audience, basePath, onNavigate }: Props) {
   const state = useListingState(audience);
+  const projects = useProjectListing("automation", state.rows.map((r) => r.script.id));
+  const [grouped, setGrouped] = useGroupByProject("automations");
   // Grid or list (#1909), remembered the way Assets and Collections remember
   // it, under this listing's own key. The list is what this page has always
   // been, so it is what a reader who has not chosen sees.
@@ -159,10 +160,16 @@ export function ScriptListing({ audience, basePath, onNavigate }: Props) {
       <SectionCard
         title={audience === "admin" ? "All automations" : "Automations"}
         action={
-          <SegmentedControl label="Listing layout" value={view} onChange={chooseView} options={VIEW_OPTIONS} />
+          <div className="flex flex-wrap items-center gap-2">
+            <ProjectFilter kind="automation" value={projects.param} onChange={projects.setParam} />
+            <GroupToggle on={grouped} onChange={setGrouped} />
+            <SegmentedControl label="Listing layout" value={view} onChange={chooseView} options={VIEW_OPTIONS} />
+          </div>
         }
       >
-        <ScriptsSection
+        <ProjectedScripts
+          projects={projects}
+          grouped={grouped}
           view={view}
           rows={state.shown}
           audience={audience}
@@ -511,76 +518,4 @@ function activeFacets(facets: Facets): number {
 }
 
 
-function ScriptsSection({
-  rows,
-  audience,
-  basePath,
-  isLoading,
-  narrowed,
-  mine,
-  sort,
-  onSort,
-  onNavigate,
-  view,
-}: {
-  view: ViewMode;
-  rows: PortalScriptRow[];
-  audience: Audience;
-  basePath: string;
-  isLoading: boolean;
-  narrowed: boolean;
-  mine: boolean;
-  sort: ListSort<ScriptSortKey>;
-  onSort: (key: ScriptSortKey) => void;
-  onNavigate: (path: string) => void;
-}) {
-  if (isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading...</p>;
-  }
-  if (rows.length === 0) {
-    return <NothingToList audience={audience} narrowed={narrowed} mine={mine} />;
-  }
-  if (view === "grid") {
-    return <ScriptGrid rows={rows} basePath={basePath} onNavigate={onNavigate} />;
-  }
-  return <ScriptTable rows={rows} basePath={basePath} sort={sort} onSort={onSort} onNavigate={onNavigate} />;
-}
-
-// NothingToList is the empty listing, which is four different statements
-// depending on who is reading, whose scripts they asked for and whether they
-// narrowed it themselves.
-function NothingToList({
-  audience,
-  narrowed,
-  mine,
-}: {
-  audience: Audience;
-  narrowed: boolean;
-  mine: boolean;
-}) {
-  if (narrowed) {
-    return (
-      <EmptyState icon={FileCode2}>
-        No automation you can see matches that. Clear the search or the filters above to
-        see the rest.
-      </EmptyState>
-    );
-  }
-  if (audience === "admin" || !mine) {
-    return (
-      <EmptyState icon={FileCode2}>
-        No automations exist yet. An agent creates one as a script through the
-        manage_script tool, or a person writes one on their own Automations page; it
-        appears here as soon as it exists.
-      </EmptyState>
-    );
-  }
-  return (
-    <EmptyState icon={FileCode2}>
-      You have no automations of your own yet. Choose All to see everyone's, including the
-      ones that run for you. Ask an agent to automate a report or an export you run
-      repeatedly: an automation runs as soon as it is saved, under the access you hold.
-    </EmptyState>
-  );
-}
 

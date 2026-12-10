@@ -16,7 +16,7 @@ import { ContextMenu, Toast } from "./Overlays";
 import { PathBar } from "./PathBar";
 import { PreviewPane } from "./PreviewPane";
 import { SharedWithMe } from "./SharedWithMe";
-import { contextItems, useFileManager, type FileManagerProps } from "./useFileManager";
+import { contextItems, projectItems, useFileManager, type FileManagerProps } from "./useFileManager";
 
 type FM = ReturnType<typeof useFileManager>;
 
@@ -62,6 +62,7 @@ export function FileManager(props: FileManagerProps) {
           roots={fm.roots}
           people={fm.admin}
           externalFiles={fm.externalLevel !== "none"}
+          projects={fm.projectRoots}
           ownIDs={[fm.user?.user_id ?? "", fm.user?.email ?? ""].filter(Boolean)}
           current={{ root: fm.root.key, path: fm.path, searching: fm.data.flat }}
           onOpen={(r, p) => fm.loc.go(r.key, p)}
@@ -160,6 +161,7 @@ function Main({ fm }: { fm: FM }) {
         onTag={() => fm.act("tag")}
         onDelete={() => fm.act("delete")}
         onClear={fm.selection.clear}
+        onProject={projectItems(fm)[0]?.run}
       />
       {flat && <SearchNote {...flat} onClearTag={() => fm.loc.setTag("")} />}
       <div

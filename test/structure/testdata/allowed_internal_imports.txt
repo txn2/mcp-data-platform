@@ -220,7 +220,7 @@ internal/application/appbundle -> internal/platform/scriptrun
 internal/application/appbundle -> internal/platform/scriptsave
 internal/application/appbundle -> internal/platform/scripttest
 internal/application/appbundle -> internal/portal/portaldomain
-internal/application/appbundle -> internal/runstate
+internal/application/appbundle -> internal/runexclusive
 internal/application/appbundle -> internal/secretref
 internal/application/appbundle -> internal/webhook/whsource
 internal/application/appbundle -> pkg/resource
@@ -293,6 +293,7 @@ internal/application/appsvc -> internal/application/appdiagram
 internal/application/appsvc -> internal/application/appidentity
 internal/application/appsvc -> internal/application/appprepare
 internal/application/appsvc -> internal/application/appschema
+internal/application/appsvc -> internal/application/scriptparts
 internal/application/appsvc -> internal/logsan
 internal/application/appsvc -> internal/persondecide
 internal/application/appsvc -> internal/platform/scriptevents
@@ -309,6 +310,7 @@ internal/application/apptool -> internal/application/appidentity
 internal/application/apptool -> internal/application/apprename
 internal/application/apptool -> internal/application/appsvc
 internal/application/apptool -> internal/persondecide
+internal/application/apptool -> internal/project/linkfilter
 internal/application/apptool -> internal/releasepolicy
 internal/application/apptool -> internal/runrefusal
 internal/application/apptool -> internal/wirejson
@@ -341,6 +343,9 @@ internal/application/appwire -> pkg/resource
 internal/application/appwire -> pkg/script
 internal/application/appwire -> pkg/toolkit
 internal/application/appwire -> pkg/toolkits/postgres
+internal/application/scriptparts -> internal/application
+internal/application/scriptparts -> internal/application/appdiagram
+internal/application/scriptparts -> pkg/script
 internal/approval -> internal/logsan
 internal/approval -> internal/personaname
 internal/approval -> pkg/script
@@ -1017,6 +1022,7 @@ internal/httpserver/projectwire -> internal/portal/access
 internal/httpserver/projectwire -> internal/portal/externalfiles
 internal/httpserver/projectwire -> internal/portal/portaldomain
 internal/httpserver/projectwire -> internal/project
+internal/httpserver/projectwire -> internal/project/linkfilter
 internal/httpserver/projectwire -> internal/project/projecthttp
 internal/httpserver/projectwire -> internal/project/projecttool
 internal/httpserver/projectwire -> internal/secretscan
@@ -1106,7 +1112,7 @@ internal/httpserver/scripthttp/eventshttp -> internal/httpjson
 internal/httpserver/scripthttp/eventshttp -> internal/httpserver/scripthttp
 internal/httpserver/scripthttp/eventshttp -> internal/platform/scriptevents
 internal/httpserver/scripthttp/exclusivehttp -> internal/httpjson
-internal/httpserver/scripthttp/exclusivehttp -> internal/runstate
+internal/httpserver/scripthttp/exclusivehttp -> internal/runexclusive
 internal/httpserver/scripthttp/exclusivehttp -> pkg/script
 internal/httpserver/scripthttp/fireshttp -> internal/httpjson
 internal/httpserver/scripthttp/fireshttp -> internal/httpserver/scripthttp/scriptlist
@@ -1535,6 +1541,10 @@ internal/platform/connstored -> internal/logsan
 internal/platform/connstored -> internal/platform/cfgmap
 internal/platform/connstored -> pkg/connview
 internal/platform/connstored -> pkg/toolkits/apigateway/catalog
+internal/platform/dataregion -> internal/platform/scriptrun
+internal/platform/dataregion -> pkg/contenttype
+internal/platform/dataregion -> pkg/script
+internal/platform/dataregion -> pkg/textpatch
 internal/platform/datasetindex -> internal/ftsquery
 internal/platform/datasetindex -> pkg/catalog
 internal/platform/datasetindex -> pkg/indexjobs
@@ -1767,6 +1777,7 @@ internal/platform/promptlayer -> internal/platform/promptindex
 internal/platform/promptlayer -> internal/platform/promptlayer/attachbind
 internal/platform/promptlayer -> internal/platform/promptlayer/notifystore
 internal/platform/promptlayer -> internal/platform/promptlayer/promptschema
+internal/platform/promptlayer -> internal/project/linkfilter
 internal/platform/promptlayer -> internal/refscheme
 internal/platform/promptlayer -> internal/wirejson
 internal/platform/promptlayer -> pkg/audit
@@ -1788,6 +1799,7 @@ internal/platform/promptlayer/attachbind -> pkg/prompt
 internal/platform/promptlayer/attachbind -> pkg/prompt/attachserve
 internal/platform/promptlayer/attachbind -> pkg/resource
 internal/platform/promptlayer/notifystore -> pkg/prompt
+internal/platform/promptlayer/promptschema -> internal/project/linkfilter
 internal/platform/promptlayer/promptschema -> pkg/prompt
 internal/platform/promptlayer/promptschema -> pkg/textpatch
 internal/platform/provenance -> pkg/audit
@@ -1941,6 +1953,7 @@ internal/platform/scriptexec -> internal/notification/notifychannel
 internal/platform/scriptexec -> internal/notification/notifyprefs
 internal/platform/scriptexec -> internal/notification/notifyqueue
 internal/platform/scriptexec -> internal/pglisten
+internal/platform/scriptexec -> internal/platform/dataregion
 internal/platform/scriptexec -> internal/platform/integration
 internal/platform/scriptexec -> internal/platform/schedulefire
 internal/platform/scriptexec -> internal/platform/schedulefire/firestore
@@ -1972,10 +1985,10 @@ internal/platform/scriptexec -> pkg/portal
 internal/platform/scriptexec -> pkg/resource
 internal/platform/scriptexec -> pkg/script
 internal/platform/scriptexec -> pkg/session
-internal/platform/scriptexec -> pkg/textpatch
 internal/platform/scriptexec -> pkg/toolkit
 internal/platform/scriptfail -> internal/platform/scriptguard
 internal/platform/scriptfail -> internal/platform/scriptsession
+internal/platform/scriptfail -> internal/secretref
 internal/platform/scriptfind -> internal/refscheme
 internal/platform/scriptflow -> internal/platform/scriptdialect
 internal/platform/scriptflow -> internal/platform/scriptflow/flowdoc
@@ -2067,7 +2080,9 @@ internal/platform/scriptlayer -> internal/platform/scriptsrc
 internal/platform/scriptlayer -> internal/platform/scriptstmt
 internal/platform/scriptlayer -> internal/platform/scriptstore
 internal/platform/scriptlayer -> internal/platform/scripttest
+internal/platform/scriptlayer -> internal/project/linkfilter
 internal/platform/scriptlayer -> internal/removedvalue
+internal/platform/scriptlayer -> internal/runexclusive
 internal/platform/scriptlayer -> internal/runrefusal
 internal/platform/scriptlayer -> internal/runstate
 internal/platform/scriptlayer -> internal/toolanswer
@@ -2089,6 +2104,7 @@ internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/hand
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/runview
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptrename
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptshare
+internal/platform/scriptlayer/scriptschema -> internal/project/linkfilter
 internal/platform/scriptlayer/scriptschema -> pkg/script
 internal/platform/scriptlayer/scriptschema -> pkg/textpatch
 internal/platform/scriptlib -> internal/platform/scriptdialect
@@ -2224,6 +2240,7 @@ internal/platform/scriptstore -> internal/platform/scriptindex
 internal/platform/scriptstore -> internal/platform/scriptlib
 internal/platform/scriptstore -> internal/platform/scriptrun
 internal/platform/scriptstore -> internal/platform/scriptshare
+internal/platform/scriptstore -> internal/runexclusive
 internal/platform/scriptstore -> internal/runstate
 internal/platform/scriptstore -> internal/testreport
 internal/platform/scriptstore -> pkg/indexjobs
@@ -2671,6 +2688,7 @@ internal/producedview -> pkg/resource
 internal/producedview -> pkg/script
 internal/project -> internal/logsan
 internal/project -> internal/secretscan
+internal/project/linkfilter -> internal/project
 internal/project/projecthttp -> internal/httpjson
 internal/project/projecthttp -> internal/project
 internal/project/projecthttp -> internal/project/projecttool
@@ -2820,6 +2838,7 @@ internal/site/sitetile/tilepage -> internal/site
 internal/site/sitetool -> internal/bucketsource
 internal/site/sitetool -> internal/logsan
 internal/site/sitetool -> internal/persondecide
+internal/site/sitetool -> internal/project/linkfilter
 internal/site/sitetool -> internal/releasepolicy
 internal/site/sitetool -> internal/runrefusal
 internal/site/sitetool -> internal/site
@@ -2835,6 +2854,7 @@ internal/site/sitetool -> internal/site/siterender
 internal/site/sitetool -> internal/site/siterouting
 internal/site/sitetool -> internal/site/sitesvc
 internal/site/sitetool -> internal/site/sitetraffic
+internal/site/sitetool -> internal/site/sitetree
 internal/site/sitetool -> internal/site/sitetypecheck
 internal/site/sitetool -> internal/wirejson
 internal/site/sitetool -> pkg/browsersession
@@ -3491,6 +3511,7 @@ pkg/resource -> pkg/blobserve
 pkg/resource -> pkg/contenttype
 pkg/resource -> pkg/indexjobs
 pkg/script -> internal/libraryuse
+pkg/script -> internal/runexclusive
 pkg/script -> internal/runstate
 pkg/script -> internal/testreport
 pkg/script -> pkg/user
@@ -3644,6 +3665,7 @@ pkg/toolkits/portal -> internal/portal/library
 pkg/toolkits/portal -> internal/portal/portaldomain
 pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
+pkg/toolkits/portal -> internal/project/linkfilter
 pkg/toolkits/portal -> internal/selfcall
 pkg/toolkits/portal -> internal/site
 pkg/toolkits/portal -> internal/site/sitepatch

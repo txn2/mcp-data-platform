@@ -1,4 +1,5 @@
 import type { ProducedTargetKind } from "@/api/portal/hooks/producers";
+import { goBack } from "@/lib/goBack";
 import { AdminScriptsPage } from "./AdminScriptsPage";
 import { EndpointDetailPage } from "./endpoints/EndpointDetailPage";
 import { ENDPOINTS_PATH } from "./endpoints/endpointLabels";
@@ -48,7 +49,7 @@ export function AdminScriptRoutes({
         scriptId={run[1]!}
         openRunId={run[2]!}
         backLabel="All automations"
-        onBack={() => onNavigate("/admin/automations")}
+        onBack={() => goBack(onNavigate, "/admin/automations")}
         onNavigate={onNavigate}
         filePath={adminFilePath}
       basePath="/admin/automations"
@@ -62,7 +63,7 @@ export function AdminScriptRoutes({
     <ScriptDetailPage
       scriptId={detail[1]!}
       backLabel="All automations"
-      onBack={() => onNavigate("/admin/automations")}
+      onBack={() => goBack(onNavigate, "/admin/automations")}
       onNavigate={onNavigate}
       filePath={adminFilePath}
       basePath="/admin/automations"

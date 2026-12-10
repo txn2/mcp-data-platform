@@ -28,6 +28,8 @@ const (
 const (
 	StatusActive   = "active"
 	StatusArchived = "archived"
+	// StatusAny lists projects whatever their status.
+	StatusAny = "any"
 )
 
 // MaxDepth is how many levels of projects there are: a project, its child
@@ -42,13 +44,16 @@ const (
 	KindAsset          = "asset"
 	KindCollection     = "collection"
 	KindResourceFolder = "resource_folder"
-	KindKnowledgePage  = "knowledge_page"
-	KindPrompt         = "prompt"
-	KindConnection     = "connection"
+	// KindResource is one resource file of any library, linked without a
+	// copy (#2989).
+	KindResource      = "resource"
+	KindKnowledgePage = "knowledge_page"
+	KindPrompt        = "prompt"
+	KindConnection    = "connection"
 )
 
 // Kinds is every kind a project links, in the order the Overview shows them.
-var Kinds = []string{KindSite, KindApplication, KindAutomation, KindAsset, KindCollection, KindResourceFolder, KindKnowledgePage, KindPrompt, KindConnection}
+var Kinds = []string{KindSite, KindApplication, KindAutomation, KindAsset, KindCollection, KindResource, KindResourceFolder, KindKnowledgePage, KindPrompt, KindConnection}
 
 // The types a field has.
 const (
@@ -123,20 +128,27 @@ type Member struct {
 	Role      string    `json:"role" example:"member"`
 	AddedBy   string    `json:"added_by"`
 	AddedAt   time.Time `json:"added_at"`
+	// UnknownPersona marks an entry naming a persona the deployment does not
+	// have (#2988), which grants nothing: one stored before team writes were
+	// checked, or a persona since removed.
+	UnknownPersona bool `json:"unknown_persona,omitempty"`
 }
 
 // Field is a field definition.
 type Field struct {
-	ID         string    `json:"id" example:"fld_cost_center"`
-	Label      string    `json:"label" example:"Cost center"`
-	Type       string    `json:"type" example:"text"`
-	Required   bool      `json:"required"`
-	Visibility string    `json:"visibility" example:"leads"`
-	Help       string    `json:"help,omitempty"`
-	Options    []string  `json:"options"`
-	Position   int       `json:"position"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         string   `json:"id" example:"fld_cost_center"`
+	Label      string   `json:"label" example:"Cost center"`
+	Type       string   `json:"type" example:"text"`
+	Required   bool     `json:"required"`
+	Visibility string   `json:"visibility" example:"leads"`
+	Help       string   `json:"help,omitempty"`
+	Options    []string `json:"options"`
+	Position   int      `json:"position"`
+	// ShowInLists makes the field a column of project lists: the
+	// sub-projects table and the index (#2987).
+	ShowInLists bool      `json:"show_in_lists"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // Link is an item linked to a project.

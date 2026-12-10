@@ -279,19 +279,3 @@ print("v%d" % res["asset_version"])`,
 	require.Len(t, h.run.Outputs, 1)
 	assert.True(t, h.run.Outputs[0].Refresh)
 }
-
-func TestInMarkdownFence(t *testing.T) {
-	doc := "line1\n```\nfenced backtick\n```\nline5\n~~~\ntilde fenced\n```\nstill tilde fenced\n~~~\nline11\n"
-	tests := map[int]bool{
-		1:  false, // plain text
-		3:  true,  // inside a backtick fence
-		5:  false, // after it closed
-		7:  true,  // inside a tilde fence
-		9:  true,  // a ``` line inside a tilde fence is content, not a close
-		11: false, // after the tilde fence closed
-	}
-	for line, want := range tests {
-		assert.Equal(t, want, inMarkdownFence(doc, line), "line %d", line)
-	}
-	assert.False(t, inMarkdownFence(doc, 99), "past the document is not in a fence")
-}

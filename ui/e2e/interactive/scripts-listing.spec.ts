@@ -67,9 +67,13 @@ test.describe("The listing can be ordered", () => {
       .poll(async () => (await listingQueries(page)).some((q) => q.includes("sort=display_name")))
       .toBe(true);
 
-    // Ordered, not merely requested.
-    const ordered = await names(page);
-    expect(ordered).toEqual([...ordered].sort((a, b) => a.localeCompare(b)));
+    // Ordered, not merely requested: the answer is read once it is shown.
+    await expect
+      .poll(async () => {
+        const ordered = await names(page);
+        return ordered.length > 0 && ordered.join("|") === [...ordered].sort((a, b) => a.localeCompare(b)).join("|");
+      })
+      .toBe(true);
   });
 
   test("clicking it again reverses the listing", async ({ page }) => {

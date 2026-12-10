@@ -3,6 +3,7 @@ package scriptlayer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -230,6 +232,9 @@ func (m *memStore) List(_ context.Context, filter script.ListFilter) ([]script.S
 		// equality and the tags are an OVERLAP, so naming two tags asks for the
 		// scripts carrying either (#1369).
 		if filter.Category != "" && sc.Category != filter.Category {
+			continue
+		}
+		if filter.IDs != nil && !slices.Contains(filter.IDs, sc.ID) {
 			continue
 		}
 		if len(filter.Tags) > 0 && !slices.ContainsFunc(filter.Tags, func(t string) bool {
@@ -1117,6 +1122,35 @@ func TestList_NarrowsByCategoryAndTag(t *testing.T) {
 	row, ok := items[0].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "finance", row["category"])
+}
+
+// TestList_NarrowsToAProject holds #2990: list narrows to the automations a
+// project holds, and refuses a project the caller cannot open.
+func TestList_NarrowsToAProject(t *testing.T) {
+	t.Cleanup(func() { linkfilter.Install(nil) })
+	h, store := newHandle()
+	call(t, h, authorCtx(), manageScriptInput{Command: cmdCreate, Name: "daily-sales", Source: tested(inMain("print(1)\n"))})
+	call(t, h, authorCtx(), manageScriptInput{Command: cmdCreate, Name: "margin-check", Source: tested(inMain("print(1)\n"))})
+	var filed string
+	for _, sc := range store.scripts {
+		if sc.Name == "margin-check" {
+			filed = sc.ID
+		}
+	}
+	require.NotEmpty(t, filed)
+	linkfilter.Install(func(_ context.Context, project, kind string, _ bool) ([]string, error) {
+		if project == "prj_x" {
+			return nil, errors.New(`no project "prj_x" that you are on the team of`)
+		}
+		assert.Equal(t, "automation", kind)
+		return []string{filed}, nil
+	})
+	in := manageScriptInput{Command: cmdList, Project: "prj_1"}
+	assert.Equal(t, []string{"margin-check"}, listedNames(t, resultFields(t, call(t, h, authorCtx(), in))))
+	in.Project = "prj_x"
+	res := call(t, h, authorCtx(), in)
+	assert.True(t, res.IsError)
+	assert.Contains(t, resultText(res), "that you are on the team of")
 }
 
 // TestHasStore covers the condition PlatformTools reads to decide whether this

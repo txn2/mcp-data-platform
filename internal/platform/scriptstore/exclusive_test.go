@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
@@ -117,7 +117,7 @@ func TestUpdate_TurningExclusiveOnWithTwoRunsOpenIsRefused(t *testing.T) {
 		WithArgs("script_1", true, false).WillReturnError(errExclusiveConflict)
 	mock.ExpectRollback()
 
-	err := s.Update(context.Background(), &script.Script{ID: "script_1", Name: "x", Exclusive: runstate.ExclusiveRefuse})
+	err := s.Update(context.Background(), &script.Script{ID: "script_1", Name: "x", Exclusive: runexclusive.Refuse})
 	require.ErrorIs(t, err, openrun.ErrOpen)
 	assert.Contains(t, err.Error(), openrun.BlockedMessage)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -151,7 +151,7 @@ func TestUpdate_TurningQueueOnStampsTheOpenRunsQueued(t *testing.T) {
 		WithArgs("script_1", false, true).WillReturnError(&pq.Error{Code: pgUniqueViolation, Constraint: queuedRunningIndex})
 	mock.ExpectRollback()
 
-	err := s.Update(context.Background(), &script.Script{ID: "script_1", Name: "x", Exclusive: runstate.ExclusiveQueue})
+	err := s.Update(context.Background(), &script.Script{ID: "script_1", Name: "x", Exclusive: runexclusive.Queue})
 	require.ErrorIs(t, err, openrun.ErrOpen)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

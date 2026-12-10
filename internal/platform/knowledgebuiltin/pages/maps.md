@@ -59,6 +59,25 @@ The license of each file is served beside it (`LICENSE-maplibre.txt`,
 `LICENSE-pmtiles.txt`, `LICENSE-basemaps.md`, `LICENSE-fonts.txt`,
 `LICENSE-sprites.md`, `LICENSE-topojson-client.txt`, `LICENSE-us-atlas.txt`).
 
+## Maps in hosted sites
+
+A page of a hosted site (`manage_site`) draws a map the same way an asset
+does, loading the runtime and the basemap archives from this deployment's own
+address: an absolute URL to `/portal/vendor/maplibre/...` and
+`/portal/maps/...` on the platform, since the site is served on an address of
+its own. The platform answers those reads only for the sites an administrator
+has allowed. Every other site is answered 403 with "This map is not served to
+this site.", and the map stays blank.
+
+The setting is the maps **allowed origins** (`allowed_origins` of the maps
+settings), changed by an administrator in **Admin > Settings > Maps**. Each
+entry is a site's address as `scheme://host[:port]`, such as
+`https://www.example.com`, or a whole domain as `scheme://*.domain`, such as
+`https://*.pages.example.net` for every site on the pages domain. Assets and
+share links need no entry: they are read on the platform's own address. When a
+site's map is refused, ask an administrator to add the site's address there;
+the refusal names no site, so say which one.
+
 ## The skeleton
 
 The document runs in a frame whose own origin is opaque, so every URL the map

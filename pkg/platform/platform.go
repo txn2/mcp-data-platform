@@ -2785,7 +2785,8 @@ func (p *Platform) Start(ctx context.Context) error {
 	// worker, so the platform keeps no field for it; the tool layer is kept
 	// because the index queue binds its write-path producer (#1370).
 	scriptRuns := scriptwiring.Wire(scriptwiring.Deps{
-		DB: p.db, DSN: p.config.Database.DSN, Server: p.mcpServer,
+		Ready: p.lifecycle.Wired(),
+		DB:    p.db, DSN: p.config.Database.DSN, Server: p.mcpServer,
 		Assets: p.portalStore.AssetStore(), Versions: p.portalStore.VersionStore(),
 		S3: p.portalStore.ScriptS3Client(), Bucket: p.config.Portal.S3Bucket,
 		Prefix: p.config.Portal.S3Prefix, FollowTables: p.portalStore.FollowAssetTables,

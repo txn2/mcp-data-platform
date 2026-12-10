@@ -113,6 +113,18 @@ and a listing on any page:
 {% for post in posts limit: 10 %}<a href="/posts/{{ post.slug }}/">{{ post.title }}</a>{% endfor %}
 ```
 
+Every front matter value of a `for_each` page is rendered for each output, so
+`title: "{{ item.title }} | Gala"` reaches the layout's `{{ page.title }}` as the
+post's own title, and `page.permalink` is the output's address. A value that does
+not render fails the publish naming the page and the key; an output that still
+holds `{{ ... }}` is listed in the publish's `warnings`.
+
+To add an include and use it in the same change, send one patch with a `files`
+entry that creates it (`{"path": "_includes/banner.html", "create": true,
+"content": "..."}`) beside the edits of the pages that include it: one release.
+A `locate` across the whole site that answers `truncated` gives a `next_offset`;
+call it again with that `offset` and the `version` it answered.
+
 A record is JSON, YAML or Markdown with front matter; `slug` is its file name. To
 change a post, replace its file (`manage_resource replace_content`); to take it down,
 delete it (`force=true`). A person does the same on the portal's Resources page, and

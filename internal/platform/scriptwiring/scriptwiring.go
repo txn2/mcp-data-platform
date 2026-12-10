@@ -124,6 +124,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 		Admission:             admission(deps.Worker),
 		MaxReclaims:           deps.Worker.MaxReclaims,
 		WorkerDisabled:        !deps.WorkerEnabled,
+		Ready:                 deps.Ready,
 		NotificationsDisabled: !deps.NotificationsEnabled,
 		DigestHourUTC:         deps.DigestHourUTC,
 	})
@@ -323,6 +324,9 @@ func draftExports(scripts *scriptexec.Handle) scriptdraft.Exports {
 // Deps are what the facade hands over: values it already holds, and one
 // callback for the handle it keeps.
 type Deps struct {
+	// Ready closes when the platform has finished its runtime wiring
+	// (#2982): no run is claimed and no schedule fired before it.
+	Ready    <-chan struct{}
 	DB       *sql.DB
 	DSN      string
 	Server   *mcp.Server

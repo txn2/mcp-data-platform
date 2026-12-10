@@ -212,6 +212,13 @@ type Config struct {
 	// reaches no pod an agent is talking to. The zero value runs the worker,
 	// which is the single-binary default.
 	WorkerDisabled bool
+	// Ready closes when the platform has attached every dependency a run's
+	// calls go through (#2982): the worker claims no run and the scheduler
+	// fires no schedule before it does. A run released by a rollout waits
+	// in the queue at exactly the moment a new replica starts, and a run
+	// claimed before stored secrets are attached fails against a script
+	// that did nothing wrong. Nil is ready at once.
+	Ready <-chan struct{}
 }
 
 // SubjectResolver answers the subject a run acting for an address presents.
@@ -409,6 +416,7 @@ func New(cfg Config) *Handle {
 		lease:       LeaseFor(cfg.Limits.WithDefaults().Timeout),
 		admission:   cfg.Admission,
 		maxReclaims: cfg.MaxReclaims,
+		ready:       cfg.Ready,
 	})
 	// Materializing where the worker runs, for the same reason the listener
 	// does: a replica that will not claim gains nothing by producing rows for
@@ -422,6 +430,7 @@ func New(cfg Config) *Handle {
 		metrics:      cfg.Metrics,
 		interval:     materializeEvery(),
 		told:         h.worker.notifyOutcome,
+		ready:        cfg.Ready,
 	}
 	if cfg.DB != nil {
 		sched.refusals = firestore.NewStore(cfg.DB)

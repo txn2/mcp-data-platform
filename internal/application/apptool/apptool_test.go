@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -269,6 +270,28 @@ func TestTool_ThroughTheProtocol(t *testing.T) {
 	text, isErr = call(t, owner, map[string]any{"command": "list"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"total":1`)
+	// #2990: project narrows the list to the applications a project holds.
+	t.Cleanup(func() { linkfilter.Install(nil) })
+	linkfilter.Install(func(_ context.Context, project, kind string, sub bool) ([]string, error) {
+		assert.Equal(t, "application", kind)
+		if project == "prj_x" {
+			return nil, errors.New(`no project "prj_x" that you are on the team of`)
+		}
+		if sub {
+			return []string{"shop"}, nil
+		}
+		return []string{"another"}, nil
+	})
+	text, isErr = call(t, owner, map[string]any{"command": "list", "project": "prj_1"})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, `"total":0`, "the project alone holds another application")
+	text, isErr = call(t, owner, map[string]any{"command": "list", "project": "prj_1", "include_sub_projects": true})
+	require.False(t, isErr, text)
+	assert.Contains(t, text, `"total":1`)
+	text, isErr = call(t, owner, map[string]any{"command": "list", "project": "prj_x"})
+	assert.True(t, isErr)
+	assert.Contains(t, text, "that you are on the team of")
+	linkfilter.Install(nil)
 	_, isErr = call(t, owner, map[string]any{"command": "update", "application": "shop", "description": "new"})
 	assert.False(t, isErr)
 	text, isErr = call(t, adm, map[string]any{"command": "rollback", "application": "shop"})

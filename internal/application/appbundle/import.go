@@ -22,7 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
@@ -531,7 +531,7 @@ func (im *importer) writeScript(ctx context.Context, s *Script, gated scriptsave
 		sc = &script.Script{
 			Name: s.Name, DisplayName: s.DisplayName, Description: s.Description, Category: s.Category,
 			Tags: s.Tags, Params: s.Params, OwnerEmail: im.actor.Email, Enabled: true,
-			Status: script.StatusActive, Exclusive: runstate.ExclusiveMode(s.Exclusive),
+			Status: script.StatusActive, Exclusive: runexclusive.Mode(s.Exclusive),
 		}
 		gated.Apply(sc)
 		if err := sc.Validate(); err != nil {

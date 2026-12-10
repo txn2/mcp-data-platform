@@ -1,91 +1,77 @@
-import { useState } from "react";
-import { atLeast, type ProjectView } from "@/api/portal/hooks/projects";
-import { useResources } from "@/api/resources/hooks";
-import type { Resource } from "@/api/resources/types";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useMemo, useState } from "react";
+import { atLeast, useUnlinkItem, type ProjectView } from "@/api/portal/hooks/projects";
+import { usePersonas } from "@/api/admin/hooks";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { UploadModal } from "@/pages/resources/modals/UploadModal";
-import { formatDate } from "./projectFormat";
+import { FileManager } from "@/pages/resources/browser/FileManager";
+import { isPlatformAdmin, PROJECT_PREFIX } from "@/pages/resources/scopes";
+import { useAuthStore } from "@/stores/auth";
+import { ItemSection } from "./ItemSection";
+import { LinkItemDialog } from "./LinkItemDialog";
 
-// UPLOAD_FOLDER is the folder an upload is offered when the project has none
-// yet; every resource is filed under a folder.
-export const UPLOAD_FOLDER = "general";
-
-// ProjectResources is the project's own Resources folder (#2892): everyone
-// who can open the project reads it, its Leads and Members add to it through
-// the same upload dialog every library uses.
-export function ProjectResources({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
-  const [query, setQuery] = useState("");
-  const list = useResources({ scope: "project", scope_id: view.id, q: query.trim() || undefined, sort: "name" });
-  const [uploading, setUploading] = useState(false);
-  const rows = list.data?.resources ?? [];
-  const folders = [...new Set(rows.map((r) => r.path).filter(Boolean))];
-
+// ProjectResources is the project's Resources tab (#2989): the Resources
+// browser itself, opened at the project's folder, so its files are the files
+// Resources shows under Projects, and below it the files and folders linked
+// to the project from other libraries, each where it lives, never copied.
+export function ProjectResources({ view, location, onNavigate }: { view: ProjectView; location: string; onNavigate: (path: string, opts?: { replace?: boolean }) => void }) {
+  const user = useAuthStore((s) => s.user);
+  const { data: personaData } = usePersonas(isPlatformAdmin(user));
+  const personaNames = useMemo(() => (personaData?.personas ?? []).map((p) => p.name), [personaData]);
+  const base = `/projects/${encodeURIComponent(view.id)}/resources`;
+  const root = PROJECT_PREFIX + view.id;
   return (
-    <section aria-label="Project resources" className="space-y-3 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input type="search" aria-label="Search this project's resources" placeholder="Search this project's resources" className="h-9 w-full sm:w-80" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {atLeast(view, "member") && (
-          <Button size="sm" className="ml-auto" onClick={() => setUploading(true)}>
-            Upload
-          </Button>
-        )}
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button size="sm" variant="outline" onClick={() => onNavigate(`/resources/lib/${encodeURIComponent(root)}`)}>
+          Open in Resources
+        </Button>
       </div>
-      {uploading && (
-        <UploadModal
-          onClose={() => setUploading(false)}
-          admin={false}
-          personaNames={[]}
-          destination={{ scope: "project", scope_id: view.id }}
-          folder={folders[0] ?? UPLOAD_FOLDER}
-          folders={folders}
-        />
-      )}
-      <ResourceList list={list} rows={rows} query={query} onNavigate={onNavigate} />
-    </section>
+      <FileManager
+        admin={false}
+        user={user}
+        personaNames={personaNames}
+        basePath={base}
+        location={location}
+        onNavigate={onNavigate}
+        defaultRoot={root}
+        filePath={(id) => `/resources/${encodeURIComponent(id)}`}
+      />
+      <FromOtherLibraries view={view} onNavigate={onNavigate} />
+    </div>
   );
 }
 
-type ResourceListQuery = ReturnType<typeof useResources>;
-
-function ResourceList({ list, rows, query, onNavigate }: { list: ResourceListQuery; rows: Resource[]; query: string; onNavigate: (path: string) => void }) {
-  if (list.error) {
+/** FromOtherLibraries is the resources and folders linked to the project from any library (#2989). */
+function FromOtherLibraries({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const unlink = useUnlinkItem(view.id);
+  const items = [...(view.items.resource ?? []), ...(view.items.resource_folder ?? [])];
+  const member = atLeast(view, "member");
+  if (items.length === 0) {
     return (
-      <Alert variant="destructive">
-        <AlertDescription>{list.error.message}</AlertDescription>
-      </Alert>
+      <section aria-label="From other libraries" className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
+        <span className="font-semibold">From other libraries</span>
+        <span className="text-muted-foreground">Files and folders linked here stay where they live.</span>
+        {member && (
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => setAdding(true)}>
+            Add from my libraries
+          </Button>
+        )}
+        {adding && <LinkItemDialog view={view} kind="resource" onClose={() => setAdding(false)} />}
+      </section>
     );
   }
-  if (rows.length === 0) {
-    const empty = list.isLoading ? "Loading…" : query ? "No resource matches the search." : "No resources in this project yet.";
-    return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>;
-  }
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Folder</TableHead>
-          <TableHead>Added by</TableHead>
-          <TableHead>Updated</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => (
-          <TableRow key={r.id}>
-            <TableCell className="whitespace-normal">
-              <button type="button" className="font-medium hover:underline" onClick={() => onNavigate(`/resources/${encodeURIComponent(r.id)}`)}>
-                {r.display_name || r.filename}
-              </button>
-            </TableCell>
-            <TableCell>{r.path ? `/${r.path}` : "/"}</TableCell>
-            <TableCell>{r.uploader_email || "—"}</TableCell>
-            <TableCell>{formatDate(r.updated_at)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <>
+      <ItemSection
+        title="From other libraries"
+        kinds={["resource", "resource_folder"]}
+        items={items}
+        canUnlink={member}
+        onNavigate={onNavigate}
+        onUnlink={(it) => unlink.mutate({ kind: it.kind, item: it.id })}
+        onLink={member ? () => setAdding(true) : undefined}
+      />
+      {adding && <LinkItemDialog view={view} kind="resource" onClose={() => setAdding(false)} />}
+    </>
   );
 }

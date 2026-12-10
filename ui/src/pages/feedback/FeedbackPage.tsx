@@ -55,7 +55,7 @@ function tabInHash(): Tab | null {
 
 /** setHash names the tab or thread in the address without a history entry. */
 function setHash(hash: string) {
-  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
 }
 
 export function FeedbackPage({ onNavigate }: Props) {

@@ -42,6 +42,8 @@ The reference appears twice on purpose. In the markup it is what the reader's br
 
 The rewrite is a whole-document replacement over textual content rather than an attribute rewrite, so a reference resolves wherever it is written: an `img` `src`, a `<link>` `href`, a `fetch()` inside a `<script>` block, a CSS `url()`, a markdown image.
 
+The same three calls report the other half too (#2974): a declared reference the content does not name exactly as written, as `unnamed_references`, with a sentence on the message saying nothing in the content is rewritten to serve it. A declared `mcp://acme/brand/logo.svg` and markup naming `mcp://global/brand/logo.svg` is the usual cause: only the string declared is rewritten. A save from `content_ref` (a file filed through `manage_resource`, an upload link's included) is checked and rewritten like inline content, and `manage_asset get` returns the asset's declared `references`.
+
 The same three calls report the references the content names and the asset does not declare once the call is done, as `undeclared_references` in the result, with a sentence on the message saying each is served as written and resolves to nothing. "Declared once the call is done" is the `references` the call passed, or, on an `update` or `patch` that passed none, the asset's existing declaration. The report reads the default `mcp` resource scheme only, as the script path's does.
 
 ### A reference is not a link

@@ -55,8 +55,10 @@ const (
 	// CauseWorkerLost is a run whose workers kept stopping without reporting
 	// a result until its reclaims were spent (#1860).
 	CauseWorkerLost = "worker_lost"
-	// CausePlatform is a platform fault that outlasted the attempt budget:
-	// the run's session or its script could not be opened or read.
+	// CausePlatform is a platform fault: the run's session or its script
+	// could not be opened or read past the attempt budget, or a call met the
+	// platform before it had finished starting (#2982). Running again is
+	// expected to pass.
 	CausePlatform = "platform"
 	// CauseStateConflict is a run whose platform.save_state was refused
 	// because another run of the script saved first (#1537). Its outputs
@@ -65,17 +67,19 @@ const (
 	// CauseRefused is a run the platform did not execute: the script changed
 	// after the run was queued (disabled, deprecated, superseded or made a
 	// library, #2876), the person it acts for was set to No access (#2269), or
-	// a schedule's fires may not run the script (#2936). Nothing in the script failed.
+	// a schedule's fires may not run the script (#2936), or the script or the
+	// version the run was queued against was deleted. Nothing in the script failed.
 	CauseRefused = "refused"
 )
 
 // CauseRetryable reports whether a run that failed for cause is expected to
 // succeed when it runs again unchanged: an upstream that was unavailable, a
-// failure the script declared temporary, or a state another run moved first.
+// failure the script declared temporary, a state another run moved first, or
+// a platform fault (#2982).
 // The platform never runs one again on its own; this is what the owner and an
 // agent are told.
 func CauseRetryable(cause string) bool {
-	return cause == CauseUpstream || cause == CauseTransient || cause == CauseStateConflict
+	return cause == CauseUpstream || cause == CauseTransient || cause == CauseStateConflict || cause == CausePlatform
 }
 
 // DefaultMaxReclaims is how many times a run is taken over from a worker whose

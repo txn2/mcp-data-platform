@@ -1216,7 +1216,11 @@ without `allow_writes` (#1821), and `manage_resource` `get` and `list` read
 while its `create`, `replace_content` and `delete` write. Every verb an action
 tool's schema admits is named as a read or a write, and a structural test fails
 on one that is named as neither (#1827), so a verb added to a tool cannot be
-refused in a draft without somebody deciding that it writes.
+refused in a draft without somebody deciding that it writes. The built-in `util`
+connection's `fetch_url` (`POST /util/fetch`, by path or by `operation_id`) is a
+read in a draft (#2976): it reads a public URL through the egress guard and
+writes nothing, so no administrator has to mark it. A POST on any other api
+connection that is not marked read-only is still refused with `refused_write`.
 
 Both surfaces execute the source sent with the call, which is the whole point:
 a save is immediately the version `run_script` executes and a schedule fires,
@@ -2633,9 +2637,18 @@ email says the same thing in words.
 | `transient` | The script declared its own failure temporary with `fail(msg, retryable=True)` | yes |
 | `memory` | The run held more than its budget, or more than its replica had with it the only run executing | no |
 | `worker_lost` | Its workers kept stopping without a result until its take-overs were spent | no |
-| `platform` | The run's session or its script could not be opened or read, past the attempt budget | no |
+| `platform` | The run's session or its script could not be opened or read, past the attempt budget, or a call met the platform before it had finished starting, such as "stored secrets are not available here" (#2982) | yes |
 | `state_conflict` | Another run of the script saved its state first; the outputs stand | yes |
 | `refused` | Nothing: the platform did not run it, because the script was disabled, deprecated, superseded or made a library after the run was queued (#2876) | no |
+
+A replica's run worker and scheduler start only once the platform has finished
+wiring what a run's calls go through (#2982): a run queued before a restart is
+claimed after the start logs `platform: runtime wiring finished`, then
+`scripts: the run worker is claiming runs`, so its first call through an api
+connection whose key is a stored secret finds the secret store attached.
+Each graphql connection's schema is read after that line, so a slow endpoint
+does not hold every run back; a run that calls a connection whose schema is
+still being read waits for it (#2707).
 
 The platform never re-executes a failed run on its own, whatever the cause: a
 run that already queried or wrote must not be replayed on the chance that its

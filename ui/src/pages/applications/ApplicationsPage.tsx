@@ -3,6 +3,17 @@ import { Boxes } from "lucide-react";
 import { useApplications, type Application } from "@/api/portal/hooks/applications";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import {
+  GroupHeading,
+  GroupToggle,
+  ProjectFilter,
+  ProjectScopedList,
+  groupByProject,
+  useGroupByProject,
+  useProjectListing,
+  type ProjectListing,
+} from "@/components/projects/ProjectListing";
+import { RowProjects } from "@/components/projects/RowProjects";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +55,7 @@ function keepQuery(q: string) {
   const url = new URL(window.location.href);
   if (q) url.searchParams.set("q", q);
   else url.searchParams.delete("q");
-  window.history.replaceState(null, "", url);
+  window.history.replaceState(window.history.state, "", url);
 }
 
 /** Which applications the list shows. */
@@ -60,7 +71,7 @@ function keepShow(show: Show) {
   const url = new URL(window.location.href);
   if (show === "attention") url.searchParams.set("show", show);
   else url.searchParams.delete("show");
-  window.history.replaceState(null, "", url);
+  window.history.replaceState(window.history.state, "", url);
 }
 
 /** matches reports whether an application's name, description or owner holds q, ignoring case. */
@@ -82,7 +93,9 @@ export function ApplicationsPage({ onNavigate }: Props) {
   const [query, setQuery] = useState(readQuery);
   const [show, setShow] = useState(readShow);
   const open = (app: string) => onNavigate(`/applications/${encodeURIComponent(app)}`);
-  const all = data?.applications ?? [];
+  const projects = useProjectListing("application", (data?.applications ?? []).map((a) => a.name));
+  const [grouped, setGrouped] = useGroupByProject("applications");
+  const all = (data?.applications ?? []).filter((a) => projects.keep(a.name));
   const search = (q: string) => {
     setQuery(q);
     keepQuery(q.trim());
@@ -95,46 +108,42 @@ export function ApplicationsPage({ onNavigate }: Props) {
   const attention = all.filter(needsAttention);
 
   const actions = (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-      {all.length > 0 && (
-        <Input
-          type="search"
-          aria-label="Search applications"
-          placeholder="Search by name, description or owner"
-          className="h-9 w-full sm:w-80"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
-      )}
-      {all.length > 0 && (
-        <SegmentedControl
-          label="Show"
-          value={show}
-          onChange={narrow}
-          options={[
-            { value: "all", label: "Every application", text: `All ${all.length}` },
-            { value: "attention", label: "Applications that need attention", text: `Needs attention ${attention.length}` },
-          ]}
-        />
-      )}
-      {isAdmin && (
-        <Button size="sm" variant="outline" onClick={() => setImporting(true)}>
-          Import
-        </Button>
-      )}
-      <Button size="sm" onClick={() => setCreating(true)}>
-        New application
-      </Button>
-    </div>
+    <ApplicationsActions
+      count={all.length}
+      attention={attention.length}
+      query={query}
+      onSearch={search}
+      show={show}
+      onShow={narrow}
+      projects={projects}
+      grouped={grouped}
+      onGrouped={setGrouped}
+      admin={isAdmin}
+      onImport={() => setImporting(true)}
+      onCreate={() => setCreating(true)}
+    />
   );
 
   return (
     <div className="space-y-4">
       <SectionCard title="Applications" action={actions}>
-        {error || isLoading ? (
+        {projects.scoped ? (
+          <ProjectScopedList kind="application" param={projects.param} noun="applications" onNavigate={onNavigate} />
+        ) : error || isLoading ? (
           <NotListed error={error} />
         ) : (
-          <Listed all={all} attention={attention} show={show} onAll={() => narrow("all")} query={query.trim()} onOpen={open} onClear={() => search("")} />
+          <Listed
+            all={all}
+            attention={attention}
+            show={show}
+            onAll={() => narrow("all")}
+            query={query.trim()}
+            onOpen={open}
+            onClear={() => search("")}
+            projects={projects}
+            grouped={grouped}
+            onNavigate={onNavigate}
+          />
         )}
       </SectionCard>
       {creating && (
@@ -160,6 +169,58 @@ export function ApplicationsPage({ onNavigate }: Props) {
   );
 }
 
+/** ApplicationsActions is the list's search, filters and buttons. */
+function ApplicationsActions(p: {
+  count: number;
+  attention: number;
+  query: string;
+  onSearch: (q: string) => void;
+  show: Show;
+  onShow: (s: Show) => void;
+  projects: ProjectListing;
+  grouped: boolean;
+  onGrouped: (on: boolean) => void;
+  admin: boolean;
+  onImport: () => void;
+  onCreate: () => void;
+}) {
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      {p.count > 0 && (
+        <Input
+          type="search"
+          aria-label="Search applications"
+          placeholder="Search by name, description or owner"
+          className="h-9 w-full sm:w-80"
+          value={p.query}
+          onChange={(e) => p.onSearch(e.target.value)}
+        />
+      )}
+      {p.count > 0 && (
+        <SegmentedControl
+          label="Show"
+          value={p.show}
+          onChange={p.onShow}
+          options={[
+            { value: "all", label: "Every application", text: `All ${p.count}` },
+            { value: "attention", label: "Applications that need attention", text: `Needs attention ${p.attention}` },
+          ]}
+        />
+      )}
+      <ProjectFilter kind="application" value={p.projects.param} onChange={p.projects.setParam} />
+      <GroupToggle on={p.grouped} onChange={p.onGrouped} />
+      {p.admin && (
+        <Button size="sm" variant="outline" onClick={p.onImport}>
+          Import
+        </Button>
+      )}
+      <Button size="sm" onClick={p.onCreate}>
+        New application
+      </Button>
+    </div>
+  );
+}
+
 /** Why there is no list yet: it is being read, or could not be. */
 function NotListed({ error }: { error: Error | null }) {
   if (!error) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -178,6 +239,9 @@ interface ListedProps {
   onAll: () => void;
   onOpen: (app: string) => void;
   onClear: () => void;
+  projects: ProjectListing;
+  grouped: boolean;
+  onNavigate: (path: string) => void;
 }
 
 /** The applications being shown: all of them, or those that need attention. */
@@ -204,6 +268,9 @@ function ApplicationList({
   query,
   onOpen,
   onClear,
+  projects,
+  grouped,
+  onNavigate,
 }: {
   applications: Application[];
   /** The list shows only the applications that need attention. */
@@ -211,6 +278,9 @@ function ApplicationList({
   query: string;
   onOpen: (app: string) => void;
   onClear: () => void;
+  projects: ProjectListing;
+  grouped: boolean;
+  onNavigate: (path: string) => void;
 }) {
   const mobile = useIsMobile();
   if (applications.length === 0) {
@@ -230,7 +300,16 @@ function ApplicationList({
   }
   return (
     <div className="space-y-3">
-      {mobile ? <ApplicationRows applications={shown} onOpen={onOpen} /> : <ApplicationTable applications={shown} onOpen={onOpen} />}
+      {(grouped ? groupByProject(shown, (a) => a.name, projects.tags) : [{ id: "-", title: "", rows: shown }]).map((g) => (
+        <div key={g.id} className="space-y-1">
+          {grouped && <GroupHeading group={g} onNavigate={onNavigate} />}
+          {mobile ? (
+            <ApplicationRows applications={g.rows} onOpen={onOpen} projects={projects} onNavigate={onNavigate} offerAdd={grouped && g.id === ""} />
+          ) : (
+            <ApplicationTable applications={g.rows} onOpen={onOpen} projects={projects} onNavigate={onNavigate} offerAdd={grouped && g.id === ""} />
+          )}
+        </div>
+      ))}
       {query && (
         <p className="text-sm text-muted-foreground" data-testid="applications-matched">
           {shown.length} {shown.length === 1 ? "application matches" : "applications match"} {query}
@@ -251,7 +330,19 @@ function releaseText(a: Application): string {
 }
 
 /** ApplicationRows is the list on a narrow screen: one row per application. */
-function ApplicationRows({ applications, onOpen }: { applications: Application[]; onOpen: (app: string) => void }) {
+function ApplicationRows({
+  applications,
+  onOpen,
+  projects,
+  onNavigate,
+  offerAdd,
+}: {
+  applications: Application[];
+  onOpen: (app: string) => void;
+  projects: ProjectListing;
+  onNavigate: (path: string) => void;
+  offerAdd: boolean;
+}) {
   return (
     <ul className="divide-y rounded-md border" data-testid="application-rows">
       {applications.map((a) => (
@@ -271,18 +362,28 @@ function ApplicationRows({ applications, onOpen }: { applications: Application[]
               <ApplicationStatus application={a} />
             </span>
           </button>
+          <div className="px-3 pb-2">
+            <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} offerAdd={offerAdd} />
+          </div>
         </li>
       ))}
     </ul>
   );
 }
 
+
 function ApplicationTable({
   applications,
   onOpen,
+  projects,
+  onNavigate,
+  offerAdd,
 }: {
   applications: Application[];
   onOpen: (app: string) => void;
+  projects: ProjectListing;
+  onNavigate: (path: string) => void;
+  offerAdd: boolean;
 }) {
   return (
     <Table>
@@ -308,6 +409,7 @@ function ApplicationTable({
               {a.description && (
                 <div className="line-clamp-2 text-xs text-muted-foreground">{a.description}</div>
               )}
+              <RowProjects kind="application" id={a.name} name={a.name} refs={projects.tags[a.name]} onNavigate={onNavigate} offerAdd={offerAdd} />
             </TableCell>
             <TableCell className="whitespace-normal">
               <ApplicationStatus application={a} />

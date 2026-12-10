@@ -12,6 +12,14 @@ import { inApp, matchesItem, sortItems } from "./ItemSection";
 // The Projects pages (#2892) against the same MSW handlers the dev mock
 // server and the screenshots use.
 
+// The personas a Lead picks from (#2988), one of them external.
+const SHARE_PERSONAS = [
+  { name: "designers", display_name: "Designers", member_count: 4 },
+  { name: "client-a", display_name: "Client A", external: true, member_count: 3 },
+];
+
+const DECISIONS = { id: "kp_web_decisions", title: "Decisions", summary: "", body: "Logo option C", tags: [], updated_at: "2026-12-01T00:00:00Z" };
+
 function serve(): SentRequest[] {
   const sent: SentRequest[] = [];
   vi.stubGlobal(
@@ -20,6 +28,9 @@ function serve(): SentRequest[] {
       const url = new URL(input, window.location.origin);
       const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
       sent.push({ method: init?.method ?? "GET", path: url.pathname + url.search, body });
+      // The knowledge editor reads a project page through the knowledge pages route, as any page.
+      if (url.pathname.endsWith("/knowledge-pages/kp_web_decisions")) return new Response(JSON.stringify(DECISIONS), { status: 200 });
+      if (url.pathname.endsWith("/share-personas")) return new Response(JSON.stringify({ personas: SHARE_PERSONAS }), { status: 200 });
       const res = await getResponse(projectHandlers, new Request(url, init));
       return res ?? new Response(JSON.stringify({ resources: [], total: 0 }), { status: 200 });
     }),
@@ -147,8 +158,16 @@ describe("ProjectPage", () => {
     renderWithQuery(<ProjectPage path="/projects/prj_web/team" onNavigate={vi.fn()} />);
     expect(await screen.findByRole("heading", { name: "From the projects above" })).toBeInTheDocument();
     expect(screen.getByText("Everyone in analyst")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Add a person/), { target: { value: "designers" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    // Chosen from the platform's own list, never typed (#2988); an external
+    // persona is shown and cannot be chosen.
+    fireEvent.change(screen.getByLabelText("Add people or personas"), { target: { value: "client" } });
+    const external = await screen.findByRole("option", { name: /Client A/ });
+    expect(external).toHaveTextContent("External persona: its people cannot be on a project");
+    expect(external).toHaveAttribute("aria-disabled", "true");
+    fireEvent.mouseDown(external);
+    expect(sent.find((r) => r.method === "PUT")).toBeUndefined();
+    fireEvent.change(screen.getByLabelText("Add people or personas"), { target: { value: "design" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /Designers/ }));
     await waitFor(() => expect(sent.find((r) => r.method === "PUT")?.body).toEqual({ persona: "designers", role: "member" }));
     fireEvent.change(screen.getByLabelText("Role of lee@example.com"), { target: { value: "member" } });
     await waitFor(() => expect(last(sent, "PUT")?.body).toMatchObject({ email: "lee@example.com", role: "member" }));
@@ -168,6 +187,19 @@ describe("ProjectPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Risks" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add page" }));
     await waitFor(() => expect(sent.find((r) => r.method === "POST")?.body).toEqual({ title: "Risks", body: "" }));
+    // Only a title is asked for, then the page opens in the editor (#2991).
+    expect(within(dialog).queryByPlaceholderText("Markdown")).toBeNull();
+    await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith(expect.stringMatching(/^\/projects\/prj_web\/knowledge\/kp_\w+\/edit$/)));
+  });
+
+  it("edits a project page in place", async () => {
+    serve();
+    signIn("admin@example.com", false);
+    const onNavigate = vi.fn();
+    renderWithQuery(<ProjectPage path="/projects/prj_web/knowledge/kp_web_decisions/edit" onNavigate={onNavigate} />);
+    // The project's tabs stay on screen around the knowledge editor (#2991).
+    expect(await screen.findByRole("tab", { name: "Knowledge" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByDisplayValue("Decisions")).toBeInTheDocument();
   });
 
   it("saves details and archives", async () => {
@@ -182,36 +214,18 @@ describe("ProjectPage", () => {
     await waitFor(() => expect(last(sent, "PATCH")?.body).toEqual({ status: "archived" }));
   });
 
-  it("uploads into the project's Resources folder", async () => {
-    const forms: FormData[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string, init?: RequestInit) => {
-        const url = new URL(input, window.location.origin);
-        if (init?.body instanceof FormData) {
-          forms.push(init.body);
-          return new Response(JSON.stringify({ id: "res_1" }), { status: 201 });
-        }
-        const res = await getResponse(projectHandlers, new Request(url, init));
-        return res ?? new Response(JSON.stringify({ resources: [], total: 0 }), { status: 200 });
-      }),
-    );
+  it("opens the Resources browser at the project's folder", async () => {
+    serve();
     signIn("j.martinez@example.com", false);
-    const { container } = renderWithQuery(<ProjectPage path="/projects/prj_web/resources" onNavigate={vi.fn()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Upload" }));
-    expect(await screen.findByText(/This project's Resources/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Display Name"), { target: { value: "Plan" } });
-    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "the launch plan" } });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    fireEvent.change(input, { target: { files: [new File(["plan"], "plan.txt", { type: "text/plain" })] } });
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
-    await waitFor(() => expect(forms).toHaveLength(1));
-    const form = forms[0]!;
-    expect(form.get("scope")).toBe("project");
-    expect(form.get("scope_id")).toBe("prj_web");
-    expect(form.get("path")).toBe("general");
-    expect(form.get("description")).toBe("the launch plan");
+    const onNavigate = vi.fn();
+    renderWithQuery(<ProjectPage path="/projects/prj_web/resources" onNavigate={onNavigate} />);
+    // The same browser Resources shows, standing in the project's folder under Projects (#2989).
+    const bar = await screen.findByTestId("path-bar");
+    await waitFor(() => expect(bar).toHaveTextContent("Projects"));
+    expect(screen.getByTestId("file-manager")).toBeInTheDocument();
+    expect(screen.getByText("From other libraries")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open in Resources" }));
+    expect(onNavigate).toHaveBeenCalledWith("/resources/lib/project%3Aprj_web");
   });
 
   it("says when a project cannot be opened", async () => {
@@ -237,6 +251,20 @@ describe("ProjectFieldsCard", () => {
       expect(sent.find((r) => r.method === "PUT")).toMatchObject({ path: "/api/v1/admin/project-fields", body: { label: "Client", type: "choice", options: ["One", "Two"] } }),
     );
     expect(await screen.findByText("One, Two")).toBeInTheDocument();
+  });
+
+  it("marks a field to show in lists of sub-projects", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ProjectFieldsCard isReadOnly={false} />);
+    await screen.findByText("Billing code");
+    fireEvent.click(screen.getByRole("button", { name: "Add field" }));
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Phase" } });
+    fireEvent.click(screen.getByLabelText("Show in lists of sub-projects"));
+    fireEvent.click(screen.getByRole("button", { name: "Save field" }));
+    await waitFor(() =>
+      expect(sent.find((r) => r.method === "PUT")).toMatchObject({ body: { label: "Phase", show_in_lists: true } }),
+    );
   });
 
   it("shows no controls read-only", async () => {

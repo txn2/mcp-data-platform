@@ -8,6 +8,13 @@ import (
 	"sync/atomic"
 )
 
+// Unavailable is the phrase every refusal of a stored secret that nothing can
+// read yet carries: the platform has not finished wiring its secret store
+// (#2982). A managed script's run reads a tool failure holding it as the
+// platform's, not the script's, so the run is tried again rather than failed
+// against a script that did nothing wrong. It names no secret value.
+const Unavailable = "stored secrets are not available here"
+
 // ConnectionSource reads a stored secret on behalf of the connection whose own
 // configuration names it (secretstore.Store.ConnectionValue): the value, or
 // a refusal naming the secret and the connection.
@@ -46,7 +53,7 @@ func ConnectionLookup(ctx context.Context, connection string) Lookup {
 		}
 		src := connectionSource.Load()
 		if src == nil {
-			return "", fmt.Errorf("connection %q names secret %q, and stored secrets are not available here; a placeholder is never sent as written", connection, name)
+			return "", fmt.Errorf("connection %q names secret %q, and %s; a placeholder is never sent as written", connection, name, Unavailable)
 		}
 		return (*src)(ctx, name, connection)
 	})

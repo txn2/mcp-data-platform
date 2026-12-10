@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Share2, Trash2, Download, Copy, FolderPlus, MoreHorizontal } from "lucide-react";
+import { Share2, Trash2, Download, Copy, FolderKanban, FolderPlus, MoreHorizontal } from "lucide-react";
 import type { SharePermission } from "@/api/portal/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,8 @@ interface AssetViewerActionsProps {
   // onAddToCollection is absent when the reader has no collection to add to
   // and cannot create one, and the action is not offered (#2260).
   onAddToCollection?: () => void;
+  /** Add to project (#2990); absent where projects are not offered. */
+  onAddToProject?: () => void;
 }
 
 /** What the reader can do to this asset, for the viewer header's action slot.
@@ -73,7 +75,7 @@ function CompactActions(props: AssetViewerActionsProps) {
 }
 
 function hasMoreItems(p: AssetViewerActionsProps): boolean {
-  return !!p.onDownload || !!p.onAddToCollection || !!p.copyMutation || p.isOwner;
+  return !!p.onDownload || !!p.onAddToCollection || !!p.onAddToProject || !!p.copyMutation || p.isOwner;
 }
 
 /** Every action but Share, as the items of the More menu; none when there is
@@ -91,6 +93,7 @@ function MoreMenuItems({
   downloadProgress,
   onCopyToMyAssets,
   onAddToCollection,
+  onAddToProject,
 }: AssetViewerActionsProps) {
   return (
     <DropdownMenu>
@@ -112,6 +115,12 @@ function MoreMenuItems({
           <DropdownMenuItem onSelect={onAddToCollection}>
             <FolderPlus />
             Add to collection
+          </DropdownMenuItem>
+        )}
+        {onAddToProject && (
+          <DropdownMenuItem onSelect={onAddToProject}>
+            <FolderKanban />
+            Add to project
           </DropdownMenuItem>
         )}
         {copyMutation && (
@@ -150,6 +159,7 @@ function FullActions({
   onCopyToMyAssets,
   onShare,
   onAddToCollection,
+  onAddToProject,
 }: AssetViewerActionsProps) {
   return (
     <>
@@ -169,7 +179,7 @@ function FullActions({
         </Button>
       )}
       {onDownload && <DownloadControl progress={downloadProgress} onClick={onDownload} />}
-      <AddToCollectionButton onClick={onAddToCollection} />
+      <AddToMenu onCollection={onAddToCollection} onProject={onAddToProject} />
       {copyMutation && (
         <Button
           variant="outline"
@@ -194,13 +204,31 @@ function FullActions({
   );
 }
 
-/** Add to collection (#2260), offered only when there is somewhere to add to. */
-function AddToCollectionButton({ onClick }: { onClick?: () => void }) {
-  if (!onClick) return null;
+/** Add to… (#2990): a collection (#2260), offered only when there is somewhere to add to, and a project. */
+function AddToMenu({ onCollection, onProject }: { onCollection?: () => void; onProject?: () => void }) {
+  if (!onCollection && !onProject) return null;
   return (
-    <Button variant="outline" size="sm" onClick={onClick}>
-      <FolderPlus />
-      Add to collection
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          <FolderPlus />
+          Add to…
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {onCollection && (
+          <DropdownMenuItem onSelect={onCollection}>
+            <FolderPlus />
+            Collection
+          </DropdownMenuItem>
+        )}
+        {onProject && (
+          <DropdownMenuItem onSelect={onProject}>
+            <FolderKanban />
+            Project
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

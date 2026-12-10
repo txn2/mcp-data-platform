@@ -3,6 +3,7 @@ import { ApiError } from "@/api/portal/client";
 import type { AssetQueryFilters } from "@/api/portal/hooks/assets";
 import { MAX_BULK_ASSETS, useBulkAssets, type BulkResult } from "@/api/portal/hooks/bulk";
 import type { DisplayAsset } from "../types";
+import { AddToProjectDialog } from "@/components/projects/AddToProjectDialog";
 import { BulkBar, SelectAllBanner, type BulkDialogKind } from "./BulkBar";
 import { BulkDialog, type BulkArgs } from "./BulkDialog";
 import { BulkResultPanel } from "./BulkResultPanel";
@@ -107,8 +108,15 @@ export function AssetBulk({
           onDone={() => setResult(null)}
         />
       )}
+      {dialog === "add_to_project" && (
+        <AddToProjectDialog
+          kind="asset"
+          items={ids.slice(0, MAX_BULK_ASSETS).map((id) => ({ id, name: names.get(id) ?? id }))}
+          onClose={() => setDialog(null)}
+        />
+      )}
       <BulkDialog
-        kind={dialog}
+        kind={dialog === "add_to_project" ? null : dialog}
         count={selection.count}
         firstId={ids[0] ?? ""}
         busy={bulk.isPending}

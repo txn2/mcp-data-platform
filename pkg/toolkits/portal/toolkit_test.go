@@ -1301,7 +1301,7 @@ func TestManageAsset_UpdateNoAuthDenied(t *testing.T) {
 	assert.True(t, result.IsError)
 	tc, ok := result.Content[0].(*mcp.TextContent) //nolint:errcheck // test assertion
 	require.True(t, ok)
-	assert.Contains(t, tc.Text, "you can only update your own assets")
+	assert.Contains(t, tc.Text, "you hold no editor share on this one")
 }
 
 func TestManageAsset_DeleteNoAuthDenied(t *testing.T) {

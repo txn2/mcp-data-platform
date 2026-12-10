@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Copy, Download, ExternalLink, FolderPlus, History, Info, Maximize2, MoreHorizontal, Save, Trash2 } from "lucide-react";
+import { Copy, Download, ExternalLink, FolderKanban, FolderPlus, History, Info, Maximize2, MoreHorizontal, Save, Trash2 } from "lucide-react";
 import type { Asset, AssetVersion } from "@/api/portal/types";
 import type { DocAction } from "@/components/renderers/docActions";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ export interface PhoneMoreActions {
   /** A download is running; its status line says how far it has got (#2614). */
   downloadBusy?: boolean;
   onAddToCollection?: () => void;
+  onAddToProject?: () => void;
   onCopyToMyAssets?: () => void;
   copyPending?: boolean;
   /** onDelete is the owner's only. */
@@ -231,6 +232,12 @@ function AssetItems({ more }: { more: PhoneMoreActions }) {
         <DropdownMenuItem onSelect={more.onAddToCollection}>
           <FolderPlus />
           Add to collection
+        </DropdownMenuItem>
+      )}
+      {more.onAddToProject && (
+        <DropdownMenuItem onSelect={more.onAddToProject}>
+          <FolderKanban />
+          Add to project
         </DropdownMenuItem>
       )}
       {more.onCopyToMyAssets && (

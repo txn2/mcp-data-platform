@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/promptlayer/promptschema"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -712,4 +713,40 @@ func TestManagePrompt_RequestPromotion_RejectsNonPersonal(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.True(t, res.IsError, "expected an error result for non-personal promotion request")
+}
+
+// TestHandlePromptList_ProjectFilter holds #2990: list narrows to the prompts
+// a project holds, a prompt linked by its id and a shared prompt also by its
+// name, never another owner's personal prompt of that name; a project the
+// caller cannot open is refused.
+func TestHandlePromptList_ProjectFilter(t *testing.T) {
+	t.Cleanup(func() { linkfilter.Install(nil) })
+	h, store := newTestHandle()
+	store.prompts["a"] = &prompt.Prompt{ID: "1", Name: "a", Scope: prompt.ScopeGlobal, Enabled: true}
+	store.prompts["b"] = &prompt.Prompt{ID: "2", Name: "b", Scope: prompt.ScopePersonal, Enabled: true, OwnerEmail: "u@x.com"}
+	store.prompts["c"] = &prompt.Prompt{ID: "3", Name: "c", Scope: prompt.ScopePersonal, Enabled: true, OwnerEmail: "u@x.com"}
+	linkfilter.Install(func(_ context.Context, project, kind string, _ bool) ([]string, error) {
+		assert.Equal(t, "prompt", kind)
+		if project == "prj_x" {
+			return nil, errors.New(`no project "prj_x" that you are on the team of`)
+		}
+		return []string{"a", "2", "c"}, nil
+	})
+	in := managePromptInput{Command: "list", Project: "prj_1"}
+	r, _, _ := h.handlePromptList(adminCtx(), in)
+	require.False(t, r.IsError, resultText(r))
+	var resp struct {
+		Prompts []prompt.Prompt `json:"prompts"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(r)), &resp))
+	names := make([]string, 0, len(resp.Prompts))
+	for _, p := range resp.Prompts {
+		names = append(names, p.Name)
+	}
+	assert.ElementsMatch(t, []string{"a", "b"}, names, "a shared prompt by name, a personal one by id; a personal prompt is never matched by name")
+
+	in.Project = "prj_x"
+	r, _, _ = h.handlePromptList(adminCtx(), in)
+	assert.True(t, r.IsError)
+	assert.Contains(t, resultText(r), "that you are on the team of")
 }

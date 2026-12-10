@@ -17,7 +17,7 @@ import type {
 //   PUT/DELETE /portal/projects/:id/members
 //   POST/DELETE /portal/projects/:id/links, POST /portal/projects/:id/relations, DELETE .../relations/:other
 //   GET/POST /portal/projects/:id/knowledge, GET .../knowledge/:page
-//   GET /portal/project-fields, GET /portal/item-projects
+//   GET /portal/project-fields, GET /portal/item-projects, GET /portal/project-counts
 //   PUT /admin/project-fields, DELETE /admin/project-fields/:id
 
 const PORTAL = "/api/v1/portal";
@@ -199,9 +199,31 @@ export const projectHandlers = [
     s.members = s.members.filter((o) => !((o.email ?? "") === (q.get("email") ?? "") && (o.persona ?? "") === (q.get("persona") ?? "")));
     return new HttpResponse(null, { status: 204 });
   }),
-  http.get(`${PORTAL}/projects/:id/items`, ({ params }) => {
+  // The items linked to a project by kind, as the API answers them: narrowed
+  // to kind when asked, and with include_sub_projects every sub-project's
+  // too, each once, labeled with the nearest project holding it.
+  http.get(`${PORTAL}/projects/:id/items`, ({ params, request }) => {
     const s = get(params.id);
-    return s ? HttpResponse.json({ items: Object.values(itemsOf(s)).flat() }) : notFound(String(params.id));
+    if (!s) return notFound(String(params.id));
+    const q = new URL(request.url).searchParams;
+    const kind = q.get("kind");
+    const order = [s];
+    if (q.get("include_sub_projects") === "true") {
+      for (let i = 0; i < order.length; i++) order.push(...[...store.values()].filter((c) => c.summary.parent_id === order[i]!.summary.id));
+    }
+    const items: Partial<Record<ProjectKind, (ProjectItem & { project: string; project_name: string })[]>> = {};
+    const seen = new Set<string>();
+    for (const p of order) {
+      for (const [k, list] of Object.entries(itemsOf(p)) as [ProjectKind, ProjectItem[]][]) {
+        if (kind && k !== kind) continue;
+        for (const it of list) {
+          if (seen.has(`${k}:${it.id}`)) continue;
+          seen.add(`${k}:${it.id}`);
+          (items[k] ??= []).push({ ...it, project: p.summary.id, project_name: p.summary.name });
+        }
+      }
+    }
+    return HttpResponse.json({ items });
   }),
   http.post(`${PORTAL}/projects/:id/links`, async ({ params, request }) => {
     const s = get(params.id);
@@ -252,8 +274,29 @@ export const projectHandlers = [
   http.get(`${PORTAL}/project-fields`, () => HttpResponse.json({ fields })),
   http.get(`${PORTAL}/item-projects`, ({ request }) => {
     const q = new URL(request.url).searchParams;
+    const many = q.get("items");
+    if (many !== null) {
+      const items: Record<string, { id: string; name: string }[]> = {};
+      for (const item of many.split(",").filter(Boolean)) {
+        items[item] = [...store.values()].filter((s) => s.links.some((l) => l.kind === q.get("kind") && l.item === item)).map((s) => ({ id: s.summary.id, name: s.summary.name }));
+      }
+      return HttpResponse.json({ items });
+    }
     const projects = [...store.values()].filter((s) => s.links.some((l) => l.kind === q.get("kind") && l.item === q.get("item"))).map((s) => s.summary);
     return HttpResponse.json({ projects });
+  }),
+  http.get(`${PORTAL}/project-counts`, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const kind = q.get("kind");
+    const sub = q.get("sub") !== "0";
+    const within = (id: string): string[] => [id, ...(sub ? [...store.values()].filter((c) => c.summary.parent_id === id).flatMap((c) => within(c.summary.id)) : [])];
+    const counts: Record<string, number> = {};
+    for (const s of store.values()) {
+      if (s.summary.status !== "active") continue;
+      const items = new Set(within(s.summary.id).flatMap((id) => (store.get(id)?.links ?? []).filter((l) => l.kind === kind).map((l) => l.item)));
+      counts[s.summary.id] = items.size;
+    }
+    return HttpResponse.json({ counts });
   }),
   http.put(`${ADMIN}/project-fields`, async ({ request }) => {
     const body = (await request.json()) as Partial<ProjectField> & { label: string; type: ProjectField["type"] };

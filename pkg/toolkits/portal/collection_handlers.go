@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -101,13 +102,21 @@ func (t *Toolkit) handleListCollections(ctx context.Context, input manageAssetIn
 		), nil, nil
 	}
 
-	collections, total, err := t.collectionStore.List(ctx, portal.CollectionFilter{
+	filter := portal.CollectionFilter{
 		OwnerID:    ownerID,
 		ProducedBy: producer,
 		Search:     input.Search,
 		Limit:      input.Limit,
 		Offset:     input.Offset,
-	})
+	}
+	ids, narrows, err := input.IDs(ctx, linkfilter.KindCollection)
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	if narrows {
+		filter.IDs = ids
+	}
+	collections, total, err := t.collectionStore.List(ctx, filter)
 	if err != nil {
 		return toolkit.ErrorResult("failed to list collections: " + err.Error()), nil, nil
 	}

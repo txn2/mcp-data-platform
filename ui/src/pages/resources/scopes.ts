@@ -69,6 +69,8 @@ export interface ResourceRoot {
   shared?: boolean;
   /** An external person's own folder, reached through External files (#2290). */
   external?: boolean;
+  /** A project's folder, reached through Projects (#2989). */
+  project?: boolean;
 }
 
 /** The key of the files shared with the caller. */
@@ -85,6 +87,26 @@ export const PEOPLE_LABEL = "People";
 
 /** The key prefix of an external person's folder under External files. */
 export const EXTERNAL_PREFIX = "external:";
+
+/** The key prefix of a project's folder under Projects (#2989). */
+export const PROJECT_PREFIX = "project:";
+
+/** The label of the folder of the reader's projects (#2989). */
+export const PROJECTS_LABEL = "Projects";
+
+/**
+ * projectRoot is one project's Resources folder (#2989): its files live in
+ * Resources like any file, named by the project and stored under its scope.
+ */
+export function projectRoot(id: string, name = ""): ResourceRoot {
+  return {
+    key: PROJECT_PREFIX + id,
+    label: name || "Project",
+    target: { scope: "project", scope_id: id },
+    params: { scope: "project", scope_id: id },
+    project: true,
+  };
+}
 
 /** The label of the folder of external people's folders (#2290). */
 export const EXTERNAL_FILES_LABEL = "External files";
@@ -203,8 +225,16 @@ export function rootFor(
   emailOf?: (id: string) => string,
   externalOf?: (id: string) => ResourceRoot | undefined,
 ): ResourceRoot {
-  const listed = roots.find((r) => r.key === key);
-  if (listed) return listed;
+  return roots.find((r) => r.key === key) ?? prefixedRoot(key, emailOf, externalOf) ?? personaRoot(key);
+}
+
+/** prefixedRoot resolves a key naming a folder under Projects, External files or People. */
+function prefixedRoot(
+  key: string,
+  emailOf?: (id: string) => string,
+  externalOf?: (id: string) => ResourceRoot | undefined,
+): ResourceRoot | undefined {
+  if (key.startsWith(PROJECT_PREFIX)) return projectRoot(key.slice(PROJECT_PREFIX.length));
   if (key.startsWith(EXTERNAL_PREFIX)) {
     const id = key.slice(EXTERNAL_PREFIX.length);
     return externalOf?.(id) ?? { ...personRoot(id), key, external: true };
@@ -213,8 +243,15 @@ export function rootFor(
     const id = key.slice(PERSON_PREFIX.length);
     return personRoot(id, emailOf?.(id) ?? "");
   }
-  return personaRoot(key);
+  return undefined;
 }
+
+/** The libraries no one person holds, each by the key its folder has. */
+const SHARED_SCOPES: Record<string, (id: string) => string> = {
+  global: () => "global",
+  persona: (id) => id,
+  project: (id) => PROJECT_PREFIX + id,
+};
 
 /**
  * rootOfResource is the top-level folder a file is filed in, which is where a
@@ -222,7 +259,8 @@ export function rootFor(
  * over every library the caller reads, not the folder in view. The caller's own
  * files are stored under their subject or their address; anyone else's personal
  * file is that person's folder under People, or under External files when it
- * is one.
+ * is one. A project's file is its project's folder under Projects (#2989):
+ * roots names the projects the reader is on, so it carries the project's name.
  */
 export function rootOfResource(
   r: { scope: string; scope_id?: string },
@@ -232,8 +270,8 @@ export function rootOfResource(
   externalOf?: (id: string) => ResourceRoot | undefined,
 ): ResourceRoot {
   const id = r.scope_id ?? "";
-  if (r.scope === "global") return rootFor("global", roots);
-  if (r.scope === "persona") return rootFor(id, roots);
+  const shared = SHARED_SCOPES[r.scope];
+  if (shared) return rootFor(shared(id), roots);
   if (user && (id === user.user_id || (!!user.email && id === user.email))) return rootFor(DEFAULT_ROOT, roots);
   const external = externalOf?.(id);
   if (external) return external;
@@ -245,12 +283,16 @@ export function rootOfResource(
  * top-level folder, `/Global/data/weekly`, with a person's folder under People.
  */
 export function displayPath(root: ResourceRoot, path: string): string {
-  const head = root.key.startsWith(PERSON_PREFIX)
-    ? `/${PEOPLE_LABEL}/${root.label}`
-    : root.external
-      ? `/${EXTERNAL_FILES_LABEL}/${root.label}`
-      : `/${root.label}`;
+  const head = `${groupHead(root)}/${root.label}`;
   return path ? `${head}/${path}` : head;
+}
+
+/** groupHead is the folder of folders a root is listed under, or nothing for a top-level one. */
+export function groupHead(root: ResourceRoot): string {
+  if (root.key.startsWith(PERSON_PREFIX)) return `/${PEOPLE_LABEL}`;
+  if (root.external) return `/${EXTERNAL_FILES_LABEL}`;
+  if (root.project) return `/${PROJECTS_LABEL}`;
+  return "";
 }
 
 /**

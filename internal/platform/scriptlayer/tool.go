@@ -12,8 +12,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/removedvalue"
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -71,6 +72,8 @@ const (
 // silently ignored input (#1057).
 type manageScriptInput struct {
 	Command string `json:"command"`
+	// Filter narrows list to a project (#2990).
+	linkfilter.Filter
 
 	Name        string `json:"name,omitempty"`
 	DisplayName string `json:"display_name,omitempty"`
@@ -92,7 +95,7 @@ type manageScriptInput struct {
 	Enabled *bool `json:"enabled,omitempty"`
 	// Exclusive is a pointer for the same reason: an update that does not
 	// send it leaves the setting alone (#1986).
-	Exclusive *runstate.ExclusiveMode `json:"exclusive,omitempty"`
+	Exclusive *runexclusive.Mode `json:"exclusive,omitempty"`
 	// EventSource is a webhook handler's source (#2434); update refuses it.
 	EventSource  *string `json:"event_source,omitempty"`
 	Environment  string  `json:"environment,omitempty"`

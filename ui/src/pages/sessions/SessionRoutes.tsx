@@ -1,4 +1,5 @@
 import { SessionsPage } from "./SessionsPage";
+import { goBack } from "@/lib/goBack";
 import { SessionDetailPage } from "./SessionDetailPage";
 
 // SessionRoutes is the admin's session section: the sessions the audit log has
@@ -23,7 +24,7 @@ export function SessionRoutes({
     <SessionDetailPage
       sessionId={decodeURIComponent(detail[1]!)}
       onNavigate={onNavigate}
-      onBack={() => onNavigate("/admin/sessions")}
+      onBack={() => goBack(onNavigate, "/admin/sessions")}
     />
   );
 }

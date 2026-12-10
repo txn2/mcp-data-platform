@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { goBack } from "@/lib/goBack";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { DEV_ENVIRONMENT, useSite, useSiteReleases, useSites, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
 import { useSaveSiteFile, useSiteFileText } from "@/api/portal/hooks/siteFiles";
@@ -29,7 +30,7 @@ const typeFor = (path: string) => (/\.(html?|md)$/.test(path) ? "text/html" : "t
 export function SiteFilePage({ site: name, path, fresh, onNavigate }: { site: string; path: string; fresh: boolean; onNavigate: (path: string) => void }) {
   const { data: site } = useSite(name);
   const text = useSiteFileText(name, path, !fresh);
-  const back = () => onNavigate(`/sites/${encodeURIComponent(name)}/files`);
+  const back = () => goBack(onNavigate, `/sites/${encodeURIComponent(name)}/files`);
   if (!site) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (fresh) {
     const base = site.environments.find((e) => e.name === DEV_ENVIRONMENT)?.release ?? 0;

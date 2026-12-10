@@ -338,6 +338,13 @@ Everything you do not send carries over and is not stored again, so a change cos
 what the change costs. The `_redirects` file reads and patches as the rules it
 became, without any comments the original held.
 
+### Maps on a site
+
+A site's page that draws a map loads the map runtime and basemap from the
+platform's address, which serves them only to the sites an administrator lists
+in Admin > Settings > Maps. mcp:knowledge_page:platform-maps#maps-in-hosted-sites
+says how, and what the refusal looks like.
+
 ### Layouts and generated pages
 
 A site with a `_layouts/` folder is rendered when it is published, with no build

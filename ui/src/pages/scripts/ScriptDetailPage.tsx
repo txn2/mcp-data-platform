@@ -1,4 +1,5 @@
 import { BookOpen, FileCode2 } from "lucide-react";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { VendorLibraryNotices } from "./templates/VendorLibraryNotices";
 import { useScriptContract } from "@/api/portal/hooks/scripts";
 import type { ScriptContract, ScriptParam } from "@/api/portal/hooks/scripts";
@@ -142,17 +143,19 @@ function ScriptDetail({
   // control on this page that is not the owner's own (#1404).
   const isAdmin = useAuthStore((s) => s.isAdmin());
 
+  const title = contract.display_name || contract.name;
   return (
     <div className="space-y-4">
       <PageHeader
         backLabel={backLabel}
         onBack={onBack}
         icon={library ? BookOpen : FileCode2}
-        title={contract.display_name || contract.name}
+        title={title}
         urn={contract.name}
         actions={<ExecutionBadge contract={contract} />}
       />
 
+      <ItemProjectsLine kind="automation" id={scriptId} name={title} onNavigate={onNavigate} />
       <RefusalNotice contract={contract} />
       <VendorLibraryNotices scriptId={scriptId} />
 

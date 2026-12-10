@@ -1,4 +1,5 @@
 import type { ProducedTargetKind } from "@/api/portal/hooks/producers";
+import { goBack } from "@/lib/goBack";
 import { MyScriptsPage } from "./MyScriptsPage";
 import { ScriptDetailPage } from "./ScriptDetailPage";
 import { sectionOf } from "./producedPaths";
@@ -46,7 +47,7 @@ export function PortalScriptRoutes({
         scriptId={run[1]!}
         openRunId={run[2]!}
         onNavigate={onNavigate}
-        onBack={() => onNavigate("/automations")}
+        onBack={() => goBack(onNavigate, "/automations")}
         filePath={portalFilePath}
       />
     );
@@ -58,7 +59,7 @@ export function PortalScriptRoutes({
     <ScriptDetailPage
       scriptId={detail[1]!}
       onNavigate={onNavigate}
-      onBack={() => onNavigate("/automations")}
+      onBack={() => goBack(onNavigate, "/automations")}
       filePath={portalFilePath}
     />
   );

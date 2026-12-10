@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -200,6 +201,7 @@ func Manage(commands []string) any {
 	maps.Copy(props, scriptshare.ListProperties())
 	maps.Copy(props, handlercmd.Properties())
 	maps.Copy(props, scriptrename.Properties())
+	maps.Copy(props, linkfilter.Properties("automations (list)"))
 	props["timeout_seconds"] = map[string]any{keyType: "integer", keyDescription: "For run_draft: how long the draft may run. " +
 		"Up to 60 for anyone and scripts.draft.max_seconds for an administrator; asking for more runs at that limit and the answer says so. A draft longer " +
 		"than 60 runs in the background: run_draft answers its run_id at once and get_run reads it. " +

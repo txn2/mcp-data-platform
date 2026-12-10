@@ -138,7 +138,7 @@ func canUpdateAsset(c *client, assetID, description string) (bool, string) {
 	_, text, err := c.callRaw("manage_asset", map[string]any{
 		"action": "update", "asset_id": assetID, "description": description,
 	})
-	return err == nil && !strings.Contains(text, "your own assets"), text
+	return err == nil && !strings.Contains(text, "hold no editor share"), text
 }
 
 // canUpdateCollection is canUpdateAsset for a collection.

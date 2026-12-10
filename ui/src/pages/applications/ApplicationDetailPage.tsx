@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useBackLabel, usePlaceName } from "@/lib/goBack";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Boxes } from "lucide-react";
 import { useApplication, type Application } from "@/api/portal/hooks/applications";
 import { useApplicationAddresses } from "@/api/portal/hooks/sites";
@@ -31,6 +33,8 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const email = useAuthStore((s) => s.user?.email ?? "");
   const [renaming, setRenaming] = useState(false);
+  const backLabel = useBackLabel("Applications");
+  usePlaceName(app);
 
   if (isLoading) {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -38,7 +42,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
   if (error || !data) {
     return (
       <div className="space-y-4">
-        <PageHeader backLabel="Applications" onBack={onBack} icon={Boxes} title="Application" />
+        <PageHeader backLabel={backLabel} onBack={onBack} icon={Boxes} title="Application" />
         <Alert variant="destructive">
           <AlertDescription>{error?.message ?? "This application could not be loaded."}</AlertDescription>
         </Alert>
@@ -51,7 +55,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
   return (
     <div className="space-y-4">
       <PageHeader
-        backLabel="Applications"
+        backLabel={backLabel}
         onBack={onBack}
         icon={Boxes}
         title={a.name}
@@ -71,6 +75,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
           </div>
         }
       />
+      <ItemProjectsLine kind="application" id={a.name} name={a.name} onNavigate={onNavigate} />
       {renaming && (
         <RenameApplicationDialog
           application={a}

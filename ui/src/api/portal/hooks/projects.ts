@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
 import { apiFetch as adminFetch, apiFetchRaw as adminFetchRaw } from "@/api/admin/client";
+import { compareOrdinal } from "@/lib/sortByName";
 
 // Projects (#2892): a team's place for a piece of work and everything made
 // for it. The server decides every rule: who sees a project (its team, the
@@ -16,6 +17,7 @@ export type ProjectKind =
   | "automation"
   | "asset"
   | "collection"
+  | "resource"
   | "resource_folder"
   | "knowledge_page"
   | "prompt"
@@ -46,6 +48,8 @@ export interface ProjectMember {
   role: ProjectRole;
   added_by: string;
   added_at: string;
+  /** The persona named is not one the platform has: listed so a Lead removes it (#2988). */
+  unknown_persona?: boolean;
 }
 
 export interface InheritedMember extends ProjectMember {
@@ -63,6 +67,8 @@ export interface ProjectField {
   help?: string;
   options: string[];
   position: number;
+  /** A column of project lists: the sub-projects table and the index (#2987). */
+  show_in_lists?: boolean;
 }
 
 export interface ProjectFieldValue extends ProjectField {
@@ -95,6 +101,33 @@ export interface ProjectItem {
   facts: Record<string, unknown>;
 }
 
+/** One ancestor in the breadcrumb; one the reader cannot open has no name (#2987). */
+export interface ProjectCrumb {
+  id?: string;
+  name?: string;
+  open: boolean;
+}
+
+/** A sub-project as a parent's Overview lists it (#2987). */
+export interface SubProject {
+  id: string;
+  name: string;
+  description: string;
+  status: ProjectStatus;
+  leads: string[];
+  fields: ProjectFieldValue[];
+  item_count: number;
+  team_size: number;
+  sub_projects: number;
+  updated_at: string;
+}
+
+/** A linked item labelled with the project it is linked to. */
+export interface ProjectWorkItem extends ProjectItem {
+  project: string;
+  project_name: string;
+}
+
 export interface ProjectView extends Project {
   role: ProjectRole | "";
   admin?: boolean;
@@ -105,6 +138,8 @@ export interface ProjectView extends Project {
   related: ProjectRef[];
   brief?: ProjectPage;
   items: Partial<Record<ProjectKind, ProjectItem[]>>;
+  sub_projects?: SubProject[];
+  ancestors?: ProjectCrumb[];
 }
 
 const RANK: Record<string, number> = { viewer: 1, member: 2, lead: 3 };
@@ -160,6 +195,50 @@ export function useProjectPage(id: string, page: string) {
     queryKey: [...key, id, "knowledge", page],
     queryFn: () => apiFetch<ProjectPage>(`/projects/${encodeURIComponent(id)}/knowledge/${encodeURIComponent(page)}`),
     enabled: !!page,
+  });
+}
+
+/** useProjectWork is a project's linked work and every sub-project's, each labelled with its project (#2987). */
+export function useProjectWork(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...key, id, "work"],
+    queryFn: () =>
+      apiFetch<{ items: Partial<Record<ProjectKind, ProjectWorkItem[]>> }>(`/projects/${encodeURIComponent(id)}/items?include_sub_projects=true`),
+    enabled: enabled && !!id,
+  });
+}
+
+/** useItemsProjects is each listed item's projects the reader is on, for row tags (#2990). */
+export function useItemsProjects(kind: ProjectKind, ids: string[]) {
+  const asked = [...new Set(ids)].sort(compareOrdinal).slice(0, 500);
+  return useQuery({
+    queryKey: [...key, "of-many", kind, asked.join(",")],
+    queryFn: () =>
+      apiFetch<{ items: Record<string, ProjectRef[]> }>(`/item-projects?kind=${kind}&items=${asked.map(encodeURIComponent).join(",")}`).then((r) => r.items ?? {}),
+    enabled: asked.length > 0,
+  });
+}
+
+/** useProjectCounts is, per project the reader is on, how many items of kind they can open in it, its sub-projects' included when sub is on (#2990). */
+export function useProjectCounts(kind: ProjectKind | undefined, sub: boolean) {
+  return useQuery({
+    queryKey: [...key, "counts", kind, sub],
+    queryFn: () => apiFetch<{ counts: Record<string, number> }>(`/project-counts?kind=${kind}${sub ? "" : "&sub=0"}`).then((r) => r.counts ?? {}),
+    enabled: !!kind,
+  });
+}
+
+/** useProjectKindItems is the items of one kind linked to a project, and its sub-projects' when sub is on (#2990). */
+export function useProjectKindItems(id: string, kind: ProjectKind, sub: boolean) {
+  return useQuery({
+    queryKey: [...key, id, "kind", kind, sub],
+    queryFn: async (): Promise<ProjectWorkItem[]> => {
+      const qs = new URLSearchParams({ kind });
+      if (sub) qs.set("include_sub_projects", "true");
+      const r = await apiFetch<{ items: Partial<Record<ProjectKind, ProjectWorkItem[]>> }>(`/projects/${encodeURIComponent(id)}/items?${qs}`);
+      return r.items[kind] ?? [];
+    },
+    enabled: !!id && id !== "none",
   });
 }
 
@@ -222,6 +301,13 @@ export function useRemoveMember(id: string) {
 export function useLinkItem(id: string) {
   return useProjectMutation((l: { kind: ProjectKind; item: string }) =>
     send(`/projects/${encodeURIComponent(id)}/links`, { method: "POST", ...json(l) }),
+  );
+}
+
+/** useLinkToProject links an item to the project each call names (#2990). */
+export function useLinkToProject() {
+  return useProjectMutation((l: { project: string; kind: ProjectKind; item: string }) =>
+    send(`/projects/${encodeURIComponent(l.project)}/links`, { method: "POST", ...json({ kind: l.kind, item: l.item }) }),
   );
 }
 

@@ -1,4 +1,5 @@
 import { rowDate } from "@/components/listView";
+import { ListedProjects } from "@/components/projects/RowProjects";
 import { FolderOpen } from "lucide-react";
 import type { ShareSummary } from "@/api/portal/types";
 import { FeedbackCountBadge } from "@/components/feedback/FeedbackCountBadge";
@@ -105,6 +106,7 @@ export function CollectionTable({
                           {share ? secondary : markdownToPlainText(secondary)}
                         </span>
                       )}
+                      <ListedProjects id={coll.id} name={coll.name} />
                     </div>
                     <FeedbackCountBadge count={threadCounts?.[coll.id]} />
                   </div>

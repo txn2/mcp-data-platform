@@ -85,7 +85,7 @@ All of the above surface staleness to whoever looks. For the operator who does n
 {"action": "bulk_review", "itemize": true, "limit": 50}
 ```
 
-Each returned insight is the full record, including its `insight_text` body so a review pass can read every insight without a per-insight `fetch`, plus `id`, `captured_by` (the author), `session_id`, `persona`, `sink_class`, `category`, `confidence`, `status`, `entity_urns`, `related_columns`, and `created_at`. The `suggested_actions` array is replaced by `suggested_actions_count` to keep the listing bounded (`fetch mcp:insight:<id>` for the full actions). An entity-agnostic insight (one with no `entity_urns`, invisible to per-entity review) is still enumerable here. Page through by passing the previous response's `next_offset` as the next `offset`.
+Each returned insight is the full record, including its `insight_text` body so a review pass can read every insight without a per-insight `fetch`, plus `id`, `captured_by` (the author), `session_id`, `persona`, `sink_class`, `category`, `confidence`, `status`, `entity_urns`, `related_columns`, and `created_at`. The `suggested_actions` array is replaced by `suggested_actions_count` to keep the listing bounded (`fetch mcp:insight:<id>` for the full actions). An entity-agnostic insight (one with no `entity_urns`, invisible to per-entity review) is still enumerable here. Each insight also carries `candidate_pages` (#2985): up to three knowledge pages the insight is closest to, best first, each with its `id`, `slug`, `title` and `score`, so a reviewer can see when an insight belongs as an update to a page that already exists rather than a new one. Pages are ranked by meaning against the insight's text, a page the caller cannot read is never listed and a built-in page is left out; the list is `[]` when nothing is close enough or no embedding provider is configured. Page through by passing the previous response's `next_offset` as the next `offset`.
 
 Each part of the response is bounded so it stays under the tool output limit even for a large queue: the insights window is byte-budgeted (when the budget is reached the page returns fewer than `limit` insights and sets `page_size_capped: true`), and `by_entity` is capped to the busiest entities (`by_entity_truncated: true` flags the cut; each insight still carries its full `entity_urns`). Treat `page_size_capped` as a normal "more remain" signal and continue paging with `next_offset`.
 
@@ -252,13 +252,26 @@ When `require_confirmation` is enabled in configuration and `confirm` is not `tr
 
 The changes of one apply are written in one transaction, checked against what the apply read: when another writer changed one of those aspects in between, the apply reads and plans again (up to three times), so two applies to one entity at once both land. A change that cannot be applied (an incident id the dataset does not have, a column it does not have, a link with no URL) writes nothing, including the changes listed before it, and the error names the change.
 
+### Changing part of a description
+
+`update_description` takes `edits` in place of `detail` (#2984): anchored edits to the current description, in the grammar knowledge pages take (`find`/`replace`, `insert_after`, `insert_before`, `replace_section`, `append`, `prepend`). An anchor that matches nothing, or matches more than once, refuses the whole apply and writes nothing. `base_version` names the description version the edits were composed against; a description written since refuses the apply, naming the current version. `edits` and `detail` cannot both be sent, and neither `edits` nor `base_version` applies to any other change type.
+
+```json
+{
+  "change_type": "update_description",
+  "target": "",
+  "edits": [{"find": "before returns", "replace": "before returns and refunds"}],
+  "base_version": 4
+}
+```
+
 ### Supported Change Types
 
 A dataset and its columns carry every kind of curation; curated queries, incidents and context documents are dataset-only; a glossary term, glossary node, domain, data product or tag carries a description, owners, custom properties and documentation links. `update_description`, `add_tag`, `remove_tag` and `add_glossary_term` take `target: "column:<name>"` to address a column of the dataset.
 
 | Change Type | Description | Target Field | Detail Field |
 |-------------|-------------|--------------|--------------|
-| `update_description` | Set the description | `column:<name>` or empty | Description text |
+| `update_description` | Set the description, or change part of it with `edits` | `column:<name>` or empty | Description text (or none with `edits`) |
 | `add_tag` / `remove_tag` | Add or remove a tag | `column:<name>` or empty | Tag name (an `mcp:tag:` prefix is read as the name) |
 | `add_glossary_term` | Attach a glossary term; a name the catalog does not hold creates the term | `column:<name>` or empty | Term reference or name |
 | `flag_quality_issue` | Add the `QualityIssue` tag and, on a dataset with a detail, open a `Data quality issue` incident carrying it (one per open detail) | (ignored) | Issue description |

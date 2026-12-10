@@ -8,6 +8,9 @@ import { visibleFacetTags } from "../tagFacet";
 import { PageResults, TagFacet } from "./listSections";
 import { useKnowledgePageBrowse } from "./useKnowledgePageBrowse";
 import { ViewToggle } from "./ViewToggle";
+import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { useProjectKnowledge } from "@/api/portal/hooks/projects";
+import type { ProjectParam } from "@/components/projects/projectParam";
 
 export function KnowledgePageList({
   canEdit,
@@ -22,6 +25,7 @@ export function KnowledgePageList({
   onNavigate?: (path: string) => void;
 }) {
   const browse = useKnowledgePageBrowse();
+  const projects = useProjectListing("knowledge_page", []);
   const { cards, searching, tag } = browse;
   const restore = useRestoreBuiltinPages();
 
@@ -30,6 +34,7 @@ export function KnowledgePageList({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CorpusCount total={browse.total} tag={searching ? "" : tag} />
         <div className="flex flex-wrap items-center gap-2">
+          <ProjectFilter kind="knowledge_page" value={projects.param} onChange={projects.setParam} />
           <ViewToggle value={browse.view} onChange={browse.setView} />
           {canEdit && (
             <>
@@ -75,7 +80,9 @@ export function KnowledgePageList({
         />
       )}
 
-      {cards ? (
+      {projects.scoped ? (
+        <KnowledgeInProject param={projects.param} onNavigate={onNavigate} />
+      ) : cards ? (
         <PageResults
           isError={browse.isError}
           loading={browse.loading}
@@ -143,5 +150,36 @@ function CorpusCount({ total, tag }: { total: number; tag: string }) {
         </>
       )}
     </p>
+  );
+}
+
+/** KnowledgeInProject is Knowledge filtered to a project: its own pages, then the pages linked to it. */
+function KnowledgeInProject({ param, onNavigate = () => undefined }: { param: ProjectParam; onNavigate?: (path: string) => void }) {
+  return (
+    <ProjectScopedList kind="knowledge_page" param={param} noun="pages" onNavigate={onNavigate} own={<ProjectPagesList project={param.project} onNavigate={onNavigate} />} />
+  );
+}
+
+/** ProjectPagesList is a project's own pages, for Knowledge filtered to the project (#2990). */
+function ProjectPagesList({ project, onNavigate }: { project: string; onNavigate?: (path: string) => void }) {
+  const pages = useProjectKnowledge(project).data?.pages ?? [];
+  if (pages.length === 0) return null;
+  return (
+    <section aria-label="The project's pages" className="space-y-1">
+      <h3 className="text-sm font-semibold">The project&apos;s pages</h3>
+      <ul className="divide-y rounded-xl border bg-card">
+        {pages.map((p) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              className="block w-full px-4 py-2 text-left text-sm hover:bg-muted/50"
+              onClick={() => onNavigate?.(`/projects/${encodeURIComponent(project)}/knowledge/${encodeURIComponent(p.id)}`)}
+            >
+              {p.title}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

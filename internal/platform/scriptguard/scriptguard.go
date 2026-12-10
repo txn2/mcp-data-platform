@@ -43,6 +43,27 @@ func (e *UpstreamError) Error() string { return e.err.Error() }
 // Unwrap returns the failure the tool reported.
 func (e *UpstreamError) Unwrap() error { return e.err }
 
+// PlatformError is a tool call that failed because a dependency the platform
+// attaches at startup was not attached yet (#2982): the call met the platform
+// mid-start, not a fault of the script's. The same call made once the platform
+// has started is expected to succeed.
+type PlatformError struct {
+	// Tool is the tool the script called.
+	Tool string
+	err  error
+}
+
+// NewPlatformError wraps the failure of a call to tool as the platform's.
+func NewPlatformError(tool string, err error) *PlatformError {
+	return &PlatformError{Tool: tool, err: err}
+}
+
+// Error returns the tool's own failure text.
+func (e *PlatformError) Error() string { return e.err.Error() }
+
+// Unwrap returns the failure the tool reported.
+func (e *PlatformError) Unwrap() error { return e.err }
+
 // TransientError is a failure the script declared temporary with
 // fail(..., retryable=True) (#1935): its author knows the condition it
 // stopped on is outside the script, such as data that has not arrived yet.
@@ -58,7 +79,8 @@ func (e *TransientError) Error() string { return e.err.Error() }
 func (e *TransientError) Unwrap() error { return e.err }
 
 // Cause is the cause a run that failed with err is recorded under: memory for
-// a budget it exceeded, upstream for an upstream that was unavailable or
+// a budget it exceeded, platform for a call that met the platform before it
+// had finished starting, upstream for an upstream that was unavailable or
 // answered the script's last call with a failure, transient for a failure the
 // script declared temporary, and the script's own for every other failure the
 // interpreter reports.
@@ -66,12 +88,15 @@ func Cause(err error) string {
 	var (
 		upstream  *UpstreamError
 		transient *TransientError
+		platform  *PlatformError
 	)
 	switch {
 	case err == nil:
 		return ""
 	case errors.Is(err, ErrMemoryBudget):
 		return runstate.CauseMemory
+	case errors.As(err, &platform):
+		return runstate.CausePlatform
 	case errors.As(err, &upstream):
 		return runstate.CauseUpstream
 	case errors.As(err, &transient):

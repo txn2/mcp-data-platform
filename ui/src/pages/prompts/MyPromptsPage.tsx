@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
 import {
   useMyPrompts,
   useSearchMyPrompts,
@@ -106,17 +107,19 @@ export function MyPromptsPage({ onNavigate }: Props) {
     [sortBy],
   );
 
+  const projects = useProjectListing("prompt", rows.map((r) => r.prompt.id));
+  const { keep } = projects;
   const visibleRows = useMemo(() => {
     // Without usage data the activity facet must not misclassify everything
     // as inactive, so it is suspended until the rollup arrives.
     const effective = usageReady ? facets : { ...facets, usage: "all" as UsageFacet };
     return sortRows(
-      rows.filter((r) => matchesFacets(r, effective, usageMap?.[r.prompt.id])),
+      rows.filter((r) => matchesFacets(r, effective, usageMap?.[r.prompt.id]) && keep(r.prompt.id)),
       sortBy,
       sortDir,
       usageMap,
     );
-  }, [rows, facets, usageMap, usageReady, sortBy, sortDir]);
+  }, [rows, facets, usageMap, usageReady, sortBy, sortDir, keep]);
 
   // Both buckets group by collection; uncollected prompts land in the trailing
   // default group. A prompt shared from a collection the caller cannot see
@@ -235,6 +238,13 @@ export function MyPromptsPage({ onNavigate }: Props) {
         </p>
       )}
 
+      <div className="flex justify-end empty:hidden">
+        <ProjectFilter kind="prompt" value={projects.param} onChange={projects.setParam} />
+      </div>
+
+      {projects.scoped ? (
+        <ProjectScopedList kind="prompt" param={projects.param} noun="prompts" onNavigate={onNavigate} />
+      ) : (
       <PromptResults
         loading={listLoading}
         searching={searching}
@@ -244,6 +254,7 @@ export function MyPromptsPage({ onNavigate }: Props) {
         emptyHint={emptyHint}
         tableProps={tableProps}
       />
+      )}
 
       {managingCollections && (
         <CollectionsManagerDialog onClose={() => setManagingCollections(false)} />

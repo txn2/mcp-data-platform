@@ -19,8 +19,8 @@ export interface Recipient {
   count?: number;
 }
 
-/** One line of the results: a recipient, or a heading. */
-type Option = { recipient: Recipient; detail: string; has: SharePermission | undefined };
+/** One line of the results: a recipient, or a heading. blocked is why it cannot be chosen. */
+type Option = { recipient: Recipient; detail: string; has: SharePermission | undefined; blocked?: string };
 
 /** What each recipient can already do, by key: "p:<address>" and "g:<persona>". */
 export type HasAccess = Map<string, SharePermission>;
@@ -35,7 +35,8 @@ function useDebounced(value: string, ms = 200): string {
 }
 
 /** useOptions is what the results list for the text typed, grouped. */
-function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked: Set<string>) {
+function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked: Set<string>, copy: { guestDetail: string; blocked?: (r: Recipient) => string | undefined }) {
+  const { guestDetail, blocked } = copy;
   const settled = useDebounced(q.trim());
   const { data } = useDirectoryUsers(settled, settled.length > 0, { limit: 8 });
   return useMemo(() => {
@@ -59,11 +60,15 @@ function useOptions(q: string, personas: SharePersona[], has: HasAccess, picked:
     const listed = addr && users.some((u) => u.email.toLowerCase() === addr.toLowerCase());
     const guest =
       addr && !listed && settled === q.trim() && !picked.has(`p:${addr.toLowerCase()}`)
-        ? { recipient: { key: `p:${addr.toLowerCase()}`, kind: "guest" as const, name: addr, email: addr }, detail: "Invite as a guest", has: has.get(`p:${addr.toLowerCase()}`) }
+        ? { recipient: { key: `p:${addr.toLowerCase()}`, kind: "guest" as const, name: addr, email: addr }, detail: guestDetail, has: has.get(`p:${addr.toLowerCase()}`) }
         : undefined;
-    return { groups, people, guest };
-  }, [q, settled, personas, data, has, picked]);
+    const mark = (o: Option): Option => ({ ...o, blocked: blocked?.(o.recipient) });
+    return { groups: groups.map(mark), people: people.map(mark), guest: guest && mark(guest) };
+  }, [q, settled, personas, data, has, picked, guestDetail, blocked]);
 }
+
+/** SHARE_COPY is what the picker says in the Share dialog. */
+const SHARE_COPY = { guestDetail: "Invite as a guest", footer: "Not here? Type their full email address to invite them." };
 
 /**
  * RecipientSearch is the box people and groups are added from (#2291): a
@@ -80,6 +85,8 @@ export function RecipientSearch({
   onOpenChange,
   inputRef,
   placeholder = "Add people or groups",
+  copy,
+  blocked,
 }: {
   personas: SharePersona[];
   has: HasAccess;
@@ -90,12 +97,17 @@ export function RecipientSearch({
   onOpenChange?: (open: boolean) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
   placeholder?: string;
+  /** What an address no one in the directory has is offered as, and the line under the results. */
+  copy?: Partial<typeof SHARE_COPY>;
+  /** Why a recipient cannot be chosen here, undefined when it can (#2988). */
+  blocked?: (r: Recipient) => string | undefined;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const { groups, people, guest } = useOptions(q, personas, has, picked);
+  const { guestDetail, footer } = { ...SHARE_COPY, ...copy };
+  const { groups, people, guest } = useOptions(q, personas, has, picked, { guestDetail, blocked });
   const all = [...(guest ? [guest] : []), ...groups, ...people];
   const open = q.trim() !== "" && !dismissed;
   const fixed = fixedUnless(changes);
@@ -163,7 +175,7 @@ export function RecipientSearch({
               return <OptionRow key={o.recipient.key} o={o} q={q} id={optionId(at)} active={active === at} fixed={fixed(o)} onPick={pick} />;
             })}
           </div>
-          <p className="mt-1 border-t px-2.5 pt-2 pb-1 text-xs text-muted-foreground">Not here? Type their full email address to invite them.</p>
+          <p className="mt-1 border-t px-2.5 pt-2 pb-1 text-xs text-muted-foreground">{footer}</p>
         </div>
       )}
     </div>
@@ -172,7 +184,7 @@ export function RecipientSearch({
 
 /** fixedUnless is whether an option cannot be picked: it has access, which the reader may not change. */
 function fixedUnless(changes = false) {
-  return (o: Option) => !!o.has && !changes;
+  return (o: Option) => !!o.blocked || (!!o.has && !changes);
 }
 
 function Heading({ children }: { children: string }) {
@@ -208,7 +220,11 @@ function OptionRow({ o, q, id, active, fixed, onPick }: { o: Option; q: string; 
         </div>
         {o.detail && <div className="truncate text-xs text-muted-foreground">{o.detail}</div>}
       </div>
-      {o.has && <span className="text-xs text-muted-foreground">{fixed ? "Has access" : roleLabel(o.has)}</span>}
+      {o.blocked ? (
+        <span className="text-xs text-muted-foreground">{o.blocked}</span>
+      ) : (
+        o.has && <span className="text-xs text-muted-foreground">{fixed ? "Has access" : roleLabel(o.has)}</span>
+      )}
     </div>
   );
 }

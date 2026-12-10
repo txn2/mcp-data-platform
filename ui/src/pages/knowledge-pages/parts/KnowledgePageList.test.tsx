@@ -5,6 +5,19 @@ import { KnowledgePageList } from "./KnowledgePageList";
 // The list's data hooks are stubbed so the empty state renders without a live
 // query; MIN_SEARCH_LEN is re-exported unchanged because the component reads it
 // to decide whether it is browsing or searching.
+// The project tags and filter (#2990) read the caller's projects; none here.
+vi.mock("@/api/portal/hooks/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/portal/hooks/projects")>()),
+  useProjects: () => ({ data: { projects: [] } }),
+  useItemProjects: () => ({ data: { projects: [] } }),
+  useItemsProjects: () => ({ data: {} }),
+  useProjectCounts: () => ({ data: undefined }),
+  useProjectKindItems: () => ({ data: [] }),
+  useProjectKnowledge: () => ({ data: { pages: [] } }),
+  useLinkToProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUnlinkItem: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/api/portal/hooks", () => ({
   useInfiniteKnowledgePages: vi.fn(() => ({
     data: { data: [], total: 0, limit: 100, offset: 0 },

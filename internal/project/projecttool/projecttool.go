@@ -66,6 +66,8 @@ type Input struct {
 	Page        string            `json:"page,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Body        string            `json:"body,omitempty"`
+	// IncludeSubProjects lists the items of every sub-project too (#2987).
+	IncludeSubProjects bool `json:"include_sub_projects,omitempty"`
 }
 
 // Tool is the registered tool.
@@ -134,13 +136,16 @@ func schema() map[string]any {
 			"persona": str("set_member, remove_member: the persona (or email)."),
 			"role":    map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
 			"kind":    map[string]any{kType: tString, kEnum: project.Kinds, kDescription: "link, unlink, projects_of: the item's kind. items: only this kind."},
-			"item":    str("link, unlink, projects_of: the item's id (a site's or application's name, an asset's id, a resource folder's path, a connection's name)."),
+			"item":    str("link, unlink, projects_of: the item's id (a site's or application's name, an asset's, resource's or prompt's id, a resource folder's path, a connection's name)."),
 			"other":   str("relate, unrelate: the other project's id."),
 			"label":   str("relate: how the projects are related, e.g. \"same client\"."),
 			"query":   str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
 			"page":    str("read_page: the page's id; the brief when omitted. add_page: the parent page's id."),
 			"title":   str("add_page: the page's title."),
 			"body":    str("add_page: the page's markdown."),
+			"include_sub_projects": map[string]any{
+				kType: "boolean", kDescription: "items: also the items linked to every sub-project below, each labeled with its project.",
+			},
 		},
 	}
 }
@@ -203,6 +208,10 @@ func (t *Tool) handlers() map[string]handler {
 			return done(s.RemoveMember(ctx, a, in.Project, in.Email, in.Persona))
 		},
 		CmdItems: func(ctx context.Context, a project.Actor, in Input) (any, error) {
+			if in.IncludeSubProjects {
+				items, err := s.ItemsWithin(ctx, a, in.Project, in.Kind, in.Query)
+				return keyed("items", items, err)
+			}
 			items, err := s.ItemsOf(ctx, a, in.Project, in.Kind, in.Query)
 			return keyed("items", items, err)
 		},

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ChevronRight, ExternalLink, Globe, Lock } from "lucide-react";
 import { answersAnyone, statusOf, type Site, type SiteEnvironment, type SiteList as SiteListing } from "@/api/portal/hooks/sites";
 import { OpenRowChevron, OpenRowHead } from "@/components/patterns/OpenRowChevron";
@@ -41,12 +42,12 @@ const COLUMN_WIDTHS: Record<Exclude<ListingLayout, "list">, { tile: string; owne
  * narrower column wraps them to a third on Linux fonts (#2647). */
 const BADGES: Record<Exclude<ListingLayout, "list">, number> = { wide: 4, medium: 4, narrow: 2 };
 
-export function SiteTable({ list, onOpen, query = "" }: { list: SiteListing; onOpen: (site: string) => void; query?: string }) {
+export function SiteTable({ list, onOpen, query = "", extra }: { list: SiteListing; onOpen: (site: string) => void; query?: string; extra?: (s: Site) => ReactNode }) {
   const { ref, layout } = useListingLayout(SITE_LAYOUT_WIDTHS);
   if (layout === "list") {
     return (
       <div ref={ref}>
-        <SitePhoneList sites={list.sites} onOpen={onOpen} query={query} />
+        <SitePhoneList sites={list.sites} onOpen={onOpen} query={query} extra={extra} />
       </div>
     );
   }
@@ -76,7 +77,7 @@ export function SiteTable({ list, onOpen, query = "" }: { list: SiteListing; onO
                 <SiteTile site={s} env={listTileEnvironment(s)} size="row" />
               </TableCell>
               <TableCell className="py-2.5">
-                <NameLines site={s} />
+                <NameLines site={s} extra={extra?.(s)} />
               </TableCell>
               {owner && (
                 <TableCell>
@@ -104,7 +105,7 @@ export function SiteTable({ list, onOpen, query = "" }: { list: SiteListing; onO
 }
 
 /** SitePhoneList is the Sites list on a phone: one tap target per site, its tile, name, what it is, its address and its environments. */
-function SitePhoneList({ sites, onOpen, query }: { sites: Site[]; onOpen: (site: string) => void; query: string }) {
+function SitePhoneList({ sites, onOpen, query, extra }: { sites: Site[]; onOpen: (site: string) => void; query: string; extra?: (s: Site) => ReactNode }) {
   return (
     <ul className="-mx-4 divide-y border-t" data-testid="site-list">
       {sites.map((s) => {
@@ -121,6 +122,7 @@ function SitePhoneList({ sites, onOpen, query }: { sites: Site[]; onOpen: (site:
                 {s.description && <span className="line-clamp-2 text-xs text-muted-foreground">{s.description}</span>}
                 <MainAddress site={s} serves={false} query={query} />
                 <EnvironmentBadges site={s} />
+                {extra?.(s)}
               </span>
             </div>
           </li>
@@ -130,10 +132,14 @@ function SitePhoneList({ sites, onOpen, query }: { sites: Site[]; onOpen: (site:
   );
 }
 
-function NameLines({ site }: { site: Site }) {
+/** The name, with what a page adds to the row at its end, then the description: two lines. */
+function NameLines({ site, extra }: { site: Site; extra?: ReactNode }) {
   return (
     <>
-      <span className="block truncate font-medium">{site.name}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 truncate font-medium">{site.name}</span>
+        {extra && <span className="ml-auto shrink-0">{extra}</span>}
+      </span>
       {site.description && (
         <span className="block truncate text-xs text-muted-foreground" title={site.description} data-testid="site-description">
           {site.description}

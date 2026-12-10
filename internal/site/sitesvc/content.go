@@ -240,11 +240,15 @@ func under(tree *sourceTree, prefix string) []site.File {
 // LocateTree searches every text file a tree or folder reference names. It
 // takes a literal or a pattern: a section or selector means nothing across
 // files of different kinds.
-func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q textpatch.LocateQuery) (*sitetree.TreeMatches, error) {
+// page says which page of matches to answer (#2979).
+func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q textpatch.LocateQuery, page sitetree.Page) (*sitetree.TreeMatches, error) {
 	if q.Section != "" || q.Selector != "" {
 		return nil, refused("locate across a tree takes find or pattern; section and selector need one file")
 	}
-	tree, err := s.openTree(ctx, actor, ref)
+	if page.Offset < 0 {
+		return nil, refused("offset must not be negative")
+	}
+	tree, err := s.treeForLocate(ctx, actor, ref, page.Release)
 	if err != nil {
 		return nil, err
 	}
@@ -275,8 +279,18 @@ func (s *Service) LocateTree(ctx context.Context, actor Actor, ref site.Ref, q t
 		return nil, err //nolint:wrapcheck // says which file
 	}
 	out := &sitetree.TreeMatches{Environment: tree.env.Name, Release: tree.rel.Number, FilesScanned: int(scanned.Load()), FilesSkipped: int(skipped.Load())}
-	out.Collect(found, q.Limit)
+	out.CollectFrom(found, page.Offset, q.Limit)
 	return out, nil
+}
+
+// treeForLocate opens the tree a reference names at release, or at the release the
+// environment serves when release is 0 or that one.
+func (s *Service) treeForLocate(ctx context.Context, actor Actor, ref site.Ref, release int) (*sourceTree, error) {
+	tree, err := s.openTree(ctx, actor, ref)
+	if err != nil || release == 0 || release == tree.rel.Number {
+		return tree, err
+	}
+	return s.earlierTree(ctx, actor, ref, tree, release)
 }
 
 // searchFile searches one file. read is false for one it did not reach: not

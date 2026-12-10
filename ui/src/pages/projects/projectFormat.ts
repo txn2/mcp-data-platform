@@ -25,23 +25,30 @@ export const SECTIONS: { title: string; kinds: ProjectKind[]; noun: string }[] =
   { title: "Automations", kinds: ["automation"], noun: "automation" },
   { title: "Assets and collections", kinds: ["asset", "collection"], noun: "asset or collection" },
   { title: "Knowledge pages", kinds: ["knowledge_page"], noun: "knowledge page" },
+  { title: "Resources", kinds: ["resource"], noun: "resource" },
   { title: "Resource folders", kinds: ["resource_folder"], noun: "resource folder" },
   { title: "Connections", kinds: ["connection"], noun: "connection" },
   { title: "Prompts", kinds: ["prompt"], noun: "prompt" },
 ];
 
-/** What each kind's id is, for the Link dialog. */
-export const KIND_ID_HINT: Record<ProjectKind, string> = {
-  site: "The site's name",
-  application: "The application's name",
-  automation: "The automation's id",
-  asset: "The asset's id",
-  collection: "The collection's id",
-  knowledge_page: "The page's id",
-  resource_folder: "The library and folder, as persona/analyst/reports or global/reports",
-  prompt: "The prompt's name",
-  connection: "The connection's name",
-};
+/**
+ * listOf is where a section's list is filtered to a project (#2990): the
+ * portal's own list of that kind, or the project's folder in Resources.
+ */
+export function listOf(kind: ProjectKind, project: string): { label: string; path: string } | undefined {
+  const q = `?project=${encodeURIComponent(project)}`;
+  const lists: Partial<Record<ProjectKind, { label: string; path: string }>> = {
+    site: { label: "Sites", path: `/sites${q}` },
+    application: { label: "Applications", path: `/applications${q}` },
+    automation: { label: "Automations", path: `/automations${q}` },
+    asset: { label: "Assets", path: `/assets${q}` },
+    collection: { label: "Collections", path: `/collections${q}` },
+    knowledge_page: { label: "Knowledge", path: `/knowledge/pages${q}` },
+    prompt: { label: "Prompts", path: `/prompts${q}` },
+    resource: { label: "Resources", path: `/resources/lib/${encodeURIComponent(`project:${project}`)}` },
+  };
+  return lists[kind];
+}
 
 export const KIND_LABEL: Record<ProjectKind, string> = {
   site: "Site",
@@ -49,6 +56,7 @@ export const KIND_LABEL: Record<ProjectKind, string> = {
   automation: "Automation",
   asset: "Asset",
   collection: "Collection",
+  resource: "Resource",
   knowledge_page: "Knowledge page",
   resource_folder: "Resource folder",
   prompt: "Prompt",

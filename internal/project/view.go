@@ -43,15 +43,19 @@ type Team struct {
 // View is a project as its reader sees it.
 type View struct {
 	Project
-	Role     string            `json:"role" example:"lead"`
-	Admin    bool              `json:"admin,omitempty"`
-	Parent   *Ref              `json:"parent,omitempty"`
-	Fields   []FieldValue      `json:"fields"`
-	Team     Team              `json:"team"`
-	Children []Ref             `json:"children"`
-	Related  []Ref             `json:"related"`
-	Brief    *Page             `json:"brief,omitempty"`
-	Items    map[string][]Item `json:"items"`
+	Role     string       `json:"role" example:"lead"`
+	Admin    bool         `json:"admin,omitempty"`
+	Parent   *Ref         `json:"parent,omitempty"`
+	Fields   []FieldValue `json:"fields"`
+	Team     Team         `json:"team"`
+	Children []Ref        `json:"children"`
+	// SubProjects are the children the reader can open, with what a
+	// parent's Overview shows of each (#2987); Ancestors is the breadcrumb.
+	SubProjects []SubProject      `json:"sub_projects"`
+	Ancestors   []Crumb           `json:"ancestors"`
+	Related     []Ref             `json:"related"`
+	Brief       *Page             `json:"brief,omitempty"`
+	Items       map[string][]Item `json:"items"`
 }
 
 // Get is a project as actor sees it: ErrNotFound when they do not.
@@ -62,13 +66,20 @@ func (s *Service) Get(ctx context.Context, actor Actor, id string) (*View, error
 	}
 	v := &View{Project: *a.project, Role: a.role, Admin: actor.Admin, Team: team(a)}
 	s.nameAncestors(ctx, actor, v.Team.Inherited)
+	s.markUnknown(&v.Team)
 	if v.Fields, err = s.fieldValues(ctx, actor, a); err != nil {
 		return nil, err
 	}
 	v.Parent = s.parentRef(ctx, actor, a.project.ParentID)
-	if v.Children, v.Related, err = s.neighbors(ctx, actor, id); err != nil {
+	all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
+	if err != nil {
 		return nil, err
 	}
+	if v.Children, v.Related, err = s.neighborsIn(ctx, id, all); err != nil {
+		return nil, err
+	}
+	v.SubProjects = s.subProjects(ctx, actor, id, all)
+	v.Ancestors = s.ancestors(ctx, actor, a)
 	if s.Pages != nil && a.project.BriefPageID != "" {
 		if p, err := s.Pages.Read(ctx, a.project.ID, a.project.BriefPageID); err == nil {
 			v.Brief = p
@@ -90,6 +101,26 @@ func team(a *access) Team {
 		}
 	}
 	return t
+}
+
+// markUnknown marks each team entry naming a persona the deployment does not
+// have (#2988).
+func (s *Service) markUnknown(t *Team) {
+	if s.Persona == nil {
+		return
+	}
+	unknown := func(m *Member) {
+		if m.Persona != "" {
+			exists, _ := s.Persona(m.Persona)
+			m.UnknownPersona = !exists
+		}
+	}
+	for i := range t.Own {
+		unknown(&t.Own[i])
+	}
+	for i := range t.Inherited {
+		unknown(&t.Inherited[i].Member)
+	}
 }
 
 // nameAncestors names the project each inherited member is named on, for a
@@ -125,11 +156,7 @@ func (s *Service) parentRef(ctx context.Context, actor Actor, parent string) *Re
 }
 
 // neighbors is the children and related projects actor sees.
-func (s *Service) neighbors(ctx context.Context, actor Actor, id string) (children, related []Ref, err error) {
-	all, err := s.List(ctx, actor, ListFilter{Status: "any"})
-	if err != nil {
-		return nil, nil, err
-	}
+func (s *Service) neighborsIn(ctx context.Context, id string, all []Summary) (children, related []Ref, err error) {
 	seen := map[string]Summary{}
 	children = []Ref{}
 	for _, p := range all {

@@ -72,7 +72,7 @@ export function CatalogSection({
     const url = new URL(window.location.href);
     url.searchParams.delete("ref");
     url.hash = catalogSubHash(next);
-    window.history.replaceState(null, "", url.toString());
+    window.history.replaceState(window.history.state, "", url.toString());
   };
 
   return (

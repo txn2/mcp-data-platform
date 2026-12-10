@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/project/projecthttp"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
@@ -64,11 +65,19 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 				func(c connreach.Connection) bool { return c.Name == name })
 		},
 		Record: recorder(p.Audit().Logger()),
+		Persona: func(name string) (bool, bool) {
+			def, ok := reg.Get(name)
+			if !ok {
+				return false, false
+			}
+			return true, def.External
+		},
 	}
 	if pages := p.PortalKnowledgePageStore(); pages != nil {
 		svc.Pages = pageStore{store: pages}
 	}
-	svc.Items = newItems(p, lister, isAdmin)
+	linkable := newItems(p, lister, isAdmin)
+	svc.Items = linkable
 	reach := newReach(svc)
 	// A change to a project or its team drops every replica's held reach:
 	// this one's at once, the others' when the notification reaches them (and
@@ -84,6 +93,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	listen(p.Config().Database.DSN, reach)
 	knowledgepage.SetProjectScope(pageScope(reg, isAdmin, reach))
 	resource.InstallProjectFolderRule(folderRule(reg, reach))
+	linkfilter.Install(listFilter(svc, reg, isAdmin))
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
 	(&projecttool.Tool{
 		Service:  svc,
@@ -96,7 +106,8 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		External: func(r *http.Request, email string) bool {
 			return external(r.Context(), email)
 		},
-		Author: author,
+		Author:      author,
+		Connections: func(r *http.Request, a project.Actor) []project.Item { return linkable.connections(r.Context(), a) },
 	}
 	api.Register(mux, wrap, adminWrap)
 	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")
@@ -109,7 +120,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) func(context.Context) knowledgepage.ProjectAccess {
 	return func(ctx context.Context) knowledgepage.ProjectAccess {
 		if id := authorizedFor(ctx); id != "" {
-			return knowledgepage.ProjectAccess{Projects: []string{id}}
+			return knowledgepage.ProjectAccess{Projects: []string{id}, Writes: []string{id}}
 		}
 		a, ok := actorOf(ctx, reg, isAdmin)
 		if !ok || a.Admin {
@@ -118,8 +129,8 @@ func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) fun
 		if a.External {
 			return knowledgepage.ProjectAccess{Projects: []string{}}
 		}
-		read, _ := r.of(ctx, a.Email, a.Personas)
-		return knowledgepage.ProjectAccess{Projects: read}
+		read, write := r.of(ctx, a.Email, a.Personas)
+		return knowledgepage.ProjectAccess{Projects: read, Writes: write}
 	}
 }
 
@@ -290,4 +301,20 @@ func (r *reach) of(ctx context.Context, email string, personas []string) (read, 
 	r.held[key] = reachEntry{read: read, write: write, at: time.Now()}
 	r.mu.Unlock()
 	return read, write
+}
+
+// listFilter answers each kind's list tool which items a project holds
+// (#2990), for the caller of the tool call, refusing as manage_project does.
+func listFilter(svc *project.Service, reg *persona.Registry, isAdmin func([]string) bool) linkfilter.Source {
+	return func(ctx context.Context, id, kind string, sub bool) ([]string, error) {
+		a, ok := actorOf(ctx, reg, isAdmin)
+		if !ok {
+			return nil, &project.RefusedError{Msg: projecttool.Message(project.ErrNotFound, id)}
+		}
+		ids, err := svc.LinkedIDs(ctx, a, id, kind, sub)
+		if err != nil {
+			return nil, &project.RefusedError{Msg: projecttool.Message(err, id)}
+		}
+		return ids, nil
+	}
 }

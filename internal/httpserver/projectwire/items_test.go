@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -43,7 +44,21 @@ func (s collectionStore) Get(_ context.Context, id string) (*portaldomain.Collec
 
 type promptStore struct{ byID[prompt.Prompt] }
 
-func (s promptStore) Get(_ context.Context, name string) (*prompt.Prompt, error) { return s.get(name) }
+func (s promptStore) Get(_ context.Context, name string) (*prompt.Prompt, error) {
+	if p, err := s.get(name); err == nil && p.Scope != prompt.ScopePersonal {
+		return p, nil
+	}
+	return nil, errGone
+}
+
+func (s promptStore) GetByID(_ context.Context, id string) (*prompt.Prompt, error) {
+	for _, p := range s.byID {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return nil, errGone
+}
 
 type pageGetter struct{ byID[knowledgepage.Page] }
 
@@ -107,6 +122,7 @@ func resolver() *items {
 		prompts: promptStore{byID[prompt.Prompt]{
 			"weekly": {Name: "weekly", DisplayName: "Weekly summary", OwnerEmail: omar},
 			"bare":   {Name: "bare"},
+			"mine":   {ID: "pr-mine", Name: "mine", OwnerEmail: priya, Scope: prompt.ScopePersonal},
 		}},
 		pages: pageGetter{byID[knowledgepage.Page]{"p1": {ID: "p1", Title: "Runbook", CurrentVersion: 2}}},
 		apps:  appStore{byID[application.Application]{"shop": {Name: "shop", OwnerEmail: omar, CurrentRelease: 3}}},
@@ -122,7 +138,7 @@ func resolver() *items {
 			granted: map[string]bool{"stage/" + priya: true},
 		},
 		conns:   connLister{{Name: "warehouse", Kind: "trino", Description: "The warehouse"}},
-		checker: viewers{priya + "/a1": true, priya + "/c1": true, priya + "/weekly": true},
+		checker: viewers{priya + "/a1": true, priya + "/c1": true, priya + "/weekly": true, priya + "/mine": true},
 	}
 }
 
@@ -136,6 +152,7 @@ func TestResolveListsWhatEachKindOpens(t *testing.T) {
 		{project.KindAsset, "a1", "Q3 report", "/portal/assets/a1"},
 		{project.KindCollection, "c1", "Launch", "/portal/collections/c1"},
 		{project.KindPrompt, "weekly", "Weekly summary", "/portal/prompts/weekly"},
+		{project.KindPrompt, "pr-mine", "mine", "/portal/prompts/mine"},
 		{project.KindKnowledgePage, "p1", "Runbook", "/portal/knowledge/pages/p1"},
 		{project.KindApplication, "shop", "shop", "/portal/applications/shop"},
 		{project.KindAutomation, "s1", "Nightly load", "/portal/automations/s1"},
@@ -225,4 +242,49 @@ func TestLibraryPathOpensEachLibrary(t *testing.T) {
 	got, ok := resourceFolder(admin, "user/"+omar+"/a b")
 	require.True(t, ok)
 	assert.Equal(t, "/portal/resources/lib/person:"+omar+"/a%20b", got.Path)
+}
+
+type resourceStore struct{ byID[resource.Resource] }
+
+func (s resourceStore) Get(_ context.Context, id string) (*resource.Resource, error) {
+	return s.get(id)
+}
+
+// TestResolveAResourceFile holds #2989: a single resource of any library is a
+// linked item for a reader who may open it, and absent for one who may not.
+func TestResolveAResourceFile(t *testing.T) {
+	it := &items{resources: resourceStore{byID[resource.Resource]{
+		"res_mine":  {ID: "res_mine", Scope: resource.ScopeUser, ScopeID: "sub-priya", Path: "research", Filename: "comp.xlsx", MIMEType: "application/vnd.ms-excel", UploaderEmail: "priya@example.com"},
+		"res_named": {ID: "res_named", Scope: resource.ScopeGlobal, Filename: "guide.pdf", DisplayName: "Brand guide"},
+	}}}
+	priya := project.Actor{Email: "priya@example.com", Subject: "sub-priya"}
+	sam := project.Actor{Email: "sam@example.com", Subject: "sub-sam"}
+	got, err := it.Resolve(context.Background(), priya, project.KindResource, []string{"res_mine", "res_named", "res_gone"})
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "comp.xlsx", got["res_mine"].Name)
+	assert.Equal(t, "/portal/resources/res_mine", got["res_mine"].Path)
+	assert.Equal(t, "user", got["res_mine"].Facts["scope"])
+	assert.Equal(t, "Brand guide", got["res_named"].Name, "the display name when it has one")
+
+	got, err = it.Resolve(context.Background(), sam, project.KindResource, []string{"res_mine"})
+	require.NoError(t, err)
+	assert.Empty(t, got, "another person's file is not theirs to open")
+
+	none, err := (&items{}).Resolve(context.Background(), priya, project.KindResource, []string{"res_mine"})
+	require.NoError(t, err)
+	assert.Empty(t, none, "no resource store, no resources")
+}
+
+// TestConnectionsListsWhatThePersonaReaches holds #2988's Link existing
+// list of connections: what the caller's personas reach, as linkable items.
+func TestConnectionsListsWhatThePersonaReaches(t *testing.T) {
+	got := resolver().connections(context.Background(), project.Actor{Email: priya, Personas: []string{"analyst"}})
+	require.Len(t, got, 1)
+	assert.Equal(t, project.Item{
+		Kind: project.KindConnection, ID: "warehouse", Name: "warehouse", Path: "/portal/apis",
+		Facts: map[string]any{"kind": "trino", "description": "The warehouse"},
+	}, got[0])
+	empty := (&items{conns: connLister{}}).connections(context.Background(), project.Actor{})
+	assert.Equal(t, []project.Item{}, empty)
 }

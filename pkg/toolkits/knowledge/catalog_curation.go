@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
 // fieldCatalogChanges is the changeset new_value key holding the ids of the
@@ -239,9 +240,42 @@ func aspectValue(a *catalog.Aspects, name catalog.AspectName) (json.RawMessage, 
 	return json.RawMessage("null"), nil
 }
 
-func setDescription(_ *plan, e *entityState, ch ApplyChange) error {
-	e.aspects.Description = ch.Detail
+func setDescription(p *plan, e *entityState, ch ApplyChange) error {
+	if err := p.checkDescriptionBase(e, ch.BaseVersion); err != nil {
+		return err
+	}
+	next := ch.Detail
+	if len(ch.Edits) > 0 {
+		res, err := textpatch.Apply(e.aspects.Description, ch.Edits, textpatch.Options{Syntax: textpatch.SyntaxMarkdown})
+		if err != nil {
+			return fmt.Errorf("editing the description of %s: %w", e.ref, err)
+		}
+		next = res.Body
+	}
+	e.aspects.Description = next
 	e.touch(catalog.AspectDescription)
+	return nil
+}
+
+// checkDescriptionBase refuses edits composed against a description version
+// that is no longer the current one (#2984). Zero checks nothing: the write
+// is still checked against the description as this apply read it.
+func (p *plan) checkDescriptionBase(e *entityState, base int) error {
+	if base == 0 {
+		return nil
+	}
+	changes, err := p.c.store.History(p.ctx, e.ref, catalog.AspectDescription)
+	if err != nil {
+		return fmt.Errorf("reading the description history of %s: %w", e.ref, err)
+	}
+	current := 0
+	if len(changes) > 0 {
+		current = changes[0].Version
+	}
+	if current != base {
+		return fmt.Errorf("base_version %d is not the current description version of %s, which is %d: "+
+			"read the description again and compose the edits against it", base, e.ref, current)
+	}
 	return nil
 }
 

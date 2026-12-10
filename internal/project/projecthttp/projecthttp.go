@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/project"
@@ -17,6 +18,9 @@ import (
 
 // pathID is the project id's name in a route pattern.
 const pathID = "id"
+
+// queryKind is the query parameter naming an item kind.
+const queryKind = "kind"
 
 // maxBody bounds a request body; a long-text field is 10000 characters.
 const maxBody = 64 << 10
@@ -30,6 +34,9 @@ type API struct {
 	External func(r *http.Request, email string) bool
 	// Author is the administrator an admin route was called by.
 	Author func(r *http.Request) string
+	// Connections is the connections the caller reaches, as items a project
+	// can link (#2988); nil lists none.
+	Connections func(r *http.Request, actor project.Actor) []project.Item
 }
 
 // admin is the administrator calling an admin route.
@@ -64,6 +71,8 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("GET "+base+"/{id}/knowledge/{page}", a.readPage)
 	route("GET /api/v1/portal/project-fields", a.fields)
 	route("GET /api/v1/portal/item-projects", a.projectsOf)
+	route("GET /api/v1/portal/project-counts", a.counts)
+	route("GET /api/v1/portal/project-connections", a.connections)
 	if adminWrap != nil {
 		mux.Handle("PUT /api/v1/admin/project-fields", adminWrap(http.HandlerFunc(a.saveField)))
 		mux.Handle("DELETE /api/v1/admin/project-fields/{id}", adminWrap(http.HandlerFunc(a.deleteField)))
@@ -323,6 +332,12 @@ type ItemList struct {
 	Items map[string][]project.Item `json:"items"`
 }
 
+// WithinList is a project's linked work and its sub-projects', by kind, each
+// item labeled with its project.
+type WithinList struct {
+	Items map[string][]project.LinkedItem `json:"items"`
+}
+
 // items handles GET /api/v1/portal/projects/{id}/items.
 //
 // @Summary      List a project's linked work
@@ -332,6 +347,7 @@ type ItemList struct {
 // @Param        id    path   string  true   "Project id"
 // @Param        kind  query  string  false  "Only this kind"
 // @Param        q     query  string  false  "Name or facts hold this"
+// @Param        include_sub_projects  query  bool  false  "Also every sub-project's items, each labeled with its project (#2987)"
 // @Success      200  {object}  ItemList
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
@@ -342,8 +358,41 @@ func (a *API) items(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := a.Service.ItemsOf(r.Context(), actor, r.PathValue(pathID), r.URL.Query().Get("kind"), r.URL.Query().Get("q"))
+	q := r.URL.Query()
+	if q.Get("include_sub_projects") == "true" {
+		items, err := a.Service.ItemsWithin(r.Context(), actor, r.PathValue(pathID), q.Get(queryKind), q.Get("q"))
+		answer(w, r, http.StatusOK, WithinList{Items: items}, err)
+		return
+	}
+	items, err := a.Service.ItemsOf(r.Context(), actor, r.PathValue(pathID), q.Get(queryKind), q.Get("q"))
 	answer(w, r, http.StatusOK, ItemList{Items: items}, err)
+}
+
+// ConnectionList is the connections a caller may link to a project.
+type ConnectionList struct {
+	Connections []project.Item `json:"connections"`
+}
+
+// connections handles GET /api/v1/portal/project-connections.
+//
+// @Summary      List the connections the caller can link
+// @Description  The connections the caller's personas reach, as the items Link existing offers (#2988). A connection the caller does not reach is absent.
+// @Tags         Projects
+// @Produce      json
+// @Success      200  {object}  ConnectionList
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/project-connections [get]
+func (a *API) connections(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	out := ConnectionList{Connections: []project.Item{}}
+	if a.Connections != nil {
+		out.Connections = append(out.Connections, a.Connections(r, actor)...)
+	}
+	answer(w, r, http.StatusOK, out, nil)
 }
 
 // LinkRequest names an item.
@@ -398,7 +447,7 @@ func (a *API) unlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if err := a.Service.Unlink(r.Context(), actor, r.PathValue(pathID), q.Get("kind"), q.Get("item")); err != nil {
+	if err := a.Service.Unlink(r.Context(), actor, r.PathValue(pathID), q.Get(queryKind), q.Get("item")); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -573,7 +622,8 @@ func (a *API) fields(w http.ResponseWriter, r *http.Request) {
 // @Tags         Projects
 // @Produce      json
 // @Param        kind  query  string  true  "The item's kind"
-// @Param        item  query  string  true  "The item's id"
+// @Param        item  query  string  false  "The item's id"
+// @Param        items query  string  false  "Several items' ids, comma-separated: answers each item's projects by id (#2990)"
 // @Success      200  {object}  ProjectList
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -583,8 +633,46 @@ func (a *API) projectsOf(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := a.Service.ProjectsOf(r.Context(), actor, r.URL.Query().Get("kind"), r.URL.Query().Get("item"))
+	q := r.URL.Query()
+	if many := q.Get("items"); many != "" {
+		byItem, err := a.Service.ItemsProjects(r.Context(), actor, q.Get(queryKind), strings.Split(many, ","))
+		answer(w, r, http.StatusOK, ItemsProjects{Items: byItem}, err)
+		return
+	}
+	list, err := a.Service.ProjectsOf(r.Context(), actor, q.Get(queryKind), q.Get("item"))
 	answer(w, r, http.StatusOK, ProjectList{Projects: list}, err)
+}
+
+// counts handles GET /api/v1/portal/project-counts.
+//
+// @Summary      Count each project's items of a kind
+// @Description  For each active project the caller is on, how many items of the kind linked to it the caller can open, its sub-projects' included unless sub=0 (#2990): the counts the Project filter shows.
+// @Tags         Projects
+// @Produce      json
+// @Param        kind  query  string  true   "The kind counted"
+// @Param        sub   query  string  false  "0 leaves out sub-projects' items"
+// @Success      200  {object}  ProjectCounts
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/project-counts [get]
+func (a *API) counts(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	c, err := a.Service.KindCounts(r.Context(), actor, q.Get(queryKind), q.Get("sub") != "0")
+	answer(w, r, http.StatusOK, ProjectCounts{Counts: c}, err)
+}
+
+// ProjectCounts is each project's count of the asked kind, by project id.
+type ProjectCounts struct {
+	Counts map[string]int `json:"counts"`
+}
+
+// ItemsProjects is each asked item's projects, by item id.
+type ItemsProjects struct {
+	Items map[string][]project.Ref `json:"items"`
 }
 
 // saveField handles PUT /api/v1/admin/project-fields.

@@ -1,4 +1,5 @@
 import { CallsPage } from "./CallsPage";
+import { goBack } from "@/lib/goBack";
 import { CallDetailPage } from "./CallDetailPage";
 
 // CallRoutes is the admin's call-catalog section: the recorded calls, and one
@@ -23,7 +24,7 @@ export function CallRoutes({
     <CallDetailPage
       callId={decodeURIComponent(detail[1]!)}
       onNavigate={onNavigate}
-      onBack={() => onNavigate("/admin/calls")}
+      onBack={() => goBack(onNavigate, "/admin/calls")}
     />
   );
 }

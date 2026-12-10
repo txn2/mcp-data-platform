@@ -1,17 +1,19 @@
 import { useState } from "react";
+import { useSharePersonas } from "@/api/portal/hooks";
 import { atLeast, useRemoveMember, useSetMember, type ProjectMember, type ProjectRole, type ProjectView } from "@/api/portal/hooks/projects";
+import { RecipientSearch, type Recipient } from "@/components/share/RecipientSearch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ROLE_LABEL, errorText } from "./projectFormat";
 
 const ROLES: ProjectRole[] = ["lead", "member", "viewer"];
 
-/** who is how a team row names its person or persona. */
-export function who(m: Pick<ProjectMember, "email" | "persona">): string {
-  return m.email || (m.persona ? `Everyone in ${m.persona}` : "");
+/** who is how a team row names its person or persona; a persona the platform does not have reads as unknown (#2988). */
+export function who(m: Pick<ProjectMember, "email" | "persona"> & { unknown_persona?: boolean }): string {
+  if (m.email) return m.email;
+  if (!m.persona) return "";
+  return m.unknown_persona ? `Unknown persona ${m.persona}` : `Everyone in ${m.persona}`;
 }
 
 // ProjectTeam is who is on a project (#2892): the people and personas named
@@ -21,16 +23,19 @@ export function ProjectTeam({ view }: { view: ProjectView }) {
   const lead = atLeast(view, "lead");
   const set = useSetMember(view.id);
   const remove = useRemoveMember(view.id);
-  const [address, setAddress] = useState("");
+  const personas = useSharePersonas(lead).data?.personas ?? [];
+  const external = new Set(personas.filter((p) => p.external).map((p) => p.name));
   const [role, setRole] = useState<ProjectRole>("member");
   const [failure, setFailure] = useState<string | null>(null);
   const fail = (e: unknown) => setFailure(errorText(e, "The team could not be changed"));
+  const onTeam = new Set(view.team.own.map((m) => (m.email ? `p:${m.email.toLowerCase()}` : `g:${m.persona}`)));
 
-  const add = () => {
+  // People and personas are chosen, never typed (#2988): a persona comes from
+  // the platform's own list, and an external one cannot be chosen.
+  const add = (r: Recipient) => {
     setFailure(null);
-    const v = address.trim();
-    const target = v.includes("@") ? { email: v } : { persona: v };
-    set.mutate({ ...target, role }, { onSuccess: () => setAddress(""), onError: fail });
+    const target = r.kind === "group" ? { persona: r.persona } : { email: r.email };
+    set.mutate({ ...target, role }, { onError: fail });
   };
 
   return (
@@ -85,21 +90,25 @@ export function ProjectTeam({ view }: { view: ProjectView }) {
           </TableBody>
         </Table>
         {lead && (
-          <div className="flex flex-wrap items-end gap-2 border-t px-4 py-3">
-            <div className="min-w-64 flex-1 space-y-1">
-              <Label htmlFor="team-add">Add a person (email) or a persona</Label>
-              <Input id="team-add" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="name@example.com or analyst" />
+          <div className="flex flex-wrap items-start gap-2 border-t px-4 py-3">
+            <div className="min-w-64 flex-1">
+              <RecipientSearch
+                personas={personas}
+                has={new Map()}
+                picked={onTeam}
+                onPick={add}
+                placeholder="Add people or personas"
+                copy={{ guestDetail: "Not signed in yet", footer: "Not here? Type their full email address to add them." }}
+                blocked={(r) => (r.kind === "group" && r.persona && external.has(r.persona) ? "External persona: its people cannot be on a project" : undefined)}
+              />
             </div>
-            <select aria-label="Role" className="h-9 rounded-md border bg-background px-2 text-sm" value={role} onChange={(e) => setRole(e.target.value as ProjectRole)}>
+            <select aria-label="Role" className="h-11 rounded-md border bg-background px-2 text-sm" value={role} onChange={(e) => setRole(e.target.value as ProjectRole)}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
               ))}
             </select>
-            <Button size="sm" onClick={add} disabled={!address.trim() || set.isPending}>
-              Add
-            </Button>
           </div>
         )}
       </section>

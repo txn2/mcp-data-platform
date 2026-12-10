@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
 	"github.com/txn2/mcp-data-platform/internal/testreport"
 )
@@ -165,7 +165,7 @@ type Script struct {
 	// open run. Under queue a second run is accepted and waits, pending, until
 	// no other run of the script is running. Under off runs may overlap and
 	// the state check is the only guard.
-	Exclusive runstate.ExclusiveMode `json:"exclusive"`
+	Exclusive runexclusive.Mode `json:"exclusive"`
 	// IsForm is whether the version the record carries defines form_spec(req)
 	// and form_submit(req, values): an endpoint handler on it is a form
 	// (#2441). The store writes it from the source on every save.

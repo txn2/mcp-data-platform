@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 var (
@@ -148,4 +149,25 @@ func TestEnvelope(t *testing.T) {
 	env, ok = Envelope(unanswered)
 	require.True(t, ok)
 	assert.Equal(t, true, env["retryable"], "a call whose upstream did not answer is retryable, as its run would be")
+}
+
+// TestClassify_SecretsNotAttachedIsThePlatforms: a call refused because the
+// platform had not yet attached its stored secrets is the platform's failure,
+// retryable, never the script's (#2982).
+func TestClassify_SecretsNotAttachedIsThePlatforms(t *testing.T) {
+	refusal := &scriptsession.RefusalError{Text: `apigateway: oauth jwt_bearer: the Google service account key is the stored secret "my-key", and ` + secretref.Unavailable}
+	err := Classify("api_invoke_endpoint", refusal)
+	var platform *scriptguard.PlatformError
+	require.ErrorAs(t, err, &platform)
+	assert.Equal(t, "api_invoke_endpoint", platform.Tool)
+	assert.Equal(t, runstate.CausePlatform, scriptguard.Cause(err))
+	assert.True(t, runstate.CauseRetryable(scriptguard.Cause(err)))
+	assert.Equal(t, refusal.Error(), err.Error(), "the error text is the tool's own")
+}
+
+// TestClassify_SecretsNotAttachedWithoutAnEnvelope: the same refusal carried
+// as plain text is the platform's too.
+func TestClassify_SecretsNotAttachedWithoutAnEnvelope(t *testing.T) {
+	err := Classify("api_invoke_endpoint", errors.New("apigateway: this request references a stored secret, and "+secretref.Unavailable))
+	assert.Equal(t, runstate.CausePlatform, scriptguard.Cause(err))
 }

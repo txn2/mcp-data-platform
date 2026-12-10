@@ -5,6 +5,19 @@ import { AdminScriptsPage } from "./AdminScriptsPage";
 // The administrator's section is the owners' two listings, told who is reading
 // (#1407). Each listing has its own tests; what this file covers is that this
 // page reads them as an administrator and links into its own section.
+// The project tags and filter (#2990) read the caller's projects; none here.
+vi.mock("@/api/portal/hooks/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/portal/hooks/projects")>()),
+  useProjects: () => ({ data: { projects: [] } }),
+  useItemProjects: () => ({ data: { projects: [] } }),
+  useItemsProjects: () => ({ data: {} }),
+  useProjectCounts: () => ({ data: undefined }),
+  useProjectKindItems: () => ({ data: [] }),
+  useProjectKnowledge: () => ({ data: { pages: [] } }),
+  useLinkToProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUnlinkItem: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/api/portal/hooks/scripts", () => ({
   useScriptListing: vi.fn(),
   useScriptRunListing: vi.fn(),

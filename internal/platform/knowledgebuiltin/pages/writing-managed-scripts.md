@@ -35,7 +35,9 @@ flowchart LR
    `platform.call` that would persist — `manage_resource create`,
    `manage_table register`, `trino_execute`, `api_export` and the rest — is
    refused and named in `refused_write`. That is what makes a draft a rehearsal
-   of a landing pipeline rather than a run of it.
+   of a landing pipeline rather than a run of it. A read is not refused: a GET,
+   an operation an administrator marked read-only, and the `util` connection's
+   `fetch_url` (`POST /util/fetch`), which reads a public URL and writes nothing.
 
    Send `allow_writes=true` when a later step needs what an earlier one
    creates. The run then writes for real, as you, and lists every write it made
@@ -117,7 +119,11 @@ because the host cannot know it is safe to repeat.
 A run the platform did not execute, because the script was disabled,
 deprecated, superseded or made a library after the run was queued, or because
 its owner or author is set to No access, fails with cause `refused`: nothing in
-the script failed, and its error names which.
+the script failed, and its error names which. A call that met the platform
+before it had finished starting fails with cause `platform` and `retryable:
+true`; runs are claimed only once a starting replica has wired everything a
+run's calls go through, so a run queued across a restart reads its stored
+secrets.
 
 A script that wants to decide for itself passes `on_error = "return"` to
 `platform.query`, `platform.execute` or `platform.call` and gets the failure

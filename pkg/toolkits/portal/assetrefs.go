@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
 	"github.com/txn2/mcp-data-platform/internal/sourcecheck"
+	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -24,6 +25,7 @@ const (
 	fieldReferencesDeclared   = "references_declared"
 	fieldReferenceGrant       = "reference_grant"
 	fieldUndeclaredReferences = "undeclared_references"
+	fieldUnnamedReferences    = "unnamed_references"
 )
 
 // contentRefusal refuses a body the platform will not store under its content
@@ -107,6 +109,61 @@ func addUndeclaredFields(result map[string]any, undeclared []string) {
 	result[fieldUndeclaredReferences] = undeclared
 	if msg, ok := result[fieldMessage].(string); ok {
 		result[fieldMessage] = msg + undeclaredNotice(undeclared)
+	}
+}
+
+// unnamedRefs is each declared reference the content does not name as
+// written (#2974): the platform rewrites a reference only where the stored
+// content holds its URI exactly, so a declared reference the content spells
+// another way (another scheme, an encoded character, a typo) resolves to
+// nothing, and the author is told which. Nil for content that is not text.
+func unnamedRefs(body, contentType string, declared []string) []string {
+	if body == "" || !contenttype.IsTextual(contentType) {
+		return nil
+	}
+	var out []string
+	for _, uri := range declared {
+		uri = strings.TrimSpace(uri)
+		if uri != "" && !strings.Contains(body, uri) {
+			out = append(out, uri)
+		}
+	}
+	return out
+}
+
+// declaredOf is the references an asset has after a write: those the write
+// passed, else the ones it already declared. Nil when they cannot be read.
+func (t *Toolkit) declaredOf(ctx context.Context, assetID string, passed []string) []string {
+	if passed != nil || assetID == "" || !t.contentRefs.Available() {
+		return passed
+	}
+	existing, err := t.contentRefs.DeclaredURIs(ctx, assetID)
+	if err != nil {
+		return nil
+	}
+	return existing
+}
+
+// unnamedNotice is the sentence a write's message carries about the declared
+// references its content does not name; empty when there are none.
+func unnamedNotice(unnamed []string) string {
+	if len(unnamed) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" References declares %s, which the content does not name as written, so nothing in it "+
+		"is rewritten to serve them. Write each reference in the content exactly as it is declared.",
+		strings.Join(unnamed, ", "))
+}
+
+// addUnnamedFields reports declared references the content does not name on a
+// map-shaped result.
+func addUnnamedFields(result map[string]any, unnamed []string) {
+	if len(unnamed) == 0 {
+		return
+	}
+	result[fieldUnnamedReferences] = unnamed
+	if msg, ok := result[fieldMessage].(string); ok {
+		result[fieldMessage] = msg + unnamedNotice(unnamed)
 	}
 }
 

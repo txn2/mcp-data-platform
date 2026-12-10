@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -46,20 +46,20 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 type exclusiveRequest struct {
 	// Exclusive is off, refuse or queue; true and false are read as refuse
 	// and off.
-	Exclusive *runstate.ExclusiveMode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue"`
+	Exclusive *runexclusive.Mode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue"`
 }
 
 // exclusiveResponse reports the saved setting.
 type exclusiveResponse struct {
-	Exclusive runstate.ExclusiveMode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue" example:"queue"`
-	Message   string                 `json:"message" example:"Saved. A run started while another run of this script is running waits its turn."`
+	Exclusive runexclusive.Mode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue" example:"queue"`
+	Message   string            `json:"message" example:"Saved. A run started while another run of this script is running waits its turn."`
 }
 
 // savedMessages say what each mode does, as the route reports it saved.
-var savedMessages = map[runstate.ExclusiveMode]string{
-	runstate.ExclusiveOff:    "Saved. Runs of this script may overlap.",
-	runstate.ExclusiveRefuse: "Saved. A run cannot start while another run of this script is pending or running.",
-	runstate.ExclusiveQueue:  "Saved. A run started while another run of this script is running waits its turn.",
+var savedMessages = map[runexclusive.Mode]string{
+	runexclusive.Off:    "Saved. Runs of this script may overlap.",
+	runexclusive.Refuse: "Saved. A run cannot start while another run of this script is pending or running.",
+	runexclusive.Queue:  "Saved. A run started while another run of this script is running waits its turn.",
 }
 
 // setExclusive sets whether a script's runs may overlap.

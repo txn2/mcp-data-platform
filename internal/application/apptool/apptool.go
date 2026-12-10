@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -62,7 +64,9 @@ var Commands = []string{
 
 // Input is the tool's arguments.
 type Input struct {
-	Command     string `json:"command"`
+	Command string `json:"command"`
+	// Filter narrows list to a project (#2990).
+	linkfilter.Filter
 	Application string `json:"application,omitempty"`
 	Name        string `json:"name,omitempty"`
 	// Description is create's and update's; update leaves it as it is when
@@ -210,6 +214,7 @@ func schema() map[string]any {
 	out := baseSchema()
 	props, _ := out["properties"].(map[string]any)
 	maps.Copy(props, identityProperties())
+	maps.Copy(props, linkfilter.Properties("applications (list)"))
 	return out
 }
 
@@ -322,8 +327,14 @@ func (t *Tool) handlers() map[string]handler {
 		CmdGet: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
 			return s.StatusOf(ctx, in.Application) //nolint:wrapcheck // the caller's message
 		},
-		CmdList: func(ctx context.Context, _ application.Actor, _ Input) (any, error) {
-			return listResult(s.List(ctx))
+		CmdList: func(ctx context.Context, _ application.Actor, in Input) (any, error) {
+			ids, narrows, err := in.IDs(ctx, linkfilter.KindApplication)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // worded for the caller
+			}
+			apps, err := s.List(ctx)
+			apps = slices.DeleteFunc(apps, func(a appsvc.Listed) bool { return !linkfilter.Keep(ids, narrows, a.Name) })
+			return listResult(apps, err)
 		},
 		CmdUpdate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
 			return t.updateRecord(ctx, actor, in.Application, in)

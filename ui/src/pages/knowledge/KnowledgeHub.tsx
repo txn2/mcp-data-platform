@@ -230,7 +230,7 @@ export function KnowledgeHub({
       return;
     }
     setTab(next);
-    window.history.replaceState(null, "", `#${next}`);
+    window.history.replaceState(window.history.state, "", `#${next}`);
   };
 
   // The Insights sub-tab is carried in the hash the same way the top tabs are,
@@ -239,7 +239,7 @@ export function KnowledgeHub({
   const selectInsightSub = (next: InsightSubTab) => {
     setInsightSub(next);
     if (onRoute) return;
-    window.history.replaceState(null, "", `#${insightSubHash(next)}`);
+    window.history.replaceState(window.history.state, "", `#${insightSubHash(next)}`);
   };
 
   // Pages and Catalog are URL-addressable sub-tabs (#709/#719): selecting one

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -46,7 +47,7 @@ func (g rig) savedScript(ctx context.Context, t *testing.T, name string) (*scrip
 }
 
 // setExclusive saves the script's exclusive setting.
-func (g rig) setExclusive(ctx context.Context, sc *script.Script, mode runstate.ExclusiveMode) error {
+func (g rig) setExclusive(ctx context.Context, sc *script.Script, mode runexclusive.Mode) error {
 	live, err := g.scripts.GetByID(ctx, sc.ID)
 	if err != nil {
 		return err
@@ -185,7 +186,7 @@ func TestRealDB_TwoScriptsForOneSourceEachRunOncePerEvent(t *testing.T) {
 }
 
 func TestRealDB_AnExclusiveScriptsEventRunsWaitTheirTurn(t *testing.T) {
-	for _, mode := range []runstate.ExclusiveMode{runstate.ExclusiveRefuse, runstate.ExclusiveQueue} {
+	for _, mode := range []runexclusive.Mode{runexclusive.Refuse, runexclusive.Queue} {
 		t.Run(string(mode), func(t *testing.T) {
 			g := newRig(t)
 			ctx := context.Background()

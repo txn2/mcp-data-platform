@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
@@ -146,14 +147,19 @@ func locateQuery(in portalkit.SiteContentInput) textpatch.LocateQuery {
 func (c *Content) onTree(ctx context.Context, actor sitesvc.Actor, q contentCall) (map[string]any, error) {
 	switch q.in.Action {
 	case actionLocate:
-		found, err := c.Service.LocateTree(ctx, actor, q.ref, locateQuery(q.in))
+		found, err := c.Service.LocateTree(ctx, actor, q.ref, locateQuery(q.in), sitetree.Page{Offset: q.in.Offset, Release: q.in.Version})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // read by fail
 		}
-		return map[string]any{
+		fields := map[string]any{
 			fieldVersion: found.Release, fieldEnv: found.Environment, fieldFiles: found.Files, textpatch.FieldCount: found.Count,
 			"files_scanned": found.FilesScanned, "files_skipped": found.FilesSkipped, textpatch.FieldTruncated: found.Truncated,
-		}, nil
+		}
+		if found.NextOffset > 0 {
+			fields["next_offset"] = found.NextOffset
+			fields[fieldMessage] = fmt.Sprintf("More matches remain: call again with offset %d and version %d.", found.NextOffset, found.Release)
+		}
+		return fields, nil
 	case actionOutline:
 		list, err := c.Service.Tree(ctx, actor, q.ref, q.in.Offset, q.in.Limit)
 		if err != nil {
@@ -260,6 +266,9 @@ func (c *Content) patchFiles(ctx context.Context, actor sitesvc.Actor, q content
 		files[i] = sitesvc.InputFile{Path: ch.Path, Body: []byte(ch.Result.Body)}
 		changed[i] = textpatch.PatchFields(ch.Result, q.in.Verbose)
 		changed[i]["path"], changed[i][fieldType] = ch.Path, ch.ContentType
+		if ch.Created {
+			changed[i]["created"] = true
+		}
 		if len(changed) > maxDiffs && !q.in.Verbose {
 			delete(changed[i], textpatch.FieldDiff)
 		}

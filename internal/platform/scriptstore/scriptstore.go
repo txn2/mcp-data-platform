@@ -19,7 +19,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
 	"github.com/lib/pq"
 
@@ -277,7 +277,7 @@ func updateTx(ctx context.Context, tx *sql.Tx, sc *script.Script) (bool, error) 
 // with that reason, and nothing changes.
 func restampOpenRuns(ctx context.Context, tx *sql.Tx, sc *script.Script) error {
 	mode := sc.Exclusive.Or()
-	refuse, queue := mode == runstate.ExclusiveRefuse, mode == runstate.ExclusiveQueue
+	refuse, queue := mode == runexclusive.Refuse, mode == runexclusive.Queue
 	_, err := tx.ExecContext(ctx, `
 		UPDATE script_runs SET exclusive = $2, queued = $3, updated_at = NOW()
 		 WHERE script_id = $1 AND status IN ('pending', 'running')

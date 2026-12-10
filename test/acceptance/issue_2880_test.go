@@ -5,7 +5,9 @@ package acceptance
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -394,7 +396,34 @@ func persona2880(t *testing.T, admin *client, prefix string, connections ...stri
 		t.Fatalf("minting a key for %s: %d %v", persona, status, key)
 	}
 	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+persona, nil) })
+	awaitPersonaEverywhere(t, fmt.Sprint(key["key"]), persona)
 	return connectAs(t, fmt.Sprint(key["key"])), persona
+}
+
+// awaitPersonaEverywhere waits until every replica resolves apiKey to persona.
+// A persona saved through one replica reaches the other through the reload
+// bus, a moment later; a call landing there first is the default persona's.
+func awaitPersonaEverywhere(t *testing.T, apiKey, persona string) {
+	t.Helper()
+	for _, r := range replicas(t) {
+		waitFor(t, "persona "+persona+" on "+r.name, func() (bool, string) {
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, r.base+"/api/v1/portal/me", http.NoBody)
+			if err != nil {
+				return false, err.Error()
+			}
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return false, err.Error()
+			}
+			defer res.Body.Close() //nolint:errcheck // a read-only probe
+			var me struct {
+				Persona string `json:"persona"`
+			}
+			_ = json.NewDecoder(res.Body).Decode(&me)
+			return me.Persona == persona, fmt.Sprintf("HTTP %d, persona %q", res.StatusCode, me.Persona)
+		})
+	}
 }
 
 // searchHits2880 is the text of c's knowledge page search for intent.

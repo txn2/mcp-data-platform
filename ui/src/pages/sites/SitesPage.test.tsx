@@ -287,3 +287,45 @@ describe("the portal holds no copy of the site-name rule", () => {
     }
   });
 });
+
+// #2990: Sites groups by project like Applications and Automations, and only
+// the In no project section offers Add to project in place, so a click on an
+// ungrouped row's name opens the site.
+describe("the Sites list by project", () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.removeItem("portal.group-by-project.sites");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("offers no Add to project on an ungrouped row", async () => {
+    const { found } = await row();
+    expect(within(found).queryByRole("button", { name: "Add to project" })).toBeNull();
+  });
+
+  it("lists only the project's sites when the address names a project, with a line linking back", async () => {
+    window.history.replaceState(null, "", "/sites?project=prj_acme");
+    const onNavigate = vi.fn();
+    renderWithQuery(<SitesPage onNavigate={onNavigate} />);
+    const line = await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === "1 sites linked to Northwind and its sub-projects.");
+    expect(await screen.findByRole("button", { name: "northwind-www" })).toBeInTheDocument();
+    expect(screen.queryByTestId("site-row-marketing")).toBeNull();
+    fireEvent.click(within(line).getByRole("button", { name: "Northwind" }));
+    expect(onNavigate).toHaveBeenCalledWith("/projects/prj_acme");
+  });
+
+  it("leaves out sub-projects' sites when the address says sub=0", async () => {
+    window.history.replaceState(null, "", "/sites?project=prj_acme&sub=0");
+    renderWithQuery(<SitesPage onNavigate={vi.fn()} />);
+    expect(await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === "0 sites linked to Northwind.")).toBeInTheDocument();
+  });
+
+  it("groups by project, with In no project rows offering Add to project", async () => {
+    renderWithQuery(<SitesPage onNavigate={vi.fn()} />);
+    await screen.findByTestId("site-row-marketing");
+    fireEvent.click(screen.getByLabelText("Group by project"));
+    expect(await screen.findByText("In no project")).toBeInTheDocument();
+    const r = await screen.findByTestId("site-row-marketing");
+    expect(await within(r).findByRole("button", { name: "Add to project" })).toBeInTheDocument();
+  });
+});

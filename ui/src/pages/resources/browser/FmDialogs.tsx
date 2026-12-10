@@ -8,6 +8,7 @@ import type { ResourceRoot } from "../scopes";
 import { deleteMany, describeFolder, expandPicked, folderDescription, summarize, tagMany, type Picked } from "./actions";
 import { DeleteDialog, DescribeDialog, MoveDialog, TagDialog } from "./ActionDialogs";
 import { NewUploadLinkDialog, UploadLinksDialog } from "./LinkDialogs";
+import { AddToProjectDialog } from "@/components/projects/AddToProjectDialog";
 import { PermissionsDialog } from "./PermissionsDialog";
 import type { useActions } from "./useActions";
 
@@ -18,6 +19,8 @@ export type FmDialog =
   // The share dialog on a file just uploaded with "Upload and share" (#2258).
   | { kind: "share"; resourceId: string }
   | { kind: "describe"; folder: string }
+  // Link the picked files to projects where they live, never copied (#2989).
+  | { kind: "project"; files: { id: string; name: string }[] }
   // Who may write a Global folder, for an administrator (#2684).
   | { kind: "permissions"; folder: string }
   // An upload link for a service (#2844), and the caller's open links.
@@ -120,6 +123,8 @@ function standaloneDialog(dialog: NonNullable<FmDialog>, onClose: () => void, on
       return <UploadLinksDialog onClose={onClose} onNew={onNewLink} />;
     case "permissions":
       return <PermissionsDialog folder={dialog.folder} onClose={onClose} />;
+    case "project":
+      return <AddToProjectDialog kind="resource" items={dialog.files} onClose={onClose} />;
     default:
       return null;
   }

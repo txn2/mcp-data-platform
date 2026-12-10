@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/scriptparts"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/sqlread"
@@ -377,7 +378,7 @@ func (s *Service) staysInside(ctx context.Context, a *application.Application, s
 		if !s.onAppDB(ctx, ref) {
 			continue
 		}
-		if err := s.tablesInside(ctx, a, scriptName(sc), ref); err != nil {
+		if err := s.tablesInside(ctx, a, scriptparts.Name(sc), ref); err != nil {
 			return err
 		}
 	}

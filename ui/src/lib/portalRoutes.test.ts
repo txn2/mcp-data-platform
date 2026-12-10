@@ -10,6 +10,8 @@ describe("isKnownRoute", () => {
     expect(isKnownRoute("/automations/script-001")).toBe(true);
     expect(isKnownRoute("/admin/calls/call-1")).toBe(true);
     expect(isKnownRoute("/collections/c-1/assets/a-1")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/edit")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/history")).toBe(false);
   });
 
   // The bug this module exists for: a path that renders no page and no request.

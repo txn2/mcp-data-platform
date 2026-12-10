@@ -128,6 +128,18 @@ type instance struct {
 	paginator sortedMap
 	// inputs are what this output depends on by being generated from it.
 	inputs []string
+	// meta is the page's front matter as this output reads it: rendered with
+	// its own item or paginator for a for_each page (#2977); nil reads the
+	// page's own.
+	meta sortedMap
+}
+
+// frontMatter is the front matter the output's templates read as page.
+func (in instance) frontMatter() sortedMap {
+	if in.meta != nil {
+		return in.meta
+	}
+	return in.page.meta
 }
 
 // run is one render.
@@ -170,6 +182,8 @@ type run struct {
 	// strays are the files directly under _data, and templates every file
 	// Liquid runs, in path order.
 	strays, templates []string
+	// unrendered are the outputs that still hold Liquid markup (#2977).
+	unrendered []Warning
 }
 
 // ReadTemplate gives the engine a template file of the tree.
@@ -586,11 +600,18 @@ func (r *run) renderInstance(in instance, index *Index) error {
 	if entry, ok := r.current(output, in.page.src); ok {
 		return r.keep(entry, index)
 	}
+	if in.item != nil || in.paginator != nil {
+		if in.meta, err = r.renderFrontMatter(in, output, vars); err != nil {
+			r.reportRecord(in, r.settled(err))
+			return nil
+		}
+	}
 	body, err := r.guardedBody(in, output, vars)
 	if err = r.settled(err); err != nil {
 		r.reportRecord(in, err)
 		return nil
 	}
+	r.noteUnrendered(in, output, body)
 	if r.opts.Content != nil {
 		body = siteescape.Escape(output, body)
 	}
@@ -687,7 +708,7 @@ func failureOf(file string, err error) Failure {
 
 // renderBody renders one output's content and wraps it in its layouts.
 func (r *run) renderBody(in instance, output string, vars map[string]any) ([]byte, error) {
-	vars["page"] = withURL(in.page.meta, r.addressIn(in.page, output))
+	vars["page"] = withURL(in.frontMatter(), r.addressIn(in.page, output))
 	content, err := r.body(in, vars)
 	if err != nil {
 		return nil, err

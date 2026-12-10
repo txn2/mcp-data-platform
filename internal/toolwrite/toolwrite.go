@@ -447,6 +447,31 @@ func sortedKeys(m map[string]actionRule) []string {
 	return keys
 }
 
+// The built-in util connection's fetch_url (internal/platform/utilconn): a
+// POST that reads a public URL through the egress guard and writes nothing
+// (#2976). Literals, for the reason the tool names above are.
+const (
+	utilConnection  = "util"
+	utilFetchMethod = "POST"
+	utilFetchPath   = "/util/fetch"
+	utilFetchOpID   = "fetch_url"
+)
+
+// builtinRead reports whether a call is the util connection's fetch_url,
+// addressed by method and path or by operation id: a read every deployment
+// has, so no administrator has to mark it. A call that asks its upstream to
+// act on another method is not.
+func builtinRead(args map[string]any) bool {
+	if strings.TrimSpace(str(args["connection"])) != utilConnection || overridesMethod(args) {
+		return false
+	}
+	if id := strings.TrimSpace(str(args["operation_id"])); id != "" {
+		return id == utilFetchOpID && str(args["method"]) == "" && str(args["path"]) == ""
+	}
+	path, _, _ := strings.Cut(strings.TrimSpace(str(args["path"])), "?")
+	return strings.EqualFold(strings.TrimSpace(str(args["method"])), utilFetchMethod) && strings.TrimRight(path, "/") == utilFetchPath
+}
+
 // readMethods are the HTTP methods that read. PROPFIND and REPORT are WebDAV's
 // reads (RFC 3253 defines REPORT as safe; CalDAV's calendar-query and
 // calendar-multiget are REPORTs), and belong here for the same reason GET does;
@@ -461,6 +486,9 @@ var readMethods = map[string]bool{"GET": true, "HEAD": true, "PROPFIND": true, "
 // author drafting a read-only pull would be refused for addressing it the way
 // api_discover told them to.
 func (c Classifier) classifyInvoke(tool string, args map[string]any) Decision {
+	if builtinRead(args) {
+		return Decision{Call: tool + " " + utilFetchMethod, Declared: true}
+	}
 	method := strings.ToUpper(strings.TrimSpace(str(args["method"])))
 	if method == "" && c.ResolveMethod != nil {
 		if id := strings.TrimSpace(str(args["operation_id"])); id != "" {

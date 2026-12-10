@@ -47,7 +47,8 @@ var FailureMessages = map[string]string{
 	runstate.CauseWorkerLost: "The worker executing this run stopped without reporting a result each time it was " +
 		"tried, most often because the run used more memory than its replica has, so it is not run again. Page the " +
 		"work and export each page with platform.export(..., append=True).",
-	runstate.CausePlatform: "The platform could not execute the run: its session or its script could not be read. " +
+	runstate.CausePlatform: "The platform could not execute the run: its session or its script could not be read, or the run met the platform " +
+		"while it was still starting. " +
 		"There is nothing in the script to fix; run it again.",
 	runstate.CauseStateConflict: "Another run of this script saved its state first, so this run's platform.save_state " +
 		"was refused; the outputs it wrote stand. Run it again and it reads the state the other run saved.",

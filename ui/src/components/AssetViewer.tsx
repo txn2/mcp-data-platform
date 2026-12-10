@@ -19,6 +19,7 @@ import {
 } from "./assetviewer/AssetRetentionField";
 import { AssetViewerModals } from "./assetviewer/AssetViewerModals";
 import { AddToCollection, useAddToCollectionAction } from "./assetviewer/AddToCollectionDialog";
+import { AddToProjectDialog } from "./projects/AddToProjectDialog";
 import { ViewerLayout } from "./viewer/ViewerLayout";
 import { IncompleteBadge } from "@/components/IncompleteBadge";
 import { AssetMarkBadges } from "@/components/assetmarks/AssetMarkBadges";
@@ -93,6 +94,7 @@ export function AssetViewer({
   const portal = usePortalAccess();
 
   const addToCollection = useAddToCollectionAction(asset?.id, !!collectable);
+  const [addingToProject, setAddingToProject] = useState(false);
 
   const canEditSource =
     !!contentUpdateMutation && !!asset && isEditableContent(asset.content_type, asset.name);
@@ -266,6 +268,7 @@ export function AssetViewer({
             onCopyToMyAssets={handleCopyToMyAssets}
             onShare={() => setShareOpen(true)}
             onAddToCollection={addToCollection.onOpen}
+            onAddToProject={() => setAddingToProject(true)}
           />
         }
         sidebar={
@@ -347,6 +350,7 @@ export function AssetViewer({
             onDownload: handleDownload,
             downloadBusy: standalone.busy,
             onAddToCollection: addToCollection.onOpen,
+            onAddToProject: () => setAddingToProject(true),
             onCopyToMyAssets: handleCopyToMyAssets,
             onDelete: () => setDeleteModalOpen(true),
           })}
@@ -355,6 +359,7 @@ export function AssetViewer({
 
       <ShareDialog assetId={asset.id} open={shareOpen} onOpenChange={setShareOpen} />
       <AddToCollection action={addToCollection} assetId={asset.id} onNavigate={onNavigate} />
+      {addingToProject && <AddToProjectDialog kind="asset" items={[{ id: asset.id, name: asset.name }]} onClose={() => setAddingToProject(false)} />}
 
       <AssetViewerModals
         asset={asset}
@@ -475,6 +480,7 @@ function phoneViewer(p: {
   onDownload?: () => void;
   downloadBusy?: boolean;
   onAddToCollection?: () => void;
+  onAddToProject?: () => void;
   onCopyToMyAssets: () => void;
   onDelete: () => void;
 }): PhoneViewer {
@@ -496,6 +502,7 @@ function phoneViewer(p: {
       onDownload: p.onDownload,
       downloadBusy: p.downloadBusy,
       onAddToCollection: p.onAddToCollection,
+      onAddToProject: p.onAddToProject,
       onCopyToMyAssets: copies ? p.onCopyToMyAssets : undefined,
       copyPending: !!p.copyMutation?.isPending,
       onDelete: p.isOwner ? p.onDelete : undefined,

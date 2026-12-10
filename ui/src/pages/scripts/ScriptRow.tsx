@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { HandlerTypeBadges } from "./HandlerTypeBadge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ListedProjects } from "@/components/projects/RowProjects";
 import type { PortalScriptRow } from "@/api/portal/hooks/scripts";
 import { openRowProps } from "@/lib/openRow";
 import { cn } from "@/lib/utils";
@@ -110,6 +111,7 @@ function NameCell({ row, chip }: { row: PortalScriptRow; chip: boolean }) {
           )}
         </span>
         <HandlerTypeBadges types={row.handler_types} omit={endpoint ? ["endpoint"] : []} className="shrink-0" />
+        <ListedProjects id={script.id} name={name} inline />
         {endpoint && (
           <span className="inline-flex max-w-[50%] min-w-0 items-center gap-1 rounded border bg-background px-1.5 text-[11px] text-foreground">
             <EndpointText path={endpoint.path} />

@@ -3794,6 +3794,11 @@ definitions:
         description: |-
           Schema is the schema part (#2539): its migration version, the one the
           current release recorded, and its run role; nil for none.
+      script_parts:
+        description: ScriptParts is each script part, its pins and its handlers (#2983).
+        items:
+          $ref: '#/definitions/scriptparts.View'
+        type: array
       site_parts:
         description: |-
           SiteParts is each site part's mode, what it serves, where a release
@@ -15163,6 +15168,15 @@ definitions:
       total:
         type: integer
     type: object
+  project.Crumb:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      open:
+        type: boolean
+    type: object
   project.Field:
     properties:
       created_at:
@@ -15182,6 +15196,11 @@ definitions:
       position:
         type: integer
       required:
+        type: boolean
+      show_in_lists:
+        description: |-
+          ShowInLists makes the field a column of project lists: the
+          sub-projects table and the index (#2987).
         type: boolean
       type:
         example: text
@@ -15217,6 +15236,11 @@ definitions:
         type: integer
       required:
         type: boolean
+      show_in_lists:
+        description: |-
+          ShowInLists makes the field a column of project lists: the
+          sub-projects table and the index (#2987).
+        type: boolean
       type:
         example: text
         type: string
@@ -15251,6 +15275,12 @@ definitions:
       role:
         example: member
         type: string
+      unknown_persona:
+        description: |-
+          UnknownPersona marks an entry naming a persona the deployment does not
+          have (#2988), which grants nothing: one stored before team writes were
+          checked, or a persona since removed.
+        type: boolean
     type: object
   project.Item:
     properties:
@@ -15283,6 +15313,12 @@ definitions:
       role:
         example: member
         type: string
+      unknown_persona:
+        description: |-
+          UnknownPersona marks an entry naming a persona the deployment does not
+          have (#2988), which grants nothing: one stored before team writes were
+          checked, or a persona since removed.
+        type: boolean
     type: object
   project.Page:
     properties:
@@ -15343,6 +15379,33 @@ definitions:
       status:
         type: string
     type: object
+  project.SubProject:
+    properties:
+      description:
+        type: string
+      fields:
+        items:
+          $ref: '#/definitions/project.FieldValue'
+        type: array
+      id:
+        type: string
+      item_count:
+        type: integer
+      leads:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      status:
+        type: string
+      sub_projects:
+        type: integer
+      team_size:
+        type: integer
+      updated_at:
+        type: string
+    type: object
   project.Summary:
     properties:
       brief_page_id:
@@ -15394,6 +15457,10 @@ definitions:
     properties:
       admin:
         type: boolean
+      ancestors:
+        items:
+          $ref: '#/definitions/project.Crumb'
+        type: array
       brief:
         $ref: '#/definitions/project.Page'
       brief_page_id:
@@ -15442,10 +15509,24 @@ definitions:
       status:
         example: active
         type: string
+      sub_projects:
+        description: |-
+          SubProjects are the children the reader can open, with what a
+          parent's Overview shows of each (#2987); Ancestors is the breadcrumb.
+        items:
+          $ref: '#/definitions/project.SubProject'
+        type: array
       team:
         $ref: '#/definitions/project.Team'
       updated_at:
         type: string
+    type: object
+  projecthttp.ConnectionList:
+    properties:
+      connections:
+        items:
+          $ref: '#/definitions/project.Item'
+        type: array
     type: object
   projecthttp.CreateRequest:
     properties:
@@ -15536,6 +15617,13 @@ definitions:
       status:
         example: archived
         type: string
+    type: object
+  projecthttp.ProjectCounts:
+    properties:
+      counts:
+        additionalProperties:
+          type: integer
+        type: object
     type: object
   projecthttp.ProjectList:
     properties:
@@ -16698,6 +16786,16 @@ definitions:
           type: string
         type: array
     type: object
+  runexclusive.Mode:
+    enum:
+    - "off"
+    - refuse
+    - queue
+    type: string
+    x-enum-varnames:
+    - "Off"
+    - Refuse
+    - Queue
   runstate.Attempt:
     properties:
       attempt:
@@ -16716,16 +16814,6 @@ definitions:
       worker:
         type: string
     type: object
-  runstate.ExclusiveMode:
-    enum:
-    - "off"
-    - refuse
-    - queue
-    type: string
-    x-enum-varnames:
-    - ExclusiveOff
-    - ExclusiveRefuse
-    - ExclusiveQueue
   runstate.StatementTiming:
     properties:
       call_site:
@@ -16774,7 +16862,7 @@ definitions:
         type: boolean
       exclusive:
         allOf:
-        - $ref: '#/definitions/runstate.ExclusiveMode'
+        - $ref: '#/definitions/runexclusive.Mode'
         description: |-
           Exclusive is whether the script's runs may overlap: off, refuse or
           queue (#1986, #2209).
@@ -17379,7 +17467,7 @@ definitions:
         type: boolean
       exclusive:
         allOf:
-        - $ref: '#/definitions/runstate.ExclusiveMode'
+        - $ref: '#/definitions/runexclusive.Mode'
         description: |-
           Exclusive is the owner's setting for runs of the script overlapping,
           whatever started them (#1986, #2209). Under refuse the script has at
@@ -18966,6 +19054,56 @@ definitions:
           Path is the address it answers at, with the template's parameters in
           braces.
         example: /endpoints/order-lookup/{id}
+        type: string
+    type: object
+  scriptparts.Handler:
+    properties:
+      cron_spec:
+        example: 0 2 * * *
+        type: string
+      enabled:
+        type: boolean
+      endpoint:
+        example: orders
+        type: string
+      environment:
+        example: prod
+        type: string
+      kind:
+        example: schedule
+        type: string
+      path:
+        example: /orders/{id}
+        type: string
+      source:
+        example: stripe
+        type: string
+      timezone:
+        example: UTC
+        type: string
+    type: object
+  scriptparts.View:
+    properties:
+      handlers:
+        items:
+          $ref: '#/definitions/scriptparts.Handler'
+        type: array
+      id:
+        example: 5b0c...
+        type: string
+      latest_version:
+        type: integer
+      name:
+        example: Nightly order sync
+        type: string
+      pinned:
+        additionalProperties:
+          type: integer
+        type: object
+      reason:
+        type: string
+      state:
+        example: ok
         type: string
     type: object
   scriptrename.Loader:
@@ -43392,7 +43530,11 @@ paths:
       - description: The item's id
         in: query
         name: item
-        required: true
+        type: string
+      - description: 'Several items'' ids, comma-separated: answers each item''s projects
+          by id (#2990)'
+        in: query
+        name: items
         type: string
       produces:
       - application/json
@@ -44646,6 +44788,51 @@ paths:
       summary: Count my unread notifications
       tags:
       - Notifications
+  /portal/project-connections:
+    get:
+      description: The connections the caller's personas reach, as the items Link
+        existing offers (#2988). A connection the caller does not reach is absent.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ConnectionList'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the connections the caller can link
+      tags:
+      - Projects
+  /portal/project-counts:
+    get:
+      description: 'For each active project the caller is on, how many items of the
+        kind linked to it the caller can open, its sub-projects'' included unless
+        sub=0 (#2990): the counts the Project filter shows.'
+      parameters:
+      - description: The kind counted
+        in: query
+        name: kind
+        required: true
+        type: string
+      - description: 0 leaves out sub-projects' items
+        in: query
+        name: sub
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projecthttp.ProjectCounts'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Count each project's items of a kind
+      tags:
+      - Projects
   /portal/project-fields:
     get:
       description: 'The fields an administrator defines for every project, in order
@@ -44850,6 +45037,11 @@ paths:
         in: query
         name: q
         type: string
+      - description: Also every sub-project's items, each labeled with its project
+          (#2987)
+        in: query
+        name: include_sub_projects
+        type: boolean
       produces:
       - application/json
       responses:

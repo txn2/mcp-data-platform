@@ -77,6 +77,15 @@ type FileMatches struct {
 	Truncated bool              `json:"truncated,omitempty"`
 }
 
+// Page is which page of a search across a tree to answer (#2979): Offset
+// matches skipped, in path order, and the Release a first page answered, so
+// the pages of one search never mix releases; 0 reads the one the
+// environment serves.
+type Page struct {
+	Offset  int
+	Release int
+}
+
 // TreeMatches is a search across a tree. FilesSkipped counts what was not
 // searched, so a search that could not reach a file does not read as a clean
 // result.
@@ -88,30 +97,52 @@ type TreeMatches struct {
 	FilesScanned int           `json:"files_scanned"`
 	FilesSkipped int           `json:"files_skipped"`
 	Truncated    bool          `json:"truncated"`
+	// NextOffset is the offset the next page of matches starts at, 0 when
+	// this page reaches the last of them (#2979).
+	NextOffset int `json:"next_offset,omitempty"`
 }
 
 // Collect adds each file's matches, nil for a file with none, up to limit of
 // them.
 func (t *TreeMatches) Collect(found []*FileMatches, limit int) {
+	t.CollectFrom(found, 0, limit)
+}
+
+// CollectFrom adds each file's matches after the first offset of them, in
+// the order found, up to limit, and sets NextOffset when more remain. Count
+// is every match, on every page.
+func (t *TreeMatches) CollectFrom(found []*FileMatches, offset, limit int) {
 	if limit <= 0 {
 		limit = textpatch.DefaultLocateLimit
 	}
 	t.Files = []FileMatches{}
-	reported := 0
+	reported, skip, more := 0, offset, false
 	for _, f := range found {
 		if f == nil {
 			continue
 		}
 		t.Count += f.Count
 		t.Truncated = t.Truncated || f.Truncated
-		if reported >= limit {
-			t.Truncated = true
+		matches := f.Matches
+		if skip >= len(matches) {
+			skip -= len(matches)
 			continue
 		}
-		if room := limit - reported; len(f.Matches) > room {
-			f.Matches, f.Truncated, t.Truncated = f.Matches[:room], true, true
+		matches, skip = matches[skip:], 0
+		if reported >= limit {
+			more = true
+			continue
 		}
-		reported += len(f.Matches)
-		t.Files = append(t.Files, *f)
+		if room := limit - reported; len(matches) > room {
+			matches, more = matches[:room], true
+		}
+		reported += len(matches)
+		page := *f
+		page.Matches = matches
+		page.Truncated = f.Truncated || len(matches) < len(f.Matches)
+		t.Files = append(t.Files, page)
+	}
+	if more {
+		t.Truncated, t.NextOffset = true, offset+reported
 	}
 }

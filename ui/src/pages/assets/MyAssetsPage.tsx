@@ -22,6 +22,8 @@ import { useAssetBrowse } from "./browse/useAssetBrowse";
 import { AssetBulk, rowSelection, type RowSelection } from "./browse/bulk/AssetBulk";
 import { useAssetSelection } from "./browse/bulk/selection";
 import { SaveAsView } from "@/pages/views/SaveAsView";
+import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { RowProjectsContext } from "@/components/projects/RowProjects";
 
 interface Props {
   onNavigate: (path: string) => void;
@@ -44,6 +46,7 @@ export function MyAssetsPage({ onNavigate }: Props) {
 
   const browse = useAssetBrowse({ scope, search, contentType, tag, owners, sort, status: status || undefined, verified });
   const selection = useAssetSelection();
+  const projects = useProjectListing("asset", browse.displayItems.map((i) => i.asset.id));
 
   function changeViewMode(mode: ViewMode) {
     setViewMode(mode);
@@ -85,7 +88,8 @@ export function MyAssetsPage({ onNavigate }: Props) {
         resultCount={browse.total}
       />
 
-      <div className="flex justify-end empty:hidden">
+      <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
+        <ProjectFilter kind="asset" value={projects.param} onChange={projects.setParam} />
         <SaveAsView filters={{ scope, search, contentType, tag, owners, status, verified, sort }} onNavigate={onNavigate} />
       </div>
 
@@ -97,8 +101,10 @@ export function MyAssetsPage({ onNavigate }: Props) {
         query={browse.query}
       />
 
-      <Results
-        browse={browse}
+      {projects.scoped && <ProjectScopedList kind="asset" param={projects.param} noun="assets" onNavigate={onNavigate} />}
+      <RowProjectsContext.Provider value={{ kind: "asset", tags: projects.tags, onNavigate }}>
+      {!projects.scoped && <Results
+        browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.asset.id)) }}
         selection={rowSelection(selection, browse.displayItems)}
         scope={scope}
         viewMode={viewMode}
@@ -114,7 +120,8 @@ export function MyAssetsPage({ onNavigate }: Props) {
             sizeBytes: asset.size_bytes,
           })
         }
-      />
+      />}
+      </RowProjectsContext.Provider>
 
       <InfiniteFooter
         hasMore={browse.canLoadMore}
