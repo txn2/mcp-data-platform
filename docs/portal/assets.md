@@ -153,6 +153,8 @@ Retention applies when a version is written, not on a schedule. An asset that al
 
 The **Version history** control is the one field on this form an editor share does not carry; here it is left where every asset starts.
 
+An editor share works the same through an agent (#2975): `manage_asset patch`, and `update` with new content, name, description or tags, write a new version attributed to the editor, as the portal's editor does. A viewer share is refused both, the refusal naming the editor share as what is missing, and an editor's `delete` is refused, as in the portal.
+
 Retention is the owner's to set. An editor share carries every other field on that form — name, description, tags, the content itself — but not this one: lowering the cap deletes the owner's history and its stored content at the next write, and nothing brings it back. The control is not shown to an editor, and the API refuses the field from one.
 
 Agents set the same thing through `manage_asset` action `update` with `max_versions` (owner or administrator, as with every other update through that tool), and administrators through the admin asset route; all three write the same value.

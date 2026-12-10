@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { goBack } from "@/lib/goBack";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 
 import { SCRIPT_NAME_RE } from "@/api/portal/hooks/scriptRename";
@@ -44,7 +45,7 @@ export function VendorTemplatePage({
     <div className="space-y-4">
       <PageHeader
         backLabel="Automations"
-        onBack={() => onNavigate("/automations")}
+        onBack={() => goBack(onNavigate, "/automations")}
         title={t.name}
         subtitle={`From ${t.vendor || t.catalog}`}
       />

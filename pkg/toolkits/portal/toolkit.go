@@ -368,6 +368,9 @@ type saveAssetOutput struct {
 	// save did not declare (#1875), each served as written and resolving to
 	// nothing. Omitted when there are none.
 	UndeclaredReferences []string `json:"undeclared_references,omitempty"`
+	// UnnamedReferences are the declared references the content does not
+	// name as written, which nothing in it is rewritten to serve (#2974).
+	UnnamedReferences []string `json:"unnamed_references,omitempty"`
 	// ExistingTags and SimilarAssets are what the save found already there
 	// (#2508): tags on assets the caller can open that are a case or spelling
 	// variant of one given, and assets the caller can open that look like the
@@ -415,6 +418,11 @@ type Config struct {
 	// asset's earlier versions (#2290). Nil refuses every persona: only the
 	// owner and an administrator read them.
 	HistoryAllowed func(persona string) bool
+
+	// ExternalRoles reports whether roles resolve to an external persona,
+	// whose people an editor share holds to viewer, as in the portal (#2092,
+	// #2975). Nil treats no one as external.
+	ExternalRoles func(roles []string) bool
 }
 
 // DirectoryReader looks people up in the known-users directory. The share
@@ -470,6 +478,7 @@ type Toolkit struct {
 	directory         DirectoryReader
 	sharingAllowed    func(persona string) bool
 	historyAllowed    func(persona string) bool
+	externalRoles     func(roles []string) bool
 	siteContent       SiteContent
 	contentFiles      ContentFiles
 	// contentRefs declares the managed resources an asset's content names.
@@ -539,6 +548,7 @@ func New(cfg Config) *Toolkit {
 		directory:         cfg.Directory,
 		sharingAllowed:    cfg.SharingAllowed,
 		historyAllowed:    cfg.HistoryAllowed,
+		externalRoles:     cfg.ExternalRoles,
 	}
 	tk.actions = tk.buildActions()
 	tk.feedbackActions = tk.buildFeedbackActions()
@@ -1033,6 +1043,10 @@ func (t *Toolkit) handleSaveAsset(ctx context.Context, _ *mcp.CallToolRequest, i
 		out.UndeclaredReferences = undeclared
 		out.Message += undeclaredNotice(undeclared)
 	}
+	if unnamed := unnamedRefs(input.Content, contentType, input.References); len(unnamed) > 0 {
+		out.UnnamedReferences = unnamed
+		out.Message += unnamedNotice(unnamed)
+	}
 	t.addSaveHints(ctx, &asset, &out) // existing_tags, similar_assets (#2508)
 	return toolkit.JSONResultTyped(out)
 }
@@ -1196,7 +1210,20 @@ func (t *Toolkit) handleGet(ctx context.Context, input manageAssetInput) (*mcp.C
 	// action=provenance pages the rest (#1623).
 	asset.Provenance = portaldomain.BoundedProvenance(asset.Provenance, portaldomain.ProvenanceCapturesInline)
 
-	return toolkit.JSONResultTyped(asset)
+	// The asset's declared references, so an author can check what the
+	// content is meant to load without a second call (#2974).
+	refs := t.declaredOf(ctx, asset.ID, nil)
+	if refs == nil {
+		refs = []string{}
+	}
+	return toolkit.JSONResultTyped(assetView{Asset: asset, References: refs})
+}
+
+// assetView is an asset as manage_asset get answers it: the record and its
+// declared references.
+type assetView struct {
+	*portal.Asset
+	References []string `json:"references"`
 }
 
 // handleProvenance returns one page of an asset's provenance captures, newest
@@ -1244,8 +1271,12 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageAssetInput) (*mc
 		return middleware.NotFoundResult("asset not found: "+err.Error(), assetNotFoundHint), nil, nil
 	}
 
-	if !t.isAdmin(ctx) && !ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) {
-		return toolkit.ErrorResult("you can only update your own assets"), nil, nil
+	manager := t.isAdmin(ctx) || ownsResource(ctx, asset.OwnerID, asset.OwnerEmail)
+	if !manager && !t.canEditAsset(ctx, asset) {
+		return middleware.UnauthorizedResult(errNotEditor("update"), hintNotEditor), nil, nil
+	}
+	if refusal := ownerOnlyUpdate(manager, input); refusal != "" {
+		return middleware.UnauthorizedResult(refusal, hintNotEditor), nil, nil
 	}
 
 	// Validated before any write, so an update naming a resource its author
@@ -1328,6 +1359,7 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageAssetInput) (*mc
 	addTableFields(result, followed)
 	if hasContent {
 		addUndeclaredFields(result, t.undeclaredRefs(ctx, asset.ID, input.Content, input.References))
+		addUnnamedFields(result, unnamedRefs(input.Content, updatedContentType(asset, input), t.declaredOf(ctx, asset.ID, input.References)))
 	}
 	return toolkit.JSONResultTyped(result)
 }
@@ -1559,8 +1591,8 @@ func (t *Toolkit) handleRevert(ctx context.Context, input manageAssetInput) (*mc
 		return middleware.NotFoundResult("asset not found: "+err.Error(), assetNotFoundHint), nil, nil
 	}
 
-	if !t.isAdmin(ctx) && !ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) {
-		return toolkit.ErrorResult("you can only revert your own assets"), nil, nil
+	if !t.isAdmin(ctx) && !ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) && !t.canEditAsset(ctx, asset) {
+		return middleware.UnauthorizedResult(errNotEditor("revert"), hintNotEditor), nil, nil
 	}
 
 	targetVer, err := t.versionStore.GetByVersion(ctx, input.AssetID, input.Version)

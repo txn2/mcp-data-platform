@@ -432,7 +432,11 @@ reads the same list from `/endpoints/shop/products`.
 3. `get` shows what a release would change (`pending`), the schema part
    (`schema`: its migration version, the one the current release recorded,
    the pending migrations and the role its scripts log in as), and anything
-   a release would refuse (`problems`). The diagram behind `problems` reads
+   a release would refuse (`problems`). `script_parts` describes each script
+   part: its name, newest saved version, the version each environment's
+   release pins, and its schedules (cron and environment), endpoints and
+   webhook sources; a script part that cannot be read is listed with its id
+   and the reason. The diagram behind `problems` reads
    which tables each script writes from its source: keep statements as module
    constants or constants of a library the script loads, and pass them as
    lists, through helpers, loops and `+` as you like. A statement built from

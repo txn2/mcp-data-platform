@@ -108,8 +108,8 @@ func TestStoreUpdateEnqueuesOnlyWhenIndexedTextMoves(t *testing.T) {
 			mock.ExpectBegin()
 			mock.ExpectQuery("SELECT title, summary, body, tags, current_version").
 				WithArgs("kp1").
-				WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin"}).
-					AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false))
+				WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project"}).
+					AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, ""))
 			mock.ExpectExec("UPDATE portal_knowledge_pages").WillReturnResult(sqlmock.NewResult(0, 1))
 			if tc.dropsChunks {
 				mock.ExpectExec("DELETE FROM portal_knowledge_page_embedding_chunks").
@@ -134,8 +134,9 @@ func TestStoreSoftDeleteEnqueuesNothing(t *testing.T) {
 	defer db.Close() //nolint:errcheck // test cleanup
 	store, enq := indexedStore(t, db)
 
+	expectPageProject(mock, "")
 	mock.ExpectExec("UPDATE portal_knowledge_pages SET deleted_at").
-		WithArgs("kp1").WillReturnResult(sqlmock.NewResult(0, 1))
+		WithArgs("kp1", "").WillReturnResult(sqlmock.NewResult(0, 1))
 
 	require.NoError(t, store.SoftDelete(context.Background(), "kp1"))
 	assert.Empty(t, enq.keys)

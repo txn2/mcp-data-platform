@@ -122,9 +122,8 @@ func (t *Toolkit) handlePatch(ctx context.Context, input manageAssetInput) (*mcp
 	if errResult != nil {
 		return errResult, nil, nil
 	}
-	if !t.isAdmin(ctx) && !ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) {
-		return middleware.UnauthorizedResult("you can only patch your own assets",
-			"Ask the owner to apply the change, or save your own copy with save_asset."), nil, nil
+	if !t.isAdmin(ctx) && !ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) && !t.canEditAsset(ctx, asset) {
+		return middleware.UnauthorizedResult(errNotEditor("patch"), hintNotEditor), nil, nil
 	}
 	if input.BaseVersion > 0 && input.BaseVersion != asset.CurrentVersion {
 		return patchmcp.ErrorResult(textpatch.StaleBaseError(input.BaseVersion, asset.CurrentVersion)), nil, nil
@@ -380,6 +379,46 @@ func (t *Toolkit) versionReach(ctx context.Context, asset *portal.Asset) (newest
 	}
 	pc := middleware.GetPlatformContext(ctx)
 	return newest, shared != "" && t.historyAllowed != nil && pc != nil && t.historyAllowed(pc.PersonaName), false
+}
+
+// canEditAsset reports whether the caller holds an active editor share on the
+// asset, directly or through a collection, as the portal's editor check does
+// (access.CanEditAssetSilent, #2975): a viewer share, a revoked or expired
+// share and a share to a person of an external persona grant no edit. The
+// owner and an administrator are checked by the caller.
+func (t *Toolkit) canEditAsset(ctx context.Context, asset *portal.Asset) bool {
+	if asset == nil || asset.DeletedAt != nil {
+		return false
+	}
+	if pc := middleware.GetPlatformContext(ctx); pc != nil && t.externalRoles != nil && t.externalRoles(pc.Roles) {
+		return false
+	}
+	return t.sharedPermission(ctx, asset) == portal.PermissionEditor
+}
+
+// hintNotEditor is what a caller without an edit grant is told to do.
+const hintNotEditor = "Ask the owner for an editor share, or save your own copy with save_asset."
+
+// errNotEditor is the refusal of an asset write by someone who neither owns
+// the asset nor holds an editor share on it.
+func errNotEditor(action string) string {
+	return "you can " + action + " an asset you own or hold an editor share on; you hold no editor share on this one"
+}
+
+// ownerOnlyUpdate is the refusal of the parts of an update an editor share
+// does not cover: version retention and the asset's status, which the portal
+// leaves to the owner and administrators as well. "" when there is none.
+func ownerOnlyUpdate(manager bool, input manageAssetInput) string {
+	if manager {
+		return ""
+	}
+	if input.MaxVersions.Present {
+		return "only the owner or an administrator can change version retention (max_versions)"
+	}
+	if input.Status != "" {
+		return "only the owner or an administrator can set an asset's status"
+	}
+	return ""
 }
 
 // sharedPermission is the highest permission a share grants the caller on the

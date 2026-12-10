@@ -459,7 +459,7 @@ func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeIn
 		"by_category":   byCategory,
 		"by_confidence": byConfidence,
 		"note":          bulkReviewScopeNote,
-		"insights":      toReviewItems(page.insights),
+		"insights":      t.withCandidates(ctx, toReviewItems(page.insights)),
 		"returned":      len(page.insights),
 		"offset":        page.offset,
 	}
@@ -494,6 +494,22 @@ type bulkReviewItem struct {
 	Insight
 	SuggestedActions      []SuggestedAction `json:"suggested_actions,omitempty"`
 	SuggestedActionsCount int               `json:"suggested_actions_count"`
+	// CandidatePages are the knowledge pages the insight is closest to, at
+	// most three, best first (#2985); [] for none.
+	CandidatePages []CandidatePage `json:"candidate_pages"`
+}
+
+// withCandidates sets each item's candidate pages.
+func (t *Toolkit) withCandidates(ctx context.Context, items []bulkReviewItem) []bulkReviewItem {
+	insights := make([]Insight, len(items))
+	for i := range items {
+		insights[i] = items[i].Insight
+	}
+	found := t.candidatePages(ctx, insights)
+	for i := range items {
+		items[i].CandidatePages = found[items[i].ID]
+	}
+	return items
 }
 
 // toReviewItem wraps one insight as a review item: the suggested_actions array is
@@ -501,7 +517,7 @@ type bulkReviewItem struct {
 func toReviewItem(in Insight) bulkReviewItem {
 	count := len(in.SuggestedActions)
 	in.SuggestedActions = nil
-	return bulkReviewItem{Insight: in, SuggestedActionsCount: count}
+	return bulkReviewItem{Insight: in, SuggestedActionsCount: count, CandidatePages: []CandidatePage{}}
 }
 
 // toReviewItems maps insights to the review-item shape.
@@ -639,8 +655,13 @@ func pageInsightsBudgeted(all []Insight, offset, limit, byteBudget int) budgeted
 // response) is negligible against the budget it guards.
 func reviewItemSize(in Insight) int {
 	b, _ := json.MarshalIndent(toReviewItem(in), "", "  ")
-	return len(b)
+	return len(b) + candidatePagesReserve
 }
+
+// candidatePagesReserve is the room an item's candidate pages take, set after
+// the page is windowed (#2985): three entries of a title, a slug, an id and a
+// score, indented.
+const candidatePagesReserve = maxCandidatePages * 400
 
 // maxBulkReviewEntitySummaries caps the by_entity array on an itemized bulk_review
 // response. by_entity carries one entry per distinct entity URN across the whole

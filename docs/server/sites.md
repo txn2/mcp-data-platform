@@ -707,7 +707,11 @@ with a folder or the whole tree, narrowed by `path_pattern`, or `files`, each wi
 a `path` and its own `edits`. Across a folder, files with no match are skipped and
 counted; a named file must match; an ambiguous match refuses the call naming every
 file that failed; `dry_run` reports the matches and `base_version` refuses the
-whole call once dev has moved.
+whole call once dev has moved. An entry of `files` with `create: true` and its whole
+`content` adds a file in the same release as the edits (#2978), such as an include the
+edited pages start to use; a create naming a path the release already holds is refused
+and nothing is written, so a create never replaces a file. `dry_run` lists a created
+file beside the edited ones, marked `created`.
 `manage_site publish` with `base` overlays that release: files sent are added or
 replaced, an entry with `delete: true` removes a path, and the rest carries over.
 
@@ -727,6 +731,10 @@ patch on a release of 20,000 files writes one row. The manifest digest is comput
 over the whole set, so a rollback is provably the same files. A file set is listed
 with `limit` and `offset`, and a search across a tree reports what it scanned and
 skipped, so a search that could not reach a file does not read as a clean result.
+A `locate` across a folder or tree that stops at its `limit` answers `truncated`, a
+`next_offset` and the `version` it read (#2979): the same call with that `offset` and
+`version` returns the next matches of that release, so the pages of one search never
+mix releases, and a release that is no longer current is still read.
 
 ### Rendering
 
@@ -734,7 +742,13 @@ A site with a `_layouts/` folder is rendered during publish, inside the platform
 with no build tool: `_layouts/` and `_includes/` hold Liquid templates, `_data/<collection>/`
 holds records as JSON, YAML or Markdown, and any `.html`, `.md`, `.xml`, `.json` or
 `.txt` file with front matter is a page. `for_each` generates one page per record or
-taxonomy value and `per_page` makes paged lists. Only folders of `_data` are read: a publish
+taxonomy value and `per_page` makes paged lists. On each output of a `for_each` page,
+every string front matter value is rendered with that output's `item`, `paginator` and
+`site` before the layout reads `page`, and `page.permalink` is the output's address
+(#2977): `meta_title: "{{ item.name }} | Example"` reaches the layout as "Widget |
+Example". A value that does not render fails the publish naming the page and the key,
+and an output that still holds `{{ ... }}` or `{% ... %}` is listed in the publish's
+`warnings`, unless its page shows markup in a raw or comment block. Only folders of `_data` are read: a publish
 succeeds and lists `warnings` for a file directly under it, and for a template that reads
 `site.data.<name>` with no such folder (#2960); the release's page shows them to the people
 who manage the site. A site with no `_layouts/` folder is

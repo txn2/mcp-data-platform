@@ -256,6 +256,31 @@ func TestProjects_LinksOpenNothing(t *testing.T) {
 	assert.ErrorContains(t, svc.Unlink(ctx, priya, p.ID, KindAsset, "logo"), "not linked")
 }
 
+// TestItemsProjects holds #2990: each row names only the projects its
+// reader is on, [] for an item in none, and the ask is bounded.
+func TestItemsProjects(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := fixture()
+	p, _ := svc.Create(ctx, priya, CreateInput{Name: "P"})
+	q, _ := svc.Create(ctx, priya, CreateInput{Name: "Q"})
+	_, _ = svc.SetMember(ctx, priya, p.ID, MemberInput{Email: "sam@example.com", Role: RoleMember}, nil)
+	require.NoError(t, svc.Link(ctx, priya, p.ID, KindSite, "acme-web"))
+	require.NoError(t, svc.Link(ctx, priya, q.ID, KindSite, "acme-web"))
+
+	all, err := svc.ItemsProjects(ctx, priya, KindSite, []string{"acme-web", "other"})
+	require.NoError(t, err)
+	assert.Len(t, all["acme-web"], 2)
+	assert.Equal(t, []Ref{}, all["other"])
+	mine, err := svc.ItemsProjects(ctx, sam, KindSite, []string{"acme-web"})
+	require.NoError(t, err)
+	assert.Equal(t, []Ref{{ID: p.ID, Name: "P", Status: p.Status}}, mine["acme-web"], "only the project sam is on")
+
+	_, err = svc.ItemsProjects(ctx, priya, "ticket", []string{"1"})
+	assert.ErrorContains(t, err, "kind is one of")
+	_, err = svc.ItemsProjects(ctx, priya, KindSite, make([]string, maxItemsAsked+1))
+	assert.ErrorContains(t, err, "at most 500 items")
+}
+
 func TestProjects_ArchiveDeleteRelate(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, _ := fixture()
@@ -336,4 +361,62 @@ func TestProjects_ExternalNeverSees(t *testing.T) {
 	list, err := svc.List(ctx, dana, ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, list)
+}
+
+// TestSetMember_RefusesUnknownAndExternalPersonas holds #2988 and #2986: a
+// persona the deployment does not have, or an external one, is refused, and
+// the answer carries the stored added_at (#2973).
+func TestSetMember_RefusesUnknownAndExternalPersonas(t *testing.T) {
+	svc, _, _ := fixture()
+	ctx := context.Background()
+	svc.Persona = func(name string) (bool, bool) {
+		switch name {
+		case "web-team":
+			return true, false
+		case "client":
+			return true, true
+		}
+		return false, false
+	}
+	p, err := svc.Create(ctx, priya, CreateInput{Name: "Acme web"})
+	require.NoError(t, err)
+
+	_, err = svc.SetMember(ctx, priya, p.ID, MemberInput{Persona: "dan", Role: RoleMember}, nil)
+	require.ErrorContains(t, err, `there is no persona named "dan"`)
+	_, err = svc.SetMember(ctx, priya, p.ID, MemberInput{Persona: "client", Role: RoleViewer}, nil)
+	require.ErrorContains(t, err, "client is an external persona")
+
+	m, err := svc.SetMember(ctx, priya, p.ID, MemberInput{Persona: "web-team", Role: RoleMember}, nil)
+	require.NoError(t, err)
+	assert.False(t, m.AddedAt.IsZero(), "the stored added_at, never the zero time")
+	again, err := svc.SetMember(ctx, priya, p.ID, MemberInput{Persona: "web-team", Role: RoleViewer}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, m.AddedAt, again.AddedAt, "a role change keeps when it was first added")
+}
+
+// TestGet_MarksAnUnknownPersona shows a stored entry naming no persona as
+// such (#2988), so it can be removed.
+func TestGet_MarksAnUnknownPersona(t *testing.T) {
+	svc, repo, _ := fixture()
+	ctx := context.Background()
+	parent, err := svc.Create(ctx, priya, CreateInput{Name: "Acme"})
+	require.NoError(t, err)
+	p, err := svc.Create(ctx, priya, CreateInput{Name: "Acme web", Parent: parent.ID})
+	require.NoError(t, err)
+	repo.members = append(repo.members, Member{ProjectID: p.ID, Persona: "dan", Role: RoleMember},
+		Member{ProjectID: parent.ID, Persona: "gone", Role: RoleViewer}, Member{ProjectID: p.ID, Persona: "web-team", Role: RoleViewer})
+	svc.Persona = func(name string) (bool, bool) { return name == "web-team", false }
+	v, err := svc.Get(ctx, priya, p.ID)
+	require.NoError(t, err)
+	unknown := map[string]bool{}
+	for _, m := range v.Team.Own {
+		unknown[m.Persona] = m.UnknownPersona
+	}
+	for _, m := range v.Team.Inherited {
+		unknown[m.Persona] = m.UnknownPersona
+	}
+	assert.True(t, unknown["dan"])
+	assert.True(t, unknown["gone"])
+	assert.False(t, unknown["web-team"])
+	assert.False(t, unknown[""], "a person is never an unknown persona")
 }

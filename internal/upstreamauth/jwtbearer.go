@@ -14,6 +14,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/googlekey"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/tokenexpiry"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/tokengrant"
@@ -206,7 +207,7 @@ func (a *jwtBearerAuth) keys(ctx context.Context, static assertionMinter) (asser
 	read := a.keySecrets
 	a.mu.RUnlock()
 	if read == nil {
-		return assertionMinter{}, a.cfg.errf("%s: the Google service account key is the stored secret %q, and stored secrets are not available here", jwtBearerMode, name)
+		return assertionMinter{}, a.cfg.errf("%s: the Google service account key is the stored secret %q, and %s", jwtBearerMode, name, secretref.Unavailable)
 	}
 	raw, err := read(ctx, name)
 	if err != nil {

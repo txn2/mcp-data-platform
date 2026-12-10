@@ -1,4 +1,5 @@
 import { ApprovalOpenPage, ApprovalsPage } from "@/pages/approvals/ApprovalsPage";
+import { goBack } from "@/lib/goBack";
 import { SiteRoutes } from "@/pages/sites/SiteRoutes";
 import { ApplicationDetailPage } from "./ApplicationDetailPage";
 import { ApplicationsPage } from "./ApplicationsPage";
@@ -26,7 +27,7 @@ export function ApplicationRoutes({
     <ApplicationDetailPage
       app={decodeURIComponent(detail[1]!)}
       onNavigate={onNavigate}
-      onBack={() => onNavigate("/applications")}
+      onBack={() => goBack(onNavigate, "/applications")}
     />
   );
 }

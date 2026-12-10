@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { goBack, useBackLabel, usePlaceName } from "@/lib/goBack";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Globe } from "lucide-react";
 import { DEV_ENVIRONMENT, useDeleteSite, useSite, useSiteReleases, useUpdateSite, type Site } from "@/api/portal/hooks/sites";
 import { PageHeader } from "@/components/patterns/PageHeader";
@@ -41,12 +43,14 @@ const TAB_LABELS: Record<SiteTab, string> = {
 export function SiteDetailPage({ site, tab, onNavigate }: { site: string; tab: SiteTab; onNavigate: (path: string) => void }) {
   const { data, isLoading, error } = useSite(site);
   const [dialog, setDialog] = useState<SiteDialog>(null);
-  const back = () => onNavigate("/sites");
+  const back = () => goBack(onNavigate, "/sites");
+  const backLabel = useBackLabel("Sites");
+  usePlaceName(data?.name);
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (error || !data) {
     return (
       <div className="space-y-4">
-        <PageHeader backLabel="Sites" onBack={back} icon={Globe} title="Site" />
+        <PageHeader backLabel={backLabel} onBack={back} icon={Globe} title="Site" />
         <Alert variant="destructive">
           <AlertDescription>{error?.message ?? "This site could not be loaded."}</AlertDescription>
         </Alert>
@@ -56,8 +60,9 @@ export function SiteDetailPage({ site, tab, onNavigate }: { site: string; tab: S
   const tabs = (Object.keys(TAB_LABELS) as SiteTab[]).filter((t) => shows(t, data));
   return (
     <div className="space-y-4">
-      <PageHeader backLabel="Sites" onBack={back} icon={Globe} title={data.name} subtitle={data.description} actions={<SiteActions permissions={data.permissions} onOpen={setDialog} />} />
+      <PageHeader backLabel={backLabel} onBack={back} icon={Globe} title={data.name} subtitle={data.description} actions={<SiteActions permissions={data.permissions} onOpen={setDialog} />} />
       <Facts site={data} onNavigate={onNavigate} />
+      <ItemProjectsLine kind="site" id={data.name} name={data.name} onNavigate={onNavigate} />
       <Tabs value={tab} onValueChange={(t) => onNavigate(`/sites/${encodeURIComponent(data.name)}/${t}`)}>
         <TabsList>
           {tabs.map((t) => (

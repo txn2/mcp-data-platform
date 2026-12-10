@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { goBack } from "@/lib/goBack";
 import { Globe } from "lucide-react";
 import { useSite, useSiteRelease, useSiteReleases, previousEnvironment, type Site, type SiteEnvironment, type SiteFile, type SiteReleaseDetail } from "@/api/portal/hooks/sites";
 import { useSiteTypechecks, type TypecheckSummary } from "@/api/portal/hooks/siteTypecheck";
@@ -35,7 +36,7 @@ export function SiteReleasePage({ site, number, onNavigate }: { site: string; nu
   const { data, isLoading, error } = useSiteRelease(site, number);
   const owner = useSite(site).data;
   const compare = useCompare(site, number, owner);
-  const back = () => onNavigate(`/sites/${encodeURIComponent(site)}/releases`);
+  const back = () => goBack(onNavigate, `/sites/${encodeURIComponent(site)}/releases`);
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (error || !data) return <ReleaseFailure site={site} number={number} message={error?.message} onBack={back} />;
   const manage = owner?.permissions.manage === true;

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { RowProjectsContext } from "@/components/projects/RowProjects";
 import { useCreateCollection } from "@/api/portal/hooks";
 import { AssetsTabs } from "@/components/AssetsTabs";
 import { InfiniteFooter } from "@/components/InfiniteFooter";
@@ -31,6 +33,7 @@ export function CollectionsPage({ onNavigate }: Props) {
   const createMutation = useCreateCollection();
 
   const browse = useCollectionBrowse({ scope, search, owners, sort });
+  const projects = useProjectListing("collection", browse.displayItems.map((i) => i.collection.id));
 
   function changeViewMode(mode: ViewMode) {
     setViewMode(mode);
@@ -72,14 +75,21 @@ export function CollectionsPage({ onNavigate }: Props) {
         creating={createMutation.isPending}
       />
 
-      <Results
-        browse={browse}
+      <div className="flex justify-end empty:hidden">
+        <ProjectFilter value={projects.param} onChange={projects.setParam} />
+      </div>
+
+      {projects.scoped && <ProjectScopedList kind="collection" param={projects.param} noun="collections" onNavigate={onNavigate} />}
+      <RowProjectsContext.Provider value={{ kind: "collection", tags: projects.tags, onNavigate }}>
+      {!projects.scoped && <Results
+        browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.collection.id)) }}
         scope={scope}
         viewMode={viewMode}
         sort={sort}
         onSort={(key) => setSort((s) => toggleSort(s, key))}
         onNavigate={onNavigate}
-      />
+      />}
+      </RowProjectsContext.Provider>
 
       <InfiniteFooter
         hasMore={browse.canLoadMore}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { goBack } from "@/lib/goBack";
 import { useAdminAsset, useAdminAssetContent, useAdminUpdateAsset, useAdminDeleteAsset, useAdminUpdateAssetContent, useAdminAssetVersions, useAdminRevertVersion, useAdminVersionContent } from "@/api/admin/hooks";
 import { AssetViewer } from "@/components/AssetViewer";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +34,7 @@ export function AdminAssetViewerPage({ assetId, onNavigate }: Props) {
       onRetryContent={() => void refetchContent()}
       isLoading={isLoading}
       contentUrl={`/api/v1/admin/assets/${assetId}/content`}
-      onBack={() => onNavigate("/admin/assets")}
+      onBack={() => goBack(onNavigate, "/admin/assets")}
       onNavigate={onNavigate}
       updateMutation={updateMutation}
       deleteMutation={deleteMutation}

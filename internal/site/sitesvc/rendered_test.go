@@ -35,7 +35,7 @@ func TestContent_RenderedReadsWhatIsServed(t *testing.T) {
 	assert.Contains(t, names, "p/a/index.html")
 	assert.NotContains(t, names, layoutPath)
 
-	found, err := svc.LocateTree(ctx, owner, renderedAt(""), textpatch.LocateQuery{Find: "Anvil"})
+	found, err := svc.LocateTree(ctx, owner, renderedAt(""), textpatch.LocateQuery{Find: "Anvil"}, sitetree.Page{Offset: 0, Release: 0})
 	require.NoError(t, err)
 	assert.Equal(t, 1, found.Count)
 

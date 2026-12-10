@@ -256,6 +256,7 @@ func NewFromStores(s Stores, embedder embedding.Provider, cfg Config) *Handle {
 		Directory:         cfg.Directory,
 		SharingAllowed:    cfg.Personas.SharingAllowed,
 		HistoryAllowed:    cfg.Personas.HistoryAllowed,
+		ExternalRoles:     cfg.Personas.IsExternalRoles,
 	})
 	h.toolkit.SetContentRefs(h.declarer)
 	return h

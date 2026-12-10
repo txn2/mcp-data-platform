@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNamedPage } from "@/lib/goBack";
 import { FolderOpen } from "lucide-react";
 import {
   useCollection,
@@ -18,6 +19,7 @@ import { NoAccess } from "@/components/access/RequestAccessPanel";
 import { RecordOpen } from "@/components/library/RecordOpen";
 import { MarkReadAbout } from "@/components/feedback/MarkReadAbout";
 import { StarButton } from "@/components/library/StarButton";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 
 interface Props {
   collectionId: string;
@@ -32,6 +34,7 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const canShare = useAuthStore((s) => s.canShare());
+  const backLabel = useNamedPage("Collections", coll);
 
   const thumbSize: ThumbSize = (coll?.config?.thumbnail_size as ThumbSize) || "large";
 
@@ -74,6 +77,7 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
     <div className="space-y-6">
       <PageHeader
         onBack={onBack}
+        backLabel={backLabel}
         icon={FolderOpen}
         title={coll.name}
         actions={
@@ -98,6 +102,8 @@ export function CollectionViewerPage({ collectionId, onNavigate, onBack }: Props
           </>
         }
       />
+
+      <ItemProjectsLine kind="collection" id={coll.id} name={coll.name} onNavigate={onNavigate} />
 
       {coll.description && (
         <div className="prose prose-sm max-w-none dark:prose-invert">

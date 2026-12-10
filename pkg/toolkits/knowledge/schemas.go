@@ -3,6 +3,7 @@ package knowledge
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -30,8 +31,30 @@ func withPageEdits(base json.RawMessage) json.RawMessage {
 		props[name] = shared[name]
 	}
 	schema.Properties["page"], _ = json.Marshal(page) // decoded from JSON above
+	schema.Properties["changes"] = withChangeEdits(schema.Properties["changes"], shared["edits"])
 	merged, _ := json.Marshal(schema)
 	return merged
+}
+
+// changeEditsNote is what an edit list means on a change (#2984).
+const changeEditsNote = "update_description only, in place of detail: anchored edits to the current description, " +
+	"the grammar knowledge pages take. An anchor that matches nothing or more than once refuses the whole apply."
+
+// withChangeEdits gives a change the anchored-edit list textpatch defines,
+// described for a change's description.
+func withChangeEdits(changes json.RawMessage, edits any) json.RawMessage {
+	var list map[string]any
+	if err := json.Unmarshal(changes, &list); err != nil {
+		panic(fmt.Sprintf("knowledge: apply_knowledge changes schema is not valid JSON: %v", err))
+	}
+	items, _ := list["items"].(map[string]any)
+	props, _ := items["properties"].(map[string]any)
+	shared, _ := edits.(map[string]any)
+	prop := maps.Clone(shared)
+	prop["description"] = changeEditsNote
+	props["edits"] = prop
+	out, _ := json.Marshal(list) // decoded from JSON above
+	return out
 }
 
 // applyKnowledgeSchema is the JSON Schema for the apply_knowledge tool input.
@@ -80,8 +103,12 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
       "description": "Changes to apply (required for apply action)",
       "items": {
         "type": "object",
-        "required": ["change_type", "target", "detail"],
+        "required": ["change_type", "target"],
         "properties": {
+          "base_version": {
+            "type": "integer",
+            "description": "update_description only: the description version the edits were composed against. A description written since refuses the apply, naming the current version."
+          },
           "change_type": {
             "type": "string",
             "description": "Type of catalog change. Valid values: update_description, add_tag, remove_tag, add_glossary_term, flag_quality_issue, add_documentation, add_curated_query, set_structured_property, remove_structured_property, raise_incident, resolve_incident, add_context_document, update_context_document, remove_context_document, add_prompt, delete_tag, set_custom_property, remove_custom_property. A dataset and its columns carry every kind of curation; curated queries, incidents and context documents are dataset-only; a glossary term, glossary node, domain, data product or tag carries a description, owners, custom properties and documentation links. update_description, add_tag, remove_tag and add_glossary_term apply to a column with target 'column:<name>'. add_glossary_term names an existing term (mcp:glossary_term:<id>, or its name) and creates a term the catalog does not hold yet. delete_tag takes the tag entity_urn names (mcp:tag:<name>) off every dataset and column carrying it. flag_quality_issue sets the QualityIssue tag and, with a detail, opens an incident. The changes of one apply are written together or not at all, and every apply except one that creates a prompt is undone by action=rollback. add_prompt creates a platform prompt (target=name, detail=content)."

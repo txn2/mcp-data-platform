@@ -20,6 +20,7 @@ function handlers() {
     onCopyToMyAssets: vi.fn(),
     onShare: vi.fn(),
     onAddToCollection: vi.fn(),
+    onAddToProject: vi.fn(),
   };
 }
 
@@ -34,7 +35,7 @@ describe("AssetViewerActions on a phone (#2390)", () => {
 
     openMenu(screen.getByRole("button", { name: "More" }));
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toEqual(["Download", "Add to collection", "Delete"]);
+    expect(items).toEqual(["Download", "Add to collection", "Add to project", "Delete"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(h.onDelete).toHaveBeenCalled();
   });
@@ -66,10 +67,16 @@ describe("AssetViewerActions on a phone (#2390)", () => {
 
   it("lays every action out as a button on a wider screen", () => {
     setWidth(1024);
-    render(<AssetViewerActions isOwner canShare {...handlers()} />);
-    for (const name of [/Delete/, /Download/, /Add to collection/, /Share/]) {
+    const h = handlers();
+    render(<AssetViewerActions isOwner canShare {...h} />);
+    for (const name of [/Delete/, /Download/, /Add to/, /Share/]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    // Add to… offers a collection and a project (#2990).
+    openMenu(screen.getByRole("button", { name: /Add to/ }));
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Collection", "Project"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Project" }));
+    expect(h.onAddToProject).toHaveBeenCalled();
   });
 });

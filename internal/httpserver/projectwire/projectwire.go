@@ -64,11 +64,19 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 				func(c connreach.Connection) bool { return c.Name == name })
 		},
 		Record: recorder(p.Audit().Logger()),
+		Persona: func(name string) (bool, bool) {
+			def, ok := reg.Get(name)
+			if !ok {
+				return false, false
+			}
+			return true, def.External
+		},
 	}
 	if pages := p.PortalKnowledgePageStore(); pages != nil {
 		svc.Pages = pageStore{store: pages}
 	}
-	svc.Items = newItems(p, lister, isAdmin)
+	linkable := newItems(p, lister, isAdmin)
+	svc.Items = linkable
 	reach := newReach(svc)
 	// A change to a project or its team drops every replica's held reach:
 	// this one's at once, the others' when the notification reaches them (and
@@ -96,7 +104,8 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		External: func(r *http.Request, email string) bool {
 			return external(r.Context(), email)
 		},
-		Author: author,
+		Author:      author,
+		Connections: func(r *http.Request, a project.Actor) []project.Item { return linkable.connections(r.Context(), a) },
 	}
 	api.Register(mux, wrap, adminWrap)
 	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")
@@ -109,7 +118,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) func(context.Context) knowledgepage.ProjectAccess {
 	return func(ctx context.Context) knowledgepage.ProjectAccess {
 		if id := authorizedFor(ctx); id != "" {
-			return knowledgepage.ProjectAccess{Projects: []string{id}}
+			return knowledgepage.ProjectAccess{Projects: []string{id}, Writes: []string{id}}
 		}
 		a, ok := actorOf(ctx, reg, isAdmin)
 		if !ok || a.Admin {
@@ -118,8 +127,8 @@ func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) fun
 		if a.External {
 			return knowledgepage.ProjectAccess{Projects: []string{}}
 		}
-		read, _ := r.of(ctx, a.Email, a.Personas)
-		return knowledgepage.ProjectAccess{Projects: read}
+		read, write := r.of(ctx, a.Email, a.Personas)
+		return knowledgepage.ProjectAccess{Projects: read, Writes: write}
 	}
 }
 

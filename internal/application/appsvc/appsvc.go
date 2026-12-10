@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
+	"github.com/txn2/mcp-data-platform/internal/application/scriptparts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -479,6 +480,8 @@ type Status struct {
 	// SiteParts is each site part's mode, what it serves, where a release
 	// would move it and whether it works with the contract (#2679).
 	SiteParts []SitePartView `json:"site_parts"`
+	// ScriptParts is each script part, its pins and its handlers (#2983).
+	ScriptParts []scriptparts.View `json:"script_parts"`
 	// Prepare is how many of the application's files name its schema or
 	// roles (#2709), which refuses a new environment until prepare saves
 	// their change; nil for an application holding no schema.
@@ -523,6 +526,10 @@ func (s *Service) StatusOf(ctx context.Context, ref string) (*Status, error) {
 	}
 	st.Problems = append(st.Problems, appdiagram.Problems(&appdiagram.Diagram{Findings: st.Findings})...)
 	st.SiteParts = s.sitePartViews(ctx, a)
+	st.ScriptParts = scriptparts.Views(ctx, a, scriptparts.Deps{
+		Release: s.Store.Release, Script: s.script,
+		Schedules: s.Schedules, Bindings: s.Diagrams.Bindings, EventSources: s.eventSources,
+	})
 	return st, nil
 }
 

@@ -1,4 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { goBack } from "@/lib/goBack";
 import { ActivityPage } from "./ActivityPage";
 import { MyCallDetailPage } from "./MyCallDetailPage";
 import { MyCallsPage } from "./MyCallsPage";
@@ -50,7 +51,7 @@ export function ActivityRoutes({
       <MySessionDetailPage
         sessionId={sessionId}
         onNavigate={onNavigate}
-        onBack={() => onNavigate(MY_SESSIONS_ROUTE)}
+        onBack={() => goBack(onNavigate, MY_SESSIONS_ROUTE)}
       />
     );
   }
@@ -61,7 +62,7 @@ export function ActivityRoutes({
       <MyCallDetailPage
         callId={callId}
         onNavigate={onNavigate}
-        onBack={() => onNavigate(MY_CALLS_ROUTE)}
+        onBack={() => goBack(onNavigate, MY_CALLS_ROUTE)}
       />
     );
   }

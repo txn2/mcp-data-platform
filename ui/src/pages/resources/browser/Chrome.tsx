@@ -5,7 +5,7 @@ import { RESOURCE_POSITIONING } from "@/lib/positioning";
 import { displayPath, libraryCopy, ownFolderReadOnly, UPLOADS_OFF, type ResourceRoot } from "../scopes";
 import { plural, type Entry } from "./model";
 
-/** Move to, Tag and Delete over the selection, shown only while there is one. */
+/** Add to project, Move to, Tag and Delete over the selection, shown only while there is one. */
 export function SelectionBar({
   count,
   canAct,
@@ -14,6 +14,7 @@ export function SelectionBar({
   onTag,
   onDelete,
   onClear,
+  onProject,
 }: {
   count: number;
   canAct: boolean;
@@ -23,6 +24,8 @@ export function SelectionBar({
   onTag: () => void;
   onDelete: () => void;
   onClear: () => void;
+  /** Links the picked files to projects (#2989); absent when no file is picked. */
+  onProject?: () => void;
 }) {
   if (count === 0) return null;
   return (
@@ -35,6 +38,11 @@ export function SelectionBar({
     >
       <strong className="whitespace-nowrap">{count} selected</strong>
       <span className="flex-1" />
+      {onProject && (
+        <Button size="xs" variant="outline" onClick={onProject}>
+          Add to project...
+        </Button>
+      )}
       {canAct && (
         <>
           {canMove && (

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/scriptparts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -101,7 +102,7 @@ func (s *Service) describeScript(ctx context.Context, v *PartView) {
 		v.State = PartDeleted
 		return
 	}
-	v.Name, v.Description, v.OwnerEmail = scriptName(sc), sc.Description, sc.OwnerEmail
+	v.Name, v.Description, v.OwnerEmail = scriptparts.Name(sc), sc.Description, sc.OwnerEmail
 	v.EventSources = s.eventSources(ctx, sc.ID)
 	v.LatestVersion = new(sc.Version)
 	updated := sc.UpdatedAt
@@ -166,15 +167,6 @@ func (s *Service) describeSource(ctx context.Context, actor application.Actor, v
 	if n, err := s.Activity.AcceptedSince(ctx, v.ID, time.Now().Add(-24*time.Hour)); err == nil {
 		v.RequestsLastDay = &n
 	}
-}
-
-// scriptName is what a script is called on a page: its display name, else
-// its name.
-func scriptName(sc *script.Script) string {
-	if sc.DisplayName != "" {
-		return sc.DisplayName
-	}
-	return sc.Name
 }
 
 // MaxCandidates bounds the candidates listed of each kind.
@@ -295,7 +287,7 @@ func (s *Service) scriptCandidates(ctx context.Context, actor application.Actor,
 	for i := range scripts {
 		sc := &scripts[i]
 		updated := sc.UpdatedAt
-		out = append(out, Candidate{Kind: application.KindScript, ID: sc.ID, Name: scriptName(sc), OwnerEmail: sc.OwnerEmail, UpdatedAt: &updated})
+		out = append(out, Candidate{Kind: application.KindScript, ID: sc.ID, Name: scriptparts.Name(sc), OwnerEmail: sc.OwnerEmail, UpdatedAt: &updated})
 	}
 	return out, nil
 }

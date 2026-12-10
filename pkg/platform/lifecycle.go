@@ -31,11 +31,35 @@ type Lifecycle struct {
 	drains shutdown.Drains
 
 	started bool
+
+	// wired closes when WireRuntime has attached every dependency a script
+	// run's calls go through (#2982); the run worker and scheduler wait on it.
+	wired     chan struct{}
+	wiredOnce sync.Once
 }
 
 // NewLifecycle creates a new lifecycle manager.
 func NewLifecycle() *Lifecycle {
-	return &Lifecycle{}
+	return &Lifecycle{wired: make(chan struct{})}
+}
+
+// Wired closes once MarkWired is called. Nil on a Lifecycle not made by
+// NewLifecycle, which the script worker reads as ready at once.
+func (l *Lifecycle) Wired() <-chan struct{} {
+	return l.wired
+}
+
+// MarkWired records that every dependency a script run's calls go through is
+// attached (#2982): the script worker starts claiming runs and the scheduler
+// firing schedules. WireRuntime calls it as it returns. Idempotent.
+func (l *Lifecycle) MarkWired() {
+	l.wiredOnce.Do(func() {
+		if l.wired == nil {
+			return
+		}
+		close(l.wired)
+		slog.Info("platform: runtime wiring finished")
+	})
 }
 
 // OnComponent registers a component's start and stop callbacks as one unit.

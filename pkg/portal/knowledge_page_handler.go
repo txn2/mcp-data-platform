@@ -471,8 +471,8 @@ func (h *Handler) updateKnowledgePage(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, errKnowledgePageNotFoundMsg)
 			return
 		}
-		if errors.Is(err, knowledgepage.ErrBuiltinReadOnly) {
-			writeError(w, http.StatusForbidden, knowledgepage.ErrBuiltinReadOnly.Error())
+		if errors.Is(err, knowledgepage.ErrBuiltinReadOnly) || errors.Is(err, knowledgepage.ErrProjectReadOnly) {
+			writeError(w, http.StatusForbidden, err.Error())
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "failed to update knowledge page")
@@ -514,6 +514,10 @@ func (h *Handler) deleteKnowledgePage(w http.ResponseWriter, r *http.Request) {
 	if err := h.deps.KnowledgePageStore.SoftDelete(r.Context(), r.PathValue(kpIDParam)); err != nil {
 		if errors.Is(err, knowledgepage.ErrNotFound) {
 			writeError(w, http.StatusNotFound, errKnowledgePageNotFoundMsg)
+			return
+		}
+		if errors.Is(err, knowledgepage.ErrProjectReadOnly) {
+			writeError(w, http.StatusForbidden, err.Error())
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "failed to delete knowledge page")

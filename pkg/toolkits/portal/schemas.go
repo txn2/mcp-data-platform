@@ -131,12 +131,14 @@ var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits
 func withFileEdits(props map[string]any) {
 	props["files"] = map[string]any{
 		schemaType: "array", "minItems": 1, "maxItems": sitepatch.MaxFiles,
-		schemaDescription: "Several files of a site, each with edits of its own, patched in one release (patch action, in place of edits): asset_id names the site, mcp:site:<site>/<environment>, or a folder of it. Either every edit of every file resolves or nothing is written.",
+		schemaDescription: "Several files of a site, each with edits of its own, patched in one release (patch action, in place of edits): asset_id names the site, mcp:site:<site>/<environment>, or a folder of it. An entry with create: true and content adds a new file in the same release, refused when the path already exists. Either every edit of every file resolves or nothing is written.",
 		schemaItems: map[string]any{
-			schemaType: "object", "additionalProperties": false, "required": []string{"path", textpatch.FieldEdits},
+			schemaType: "object", "additionalProperties": false, "required": []string{"path"},
 			"properties": map[string]any{
 				"path":               map[string]any{schemaType: "string", schemaDescription: "The file's path from the site's root."},
 				textpatch.FieldEdits: textpatch.PropertiesMap()[textpatch.FieldEdits],
+				"create":             map[string]any{schemaType: "boolean", schemaDescription: "Add this path as a new file with content, in place of edits. A path the site already holds is refused."},
+				"content":            map[string]any{schemaType: "string", schemaDescription: "The whole content of a file create adds."},
 			},
 		},
 	}
@@ -304,7 +306,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "version": {
       "type": "integer",
-      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content of a site folder the release the previous answer named, to go on reading the same one)"
+      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content or locate of a site folder or tree the release the previous answer named, to go on reading the same one)"
     },
     "collection_id": {
       "type": "string",
@@ -324,7 +326,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "offset": {
       "type": "integer",
-      "description": "Offset for paginated results (list, search, list_collections), captures to skip counting back from the newest (provenance), or the next_offset of the previous answer (get_content of a site folder)"
+      "description": "Offset for paginated results (list, search, list_collections), captures to skip counting back from the newest (provenance), or the next_offset of the previous answer (get_content and locate of a site folder or tree)"
     },
     "sections": {
       "type": "array",

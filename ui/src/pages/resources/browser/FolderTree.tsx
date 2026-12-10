@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { ChevronRight, Folder, FolderOpen, Users } from "lucide-react";
+import { ChevronRight, Folder, FolderKanban, FolderOpen, Users } from "lucide-react";
 import { useExternalFolders, useFolderLevel, usePeople } from "@/api/resources/hooks";
 import type { Folder as FolderRow } from "@/api/resources/types";
 import { cn } from "@/lib/utils";
-import { EXTERNAL_FILES_LABEL, EXTERNAL_PREFIX, externalRoot, PEOPLE_LABEL, personRoot, type ResourceRoot } from "../scopes";
+import { EXTERNAL_FILES_LABEL, EXTERNAL_PREFIX, externalRoot, PEOPLE_LABEL, personRoot, PROJECT_PREFIX, PROJECTS_LABEL, type ResourceRoot } from "../scopes";
 import { folderEntries, hasSubfolders } from "./model";
 import { useProgressive } from "./progressive";
 import { byName } from "@/lib/sortByName";
@@ -25,6 +25,7 @@ export interface TreeDrop {
 
 const PEOPLE_ID = "people|";
 const EXTERNAL_ID = "external-files|";
+const PROJECTS_ID = "projects|";
 
 function nodeID(root: string, path: string): string {
   return `${root}|${path}`;
@@ -48,6 +49,7 @@ export function FolderTree({
   roots,
   people,
   externalFiles = false,
+  projects = [],
   ownIDs,
   current,
   onOpen,
@@ -58,6 +60,8 @@ export function FolderTree({
   people: boolean;
   /** True for a caller whose persona has External files (#2290). */
   externalFiles?: boolean;
+  /** The project folders of the projects the reader is on (#2989). */
+  projects?: ResourceRoot[];
   /** The caller's own keys, which People leaves out: they are My Resources. */
   ownIDs: string[];
   current: Place;
@@ -75,6 +79,7 @@ export function FolderTree({
       for (const id of ancestorIDs(current)) next.add(id);
       if (current.root.startsWith("person:")) next.add(PEOPLE_ID);
       if (current.root.startsWith(EXTERNAL_PREFIX)) next.add(EXTERNAL_ID);
+      if (current.root.startsWith(PROJECT_PREFIX)) next.add(PROJECTS_ID);
       return next.size === prev.size ? prev : next;
     });
   }, [current]);
@@ -102,6 +107,7 @@ export function FolderTree({
       {roots.map((root) => (
         <RootNode key={root.key} root={root} depth={0} ctx={ctx} eager />
       ))}
+      {projects.length > 0 && <ProjectsNode projects={projects} ctx={ctx} />}
       {externalFiles && <ExternalFilesNode ctx={ctx} />}
       {people && <PeopleNode ownIDs={ownIDs} ctx={ctx} />}
     </div>
@@ -248,6 +254,31 @@ function PeopleNode({ ownIDs, ctx }: { ownIDs: string[]; ctx: NodeContext }) {
       {isOpen && people.data && list.length === 0 && (
         <p className="py-1 pl-10 text-xs text-muted-foreground">Nobody else has files here.</p>
       )}
+    </>
+  );
+}
+
+/** Projects (#2989): one folder per project the reader is on, holding its files. */
+function ProjectsNode({ projects, ctx }: { projects: ResourceRoot[]; ctx: NodeContext }) {
+  const isOpen = ctx.open.has(PROJECTS_ID);
+  return (
+    <>
+      <div
+        role="treeitem"
+        aria-level={1}
+        aria-expanded={isOpen}
+        aria-selected={false}
+        tabIndex={-1}
+        data-node-id={PROJECTS_ID}
+        data-testid="tree-projects"
+        className="flex h-[26px] cursor-pointer items-center gap-1 rounded-[5px] pr-2 pl-1.5 select-none hover:bg-accent/60"
+        onClick={() => ctx.toggle(PROJECTS_ID)}
+      >
+        <Twisty open={isOpen} show />
+        <FolderKanban className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{PROJECTS_LABEL}</span>
+      </div>
+      {isOpen && projects.map((r) => <RootNode key={r.key} root={r} depth={1} ctx={ctx} />)}
     </>
   );
 }

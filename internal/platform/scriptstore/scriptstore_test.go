@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
@@ -47,7 +47,7 @@ type rowSpec struct {
 	paramsJSON []byte
 	source     string
 	category   string
-	exclusive  runstate.ExclusiveMode
+	exclusive  runexclusive.Mode
 	released   int
 	isForm     bool
 }

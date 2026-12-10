@@ -22,6 +22,8 @@ A team is made of people (by email) and personas. Each one has a role:
 
 The team of a project also covers its sub-projects. For each person, the role comes from the nearest project that names them, so a sub-project can give someone a narrower role than its parent does. A project always keeps at least one Lead the platform can name. Administrators can do everything on every project.
 
+People and personas are added by search in the portal (#2988): the picker lists the people the platform knows and the deployment's personas, marks an external persona as one whose people cannot be on a project, and takes a full email address for someone who has not signed in yet. A persona name the platform does not have is refused when it is added, and a team entry naming a persona that was later removed reads as an unknown persona.
+
 A person of an external persona is never on a project. The service refuses to add an external person to a team, and the project routes, the project knowledge scope and the project Resources folder all refuse an external caller. Being named on a team, including before that person first signs in, gives them no access.
 
 If you are not on a project's team, reading it gets the same answer as reading a project that does not exist: `no project "<id>" that you are on the team of`.
@@ -30,23 +32,40 @@ If you are not on a project's team, reading it gets the same answer as reading a
 
 Linking does not copy anything and does not grant access. A Member can link an item only if they can open it themselves, and every reader sees only the linked items they can open. Each kind is checked by its own read rule:
 
-- Assets, collections and prompts: the portal's sharing rules.
+- Assets, collections and prompts: the portal's sharing rules. A prompt is linked by its id, which tells two people's personal prompts of one name apart; a shared prompt linked by its name before personal prompts could be linked still resolves.
 - Knowledge pages: the knowledge page store's own scope.
 - Applications: readable by everyone signed in.
 - Automations: the managed-script store.
 - Sites: the owner, administrators, an environment open to anyone, or a share naming the reader's email or persona.
 - Connections: the reader's persona.
+- Resources (single files): the file's own library access, checked against the reader's claims.
 - Resource folders: the library's visibility.
+
+In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. No identifier is typed or shown.
 
 The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
 
-A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` for Global, for example `persona/analyst/reports`.
+A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` for Global, for example `persona/analyst/reports`. A single file is linked by its resource id (kind `resource`).
+
+### Sub-projects
+
+A parent project's Overview opens with a table of its sub-projects (#2987): name, status, Leads, team size, the number of linked items the reader can open, each sub-project's own sub-projects, and the fields an administrator marked **Show in lists**. A Member or Lead adds a sub-project from it. The page's breadcrumb walks every ancestor; an ancestor the reader is not on reads as a project they are not on, without its name.
+
+**Include sub-projects** on the Overview lists the work linked to the project and to every sub-project in one table, each item under the nearest project that links it. `manage_project command=items include_sub_projects=true` and `GET .../items?include_sub_projects=true` answer the same list.
+
+### Every list, by project
+
+Every list in the portal (Assets, Collections, Sites, Applications, Automations, Knowledge, Prompts) can be filtered to a project, its sub-projects included unless switched off, or to the items in no project, and the address carries the filter (`?project=<id>`, `&sub=0`, `?project=none`) (#2990). Each row names the projects it is in, and Applications, Sites and Automations can be grouped by project. Each item's own page lists its projects and offers **Add to project**, which also takes it out of one; the Assets bulk bar and the asset viewer's **Add to…** menu do the same. Each section of a project's Overview links to its list filtered to the project.
+
+The filter for items in no project, and a list grouped by project, act on the rows a list has loaded; filtered to a project, a list shows the project's linked items of that kind.
 
 ## Knowledge and Resources
 
 A project's knowledge pages are ordinary knowledge pages that also carry the project's id. Only people who can open the project can read them, including through search. The Knowledge tab lists the brief first, then the project's other pages. Members and Leads add pages there.
 
-Each project has a Resources folder of scope `project`. Everyone who can open the project reads it, and Leads and Members add to it through the same upload dialog every library uses, into a folder (`general` until the project has others). A change to a project or its team takes effect at once on every replica: each replica holds who reaches which project for a few seconds, and a change is announced on the `projects_changed` channel so every replica drops what it held. Its resources have addresses of the form `mcp://project/<project id>/<path>`. When a project is deleted, its pages are soft-deleted. Its Resources stay, and administrators can move them.
+Each project has a Resources folder of scope `project` (#2989). It is in Resources like any library: **Resources › Projects** lists a folder for each project the reader is on, where folders, preview, upload, move, rename and delete work as in any library, Leads and Members writing and Viewers reading. The project's **Resources** tab is the same Resources browser, opened at that folder, with **Open in Resources** beside it. Below it, **From other libraries** lists the files and folders linked to the project from anywhere, each where it lives; **Add from my libraries** links more. In Resources, **Add to project...** on a file's menu or the selection bar links files to projects without copying them, and a file's details list its projects.
+
+New pages from a project's Knowledge tab ask only for a title and open in the platform's knowledge editor, inside the project; **Edit** on a project page opens the same editor in place, and saving returns to reading the page (#2991). A project page is changed and deleted only by the project's Leads and Members (and administrators): a Viewer, who reads it, is refused a save or delete through every knowledge page route, with "this page belongs to a project, whose pages are changed by its Leads and Members". Knowledge filtered to a project lists the project's own pages first. A change to a project or its team takes effect at once on every replica: each replica holds who reaches which project for a few seconds, and a change is announced on the `projects_changed` channel so every replica drops what it held. Its resources have addresses of the form `mcp://project/<project id>/<path>`. When a project is deleted, its pages are soft-deleted. Its Resources stay, and administrators can move them.
 
 ## Fields
 
@@ -55,6 +74,7 @@ An administrator defines the fields every project carries in **Admin > Settings 
 - **Types:** text, paragraph, choice, date (`YYYY-MM-DD`), person (an email), link (http or https) and connection.
 - **Visibility:** `team` or `leads`. Only Leads see and set a Leads-only field.
 - **Required:** a required field must be set when a project is created.
+- **Show in lists:** the field is a column of a parent's sub-projects table.
 
 Once a field has values, its type cannot change, and a choice field keeps every option that some project uses. A connection field that names a connection the reader cannot see shows as set, without the name.
 
@@ -72,7 +92,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `fields` |
 | `delete` | Deletes a project with no sub-projects |
 | `set_member`, `remove_member` | `email` or `persona`, with `role` |
-| `items` | Linked work, narrowed by `kind` and `query` |
+| `items` | Linked work, narrowed by `kind` and `query`; `include_sub_projects` adds the sub-projects' work, each item under the nearest project linking it |
 | `link`, `unlink` | `kind` and `item` |
 | `relate`, `unrelate` | `other`, with an optional `label` |
 | `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`) |
@@ -86,15 +106,16 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `GET`, `POST /api/v1/portal/projects` | List or create projects |
 | `GET`, `PATCH`, `DELETE /api/v1/portal/projects/{id}` | Read, change or delete one project |
 | `PUT`, `DELETE /api/v1/portal/projects/{id}/members` | Add or change a team member, or remove one |
-| `GET /api/v1/portal/projects/{id}/items` | Linked work |
+| `GET /api/v1/portal/projects/{id}/items` | Linked work; `include_sub_projects=true` adds the sub-projects' work |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages |
 | `GET /api/v1/portal/project-fields` | The defined fields |
-| `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item |
+| `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
+| `GET /api/v1/portal/project-connections` | The connections the reader can link, by name |
 
 Every change made in the portal writes an audit row with tool name `manage_project` and source `portal`. The row records the action and the project, never field values. Calls an agent makes are audited like any other tool call.
 
 ## Tables
 
-Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`.
+Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987).

@@ -143,6 +143,11 @@ var ErrNotFound = errors.New("knowledge page not found")
 // next start. Hide the page (SoftDelete) and write your own instead.
 var ErrBuiltinReadOnly = errors.New("knowledge page is built-in platform documentation and read-only; hide it and create your own page instead")
 
+// ErrProjectReadOnly is returned by Update and SoftDelete for a page of a
+// project the caller only reads: a project's pages are changed by its Leads
+// and Members (#2991).
+var ErrProjectReadOnly = errors.New("this page belongs to a project, whose pages are changed by its Leads and Members")
+
 // IndexText composes the text a page is embedded and lexically
 // indexed on: its title, body, and tags. The indexjobs knowledge-pages consumer
 // and the request-path search MUST agree on this composition so a stored
@@ -385,6 +390,9 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	if locked.builtin {
 		return ErrBuiltinReadOnly
 	}
+	if !canChangeProjectPage(ctx, locked.project) {
+		return ErrProjectReadOnly
+	}
 	if updates.BaseVersion != 0 && updates.BaseVersion != locked.version {
 		return ErrVersionMoved
 	}
@@ -425,17 +433,18 @@ type lockedPage struct {
 	content pageContent
 	version int
 	builtin bool
+	project string
 }
 
 // lockPageContent locks the live page row FOR UPDATE and returns its current
 // content, version, and builtin marker. Returns ErrNotFound when the page is
 // missing or already deleted.
 func lockPageContent(ctx context.Context, tx *sql.Tx, id string) (lockedPage, error) {
-	const lockQuery = `SELECT title, summary, body, tags, current_version, builtin
+	const lockQuery = `SELECT title, summary, body, tags, current_version, builtin, COALESCE(project_id, '')
 		FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`
 	var lp lockedPage
 	err := tx.QueryRowContext(ctx, lockQuery, id).Scan(
-		&lp.content.title, &lp.content.summary, &lp.content.body, &lp.content.tagsJSON, &lp.version, &lp.builtin)
+		&lp.content.title, &lp.content.summary, &lp.content.body, &lp.content.tagsJSON, &lp.version, &lp.builtin, &lp.project)
 	if errors.Is(err, sql.ErrNoRows) {
 		return lp, ErrNotFound
 	}
@@ -540,9 +549,23 @@ type pageVersionRow struct {
 // search (deleted_at IS NULL) immediately. Returns ErrNotFound when
 // no live row matches.
 func (s *postgresStore) SoftDelete(ctx context.Context, id string) error { //nolint:revive // interface impl
+	var projectID string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(project_id, '') FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&projectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("reading knowledge page: %w", err)
+	}
+	if !canChangeProjectPage(ctx, projectID) {
+		return ErrProjectReadOnly
+	}
+	// A page's project never changes, so the row read above is the row
+	// deleted here; the predicate holds the two to one project regardless.
 	const q = `UPDATE portal_knowledge_pages SET deleted_at = NOW(), updated_at = NOW()
-		WHERE id = $1 AND deleted_at IS NULL`
-	res, err := s.db.ExecContext(ctx, q, id)
+		WHERE id = $1 AND deleted_at IS NULL AND COALESCE(project_id, '') = $2`
+	res, err := s.db.ExecContext(ctx, q, id, projectID)
 	if err != nil {
 		return fmt.Errorf("deleting knowledge page: %w", err)
 	}

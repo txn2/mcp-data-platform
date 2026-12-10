@@ -13,6 +13,18 @@ const h = vi.hoisted(() => ({
   setEnabled: vi.fn(),
 }));
 
+// The project tags and filter (#2990) read the caller's projects; none here.
+vi.mock("@/api/portal/hooks/projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/portal/hooks/projects")>()),
+  useProjects: () => ({ data: { projects: [] } }),
+  useItemProjects: () => ({ data: { projects: [] } }),
+  useItemsProjects: () => ({ data: {} }),
+  useProjectKindItems: () => ({ data: [] }),
+  useProjectKnowledge: () => ({ data: { pages: [] } }),
+  useLinkToProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUnlinkItem: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/api/admin/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/admin/hooks")>();
   return {

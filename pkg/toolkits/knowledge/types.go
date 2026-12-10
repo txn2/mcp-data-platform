@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
 
 // category classifies the type of insight being captured.
@@ -512,6 +514,12 @@ type ApplyChange struct {
 	Detail           string `json:"detail"`
 	QuerySQL         string `json:"query_sql,omitempty"`
 	QueryDescription string `json:"query_description,omitempty"`
+	// Edits change parts of the current description in place of detail
+	// (update_description only, #2984), in the anchored-edit grammar of
+	// knowledge pages; BaseVersion, when set, is the description version they
+	// were composed against, and a description written since refuses them.
+	Edits       []textpatch.Edit `json:"edits,omitempty"`
+	BaseVersion int              `json:"base_version,omitempty"`
 }
 
 // ValidateApplyChanges validates the changes slice for the apply action.
@@ -535,7 +543,29 @@ func validateApplyChange(c ApplyChange) error {
 	if !validActionTypes[actionType(c.ChangeType)] {
 		return fmt.Errorf("invalid change_type %q: must be one of: %s", c.ChangeType, actionTypeList)
 	}
+	if err := validateDescriptionEdits(c); err != nil {
+		return err
+	}
 	return validateChangeRequiredFields(c)
+}
+
+// validateDescriptionEdits checks a change's edits and base_version (#2984):
+// only update_description takes them, and edits replace detail rather than
+// joining it.
+func validateDescriptionEdits(c ApplyChange) error {
+	if c.ChangeType != string(actionUpdateDescription) {
+		if len(c.Edits) > 0 || c.BaseVersion != 0 {
+			return fmt.Errorf("edits and base_version apply to update_description only, not %s", c.ChangeType)
+		}
+		return nil
+	}
+	if len(c.Edits) > 0 && c.Detail != "" {
+		return errors.New("update_description takes detail (the whole new description) or edits (changes to the current one), not both")
+	}
+	if c.BaseVersion < 0 {
+		return errors.New("base_version must not be negative")
+	}
+	return nil
 }
 
 // validateChangeRequiredFields checks type-specific required fields for a change.

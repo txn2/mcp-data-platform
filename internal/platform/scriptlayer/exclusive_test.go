@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +21,7 @@ import (
 func TestExclusiveIsSetWithUpdateAndShownByGet(t *testing.T) {
 	h, _ := newHandle()
 	createDaily(t, h)
-	on := runstate.ExclusiveRefuse
+	on := runexclusive.Refuse
 
 	res := call(t, h, authorCtx(), manageScriptInput{Command: cmdUpdate, Name: "daily", Exclusive: &on})
 	require.False(t, res.IsError, resultText(res))
@@ -31,12 +32,12 @@ func TestExclusiveIsSetWithUpdateAndShownByGet(t *testing.T) {
 	assert.Equal(t, "refuse", resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdGet, Name: "daily"}))["exclusive"],
 		"an update that does not send exclusive leaves it alone")
 
-	queue := runstate.ExclusiveQueue
+	queue := runexclusive.Queue
 	res = call(t, h, authorCtx(), manageScriptInput{Command: cmdUpdate, Name: "daily", Exclusive: &queue})
 	require.False(t, res.IsError, resultText(res))
 	assert.Equal(t, "queue", resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdGet, Name: "daily"}))["exclusive"])
 
-	off := runstate.ExclusiveOff
+	off := runexclusive.Off
 	res = call(t, h, authorCtx(), manageScriptInput{Command: cmdUpdate, Name: "daily", Exclusive: &off})
 	require.False(t, res.IsError, resultText(res))
 	assert.Equal(t, "off", resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdGet, Name: "daily"}))["exclusive"])
@@ -48,7 +49,7 @@ func TestTurningExclusiveOnWithRunsOpenIsRefusedWithTheReason(t *testing.T) {
 	h, store := newFailingHandle()
 	createDaily(t, h)
 	store.updateErr = fmt.Errorf("updating script: %w: %s", openrun.ErrOpen, openrun.BlockedMessage)
-	on := runstate.ExclusiveRefuse
+	on := runexclusive.Refuse
 
 	res := call(t, h, authorCtx(), manageScriptInput{Command: cmdUpdate, Name: "daily", Exclusive: &on})
 	assert.True(t, res.IsError)

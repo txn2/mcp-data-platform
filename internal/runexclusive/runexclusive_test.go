@@ -1,4 +1,4 @@
-package runstate
+package runexclusive
 
 import (
 	"encoding/json"
@@ -10,35 +10,35 @@ import (
 func TestParseExclusive(t *testing.T) {
 	for _, tc := range []struct {
 		in   any
-		want ExclusiveMode
+		want Mode
 	}{
-		{"off", ExclusiveOff},
-		{"refuse", ExclusiveRefuse},
-		{"queue", ExclusiveQueue},
-		{" Queue ", ExclusiveQueue},
-		{true, ExclusiveRefuse},
-		{false, ExclusiveOff},
-		{"true", ExclusiveRefuse},
-		{"false", ExclusiveOff},
-		{"", ExclusiveOff},
+		{"off", Off},
+		{"refuse", Refuse},
+		{"queue", Queue},
+		{" Queue ", Queue},
+		{true, Refuse},
+		{false, Off},
+		{"true", Refuse},
+		{"false", Off},
+		{"", Off},
 	} {
-		got, err := ParseExclusive(tc.in)
+		got, err := Parse(tc.in)
 		if err != nil || got != tc.want {
-			t.Errorf("ParseExclusive(%v) = %q, %v; want %q", tc.in, got, err, tc.want)
+			t.Errorf("Parse(%v) = %q, %v; want %q", tc.in, got, err, tc.want)
 		}
 	}
 	for _, bad := range []any{"sometimes", 1, nil} {
-		if _, err := ParseExclusive(bad); err == nil {
-			t.Errorf("ParseExclusive(%v) accepted", bad)
+		if _, err := Parse(bad); err == nil {
+			t.Errorf("Parse(%v) accepted", bad)
 		}
 	}
 }
 
 func TestExclusiveModeJSON(t *testing.T) {
 	var v struct {
-		E ExclusiveMode `json:"e"`
+		E Mode `json:"e"`
 	}
-	for body, want := range map[string]ExclusiveMode{`{"e":true}`: ExclusiveRefuse, `{"e":"queue"}`: ExclusiveQueue, `{"e":false}`: ExclusiveOff} {
+	for body, want := range map[string]Mode{`{"e":true}`: Refuse, `{"e":"queue"}`: Queue, `{"e":false}`: Off} {
 		if err := json.Unmarshal([]byte(body), &v); err != nil || v.E != want {
 			t.Errorf("%s = %q, %v", body, v.E, err)
 		}
@@ -50,9 +50,16 @@ func TestExclusiveModeJSON(t *testing.T) {
 		t.Error("malformed JSON is refused")
 	}
 	out, err := json.Marshal(struct {
-		E ExclusiveMode `json:"e"`
+		E Mode `json:"e"`
 	}{})
 	if err != nil || string(out) != `{"e":"off"}` {
 		t.Errorf("the zero value marshals as off; got %s, %v", out, err)
+	}
+}
+
+// TestModeOr reads the zero value as off and keeps every other mode.
+func TestModeOr(t *testing.T) {
+	if Mode("").Or() != Off || Queue.Or() != Queue {
+		t.Fatal("the zero value is off and a set mode is kept")
 	}
 }

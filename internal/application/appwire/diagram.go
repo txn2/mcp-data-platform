@@ -33,7 +33,7 @@ func diagramDeps(d Deps) appsvc.DiagramDeps {
 			}
 			out := make([]appdiagram.Binding, 0, len(held))
 			for _, b := range held {
-				out = append(out, appdiagram.Binding{Name: b.Name, Path: b.Path})
+				out = append(out, appdiagram.Binding{Name: b.Name, Path: b.Path, Enabled: b.Enabled})
 			}
 			return out, nil
 		},

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/lib/pq"
 )
@@ -208,14 +209,16 @@ func (s *Store) Members(ctx context.Context, ids []string) (map[string][]Member,
 }
 
 // SetMember adds m or changes their role.
-func (s *Store) SetMember(ctx context.Context, m Member) error {
-	if _, err := s.db.ExecContext(ctx, `
+func (s *Store) SetMember(ctx context.Context, m Member) (time.Time, error) {
+	var added time.Time
+	if err := s.db.QueryRowContext(ctx, `
 		INSERT INTO project_members (project_id, email, persona, role, added_by) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (project_id, email, persona) DO UPDATE SET role = EXCLUDED.role`,
-		m.ProjectID, strings.ToLower(m.Email), m.Persona, m.Role, m.AddedBy); err != nil {
-		return fmt.Errorf("record member: %w", err)
+		ON CONFLICT (project_id, email, persona) DO UPDATE SET role = EXCLUDED.role
+		RETURNING added_at`,
+		m.ProjectID, strings.ToLower(m.Email), m.Persona, m.Role, m.AddedBy).Scan(&added); err != nil {
+		return time.Time{}, fmt.Errorf("record member: %w", err)
 	}
-	return nil
+	return added, nil
 }
 
 // RemoveMember removes a person or persona from a project's own team.
@@ -232,7 +235,7 @@ func (s *Store) RemoveMember(ctx context.Context, projectID, email, persona stri
 // Fields is every field definition, in order.
 func (s *Store) Fields(ctx context.Context) ([]Field, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, label, type, required, visibility, help, options, position, created_at, updated_at
+		SELECT id, label, type, required, visibility, help, options, position, show_in_lists, created_at, updated_at
 		  FROM project_fields ORDER BY position, lower(label), id`)
 	if err != nil {
 		return nil, fmt.Errorf("read fields: %w", err)
@@ -242,7 +245,7 @@ func (s *Store) Fields(ctx context.Context) ([]Field, error) {
 	for rows.Next() {
 		var f Field
 		var opts []byte
-		if err := rows.Scan(&f.ID, &f.Label, &f.Type, &f.Required, &f.Visibility, &f.Help, &opts, &f.Position, &f.CreatedAt, &f.UpdatedAt); err != nil {
+		if err := rows.Scan(&f.ID, &f.Label, &f.Type, &f.Required, &f.Visibility, &f.Help, &opts, &f.Position, &f.ShowInLists, &f.CreatedAt, &f.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("read field: %w", err)
 		}
 		f.Options = []string{}
@@ -261,13 +264,13 @@ func (s *Store) SaveField(ctx context.Context, f *Field, by string) error {
 		return fmt.Errorf("encode options: %w", err)
 	}
 	err = s.db.QueryRowContext(ctx, `
-		INSERT INTO project_fields (id, label, type, required, visibility, help, options, position, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO project_fields (id, label, type, required, visibility, help, options, position, created_by, show_in_lists)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, type = EXCLUDED.type, required = EXCLUDED.required,
 		    visibility = EXCLUDED.visibility, help = EXCLUDED.help, options = EXCLUDED.options, position = EXCLUDED.position,
-		    updated_at = NOW()
+		    show_in_lists = EXCLUDED.show_in_lists, updated_at = NOW()
 		RETURNING created_at, updated_at`,
-		f.ID, f.Label, f.Type, f.Required, f.Visibility, f.Help, opts, f.Position, by).Scan(&f.CreatedAt, &f.UpdatedAt)
+		f.ID, f.Label, f.Type, f.Required, f.Visibility, f.Help, opts, f.Position, by, f.ShowInLists).Scan(&f.CreatedAt, &f.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("save project field: %w", err)
 	}
@@ -373,6 +376,25 @@ func (s *Store) ProjectsOf(ctx context.Context, kind, itemID string) ([]string, 
 			return nil, fmt.Errorf("read item project: %w", err)
 		}
 		out = append(out, id)
+	}
+	return out, rows.Err() //nolint:wrapcheck // the read's own error
+}
+
+// ProjectsOfItems is the projects each of several items of one kind is
+// linked to, in one read (#2990).
+func (s *Store) ProjectsOfItems(ctx context.Context, kind string, itemIDs []string) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT item_id, project_id FROM project_links WHERE kind = $1 AND item_id = ANY($2) ORDER BY item_id, project_id`, kind, pq.Array(itemIDs))
+	if err != nil {
+		return nil, fmt.Errorf("read items' projects: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	out := map[string][]string{}
+	for rows.Next() {
+		var item, id string
+		if err := rows.Scan(&item, &id); err != nil {
+			return nil, fmt.Errorf("read an item's project: %w", err)
+		}
+		out[item] = append(out[item], id)
 	}
 	return out, rows.Err() //nolint:wrapcheck // the read's own error
 }

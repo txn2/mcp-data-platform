@@ -94,25 +94,25 @@ func TestApplyNamesEveryFileThatFailed(t *testing.T) {
 func TestApplyToNamedFiles(t *testing.T) {
 	tree := treeOf(map[string]string{"a.html": "one", "css/b.css": "two", "_redirects": "/a /b"})
 	res, err := Apply(context.Background(), tree, Request{Named: []FileEdits{
-		{"a.html", edit("one", "1")}, {"css/b.css", edit("two", "2")}, {"_redirects", edit("/b", "/c")},
+		{Path: "a.html", Edits: edit("one", "1")}, {Path: "css/b.css", Edits: edit("two", "2")}, {Path: "_redirects", Edits: edit("/b", "/c")},
 	}})
 	require.NoError(t, err)
 	require.Len(t, res.Changes, 3)
 	assert.Equal(t, "2", res.Changes[1].Result.Body)
 
-	_, err = Apply(context.Background(), tree, Request{Named: []FileEdits{{"a.html", edit("no", "1")}, {"gone", edit("a", "b")}}})
+	_, err = Apply(context.Background(), tree, Request{Named: []FileEdits{{Path: "a.html", Edits: edit("no", "1")}, {Path: "gone", Edits: edit("a", "b")}}})
 	assert.ErrorContains(t, err, "a.html")
 	assert.ErrorContains(t, err, "gone")
 
 	for _, named := range [][]FileEdits{
-		{{"../up", edit("a", "b")}},
-		{{"a.html", nil}},
-		{{"css/b.css", edit("two", "2")}, {"css/b.css", edit("two", "2")}},
+		{{Path: "../up", Edits: edit("a", "b")}},
+		{{Path: "a.html", Edits: nil}},
+		{{Path: "css/b.css", Edits: edit("two", "2")}, {Path: "css/b.css", Edits: edit("two", "2")}},
 	} {
 		_, err = Apply(context.Background(), tree, Request{Named: named})
 		assert.Equal(t, textpatch.CodeBadEdit, code(t, err))
 	}
-	_, err = Apply(context.Background(), tree, Request{Folder: "css/", Named: []FileEdits{{"a.html", edit("one", "1")}}})
+	_, err = Apply(context.Background(), tree, Request{Folder: "css/", Named: []FileEdits{{Path: "a.html", Edits: edit("one", "1")}}})
 	assert.ErrorContains(t, err, "outside")
 }
 
@@ -146,5 +146,37 @@ func TestMatches(t *testing.T) {
 		{"**/**/**/**/z", "a/b/c/d/e/f", false},
 	} {
 		assert.Equal(t, c.want, Matches(c.pattern, c.name), "%s %s", c.pattern, c.name)
+	}
+}
+
+// TestApplyCreatesANamedFile holds #2978: a named entry with create adds a
+// file in the same change as the edits, and a create of a path the site holds
+// is refused, writing nothing.
+func TestApplyCreatesANamedFile(t *testing.T) {
+	tree := treeOf(map[string]string{"a.html": "<body></body>", "b.html": "<body></body>"})
+	inc := `{% include "banner.html" %}<body>`
+	res, err := Apply(context.Background(), tree, Request{Named: []FileEdits{
+		{Path: "_includes/banner.html", Create: true, Content: "<div>Sale</div>\n"},
+		{Path: "a.html", Edits: edit("<body>", inc)},
+		{Path: "b.html", Edits: edit("<body>", inc)},
+	}})
+	require.NoError(t, err)
+	require.Len(t, res.Changes, 3)
+	created := res.Changes[0]
+	assert.True(t, created.Created)
+	assert.Equal(t, "_includes/banner.html", created.Path)
+	assert.Equal(t, "<div>Sale</div>\n", created.Result.Body)
+	assert.Contains(t, created.Result.Diff, "+<div>Sale</div>")
+	assert.Contains(t, created.ContentType, "text/html")
+	assert.False(t, res.Changes[1].Created)
+
+	for name, entry := range map[string]FileEdits{
+		"exists":            {Path: "a.html", Create: true, Content: "x"},
+		"create and edits":  {Path: "new.html", Create: true, Content: "x", Edits: edit("a", "b")},
+		"content no create": {Path: "a.html", Content: "x"},
+		"too big":           {Path: "big.html", Create: true, Content: "0123456789"},
+	} {
+		_, err := Apply(context.Background(), tree, Request{MaxBytes: 5, Named: []FileEdits{entry}})
+		assert.Equal(t, textpatch.CodeBadEdit, code(t, err), name)
 	}
 }

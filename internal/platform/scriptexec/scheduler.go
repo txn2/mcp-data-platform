@@ -84,6 +84,9 @@ type schedulerConfig struct {
 	// now overrides the clock, a testing hook.
 	interval time.Duration
 	now      func() time.Time
+	// ready closes when the platform has started (#2982): before it, a pass
+	// fires nothing, and the fires come due wait for the next pass.
+	ready <-chan struct{}
 }
 
 // refusalStore is where fires that do not run are kept (firestore.Store).
@@ -162,6 +165,9 @@ func (s *scheduler) Stop() {
 
 // pass materializes every schedule that has come due.
 func (s *scheduler) pass(ctx context.Context) error {
+	if !isReady(s.cfg.ready) {
+		return nil
+	}
 	now := s.cfg.now()
 	due, err := s.cfg.schedules.DueSchedules(ctx, now, 0)
 	if err != nil {

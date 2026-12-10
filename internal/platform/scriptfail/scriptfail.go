@@ -19,6 +19,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 const (
@@ -56,12 +57,21 @@ func (e *classifiedError) Unwrap() error { return e.err }
 // retryable ends the run as the upstream's (cause upstream, retryable), and
 // any classified failure carries the sentence describing it. A failure the
 // tool did not classify, and one already attributed, is returned unchanged.
+// A refusal saying the platform's stored secrets are not available yet is
+// the platform's (cause platform, retryable), whatever the tool.
 func Classify(tool string, err error) error {
 	var (
 		refusal  *scriptsession.RefusalError
 		upstream *scriptguard.UpstreamError
 	)
-	if err == nil || errors.As(err, &upstream) || !errors.As(err, &refusal) {
+	if err == nil || errors.As(err, &upstream) {
+		return err
+	}
+	if strings.Contains(err.Error(), secretref.Unavailable) {
+		// The platform had not attached its secret store yet (#2982).
+		return scriptguard.NewPlatformError(tool, err)
+	}
+	if !errors.As(err, &refusal) {
 		return err
 	}
 	if _, classified := refusal.Envelope["retryable"].(bool); !classified {

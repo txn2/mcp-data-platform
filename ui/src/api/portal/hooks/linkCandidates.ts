@@ -1,0 +1,97 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "../client";
+import { resourceFetch } from "@/api/resources/client";
+import type { ResourceListResponse } from "@/api/resources/types";
+import type { Asset, Collection, KnowledgePage, PaginatedResponse } from "../types";
+import type { ApplicationList } from "./applications";
+import type { ProjectItem, ProjectKind } from "./projects";
+import type { ScoredPrompt } from "./prompts";
+import type { ScriptListResponse } from "./scriptListFilter";
+import type { SiteList } from "./sites";
+
+// Link existing is one search across every kind a project links (#2988). Each
+// kind is read through the route its own page lists it with, so what is
+// offered is what the person can already open, and nothing asks for an id.
+
+/** Candidate is one thing Link existing offers: what it is, whose, and where. */
+export interface Candidate {
+  kind: ProjectKind;
+  id: string;
+  name: string;
+  detail: string;
+}
+
+const LIMIT = 8;
+
+type Finder = (q: string) => Promise<Candidate[]>;
+
+const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ");
+const has = (q: string, ...texts: (string | undefined)[]) => texts.some((t) => t?.toLowerCase().includes(q.toLowerCase()));
+
+/** FINDERS reads each kind for the text typed. */
+export const FINDERS: Partial<Record<ProjectKind, Finder>> = {
+  asset: async (q) => {
+    const r = await apiFetch<PaginatedResponse<{ asset: Asset }>>(`/assets/search?${new URLSearchParams({ q, limit: String(LIMIT), scope: "all" })}`);
+    return r.data.map(({ asset: a }) => ({ kind: "asset", id: a.id, name: a.name, detail: join("Asset", a.content_type, a.owner_email) }));
+  },
+  collection: async (q) => {
+    const r = await apiFetch<PaginatedResponse<{ collection: Collection }>>(`/collections/search?${new URLSearchParams({ q, limit: String(LIMIT) })}`);
+    return r.data.map(({ collection: c }) => ({ kind: "collection", id: c.id, name: c.name, detail: join("Collection", c.owner_email) }));
+  },
+  site: async (q) => {
+    const r = await apiFetch<SiteList>(`/sites?${new URLSearchParams({ q, limit: String(LIMIT) })}`);
+    return r.sites.map((st) => ({ kind: "site", id: st.name, name: st.name, detail: join("Site", st.owner_email) }));
+  },
+  application: async (q) => {
+    const r = await apiFetch<ApplicationList>("/applications");
+    return r.applications
+      .filter((a) => has(q, a.name, a.description))
+      .slice(0, LIMIT)
+      .map((a) => ({ kind: "application", id: a.name, name: a.name, detail: join("Application", a.owner_email) }));
+  },
+  automation: async (q) => {
+    const r = await apiFetch<ScriptListResponse>(`/scripts?${new URLSearchParams({ search: q })}`);
+    return r.data.slice(0, LIMIT).map(({ script: s }) => ({ kind: "automation", id: s.id, name: s.display_name || s.name, detail: join("Automation", s.owner_email) }));
+  },
+  resource: async (q) => {
+    const r = await resourceFetch<ResourceListResponse>(`?${new URLSearchParams({ q, limit: String(LIMIT) })}`);
+    return r.resources.map((res) => ({
+      kind: "resource",
+      id: res.id,
+      name: res.display_name || res.filename,
+      detail: join("Resource", res.uploader_email, res.path ? `in ${res.path}` : undefined),
+    }));
+  },
+  knowledge_page: async (q) => {
+    const r = await apiFetch<{ page: KnowledgePage }[]>(`/knowledge-pages/search?${new URLSearchParams({ q, limit: String(LIMIT) })}`);
+    return r.map(({ page: p }) => ({ kind: "knowledge_page", id: p.id, name: p.title, detail: "Knowledge page" }));
+  },
+  prompt: async (q) => {
+    const r = await apiFetch<PaginatedResponse<ScoredPrompt>>(`/prompts/search?${new URLSearchParams({ q, limit: String(LIMIT) })}`);
+    return r.data.map(({ prompt: p }) => ({ kind: "prompt", id: p.id, name: p.display_name || p.name, detail: join("Prompt", p.description) }));
+  },
+  connection: async (q) => {
+    const r = await apiFetch<{ connections: ProjectItem[] }>("/project-connections");
+    return r.connections
+      .filter((c) => has(q, c.name, String(c.facts.description ?? ""), String(c.facts.kind ?? "")))
+      .slice(0, LIMIT)
+      .map((c) => ({ kind: "connection", id: c.id, name: c.name, detail: join("Connection", String(c.facts.kind ?? "")) }));
+  },
+};
+
+/** findCandidates is every kind's matches, a kind that fails to answer adding none. */
+export async function findCandidates(q: string, kind?: ProjectKind): Promise<Candidate[]> {
+  const kinds = kind ? [kind] : (Object.keys(FINDERS) as ProjectKind[]);
+  const answers = await Promise.allSettled(kinds.map((k) => FINDERS[k]!(q)));
+  return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
+}
+
+/** useLinkCandidates searches for q once it is typed. */
+export function useLinkCandidates(q: string, kind?: ProjectKind) {
+  const text = q.trim();
+  return useQuery({
+    queryKey: ["projects", "candidates", text, kind ?? "all"],
+    queryFn: () => findCandidates(text, kind),
+    enabled: text.length > 0,
+  });
+}

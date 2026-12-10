@@ -155,6 +155,8 @@ type workerConfig struct {
 	// what adaptive admission reads, procload when nil.
 	admission scriptadmit.Admission
 	load      scriptadmit.LoadSource
+	// ready closes when the platform has started (#2982); nil is ready.
+	ready <-chan struct{}
 }
 
 // LeaseFor is the claim lease for a run timeout: the timeout plus the margin a
@@ -387,6 +389,12 @@ func drainWindow(ctx context.Context) time.Duration {
 // each reading is also exported as the admission's load.
 func (w *worker) run() {
 	defer w.wg.Done()
+	if !waitReady(w.cfg.ready, w.stopCh) {
+		return
+	}
+	if w.cfg.ready != nil {
+		slog.Info("scripts: the run worker is claiming runs; the platform has finished starting")
+	}
 	w.wg.Go(func() {
 		bgloop.Run(w.runCtx, bgloop.Loop{
 			Name: bgloop.NameScriptShed, Every: shedEvery, Stop: w.stopCh, SpanPerUnit: true,
@@ -402,6 +410,33 @@ func (w *worker) run() {
 		Wake: w.wakeup, Stop: w.stopCh, SpanPerUnit: true,
 		Body: w.drain,
 	})
+}
+
+// waitReady waits until ready closes, reporting false when stop closed first.
+// A nil ready is ready at once.
+func waitReady(ready, stop <-chan struct{}) bool {
+	if ready == nil {
+		return true
+	}
+	select {
+	case <-ready:
+		return true
+	case <-stop:
+		return false
+	}
+}
+
+// isReady reports whether ready has closed, without waiting.
+func isReady(ready <-chan struct{}) bool {
+	if ready == nil {
+		return true
+	}
+	select {
+	case <-ready:
+		return true
+	default:
+		return false
+	}
 }
 
 // recordLoad exports the load admission decides on, as a share of each limit
@@ -725,14 +760,14 @@ func (w *worker) load(ctx context.Context, run *script.Run) (*script.Script, *sc
 		return nil, nil, retryable("reading the script failed: " + err.Error())
 	}
 	if sc == nil {
-		return nil, nil, terminal("the script this run belongs to no longer exists", runstate.CausePlatform)
+		return nil, nil, terminal("the script this run belongs to no longer exists", runstate.CauseRefused)
 	}
 	v, err := w.cfg.versions.GetVersionByID(ctx, run.VersionID)
 	if err != nil {
 		return sc, nil, retryable("reading the script version failed: " + err.Error())
 	}
 	if v == nil {
-		return sc, nil, terminal("the version this run was queued against no longer exists", runstate.CausePlatform)
+		return sc, nil, terminal("the version this run was queued against no longer exists", runstate.CauseRefused)
 	}
 	if refusal := script.RefuseRun(sc); refusal != nil {
 		return sc, v, terminal(refusal.Error(), runstate.CauseRefused)

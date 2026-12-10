@@ -144,7 +144,7 @@ export function ConnectionsPanel() {
     params.set("kind", k ?? "");
     params.set("name", n ?? "");
     const url = `${window.location.pathname}?${params.toString()}`;
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
   }, [selectedKey]);
 
   const handleSelect = useCallback(
@@ -379,7 +379,7 @@ function useConnectionFilter(): [ConnectionFilter, React.Dispatch<React.SetState
     if (typeof window === "undefined") return;
     const params = writeFilter(new URLSearchParams(window.location.search), filter);
     const query = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }, [filter]);
   return [filter, setFilter];
 }

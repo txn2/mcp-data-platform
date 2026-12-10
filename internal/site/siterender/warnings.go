@@ -37,7 +37,10 @@ func (r *run) warnings() []Warning {
 	if !r.liquid {
 		return nil
 	}
-	out := []Warning{}
+	out := slices.Clone(r.unrendered)
+	if out == nil {
+		out = []Warning{}
+	}
 	for _, name := range r.strays {
 		out = append(out, strayRecord(name))
 	}
@@ -111,4 +114,52 @@ func (r *run) emptyRead(name string) string {
 		msg += fmt.Sprintf("; did you mean site.data.%s?", best)
 	}
 	return msg
+}
+
+// renderFrontMatter is a for_each page's front matter as one output reads it
+// (#2977): every string value holding Liquid rendered with the output's item,
+// paginator and site, and permalink the address the output is served at. A
+// value that does not render fails the output, naming the key.
+func (r *run) renderFrontMatter(in instance, output string, vars map[string]any) (sortedMap, error) {
+	meta := maps.Clone(in.page.meta)
+	if meta == nil {
+		meta = sortedMap{}
+	}
+	for _, key := range slices.Sorted(maps.Keys(meta)) {
+		value, ok := meta[key].(string)
+		if !ok || key == "permalink" || key == "for_each" || !hasLiquid(value) {
+			continue
+		}
+		rendered, err := r.inline(in.page.src+"#"+key, value, vars)
+		if err != nil {
+			return nil, fmt.Errorf("front matter %s: %w", key, err)
+		}
+		meta[key] = rendered
+	}
+	if _, set := meta["permalink"]; set {
+		meta["permalink"] = r.addressIn(in.page, output)
+	}
+	return meta, nil
+}
+
+// hasLiquid reports whether a value holds Liquid markup.
+func hasLiquid(v string) bool {
+	return strings.Contains(v, "{{") || strings.Contains(v, "{%")
+}
+
+// noteUnrendered records an output still holding Liquid markup, which is
+// served as written (#2977). A page whose own body holds a raw or comment
+// block may mean to show markup, and is left alone.
+func (r *run) noteUnrendered(in instance, output string, body []byte) {
+	if !r.liquid || len(r.unrendered) >= maxWarnings {
+		return
+	}
+	if !liquidMarkup.Match(body) {
+		return
+	}
+	if src, err := r.pageBody(in.page.src); err == nil && rawOrComment.MatchString(src) {
+		return
+	}
+	r.unrendered = append(r.unrendered, Warning{File: in.page.src, Message: fmt.Sprintf(
+		"%s still holds Liquid markup ({{ ... }} or {%% ... %%}), which is served as written: a value it reads holds markup that is not rendered", output)})
 }

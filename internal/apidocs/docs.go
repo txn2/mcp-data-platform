@@ -27332,8 +27332,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "The item's id",
                         "name": "item",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Several items' ids, comma-separated: answers each item's projects by id (#2990)",
+                        "name": "items",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -29234,6 +29239,34 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/project-connections": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The connections the caller's personas reach, as the items Link existing offers (#2988). A connection the caller does not reach is absent.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the connections the caller can link",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.ConnectionList"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/project-fields": {
             "get": {
                 "security": [
@@ -29547,6 +29580,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Name or facts hold this",
                         "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also every sub-project's items, each labeled with its project (#2987)",
+                        "name": "include_sub_projects",
                         "in": "query"
                     }
                 ],
@@ -47539,6 +47578,13 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "script_parts": {
+                    "description": "ScriptParts is each script part, its pins and its handlers (#2983).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptparts.View"
+                    }
+                },
                 "site_parts": {
                     "description": "SiteParts is each site part's mode, what it serves, where a release\nwould move it and whether it works with the contract (#2679).",
                     "type": "array",
@@ -61960,6 +62006,20 @@ const docTemplate = `{
                 }
             }
         },
+        "project.Crumb": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "open": {
+                    "type": "boolean"
+                }
+            }
+        },
         "project.Field": {
             "type": "object",
             "properties": {
@@ -61987,6 +62047,10 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "required": {
+                    "type": "boolean"
+                },
+                "show_in_lists": {
+                    "description": "ShowInLists makes the field a column of project lists: the\nsub-projects table and the index (#2987).",
                     "type": "boolean"
                 },
                 "type": {
@@ -62035,6 +62099,10 @@ const docTemplate = `{
                 "required": {
                     "type": "boolean"
                 },
+                "show_in_lists": {
+                    "description": "ShowInLists makes the field a column of project lists: the\nsub-projects table and the index (#2987).",
+                    "type": "boolean"
+                },
                 "type": {
                     "type": "string",
                     "example": "text"
@@ -62081,6 +62149,10 @@ const docTemplate = `{
                 "role": {
                     "type": "string",
                     "example": "member"
+                },
+                "unknown_persona": {
+                    "description": "UnknownPersona marks an entry naming a persona the deployment does not\nhave (#2988), which grants nothing: one stored before team writes were\nchecked, or a persona since removed.",
+                    "type": "boolean"
                 }
             }
         },
@@ -62128,6 +62200,10 @@ const docTemplate = `{
                 "role": {
                     "type": "string",
                     "example": "member"
+                },
+                "unknown_persona": {
+                    "description": "UnknownPersona marks an entry naming a persona the deployment does not\nhave (#2988), which grants nothing: one stored before team writes were\nchecked, or a persona since removed.",
+                    "type": "boolean"
                 }
             }
         },
@@ -62214,6 +62290,47 @@ const docTemplate = `{
                 }
             }
         },
+        "project.SubProject": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.FieldValue"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item_count": {
+                    "type": "integer"
+                },
+                "leads": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "sub_projects": {
+                    "type": "integer"
+                },
+                "team_size": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "project.Summary": {
             "type": "object",
             "properties": {
@@ -62284,6 +62401,12 @@ const docTemplate = `{
                 "admin": {
                     "type": "boolean"
                 },
+                "ancestors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.Crumb"
+                    }
+                },
                 "brief": {
                     "$ref": "#/definitions/project.Page"
                 },
@@ -62352,11 +62475,29 @@ const docTemplate = `{
                     "type": "string",
                     "example": "active"
                 },
+                "sub_projects": {
+                    "description": "SubProjects are the children the reader can open, with what a\nparent's Overview shows of each (#2987); Ancestors is the breadcrumb.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.SubProject"
+                    }
+                },
                 "team": {
                     "$ref": "#/definitions/project.Team"
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "projecthttp.ConnectionList": {
+            "type": "object",
+            "properties": {
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.Item"
+                    }
                 }
             }
         },
@@ -63922,6 +64063,19 @@ const docTemplate = `{
                 }
             }
         },
+        "runexclusive.Mode": {
+            "type": "string",
+            "enum": [
+                "off",
+                "refuse",
+                "queue"
+            ],
+            "x-enum-varnames": [
+                "Off",
+                "Refuse",
+                "Queue"
+            ]
+        },
         "runstate.Attempt": {
             "type": "object",
             "properties": {
@@ -63946,19 +64100,6 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },
-        "runstate.ExclusiveMode": {
-            "type": "string",
-            "enum": [
-                "off",
-                "refuse",
-                "queue"
-            ],
-            "x-enum-varnames": [
-                "ExclusiveOff",
-                "ExclusiveRefuse",
-                "ExclusiveQueue"
-            ]
         },
         "runstate.StatementTiming": {
             "type": "object",
@@ -64019,7 +64160,7 @@ const docTemplate = `{
                     "description": "Exclusive is whether the script's runs may overlap: off, refuse or\nqueue (#1986, #2209).",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/runstate.ExclusiveMode"
+                            "$ref": "#/definitions/runexclusive.Mode"
                         }
                     ]
                 },
@@ -64661,7 +64802,7 @@ const docTemplate = `{
                     "description": "Exclusive is the owner's setting for runs of the script overlapping,\nwhatever started them (#1986, #2209). Under refuse the script has at\nmost one open (pending or running) run: a scheduled fire while a run is\nopen is skipped, and run_script or a portal run is refused naming the\nopen run. Under queue a second run is accepted and waits, pending, until\nno other run of the script is running. Under off runs may overlap and\nthe state check is the only guard.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/runstate.ExclusiveMode"
+                            "$ref": "#/definitions/runexclusive.Mode"
                         }
                     ]
                 },
@@ -66501,6 +66642,77 @@ const docTemplate = `{
                     "description": "Path is the address it answers at, with the template's parameters in\nbraces.",
                     "type": "string",
                     "example": "/endpoints/order-lookup/{id}"
+                }
+            }
+        },
+        "scriptparts.Handler": {
+            "type": "object",
+            "properties": {
+                "cron_spec": {
+                    "type": "string",
+                    "example": "0 2 * * *"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "endpoint": {
+                    "type": "string",
+                    "example": "orders"
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "schedule"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/orders/{id}"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "stripe"
+                },
+                "timezone": {
+                    "type": "string",
+                    "example": "UTC"
+                }
+            }
+        },
+        "scriptparts.View": {
+            "type": "object",
+            "properties": {
+                "handlers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptparts.Handler"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "5b0c..."
+                },
+                "latest_version": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Nightly order sync"
+                },
+                "pinned": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "example": "ok"
                 }
             }
         },

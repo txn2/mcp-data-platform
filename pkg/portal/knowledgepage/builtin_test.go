@@ -205,8 +205,8 @@ func TestUpdate_RefusesABuiltinPage(t *testing.T) {
 	store, mock := builtinStore(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version, builtin").WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin"}).
-			AddRow("Topic", "sum", "body", []byte(`[]`), 1, true))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project"}).
+			AddRow("Topic", "sum", "body", []byte(`[]`), 1, true, ""))
 	mock.ExpectRollback()
 
 	title := "New"

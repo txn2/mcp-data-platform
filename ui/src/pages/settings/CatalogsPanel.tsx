@@ -70,7 +70,7 @@ export function CatalogsPanel() {
     }
     const qs = params.toString();
     const url = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
   }, [selectedID]);
 
   const groupedByName = useMemo(() => {

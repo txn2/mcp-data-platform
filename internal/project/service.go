@@ -48,7 +48,9 @@ type Repo interface {
 	Delete(ctx context.Context, id string) error
 	HasChildren(ctx context.Context, id string) (bool, error)
 	Members(ctx context.Context, ids []string) (map[string][]Member, error)
-	SetMember(ctx context.Context, m Member) error
+	// SetMember stores m and answers the row's added_at: the time it was
+	// first added, kept when only the role changes (#2973).
+	SetMember(ctx context.Context, m Member) (time.Time, error)
 	RemoveMember(ctx context.Context, projectID, email, persona string) (bool, error)
 	Fields(ctx context.Context) ([]Field, error)
 	SaveField(ctx context.Context, f *Field, by string) error
@@ -58,6 +60,7 @@ type Repo interface {
 	SetValues(ctx context.Context, projectID string, values map[string]string, by string) error
 	Links(ctx context.Context, projectIDs []string) ([]Link, error)
 	ProjectsOf(ctx context.Context, kind, itemID string) ([]string, error)
+	ProjectsOfItems(ctx context.Context, kind string, itemIDs []string) (map[string][]string, error)
 	AddLink(ctx context.Context, l Link) error
 	RemoveLink(ctx context.Context, projectID, kind, itemID string) (bool, error)
 	Relations(ctx context.Context, id string) ([]Relation, error)
@@ -116,6 +119,9 @@ type Service struct {
 	ConnectionVisible func(ctx context.Context, actor Actor, name string) bool
 	Record            Recorder
 	Now               func() time.Time
+	// Persona reports whether a persona is named so and whether it is
+	// external (#2988, #2986); nil checks nothing.
+	Persona func(name string) (exists, external bool)
 }
 
 // NewID is a fresh project id.
@@ -281,7 +287,7 @@ func (s *Service) List(ctx context.Context, actor Actor, f ListFilter) ([]Summar
 }
 
 func matches(p Project, f ListFilter) bool {
-	if f.Status != "" && f.Status != "any" && p.Status != f.Status {
+	if f.Status != "" && f.Status != StatusAny && p.Status != f.Status {
 		return false
 	}
 	if f.Status == "" && p.Status == StatusArchived {
@@ -561,16 +567,38 @@ func (s *Service) SetMember(ctx context.Context, actor Actor, id string, in Memb
 	if m.Email != "" && external != nil && external(m.Email) {
 		return nil, refused(fmt.Sprintf("%s is a person of an external persona, who cannot be on a project's team yet", m.Email))
 	}
+	if err := s.checkPersona(m.Persona); err != nil {
+		return nil, err
+	}
 	if m.Role != RoleLead && m.Email != "" {
 		if err := lastLead(a, m.Email); err != nil {
 			return nil, err
 		}
 	}
-	if err := s.Repo.SetMember(ctx, m); err != nil {
+	added, err := s.Repo.SetMember(ctx, m)
+	if err != nil {
 		return nil, err //nolint:wrapcheck // the store says what failed
 	}
+	m.AddedAt = added
 	s.record(ctx, actor, "set_member", id, map[string]any{"member": m.Email + m.Persona, "role": m.Role})
 	return &m, nil
+}
+
+// checkPersona refuses a team entry naming a persona the deployment does not
+// have, and an external persona, whose people never reach a project (#2988,
+// #2986).
+func (s *Service) checkPersona(name string) error {
+	if name == "" || s.Persona == nil {
+		return nil
+	}
+	exists, external := s.Persona(name)
+	switch {
+	case !exists:
+		return refused(fmt.Sprintf("there is no persona named %q; name a person by their email address, or a persona by its name", name))
+	case external:
+		return refused(fmt.Sprintf("%s is an external persona, whose people cannot be on a project's team yet", name))
+	}
+	return nil
 }
 
 func memberOf(id, email, persona, role, by string) (Member, error) {
@@ -725,6 +753,47 @@ func (s *Service) ProjectsOf(ctx context.Context, actor Actor, kind, itemID stri
 			return nil, err
 		}
 		out = append(out, Summary{Project: *a.project, Role: a.role})
+	}
+	return out, nil
+}
+
+// maxItemsAsked is the most items one ItemsProjects call reads.
+const maxItemsAsked = 500
+
+// ItemsProjects is, for each of several items of one kind, the projects it is
+// linked to that actor sees (#2990): the tags a list's rows carry. A project
+// the reader is not on is left out, never named.
+func (s *Service) ItemsProjects(ctx context.Context, actor Actor, kind string, itemIDs []string) (map[string][]Ref, error) {
+	if !ValidKind(kind) {
+		return nil, refused("kind is one of " + strings.Join(Kinds, ", "))
+	}
+	if len(itemIDs) > maxItemsAsked {
+		return nil, refused(fmt.Sprintf("at most %d items at once", maxItemsAsked))
+	}
+	links, err := s.Repo.ProjectsOfItems(ctx, kind, itemIDs)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store says what failed
+	}
+	opened := map[string]*Ref{}
+	ref := func(id string) *Ref {
+		r, seen := opened[id]
+		if !seen {
+			if a, err := s.open(ctx, actor, id); err == nil {
+				r = &Ref{ID: id, Name: a.project.Name, Status: a.project.Status}
+			}
+			opened[id] = r
+		}
+		return r
+	}
+	out := map[string][]Ref{}
+	for _, item := range itemIDs {
+		refs := []Ref{}
+		for _, id := range links[item] {
+			if r := ref(id); r != nil {
+				refs = append(refs, *r)
+			}
+		}
+		out[item] = refs
 	}
 	return out, nil
 }

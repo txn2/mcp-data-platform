@@ -9,12 +9,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 /** The dialogs a bulk action opens: one per action, status covering set and clear. */
-export type BulkDialogKind = "add_tags" | "remove_tags" | "add_to_collection" | "status" | "share" | "delete";
+export type BulkDialogKind = "add_tags" | "remove_tags" | "add_to_collection" | "add_to_project" | "status" | "share" | "delete";
 
 const actions: { kind: BulkDialogKind; label: string; danger?: boolean }[] = [
   { kind: "add_tags", label: "Add tags" },
   { kind: "remove_tags", label: "Remove tags" },
   { kind: "add_to_collection", label: "Add to collection" },
+  { kind: "add_to_project", label: "Add to project" },
   { kind: "status", label: "Set status" },
   { kind: "share", label: "Share" },
   { kind: "delete", label: "Delete", danger: true },
@@ -101,7 +102,7 @@ function PhoneBar({
         <button type="button" className={barButton} onClick={() => onOpen("status")}>
           Status
         </button>
-        <PhoneMenu label="More" items={pick("add_to_collection", "share", "delete")} onOpen={onOpen} />
+        <PhoneMenu label="More" items={pick("add_to_collection", "add_to_project", "share", "delete")} onOpen={onOpen} />
       </div>
     </div>
   );

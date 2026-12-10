@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync/atomic"
 
@@ -45,10 +46,14 @@ func vendorAccessFor(ctx context.Context) VendorAccess {
 
 // ProjectAccess is which projects' pages a caller may read (#2892): every
 // project's, or the listed ones. A project's page is read only by those who
-// see the project.
+// see the project, and changed only by those who change it: its Leads and
+// Members, never a Viewer (#2991).
 type ProjectAccess struct {
 	All      bool
 	Projects []string
+	// Writes is the projects whose pages the caller changes; ignored when
+	// All is set.
+	Writes []string
 }
 
 // projectScope decides, per request, which projects' pages the caller sees,
@@ -71,6 +76,17 @@ func projectAccessFor(ctx context.Context) ProjectAccess {
 		return ProjectAccess{All: true}
 	}
 	return (*fn)(ctx)
+}
+
+// canChangeProjectPage reports whether the caller may change a page of the
+// project named, a page of no project being anyone's to change who may write
+// knowledge at all.
+func canChangeProjectPage(ctx context.Context, projectID string) bool {
+	if projectID == "" {
+		return true
+	}
+	p := projectAccessFor(ctx)
+	return p.All || slices.Contains(p.Writes, projectID)
 }
 
 // vendorFilter narrows a builder query to the pages the caller may read: the

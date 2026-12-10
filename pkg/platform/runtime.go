@@ -107,8 +107,11 @@ func (p *Platform) WireRuntime(rc RuntimeConfig) error {
 	// Last, and the only step that can fail: the inventory a client sees is
 	// compared with the inventory the deployment names.
 	ctx := context.Background()
-	//nolint:wrapcheck // the seam's message is the whole finding; wrapping would say "runtime wiring" twice
-	return toolinventory.Verify(ctx, toolInventoryDeps(ctx, p))
+	if err := toolinventory.Verify(ctx, toolInventoryDeps(ctx, p)); err != nil {
+		return err //nolint:wrapcheck // the seam's message is the whole finding; wrapping would say "runtime wiring" twice
+	}
+	p.lifecycle.MarkWired()
+	return nil
 }
 
 // toolInventoryDeps assembles the inventory comparison's inputs from what only

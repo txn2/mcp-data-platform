@@ -98,9 +98,13 @@ type items struct {
 	}
 	prompts interface {
 		Get(ctx context.Context, name string) (*prompt.Prompt, error)
+		GetByID(ctx context.Context, id string) (*prompt.Prompt, error)
 	}
 	pages interface {
 		Get(ctx context.Context, id string) (*knowledgepage.Page, error)
+	}
+	resources interface {
+		Get(ctx context.Context, id string) (*resource.Resource, error)
 	}
 	checker checker
 	apps    interface {
@@ -148,6 +152,9 @@ func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]stri
 	if s := p.PortalKnowledgePageStore(); s != nil {
 		it.pages = s
 	}
+	if s := p.ResourceStore(); s != nil {
+		it.resources = s
+	}
 	return it
 }
 
@@ -191,6 +198,8 @@ func (i *items) one(ctx context.Context, actor project.Actor, kind, id string) (
 		return i.connection(ctx, actor, id)
 	case project.KindResourceFolder:
 		return resourceFolder(actor, id)
+	case project.KindResource:
+		return i.resourceFile(ctx, actor, id)
 	}
 	return project.Item{}, false
 }
@@ -225,8 +234,8 @@ func (i *items) prompt(ctx context.Context, actor project.Actor, name string) (p
 	if i.prompts == nil {
 		return project.Item{}, false
 	}
-	pr, err := i.prompts.Get(ctx, name)
-	if err != nil || pr == nil || (!actor.Admin && !i.checker.CanViewPrompt(ctx, user(actor), pr)) {
+	pr := i.promptOf(ctx, name)
+	if pr == nil || (!actor.Admin && !i.checker.CanViewPrompt(ctx, user(actor), pr)) {
 		return project.Item{}, false
 	}
 	display := pr.DisplayName
@@ -236,6 +245,19 @@ func (i *items) prompt(ctx context.Context, actor project.Actor, name string) (p
 	return project.Item{Name: display, Path: "/portal/prompts/" + pr.Name, Facts: map[string]any{
 		factOwner: pr.OwnerEmail, factDescription: pr.Description, "scope": pr.Scope,
 	}}, true
+}
+
+// promptOf reads a linked prompt by its id, which tells two owners' personal
+// prompts of one name apart, and then as the name of a shared prompt, which
+// is how a link made before personal prompts could be linked names one.
+func (i *items) promptOf(ctx context.Context, ref string) *prompt.Prompt {
+	if pr, err := i.prompts.GetByID(ctx, ref); err == nil && pr != nil {
+		return pr
+	}
+	if pr, err := i.prompts.Get(ctx, ref); err == nil {
+		return pr
+	}
+	return nil
 }
 
 // page reads a knowledge page through the store, which applies the caller's
@@ -316,6 +338,43 @@ func (i *items) connection(ctx context.Context, actor project.Actor, name string
 		}
 	}
 	return project.Item{}, false
+}
+
+// connections is every connection the actor reaches, as linkable items.
+func (i *items) connections(ctx context.Context, actor project.Actor) []project.Item {
+	conns := i.conns.ForPersona(ctx, strings.Join(actor.Personas, personaname.Separator), actor.Admin)
+	out := make([]project.Item, 0, len(conns))
+	for _, c := range conns {
+		out = append(out, project.Item{
+			Kind: project.KindConnection, ID: c.Name, Name: c.Name, Path: "/portal/apis",
+			Facts: map[string]any{"kind": c.Kind, factDescription: c.Description},
+		})
+	}
+	return out
+}
+
+// resourceFile is one resource the actor may open, by its id (#2989), with
+// the library it lives in.
+func (i *items) resourceFile(ctx context.Context, actor project.Actor, id string) (project.Item, bool) {
+	if i.resources == nil {
+		return project.Item{}, false
+	}
+	r, err := i.resources.Get(ctx, id)
+	if err != nil || r == nil {
+		return project.Item{}, false
+	}
+	claims := resource.Claims{Email: actor.Email, Personas: actor.Personas, Roles: actor.Roles, IsAdmin: actor.Admin, Sub: actor.Subject}
+	if !actor.Admin && !resource.CanAccessResource(claims, r) {
+		return project.Item{}, false
+	}
+	name := r.DisplayName
+	if name == "" {
+		name = r.Filename
+	}
+	return project.Item{Name: name, Path: "/portal/resources/" + url.PathEscape(r.ID), Facts: map[string]any{
+		"scope": string(r.Scope), "scope_id": r.ScopeID, "path": pathSep + r.Path, "type": r.MIMEType,
+		factOwner: r.UploaderEmail, factUpdatedAt: r.UpdatedAt,
+	}}, true
 }
 
 // resourceFolder reads "<scope>/<scope id>/<path>" ("global/<path>" for

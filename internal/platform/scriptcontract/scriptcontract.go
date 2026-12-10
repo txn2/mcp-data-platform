@@ -785,18 +785,18 @@ THE LOOP
   parses and reports the capabilities, the tools platform.call names, the
   connections, and the destinations the script's OUTPUTS go to; run_draft
   executes it under your own identity with nothing persisted unless you pass
-  allow_writes. run_draft also runs source that is not saved yet: send it
-  with the name it will have, the params it declares and the args to bind,
-  and it runs as that script with empty state, saving nothing.
+  allow_writes. run_draft also runs unsaved source: send the name it will
+  have, the params it declares and the args to bind; it runs as that script
+  with empty state, saving nothing. util fetch_url (POST /util/fetch) is a
+  read.
   A draft stops after 60 seconds. An administrator may give run_draft
   timeout_seconds up to scripts.draft.max_seconds (help: draft_max_seconds);
   more than you may ask for runs at your limit and timeout_note says so. A
   draft longer than 60 seconds runs in the background: run_draft answers its
   run_id at once, and get_run reads its log and progress, then what run_draft
   would have returned.
-  Both act on the source you send, and on the saved version when you send
-  none: a save is immediately the version run_script and a schedule execute,
-  so sending the edit is how you try it without making it live.
+  Both act on the source you send, else the saved version: a save is at once
+  what run_script and a schedule execute, so send an edit to try it unsaved.
   create, update, validate, test and run_draft take source_ref instead of
   source: a managed resource holding it, as mcp:resource:<id> or its mcp://
   uri. A refusal lists every gate that refused. A refused create, patch or

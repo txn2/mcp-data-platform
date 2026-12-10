@@ -252,6 +252,14 @@ export const projectHandlers = [
   http.get(`${PORTAL}/project-fields`, () => HttpResponse.json({ fields })),
   http.get(`${PORTAL}/item-projects`, ({ request }) => {
     const q = new URL(request.url).searchParams;
+    const many = q.get("items");
+    if (many !== null) {
+      const items: Record<string, { id: string; name: string }[]> = {};
+      for (const item of many.split(",").filter(Boolean)) {
+        items[item] = [...store.values()].filter((s) => s.links.some((l) => l.kind === q.get("kind") && l.item === item)).map((s) => ({ id: s.summary.id, name: s.summary.name }));
+      }
+      return HttpResponse.json({ items });
+    }
     const projects = [...store.values()].filter((s) => s.links.some((l) => l.kind === q.get("kind") && l.item === q.get("item"))).map((s) => s.summary);
     return HttpResponse.json({ projects });
   }),

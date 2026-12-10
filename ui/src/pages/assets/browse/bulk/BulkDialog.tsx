@@ -23,6 +23,7 @@ const titles: Record<BulkDialogKind, string> = {
   add_tags: "Add tags to",
   remove_tags: "Remove tags from",
   add_to_collection: "Add to a collection:",
+  add_to_project: "Add to a project:",
   status: "Set the status of",
   share: "Share",
   delete: "Delete",

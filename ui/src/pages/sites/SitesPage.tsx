@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { ProjectFilter, ProjectScopedList, useProjectListing, type ProjectListing } from "@/components/projects/ProjectListing";
+import { RowProjects } from "@/components/projects/RowProjects";
 import { SiteTable } from "./SiteList";
 import { ReplicasSection } from "./SiteTraffic";
 import { bareAddress, errorText } from "./siteFormat";
@@ -32,7 +34,7 @@ function keepQuery(q: string) {
   const url = new URL(window.location.href);
   if (q) url.searchParams.set("q", q);
   else url.searchParams.delete("q");
-  window.history.replaceState(null, "", url);
+  window.history.replaceState(window.history.state, "", url);
 }
 
 /** useSiteSearch is the typed search, the one asked of the server a moment
@@ -52,10 +54,16 @@ function useSiteSearch() {
   return { typed, setTyped, query, offset, setOffset };
 }
 
+/** siteNames is the names of the sites a page lists. */
+function siteNames(list: SiteList | undefined): string[] {
+  return (list?.sites ?? []).map((s) => s.name);
+}
+
 export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }) {
   const search = useSiteSearch();
   const { data, isLoading, error } = useSitePage(search.query, search.offset);
   const [creating, setCreating] = useState(false);
+  const projects = useProjectListing("site", siteNames(data));
   const open = (site: string) => onNavigate(`/sites/${encodeURIComponent(site)}`);
   const newSite = data?.can_create ? (
     <Button size="sm" onClick={() => setCreating(true)}>
@@ -78,12 +86,15 @@ export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }
               value={search.typed}
               onChange={(e) => search.setTyped(e.target.value)}
             />
+            <ProjectFilter value={projects.param} onChange={projects.setParam} />
             {newSite}
           </div>
         }
       >
         <SitesBody
           list={data}
+          projects={projects}
+          onNavigate={onNavigate}
           loading={isLoading}
           error={error}
           newSite={newSite}
@@ -118,7 +129,11 @@ function SitesBody({
   onClear,
   offset,
   onPage,
+  projects,
+  onNavigate,
 }: {
+  projects: ProjectListing;
+  onNavigate: (path: string) => void;
   list?: SiteList;
   loading: boolean;
   error: Error | null;
@@ -136,6 +151,7 @@ function SitesBody({
       </Alert>
     );
   }
+  if (projects.scoped) return <ProjectScopedList kind="site" param={projects.param} noun="sites" onNavigate={onNavigate} />;
   if (loading || !list) return <SitesLoading />;
   if (list.sites.length === 0 && query) {
     return (
@@ -159,7 +175,12 @@ function SitesBody({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">A new site starts with dev, its working copy, and prod, on its main address. Promote releases one step at a time when people should use them.</p>
-      <SiteTable list={list} onOpen={onOpen} query={query} />
+      <SiteTable
+        list={{ ...list, sites: list.sites.filter((s) => projects.keep(s.name)) }}
+        onOpen={onOpen}
+        query={query}
+        extra={(s) => <RowProjects kind="site" id={s.name} name={s.name} refs={projects.tags[s.name]} onNavigate={onNavigate} inline />}
+      />
       <SitesPager total={list.total} shown={list.sites.length} offset={offset} query={query} onPage={onPage} />
     </div>
   );

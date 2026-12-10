@@ -61,7 +61,7 @@ func (t *Toolkit) withSecrets(ctx context.Context, connection string) context.Co
 }
 
 // errSecretsUnavailable refuses a placeholder where nothing can fill it.
-var errSecretsUnavailable = errors.New("apigateway: this request references a stored secret ({{secret:<name>}}), and stored secrets are not available here; a placeholder is never sent as written")
+var errSecretsUnavailable = errors.New("apigateway: this request references a stored secret ({{secret:<name>}}), and " + secretref.Unavailable + "; a placeholder is never sent as written")
 
 // fillSecrets returns a copy of in with every placeholder in its path,
 // query, headers and body filled in, each value recorded with the call's

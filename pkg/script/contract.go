@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
 	"github.com/txn2/mcp-data-platform/internal/libraryuse"
 )
@@ -41,7 +41,7 @@ type Contract struct {
 	Enabled     bool     `json:"enabled" example:"true"`
 	// Exclusive is whether the script's runs may overlap: off, refuse or
 	// queue (#1986, #2209).
-	Exclusive runstate.ExclusiveMode `json:"exclusive"`
+	Exclusive runexclusive.Mode `json:"exclusive"`
 
 	// Params is the typed parameter contract a run binds against: the live
 	// record's, which is the latest saved version's.

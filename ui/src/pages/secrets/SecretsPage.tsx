@@ -157,7 +157,7 @@ function useSearchParam(): [string, (q: string) => void] {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const query = writeSearch(new URLSearchParams(window.location.search), q).toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }, [q]);
   return [q, setQ];
 }

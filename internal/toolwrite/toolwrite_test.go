@@ -446,3 +446,28 @@ func TestClassify_HelpReadsOnEveryActionTool(t *testing.T) {
 		}
 	}
 }
+
+// TestClassify_UtilFetchIsARead: the built-in util connection's fetch_url is a
+// read in a draft, by method and path or by operation id (#2976); a POST to
+// any other connection, or to another util path, stays a write.
+func TestClassify_UtilFetchIsARead(t *testing.T) {
+	c := Classifier{}
+	reads := []map[string]any{
+		{"connection": "util", "method": "POST", "path": "/util/fetch", "body": map[string]any{"url": "https://example.com"}},
+		{"connection": "util", "method": "post", "path": "/util/fetch?x=1"},
+		{"connection": "util", "operation_id": "fetch_url"},
+	}
+	for _, args := range reads {
+		assert.False(t, c.Classify(ToolInvokeEndpoint, args).Writes, "%v", args)
+	}
+	writes := []map[string]any{
+		{"connection": "crm", "method": "POST", "path": "/util/fetch"},
+		{"connection": "util", "method": "POST", "path": "/util/other"},
+		{"connection": "util", "method": "DELETE", "path": "/util/fetch"},
+		{"connection": "util", "operation_id": "other"},
+		{"connection": "util", "method": "POST", "path": "/util/fetch", "headers": map[string]any{"X-HTTP-Method-Override": "DELETE"}},
+	}
+	for _, args := range writes {
+		assert.True(t, c.Classify(ToolInvokeEndpoint, args).Writes, "%v", args)
+	}
+}

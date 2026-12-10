@@ -159,6 +159,8 @@ type Part struct {
 type Binding struct {
 	Name string
 	Path string
+	// Enabled is whether the endpoint answers (#2983).
+	Enabled bool
 }
 
 // Reader reads what the diagram is derived from.

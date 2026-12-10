@@ -103,6 +103,7 @@ import { confirmLeave } from "@/lib/navigationGuard";
 import { currentBuildWatch } from "@/lib/buildWatch";
 import { BuildNotice } from "./BuildNotice";
 import { pageTitles } from "./pageTitles";
+import { goBack as goBackTo, placeName } from "@/lib/goBack";
 
 // detailTitles names what a section's detail route is showing, keyed by the
 // prefix such a route starts with. A table rather than a run of conditions:
@@ -334,10 +335,15 @@ export function AppShell() {
     const from = readPath();
     setCurrentPath(path);
     if (opts?.replace) {
-      window.history.replaceState({ appNav: true, from }, "", target);
+      // A replace stays the same visit: where it was reached from is kept.
+      const prior = (window.history.state ?? {}) as { fromName?: string };
+      window.history.replaceState({ appNav: true, from, fromName: prior.fromName }, "", target);
       return;
     }
-    window.history.pushState({ appNav: true, from }, "", target);
+    // The page left names itself (a project, a collection), else its section,
+    // for the next page's "Back to ..." (#2992).
+    const fromName = placeName() ?? pageTitleFor(from.split("?")[0]!);
+    window.history.pushState({ appNav: true, from, fromName }, "", target);
   }, []);
 
   /**
@@ -354,17 +360,7 @@ export function AppShell() {
    * it on every entry it writes, and a fresh document load has no state at all.
    * Those fall back to the section index rather than leaving the app.
    */
-  const goBack = useCallback(
-    (fallback: string) => {
-      const state = window.history.state as { appNav?: boolean } | null;
-      if (state?.appNav) {
-        window.history.back();
-        return;
-      }
-      navigate(fallback);
-    },
-    [navigate],
-  );
+  const goBack = useCallback((fallback: string) => goBackTo(navigate, fallback), [navigate]);
 
   useEffect(() => {
     const onPop = () => setCurrentPath(readPath());
@@ -503,13 +499,13 @@ export function AppShell() {
             <CollectionViewerPage
               collectionId={collectionViewMatch[1]!}
               onNavigate={navigate}
-              onBack={() => navigate("/collections")}
+              onBack={() => goBack("/collections")}
             />
           )}
           {collectionEditMatch && (
             <CollectionEditorPage
               collectionId={collectionEditMatch[1]!}
-              onBack={() => navigate(`/collections/${collectionEditMatch[1]!}`)}
+              onBack={() => goBack(`/collections/${collectionEditMatch[1]!}`)}
               onNavigate={navigate}
             />
           )}
@@ -548,24 +544,24 @@ export function AppShell() {
             <PromptViewerPage
               promptId={promptViewMatch[1]!}
               onNavigate={navigate}
-              onBack={() => navigate("/prompts")}
+              onBack={() => goBack("/prompts")}
             />
           )}
           {!adminRoute && (isInSection(route, "/applications") || isInSection(route, "/sites") || isInSection(route, "/approvals")) && (
             <ApplicationRoutes route={route} onNavigate={navigate} />
           )}
-          {!adminRoute && isInSection(route, "/projects") && <ProjectRoutes route={route} onNavigate={navigate} />}
+          {!adminRoute && isInSection(route, "/projects") && <ProjectRoutes route={route} location={currentPath} onNavigate={navigate} />}
           {!adminRoute && isInSection(route, "/automations") && (
             <PortalScriptRoutes route={route} onNavigate={navigate} />
           )}
           {collectionAssetMatch && (
-            <AssetViewerPage assetId={collectionAssetMatch[2]!} onNavigate={navigate} onBack={() => navigate(`/collections/${collectionAssetMatch[1]!}`)} />
+            <AssetViewerPage assetId={collectionAssetMatch[2]!} onNavigate={navigate} onBack={() => goBack(`/collections/${collectionAssetMatch[1]!}`)} />
           )}
           {sharedAssetMatch && (
-            <AssetViewerPage assetId={sharedAssetMatch[1]!} onNavigate={navigate} onBack={() => navigate("/assets")} />
+            <AssetViewerPage assetId={sharedAssetMatch[1]!} onNavigate={navigate} onBack={() => goBack("/assets")} />
           )}
           {assetMatch && (
-            <AssetViewerPage assetId={assetMatch[1]!} onNavigate={navigate} onBack={() => navigate("/assets")} />
+            <AssetViewerPage assetId={assetMatch[1]!} onNavigate={navigate} onBack={() => goBack("/assets")} />
           )}
 
           {/* Admin routes — admin only (defense in depth) */}

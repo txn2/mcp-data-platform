@@ -33,6 +33,7 @@ export const COLUMNS: Record<ProjectKind, Column[]> = {
   asset: [{ label: "Type", sort: (it) => kindOrType(it), render: (it) => kindOrType(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
   collection: [{ label: "Type", sort: (it) => kindOrType(it), render: (it) => kindOrType(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
   knowledge_page: [text("Updated by", "updated_by"), date("Updated", "updated_at")],
+  resource: [text("Type", "type"), { label: "Library", sort: (it) => library(it), render: (it) => library(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
   resource_folder: [{ label: "Library", sort: (it) => library(it), render: (it) => library(it) }],
   connection: [text("Type", "kind")],
   prompt: [text("Owner", "owner")],
@@ -77,6 +78,7 @@ export function ItemSection({
   onNavigate,
   onUnlink,
   onLink,
+  list,
 }: {
   title: string;
   kinds: ProjectKind[];
@@ -85,6 +87,8 @@ export function ItemSection({
   onNavigate: (path: string) => void;
   onUnlink: (it: ProjectItem) => void;
   onLink?: () => void;
+  /** The portal's list of this kind, filtered to the project (#2990). */
+  list?: { label: string; path: string };
 }) {
   const columns = COLUMNS[kinds[0]!];
   const [sort, setSort] = useState<{ col: number; asc: boolean }>({ col: -1, asc: true });
@@ -107,11 +111,18 @@ export function ItemSection({
         <h2 id={id} className="text-[15px] font-semibold">
           {title} <span className="text-xs font-normal text-muted-foreground">{items.length}</span>
         </h2>
-        {onLink && (
-          <Button variant="ghost" size="sm" onClick={onLink}>
-            Link
-          </Button>
-        )}
+        <span className="flex items-center gap-1">
+          {list && (
+            <Button variant="ghost" size="sm" onClick={() => onNavigate(list.path)}>
+              See in {list.label}
+            </Button>
+          )}
+          {onLink && (
+            <Button variant="ghost" size="sm" onClick={onLink}>
+              Link
+            </Button>
+          )}
+        </span>
       </div>
       <Table>
         <TableHeader>

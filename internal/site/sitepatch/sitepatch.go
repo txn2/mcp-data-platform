@@ -26,10 +26,15 @@ const (
 	maxNamed      = 20 // the failures a refusal spells out
 )
 
-// FileEdits is the edits of one named file, by its path from the site's root.
+// FileEdits is the edits of one named file, by its path from the site's root,
+// or, with Create, a file the change adds with its whole Content (#2978). A
+// create naming a path the site already holds is refused, so it never
+// replaces a file.
 type FileEdits struct {
-	Path  string           `json:"path"`
-	Edits []textpatch.Edit `json:"edits"`
+	Path    string           `json:"path"`
+	Edits   []textpatch.Edit `json:"edits,omitempty"`
+	Create  bool             `json:"create,omitempty"`
+	Content string           `json:"content,omitempty"`
 }
 
 // Tree is the source being edited. Files are those under the reference.
@@ -49,11 +54,12 @@ type Request struct {
 	MaxBytes    int
 }
 
-// Change is one file the edits change.
+// Change is one file the edits change; Created is a file the change adds.
 type Change struct {
 	Path        string
 	ContentType string
 	Result      textpatch.Result
+	Created     bool
 }
 
 // Result is what the edits come to. Unmatched counts the files of a folder no
@@ -66,9 +72,11 @@ type Result struct {
 
 // file is one file's work and what came of it.
 type file struct {
-	path   string
-	edits  []textpatch.Edit
-	named  bool
+	path  string
+	edits []textpatch.Edit
+	named bool
+	// create is the content of a file the change adds, nil for an edit.
+	create *string
 	result textpatch.Result
 	ctype  string
 	// matched are the edits, of a folder's, that this file matched.
@@ -102,7 +110,7 @@ func Apply(ctx context.Context, tree Tree, req Request) (*Result, error) {
 			out.Unmatched++
 			continue
 		}
-		out.Changes = append(out.Changes, Change{Path: f.path, ContentType: f.ctype, Result: f.result})
+		out.Changes = append(out.Changes, Change{Path: f.path, ContentType: f.ctype, Result: f.result, Created: f.create != nil})
 	}
 	return out, nil
 }
@@ -155,6 +163,10 @@ func matching(tree Tree, req Request, out *Result) []*file {
 
 func namedFiles(tree Tree, req Request) ([]*file, error) {
 	seen := map[string]bool{}
+	held := make(map[string]bool, len(tree.Files))
+	for _, f := range tree.Files {
+		held[f.Path] = true
+	}
 	files := make([]*file, 0, len(req.Named))
 	for _, n := range req.Named {
 		name, err := tree.Clean(n.Path)
@@ -165,13 +177,38 @@ func namedFiles(tree Tree, req Request) ([]*file, error) {
 			return nil, bad("%q is outside %q, which the reference names; a path is from the site's root", name, req.Folder)
 		case seen[name]:
 			return nil, bad("%q is listed twice; give it one list of edits", name)
-		case len(n.Edits) == 0:
-			return nil, bad("%q has no edits", name)
 		}
 		seen[name] = true
-		files = append(files, &file{path: name, edits: n.Edits, named: true})
+		f, err := namedFile(name, n, held[name], req.MaxBytes)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
 	}
 	return files, bounded(len(files))
+}
+
+// namedFile is one named entry's work: its edits, or the file it creates.
+func namedFile(name string, n FileEdits, exists bool, maxBytes int) (*file, error) {
+	if !n.Create {
+		if n.Content != "" {
+			return nil, bad("%q has content but no create: content is the whole of a file the change adds; set create: true for a new path, or send edits", name)
+		}
+		if len(n.Edits) == 0 {
+			return nil, bad("%q has no edits", name)
+		}
+		return &file{path: name, edits: n.Edits, named: true}, nil
+	}
+	switch {
+	case len(n.Edits) > 0:
+		return nil, bad("%q is created with its whole content, so it takes no edits", name)
+	case exists:
+		return nil, bad("%q already exists, so it is not created: edit it with edits, nothing was written", name)
+	case maxBytes > 0 && len(n.Content) > maxBytes:
+		return nil, bad("%q is %d bytes, past the %d a site file may be", name, len(n.Content), maxBytes)
+	}
+	content := n.Content
+	return &file{path: name, named: true, create: &content}, nil
 }
 
 func bounded(n int) error {
@@ -181,9 +218,20 @@ func bounded(n int) error {
 	return nil
 }
 
+// diffContext is the lines of context a created file's diff shows.
+const diffContext = 3
+
 // apply edits one file. An edit that cannot be made is the file's failure; only
 // a file that cannot be read stops the rest.
 func (f *file) apply(ctx context.Context, tree Tree, maxBytes int) error {
+	if f.create != nil {
+		f.ctype = site.ServedType(f.path)
+		f.result = textpatch.Result{
+			Body: *f.create, Edits: []textpatch.EditResult{}, Diff: textpatch.UnifiedDiff("", *f.create, diffContext),
+			SizeBytes: len(*f.create), Lines: strings.Count(*f.create, "\n") + 1,
+		}
+		return nil
+	}
 	body, ctype, err := tree.Text(ctx, f.path)
 	if err != nil {
 		if f.named {

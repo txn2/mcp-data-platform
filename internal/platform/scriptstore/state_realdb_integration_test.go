@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -225,7 +226,7 @@ func TestRealDB_AQueuedRunReadsTheStateWhenItStarts(t *testing.T) {
 	s := New(db)
 	ctx := context.Background()
 	sc, v := savedScript(ctx, t, s, "sync")
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveQueue))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Queue))
 	queued(ctx, t, s, sc, v, "dpx_q_1")
 	queued(ctx, t, s, sc, v, "dpx_q_2")
 

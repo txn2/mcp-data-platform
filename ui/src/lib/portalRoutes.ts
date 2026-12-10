@@ -125,7 +125,7 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   /^\/automations\/[^/]+$/,
   // One application (#2411).
   /^\/applications\/[^/]+$/,
-  /^\/projects\/[^/]+(\/(resources|team|details)|\/knowledge(\/[^/]+)?)?$/,
+  /^\/projects\/[^/]+(\/(resources|team|details)|\/knowledge(\/[^/]+(\/edit)?)?)?$/,
   // One approval request (#2907): the page its email and the Inbox open.
   /^\/approvals\/[^/]+$/,
   // One run of one script (#1405): the address the cross-script Runs listing

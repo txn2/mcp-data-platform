@@ -131,15 +131,18 @@ func (m *memRepo) Members(_ context.Context, ids []string) (map[string][]Member,
 	return out, nil
 }
 
-func (m *memRepo) SetMember(_ context.Context, mb Member) error {
+func (m *memRepo) SetMember(_ context.Context, mb Member) (time.Time, error) {
 	for i, x := range m.members {
 		if x.ProjectID == mb.ProjectID && strings.EqualFold(x.Email, mb.Email) && x.Persona == mb.Persona {
 			m.members[i].Role = mb.Role
-			return nil
+			return x.AddedAt, nil
 		}
 	}
+	if mb.AddedAt.IsZero() {
+		mb.AddedAt = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	}
 	m.members = append(m.members, mb)
-	return nil
+	return mb.AddedAt, nil
 }
 
 func (m *memRepo) RemoveMember(_ context.Context, projectID, email, persona string) (bool, error) {
@@ -303,6 +306,17 @@ func (i memItems) Resolve(_ context.Context, actor Actor, kind string, ids []str
 	for _, id := range ids {
 		if actor.Admin || slices.Contains(i.open[actor.Email], kind+"/"+id) {
 			out[id] = Item{Kind: kind, ID: id, Name: "name of " + id, Facts: map[string]any{"status": "ok"}}
+		}
+	}
+	return out, nil
+}
+
+func (m *memRepo) ProjectsOfItems(ctx context.Context, kind string, items []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, item := range items {
+		ids, _ := m.ProjectsOf(ctx, kind, item)
+		if len(ids) > 0 {
+			out[item] = ids
 		}
 	}
 	return out, nil

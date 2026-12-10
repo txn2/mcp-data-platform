@@ -40,7 +40,7 @@ func TestGetRun_SaysWhyAFailedRunFailed(t *testing.T) {
 		"a declared temporary failure": {runstate.CauseTransient, true, "reported this failure as temporary"},
 		"memory":                       {runstate.CauseMemory, false, "append=True"},
 		"a lost worker":                {runstate.CauseWorkerLost, false, "stopped without reporting"},
-		"the platform":                 {runstate.CausePlatform, false, "nothing in the script to fix"},
+		"the platform":                 {runstate.CausePlatform, true, "nothing in the script to fix"},
 		"a state conflict":             {runstate.CauseStateConflict, true, "saved its state first"},
 	}
 	for name, tc := range cases {

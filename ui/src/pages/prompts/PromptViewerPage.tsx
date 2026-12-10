@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
 import { MessageSquare } from "lucide-react";
 import { useMarkReadAbout, useMyPrompts, useUpdateMyPrompt, useDeleteMyPrompt, useCreateAsset, useSharedPrompts } from "@/api/portal/hooks";
@@ -246,6 +247,7 @@ export function PromptViewerPage({ promptId, onNavigate, onBack }: Props) {
         onCancel={() => { setEditing(false); setError(null); }}
       />
 
+      {!editing && <ItemProjectsLine kind="prompt" id={prompt.id} name={prompt.display_name || prompt.name} onNavigate={onNavigate} />}
       {canOrganize && !editing && <CollectionPicker prompt={prompt} />}
 
       <KnowledgeBacklinks urn={`mcp:prompt:${promptId}`} onNavigate={onNavigate} />

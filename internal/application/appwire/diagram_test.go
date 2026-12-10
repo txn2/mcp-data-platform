@@ -108,7 +108,7 @@ func TestAssetContentAndDeps(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows(cols).AddRow(row("e1", "orders", "/")...).AddRow(row("e2", "orders-v2", "/{id}")...))
 	held, err := deps.Bindings(ctx, "s1")
 	require.NoError(t, err)
-	assert.Equal(t, []appdiagram.Binding{{Name: "orders", Path: "/"}, {Name: "orders-v2", Path: "/{id}"}}, held)
+	assert.Equal(t, []appdiagram.Binding{{Name: "orders", Path: "/", Enabled: true}, {Name: "orders-v2", Path: "/{id}", Enabled: true}}, held)
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE script_id = $1 ORDER BY name")).WillReturnError(errors.New("down"))
 	_, err = deps.Bindings(ctx, "s1")
 	require.Error(t, err)

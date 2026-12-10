@@ -46,6 +46,8 @@ interface Draft {
   type: ProjectFieldType;
   visibility: "team" | "leads";
   required: boolean;
+  /** A column of a parent's sub-projects table (#2987). */
+  showInLists: boolean;
   options: string;
   help: string;
 }
@@ -55,6 +57,7 @@ const blank: Draft = {
   type: "text",
   visibility: "team",
   required: false,
+  showInLists: false,
   options: "",
   help: "",
 };
@@ -65,6 +68,7 @@ const toDraft = (f: ProjectField): Draft => ({
   type: f.type,
   visibility: f.visibility,
   required: f.required,
+  showInLists: !!f.show_in_lists,
   options: f.options.join(", "),
   help: f.help ?? "",
 });
@@ -92,6 +96,7 @@ export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
         type: draft.type,
         visibility: draft.visibility,
         required: draft.required,
+        show_in_lists: draft.showInLists,
         options,
         help: draft.help.trim(),
       },
@@ -299,6 +304,14 @@ function FieldForm({
           onChange={(e) => setDraft({ ...draft, required: e.target.checked })}
         />
         Required when a project is made
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={draft.showInLists}
+          onChange={(e) => setDraft({ ...draft, showInLists: e.target.checked })}
+        />
+        Show in lists of sub-projects
       </label>
       <div className="flex gap-2">
         <Button

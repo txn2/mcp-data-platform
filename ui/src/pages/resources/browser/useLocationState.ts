@@ -9,6 +9,8 @@ interface Section {
   /** The in-app location, query string included. */
   location: string;
   onNavigate?: (path: string, opts?: { replace?: boolean }) => void;
+  /** The folder an address naming none opens: My Resources, or a project's folder in its tab (#2989). */
+  defaultRoot?: string;
 }
 
 /**
@@ -26,21 +28,21 @@ export function useLocationState(
   emailOf: (id: string) => string,
   externalOf?: (id: string) => ResourceRoot | undefined,
 ) {
-  const { basePath, location, onNavigate } = section;
-  const view = readLibraryView(location, basePath, DEFAULT_ROOT);
+  const { basePath, location, onNavigate, defaultRoot: defaultTab = DEFAULT_ROOT } = section;
+  const view = readLibraryView(location, basePath, defaultTab);
   const root = rootFor(view.tab, roots, emailOf, externalOf);
 
   const [searchInput, setSearchInput] = useState(view.q);
   const settled = useDebounced(searchInput);
   const [history, setHistory] = useState<{ back: string[]; forward: string[] }>({ back: [], forward: [] });
-  const here = folderPath(basePath, view, DEFAULT_ROOT, view.path);
+  const here = folderPath(basePath, view, defaultTab, view.path);
 
   // A settled query different from the address writes the address; an address
   // different from the box (Back, a link, a folder opened while typing)
   // refills the box. Neither drives the other into a loop.
   useEffect(() => {
     if (settled === view.q) return;
-    onNavigate?.(libraryPath(basePath, { ...view, q: settled }, DEFAULT_ROOT), { replace: true });
+    onNavigate?.(libraryPath(basePath, { ...view, q: settled }, defaultTab), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled]);
   useEffect(() => {
@@ -50,7 +52,7 @@ export function useLocationState(
 
   const go = useCallback(
     (tab: string, path: string) => {
-      const next = folderPath(basePath, { ...view, tab }, DEFAULT_ROOT, path);
+      const next = folderPath(basePath, { ...view, tab }, defaultTab, path);
       if (next === here && view.q === "" && view.tag === "") return;
       setHistory((h) => ({ back: [...h.back, here], forward: [] }));
       setSearchInput("");
@@ -75,7 +77,7 @@ export function useLocationState(
   };
 
   const replace = (next: Partial<typeof view>) =>
-    onNavigate?.(libraryPath(basePath, { ...view, ...next }, DEFAULT_ROOT), { replace: true });
+    onNavigate?.(libraryPath(basePath, { ...view, ...next }, defaultTab), { replace: true });
 
   return {
     root,
@@ -97,7 +99,7 @@ export function useLocationState(
     canBack: history.back.length > 0,
     canForward: history.forward.length > 0,
     /** The address of the place in view, for the entry a viewer returns to. */
-    address: libraryPath(basePath, { ...view, q: searchInput }, DEFAULT_ROOT),
+    address: libraryPath(basePath, { ...view, q: searchInput }, defaultTab),
   };
 }
 

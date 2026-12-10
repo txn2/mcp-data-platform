@@ -85,7 +85,9 @@ flowchart LR
    (`business_knowledge`, `schema_entity`, `operational_rule`) create insights
    with status `pending`; nothing mutates catalog state yet.
 2. **Review**: an admin approves or rejects pending insights, via
-   `apply_knowledge` or the portal.
+   `apply_knowledge` or the portal. `bulk_review itemize=true` lists each
+   insight with `candidate_pages`, the knowledge pages it is closest to, so an
+   insight that updates an existing page is applied to that page.
 3. **Promote**: `apply_knowledge` applies approved insights — to the catalog as
    curation changes (recorded as changesets, so they can be rolled back), or to
    a knowledge page (find-or-create by slug, so a topic consolidates onto one

@@ -184,3 +184,37 @@ func TestEveryRouteRefusesNobodyAndAMalformedBody(t *testing.T) {
 	_ = res.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode, "an administrator's malformed field is refused")
 }
+
+// TestSubProjectItemsAndConnections holds #2987 and #2988's routes: items
+// with include_sub_projects are labeled by project, and the connections a
+// caller can link are listed ([] with no lister).
+func TestSubProjectItemsAndConnections(t *testing.T) {
+	srv := server(t)
+	h := harness{t: t, srv: srv}
+	const priya = "priya@example.com"
+	_, parent := h.do(priya, http.MethodPost, base, CreateRequest{Name: "Acme"})
+	pid, _ := parent["id"].(string)
+	_, child := h.do(priya, http.MethodPost, base, CreateRequest{Name: "Acme website", Parent: pid})
+	cid, _ := child["id"].(string)
+	code, _ := h.do(priya, http.MethodPost, base+"/"+cid+"/links", LinkRequest{Kind: "site", Item: "acme-web"})
+	require.Equal(t, http.StatusNoContent, code)
+
+	code, out := h.do(priya, http.MethodGet, base+"/"+pid+"/items?include_sub_projects=true", nil)
+	require.Equal(t, http.StatusOK, code)
+	sites, _ := out["items"].(map[string]any)["site"].([]any)
+	require.Len(t, sites, 1)
+	first, _ := sites[0].(map[string]any)
+	assert.Equal(t, "Acme website", first["project_name"])
+
+	code, out = h.do(priya, http.MethodGet, "/api/v1/portal/item-projects?kind=site&items=acme-web,none", nil)
+	require.Equal(t, http.StatusOK, code)
+	byItem, _ := out["items"].(map[string]any)
+	assert.Len(t, byItem["acme-web"], 1)
+	assert.Equal(t, []any{}, byItem["none"])
+
+	code, out = h.do(priya, http.MethodGet, "/api/v1/portal/project-connections", nil)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []any{}, out["connections"])
+	code, _ = h.do("", http.MethodGet, "/api/v1/portal/project-connections", nil)
+	assert.Equal(t, http.StatusUnauthorized, code)
+}

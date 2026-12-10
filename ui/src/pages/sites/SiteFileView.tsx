@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { goBack } from "@/lib/goBack";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download } from "lucide-react";
 import { authedFetch } from "@/api/authed";
@@ -108,7 +109,7 @@ function useReleaseText(url: string, enabled: boolean) {
 export function SiteReleaseFilePage({ site: name, number, path, onNavigate }: { site: string; number: number; path: string; onNavigate: (path: string) => void }) {
   const { data: site } = useSite(name);
   const { data: release, error } = useSiteRelease(name, number);
-  const back = () => onNavigate(`/sites/${encodeURIComponent(name)}/releases/${number}`);
+  const back = () => goBack(onNavigate, `/sites/${encodeURIComponent(name)}/releases/${number}`);
   if (error) return <Failure text={error.message} />;
   if (!site || !release) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const file = release.files.find((f) => f.path === path);

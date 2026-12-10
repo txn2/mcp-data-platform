@@ -4,6 +4,7 @@ import { useMyFolderGrants } from "@/api/resources/folderGrants";
 import { fetchDownloadLink, useUploadLinks, type DownloadExpiry } from "@/api/resources/links";
 import type { ViewMode } from "@/components/listView";
 import { useAuthStore, type UserProfile } from "@/stores/auth";
+import { useProjects } from "@/api/portal/hooks/projects";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import type { Resource } from "@/api/resources/types";
 import {
@@ -12,6 +13,7 @@ import {
   EXTERNAL_PREFIX,
   externalFilesLevel,
   externalRoot,
+  projectRoot,
   rootOfResource,
   rootsFor,
   type ResourceRoot,
@@ -64,6 +66,10 @@ export interface FileManagerProps {
   basePath: string;
   location: string;
   onNavigate?: (path: string, opts?: { replace?: boolean }) => void;
+  /** The folder the browser opens on when the address names none (#2989). */
+  defaultRoot?: string;
+  /** Where a file opens, when not under basePath: a project's tab opens files on the Resources page. */
+  filePath?: (id: string) => string;
 }
 
 /** True when the caller uploaded this file, which lets them change it anywhere. */
@@ -102,8 +108,30 @@ export function useFileManager(props: FileManagerProps) {
   return { ...base, ...editing, ...drag, onKey: keyHandler(base, editing.startRename) };
 }
 
+/** fileAddress is where a file opens: the host's choice, else beneath its section. */
+function fileAddress({ filePath, basePath }: FileManagerProps): (id: string) => string {
+  return filePath ?? ((id: string) => `${basePath}/${id}`);
+}
+
+/**
+ * useProjectRoots is the folder of each project the reader is on (#2989),
+ * and whether they add to one: a project's Leads and Members do, a Viewer
+ * reads it. The server decides each write by the same roles.
+ */
+function useProjectRoots() {
+  const list = useProjects("active").data?.projects;
+  const projectRoots = useMemo(() => (list ?? []).map((p) => projectRoot(p.id, p.name)), [list]);
+  const writesProject = useCallback(
+    (r: ResourceRoot) => !!r.project && (list ?? []).some((p) => p.id === r.target.scope_id && (p.role === "lead" || p.role === "member")),
+    [list],
+  );
+  return { projectRoots, writesProject };
+}
+
 /** Where the page stands, what it holds, and the state its controls share. */
-function useCore({ admin, user, personaNames, basePath, location, onNavigate }: FileManagerProps) {
+function useCore(props: FileManagerProps) {
+  const { admin, user, personaNames, basePath, location, onNavigate, defaultRoot } = props;
+  const fileAt = fileAddress(props);
   const roots = useMemo(() => rootsFor(user, personaNames), [user, personaNames]);
   // The address may carry the folder key encoded (person%3A...), as a pasted
   // link does.
@@ -122,14 +150,17 @@ function useCore({ admin, user, personaNames, basePath, location, onNavigate }: 
     },
     [external.data],
   );
-  const loc = useLocationState({ basePath, location, onNavigate }, roots, emailOf, externalOf);
+  const { projectRoots, writesProject } = useProjectRoots();
+  // Every folder an address or a search hit can name, projects included.
+  const known = useMemo(() => [...roots, ...projectRoots], [roots, projectRoots]);
+  const loc = useLocationState({ basePath, location, onNavigate, defaultRoot }, known, emailOf, externalOf);
   const { root, path } = loc;
   const data = useFolderData(root, path, { query: loc.query, within: loc.within, tag: loc.tag }, loc.sort);
   // Where a hit is filed: a search spans every library, so a file's own
   // library, not the one in view (#2293).
   const rootOf = useCallback(
-    (r: Resource) => rootOfResource(r, user, roots, emailOf, externalOf),
-    [user, roots, emailOf, externalOf],
+    (r: Resource) => rootOfResource(r, user, known, emailOf, externalOf),
+    [user, known, emailOf, externalOf],
   );
   const selection = useFmSelection();
   const { toast, show, dismiss } = useToast();
@@ -142,8 +173,9 @@ function useCore({ admin, user, personaNames, basePath, location, onNavigate }: 
 
   // External files at manage writes an external person's folder (#2290).
   const writable = useCallback(
-    (r: ResourceRoot) => !r.shared && (canWriteScope(user, r.target) || (!!r.external && externalLevel === "manage")),
-    [user, externalLevel],
+    (r: ResourceRoot) =>
+      !r.shared && (writesProject(r) || canWriteScope(user, r.target) || (!!r.external && externalLevel === "manage")),
+    [user, externalLevel, writesProject],
   );
   // A write grant on a Global folder writes it and everything beneath it
   // (#2684); the grant's own folder is written from the folder holding it.
@@ -188,8 +220,9 @@ function useCore({ admin, user, personaNames, basePath, location, onNavigate }: 
     (e: Entry) => {
       if (e.kind === "folder") return loc.go(root.key, e.path);
       onNavigate?.(loc.address, { replace: true });
-      onNavigate?.(`${basePath}/${e.resource.id}`);
+      onNavigate?.(fileAt(e.resource.id));
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [loc, root.key, onNavigate, basePath],
   );
 
@@ -197,8 +230,9 @@ function useCore({ admin, user, personaNames, basePath, location, onNavigate }: 
   const openFile = useCallback(
     (id: string) => {
       onNavigate?.(loc.address, { replace: true });
-      onNavigate?.(`${basePath}/${id}`);
+      onNavigate?.(fileAt(id));
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [loc, onNavigate, basePath],
   );
 
@@ -232,6 +266,7 @@ function useCore({ admin, user, personaNames, basePath, location, onNavigate }: 
     personaNames,
     externalLevel,
     roots,
+    projectRoots,
     loc,
     root,
     path,
@@ -439,6 +474,17 @@ function singleItems(fm: ReturnType<typeof useFileManager>, first: Entry): MenuI
   return items;
 }
 
+/**
+ * projectItems offers Add to project for the picked files (#2989): each is
+ * linked where it lives, with its own access, from any library the reader
+ * can open it in. A file already in a project's folder is the project's own.
+ */
+export function projectItems(fm: ReturnType<typeof useFileManager>): MenuItem[] {
+  const files = fm.picked.flatMap((e) => (e.kind === "file" && e.resource.scope !== "project" ? [{ id: e.resource.id, name: e.resource.display_name || e.resource.filename }] : []));
+  if (files.length === 0) return [];
+  return [{ id: "project", label: "Add to project...", run: () => fm.setDialog({ kind: "project", files }) }];
+}
+
 /** The context menu's items for a row, or for empty space. */
 export function contextItems(fm: ReturnType<typeof useFileManager>): MenuItem[] {
   if (!fm.menu?.key) return spaceItems(fm);
@@ -448,6 +494,7 @@ export function contextItems(fm: ReturnType<typeof useFileManager>): MenuItem[] 
   if (fm.canAct && one) items.push({ id: "rename", label: "Rename", shortcut: "F2", run: () => first && fm.startRename(first.key) });
   if (fm.canMove) items.push({ id: "move", label: "Move to...", run: () => fm.act("move") });
   if (fm.canAct) items.push({ id: "tag", label: "Tag...", run: () => fm.act("tag") });
+  items.push(...projectItems(fm));
   if (one && first) items.push(...singleItems(fm, first));
   if (fm.canAct) {
     items.push({ id: "delete", label: "Delete", shortcut: "\u2318\u232B", danger: true, separated: true, run: () => fm.act("delete") });

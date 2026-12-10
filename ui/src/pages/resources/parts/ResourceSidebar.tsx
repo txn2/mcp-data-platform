@@ -7,6 +7,7 @@ import { ThumbnailPanel } from "@/components/thumbnail/ThumbnailPanel";
 import { formatBytes } from "@/lib/format";
 import { resourceSubject } from "@/lib/thumbnailSubject";
 import type { Resource } from "@/api/resources/types";
+import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { UsagePanel } from "./UsagePanel";
 import { INDEX_POLICY_LABELS } from "./IndexPolicyField";
 import { ProducersPanel } from "@/components/producers/ProducersPanel";
@@ -61,6 +62,13 @@ export function ResourceSidebar({
           <DetailRow label="Created">{new Date(r.created_at).toLocaleString()}</DetailRow>
           <DetailRow label="Updated">{new Date(r.updated_at).toLocaleString()}</DetailRow>
         </dl>
+      </div>
+
+      {/* The projects this file is in, each a link, and Add to project:
+          linked where it lives, never copied (#2989). */}
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">Projects</h3>
+        <ItemProjectsLine kind="resource" id={r.id} name={r.display_name || r.filename} onNavigate={onNavigate ?? (() => undefined)} />
       </div>
 
       <div className="space-y-2">

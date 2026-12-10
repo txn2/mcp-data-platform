@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/openrun"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -25,7 +26,7 @@ import (
 
 // setExclusive saves the script's exclusive setting through the store's
 // ordinary update, the path manage_script and the portal take.
-func setExclusive(ctx context.Context, s *Store, sc *script.Script, mode runstate.ExclusiveMode) error {
+func setExclusive(ctx context.Context, s *Store, sc *script.Script, mode runexclusive.Mode) error {
 	live, err := s.GetByID(ctx, sc.ID)
 	if err != nil {
 		return err
@@ -61,7 +62,7 @@ func TestRealDB_AnExclusiveScriptSkipsAFireWhileAToolRunIsOpen(t *testing.T) {
 	ctx := context.Background()
 
 	sc, v := savedScript(ctx, t, s, "backfill")
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveRefuse))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Refuse))
 	fire := pastFire()
 	sched := scheduledFor(ctx, t, s, sc, fire)
 
@@ -90,7 +91,7 @@ func TestRealDB_AnExclusiveScriptRefusesAToolRunWhileAScheduledRunIsOpen(t *test
 	ctx := context.Background()
 
 	sc, v := savedScript(ctx, t, s, "hourly")
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveRefuse))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Refuse))
 	fire := pastFire()
 	sched := scheduledFor(ctx, t, s, sc, fire)
 	outcome, err := s.MaterializeRun(ctx, fireRun(sc, v, sched, "dpx_fire", fire))
@@ -144,7 +145,7 @@ func TestRealDB_RacingRunsOfAnExclusiveScriptLeaveExactlyOneOpen(t *testing.T) {
 	ctx := context.Background()
 
 	sc, v := savedScript(ctx, t, s, "racy")
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveRefuse))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Refuse))
 	fire := pastFire()
 	sched := scheduledFor(ctx, t, s, sc, fire)
 
@@ -190,23 +191,23 @@ func TestRealDB_TurningExclusiveOnStampsTheOpenRun(t *testing.T) {
 	require.NoError(t, s.Enqueue(ctx, toolRun(sc, v, "dpx_a")))
 	require.NoError(t, s.Enqueue(ctx, toolRun(sc, v, "dpx_b")))
 
-	err := setExclusive(ctx, s, sc, runstate.ExclusiveRefuse)
+	err := setExclusive(ctx, s, sc, runexclusive.Refuse)
 	require.ErrorIs(t, err, openrun.ErrOpen)
 	assert.Contains(t, err.Error(), openrun.BlockedMessage)
 	live, err := s.GetByID(ctx, sc.ID)
 	require.NoError(t, err)
-	assert.Equal(t, runstate.ExclusiveOff, live.Exclusive.Or(), "a refused save changes nothing")
+	assert.Equal(t, runexclusive.Off, live.Exclusive.Or(), "a refused save changes nothing")
 
 	_, _, err = s.CancelRun(ctx, "dpx_b", "jane@example.com")
 	require.NoError(t, err)
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveRefuse))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Refuse))
 
 	err = s.Enqueue(ctx, toolRun(sc, v, "dpx_c"))
 	var openErr *openrun.Error
 	require.ErrorAs(t, err, &openErr)
 	assert.Equal(t, "dpx_a", openErr.Open.ID, "the run open when the setting changed carries it")
 
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveOff))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Off))
 	require.NoError(t, s.Enqueue(ctx, toolRun(sc, v, "dpx_c")), "turning it off lets runs overlap again")
 }
 
@@ -219,7 +220,7 @@ func TestRealDB_AReclaimedRunIsStillTheOneOpenRun(t *testing.T) {
 	ctx := context.Background()
 
 	sc, v := savedScript(ctx, t, s, "reclaim")
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveRefuse))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Refuse))
 	require.NoError(t, s.Enqueue(ctx, toolRun(sc, v, "dpx_lost")))
 
 	crashed, err := s.Claim(ctx, "worker-a", 0, runstate.DefaultMaxReclaims)
@@ -242,7 +243,7 @@ func TestRealDB_AReclaimedRunIsStillTheOneOpenRun(t *testing.T) {
 // are each recorded as one skip, and the next run starts at the first fire
 // after the open run ends.
 func TestRealDB_AScheduleSlowerThanItsIntervalNeverOverlaps(t *testing.T) {
-	for _, exclusive := range []runstate.ExclusiveMode{runstate.ExclusiveOff, runstate.ExclusiveRefuse} {
+	for _, exclusive := range []runexclusive.Mode{runexclusive.Off, runexclusive.Refuse} {
 		t.Run(fmt.Sprintf("exclusive=%v", exclusive), func(t *testing.T) {
 			db := testdb.New(t)
 			s := New(db)
@@ -316,7 +317,7 @@ func TestRealDB_AQueuedRunWaitsForTheRunningOne(t *testing.T) {
 	ctx := context.Background()
 
 	sc, v := savedScript(ctx, t, s, "batch")
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveQueue))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Queue))
 	for _, id := range []string{"dpx_1", "dpx_2", "dpx_3"} {
 		require.NoError(t, s.Enqueue(ctx, toolRun(sc, v, id)), "a queued script accepts every run")
 	}
@@ -354,7 +355,7 @@ func TestRealDB_AQueuedRunWaitsForTheRunningOne(t *testing.T) {
 	assert.Equal(t, "dpx_2", next.ID, "once it ends the next is taken, in order")
 
 	// Turning queue off frees the third to run beside the second.
-	require.NoError(t, setExclusive(ctx, s, sc, runstate.ExclusiveOff))
+	require.NoError(t, setExclusive(ctx, s, sc, runexclusive.Off))
 	third, err := s.Claim(ctx, "worker-y", time.Minute, runstate.DefaultMaxReclaims)
 	require.NoError(t, err)
 	assert.Equal(t, "dpx_3", third.ID)
@@ -374,9 +375,9 @@ func TestRealDB_TurningQueueOnWithTwoRunsRunningIsRefused(t *testing.T) {
 		_, err := s.Claim(ctx, "w", time.Minute, runstate.DefaultMaxReclaims)
 		require.NoError(t, err)
 	}
-	err := setExclusive(ctx, s, sc, runstate.ExclusiveQueue)
+	err := setExclusive(ctx, s, sc, runexclusive.Queue)
 	require.ErrorIs(t, err, openrun.ErrOpen)
 	live, err := s.GetByID(ctx, sc.ID)
 	require.NoError(t, err)
-	assert.Equal(t, runstate.ExclusiveOff, live.Exclusive.Or())
+	assert.Equal(t, runexclusive.Off, live.Exclusive.Or())
 }

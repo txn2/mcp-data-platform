@@ -82,7 +82,7 @@ export function ToolsPage({ initialTab: _initialTab }: { initialTab?: string } =
       window.location.pathname +
       (qs ? `?${qs}` : "") +
       window.location.hash;
-    window.history.replaceState(null, "", next);
+    window.history.replaceState(window.history.state, "", next);
   }, [selected, tab]);
 
   return (
