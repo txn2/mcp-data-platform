@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CollectionViewerPage } from "./CollectionViewerPage";
 import { CollectionEditorPage } from "./CollectionEditorPage";
@@ -177,5 +177,19 @@ describe("CollectionEditorPage: authority the editor page reads", () => {
     expect(screen.getByText(/view access to this collection/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /save/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /back to collection/i })).toBeInTheDocument();
+  });
+});
+
+describe("CollectionViewerPage: projects (#2990)", () => {
+  it("offers Add to project on the collection's own page", async () => {
+    mockUseCollection.mockReturnValue({
+      data: collectionWith({ is_owner: true, can_edit: true, can_manage: true }),
+      isLoading: false,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    renderViewer();
+    const line = screen.getByTestId("item-projects");
+    fireEvent.click(within(line).getByRole("button", { name: "Add to project" }));
+    expect(await screen.findByRole("dialog", { name: "Add to project" })).toBeInTheDocument();
   });
 });
