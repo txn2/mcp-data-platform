@@ -65,10 +65,11 @@ export function readLibraryView(
   location: string,
   basePath: string,
   defaultTab: string,
+  confined = false,
 ): LibraryView {
   const [pathname = "", search = ""] = splitLocation(location);
   const sp = new URLSearchParams(search);
-  const { tab, path } = readLocation(pathname, basePath, defaultTab);
+  const { tab, path } = confined ? readConfined(pathname, basePath, defaultTab) : readLocation(pathname, basePath, defaultTab);
   return {
     tab,
     path,
@@ -121,25 +122,46 @@ function readLocation(
   return { tab, path: folders.join("/") };
 }
 
-/** libraryPath is the address a view is shown at. */
-export function libraryPath(basePath: string, view: LibraryView, defaultTab: string): string {
-  const sp = new URLSearchParams();
-  if (view.q) sp.set("q", view.q);
-  if (view.within) sp.set("within", "1");
-  if (view.tag) sp.set("tag", view.tag);
-  if (view.sort !== DEFAULT_SORT) sp.set("sort", view.sort);
-  const qs = sp.toString();
+/**
+ * readConfined reads a browser kept to one folder (#2996): a project's tab
+ * shows its folder at basePath and each folder in it at basePath/<path>, so
+ * every address it makes is a route the portal knows.
+ */
+function readConfined(pathname: string, basePath: string, defaultTab: string): { tab: string; path: string } {
+  if (!pathname.startsWith(basePath + "/")) return { tab: defaultTab, path: "" };
+  const folders = pathname
+    .slice(basePath.length + 1)
+    .split("/")
+    .map(decodeURIComponent)
+    .filter((s) => s !== "");
+  return { tab: defaultTab, path: folders.join("/") };
+}
+
+/** libraryPath is the address a view is shown at; confined, the tab is never named (#2996). */
+export function libraryPath(basePath: string, view: LibraryView, defaultTab: string, confined = false): string {
+  const qs = queryOf(view, confined);
 
   // The plain section path is the default library at its root, so it stays the
   // address that view is shown at rather than redirecting to a longer one that
   // means the same thing.
   const atDefault = view.tab === defaultTab && view.path === "";
+  const segments = confined ? [] : [BROWSE_SEGMENT, view.tab];
   const route = atDefault
     ? basePath
-    : [basePath, BROWSE_SEGMENT, view.tab, ...(view.path ? view.path.split("/") : [])]
+    : [basePath, ...segments, ...(view.path ? view.path.split("/") : [])]
         .map((s, i) => (i === 0 ? s : encodeURIComponent(s)))
         .join("/");
   return qs ? `${route}?${qs}` : route;
+}
+
+/** queryOf is the query string of a view's narrowing; a confined search is always within (#2996). */
+function queryOf(view: LibraryView, confined: boolean): string {
+  const sp = new URLSearchParams();
+  if (view.q) sp.set("q", view.q);
+  if (view.within && !confined) sp.set("within", "1");
+  if (view.tag) sp.set("tag", view.tag);
+  if (view.sort !== DEFAULT_SORT) sp.set("sort", view.sort);
+  return sp.toString();
 }
 
 /** folderPath is the address one folder of the library in view is shown at. */
@@ -148,11 +170,12 @@ export function folderPath(
   view: LibraryView,
   defaultTab: string,
   path: string,
+  confined = false,
 ): string {
   // A folder is a place, and a filter narrowing the view it was reached from is
   // not carried into it: opening a folder while a search is running has to show
   // the folder, not the folder minus everything the search excluded.
-  return libraryPath(basePath, { ...view, path, q: "", tag: "" }, defaultTab);
+  return libraryPath(basePath, { ...view, path, q: "", tag: "" }, defaultTab, confined);
 }
 
 /**

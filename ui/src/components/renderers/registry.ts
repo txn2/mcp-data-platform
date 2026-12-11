@@ -25,6 +25,7 @@ export type RendererKind =
   | "video"
   | "pdf"
   | "parquet"
+  | "workbook"
   | "markdown"
   | "html"
   | "jsx"
@@ -76,8 +77,9 @@ export interface RendererEntry {
   delimiter?: "," | "\t";
   /**
    * True for a `url` family whose renderer reads the content endpoint itself,
-   * by byte range and with the session's credential, so a surface hands it the
-   * endpoint rather than fetching the whole object for it first (#1833).
+   * by byte range (Parquet, #1833) or as the server's JSON of its parts (an
+   * Excel workbook's sheets, #2952), with the session's credential, so a
+   * surface hands it the endpoint rather than fetching the whole object first.
    */
   readsByRange?: boolean;
 }
@@ -175,6 +177,11 @@ const REGISTRY: Record<string, RendererEntry> = {
   // Read from the content endpoint by byte range (#1833): the footer first,
   // then one row group at a time, so a large file costs what is on screen.
   [CT.parquet]: { kind: "parquet", editable: false, source: "url", inlineLimit: null, readsByRange: true },
+  // Read as JSON from the content route's ?sheets=1 answer, one sheet and one
+  // page of rows at a time (#2952): the server reads the workbook, the browser
+  // never fetches it whole.
+  [CT.xlsx]: { kind: "workbook", editable: false, source: "url", inlineLimit: null, readsByRange: true },
+  [CT.xlsm]: { kind: "workbook", editable: false, source: "url", inlineLimit: null, readsByRange: true },
 };
 
 /**
@@ -318,8 +325,8 @@ export function familyLabel(contentType: string): string {
     [CT.dotlottie]: "dotLottie animation",
     [CT.pdf]: "PDF",
     [CT.parquet]: "Parquet",
-    // No viewer draws a workbook: it opens on the download card (#1849).
     [CT.xlsx]: "Excel workbook",
+    [CT.xlsm]: "Excel workbook with macros",
     [CT.plain]: "Plain text",
     [CT.octet]: "Binary",
   };

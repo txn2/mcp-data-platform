@@ -274,32 +274,32 @@ func TestNoForeignDatasetURNGrammar(t *testing.T) {
 }
 
 // TestClaudeMdCoversPkgDirectories verifies that every top-level pkg/
-// directory is referenced by name in CLAUDE.md's Project Structure section.
+// directory is described where it belongs: a CLAUDE.md in its own directory
+// naming it (#2957).
 //
-// CLAUDE.md is the first map new contributors and coding agents load. A map
-// that silently drops packages as the tree grows sends every newcomer's
-// first exploration to the wrong places (see issue #773).
+// The package map is the first thing contributors and coding agents look at
+// for an area. It used to be one section of the root CLAUDE.md, loaded on
+// every request; each entry now sits beside its package and loads when a
+// file there is read. A package with no entry sends a newcomer's first look
+// to the wrong place (see issue #773).
 func TestClaudeMdCoversPkgDirectories(t *testing.T) {
 	projectRoot := moduleRoot(t)
 
 	entries, err := os.ReadDir(filepath.Join(projectRoot, "pkg"))
 	require.NoError(t, err)
 
-	claudeMd, err := os.ReadFile(filepath.Join(projectRoot, "CLAUDE.md")) //nolint:gosec // test reads project doc
-	require.NoError(t, err)
-	content := string(claudeMd)
-
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
-		// \b prevents a substring collision from masking a missing entry,
-		// e.g. "auth/" matching inside "oauth/" or "session/" inside
-		// "browsersession/".
-		pkgNameRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(e.Name()) + `/`)
-		assert.True(t, pkgNameRe.MatchString(content),
-			"pkg/%s is not listed in CLAUDE.md's Project Structure section. "+
-				"Add it with a one-line purpose note, or delete the package if it's no longer used.", e.Name())
+		file := filepath.Join(projectRoot, "pkg", e.Name(), "CLAUDE.md")
+		body, readErr := os.ReadFile(file) //nolint:gosec // test reads project doc
+		if !assert.NoError(t, readErr,
+			"pkg/%s has no CLAUDE.md. Add one there with a one-line purpose note for the package, or delete the package if it's no longer used.", e.Name()) {
+			continue
+		}
+		assert.Contains(t, string(body), "`pkg/"+e.Name()+"/`",
+			"pkg/%s/CLAUDE.md does not name the package as **`pkg/%s/`**: its purpose note.", e.Name(), e.Name())
 	}
 }
 

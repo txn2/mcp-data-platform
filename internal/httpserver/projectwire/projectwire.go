@@ -30,6 +30,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/projecthttp"
 	"github.com/txn2/mcp-data-platform/internal/project/projecttool"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/siteteam"
+	"github.com/txn2/mcp-data-platform/internal/site/teamgrant"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -78,6 +82,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	}
 	linkable := newItems(p, lister, isAdmin)
 	svc.Items = linkable
+	svc.Uses = &uses{handlers: linkable.handlers, scripts: linkable.scripts, apps: linkable.apps, lineage: lineageReads{db: p.DB()}}
 	reach := newReach(svc)
 	// A change to a project or its team drops every replica's held reach:
 	// this one's at once, the others' when the notification reaches them (and
@@ -91,6 +96,15 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		}
 	}
 	listen(p.Config().Database.DSN, reach)
+	// A site grant to a project's team (#2910): the access check reads the
+	// team through this reader, and the grant goes with the link.
+	teams := siteTeams{svc: svc, reg: reg}
+	teamgrant.Install(teams)
+	siteteam.Install(teams)
+	sites := sitestore.New(p.DB())
+	svc.Unlinked = unlinkedSites(&siteteam.Service{
+		Sites: &sitesvc.Service{Store: sites}, Store: sites, SiteAudit: siteAudit(p.Audit().Logger()),
+	})
 	knowledgepage.SetProjectScope(pageScope(reg, isAdmin, reach))
 	resource.InstallProjectFolderRule(folderRule(reg, reach))
 	linkfilter.Install(listFilter(svc, reg, isAdmin))
@@ -108,6 +122,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 		},
 		Author:      author,
 		Connections: func(r *http.Request, a project.Actor) []project.Item { return linkable.connections(r.Context(), a) },
+		WebhookSources: func(r *http.Request, a project.Actor) []project.Item {
+			return linkable.webhookSources(r.Context(), a)
+		},
 	}
 	api.Register(mux, wrap, adminWrap)
 	slog.Info("Projects enabled on /api/v1/portal/projects and manage_project")

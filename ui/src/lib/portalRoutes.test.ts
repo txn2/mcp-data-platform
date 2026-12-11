@@ -12,6 +12,9 @@ describe("isKnownRoute", () => {
     expect(isKnownRoute("/collections/c-1/assets/a-1")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/edit")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/history")).toBe(false);
+    // Each folder of a project's Resources tab is its own address (#2996).
+    expect(isKnownRoute("/projects/prj_1/resources/designs/logos")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/resources/")).toBe(false);
   });
 
   // The bug this module exists for: a path that renders no page and no request.

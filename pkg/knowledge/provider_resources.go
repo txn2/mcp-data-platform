@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/docread"
+	"github.com/txn2/mcp-data-platform/internal/xlsxread"
+	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -206,7 +208,9 @@ func (p *ResourcesProvider) Fetch(ctx context.Context, ref string, caller Caller
 			Kind: TableKindResource, ID: res.ID, Bucket: p.bucket, HeadKey: res.S3Key,
 		}),
 	}
-	doc.Body, doc.Attachment, doc.Note = p.content(ctx, res)
+	if err := p.content(ctx, res, doc); err != nil {
+		return nil, true, err
+	}
 	p.recordRead(ctx, res, caller)
 	return doc, true, nil
 }
@@ -229,7 +233,7 @@ func (p *ResourcesProvider) recordRead(ctx context.Context, res *resource.Resour
 	})
 }
 
-// content returns the resource's content in the form its family admits -- text
+// content fills in the resource's content in the form its family admits -- text
 // in the document body, or the bytes themselves as an attachment the fetch
 // surface turns into an MCP content block -- plus one line about the rendering
 // for the reader of the document.
@@ -238,43 +242,76 @@ func (p *ResourcesProvider) recordRead(ctx context.Context, res *resource.Resour
 // read that failed yields neither, and the note says which. A blob read failure
 // is logged and degrades to metadata rather than failing the fetch: the caller
 // still learns what the resource is and where to read it.
-func (p *ResourcesProvider) content(ctx context.Context, res *resource.Resource) (text string, attached *Attachment, note string) {
+func (p *ResourcesProvider) content(ctx context.Context, res *resource.Resource, doc *Document) error {
+	view := sheetViewOf(ctx)
 	if p.blobs == nil || res.S3Key == "" {
-		return "", nil, ""
+		if view.Sheet != "" {
+			return &RefusedError{Msg: "this resource has no stored file to read a sheet of"}
+		}
+		return nil
 	}
-	if res.SizeBytes > resource.MaxInlineContentBytes {
-		return "", nil, tooLargeNote(res)
+	maxBytes := maxReadBytes(res)
+	if res.SizeBytes > maxBytes {
+		doc.Note = tooLargeNote(res, maxBytes)
+		return nil
 	}
 	body, _, err := p.blobs.GetObject(ctx, p.bucket, res.S3Key)
 	if err != nil {
 		slog.Warn("resource fetch: content read failed; returning metadata only",
 			"resource_id", res.ID, "error", err) //nolint:gosec // structured slog of a store error
-		return "", nil, "This file's content could not be read just now. Its record is below; " +
-			readByURI(res)
+		doc.Note = "This file's content could not be read just now. Its record is below; " + readByURI(res)
+		return nil
 	}
 	// The recorded size can disagree with the object (a re-upload outside the
 	// handler), so bound on what was actually read as well.
-	if int64(len(body)) > resource.MaxInlineContentBytes {
-		return "", nil, tooLargeNote(res)
+	if int64(len(body)) > maxBytes {
+		doc.Note = tooLargeNote(res, maxBytes)
+		return nil
 	}
 
-	read := p.docs.Read(ctx, res.MIMEType, res.Filename, body, resource.MaxInlineContentBytes)
-	if read.Form == docread.FormText {
-		return read.Text, nil, textNote(read, res)
+	read, err := p.docs.ReadView(ctx, docread.File{MIMEType: res.MIMEType, Name: res.Filename, Body: body, Limit: resource.MaxInlineContentBytes}, view)
+	if err != nil {
+		return &RefusedError{Msg: err.Error()}
 	}
-	return "", &Attachment{
+	if read.Form == docread.FormText {
+		doc.Body, doc.Note = read.Text, textNote(read, res)
+		return nil
+	}
+	doc.Attachment, doc.Note = &Attachment{
 		URI:      res.URI,
 		MIMEType: res.MIMEType,
 		Bytes:    body,
 		Image:    read.Form == docread.FormImage,
 	}, attachedNote(read)
+	return nil
+}
+
+// maxReadBytes is the largest file fetch reads. A workbook may be larger
+// than the inline limit, since what fetch returns of it is its sheets'
+// values, bounded by that limit, not its bytes (#2952).
+func maxReadBytes(res *resource.Resource) int64 {
+	if workbookLike(res) {
+		return xlsxread.DefaultLimits.MaxFileBytes
+	}
+	return resource.MaxInlineContentBytes
+}
+
+// workbookLike reports whether a resource is declared or named as an Excel
+// workbook.
+func workbookLike(res *resource.Resource) bool {
+	switch contenttype.Normalize(res.MIMEType) {
+	case contenttype.XLSX, contenttype.XLSM:
+		return true
+	}
+	name := strings.ToLower(res.Filename)
+	return strings.HasSuffix(name, ".xlsx") || strings.HasSuffix(name, ".xlsm")
 }
 
 // tooLargeNote explains the one case that still answers with metadata alone,
 // and names the door that has no size limit.
-func tooLargeNote(res *resource.Resource) string {
+func tooLargeNote(res *resource.Resource, limit int64) string {
 	return fmt.Sprintf("This file is %d bytes, above the %d-byte limit on content carried in a fetch. %s",
-		res.SizeBytes, resource.MaxInlineContentBytes, readByURI(res))
+		res.SizeBytes, limit, readByURI(res))
 }
 
 // readByURI names the URI and the method that reads a whole file.

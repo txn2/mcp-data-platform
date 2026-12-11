@@ -70,6 +70,19 @@ export const FINDERS: Partial<Record<ProjectKind, Finder>> = {
     const r = await apiFetch<PaginatedResponse<ScoredPrompt>>(`/prompts/search?${new URLSearchParams({ q, limit: String(LIMIT) })}`);
     return r.data.map(({ prompt: p }) => ({ kind: "prompt", id: p.id, name: p.display_name || p.name, detail: join("Prompt", p.description) }));
   },
+  dataset: async (q) => {
+    const r = await apiFetch<{ results: { reference: string; connection: string; path: string; name: string; description?: string }[] }>(
+      `/catalog/datasets?${new URLSearchParams({ q, limit: String(LIMIT) })}`,
+    );
+    return (r.results ?? []).map((d) => ({ kind: "dataset", id: d.reference, name: d.path || d.name, detail: join(d.connection, d.description) }));
+  },
+  webhook_source: async (q) => {
+    const r = await apiFetch<{ sources: ProjectItem[] }>("/project-webhook-sources");
+    return (r.sources ?? [])
+      .filter((s) => has(q, s.name))
+      .slice(0, LIMIT)
+      .map((s) => ({ kind: "webhook_source", id: s.id, name: s.name, detail: join("Webhook source", String(s.facts.input ?? "")) }));
+  },
   connection: async (q) => {
     const r = await apiFetch<{ connections: ProjectItem[] }>("/project-connections");
     return r.connections

@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -23,6 +24,12 @@ func (t *Toolkit) SetContentFiles(f ContentFiles) { t.contentFiles = f }
 
 // contentFrom is the content a write carries: its own, or the file content_ref
 // names.
+//
+// A file's text is read in the canonical reference form, as content sent in
+// the call is (#2995): the tool-call middleware rewrites the deployment's
+// display scheme in a call's arguments to mcp:, but bytes PUT to an upload
+// link are stored as sent, so a file written with <scheme>:// references would
+// otherwise be saved naming references the declared ones never match.
 func (t *Toolkit) contentFrom(ctx context.Context, content, ref string, structured bool) (string, error) {
 	switch {
 	case ref == "":
@@ -43,7 +50,7 @@ func (t *Toolkit) contentFrom(ctx context.Context, content, ref string, structur
 	if text == "" {
 		return "", errors.New("the file content_ref names is empty")
 	}
-	return text, nil
+	return refscheme.Canon(text), nil
 }
 
 // saveAssetFrom is save_asset: handleSaveAsset once the content is in hand.

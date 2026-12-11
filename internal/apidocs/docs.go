@@ -29338,6 +29338,34 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/project-webhook-sources": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every webhook source, with its input and status, as the items Link existing offers an administrator (#2996). Only an administrator links a source; anyone else gets an empty list. No source's secrets are read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the webhook sources the caller can link",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projecthttp.WebhookSourceList"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects": {
             "get": {
                 "security": [
@@ -37434,6 +37462,207 @@ const docTemplate = `{
                     },
                     "429": {
                         "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/team-grants": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The grants giving a project's team access to the site, for someone who manages it, and the projects linking the site that a new grant may name. A grant to a project the reader does not see shows no project name and no members, only how many people and personas it reaches.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "A site's grants to project teams",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/teamhttp.List"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/team-grants/{project}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Gives the team of a project linked to the site access, as the team stands on each request. view opens the environments named (none is every one) to the whole team; manage is site-wide, needs the site's owner or an administrator, manages the site through each Lead and Member the team names by address, and opens every environment to the rest of the team. Unlinking the site removes the grant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Give a project's team access to a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "project",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The grant",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/teamhttp.Body"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/siteteam.Grant"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the grant to a project's team. Anyone who manages the site removes a view grant, whether or not they see the project; a manage grant is the owner's or an administrator's to remove.",
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Remove a project team's access to a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "project",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -62063,6 +62292,43 @@ const docTemplate = `{
                 }
             }
         },
+        "project.Dependency": {
+            "type": "object",
+            "properties": {
+                "facts": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "used_by": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.ItemRef"
+                    }
+                },
+                "uses": {
+                    "description": "Uses is what a linked automation, application or site uses that the\nreader may open, and UsesHidden how many more it uses that they may\nnot (#2996).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.ItemRef"
+                    }
+                },
+                "uses_hidden": {
+                    "type": "integer"
+                }
+            }
+        },
         "project.Field": {
             "type": "object",
             "properties": {
@@ -62216,6 +62482,30 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "path": {
+                    "type": "string"
+                },
+                "uses": {
+                    "description": "Uses is what a linked automation, application or site uses that the\nreader may open, and UsesHidden how many more it uses that they may\nnot (#2996).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.ItemRef"
+                    }
+                },
+                "uses_hidden": {
+                    "type": "integer"
+                }
+            }
+        },
+        "project.ItemRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
                     "type": "string"
                 }
             }
@@ -62438,6 +62728,20 @@ const docTemplate = `{
                 }
             }
         },
+        "project.Uses": {
+            "type": "object",
+            "properties": {
+                "hidden": {
+                    "type": "integer"
+                },
+                "unlinked": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.Dependency"
+                    }
+                }
+            }
+        },
         "project.View": {
             "type": "object",
             "properties": {
@@ -62493,6 +62797,13 @@ const docTemplate = `{
                         }
                     }
                 },
+                "items_hidden": {
+                    "description": "ItemsHidden counts, by kind, the links the reader cannot open: counted,\nnever named (#2996).",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
                 "name": {
                     "type": "string",
                     "example": "Acme website"
@@ -62530,6 +62841,14 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "uses": {
+                    "description": "Uses is what the project's work uses that it does not link (#2996).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/project.Uses"
+                        }
+                    ]
                 }
             }
         },
@@ -62710,6 +63029,17 @@ const docTemplate = `{
                 },
                 "other": {
                     "type": "string"
+                }
+            }
+        },
+        "projecthttp.WebhookSourceList": {
+            "type": "object",
+            "properties": {
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/project.Item"
+                    }
                 }
             }
         },
@@ -70414,6 +70744,66 @@ const docTemplate = `{
                 }
             }
         },
+        "siteteam.Grant": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "granted_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "level": {
+                    "type": "string",
+                    "example": "manage"
+                },
+                "people": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "people_count": {
+                    "description": "PeopleCount and PersonaCount are how many people and personas the\nteam names, for every reader.",
+                    "type": "integer"
+                },
+                "persona_count": {
+                    "type": "integer"
+                },
+                "personas": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "project_id": {
+                    "type": "string",
+                    "example": "prj_7c1f..."
+                },
+                "project_name": {
+                    "description": "ProjectName is \"\" for a project the reader does not see; the portal\nsays \"A project's team\".",
+                    "type": "string"
+                }
+            }
+        },
+        "siteteam.ProjectRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "sitetraffic.Totals": {
             "type": "object",
             "properties": {
@@ -71719,6 +72109,38 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/tablereconcile.RepairOutcome"
+                    }
+                }
+            }
+        },
+        "teamhttp.Body": {
+            "type": "object",
+            "properties": {
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string",
+                    "example": "view"
+                }
+            }
+        },
+        "teamhttp.List": {
+            "type": "object",
+            "properties": {
+                "grants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/siteteam.Grant"
+                    }
+                },
+                "projects": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/siteteam.ProjectRef"
                     }
                 }
             }

@@ -250,7 +250,7 @@ function Lifecycle({ view, onNavigate, onError }: { view: ProjectView; onNavigat
       <h2 id="details-lifecycle" className="text-[15px] font-semibold">
         Archive or delete
       </h2>
-      <p className="text-xs text-muted-foreground">An archived project keeps everything and leaves the default list. Deleting removes the project, its team and its pages. Linked items stay where they are, and its Resources stay for administrators to move.</p>
+      <p className="text-xs text-muted-foreground">An archived project keeps everything and leaves the default list. Deleting removes the project, its team, its pages and any access its team has to a site. Linked items stay where they are, and its Resources stay for administrators to move.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => update.mutate({ status: archived ? "active" : "archived" }, { onError })}>
           {archived ? "Restore" : "Archive"}

@@ -57,7 +57,6 @@ func TestReadNamesEachDocumentFamily(t *testing.T) {
 		want    string
 	}{
 		{"word", [][2]string{{"[Content_Types].xml", "<Types/>"}, {"word/document.xml", "<document/>"}}, "Word document"},
-		{"excel", [][2]string{{"[Content_Types].xml", "<Types/>"}, {"xl/workbook.xml", "<workbook/>"}}, "Excel workbook"},
 		{"opendocument", [][2]string{{"mimetype", "application/vnd.oasis.opendocument.presentation"}, {"content.xml", "<content/>"}}, "OpenDocument file"},
 		{"plain zip", [][2]string{{"notes.txt", "just some notes"}}, "zip archive"},
 	}

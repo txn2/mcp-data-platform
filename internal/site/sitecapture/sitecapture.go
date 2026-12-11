@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -43,14 +44,7 @@ const (
 	// maxHeight is how far down a full page is captured, in CSS pixels.
 	maxHeight = 5000
 	// maxPath bounds the path asked for.
-	maxPath = 2048
-	// perMinute is how many pages one person captures in a minute, on each
-	// replica.
-	perMinute = 10
-	// waitForTurn bounds the wait for the captures ahead of this one: a
-	// replica draws one at a time, so captures never take the renderer from
-	// tiles.
-	waitForTurn = 30 * time.Second
+	maxPath     = 2048
 	drawTimeout = 45 * time.Second
 )
 
@@ -125,18 +119,54 @@ type Pages func(ctx context.Context, route *site.Route, viewer *epform.Viewer, v
 type Service struct {
 	sites  siteReader
 	routes routeReader
-	now    func() time.Time
-	turn   chan struct{}
+	// gate is how often one person captures and the replica's turn, shared
+	// with every other capture surface.
+	gate *capturegate.Gate
 
 	mu     sync.Mutex
 	drawer drawer
 	pages  Pages
-	taken  map[string][]time.Time
 }
 
 // New returns a service with no renderer.
 func New(sites siteReader, routes routeReader) *Service {
-	return &Service{sites: sites, routes: routes, now: time.Now, turn: make(chan struct{}, 1), taken: map[string][]time.Time{}}
+	return &Service{sites: sites, routes: routes, gate: capturegate.Shared()}
+}
+
+// Screen is the viewport a size is drawn at, and the size's name; false for
+// a size there is none of. A site page and a portal asset are drawn at the
+// same sizes.
+func Screen(size string) (v tilepage.View, name string, ok bool) {
+	switch size {
+	case "", SizeDesktop:
+		return tilepage.View{Width: desktopWidth, Height: desktopHeight}, SizeDesktop, true
+	case SizePhone:
+		return tilepage.View{Width: phoneWidth, Height: phoneHeight, Phone: true}, SizePhone, true
+	}
+	return v, "", false
+}
+
+// Who is who a capture is counted against: the caller's subject, else their
+// address.
+func Who(ctx context.Context, email string) string {
+	if pc := middleware.GetPlatformContext(ctx); pc != nil && pc.UserID != "" {
+		return pc.UserID
+	}
+	return email
+}
+
+// Gated waits for the replica's turn after counting the capture against who,
+// and answers each refusal as one the caller reads.
+func Gated(ctx context.Context, gate *capturegate.Gate, who string) (func(), error) {
+	var r *capturegate.RefusalError
+	if err := gate.Allow(who); errors.As(err, &r) {
+		return nil, refused("%s", r.Msg)
+	}
+	done, err := gate.Take(ctx)
+	if errors.As(err, &r) {
+		return nil, refused("%s", r.Msg)
+	}
+	return done, err //nolint:wrapcheck // the gate's own wrap
 }
 
 // Bind gives the service the renderer and the pages it draws.
@@ -174,10 +204,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if with == nil || pages == nil {
 		return nil, refused(noRenderer)
 	}
-	if err := s.allow(ctx, actor); err != nil {
-		return nil, err
-	}
-	done, err := s.take(ctx)
+	done, err := Gated(ctx, s.gate, Who(ctx, actor.Email))
 	if err != nil {
 		return nil, err
 	}
@@ -273,14 +300,8 @@ func online(r *site.Route) bool {
 
 // viewOf is how req's page is drawn, and the name of its size.
 func viewOf(req Request) (tilepage.View, string, error) {
-	v := tilepage.View{Width: desktopWidth, Height: desktopHeight}
-	size := req.Size
-	switch size {
-	case "", SizeDesktop:
-		size = SizeDesktop
-	case SizePhone:
-		v.Width, v.Height, v.Phone = phoneWidth, phoneHeight, true
-	default:
+	v, size, ok := Screen(req.Size)
+	if !ok {
 		return v, "", refused("size is phone or desktop")
 	}
 	if req.FullPage {
@@ -301,47 +322,6 @@ func addressOf(path string) (string, error) {
 		return "", refused("path is a path of the site, such as /blog/launch/")
 	}
 	return u.RequestURI(), nil
-}
-
-// allow counts one capture against the person's minute.
-func (s *Service) allow(ctx context.Context, actor sitesvc.Actor) error {
-	who := actor.Email
-	if pc := middleware.GetPlatformContext(ctx); pc != nil && pc.UserID != "" {
-		who = pc.UserID
-	}
-	now := s.now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// Everyone's, so the map holds only people of the last minute.
-	for k, times := range s.taken {
-		for len(times) > 0 && now.Sub(times[0]) >= time.Minute {
-			times = times[1:]
-		}
-		if s.taken[k] = times; len(times) == 0 {
-			delete(s.taken, k)
-		}
-	}
-	mine := s.taken[who]
-	if len(mine) >= perMinute {
-		wait := int((time.Minute - now.Sub(mine[0]) + time.Second - 1) / time.Second)
-		return refused("You have captured %d pages in the last minute. Try again in %d seconds.", perMinute, wait)
-	}
-	s.taken[who] = append(mine, now)
-	return nil
-}
-
-// take waits for this replica's other captures.
-func (s *Service) take(ctx context.Context) (func(), error) {
-	t := time.NewTimer(waitForTurn)
-	defer t.Stop()
-	select {
-	case s.turn <- struct{}{}:
-		return func() { <-s.turn }, nil
-	case <-ctx.Done():
-		return nil, fmt.Errorf("waiting to capture: %w", ctx.Err())
-	case <-t.C:
-		return nil, refused("Other pages are being captured. Try again in a minute.")
-	}
 }
 
 // drawFailed is why a page was not drawn, as the caller reads it. The

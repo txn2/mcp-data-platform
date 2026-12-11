@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
@@ -92,6 +93,9 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+pathSite+"/releases/{number}", a.release)
 	typecheckhttp.Register(mux, typecheckhttp.Deps{Site: a.typecheckSite, Queue: a.d.Runtime.Typechecks, Releases: a.svc(), Fail: fail})
 	capturehttp.Register(mux, capturehttp.Deps{Capturer: a.d.Runtime.Captures, Fail: fail, Who: a.actorOf})
+	if a.d.Runtime.Teams != nil {
+		teamhttp.Register(mux, teamhttp.Deps{Teams: a.d.Runtime.Teams, Fail: fail, Who: a.teamCaller})
+	}
 	mux.HandleFunc("GET "+pathSite+"/compare", a.compare)
 	mux.HandleFunc("GET "+pathSite+"/deployments", a.deployments)
 	mux.HandleFunc("GET "+pathSite+"/traffic", a.traffic)
@@ -154,6 +158,18 @@ func (a *portalAPI) actorOf(w http.ResponseWriter, r *http.Request) (sitesvc.Act
 		return sitesvc.Actor{}, r, false
 	}
 	return c.actor, r, true
+}
+
+// teamCaller is the caller of a team grant route (#2910), audited as the
+// manage_site call each write stands for.
+func (a *portalAPI) teamCaller(w http.ResponseWriter, r *http.Request) (teamhttp.Caller, *http.Request, bool) {
+	c, r, ok := a.who(w, r)
+	if !ok {
+		return teamhttp.Caller{}, r, false
+	}
+	return teamhttp.Caller{Actor: c.actor, Record: func(ctx context.Context, command string, params map[string]any, err error) {
+		a.record(ctx, c, command, params, err)
+	}}, r, true
 }
 
 func (c *caller) personaName() string {

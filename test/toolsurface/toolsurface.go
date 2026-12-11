@@ -121,6 +121,8 @@ var ActionEnums = map[string][]string{
 		"publish_version", "unpublish",
 		// Saved views (#2505).
 		"list_views", "run_view",
+		// Drawing an asset as a reader sees it (#2980).
+		"capture",
 	},
 	"manage_feedback": {"create", verbList, verbGet, "reply", "resolve", "request_validation", "respond_validation", "edit", verbDelete, "report"},
 	toolMemoryManage:  {"update", "forget", verbList, "review_stale", "review_duplicates", "consolidate"},

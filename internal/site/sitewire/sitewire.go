@@ -48,6 +48,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siteprune"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/siteteam"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
@@ -93,6 +94,8 @@ type Runtime struct {
 	// site; nil where the deployment cannot.
 	Sources sitetool.Sources
 	Crawler sitetool.Crawler
+	// Teams is the grants to a project's team (#2910).
+	Teams *siteteam.Service
 	// Content answers manage_asset's content actions for a site reference.
 	Content *sitetool.Content
 	// Prune is the release sweep (#2602), run on a schedule by the serving
@@ -201,7 +204,8 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	}
 	routing := &siterouting.Lookup{Addressing: svc.Addressing}
 	captures := sitecapture.New(svc, store)
-	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander}
+	teams := &siteteam.Service{Sites: svc, Store: store}
+	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams}
 	if d.Sources != nil {
 		tool.Sources = sources{reader: d.Sources, live: live, buckets: d.Buckets}
 	}
@@ -229,7 +233,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Sources:  tool.Sources, Crawler: crawler, PortalURL: d.PortalURL, CookieDomain: d.CookieDomain,
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
-		Routing: routing, Typechecks: typechecks, Captures: captures,
+		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {

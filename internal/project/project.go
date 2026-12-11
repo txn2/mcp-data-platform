@@ -50,10 +50,23 @@ const (
 	KindKnowledgePage = "knowledge_page"
 	KindPrompt        = "prompt"
 	KindConnection    = "connection"
+	// KindWebhookSource is a webhook source, a form's included (#2996). Only
+	// an administrator links one, and its team then sees its summary.
+	KindWebhookSource = "webhook_source"
+	// KindDataset is a catalog table, by its mcp:dataset: reference (#2996).
+	KindDataset = "dataset"
 )
 
 // Kinds is every kind a project links, in the order the Overview shows them.
-var Kinds = []string{KindSite, KindApplication, KindAutomation, KindAsset, KindCollection, KindResource, KindResourceFolder, KindKnowledgePage, KindPrompt, KindConnection}
+var Kinds = []string{
+	KindSite, KindApplication, KindAutomation, KindAsset, KindCollection, KindResource, KindResourceFolder,
+	KindKnowledgePage, KindPrompt, KindConnection, KindWebhookSource, KindDataset,
+}
+
+// adminLinked reports whether only an administrator links an item of kind
+// k: linking a webhook source shows its name and health to the project's
+// team, which is a disclosure an administrator chooses.
+func adminLinked(k string) bool { return k == KindWebhookSource }
 
 // The types a field has.
 const (

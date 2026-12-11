@@ -55,7 +55,7 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
       const c = typeof x === "number" && typeof y === "number" ? x - y : compareNames(String(x), String(y));
       return dir * (c || compareNames(a.name, b.name));
     });
-  if (subs.length === 0) return null;
+  if (subs.length === 0) return <NoSubProjects view={view} onNavigate={onNavigate} />;
   const head = (label: string, col: number) => (
     <TableHead key={label} aria-sort={sort.col === col ? (sort.asc ? "ascending" : "descending") : "none"}>
       <button type="button" className="font-medium hover:underline" onClick={() => setSort({ col, asc: sort.col === col ? !sort.asc : true })}>
@@ -105,6 +105,26 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
           ))}
         </TableBody>
       </Table>
+      {creating && (
+        <NewProjectDialog projects={projects} parent={view.id} onClose={() => setCreating(false)} onCreated={(id) => onNavigate(`/projects/${encodeURIComponent(id)}`)} />
+      )}
+    </section>
+  );
+}
+
+/** NoSubProjects is a one-line section keeping New sub-project in reach, where sub-projects go (#2996). */
+function NoSubProjects({ view, onNavigate }: { view: ProjectView; onNavigate: (path: string) => void }) {
+  const [creating, setCreating] = useState(false);
+  const projects = useProjects("active").data?.projects ?? [];
+  if (!atLeast(view, "member")) return null;
+  return (
+    <section aria-labelledby="sub-projects" className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-4 py-2">
+      <h2 id="sub-projects" className="text-[15px] font-semibold">
+        Sub-projects
+      </h2>
+      <Button size="sm" variant="outline" className="ml-auto" onClick={() => setCreating(true)}>
+        New sub-project
+      </Button>
       {creating && (
         <NewProjectDialog projects={projects} parent={view.id} onClose={() => setCreating(false)} onCreated={(id) => onNavigate(`/projects/${encodeURIComponent(id)}`)} />
       )}

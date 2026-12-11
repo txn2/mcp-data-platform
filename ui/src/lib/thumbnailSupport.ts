@@ -85,6 +85,12 @@ export const CAPTURE_BY_RENDERER_KIND: Record<RendererKind, KindCapture> = {
     drawn: false,
     because: "the viewer does not render it either -- it offers the download",
   },
+  workbook: {
+    drawn: false,
+    because:
+      "a workbook's sheets are read by the server for the viewer, page by page, and the tile " +
+      "page draws from bytes it holds; the tile is the content-type icon",
+  },
   parquet: {
     drawn: false,
     because:

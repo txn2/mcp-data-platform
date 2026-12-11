@@ -37,6 +37,8 @@ export const CT = {
   lottie: "application/vnd.lottie+json",
   dotlottie: "application/zip+dotlottie",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  // A macro-enabled workbook, read as its sheets like any other (#2952); its macros never run.
+  xlsm: "application/vnd.ms-excel.sheet.macroenabled.12",
   octet: "application/octet-stream",
 } as const;
 
@@ -162,6 +164,7 @@ const BY_EXTENSION: Record<string, string> = {
   pdf: CT.pdf,
   parquet: CT.parquet,
   xlsx: CT.xlsx,
+  xlsm: CT.xlsm,
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",

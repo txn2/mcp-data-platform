@@ -70,6 +70,8 @@ export interface FileManagerProps {
   defaultRoot?: string;
   /** Where a file opens, when not under basePath: a project's tab opens files on the Resources page. */
   filePath?: (id: string) => string;
+  /** Kept to defaultRoot (#2996): no folder tree, and the path bar and search stop at it. */
+  confined?: boolean;
 }
 
 /** True when the caller uploaded this file, which lets them change it anywhere. */
@@ -153,7 +155,7 @@ function useCore(props: FileManagerProps) {
   const { projectRoots, writesProject } = useProjectRoots();
   // Every folder an address or a search hit can name, projects included.
   const known = useMemo(() => [...roots, ...projectRoots], [roots, projectRoots]);
-  const loc = useLocationState({ basePath, location, onNavigate, defaultRoot }, known, emailOf, externalOf);
+  const loc = useLocationState({ basePath, location, onNavigate, defaultRoot, confined: props.confined }, known, emailOf, externalOf);
   const { root, path } = loc;
   const data = useFolderData(root, path, { query: loc.query, within: loc.within, tag: loc.tag }, loc.sort);
   // Where a hit is filed: a search spans every library, so a file's own
@@ -261,6 +263,7 @@ function useCore(props: FileManagerProps) {
   const links = useLinks(root, path, setDialog, show);
 
   return {
+    confined: !!props.confined,
     admin,
     user,
     personaNames,

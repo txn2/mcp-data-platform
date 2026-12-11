@@ -37,6 +37,9 @@ type API struct {
 	// Connections is the connections the caller reaches, as items a project
 	// can link (#2988); nil lists none.
 	Connections func(r *http.Request, actor project.Actor) []project.Item
+	// WebhookSources is every webhook source, as items a project can link,
+	// for an administrator (#2996); anyone else, and nil, lists none.
+	WebhookSources func(r *http.Request, actor project.Actor) []project.Item
 }
 
 // admin is the administrator calling an admin route.
@@ -73,6 +76,7 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("GET /api/v1/portal/item-projects", a.projectsOf)
 	route("GET /api/v1/portal/project-counts", a.counts)
 	route("GET /api/v1/portal/project-connections", a.connections)
+	route("GET /api/v1/portal/project-webhook-sources", a.webhookSources)
 	if adminWrap != nil {
 		mux.Handle("PUT /api/v1/admin/project-fields", adminWrap(http.HandlerFunc(a.saveField)))
 		mux.Handle("DELETE /api/v1/admin/project-fields/{id}", adminWrap(http.HandlerFunc(a.deleteField)))
@@ -391,6 +395,33 @@ func (a *API) connections(w http.ResponseWriter, r *http.Request) {
 	out := ConnectionList{Connections: []project.Item{}}
 	if a.Connections != nil {
 		out.Connections = append(out.Connections, a.Connections(r, actor)...)
+	}
+	answer(w, r, http.StatusOK, out, nil)
+}
+
+// WebhookSourceList is the webhook sources a caller may link to a project.
+type WebhookSourceList struct {
+	Sources []project.Item `json:"sources"`
+}
+
+// webhookSources handles GET /api/v1/portal/project-webhook-sources.
+//
+// @Summary      List the webhook sources the caller can link
+// @Description  Every webhook source, with its input and status, as the items Link existing offers an administrator (#2996). Only an administrator links a source; anyone else gets an empty list. No source's secrets are read.
+// @Tags         Projects
+// @Produce      json
+// @Success      200  {object}  WebhookSourceList
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/project-webhook-sources [get]
+func (a *API) webhookSources(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	out := WebhookSourceList{Sources: []project.Item{}}
+	if a.WebhookSources != nil && actor.Admin {
+		out.Sources = append(out.Sources, a.WebhookSources(r, actor)...)
 	}
 	answer(w, r, http.StatusOK, out, nil)
 }

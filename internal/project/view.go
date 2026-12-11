@@ -56,6 +56,11 @@ type View struct {
 	Related     []Ref             `json:"related"`
 	Brief       *Page             `json:"brief,omitempty"`
 	Items       map[string][]Item `json:"items"`
+	// ItemsHidden counts, by kind, the links the reader cannot open: counted,
+	// never named (#2996).
+	ItemsHidden map[string]int `json:"items_hidden"`
+	// Uses is what the project's work uses that it does not link (#2996).
+	Uses *Uses `json:"uses"`
 }
 
 // Get is a project as actor sees it: ErrNotFound when they do not.
@@ -85,7 +90,15 @@ func (s *Service) Get(ctx context.Context, actor Actor, id string) (*View, error
 			v.Brief = p
 		}
 	}
-	if v.Items, err = s.ItemsOf(ctx, actor, id, "", ""); err != nil {
+	links, err := s.Repo.Links(ctx, []string{id})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store says what failed
+	}
+	if v.Items, err = s.itemsIn(ctx, actor, links, "", ""); err != nil {
+		return nil, err
+	}
+	v.ItemsHidden = hiddenLinks(links, v.Items)
+	if v.Uses, err = s.usesOf(ctx, actor, v.Items, links); err != nil {
 		return nil, err
 	}
 	return v, nil
@@ -225,6 +238,13 @@ func (s *Service) ItemsOf(ctx context.Context, actor Actor, id, kind, search str
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store says what failed
 	}
+	return s.itemsIn(ctx, actor, links, kind, search)
+}
+
+// itemsIn resolves a project's links, which its caller has opened, for
+// actor: by kind, narrowed to one kind and to a search.
+func (s *Service) itemsIn(ctx context.Context, actor Actor, links []Link, kind, search string) (map[string][]Item, error) {
+	ctx = WithLinked(ctx)
 	byKind := map[string][]string{}
 	for _, l := range links {
 		if kind == "" || l.Kind == kind {
@@ -245,6 +265,23 @@ func (s *Service) ItemsOf(ctx context.Context, actor Actor, id, kind, search str
 		}
 	}
 	return out, nil
+}
+
+// hiddenLinks counts, by kind, the links that resolved to no item the reader
+// opens.
+func hiddenLinks(links []Link, items map[string][]Item) map[string]int {
+	out := map[string]int{}
+	for _, l := range links {
+		out[l.Kind]++
+	}
+	for k, n := range out {
+		if n -= len(items[k]); n > 0 {
+			out[k] = n
+		} else {
+			delete(out, k)
+		}
+	}
+	return out
 }
 
 // resolveKind is the items of one kind actor may open, in link order,

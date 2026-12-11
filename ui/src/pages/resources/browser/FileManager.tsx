@@ -49,11 +49,14 @@ export function FileManager(props: FileManagerProps) {
       data-testid="file-manager"
       className={cn(
         "grid h-[calc(100dvh-11rem)] min-h-[520px] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-[10px] border bg-card text-sm",
-        "min-[761px]:grid-cols-[210px_minmax(0,1fr)] min-[761px]:grid-rows-[auto_minmax(0,1fr)_auto]",
-        fm.prefs.preview ? "xl:grid-cols-[240px_minmax(0,1fr)_280px]" : "xl:grid-cols-[240px_minmax(0,1fr)]",
+        fm.confined
+          ? "min-[761px]:grid-rows-[auto_minmax(0,1fr)_auto]"
+          : "min-[761px]:grid-cols-[210px_minmax(0,1fr)] min-[761px]:grid-rows-[auto_minmax(0,1fr)_auto]",
+        gridColumns(fm.confined, fm.prefs.preview),
       )}
     >
       <Bar fm={fm} />
+      {!fm.confined && (
       <aside
         aria-label="Folders"
         className="flex max-h-[200px] min-h-0 flex-col overflow-hidden border-b min-[761px]:max-h-none min-[761px]:border-r min-[761px]:border-b-0"
@@ -69,6 +72,7 @@ export function FileManager(props: FileManagerProps) {
           drop={{ accepts: (r, e) => fm.accepts(r, e), onDrop: fm.dropOn }}
         />
       </aside>
+      )}
       <Main fm={fm} />
       <Pane fm={fm} download={download} />
       <StatusLine
@@ -100,9 +104,16 @@ export function FileManager(props: FileManagerProps) {
   );
 }
 
+/** gridColumns lays out the tree, the listing and the preview; a confined browser has no tree. */
+function gridColumns(confined: boolean, preview: boolean): string {
+  if (confined) return preview ? "xl:grid-cols-[minmax(0,1fr)_280px]" : "";
+  return preview ? "xl:grid-cols-[240px_minmax(0,1fr)_280px]" : "xl:grid-cols-[240px_minmax(0,1fr)]";
+}
+
 function Bar({ fm }: { fm: FM }) {
   return (
     <PathBar
+      confined={fm.confined}
       root={fm.root}
       path={fm.path}
       query={fm.loc.searchInput}

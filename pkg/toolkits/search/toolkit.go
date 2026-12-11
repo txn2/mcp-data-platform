@@ -143,6 +143,10 @@ var searchSchema = json.RawMessage(`{
 // mcp:prompt:<id>, or mcp:connection:(kind,name)).
 type fetchInput struct {
 	Reference string `json:"reference"`
+	// Sheet and Row read one sheet of an Excel workbook from one row
+	// (#2952): how a sheet too large for one fetch is read in pages.
+	Sheet string `json:"sheet,omitempty"`
+	Row   int    `json:"row,omitempty"`
 }
 
 // fetchOutput is the fetch response. Found reports whether the reference resolved;
@@ -162,6 +166,15 @@ var fetchSchema = json.RawMessage(`{
   "additionalProperties": false,
   "required": ["reference"],
   "properties": {
+    "sheet": {
+      "type": "string",
+      "description": "For an Excel workbook resource (.xlsx, .xlsm): read only this sheet, by its name as the workbook's sheet list shows it. A workbook fetched without sheet lists every sheet with its row and column counts and shows each sheet's first rows; a sheet cut short says the row to continue from. A name the workbook does not have is refused, listing the sheets it has."
+    },
+    "row": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "With sheet: the row number to start reading from (1 is the first row). Use the row a cut-short sheet names to read the next page."
+    },
     "reference": {
       "type": "string",
       "description": "A reference to read in full: an mcp:<type>:<key> string. fetch dereferences any well-formed reference of these forms: knowledge pages (mcp:knowledge_page:<id>, or the page's slug in place of the id), saved assets (mcp:asset:<id>), uploaded reference material (mcp:resource:<id>), prompts (mcp:prompt:<id>), managed scripts (mcp:script:<id>), recorded calls (mcp:call:<id>), your own sessions (mcp:session:<id>), connections (mcp:connection:(kind,name)), captured insights (mcp:insight:<id>), your personal memory (mcp:memory:<id>), and the catalog's datasets and columns (mcp:dataset:(kind,connection,path), mcp:column:(kind,connection,path,column)), schema documents (mcp:schema_document:(kind,connection,filename)), glossary terms and nodes, domains and data products (mcp:glossary_term:<id>, mcp:glossary_node:<id>, mcp:domain:<id>, mcp:data_product:<id>, each also by slug in place of the id) and tags (mcp:tag:<name>). A dataset comes back as its full catalog record: its columns and their curation, its curated queries and context documents, its lineage within three hops either way, the schema document it was read from, and whether and where it is queryable. A dataset reference whose path stops above a dataset (mcp:dataset:(trino,<connection>,<catalog>) or (...,<catalog>.<schema>)) lists what is under it, and a connection lists the top of its catalog, which is how a connection's catalog is browsed. A glossary node comes back with the terms and nodes under it, which is how the glossary is browsed; a glossary term, tag or domain with its definition and the datasets and columns that carry it. The usual source is a search result's \"reference\" field (pass it verbatim), but a reference you already hold from another tool works too (for example a lineage edge's source or target). A resource comes back with its contents: text inline, a PDF and an Office document (docx, xlsx, pptx, odt, ods, odp) as their readable text, an image as the picture itself, and any other file as its bytes for your own tools to open. Only a resource above the inline size limit comes back as metadata plus its mcp:// URI, which you read the whole file by. A recorded call comes back as the statement or request that ran, what it was for, what came of it, and how many later sessions re-ran it; reading one is what makes your own re-run of it count as reuse. A session comes back as the work it was: what its calls were for, the assets and insights it produced as references you can follow, and its timeline in order, each cataloged call carrying its own mcp:call: reference and outcome. A managed script comes back as its contract — what it is, what parameters it takes, whether a run would be admitted, its schedule, and what its last successful run produced — not as its source code; finding one grants nothing, and running it is still run_script. Your memory is scoped to you; so are your insights until one is applied, at which point it is organization knowledge anyone can read. Returns the full content the search snippet was a preview of."
@@ -431,13 +444,22 @@ func (t *Toolkit) handleFetch(ctx context.Context, _ *mcp.CallToolRequest, input
 		return toolkit.ErrorResult("fetch requires a reference"), nil, nil
 	}
 
+	if input.Row < 0 || (input.Row > 0 && input.Sheet == "") {
+		return toolkit.ErrorResult("row reads a workbook's sheet from that row: give sheet with it, and a row of 1 or more"), nil, nil
+	}
+	ctx = knowledge.WithSheetView(ctx, strings.TrimSpace(input.Sheet), input.Row)
 	ctx, op := opsobs.Start(ctx, opsobs.OpSearchFetch)
 	doc, err := t.router.Fetch(ctx, ref, t.callerFromContext(ctx))
-	if errors.Is(err, knowledge.ErrNotFound) {
-		// A stale reference is an answer, not a failure.
+	_, refusedArgs := knowledge.AsRefused(err)
+	if errors.Is(err, knowledge.ErrNotFound) || refusedArgs {
+		// A stale reference, or arguments the reference cannot be read
+		// with, is an answer, not a failure.
 		op.End(ctx, nil)
 	} else {
 		op.End(ctx, err)
+	}
+	if refused, ok := knowledge.AsRefused(err); ok {
+		return toolkit.ErrorResult(refused.Msg), nil, nil
 	}
 	if err != nil {
 		if errors.Is(err, knowledge.ErrNotFound) {

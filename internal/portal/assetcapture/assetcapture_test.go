@@ -1,0 +1,145 @@
+package assetcapture
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
+	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+)
+
+// fakeDrawer plays the page: a deck reports its slides as the step would.
+type fakeDrawer struct {
+	slides int
+	pages  []headless.Page
+	failed []headless.FailedFile
+	err    error
+}
+
+func (f *fakeDrawer) Shot(_ context.Context, p headless.Page) (*headless.Shot, error) {
+	f.pages = append(f.pages, p)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.slides > 0 {
+		got, ok := p.Files(slidesPath+strconv.Itoa(f.slides), http.Header{})
+		if !ok || got.Status != http.StatusNoContent {
+			return nil, errors.New("the slide count was not answered")
+		}
+	}
+	return &headless.Shot{
+		Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width + 10, PageHeight: 900,
+		Failed: append([]headless.FailedFile{{URL: slidesPath + "3"}}, f.failed...),
+	}, nil
+}
+
+func service(d *fakeDrawer) *Service {
+	s := &Service{gate: capturegate.New()}
+	s.Bind(d, func(p string, _ http.Header) (headless.File, bool) {
+		return headless.File{Body: []byte(p)}, strings.HasPrefix(p, "/portal/refs/")
+	})
+	return s
+}
+
+const page = `<!DOCTYPE html><html><head><title>x</title></head><body><img src="mcp://resource/logo.png"></body></html>`
+
+func TestCapture_APage(t *testing.T) {
+	d := &fakeDrawer{failed: []headless.FailedFile{{URL: "/portal/refs/gone", Status: 404}}}
+	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page), Size: "phone", Undeclared: []string{"mcp://resource/logo.png"}, Who: "pat"})
+	require.NoError(t, err)
+	assert.Equal(t, "phone", got.Size)
+	assert.Zero(t, got.Slides)
+	require.Len(t, got.Pictures, 1)
+	pic := got.Pictures[0]
+	assert.Equal(t, 390, d.pages[0].Width, "a phone's width, as a site page is drawn at")
+	assert.True(t, d.pages[0].Phone)
+	assert.Equal(t, []headless.FailedFile{{URL: "/portal/refs/gone", Status: 404}, {URL: "mcp://resource/logo.png", Reason: "not declared"}}, pic.Failed)
+	assert.True(t, pic.WiderThanScreen)
+	assert.Contains(t, pic.Notes, "2 files did not load.")
+	assert.Equal(t, []byte("png"), pic.Image)
+	assert.Contains(t, string(d.pages[0].Document), "<head><script>(function(){", "the step runs before the document's scripts")
+	assert.Equal(t, []string{}, got.Notes)
+
+	f, ok := d.pages[0].Files("/portal/refs/abc", http.Header{})
+	assert.True(t, ok)
+	assert.Equal(t, "/portal/refs/abc", string(f.Body), "a declared reference is answered by the public routes")
+	_, ok = d.pages[0].Files("/api/v1/portal/assets", http.Header{})
+	assert.False(t, ok, "no other route of the platform answers the page")
+
+	got, err = service(d).Capture(context.Background(), Request{Document: []byte(page), All: true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"This asset is not a slide deck, so it was drawn as one page."}, got.Notes)
+	assert.Equal(t, 1280, d.pages[len(d.pages)-1].Width)
+}
+
+func TestCapture_ADeck(t *testing.T) {
+	d := &fakeDrawer{slides: 3}
+	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page), All: true})
+	require.NoError(t, err)
+	assert.Equal(t, 3, got.Slides)
+	require.Len(t, got.Pictures, 3, "one picture per slide")
+	for i, pic := range got.Pictures {
+		assert.Equal(t, i+1, pic.Slide)
+		assert.Contains(t, string(d.pages[i].Document), "var target="+strconv.Itoa(i+1)+";")
+		assert.Empty(t, pic.Failed, "the slide count is not a failed load")
+	}
+
+	d = &fakeDrawer{slides: 3}
+	got, err = service(d).Capture(context.Background(), Request{Document: []byte(page), Slide: 2})
+	require.NoError(t, err)
+	require.Len(t, got.Pictures, 1)
+	assert.Equal(t, 2, got.Pictures[0].Slide)
+
+	_, err = service(&fakeDrawer{slides: 3}).Capture(context.Background(), Request{Document: []byte(page), Slide: 7})
+	assert.EqualError(t, err, "the deck has 3 slides; slide is a number from 1 to 3")
+
+	d = &fakeDrawer{slides: MaxSlides + 5}
+	got, err = service(d).Capture(context.Background(), Request{Document: []byte(page), All: true})
+	require.NoError(t, err)
+	assert.Len(t, got.Pictures, MaxSlides)
+	assert.Equal(t, []string{"The deck has 25 slides; the first 20 were drawn. Draw a later one with slide set to its number."}, got.Notes)
+}
+
+func TestCapture_Refusals(t *testing.T) {
+	ctx := context.Background()
+	_, err := service(&fakeDrawer{}).Capture(ctx, Request{Size: "watch"})
+	assert.EqualError(t, err, "size is phone or desktop")
+	_, err = service(&fakeDrawer{}).Capture(ctx, Request{Slide: -1})
+	assert.ErrorContains(t, err, "counted from 1")
+	_, err = New().Capture(ctx, Request{})
+	assert.EqualError(t, err, noRenderer)
+	_, err = service(&fakeDrawer{err: headless.ErrUnavailable}).Capture(ctx, Request{})
+	assert.EqualError(t, err, noRenderer)
+	_, err = service(&fakeDrawer{err: errors.New("crashed")}).Capture(ctx, Request{})
+	assert.EqualError(t, err, "The asset could not be drawn as a page.")
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	assert.EqualError(t, drawFailed(done, errors.New("x")), "The asset did not finish drawing in 45 seconds.")
+	var r *sitesvc.RefusedError
+	assert.ErrorAs(t, err, &r)
+	assert.NotNil(t, Default())
+
+	s := service(&fakeDrawer{})
+	for range capturegate.PerMinute {
+		_, err = s.Capture(ctx, Request{Who: "pat"})
+		require.NoError(t, err)
+	}
+	_, err = s.Capture(ctx, Request{Who: "pat"})
+	assert.ErrorContains(t, err, "You have captured 10 pages in the last minute.")
+}
+
+func TestWithCaptureStep(t *testing.T) {
+	assert.True(t, strings.HasPrefix(string(WithCaptureStep([]byte("<p>hi</p>"), 0)), "<script>"), "no head or html tag: the step goes first")
+	assert.Contains(t, string(WithCaptureStep([]byte("<p>hi</p>"), 0)), "var target=1;")
+	got := string(WithCaptureStep([]byte(`<!DOCTYPE html><html lang="en"><body>x</body></html>`), 4))
+	assert.True(t, strings.HasPrefix(got, `<!DOCTYPE html><html lang="en"><script>`))
+	assert.Contains(t, got, "var target=4;")
+}

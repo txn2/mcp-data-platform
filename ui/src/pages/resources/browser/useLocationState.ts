@@ -11,6 +11,8 @@ interface Section {
   onNavigate?: (path: string, opts?: { replace?: boolean }) => void;
   /** The folder an address naming none opens: My Resources, or a project's folder in its tab (#2989). */
   defaultRoot?: string;
+  /** Kept to the default folder: no other library, and its search stays inside it (#2996). */
+  confined?: boolean;
 }
 
 /**
@@ -28,21 +30,22 @@ export function useLocationState(
   emailOf: (id: string) => string,
   externalOf?: (id: string) => ResourceRoot | undefined,
 ) {
-  const { basePath, location, onNavigate, defaultRoot: defaultTab = DEFAULT_ROOT } = section;
-  const view = readLibraryView(location, basePath, defaultTab);
+  const { basePath, location, onNavigate, defaultRoot: defaultTab = DEFAULT_ROOT, confined = false } = section;
+  const read = readLibraryView(location, basePath, defaultTab, confined);
+  const view = confined ? { ...read, within: true } : read;
   const root = rootFor(view.tab, roots, emailOf, externalOf);
 
   const [searchInput, setSearchInput] = useState(view.q);
   const settled = useDebounced(searchInput);
   const [history, setHistory] = useState<{ back: string[]; forward: string[] }>({ back: [], forward: [] });
-  const here = folderPath(basePath, view, defaultTab, view.path);
+  const here = folderPath(basePath, view, defaultTab, view.path, confined);
 
   // A settled query different from the address writes the address; an address
   // different from the box (Back, a link, a folder opened while typing)
   // refills the box. Neither drives the other into a loop.
   useEffect(() => {
     if (settled === view.q) return;
-    onNavigate?.(libraryPath(basePath, { ...view, q: settled }, defaultTab), { replace: true });
+    onNavigate?.(libraryPath(basePath, { ...view, q: settled }, defaultTab, confined), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled]);
   useEffect(() => {
@@ -52,7 +55,8 @@ export function useLocationState(
 
   const go = useCallback(
     (tab: string, path: string) => {
-      const next = folderPath(basePath, { ...view, tab }, defaultTab, path);
+      if (confined && tab !== defaultTab) return;
+      const next = folderPath(basePath, { ...view, tab }, defaultTab, path, confined);
       if (next === here && view.q === "" && view.tag === "") return;
       setHistory((h) => ({ back: [...h.back, here], forward: [] }));
       setSearchInput("");
@@ -77,7 +81,7 @@ export function useLocationState(
   };
 
   const replace = (next: Partial<typeof view>) =>
-    onNavigate?.(libraryPath(basePath, { ...view, ...next }, defaultTab), { replace: true });
+    onNavigate?.(libraryPath(basePath, { ...view, ...next }, defaultTab, confined), { replace: true });
 
   return {
     root,
@@ -86,7 +90,7 @@ export function useLocationState(
     query: view.q,
     /** Whether the search stays in the open folder and beneath it (#2293). */
     within: view.within,
-    setWithin: (within: boolean) => replace({ within }),
+    setWithin: (within: boolean) => (confined ? undefined : replace({ within })),
     searchInput,
     setSearchInput,
     tag: view.tag,
@@ -99,7 +103,7 @@ export function useLocationState(
     canBack: history.back.length > 0,
     canForward: history.forward.length > 0,
     /** The address of the place in view, for the entry a viewer returns to. */
-    address: libraryPath(basePath, { ...view, q: searchInput }, defaultTab),
+    address: libraryPath(basePath, { ...view, q: searchInput }, defaultTab, confined),
   };
 }
 

@@ -9,13 +9,17 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
+	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -120,6 +124,17 @@ type items struct {
 	conns interface {
 		ForPersona(ctx context.Context, personaName string, unrestricted bool) []connreach.Connection
 	}
+	// webhooks reads source summaries without their auth (#2996), handlers
+	// the automations a source starts, catalog a linked table.
+	webhooks webhookSummaries
+	// adminPersona is the library a source naming no persona keeps its files in.
+	adminPersona string
+	handlers     interface {
+		List(ctx context.Context, f scripthandler.Filter) ([]scripthandler.Handler, int, error)
+	}
+	catalog interface {
+		GetDataset(ctx context.Context, ref catalog.Ref) (*catalog.Dataset, error)
+	}
 }
 
 // checker is the portal's read rule for the kinds it governs.
@@ -137,6 +152,13 @@ func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]stri
 			Prompts: p.PromptStore(), AdminRule: isAdmin,
 		}),
 		apps: appstore.New(p.DB()), scripts: scriptstore.New(p.DB()), sites: sitestore.New(p.DB()),
+		webhooks: whsource.NewStore(p.DB(), nil), handlers: scripthandler.View{DB: p.DB()},
+		catalog: catalogstore.New(p.DB()),
+	}
+	// The persona webhookwire writes a source naming none to.
+	it.adminPersona = "admin"
+	if cfg := p.Config(); cfg != nil && cfg.Admin.Persona != "" {
+		it.adminPersona = cfg.Admin.Persona
 	}
 	// A typed nil in an interface is not nil: each store is set only when
 	// the deployment has one.
@@ -200,6 +222,10 @@ func (i *items) one(ctx context.Context, actor project.Actor, kind, id string) (
 		return resourceFolder(actor, id)
 	case project.KindResource:
 		return i.resourceFile(ctx, actor, id)
+	case project.KindWebhookSource:
+		return i.webhookSource(ctx, actor, id)
+	case project.KindDataset:
+		return i.dataset(ctx, actor, id)
 	}
 	return project.Item{}, false
 }
@@ -372,7 +398,7 @@ func (i *items) resourceFile(ctx context.Context, actor project.Actor, id string
 		name = r.Filename
 	}
 	return project.Item{Name: name, Path: "/portal/resources/" + url.PathEscape(r.ID), Facts: map[string]any{
-		"scope": string(r.Scope), "scope_id": r.ScopeID, "path": pathSep + r.Path, "type": r.MIMEType,
+		"scope": string(r.Scope), "scope_id": r.ScopeID, factPath: pathSep + r.Path, "type": r.MIMEType,
 		factOwner: r.UploaderEmail, factUpdatedAt: r.UpdatedAt,
 	}}, true
 }
@@ -397,7 +423,7 @@ func resourceFolder(actor project.Actor, id string) (project.Item, bool) {
 	if name == "" {
 		name = scope + " " + lib.ScopeID
 	}
-	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{"scope": scope, "scope_id": lib.ScopeID, "path": pathSep + path}}, true
+	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{"scope": scope, "scope_id": lib.ScopeID, factPath: pathSep + path}}, true
 }
 
 // libraryPath is where the Resources page opens a folder: the library's tab
@@ -428,10 +454,17 @@ func libraryPath(actor project.Actor, lib resource.ScopeFilter, path string) str
 	return out.String()
 }
 
+// urlSegment escapes one path segment of a portal address.
+func urlSegment(s string) string { return url.PathEscape(s) }
+
+// queryValue escapes one query value of a portal address.
+func queryValue(s string) string { return url.QueryEscape(s) }
+
 // The fact names several kinds share, and the separator of a folder path.
 const (
 	factOwner       = "owner"
 	factDescription = "description"
 	factUpdatedAt   = "updated_at"
+	factPath        = "path"
 	pathSep         = "/"
 )

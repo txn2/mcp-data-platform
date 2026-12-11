@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	_ "github.com/txn2/mcp-data-platform/internal/apidocs" // Swagger API docs
+	"github.com/txn2/mcp-data-platform/internal/blobsheets"
 	"github.com/txn2/mcp-data-platform/internal/buildinfo"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/adminwire"
@@ -319,6 +320,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	if p != nil {
 		selfcall.Install(p.ToolkitRegistry().All(), corshttp.Middleware(mux))
 	}
+	blobsheets.Install() // a content route answers ?sheets= with a workbook's sheets (#2952)
 	thumbs.Start(ctx)
 	defer thumbs.Stop()
 

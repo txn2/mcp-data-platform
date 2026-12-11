@@ -420,3 +420,16 @@ func TestGet_MarksAnUnknownPersona(t *testing.T) {
 	assert.False(t, unknown["web-team"])
 	assert.False(t, unknown[""], "a person is never an unknown persona")
 }
+
+// A link the reader cannot open is counted by kind and never named.
+func TestHiddenLinks(t *testing.T) {
+	links := []Link{
+		{Kind: KindResource, ItemID: "r1"},
+		{Kind: KindResource, ItemID: "r2"},
+		{Kind: KindResource, ItemID: "r3"},
+		{Kind: KindSite, ItemID: "s1"},
+	}
+	items := map[string][]Item{KindResource: {{ID: "r1"}}, KindSite: {{ID: "s1"}}}
+	assert.Equal(t, map[string]int{KindResource: 2}, hiddenLinks(links, items))
+	assert.Equal(t, map[string]int{}, hiddenLinks(nil, nil))
+}

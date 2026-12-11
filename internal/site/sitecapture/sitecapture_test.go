@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
@@ -67,6 +68,7 @@ func (f *fakes) page(_ context.Context, r *site.Route, v *epform.Viewer, view ti
 func newFakes() (*fakes, *Service) {
 	f := &fakes{tree: site.TreeSource, err: map[string]error{}, route: site.Route{Release: &site.Release{Number: 1}}, shot: headless.Shot{Status: http.StatusOK, PageWidth: 390}}
 	s := New(f, f)
+	s.gate = capturegate.New() // a gate of each test's own
 	s.Bind(f, f.page)
 	return f, s
 }
@@ -170,8 +172,8 @@ func TestCapture_Refusals(t *testing.T) {
 func TestCapture_TenAMinuteEach(t *testing.T) {
 	_, s := newFakes()
 	now := time.Now()
-	s.now = func() time.Time { return now }
-	for range perMinute {
+	s.gate.Now = func() time.Time { return now }
+	for range capturegate.PerMinute {
 		_, err := s.Capture(as("pat"), pat, Request{})
 		require.NoError(t, err)
 		now = now.Add(2 * time.Second)
@@ -186,7 +188,7 @@ func TestCapture_TenAMinuteEach(t *testing.T) {
 	now = now.Add(time.Hour)
 	_, err = s.Capture(as("jo"), pat, Request{})
 	require.NoError(t, err)
-	assert.Len(t, s.taken, 1, "only the last minute's people are held")
+	assert.Equal(t, 1, s.gate.Held(), "only the last minute's people are held")
 }
 
 func TestCapture_OneAtATime(t *testing.T) {

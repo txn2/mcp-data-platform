@@ -27,6 +27,8 @@ export const SECTIONS: { title: string; kinds: ProjectKind[]; noun: string }[] =
   { title: "Knowledge pages", kinds: ["knowledge_page"], noun: "knowledge page" },
   { title: "Resources", kinds: ["resource"], noun: "resource" },
   { title: "Resource folders", kinds: ["resource_folder"], noun: "resource folder" },
+  { title: "Webhook sources", kinds: ["webhook_source"], noun: "webhook source" },
+  { title: "Tables", kinds: ["dataset"], noun: "table" },
   { title: "Connections", kinds: ["connection"], noun: "connection" },
   { title: "Prompts", kinds: ["prompt"], noun: "prompt" },
 ];
@@ -61,4 +63,6 @@ export const KIND_LABEL: Record<ProjectKind, string> = {
   resource_folder: "Resource folder",
   prompt: "Prompt",
   connection: "Connection",
+  webhook_source: "Webhook source",
+  dataset: "Table",
 };

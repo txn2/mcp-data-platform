@@ -96,6 +96,11 @@ type Item struct {
 	Name  string         `json:"name"`
 	Path  string         `json:"path,omitempty"`
 	Facts map[string]any `json:"facts"`
+	// Uses is what a linked automation, application or site uses that the
+	// reader may open, and UsesHidden how many more it uses that they may
+	// not (#2996).
+	Uses       []ItemRef `json:"uses,omitempty"`
+	UsesHidden int       `json:"uses_hidden,omitempty"`
 }
 
 // Items resolves linked items for a reader: only those the reader may open by
@@ -112,6 +117,13 @@ type Service struct {
 	Repo  Repo
 	Pages Pages
 	Items Items
+	// Uses works out what the project's linked work uses (#2996); nil
+	// works out nothing.
+	Uses UsesFinder
+	// Unlinked is told of links a project dropped: an unlink, and every link
+	// of a project being deleted, before it goes. A site grant to the
+	// project's team lasts as long as the link (#2910). nil is told nothing.
+	Unlinked func(ctx context.Context, actor Actor, projectID string, links []Link)
 	// Secrets refuses a field value holding a credential.
 	Secrets secretscan.Detector
 	// ConnectionVisible reports whether actor sees a connection by name;
@@ -539,6 +551,13 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) error {
 		}
 		return refused(fmt.Sprintf("project %s has sub-projects; move or delete them first", a.project.Name))
 	}
+	if s.Unlinked != nil {
+		links, err := s.Repo.Links(ctx, []string{id})
+		if err != nil {
+			return err //nolint:wrapcheck // the store says what failed
+		}
+		s.Unlinked(ctx, actor, id, links)
+	}
 	if err := s.Repo.Delete(ctx, id); err != nil {
 		return err //nolint:wrapcheck // the store says what failed
 	}
@@ -668,6 +687,9 @@ func (s *Service) Link(ctx context.Context, actor Actor, id, kind, itemID string
 	if _, err := s.need(ctx, actor, id, RoleMember, "linking an item"); err != nil {
 		return err
 	}
+	if adminLinked(kind) && !actor.Admin {
+		return notAllowed("only an administrator links a " + strings.ReplaceAll(kind, "_", " "))
+	}
 	itemID = strings.TrimSpace(itemID)
 	if !s.canOpen(ctx, actor, kind, itemID) {
 		return refused(fmt.Sprintf("no %s %q that you can open", strings.ReplaceAll(kind, "_", " "), itemID))
@@ -704,6 +726,9 @@ func (s *Service) Unlink(ctx context.Context, actor Actor, id, kind, itemID stri
 		return refused(fmt.Sprintf("%s %q is not linked to this project", kind, itemID))
 	}
 	s.record(ctx, actor, "unlink", id, map[string]any{"kind": kind, "item": itemID})
+	if s.Unlinked != nil {
+		s.Unlinked(ctx, actor, id, []Link{{ProjectID: id, Kind: kind, ItemID: itemID}})
+	}
 	return nil
 }
 

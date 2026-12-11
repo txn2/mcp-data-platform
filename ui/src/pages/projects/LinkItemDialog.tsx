@@ -21,7 +21,14 @@ const CHIPS: { label: string; kind?: ProjectKind }[] = [
   { label: "Knowledge", kind: "knowledge_page" },
   { label: "Prompts", kind: "prompt" },
   { label: "Connections", kind: "connection" },
+  { label: "Tables", kind: "dataset" },
+  { label: "Webhook sources", kind: "webhook_source" },
 ];
+
+/** chipsFor is the chips a person is offered: only an administrator links a webhook source (#2996). */
+export function chipsFor(admin: boolean): typeof CHIPS {
+  return admin ? CHIPS : CHIPS.filter((c) => c.kind !== "webhook_source");
+}
 
 const keyOf = (c: Pick<Candidate, "kind" | "id">) => `${c.kind}/${c.id}`;
 
@@ -36,7 +43,7 @@ function linkedKeys(view: Pick<ProjectView, "items">): Set<string> {
 // search across every kind, narrowed by chips, offering only what the person
 // can open. Several are chosen and added at once; what is already in the
 // project is marked and cannot be chosen again. No one types an id.
-export function LinkItemDialog({ view, kind: initial, onClose }: { view: Pick<ProjectView, "id" | "name" | "items">; kind?: ProjectKind; onClose: () => void }) {
+export function LinkItemDialog({ view, kind: initial, onClose }: { view: Pick<ProjectView, "id" | "name" | "items" | "admin">; kind?: ProjectKind; onClose: () => void }) {
   const link = useLinkItem(view.id);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<ProjectKind | undefined>(initial);
@@ -77,7 +84,7 @@ export function LinkItemDialog({ view, kind: initial, onClose }: { view: Pick<Pr
         <div className="space-y-3">
           <Input type="search" autoFocus aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           <div role="group" aria-label="Kind" className="flex flex-wrap gap-1.5">
-            {CHIPS.map((c) => (
+            {chipsFor(!!view.admin).map((c) => (
               <button
                 key={c.label}
                 type="button"

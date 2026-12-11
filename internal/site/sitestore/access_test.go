@@ -99,11 +99,11 @@ func TestRemoveGrant(t *testing.T) {
 func TestSiteAccess(t *testing.T) {
 	ctx := context.Background()
 	s, mock := newMock(t)
-	cols := []string{"owner_email", "internal_view", "by_email", "by_persona"}
+	cols := []string{"owner_email", "internal_view", "by_email", "by_persona", "teams"}
 
 	mock.ExpectQuery(q("LEFT JOIN site_environments e ON e.site_id = s.id AND e.name = $2")).
 		WithArgs("site_1", "prod", "pat@client.example", "finance-team"). // normalized before it is matched
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("jane@example.com", true, false, true))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("jane@example.com", true, false, true, "{}"))
 	got, err := s.SiteAccess(ctx, "site_1", "prod", "  PAT@Client.Example ", "finance-team")
 	require.NoError(t, err)
 	assert.Equal(t, &site.Access{OwnerEmail: "jane@example.com", InternalView: true, ByPersona: true}, got)

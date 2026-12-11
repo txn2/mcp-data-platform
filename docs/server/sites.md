@@ -556,7 +556,9 @@ The page is drawn in the renderer that draws tiles, with no network of its own, 
 the person asking. Someone the environment does not open for is told the site does
 not exist. Its application endpoints run with writes refused: a GET or HEAD runs, its
 handler's attempt to change anything fails, and any other method answers 405. Ten
-captures a minute for one person, drawn one at a time on each replica.
+captures a minute for one person, drawn one at a time on each replica; an asset's
+capture (`manage_asset action=capture`, #2980) counts against the same ten and waits
+its turn on the same replica.
 
 ## Response headers
 
@@ -1238,8 +1240,8 @@ is left out.
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
 | `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release) |
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
-| `grant` | `email` or `persona`, `level` (`view`; `manage` is for a person, site-wide), and `environments` the view grant opens (none is every private environment) |
-| `revoke` | `email` or `persona` |
+| `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910) |
+| `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
 | `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size`, `full_page`, `resource`. See [Seeing a page](#seeing-a-page) |
@@ -1270,6 +1272,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/access` | `{owner_email, grants, personas}`: each grant's `email` or `persona`, `level` and `environments`, and every persona a share can name |
 | `PUT /api/v1/portal/sites/{site}/access` | `{email? or persona?, level, environments?, notify?}` |
 | `DELETE /api/v1/portal/sites/{site}/access?email=` or `?persona=` | Removes the grant; applies on the next request |
+| `GET /api/v1/portal/sites/{site}/team-grants` | `{grants, projects}`: the site's grants to project teams, and the projects it is linked to that the caller can grant (#2910) |
+| `PUT`, `DELETE /api/v1/portal/sites/{site}/team-grants/{project}` | `{level, environments?}` grants the project's team; `DELETE` removes it |
 | `GET /api/v1/portal/sites/{site}/releases?find=` | The site's releases, newest first. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note, or a path of a file the release itself wrote, holds it, any case (at most 200 characters) (#2895) |
 | `GET /api/v1/portal/sites/{site}/releases/{number}` | One release with its files (none once removed) and `deployments`: every move naming it as `from_release` or `to_release`, newest first, in the environments the caller may open (#2895) |
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |

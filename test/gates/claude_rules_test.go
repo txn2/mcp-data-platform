@@ -319,3 +319,26 @@ func TestDocsDrawDiagramsInMermaid(t *testing.T) {
 		}
 	}
 }
+
+// maxRootClaudeBytes bounds the root CLAUDE.md, which loads into every
+// request in this repository (#2957).
+const maxRootClaudeBytes = 20000
+
+// TestRootClaudeMdStaysScoped fails when the root CLAUDE.md passes
+// maxRootClaudeBytes, naming where new text belongs. The root holds the rules
+// for every change; an area's knowledge loads only when the work reaches it.
+func TestRootClaudeMdStaysScoped(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", claudeFile))
+	require(t, err)
+	if len(body) > maxRootClaudeBytes {
+		t.Errorf("%s is %d bytes, over %d. New text belongs where it loads only when needed: "+
+			"an area's knowledge in a CLAUDE.md in that directory, a rule across directories in .claude/rules/<topic>.md with a paths: pattern, "+
+			"a procedure in a skill under .claude/skills/, a package's purpose in its Go doc comment, configuration in docs/server/. "+
+			"A rule every change needs keeps its number and title here, with its detail moved.", claudeFile, len(body), maxRootClaudeBytes)
+	}
+	for _, scoped := range []string{".claude/rules/acceptance.md", ".claude/rules/configuration.md", ".claude/skills/verify/SKILL.md", "pkg/middleware/CLAUDE.md"} {
+		if _, err := os.Stat(filepath.Join("..", "..", scoped)); err != nil {
+			t.Errorf("%s names %s as where its moved text is, and it is gone: %v", claudeFile, scoped, err)
+		}
+	}
+}

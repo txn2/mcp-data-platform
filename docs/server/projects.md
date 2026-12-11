@@ -1,6 +1,6 @@
 # Projects
 
-A project is where a team keeps one piece of work: a brief, its own knowledge pages, its own Resources folder, a team with roles, and links to the sites, applications, automations, assets, collections, knowledge pages, resource folders, connections and prompts made for it (#2892, #2905). People work with projects in the portal's **Projects** section. Agents use the `manage_project` tool. Both go through one service, so the two surfaces follow the same rules.
+A project is where a team keeps one piece of work: a brief, its own knowledge pages, its own Resources folder, a team with roles, and links to the sites, applications, automations, assets, collections, knowledge pages, resource folders, connections, prompts, webhook sources and catalog tables made for it (#2892, #2905, #2996). People work with projects in the portal's **Projects** section. Agents use the `manage_project` tool. Both go through one service, so the two surfaces follow the same rules.
 
 Projects need a database and nothing else. No configuration turns them on.
 
@@ -40,12 +40,18 @@ Linking does not copy anything and does not grant access. A Member can link an i
 - Connections: the reader's persona.
 - Resources (single files): the file's own library access, checked against the reader's claims.
 - Resource folders: the library's visibility.
+- Webhook sources (kind `webhook_source`, by name): only an administrator links one (#2996). Once linked, the project's team sees the source's summary (its name, input, whether it is on, the requests it accepted in the last 24 hours, when it last wrote events, and how many compaction windows are failing) and nothing it authenticates with: the summary is read without the source's auth column, so no secret is selected, decrypted or returned. Anyone else, linked or not, sees nothing of a source. `GET /api/v1/portal/project-webhook-sources` lists the sources an administrator can link, and answers an empty list to anyone else.
+- Catalog tables (kind `dataset`, by `mcp:dataset:` reference): the catalog's own read rule, the reader's persona reaching the table's connection.
 
 In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. No identifier is typed or shown.
 
 The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
 
 A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` for Global, for example `persona/analyst/reports`. A single file is linked by its resource id (kind `resource`).
+
+### Used by this project's work
+
+A project's work uses things the project may not link: the webhook source an automation's webhook handler names, the connection a call handler watches or a script calls, the tables an automation's runs read, an application's webhook source parts and its database connection, and what its scripts use. The platform works this out from what it records (#2996); a site declares nothing it uses. `manage_project get` and `GET /api/v1/portal/projects/{id}` return it as `uses`: `unlinked`, each dependency the project does not link with the work using it, and `hidden`, how many more the reader cannot open. A dependency the reader cannot open is counted and never named, on the dependency list and on each work item (`uses`, `uses_hidden`).
 
 ### Sub-projects
 
@@ -69,6 +75,14 @@ Each project has a Resources folder of scope `project` (#2989). It is in Resourc
 
 New pages from a project's Knowledge tab ask only for a title and open in the platform's knowledge editor, inside the project; **Edit** on a project page opens the same editor in place, and saving returns to reading the page (#2991). A project page is changed and deleted only by the project's Leads and Members (and administrators): a Viewer, who reads it, is refused a save or delete through every knowledge page route, with "this page belongs to a project, whose pages are changed by its Leads and Members". Knowledge filtered to a project lists the project's own pages first. A change to a project or its team takes effect at once on every replica: each replica holds who reaches which project for a few seconds, and a change is announced on the `projects_changed` channel so every replica drops what it held. Its resources have addresses of the form `mcp://project/<project id>/<path>`. When a project is deleted, its pages are soft-deleted. Its Resources stay, and administrators can move them.
 
+## Site access for the team
+
+A site linked to a project can be opened to the project's team (#2910). Someone who manages the site grants it with `manage_site command=grant site=<site> project=<id>`, with `level` `view` (the default) or `manage`, and for a view grant optionally `environments`. The grant follows the team as it stands: a person added to the team reaches the site on their next request, and a person removed loses it. A view grant reaches everyone on the team, Viewers included. A manage grant reaches only the Leads and Members the team names by email; everyone else on the team gets view. A manage grant covers the whole site, so it takes no environments, and only the site's owner (or an administrator) gives one or changes one. External people are never on a team, so a grant never reaches them.
+
+The site must be linked to the project first, and the person granting must be able to open the project. Unlinking the site from the project removes the grant, and deleting the project removes it too. Each grant, change and removal is audited on the site (`manage_site`, `site_access_grant`/`site_access_revoke`) and noted on the project. `manage_site command=revoke site=<site> project=<id>` removes it: any manager of the site removes a view grant, and a manage grant only the owner or an administrator. `manage_site command=get` lists a site's team grants for those who manage it; the team's people are named only to a reader who can open the project.
+
+The portal routes are `GET /api/v1/portal/sites/{site}/team-grants` (the grants and the projects the site is linked to that the caller could grant), `PUT .../team-grants/{project}` with `{level, environments}`, and `DELETE .../team-grants/{project}`.
+
 ## Fields
 
 An administrator defines the fields every project carries in **Admin > Settings > Projects** (`PUT` and `DELETE /api/v1/admin/project-fields`). Nothing is built in: a client, a billing code, a phase or a due date are all fields an administrator adds.
@@ -89,13 +103,13 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | Command | Does |
 |---------|------|
 | `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any`) |
-| `get` | One project with its role, fields, team, sub-projects, related projects, brief and linked work |
+| `get` | One project with its role, fields, team, sub-projects, related projects, brief, linked work and `uses` |
 | `create` | `name`, `description`, `parent`, `fields` |
 | `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `fields` |
 | `delete` | Deletes a project with no sub-projects |
 | `set_member`, `remove_member` | `email` or `persona`, with `role` |
 | `items` | Linked work, narrowed by `kind` and `query`; `include_sub_projects` adds the sub-projects' work, each item under the nearest project linking it |
-| `link`, `unlink` | `kind` and `item` |
+| `link`, `unlink` | `kind` and `item`; kinds include `webhook_source` (administrators only) and `dataset` |
 | `relate`, `unrelate` | `other`, with an optional `label` |
 | `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`) |
 | `fields` | The fields an administrator defined |
@@ -116,9 +130,10 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
 | `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990) |
 | `GET /api/v1/portal/project-connections` | The connections the reader can link, by name |
+| `GET /api/v1/portal/project-webhook-sources` | The webhook sources an administrator can link, with input and status; an empty list for anyone else (#2996) |
 
 Every change made in the portal writes an audit row with tool name `manage_project` and source `portal`. The row records the action and the project, never field values. Calls an agent makes are audited like any other tool call.
 
 ## Tables
 
-Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987).
+Migration 000300 creates `projects`, `project_members`, `project_fields`, `project_field_values`, `project_links` and `project_relations`. It adds `project_id` and `parent_page_id` to `portal_knowledge_pages`. Migration 000301 adds `show_in_lists` to `project_fields`: a field shown as a column in the sub-projects table (#2987). Migration 000303 admits the `webhook_source` and `dataset` link kinds (#2996). Migration 000304 creates `site_project_grants`, a site's grant to a project's team, removed with the site or the project (#2910).

@@ -21,7 +21,9 @@ export type ProjectKind =
   | "resource_folder"
   | "knowledge_page"
   | "prompt"
-  | "connection";
+  | "connection"
+  | "webhook_source"
+  | "dataset";
 export type ProjectFieldType = "text" | "long_text" | "date" | "link" | "person" | "choice" | "connection";
 
 export interface Project {
@@ -101,6 +103,17 @@ export interface ProjectItem {
   facts: Record<string, unknown>;
 }
 
+/** A thing the project's work uses, with the work using it (#2996). */
+export interface ProjectDependency extends ProjectItem {
+  used_by: { kind: ProjectKind; id: string; name?: string }[];
+}
+
+/** What the project's work uses and does not link; hidden counts what the reader cannot open. */
+export interface ProjectUses {
+  unlinked: ProjectDependency[];
+  hidden: number;
+}
+
 /** One ancestor in the breadcrumb; one the reader cannot open has no name (#2987). */
 export interface ProjectCrumb {
   id?: string;
@@ -138,6 +151,10 @@ export interface ProjectView extends Project {
   related: ProjectRef[];
   brief?: ProjectPage;
   items: Partial<Record<ProjectKind, ProjectItem[]>>;
+  /** Links the reader cannot open, by kind: counted, never named (#2996). */
+  items_hidden?: Partial<Record<ProjectKind, number>>;
+  /** What the project's work uses and does not link (#2996). */
+  uses?: ProjectUses | null;
   sub_projects?: SubProject[];
   ancestors?: ProjectCrumb[];
 }

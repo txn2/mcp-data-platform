@@ -1,0 +1,336 @@
+package projectwire
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
+	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/pkg/catalog"
+	"github.com/txn2/mcp-data-platform/pkg/script"
+)
+
+// uses works out what a project's linked work uses from what the platform
+// records (#2996): an automation's handlers (the webhook source each
+// webhook handler names, the connection each call handler watches), the
+// connections its source names, and the tables its runs read; an
+// application's webhook source parts and database connection, and what its
+// scripts use. A site declares nothing it uses.
+type uses struct {
+	handlers interface {
+		List(ctx context.Context, f scripthandler.Filter) ([]scripthandler.Handler, int, error)
+	}
+	scripts interface {
+		GetByID(ctx context.Context, id string) (*script.Script, error)
+	}
+	apps interface {
+		GetByName(ctx context.Context, name string) (*application.Application, error)
+	}
+	lineage interface {
+		TablesRead(ctx context.Context, scriptIDs []string) (map[string][]string, error)
+	}
+}
+
+// useSet gathers uses, each with the work using it, in the order found.
+type useSet struct {
+	order []string
+	byKey map[string]*project.Use
+}
+
+func (s *useSet) add(kind, id string, by project.ItemRef) {
+	if id == "" {
+		return
+	}
+	key := kind + "\x00" + id
+	u, ok := s.byKey[key]
+	if !ok {
+		u = &project.Use{Kind: kind, ID: id}
+		s.byKey[key] = u
+		s.order = append(s.order, key)
+	}
+	if !slices.Contains(u.By, by) {
+		u.By = append(u.By, by)
+	}
+}
+
+func (s *useSet) list() []project.Use {
+	out := make([]project.Use, 0, len(s.order))
+	for _, k := range s.order {
+		out = append(out, *s.byKey[k])
+	}
+	return out
+}
+
+// Uses is what each linked work item uses.
+func (u *uses) Uses(ctx context.Context, _ project.Actor, work []project.Item) ([]project.Use, error) {
+	set := &useSet{byKey: map[string]*project.Use{}}
+	// scriptsBy is which work items each script's uses are attributed to:
+	// an automation itself, and an application for each of its scripts.
+	scriptsBy := map[string][]project.ItemRef{}
+	for _, w := range work {
+		ref := project.ItemRef{Kind: w.Kind, ID: w.ID}
+		switch w.Kind {
+		case project.KindAutomation:
+			scriptsBy[w.ID] = append(scriptsBy[w.ID], ref)
+		case project.KindApplication:
+			for _, id := range u.application(ctx, set, w.ID, ref) {
+				scriptsBy[id] = append(scriptsBy[id], ref)
+			}
+		}
+	}
+	if len(scriptsBy) == 0 {
+		return set.list(), nil
+	}
+	ids := make([]string, 0, len(scriptsBy))
+	for id := range scriptsBy {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	if err := u.handlerUses(ctx, set, ids, scriptsBy); err != nil {
+		return nil, err
+	}
+	u.sourceUses(ctx, set, ids, scriptsBy)
+	if err := u.tableUses(ctx, set, ids, scriptsBy); err != nil {
+		return nil, err
+	}
+	return set.list(), nil
+}
+
+// application adds an application's own uses and returns its script ids.
+func (u *uses) application(ctx context.Context, set *useSet, name string, ref project.ItemRef) []string {
+	app, err := u.apps.GetByName(ctx, name)
+	if err != nil || app == nil {
+		return nil
+	}
+	set.add(project.KindConnection, app.Connection, ref)
+	var scripts []string
+	for _, p := range app.Parts {
+		switch p.Kind {
+		case application.KindSource:
+			set.add(project.KindWebhookSource, p.ID, ref)
+		case application.KindScript:
+			scripts = append(scripts, p.ID)
+		}
+	}
+	return scripts
+}
+
+// handlerUses adds the webhook source each webhook handler names and the
+// connection each call handler watches.
+func (u *uses) handlerUses(ctx context.Context, set *useSet, ids []string, by map[string][]project.ItemRef) error {
+	handlers, _, err := u.handlers.List(ctx, scripthandler.Filter{ScriptIDs: ids, Limit: scripthandler.MaxListLimit})
+	if err != nil {
+		return fmt.Errorf("reading the handlers of the project's automations: %w", err)
+	}
+	for _, h := range handlers {
+		kind, id := handlerUse(h)
+		for _, ref := range by[h.ScriptID] {
+			set.add(kind, id, ref)
+		}
+	}
+	return nil
+}
+
+// handlerUse is what one handler uses, "" for one that uses nothing.
+func handlerUse(h scripthandler.Handler) (kind, id string) {
+	switch h.Kind {
+	case scripthandler.KindWebhook:
+		return project.KindWebhookSource, h.Target
+	case scripthandler.KindPolicy, scripthandler.KindTransform, scripthandler.KindWatch:
+		conn, _, _ := strings.Cut(h.Target, " ")
+		return project.KindConnection, conn
+	}
+	return "", ""
+}
+
+// sourceUses adds the connections each script's source names literally.
+func (u *uses) sourceUses(ctx context.Context, set *useSet, ids []string, by map[string][]project.ItemRef) {
+	for _, id := range ids {
+		s, err := u.scripts.GetByID(ctx, id)
+		if err != nil || s == nil {
+			continue
+		}
+		for _, conn := range scriptrun.Validate(s.Source).Connections {
+			for _, ref := range by[id] {
+				set.add(project.KindConnection, conn, ref)
+			}
+		}
+	}
+}
+
+// tableUses adds the tables each script's runs read.
+func (u *uses) tableUses(ctx context.Context, set *useSet, ids []string, by map[string][]project.ItemRef) error {
+	if u.lineage == nil {
+		return nil
+	}
+	read, err := u.lineage.TablesRead(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("reading the tables the project's automations read: %w", err)
+	}
+	for _, id := range ids {
+		for _, table := range read[id] {
+			for _, ref := range by[id] {
+				set.add(project.KindDataset, table, ref)
+			}
+		}
+	}
+	return nil
+}
+
+// lineageReads reads the tables scripts' runs read from catalog lineage.
+type lineageReads struct{ db *sql.DB }
+
+// maxTablesPerScript bounds the tables read for one script.
+const maxTablesPerScript = 50
+
+// TablesRead is the dataset references each script's recorded runs read,
+// by script id.
+func (l lineageReads) TablesRead(ctx context.Context, scriptIDs []string) (map[string][]string, error) {
+	refs := make([]string, 0, len(scriptIDs))
+	for _, id := range scriptIDs {
+		refs = append(refs, refscheme.Script+id)
+	}
+	rows, err := l.db.QueryContext(ctx, `
+		SELECT writer_ref, source_ref FROM (
+		  SELECT DISTINCT writer_ref, source_ref,
+		         dense_rank() OVER (PARTITION BY writer_ref ORDER BY source_ref) AS n
+		    FROM catalog_lineage
+		   WHERE writer_kind = 'script' AND writer_ref = ANY($1) AND source_ref LIKE 'mcp:dataset:%'
+		) t WHERE n <= $2 ORDER BY writer_ref, source_ref`, pq.StringArray(refs), maxTablesPerScript)
+	if err != nil {
+		return nil, fmt.Errorf("reading script lineage: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]string{}
+	for rows.Next() {
+		var writer, source string
+		if err := rows.Scan(&writer, &source); err != nil {
+			return nil, fmt.Errorf("reading script lineage: %w", err)
+		}
+		id := strings.TrimPrefix(writer, refscheme.Script)
+		out[id] = append(out[id], source)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading script lineage: %w", err)
+	}
+	return out, nil
+}
+
+// webhookSource is a source's summary, for an administrator and for the
+// team of a project an administrator linked it to; anyone else, and every
+// other surface, gets nothing. Nothing the source authenticates with is read.
+func (i *items) webhookSource(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
+	if i.webhooks == nil || (!actor.Admin && !project.Linked(ctx)) {
+		return project.Item{}, false
+	}
+	got, err := i.webhooks.Summaries(ctx, []string{name}, time.Now())
+	if err != nil {
+		return project.Item{}, false
+	}
+	sum, ok := got[name]
+	if !ok {
+		return project.Item{}, false
+	}
+	it := project.Item{Name: sum.Name, Facts: map[string]any{
+		"input": sum.Input, "status": sum.Health(), "events_last_day": sum.EventsLastDay,
+		"last_event_at": sum.LastEventAt, "automations": i.readers(ctx, name),
+	}}
+	if actor.Admin {
+		it.Path = "/portal/admin/webhooks/" + urlSegment(name)
+	}
+	if lib, ok := i.sourceLibrary(actor, sum.Persona); ok {
+		it.Facts["files"] = "/resources/lib/" + urlSegment(lib) + "/webhooks/" + urlSegment(name)
+	}
+	return it, true
+}
+
+// sourceLibrary is the library a source's files are kept in, when the actor
+// reads it: the source's persona's library for a person holding that
+// persona, and the administrator library for an administrator.
+func (i *items) sourceLibrary(actor project.Actor, persona string) (string, bool) {
+	if persona == "" {
+		return i.adminPersona, actor.Admin && i.adminPersona != ""
+	}
+	return persona, actor.Admin || slices.Contains(actor.Personas, persona)
+}
+
+// readers is the automations whose webhook handlers name a source, by name.
+// A script's definition is readable by everyone signed in.
+func (i *items) readers(ctx context.Context, source string) []string {
+	out := []string{}
+	if i.handlers == nil {
+		return out
+	}
+	handlers, _, err := i.handlers.List(ctx, scripthandler.Filter{Types: []string{scripthandler.KindWebhook}, Search: source, Limit: scripthandler.MaxListLimit})
+	if err != nil {
+		return out
+	}
+	for _, h := range handlers {
+		if h.Target == source && !slices.Contains(out, h.ScriptName) {
+			out = append(out, h.ScriptName)
+		}
+	}
+	return out
+}
+
+// dataset is a catalog table, for a reader whose persona reaches its
+// connection.
+func (i *items) dataset(ctx context.Context, actor project.Actor, ref string) (project.Item, bool) {
+	r, err := catalog.ParseRef(ref)
+	if err != nil || r.Kind != catalog.KindDataset || i.catalog == nil {
+		return project.Item{}, false
+	}
+	if !actor.Admin {
+		if _, ok := i.connection(ctx, actor, r.Connection); !ok {
+			return project.Item{}, false
+		}
+	}
+	ds, err := i.catalog.GetDataset(ctx, r)
+	if err != nil || ds == nil {
+		return project.Item{}, false
+	}
+	owners := make([]string, 0, len(ds.Aspects.Owners))
+	for _, o := range ds.Aspects.Owners {
+		owners = append(owners, o.Owner)
+	}
+	return project.Item{Name: ds.Name, Path: "/portal/knowledge/catalog?ref=" + queryValue(ref), Facts: map[string]any{
+		"connection": r.Connection, "connection_kind": r.ConnectionKind, factPath: r.PathString(),
+		factDescription: ds.Aspects.Description, "owners": owners, factUpdatedAt: ds.UpdatedAt,
+	}}, true
+}
+
+// webhookSources is every source as a linkable item, for an administrator;
+// nobody else links one.
+func (i *items) webhookSources(ctx context.Context, actor project.Actor) []project.Item {
+	out := []project.Item{}
+	if !actor.Admin || i.webhooks == nil {
+		return out
+	}
+	all, err := i.webhooks.AllSummaries(ctx, time.Now())
+	if err != nil {
+		return out
+	}
+	for _, s := range all {
+		out = append(out, project.Item{
+			Kind: project.KindWebhookSource, ID: s.Name, Name: s.Name, Path: "/portal/admin/webhooks/" + urlSegment(s.Name),
+			Facts: map[string]any{"input": s.Input, "status": s.Health()},
+		})
+	}
+	return out
+}
+
+// webhookSummaries is the source summaries a project shows.
+type webhookSummaries interface {
+	Summaries(ctx context.Context, names []string, now time.Time) (map[string]whsource.Summary, error)
+	AllSummaries(ctx context.Context, now time.Time) ([]whsource.Summary, error)
+}

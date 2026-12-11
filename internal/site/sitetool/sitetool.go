@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/siteteam"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
@@ -211,6 +212,9 @@ type Tool struct {
 	// the deployment does neither.
 	Captures *sitecapture.Service
 	Lander   toolkit.ResourceLander
+	// Teams makes, lists and removes grants to a project's team (#2910); nil
+	// where the deployment has none.
+	Teams *siteteam.Service
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -238,7 +242,10 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"to the environment's domains, so it takes effect at once and promote and rollback leave it alone; remove_domain refuses a primary others redirect to. " +
 	"grant shares: level view with email (a person) or persona (everyone holding it, read on every " +
 	"request) and environments (the environments it opens; none is every one); level manage (internal people only, " +
-	"site-wide) publishes, promotes, rolls back, adds domains and shares. Inside a private environment the site reads " +
+	"site-wide) publishes, promotes, rolls back, adds domains and shares. grant with project (a project linked to the site, " +
+	"in place of email or persona) gives its team access as the team stands on each request: view opens the environments " +
+	"named to the whole team; manage manages the site through each Lead and Member the team names by address and opens " +
+	"every environment to the rest of the team; revoke with project removes it, and unlinking the site removes it too. Inside a private environment the site reads " +
 	"/_viewer for who signed in, and when the environment is a part of an application (add_part kind site, part_id " +
 	"\"<site>/<environment>\") its /endpoints/<name> run as that person, so the site decides its own finer rules. " +
 	"OPERATIONS: set_environment with status offline (message, back_at) answers 503 on every address of the environment, with " +
@@ -422,6 +429,13 @@ func schema() map[string]any {
 	if props, ok := out[keyProps].(map[string]any); ok {
 		captureSchema(props)
 		maps.Copy(props, linkfilter.Properties("sites (list)"))
+		// grant and revoke read project as a project's team (#2910).
+		if p, ok := props["project"].(map[string]any); ok {
+			if desc, ok := p[keyDesc].(string); ok {
+				p[keyDesc] = desc + " grant, revoke: the project whose team is given access, in place of email or persona; " +
+					"the project must link the site and you must see it."
+			}
+		}
 	}
 	return out
 }
@@ -615,9 +629,15 @@ func (t *Tool) handlers() map[string]handler {
 		},
 		CmdCrawl: t.crawl,
 		CmdGrant: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+			if in.Project != "" {
+				return t.teamGrant(ctx, a, in)
+			}
 			return s.Grant(ctx, a, in.Site, sitesvc.GrantRequest{Email: in.Email, Persona: in.Persona, Level: in.Level, Environments: in.Environments})
 		},
 		CmdRevoke: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+			if in.Project != "" {
+				return t.teamRevoke(ctx, a, in)
+			}
 			return map[string]any{"revoked": cmp.Or(in.Email, in.Persona)}, s.Revoke(ctx, a, in.Site, in.Email, in.Persona)
 		},
 		CmdRemoveEnvironment: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
@@ -738,6 +758,11 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 	if perms.Manage {
 		if out["grants"], err = t.Service.Store.Grants(ctx, st.ID); err != nil {
 			return nil, fmt.Errorf("listing grants: %w", err)
+		}
+		if t.Teams != nil {
+			if out["team_grants"], err = t.Teams.List(ctx, actor, st.Name); err != nil {
+				return nil, fmt.Errorf("listing team grants: %w", err)
+			}
 		}
 	}
 	return out, nil

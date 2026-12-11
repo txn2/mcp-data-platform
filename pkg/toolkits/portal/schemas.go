@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -127,7 +129,22 @@ var saveAssetSchema = json.RawMessage(`{
 // manageAssetSchema is the JSON Schema for the manage_asset tool input: the
 // asset and collection arguments below, plus the shared content-editing grammar
 // spliced in from pkg/textpatch so it reads identically on manage_prompt.
-var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits, withProjectFilter)
+var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits, withProjectFilter, withCapture)
+
+// withCapture adds capture's arguments (#2980).
+func withCapture(props map[string]any) {
+	props["size"] = map[string]any{
+		schemaType: schemaString, "enum": []string{sitecapture.SizePhone, sitecapture.SizeDesktop},
+		schemaDescription: "capture: the screen, phone (390 px wide) or desktop (1280 px, the default).",
+	}
+	props["slide"] = map[string]any{
+		"oneOf": []any{
+			map[string]any{schemaType: "integer", "minimum": 1},
+			map[string]any{schemaType: schemaString, "pattern": "^(all|[1-9][0-9]*)$"},
+		},
+		schemaDescription: fmt.Sprintf("capture of a slide deck: the slide to draw, counted from 1 (default the first), or \"all\" for one picture per slide, at most %d. A page that is no deck is drawn once.", assetcapture.MaxSlides),
+	}
+}
 
 // withProjectFilter adds list's and list_collections' project filter (#2990).
 func withProjectFilter(props map[string]any) {
@@ -142,10 +159,10 @@ func withFileEdits(props map[string]any) {
 		schemaItems: map[string]any{
 			schemaType: "object", "additionalProperties": false, "required": []string{"path"},
 			"properties": map[string]any{
-				"path":               map[string]any{schemaType: "string", schemaDescription: "The file's path from the site's root."},
+				"path":               map[string]any{schemaType: schemaString, schemaDescription: "The file's path from the site's root."},
 				textpatch.FieldEdits: textpatch.PropertiesMap()[textpatch.FieldEdits],
 				"create":             map[string]any{schemaType: "boolean", schemaDescription: "Add this path as a new file with content, in place of edits. A path the site already holds is refused."},
-				"content":            map[string]any{schemaType: "string", schemaDescription: "The whole content of a file create adds."},
+				"content":            map[string]any{schemaType: schemaString, schemaDescription: "The whole content of a file create adds."},
 			},
 		},
 	}
@@ -156,6 +173,8 @@ const (
 	schemaType        = "type"
 	schemaItems       = "items"
 	schemaDescription = "description"
+	// schemaString is the type of a string argument.
+	schemaString = "string"
 )
 
 // manageAssetSchemaBase holds the manage_asset arguments this toolkit owns.
@@ -166,12 +185,12 @@ var manageAssetSchemaBase = json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view"],
-      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections. Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. (Human feedback on assets is handled by the separate manage_feedback tool.)"
+      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view", "capture"],
+      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections. Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. Look at it: capture (asset_id, optional size, slide and version) draws an HTML asset as the portal shows it to you and returns the picture with the files that did not load, a reference the asset does not declare among them; a slide deck draws one slide or each. (Human feedback on assets is handled by the separate manage_feedback tool.)"
     },
     "asset_id": {
       "type": "string",
-      "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch). The content actions (get_content, outline, locate, stats, diff, patch) also take a site's files by reference: mcp:site:<site>/<environment>/<path> for one file, a path ending in / for a folder, or mcp:site:<site>/<environment> for the whole tree. get_content of a folder or the whole tree returns every text file whole, in path order and from one release, as many as one answer holds: truncated says more remain, read with next_offset as offset and the version it names. On a site file version is the release number, and patch needs manage access to the site and lands only on the default environment, as a new release derived from the current one; promote it with manage_site to reach any other environment."
+      "description": "Asset ID (required for get, update, delete, list_versions, revert, provenance, share, list_shares, verify, unverify, get_content, outline, locate, stats, diff, patch, capture). The content actions (get_content, outline, locate, stats, diff, patch) also take a site's files by reference: mcp:site:<site>/<environment>/<path> for one file, a path ending in / for a folder, or mcp:site:<site>/<environment> for the whole tree. get_content of a folder or the whole tree returns every text file whole, in path order and from one release, as many as one answer holds: truncated says more remain, read with next_offset as offset and the version it names. On a site file version is the release number, and patch needs manage access to the site and lands only on the default environment, as a new release derived from the current one; promote it with manage_site to reach any other environment."
     },
     "rendered": {
       "type": "boolean",

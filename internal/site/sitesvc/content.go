@@ -58,7 +58,7 @@ func (s *Service) Sees(ctx context.Context, actor Actor, st *site.Site, env stri
 // opens it at one of its public domains.
 func (s *Service) grantedTree(ctx context.Context, actor Actor, st *site.Site, env string) (string, error) {
 	if actor.Email != "" && !actor.EmailUnverified {
-		level, err := s.Store.GrantLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
+		level, err := s.Store.HeldLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
 		if err != nil {
 			return "", err //nolint:wrapcheck // read by identity
 		}

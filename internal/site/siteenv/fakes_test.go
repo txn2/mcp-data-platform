@@ -637,6 +637,12 @@ func (m *memStore) Grants(_ context.Context, siteID string) ([]site.Grant, error
 	return out, nil
 }
 
+// HeldLevel is the person's own grant's level; these fakes hold no team
+// grants.
+func (m *memStore) HeldLevel(ctx context.Context, siteID, email string) (string, error) {
+	return m.GrantLevel(ctx, siteID, email)
+}
+
 func (m *memStore) GrantLevel(_ context.Context, siteID, email string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

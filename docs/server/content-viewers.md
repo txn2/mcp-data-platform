@@ -228,8 +228,17 @@ content type renders identically wherever it is opened.
 | Markup | `text/html`, `text/jsx`, `text/markdown` | Sandboxed / sanitized renderers; an HTML asset is framed as `srcdoc`, filling the page under the control row, with Present (fullscreen), Overview (a deck's grid of every slide, asked of the runtime by message) and Export PDF (a download of the document printed by the platform's renderer in its own colors, one page per slide for a deck at each slide's last build step, from `GET .../pdf` beside the content route, #1983) on that row, which is how a slide deck on the served reveal.js runtime is presented (#1767, #1769) | Source editor |
 | Structured text | `application/xml`, `application/yaml` | CodeMirror, read-only, with folding and a wrap toggle | CodeMirror |
 | Code and logs | `application/sql`, `text/x-python`, `text/javascript`, `text/plain` | CodeMirror, read-only, with line numbers and a wrap toggle | CodeMirror |
-| Excel workbook | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Metadata card naming it an Excel workbook, with its size and a download action; there is no in-page preview of the sheets (#1849) | None |
+| Excel workbook | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | Its sheets, read from the content route's `?sheets=1` answer and never fetched whole (#2952): a tab per sheet in workbook order with its row count, a hidden sheet listed last and marked Hidden (a picker in place of the tabs on a phone); the sheet's rows 500 at a time in the table the CSV viewer draws, with search, sorting and the row dialog, numbered as the sheet numbers them and with Previous and Next between pages; values as Excel displays them; the header row the server guesses past title rows, which can be switched off for column letters; each cell comment in a Comments column of its row. An empty sheet says it holds no values, and a workbook that cannot be read (protected with a password, damaged, past a size limit) shows the reason. The download is always beside it | None |
 | Anything else | | Metadata card naming the type and size, with a download action | None |
+
+A workbook's sheets are read by the server, never handed to the browser whole
+(#2952): every content route (a resource, an asset version, a share, a site file)
+answers `?sheets=1` after its own access check with the workbook's sheets (each
+sheet's name, row and column counts) and one page of one sheet as JSON. `sheet`
+names the sheet (the first visible one by default), `row` the row to start from,
+and `rows` the page size (200 by default, at most 1,000). A sheet the workbook does
+not have answers 404 with the sheets it has; a workbook the reader cannot open
+(encrypted, damaged, past a size limit) answers 422 with the reason.
 
 Media types are never edited: the platform stores audio, video and images, it
 does not transcode them.
