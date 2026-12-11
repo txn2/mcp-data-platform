@@ -10,13 +10,14 @@ import (
 // fuzzedParsers are the packages reading untrusted input that #2713 holds to
 // a fuzz target each: SQL, PostgreSQL text forms, webhook paths, events and
 // signatures, archives, map archives, mail, GraphQL, specs, Parquet footers,
-// script format strings and patterns, and authenticator seeds.
+// script format strings and patterns, authenticator seeds, and Excel
+// workbooks (#2952).
 var fuzzedParsers = []string{
 	"internal/pglex", "internal/pgtext", "internal/sqltables", "internal/webhook/jsonpath",
 	"internal/webhook/whevent", "internal/webhook/whauth", "internal/hmacsig", "internal/unarchive",
 	"internal/pmtiles", "internal/imapmail", "internal/mailtrust", "internal/untrusted",
 	"internal/gqlschema", "internal/swagger2", "internal/pathtemplate", "internal/tableparquet",
-	"internal/scriptprintf", "internal/scriptre", "internal/totp",
+	"internal/scriptprintf", "internal/scriptre", "internal/totp", "internal/xlsxread",
 }
 
 var fuzzDecl = regexp.MustCompile(`(?m)^func Fuzz\w+\(f \*testing\.F\)`)

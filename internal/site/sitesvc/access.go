@@ -37,7 +37,7 @@ func (s *Service) PermissionsOf(ctx context.Context, actor Actor, st *site.Site)
 	if actor.Email == "" || actor.EmailUnverified {
 		return Permissions{}, nil
 	}
-	level, err := s.Store.GrantLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
+	level, err := s.Store.HeldLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
 	if err != nil {
 		return Permissions{}, err //nolint:wrapcheck // read by identity
 	}

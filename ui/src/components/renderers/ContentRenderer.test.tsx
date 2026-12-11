@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { ContentRenderer } from "./ContentRenderer";
 
@@ -108,8 +108,19 @@ describe("ContentRenderer routing", () => {
     expect(screen.getByRole("link", { name: /download/i })).toHaveAttribute("href", CONTENT_URL);
   });
 
-  it("offers an Excel workbook for download on a card that names it (#1849)", () => {
-    render(
+  it("opens an Excel workbook as its sheets, read from the content route (#2952)", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          sheets: [{ name: "Sheet1", hidden: false, rows: 2, columns: 2, header_row: 1, comments: [] }],
+          page: { sheet: "Sheet1", from: 1, rows: [{ n: 1, cells: ["Item", "Amount"] }, { n: 2, cells: ["Hosting", "$1,200.00"] }], has_more: false, next: 0 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(
       <ContentRenderer
         contentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         contentUrl={CONTENT_URL}
@@ -118,11 +129,14 @@ describe("ContentRenderer routing", () => {
       />,
     );
 
-    expect(screen.getByText(/no preview for this file type/i)).toBeInTheDocument();
-    expect(screen.getByText(/Excel workbook/)).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: /download/i });
-    expect(link).toHaveAttribute("href", CONTENT_URL);
-    expect(link).toHaveAttribute("download", "sales.xlsx");
+      await waitFor(() => expect(screen.getByText("Hosting")).toBeInTheDocument(), LAZY_RENDERER_WAIT);
+      expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe(`${CONTENT_URL}?sheets=1&row=1&rows=500`);
+      const link = screen.getByRole("link", { name: /download/i });
+      expect(link).toHaveAttribute("href", CONTENT_URL);
+      expect(link).toHaveAttribute("download", "sales.xlsx");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("falls back to the metadata card when a URL family has no URL", () => {

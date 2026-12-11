@@ -285,6 +285,8 @@ type manageAssetInput struct {
 
 	// Status and StatusNote set the asset's status (update action, #2502).
 	statusArgs
+	// Size and Slide say what capture draws (#2980).
+	captureArgs
 	// Note and ExpiresAt describe a verification (verify action, #2503).
 	Note      string `json:"note,omitempty"`
 	ExpiresAt string `json:"expires_at,omitempty"`
@@ -1099,6 +1101,7 @@ func (t *Toolkit) buildActions() map[string]manageActionHandler {
 		actionRevokeShare:      t.handleRevokeShare,
 		actionVerify:           t.handleVerify,
 		actionUnverify:         t.handleUnverify,
+		actionCapture:          t.handleCapture,
 	}
 }
 
@@ -1137,7 +1140,7 @@ func (t *Toolkit) handleManageAsset(ctx context.Context, _ *mcp.CallToolRequest,
 				"share, list_shares, revoke_share, "+
 				"create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections, "+
 				"list_recents, list_favorites, list_trash, restore, verify, unverify, publish_version, unpublish, "+
-				"list_views, run_view",
+				"list_views, run_view, capture",
 			input.Action)), nil, nil
 	}
 	return handler(ctx, input)

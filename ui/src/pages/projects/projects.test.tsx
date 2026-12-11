@@ -7,6 +7,9 @@ import { ProjectFieldsCard } from "@/pages/settings/ProjectFieldsCard";
 import type { ProjectItem, ProjectSummary } from "@/api/portal/hooks/projects";
 import { ProjectsPage, matches, ordered } from "./ProjectsPage";
 import { ProjectPage, readProjectPath } from "./ProjectPage";
+import { sourceFiles } from "./ProjectResources";
+import { chipsFor } from "./LinkItemDialog";
+import { unwritten } from "./ProjectOverview";
 import { inApp, matchesItem, sortItems } from "./ItemSection";
 
 // The Projects pages (#2892) against the same MSW handlers the dev mock
@@ -219,13 +222,60 @@ describe("ProjectPage", () => {
     signIn("j.martinez@example.com", false);
     const onNavigate = vi.fn();
     renderWithQuery(<ProjectPage path="/projects/prj_web/resources" onNavigate={onNavigate} />);
-    // The same browser Resources shows, standing in the project's folder under Projects (#2989).
+    // Kept to the project's folder (#2996): no folder tree, no library group in the path.
     const bar = await screen.findByTestId("path-bar");
-    await waitFor(() => expect(bar).toHaveTextContent("Projects"));
     expect(screen.getByTestId("file-manager")).toBeInTheDocument();
-    expect(screen.getByText("From other libraries")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Folders" })).not.toBeInTheDocument();
+    expect(bar).not.toHaveTextContent("Projects");
+    expect(screen.getByRole("button", { name: "Enclosing folder" })).toBeDisabled();
+    expect(screen.getByText("Linked from elsewhere")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open in Resources" }));
     expect(onNavigate).toHaveBeenCalledWith("/resources/lib/project%3Aprj_web");
+  });
+
+  it("opens a folder of the project's Resources at its own address and walks back to the project", async () => {
+    serve();
+    signIn("j.martinez@example.com", false);
+    const onNavigate = vi.fn();
+    renderWithQuery(<ProjectPage path="/projects/prj_web/resources/designs/logos" onNavigate={onNavigate} />);
+    const bar = await screen.findByTestId("path-bar");
+    expect(bar).toHaveTextContent("designs");
+    expect(bar).toHaveTextContent("logos");
+    fireEvent.click(screen.getByRole("button", { name: "Enclosing folder" }));
+    expect(onNavigate).toHaveBeenCalledWith("/projects/prj_web/resources/designs");
+  });
+
+  it("lists a linked webhook source's files only when the server names their folder", () => {
+    const src = (facts: Record<string, unknown>): ProjectItem => ({ kind: "webhook_source", id: "contact", name: "contact", facts });
+    expect(sourceFiles({ items: { webhook_source: [src({ files: "/resources/lib/web/webhooks/contact" }), src({})] } })).toEqual([
+      { source: src({ files: "/resources/lib/web/webhooks/contact" }), files: "/resources/lib/web/webhooks/contact" },
+    ]);
+  });
+
+  it("shows the brief first, then the work, what it uses, and sub-projects last", async () => {
+    serve();
+    signIn("j.martinez@example.com", false);
+    renderWithQuery(<ProjectPage path="/projects/prj_web" onNavigate={vi.fn()} />);
+    const used = await screen.findByRole("heading", { name: /Used by this project's work/ });
+    const brief = screen.getByRole("heading", { name: "Brief" });
+    const subs = screen.getByRole("heading", { name: /Sub-projects/ });
+    expect(brief.compareDocumentPosition(used) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(used.compareDocumentPosition(subs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("analytics-db")).toBeInTheDocument();
+    expect(screen.getAllByText("1 more you cannot open").length).toBeGreaterThan(0);
+  });
+
+  it("reads an empty brief or the unchanged template as unwritten", () => {
+    expect(unwritten(undefined)).toBe(true);
+    expect(unwritten("  ")).toBe(true);
+    expect(unwritten("**Goal.** What this project is for, and by when.\n\n**Who it is for.**\n\n**Where we are.**\n\n**Decisions.**\n")).toBe(true);
+    expect(unwritten("**Goal.** Launch by Feb 15.")).toBe(false);
+  });
+
+  it("offers webhook sources to link only to an administrator", () => {
+    expect(chipsFor(true).map((c) => c.label)).toContain("Webhook sources");
+    expect(chipsFor(false).map((c) => c.label)).not.toContain("Webhook sources");
+    expect(chipsFor(false).map((c) => c.label)).toContain("Tables");
   });
 
   it("says when a project cannot be opened", async () => {

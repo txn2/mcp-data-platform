@@ -1,0 +1,304 @@
+// Package assetcapture draws a portal asset as a picture (#2980), for the
+// agent that saved it to look at what a person will see.
+//
+// The page is the document the asset's content route served the caller,
+// drawn in the renderer a tile is drawn in at a phone's or a desktop's
+// width. It reaches the platform only through the routes a reader's browser
+// reaches without a session: its declared references (each authorized by the
+// token the content route wrote into its address, the asset's own grant),
+// the served slide and map runtimes and the basemaps. No endpoint, form or
+// API route is reachable, so nothing the page's scripts call can write.
+// Another host is fetched through the renderer's egress guard. The picture
+// is returned and never stored. A person is held to the same minute and the
+// same turn as a capture of a site page (internal/capturegate).
+package assetcapture
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epformcard"
+	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+)
+
+const (
+	drawTimeout = 45 * time.Second
+	// MaxSlides is how many slides one capture draws with slide=all.
+	MaxSlides = 20
+	// slidesPath is where the capture step reports how many slides a deck
+	// has: a request of the page's own origin, answered by the capture.
+	slidesPath = "/__capture/slides/"
+)
+
+// noRenderer is the refusal of a deployment whose renderer does not answer.
+const noRenderer = "Assets cannot be captured: this deployment has no renderer running."
+
+// refused is a capture refused for a reason the caller can act on, as a
+// site capture's refusal is.
+func refused(format string, args ...any) error {
+	return &sitesvc.RefusedError{Msg: fmt.Sprintf(format, args...)}
+}
+
+// Request is an asset document to draw.
+type Request struct {
+	// Document is the HTML the asset's content route served the caller.
+	Document []byte
+	// Size is phone or desktop, desktop when empty.
+	Size string
+	// Slide is the deck's slide to draw, counted from 1; 0 is the first.
+	Slide int
+	// All draws each slide of a deck, at most MaxSlides.
+	All bool
+	// Undeclared is each reference the document names that its asset does
+	// not declare: listed as a load that failed, since it never loads.
+	Undeclared []string
+	// Who is who the capture is counted against.
+	Who string
+}
+
+// Picture is one drawn screen.
+type Picture struct {
+	// Slide is the slide drawn, counted from 1; 0 for a page that is no deck.
+	Slide int `json:"slide,omitempty" example:"3"`
+	// Width and Height are the picture's, in CSS pixels.
+	Width  int `json:"width" example:"390"`
+	Height int `json:"height" example:"844"`
+	// PageWidth and PageHeight are the whole page's.
+	PageWidth  int `json:"page_width" example:"612"`
+	PageHeight int `json:"page_height" example:"2160"`
+	// WiderThanScreen is true for a page that runs off the side of the screen.
+	WiderThanScreen bool `json:"wider_than_screen"`
+	// Failed is each file the page asked for and did not get.
+	Failed []headless.FailedFile `json:"failed"`
+	// Notes says the above in words.
+	Notes []string `json:"notes"`
+
+	Image       []byte `json:"-"`
+	ContentType string `json:"-"`
+}
+
+// Result is a captured asset: one picture, or one per slide.
+type Result struct {
+	Size string `json:"size" example:"phone"`
+	// Slides is how many slides the deck has; 0 for a page that is no deck.
+	Slides   int       `json:"slides"`
+	Pictures []Picture `json:"pictures"`
+	// Notes says what was not drawn.
+	Notes []string `json:"notes"`
+}
+
+// drawer draws a page: headless.Renderer.
+type drawer interface {
+	Shot(ctx context.Context, p headless.Page) (*headless.Shot, error)
+}
+
+// Files answers a page's requests for the platform's own public routes:
+// thumbworker.PublicFiles.
+type Files func(path string, header http.Header) (headless.File, bool)
+
+// Service draws assets. Its renderer is bound once the HTTP server is
+// assembled; until then, and on a deployment with none, every capture is
+// refused saying so.
+type Service struct {
+	gate *capturegate.Gate
+
+	mu     sync.Mutex
+	drawer drawer
+	files  Files
+}
+
+// New returns a service with no renderer, held to the replica's gate.
+func New() *Service { return &Service{gate: capturegate.Shared()} }
+
+var installed = New()
+
+// Default is the replica's service: the one the HTTP server binds and the
+// asset tool captures through.
+func Default() *Service { return installed }
+
+// Bind gives the service the renderer and the platform's public routes.
+func (s *Service) Bind(d drawer, files Files) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drawer, s.files = d, files
+}
+
+func (s *Service) bound() (drawer, Files) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.drawer, s.files
+}
+
+// Capture draws the document req carries.
+func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
+	view, size, ok := sitecapture.Screen(req.Size)
+	if !ok {
+		return nil, refused("size is phone or desktop")
+	}
+	if req.Slide < 0 {
+		return nil, refused("slide is a slide's number, counted from 1, or all")
+	}
+	with, files := s.bound()
+	if with == nil || files == nil {
+		return nil, refused(noRenderer)
+	}
+	done, err := sitecapture.Gated(ctx, s.gate, req.Who)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the gate's refusal is the caller's to read
+	}
+	defer done()
+	j := job{with: with, files: files, req: req, sc: screen{width: view.Width, height: view.Height, phone: view.Phone}}
+	return j.run(ctx, size)
+}
+
+// job is one capture: the renderer, the files the page reaches, the request
+// and the screen it is drawn at.
+type job struct {
+	with  drawer
+	files Files
+	req   Request
+	sc    screen
+}
+
+// run draws the first picture, then, for a deck asked for whole, the rest.
+func (j job) run(ctx context.Context, size string) (*Result, error) {
+	first := max(j.req.Slide, 1)
+	if j.req.All {
+		first = 1
+	}
+	pic, slides, err := j.draw(ctx, first)
+	if err != nil {
+		return nil, err
+	}
+	out := &Result{Size: size, Slides: slides, Pictures: []Picture{pic}, Notes: []string{}}
+	switch {
+	case slides == 0:
+		out.Pictures[0].Slide = 0
+		if j.req.Slide > 1 || j.req.All {
+			out.Notes = append(out.Notes, "This asset is not a slide deck, so it was drawn as one page.")
+		}
+		return out, nil
+	case j.req.Slide > slides:
+		return nil, refused("the deck has %d slides; slide is a number from 1 to %d", slides, slides)
+	case !j.req.All:
+		return out, nil
+	}
+	return out, j.rest(ctx, out)
+}
+
+// rest draws a deck's slides after the first, at most MaxSlides in all.
+func (j job) rest(ctx context.Context, out *Result) error {
+	for n := 2; n <= min(out.Slides, MaxSlides); n++ {
+		pic, _, err := j.draw(ctx, n)
+		if err != nil {
+			return err
+		}
+		out.Pictures = append(out.Pictures, pic)
+	}
+	if out.Slides > MaxSlides {
+		out.Notes = append(out.Notes, fmt.Sprintf("The deck has %d slides; the first %d were drawn. Draw a later one with slide set to its number.", out.Slides, MaxSlides))
+	}
+	return nil
+}
+
+// screen is the viewport a capture is drawn at.
+type screen struct {
+	width, height int
+	phone         bool
+}
+
+// draw draws one screen of the document, a deck at slide n, and reports how
+// many slides the deck has (0 for a page that is no deck).
+func (j job) draw(ctx context.Context, n int) (Picture, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, drawTimeout)
+	defer cancel()
+	var mu sync.Mutex
+	slides := 0
+	page := headless.Page{
+		Document: WithCaptureStep(j.req.Document, n),
+		Files: func(p string, header http.Header) (headless.File, bool) {
+			if count, ok := strings.CutPrefix(p, slidesPath); ok {
+				if v, err := strconv.Atoi(count); err == nil && v >= 0 {
+					mu.Lock()
+					slides = v
+					mu.Unlock()
+				}
+				return headless.File{Status: http.StatusNoContent, ContentType: "text/plain; charset=utf-8"}, true
+			}
+			return j.files(p, header)
+		},
+		// An embedded form is drawn as a card, never loaded: its page would
+		// run the form's script (#2431).
+		Substitute: epformcard.RenderedCard,
+		Ready:      Ready,
+		Width:      j.sc.width,
+		Height:     j.sc.height,
+		Phone:      j.sc.phone,
+		Scale:      1,
+	}
+	shot, err := j.with.Shot(ctx, page)
+	if err != nil {
+		return Picture{}, 0, drawFailed(ctx, err)
+	}
+	mu.Lock()
+	count := slides
+	mu.Unlock()
+	pic := picture(shot, j.sc, j.req.Undeclared)
+	if count > 0 {
+		pic.Slide = n
+	}
+	return pic, count, nil
+}
+
+// picture is what was drawn, with the references that never loaded.
+func picture(shot *headless.Shot, sc screen, undeclared []string) Picture {
+	p := Picture{
+		Width: shot.Width, Height: shot.Height, PageWidth: shot.PageWidth, PageHeight: shot.PageHeight,
+		Failed: []headless.FailedFile{}, Notes: []string{}, Image: shot.Image, ContentType: shot.ContentType,
+	}
+	for _, f := range shot.Failed {
+		if !strings.HasPrefix(f.URL, slidesPath) {
+			p.Failed = append(p.Failed, f)
+		}
+	}
+	for _, ref := range undeclared {
+		p.Failed = append(p.Failed, headless.FailedFile{URL: ref, Reason: "not declared"})
+	}
+	note := func(format string, args ...any) { p.Notes = append(p.Notes, fmt.Sprintf(format, args...)) }
+	if p.WiderThanScreen = shot.PageWidth > sc.width; p.WiderThanScreen {
+		note("The page is wider than the screen: it is %d px wide on a %d px screen.", shot.PageWidth, sc.width)
+	}
+	if n := len(p.Failed); n == 1 {
+		note("1 file did not load.")
+	} else if n > 1 {
+		note("%d files did not load.", n)
+	}
+	if len(undeclared) > 0 {
+		note("The asset names %d reference(s) it does not declare; declare each with references on save_asset or manage_asset update.", len(undeclared))
+	}
+	return p
+}
+
+// drawFailed is why a document was not drawn, as the caller reads it. The
+// renderer's own words are for the log.
+func drawFailed(ctx context.Context, err error) error {
+	slog.WarnContext(ctx, "assets: an asset was not captured", "error", logsan.SanitizeForLog(err.Error()))
+	if errors.Is(err, headless.ErrUnavailable) {
+		return refused(noRenderer)
+	}
+	if ctx.Err() != nil {
+		return refused("The asset did not finish drawing in %d seconds.", int(drawTimeout/time.Second))
+	}
+	return refused("The asset could not be drawn as a page.")
+}

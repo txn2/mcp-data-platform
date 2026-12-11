@@ -197,7 +197,13 @@ func Headers(opts Options) http.Header {
 }
 
 // Serve writes the blob to w, honoring range requests in r.
+//
+// A GET carrying SheetsParam for an Excel workbook is answered with the
+// workbook's sheets as JSON in place of its bytes (#2952).
 func Serve(w http.ResponseWriter, r *http.Request, opts Options) {
+	if serveSheets(w, r, opts) {
+		return
+	}
 	maps.Copy(w.Header(), Headers(opts))
 	w.Header().Set("Accept-Ranges", "bytes")
 	modTime := opts.ModTime

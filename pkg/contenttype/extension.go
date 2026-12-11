@@ -26,6 +26,7 @@ var extensions = map[string]string{
 	Parquet:            ".parquet",
 	DOCX:               ".docx",
 	XLSX:               ".xlsx",
+	XLSM:               ".xlsm",
 	PPTX:               ".pptx",
 	ODT:                ".odt",
 	ODS:                ".ods",

@@ -142,16 +142,29 @@ describe("familyLabel", () => {
 });
 
 describe("an Excel workbook", () => {
-  it("opens on the download card, read from the content URL and never edited (#1849)", () => {
+  it("opens in the workbook viewer, which reads the content URL itself and is never edited (#2952)", () => {
     for (const input of [
       { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
       { contentType: "application/octet-stream", fileName: "sales.xlsx" },
     ]) {
       const entry = resolveRenderer(input);
-      expect(entry.kind).toBe("binary");
+      expect(entry.kind).toBe("workbook");
       expect(entry.contentType).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       expect(entry.source).toBe("url");
       expect(entry.editable).toBe(false);
+      // A surface hands the viewer the endpoint rather than fetching the bytes.
+      expect(entry.readsByRange).toBe(true);
+    }
+  });
+});
+
+describe("a macro-enabled workbook", () => {
+  it("opens in the same viewer, by its type or its extension (#2952)", () => {
+    for (const input of [
+      { contentType: "application/vnd.ms-excel.sheet.macroEnabled.12" },
+      { contentType: "application/octet-stream", fileName: "model.xlsm" },
+    ]) {
+      expect(resolveRenderer(input).kind).toBe("workbook");
     }
   });
 });

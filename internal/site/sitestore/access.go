@@ -105,11 +105,13 @@ func (s *Store) GrantedSiteIDs(ctx context.Context, email, persona string) ([]st
 
 // SiteAccess reads, in one statement, what decides whether a person may open
 // one environment of a site: the owner, the environment's own internal view,
-// and whether a grant to their email or to their persona opens it. It is read
+// and whether a grant to their email or to their persona, or to the team of
+// a project they are on, opens it. It is read
 // on every request and held nowhere, so removing a person, or a change to a
 // persona, takes effect on their next request on every replica.
 func (s *Store) SiteAccess(ctx context.Context, siteID, env, email, persona string) (*site.Access, error) {
 	a := &site.Access{}
+	var teams pq.StringArray
 	err := s.db.QueryRowContext(ctx, `
 		SELECT s.owner_email, COALESCE(e.internal_view, FALSE),
 		       EXISTS (SELECT 1 FROM site_grants g
@@ -117,15 +119,21 @@ func (s *Store) SiteAccess(ctx context.Context, siteID, env, email, persona stri
 		                  AND (g.level = 'manage' OR cardinality(g.environments) = 0 OR $2 = ANY(g.environments))),
 		       EXISTS (SELECT 1 FROM site_grants g
 		                WHERE g.site_id = s.id AND g.persona = ANY(string_to_array($4, '+')) AND $4 <> ''
-		                  AND (cardinality(g.environments) = 0 OR $2 = ANY(g.environments)))
+		                  AND (cardinality(g.environments) = 0 OR $2 = ANY(g.environments))),
+		       ARRAY(SELECT t.project_id FROM site_project_grants t
+		              WHERE t.site_id = s.id AND (t.level = 'manage' OR cardinality(t.environments) = 0 OR $2 = ANY(t.environments))
+		              ORDER BY t.project_id)
 		  FROM sites s
 		  LEFT JOIN site_environments e ON e.site_id = s.id AND e.name = $2
-		 WHERE s.id = $1`, siteID, env, site.NormalizeEmail(email), persona).Scan(&a.OwnerEmail, &a.InternalView, &a.ByEmail, &a.ByPersona)
+		 WHERE s.id = $1`, siteID, env, site.NormalizeEmail(email), persona).Scan(&a.OwnerEmail, &a.InternalView, &a.ByEmail, &a.ByPersona, &teams)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, site.ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read access: %w", err)
 	}
+	// A team grant opening the environment (#2910) is read against the
+	// team as it stands now.
+	teamsOpen(ctx, a, teams, email, persona)
 	return a, nil
 }

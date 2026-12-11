@@ -112,8 +112,11 @@ types, which the section below covers.
 
 A binary file reaches a tool as base64 in `manage_resource`'s `content_base64`,
 or as an upload through the portal's resource library. These are the families
-the platform names and stores an object key for. Images, audio, video, PDF and
-Parquet have a viewer; the rest are offered as a download.
+the platform names and stores an object key for. Images, audio, video, PDF,
+Parquet and Excel workbooks (`.xlsx`, and `.xlsm`, whose macros never run) have a
+viewer; the rest are offered as a download. A workbook is also read by its sheets:
+`fetch` with `sheet` (and `row` to start further down) reads one sheet, and the
+search index holds its cells.
 
 {{BINARY_CONTENT_TYPES}}
 

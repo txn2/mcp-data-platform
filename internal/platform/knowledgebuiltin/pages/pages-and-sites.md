@@ -252,7 +252,12 @@ the platform's tokens.
 Access is per address. **Every address on the pages domain** (the main address and
 each `<site>--<env>`) is private: it asks for the platform's sign-in and opens only
 for administrators, the owner, the people who manage the site and whoever the
-environment is shared with. **Only an added domain can be public**, opening for
+environment is shared with. A site linked to a project can be shared with the
+project's team as one grant (`manage_site command=grant site=... project=<id>`,
+`level=view` or `manage`, `revoke` with `project=` to remove it): it follows the
+team as people join and leave, manage reaches only the Leads and Members named by
+address while everyone else on the team views, a view grant may name
+`environments`, and the grant goes when the project unlinks the site. **Only an added domain can be public**, opening for
 anyone at that hostname; the site builds any sign-in it wants itself. No domain is
 needed for people who sign in. A domain is added private unless `public=true` is
 asked for, and `set_domain hostname=... public=true` (or `false`) changes it later.

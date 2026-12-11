@@ -366,6 +366,9 @@ internal/approval/apprtool -> internal/wirejson
 internal/approval/apprtool -> pkg/middleware
 internal/approval/apprtool -> pkg/toolkit
 internal/bgloop -> pkg/observability
+internal/blobsheets -> internal/wirejson
+internal/blobsheets -> internal/xlsxread
+internal/blobsheets -> pkg/blobserve
 internal/botcheck -> internal/outbound
 internal/botcheck -> pkg/portal/shareguest
 internal/bucketsource -> internal/logsan
@@ -389,6 +392,7 @@ internal/d2render -> pkg/blobserve
 internal/d2render -> pkg/contenttype
 internal/dbobs -> internal/sqltables
 internal/dbobs -> pkg/observability
+internal/docread -> internal/xlsxread
 internal/docread -> pkg/contenttype
 internal/endpoint/epaddr -> internal/application
 internal/endpoint/epaddr -> internal/endpoint/epbinding
@@ -520,6 +524,7 @@ internal/httpobs -> internal/logsan
 internal/httpobs -> pkg/observability
 internal/httpserver -> internal/admin/tablesapi
 internal/httpserver -> internal/apidocs
+internal/httpserver -> internal/blobsheets
 internal/httpserver -> internal/buildinfo
 internal/httpserver -> internal/exporttrunc
 internal/httpserver -> internal/httpobs
@@ -1016,7 +1021,10 @@ internal/httpserver/projectwire -> internal/httpserver/platformfeedbackwire
 internal/httpserver/projectwire -> internal/logsan
 internal/httpserver/projectwire -> internal/personaname
 internal/httpserver/projectwire -> internal/pglisten
+internal/httpserver/projectwire -> internal/platform/catalogstore
 internal/httpserver/projectwire -> internal/platform/connreach
+internal/httpserver/projectwire -> internal/platform/scripthandler
+internal/httpserver/projectwire -> internal/platform/scriptrun
 internal/httpserver/projectwire -> internal/platform/scriptstore
 internal/httpserver/projectwire -> internal/portal/access
 internal/httpserver/projectwire -> internal/portal/externalfiles
@@ -1025,10 +1033,17 @@ internal/httpserver/projectwire -> internal/project
 internal/httpserver/projectwire -> internal/project/linkfilter
 internal/httpserver/projectwire -> internal/project/projecthttp
 internal/httpserver/projectwire -> internal/project/projecttool
+internal/httpserver/projectwire -> internal/refscheme
 internal/httpserver/projectwire -> internal/secretscan
 internal/httpserver/projectwire -> internal/site
 internal/httpserver/projectwire -> internal/site/sitestore
+internal/httpserver/projectwire -> internal/site/sitesvc
+internal/httpserver/projectwire -> internal/site/siteteam
+internal/httpserver/projectwire -> internal/site/sitetool
+internal/httpserver/projectwire -> internal/site/teamgrant
+internal/httpserver/projectwire -> internal/webhook/whsource
 internal/httpserver/projectwire -> pkg/audit
+internal/httpserver/projectwire -> pkg/catalog
 internal/httpserver/projectwire -> pkg/middleware
 internal/httpserver/projectwire -> pkg/persona
 internal/httpserver/projectwire -> pkg/platform
@@ -1163,6 +1178,7 @@ internal/httpserver/sitehttp -> internal/bgloop
 internal/httpserver/sitehttp -> internal/bucketsource
 internal/httpserver/sitehttp -> internal/httpjson
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/capturehttp
+internal/httpserver/sitehttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/typecheckhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitepages
 internal/httpserver/sitehttp -> internal/logsan
@@ -1203,6 +1219,10 @@ internal/httpserver/sitehttp/capturehttp -> internal/httpjson
 internal/httpserver/sitehttp/capturehttp -> internal/site/sitecapture
 internal/httpserver/sitehttp/capturehttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/capturehttp -> internal/wirejson
+internal/httpserver/sitehttp/teamhttp -> internal/httpjson
+internal/httpserver/sitehttp/teamhttp -> internal/site/sitesvc
+internal/httpserver/sitehttp/teamhttp -> internal/site/siteteam
+internal/httpserver/sitehttp/teamhttp -> internal/wirejson
 internal/httpserver/sitehttp/typecheckhttp -> internal/httpjson
 internal/httpserver/sitehttp/typecheckhttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/typecheckhttp -> internal/site/sitetypecheck
@@ -1262,6 +1282,7 @@ internal/httpserver/thumbwire -> internal/httpserver/sitepages
 internal/httpserver/thumbwire -> internal/outbound
 internal/httpserver/thumbwire -> internal/platform/scripttiles
 internal/httpserver/thumbwire -> internal/platform/thumbworker
+internal/httpserver/thumbwire -> internal/portal/assetcapture
 internal/httpserver/thumbwire -> internal/portal/assetrefs
 internal/httpserver/thumbwire -> internal/site
 internal/httpserver/thumbwire -> internal/site/siteconfig
@@ -2493,6 +2514,12 @@ internal/portal/accessreq -> internal/reqlog
 internal/portal/assetbulk -> internal/httpjson
 internal/portal/assetbulk -> internal/portal/access
 internal/portal/assetbulk -> internal/portal/portaldomain
+internal/portal/assetcapture -> internal/capturegate
+internal/portal/assetcapture -> internal/endpoint/epformcard
+internal/portal/assetcapture -> internal/headless
+internal/portal/assetcapture -> internal/logsan
+internal/portal/assetcapture -> internal/site/sitecapture
+internal/portal/assetcapture -> internal/site/sitesvc
 internal/portal/assetlinks -> internal/httpjson
 internal/portal/assetlinks -> internal/logsan
 internal/portal/assetlinks -> internal/portal/access
@@ -2722,6 +2749,7 @@ internal/site/siteaddr -> internal/site
 internal/site/sitebuild/modfetch -> internal/egressguard
 internal/site/sitebuild/modfetch -> internal/outbound
 internal/site/sitebuild/tailwind -> internal/site/sitebuild
+internal/site/sitecapture -> internal/capturegate
 internal/site/sitecapture -> internal/endpoint/epform
 internal/site/sitecapture -> internal/headless
 internal/site/sitecapture -> internal/logsan
@@ -2814,6 +2842,7 @@ internal/site/sitestatus -> internal/site
 internal/site/sitestatus -> internal/untrusted
 internal/site/sitestore -> internal/site
 internal/site/sitestore -> internal/site/siteconfig
+internal/site/sitestore -> internal/site/teamgrant
 internal/site/sitesvc -> internal/application
 internal/site/sitesvc -> internal/approval
 internal/site/sitesvc -> internal/contentenc
@@ -2831,6 +2860,9 @@ internal/site/sitesvc -> internal/site/sitestore
 internal/site/sitesvc -> internal/site/sitetree
 internal/site/sitesvc -> pkg/contenttype
 internal/site/sitesvc -> pkg/textpatch
+internal/site/siteteam -> internal/site
+internal/site/siteteam -> internal/site/sitesvc
+internal/site/siteteam -> internal/site/teamgrant
 internal/site/sitetile/tilepage -> internal/endpoint/epform
 internal/site/sitetile/tilepage -> internal/headless
 internal/site/sitetile/tilepage -> internal/inproc
@@ -2853,6 +2885,7 @@ internal/site/sitetool -> internal/site/sitepatch
 internal/site/sitetool -> internal/site/siterender
 internal/site/sitetool -> internal/site/siterouting
 internal/site/sitetool -> internal/site/sitesvc
+internal/site/sitetool -> internal/site/siteteam
 internal/site/sitetool -> internal/site/sitetraffic
 internal/site/sitetool -> internal/site/sitetree
 internal/site/sitetool -> internal/site/sitetypecheck
@@ -2903,6 +2936,7 @@ internal/site/sitewire -> internal/site/siteprune
 internal/site/sitewire -> internal/site/siterouting
 internal/site/sitewire -> internal/site/sitestore
 internal/site/sitewire -> internal/site/sitesvc
+internal/site/sitewire -> internal/site/siteteam
 internal/site/sitewire -> internal/site/sitetile
 internal/site/sitewire -> internal/site/sitetool
 internal/site/sitewire -> internal/site/sitetraffic
@@ -2913,6 +2947,7 @@ internal/site/sitewire -> pkg/portal/s3adapter
 internal/site/sitewire -> pkg/resource
 internal/site/sitewire -> pkg/searchgate/postgres
 internal/site/sitewire -> pkg/toolkit
+internal/site/teamgrant -> internal/site
 internal/soap -> internal/xmltree
 internal/sourcecheck -> internal/refscheme
 internal/sourcecheck -> pkg/contenttype
@@ -3171,7 +3206,9 @@ pkg/knowledge -> internal/portal/portaldomain
 pkg/knowledge -> internal/producedby
 pkg/knowledge -> internal/refscheme
 pkg/knowledge -> internal/tableavail
+pkg/knowledge -> internal/xlsxread
 pkg/knowledge -> pkg/catalog
+pkg/knowledge -> pkg/contenttype
 pkg/knowledge -> pkg/embedding
 pkg/knowledge -> pkg/memory
 pkg/knowledge -> pkg/portal
@@ -3653,6 +3690,7 @@ pkg/toolkits/portal -> internal/platform/resourceupload
 pkg/toolkits/portal -> internal/platformfeedback
 pkg/toolkits/portal -> internal/portal/access
 pkg/toolkits/portal -> internal/portal/assetbulk
+pkg/toolkits/portal -> internal/portal/assetcapture
 pkg/toolkits/portal -> internal/portal/assetpublish
 pkg/toolkits/portal -> internal/portal/assetrefs
 pkg/toolkits/portal -> internal/portal/assetshare
@@ -3666,8 +3704,10 @@ pkg/toolkits/portal -> internal/portal/portaldomain
 pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
 pkg/toolkits/portal -> internal/project/linkfilter
+pkg/toolkits/portal -> internal/refscheme
 pkg/toolkits/portal -> internal/selfcall
 pkg/toolkits/portal -> internal/site
+pkg/toolkits/portal -> internal/site/sitecapture
 pkg/toolkits/portal -> internal/site/sitepatch
 pkg/toolkits/portal -> internal/sourcecheck
 pkg/toolkits/portal -> internal/toolhelp

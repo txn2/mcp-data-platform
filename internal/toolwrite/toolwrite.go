@@ -293,6 +293,8 @@ var actionTools = map[string]actionRule{
 		"locate", "get_content", "outline", "stats", "diff",
 		"list_shares", "list_collections", "get_collection",
 		"list_recents", "list_favorites", "list_trash", "list_views", "run_view",
+		// capture draws the asset and stores nothing (#2980).
+		"capture",
 	), writes: set(
 		"update", "delete", "revert", "patch", "share", "revoke_share",
 		"create_collection", "update_collection", "delete_collection", "set_sections",

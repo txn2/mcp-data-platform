@@ -63,13 +63,15 @@ export function PathBar({
   onUploadLinks,
   openLinks,
   drop,
+  confined,
 }: {
   root: ResourceRoot;
   path: string;
   query: string;
   /** Whether the search stays in the open folder (#2293); off, it spans every library. */
   within: boolean;
-  onWithin: (within: boolean) => void;
+  /** Absent when the search cannot leave the folder (#2996). */
+  onWithin?: (within: boolean) => void;
   canBack: boolean;
   canForward: boolean;
   onBack: () => void;
@@ -93,6 +95,8 @@ export function PathBar({
   /** How many upload links the caller has open. */
   openLinks?: number;
   drop: CrumbDrop;
+  /** Kept to one folder (#2996): no library group in the path, and the search never leaves it. */
+  confined?: boolean;
 }) {
   const parts = path ? path.split("/") : [];
   const up = parts.length > 0 ? parts.slice(0, -1).join("/") : null;
@@ -128,12 +132,7 @@ export function PathBar({
         data-testid="path-bar"
         className="order-last flex h-[30px] w-full min-w-0 items-center gap-0.5 overflow-hidden rounded-md border bg-muted/50 px-1.5 whitespace-nowrap sm:order-none sm:w-auto sm:flex-1"
       >
-        {groupHead(root) && (
-          <>
-            <span className="px-1 text-muted-foreground">{groupHead(root).slice(1)}</span>
-            <span className="text-muted-foreground/60">/</span>
-          </>
-        )}
+        <GroupHead root={root} confined={confined} />
         <Crumb label={root.label} path="" onOpen={onOpen} drop={drop} muted />
         {parts.map((seg, i) => {
           const at = parts.slice(0, i + 1).join("/");
@@ -151,7 +150,7 @@ export function PathBar({
           </>
         )}
       </nav>
-      <SearchBox query={query} onQuery={onQuery} within={within} onWithin={onWithin} />
+      <SearchBox query={query} onQuery={onQuery} within={within} onWithin={withinToggle(confined, onWithin)} />
       <ViewToggles viewMode={viewMode} onViewMode={onViewMode} preview={preview} onPreview={onPreview} />
       {ownFolderReadOnly(root, canWrite) && (
         <span
@@ -188,6 +187,22 @@ export function PathBar({
  * keep it in the open folder (#2293); off, it spans every folder the caller
  * can open.
  */
+/** GroupHead names the group a library sits in; a confined browser names none (#2996). */
+function GroupHead({ root, confined }: { root: ResourceRoot; confined?: boolean }) {
+  if (confined || !groupHead(root)) return null;
+  return (
+    <>
+      <span className="px-1 text-muted-foreground">{groupHead(root).slice(1)}</span>
+      <span className="text-muted-foreground/60">/</span>
+    </>
+  );
+}
+
+/** withinToggle is the search's This folder only switch, absent when the search cannot leave the folder. */
+function withinToggle(confined: boolean | undefined, onWithin?: (within: boolean) => void) {
+  return confined ? undefined : onWithin;
+}
+
 function SearchBox({
   query,
   onQuery,
@@ -197,7 +212,8 @@ function SearchBox({
   query: string;
   onQuery: (q: string) => void;
   within: boolean;
-  onWithin: (within: boolean) => void;
+  /** Absent when the search cannot leave the folder (#2996). */
+  onWithin?: (within: boolean) => void;
 }) {
   return (
     <>
@@ -212,7 +228,7 @@ function SearchBox({
           className="h-[30px] w-full rounded-md border bg-muted/50 pr-2 pl-7 text-sm outline-none focus:ring-2 focus:ring-ring"
         />
       </label>
-      {(query !== "" || within) && (
+      {onWithin && (query !== "" || within) && (
         <label className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
           <input type="checkbox" checked={within} onChange={(e) => onWithin(e.target.checked)} data-testid="search-within" />
           This folder only

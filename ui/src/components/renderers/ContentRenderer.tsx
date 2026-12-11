@@ -23,6 +23,8 @@ const VideoRenderer = lazy(() => import("./MediaRenderer").then((m) => ({ defaul
 const PdfRenderer = lazy(() => import("./PdfRenderer").then((m) => ({ default: m.PdfRenderer })));
 // Its own chunk too: the Parquet viewer carries hyparquet and its decompressors.
 const ParquetRenderer = lazy(() => import("./ParquetRenderer").then((m) => ({ default: m.ParquetRenderer })));
+// The workbook viewer reads the server's JSON of a workbook's sheets (#2952).
+const WorkbookRenderer = lazy(() => import("./WorkbookRenderer").then((m) => ({ default: m.WorkbookRenderer })));
 const JsxRenderer = lazy(() => import("./JsxRenderer").then((m) => ({ default: m.JsxRenderer })));
 const HtmlRenderer = lazy(() => import("./HtmlRenderer").then((m) => ({ default: m.HtmlRenderer })));
 const MarkdownRenderer = lazy(() => import("./MarkdownRenderer").then((m) => ({ default: m.MarkdownRenderer })));
@@ -124,6 +126,7 @@ function renderFromURL(entry: Resolution, { fileName, contentUrl, sizeBytes }: U
     video: <VideoRenderer {...common} contentType={entry.contentType} />,
     pdf: <PdfRenderer {...common} />,
     parquet: <ParquetRenderer {...common} />,
+    workbook: <WorkbookRenderer {...common} />,
     dotlottie: <LottieRenderer contentUrl={contentUrl} />,
   };
 

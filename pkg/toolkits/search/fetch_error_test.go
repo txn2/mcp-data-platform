@@ -51,3 +51,44 @@ func TestFetch_ProviderErrorTextNeverReachesTheResult(t *testing.T) {
 		}
 	}
 }
+
+// sheetFetcher refuses every reference with a sentence naming the sheet the
+// fetch asked for, which it reads from the request.
+type sheetFetcher struct{ failingFetcher }
+
+func (sheetFetcher) Fetch(context.Context, string, knowledge.Caller) (*knowledge.Document, bool, error) {
+	return nil, true, &knowledge.RefusedError{Msg: `this workbook has no sheet "Q5"; its sheets are "Q1", "Q2"`}
+}
+
+// A sheet the workbook does not have is answered with the reader's own
+// sentence, and a row without a sheet is refused before any read (#2952).
+func TestFetch_SheetArgumentsAreAnsweredInTheCallersTerms(t *testing.T) {
+	tk := New("default", knowledge.NewRouter(nil, nil, sheetFetcher{}))
+	ctx := ctxFor(userAID, userAEmail)
+
+	res, _, err := tk.handleFetch(ctx, &mcp.CallToolRequest{}, fetchInput{Reference: "mcp:resource:x", Sheet: "Q5"})
+	if err != nil || !res.IsError {
+		t.Fatalf("want a tool error, got %+v %v", res, err)
+	}
+	if text := resultText(res); !strings.Contains(text, `its sheets are \"Q1\", \"Q2\"`) {
+		t.Errorf("result text = %q", text)
+	}
+
+	for _, in := range []fetchInput{{Reference: "mcp:resource:x", Row: 4}, {Reference: "mcp:resource:x", Sheet: "Q1", Row: -1}} {
+		res, _, _ = tk.handleFetch(ctx, &mcp.CallToolRequest{}, in)
+		if text := resultText(res); !res.IsError || !strings.Contains(text, "give sheet with it") {
+			t.Errorf("%+v: result = %q", in, text)
+		}
+	}
+}
+
+// resultText is a tool result's first text block, empty when it has none.
+func resultText(res *mcp.CallToolResult) string {
+	if res == nil || len(res.Content) == 0 {
+		return ""
+	}
+	if tc, ok := res.Content[0].(*mcp.TextContent); ok {
+		return tc.Text
+	}
+	return ""
+}

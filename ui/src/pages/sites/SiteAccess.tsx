@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Building2, User, Users } from "lucide-react";
-import { useGrantSite, useRevokeSite, useSetSiteEnvironment, useSiteAccess, type GrantWho, type Site, type SiteGrant } from "@/api/portal/hooks/sites";
+import { useGrantSite, useRevokeSite, useRevokeTeam, useSetSiteEnvironment, useSiteAccess, useSiteTeamGrants, type GrantWho, type Site, type SiteGrant, type TeamGrant } from "@/api/portal/hooks/sites";
 import { useDirectoryUsers } from "@/api/portal/hooks";
 import { ExternalBadge } from "@/components/ExternalBadge";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EVERYONE_INTERNAL, Failure, grantName } from "./SiteParts";
 import { ShareDialog } from "./SiteShare";
+import { TeamGrantDialog, TeamGrantRow } from "./SiteTeams";
 import { day, errorText, orderedEnvironments } from "./siteFormat";
 
 // SiteAccessTab is who reaches the site (#2559, #2604): the people who manage
@@ -21,7 +22,7 @@ export function SiteAccessTab({ site }: { site: Site }) {
   const { data, isLoading, error } = useSiteAccess(site.name, true);
   const revoke = useRevokeSite(site.name);
   const [adding, setAdding] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState<"people" | "team" | null>(null);
   const [changing, setChanging] = useState<SiteGrant | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const own = site.permissions.own;
@@ -29,6 +30,7 @@ export function SiteAccessTab({ site }: { site: Site }) {
     setFailure(null);
     revoke.mutate(who, { onError: (e) => setFailure(errorText(e, "This could not be removed")) });
   };
+  const { teamManagers, teamShares, removeTeam } = useTeams(site.name, setFailure);
   if (error) {
     return (
       <Alert variant="destructive">
@@ -94,19 +96,43 @@ export function SiteAccessTab({ site }: { site: Site }) {
                     </TableCell>
                   </TableRow>
                 ))}
+                {teamManagers.map((g) => (
+                  <TeamGrantRow key={g.project_id} grant={g} envCell={false} canRemove={own} onRemove={() => removeTeam(g)} />
+                ))}
               </TableBody>
             </Table>
           </div>
           {!own && <p className="text-xs text-muted-foreground">Only the owner and administrators add or remove people who manage.</p>}
         </div>
       </SectionCard>
-      <SharedWith site={site} shares={shares} onShare={() => setSharing(true)} onChange={setChanging} onRemove={remove} onFail={setFailure} />
+      <SharedWith
+        site={site}
+        shares={shares}
+        teamShares={teamShares}
+        onShare={() => setSharing("people")}
+        onChange={setChanging}
+        onRemove={remove}
+        onRemoveTeam={removeTeam}
+        onFail={setFailure}
+      />
       {/* Add person and Share open the one dialog (#2587); Add person starts on Can manage where it is offered. */}
       {adding && <ShareDialog site={site} level="manage" onClose={() => setAdding(false)} />}
-      {sharing && <ShareDialog site={site} onClose={() => setSharing(false)} />}
+      {sharing === "people" && <ShareDialog site={site} onTeam={() => setSharing("team")} onClose={() => setSharing(null)} />}
+      {sharing === "team" && <TeamGrantDialog site={site} onPeople={() => setSharing("people")} onClose={() => setSharing(null)} />}
       {changing && <ChangeShareDialog site={site} grant={changing} onClose={() => setChanging(null)} />}
     </>
   );
+}
+
+/** useTeams is the site's grants to project teams, by level, and how one is removed (#2910). */
+function useTeams(site: string, onFail: (t: string | null) => void) {
+  const grants = useSiteTeamGrants(site).data?.grants ?? [];
+  const revoke = useRevokeTeam(site);
+  const removeTeam = (g: TeamGrant) => {
+    onFail(null);
+    revoke.mutate(g.project_id, { onError: (e) => onFail(errorText(e, "The team's access could not be removed")) });
+  };
+  return { teamManagers: grants.filter((g) => g.level === "manage"), teamShares: grants.filter((g) => g.level === "view"), removeTeam };
 }
 
 function AddedCell({ grant }: { grant: SiteGrant }) {
@@ -134,16 +160,20 @@ function EnvBadges({ envs }: { envs: string[] }) {
 function SharedWith({
   site,
   shares,
+  teamShares,
   onShare,
   onChange,
   onRemove,
+  onRemoveTeam,
   onFail,
 }: {
   site: Site;
   shares: SiteGrant[];
+  teamShares: TeamGrant[];
   onShare: () => void;
   onChange: (g: SiteGrant) => void;
   onRemove: (who: GrantWho) => void;
+  onRemoveTeam: (g: TeamGrant) => void;
   onFail: (t: string) => void;
 }) {
   const set = useSetSiteEnvironment(site.name);
@@ -170,7 +200,7 @@ function SharedWith({
           Who else can open each environment, after signing in. A persona share follows the persona: someone who joins it can open the environment on their next visit, and someone who leaves cannot.
           {publicDomains.length > 0 && ` ${publicDomains.join(", ")} ${publicDomains.length === 1 ? "is a public domain and opens" : "are public domains and open"} for anyone; every other address asks for a sign-in.`}
         </p>
-        {shares.length === 0 && internal.length === 0 ? (
+        {shares.length === 0 && teamShares.length === 0 && internal.length === 0 ? (
           <p className="text-sm text-muted-foreground">Not shared with anyone yet.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -184,6 +214,9 @@ function SharedWith({
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {teamShares.map((g) => (
+                  <TeamGrantRow key={g.project_id} grant={g} envCell canRemove onRemove={() => onRemoveTeam(g)} />
+                ))}
                 {shares.map((g) => (
                   <ShareRow key={grantName(g)} grant={g} onChange={() => onChange(g)} onRemove={() => onRemove(g.persona ? { persona: g.persona } : { email: g.email })} />
                 ))}

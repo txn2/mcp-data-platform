@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttiles"
 	"github.com/txn2/mcp-data-platform/internal/platform/thumbworker"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
@@ -74,15 +75,12 @@ func sitePage(p *platform.Platform) thumbworker.SitePage {
 	return rel.Page
 }
 
-// BindCaptures gives the sites of a deployment with a renderer what a page of
-// one is captured with (#2949): a renderer and a gateway of their own, so a
-// capture shares neither with the tiles being drawn.
+// BindCaptures gives a deployment with a renderer what a page is captured
+// with: a portal asset (#2980), and a page of a site where it serves sites
+// (#2949). The renderer and a site gateway are their own, so a capture
+// shares neither with the tiles being drawn.
 func BindCaptures(p *platform.Platform, routes http.Handler) {
 	if p == nil || !p.Config().Thumbnails.IsEnabled() {
-		return
-	}
-	rel, ok := siteRelease(p)
-	if !ok {
 		return
 	}
 	renderer, err := NewRenderer(p.Config())
@@ -91,6 +89,11 @@ func BindCaptures(p *platform.Platform, routes http.Handler) {
 		return
 	}
 	public := thumbworker.PublicFiles(routes)
+	assetcapture.Default().Bind(renderer, assetcapture.Files(public))
+	rel, ok := siteRelease(p)
+	if !ok {
+		return
+	}
 	p.Endpoints().Sites.Captures.Bind(renderer, func(ctx context.Context, route *site.Route, viewer *epform.Viewer, v tilepage.View) headless.Page {
 		return rel.Capture(ctx, route, viewer, v, public)
 	})

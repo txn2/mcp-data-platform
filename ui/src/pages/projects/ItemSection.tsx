@@ -33,11 +33,27 @@ export const COLUMNS: Record<ProjectKind, Column[]> = {
   asset: [{ label: "Type", sort: (it) => kindOrType(it), render: (it) => kindOrType(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
   collection: [{ label: "Type", sort: (it) => kindOrType(it), render: (it) => kindOrType(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
   knowledge_page: [text("Updated by", "updated_by"), date("Updated", "updated_at")],
-  resource: [text("Type", "type"), { label: "Library", sort: (it) => library(it), render: (it) => library(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
-  resource_folder: [{ label: "Library", sort: (it) => library(it), render: (it) => library(it) }],
+  resource: [text("Type", "type"), { label: "Lives in", sort: (it) => library(it), render: (it) => library(it) }, text("Owner", "owner"), date("Updated", "updated_at")],
+  resource_folder: [{ label: "Lives in", sort: (it) => library(it), render: (it) => library(it) }],
   connection: [text("Type", "kind")],
+  webhook_source: [
+    { label: "Input", sort: (it) => fact(it, "input"), render: (it) => INPUT_LABEL[fact(it, "input")] ?? fact(it, "input") },
+    { label: "Status", sort: (it) => fact(it, "status"), render: (it) => STATUS_LABEL[fact(it, "status")] ?? fact(it, "status") },
+    text("Events, 24 h", "events_last_day"),
+    date("Last event", "last_event_at"),
+    { label: "Read by", sort: (it) => readers(it), render: (it) => readers(it) || "Nothing reads it" },
+  ],
+  dataset: [text("Connection", "connection"), text("Description", "description"), { label: "Owners", sort: (it) => owners(it), render: (it) => owners(it) || "—" }],
   prompt: [text("Owner", "owner")],
 };
+
+/** The words a webhook source's input and health are shown in. */
+const INPUT_LABEL: Record<string, string> = { http: "HTTP", imap: "Mail", database: "Database" };
+const STATUS_LABEL: Record<string, string> = { healthy: "Healthy", waiting: "Waiting for its first event", failing: "Failing", disabled: "Turned off" };
+
+const listFact = (it: ProjectItem, k: string): string => (Array.isArray(it.facts?.[k]) ? (it.facts[k] as unknown[]).map(String).join(", ") : "");
+const readers = (it: ProjectItem) => listFact(it, "automations");
+const owners = (it: ProjectItem) => listFact(it, "owners");
 
 function kindOrType(it: ProjectItem): string {
   return it.kind === "collection" ? "Collection" : fact(it, "type") || KIND_LABEL[it.kind];
@@ -79,6 +95,9 @@ export function ItemSection({
   onUnlink,
   onLink,
   list,
+  detail,
+  hidden = 0,
+  linkLabel = "Link",
 }: {
   title: string;
   kinds: ProjectKind[];
@@ -89,6 +108,12 @@ export function ItemSection({
   onLink?: () => void;
   /** The portal's list of this kind, filtered to the project (#2990). */
   list?: { label: string; path: string };
+  /** A line under an item's name, such as a site's access for the team (#2910). */
+  detail?: (it: ProjectItem) => ReactNode;
+  /** Linked items of these kinds the reader cannot open: counted, never named (#2996). */
+  hidden?: number;
+  /** The words on the section's add button. */
+  linkLabel?: string;
 }) {
   const columns = COLUMNS[kinds[0]!];
   const [sort, setSort] = useState<{ col: number; asc: boolean }>({ col: -1, asc: true });
@@ -119,7 +144,7 @@ export function ItemSection({
           )}
           {onLink && (
             <Button variant="ghost" size="sm" onClick={onLink}>
-              Link
+              {linkLabel}
             </Button>
           )}
         </span>
@@ -148,6 +173,7 @@ export function ItemSection({
                   <span className="font-medium">{it.name}</span>
                 )}
                 {fact(it, "description") && <div className="line-clamp-1 text-xs text-muted-foreground">{fact(it, "description")}</div>}
+                {detail?.(it)}
               </TableCell>
               {columns.map((c) => (
                 <TableCell key={c.label}>{c.render(it)}</TableCell>
@@ -163,6 +189,7 @@ export function ItemSection({
           ))}
         </TableBody>
       </Table>
+      {hidden > 0 && <p className="border-t px-4 py-2 text-xs text-muted-foreground">{hidden} more you cannot open</p>}
     </section>
   );
 }

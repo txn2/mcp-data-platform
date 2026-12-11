@@ -14,8 +14,9 @@
 // by what the writer declared:
 //
 //   - Text, when the family is textual, when a PDF extractor is bound and the
-//     bytes are a PDF, or when the bytes are a zip container whose members
-//     carry text (which is what a .docx, .xlsx, .pptx, .odt, .ods and .odp are).
+//     bytes are a PDF, when the bytes are an Excel workbook (read by sheet,
+//     internal/xlsxread), or when the bytes are a zip container whose members
+//     carry text (which is what a .docx, .pptx, .odt, .ods and .odp are).
 //   - Image, for a raster picture, which a model looks at directly and no
 //     amount of extraction improves.
 //   - Opaque, when nothing here reads the family. The bytes are not text and
@@ -41,6 +42,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/txn2/mcp-data-platform/internal/xlsxread"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 )
 
@@ -161,8 +163,16 @@ func (r *Reader) Read(ctx context.Context, mimeType, name string, body []byte, l
 	switch {
 	case bytes.HasPrefix(body, pdfMagic):
 		return r.readPDF(ctx, body, limit)
+	case isZipContainer(body) && xlsxread.IsWorkbook(body):
+		// A workbook reads as its sheets, not as its parts in archive
+		// order (#2952): the text of most cells sits in a separate part
+		// that a parts reader may never reach.
+		res, _ := readWorkbook(ctx, body, limit, SheetView{})
+		return res
 	case isZipContainer(body):
 		return readArchive(body, limit)
+	case xlsxread.IsProtected(body) && workbookNamed(mimeType, name):
+		return Result{Form: FormOpaque, Note: workbookNote(xlsxread.ErrProtected)}
 	}
 
 	// Otherwise resolve the type through the platform's own detector, which

@@ -141,6 +141,12 @@ function view(s: Stored): ProjectView {
     related: s.related.map((r) => ({ id: r.other, name: store.get(r.other)?.summary.name ?? r.other, label: r.label })),
     brief: s.pages[0],
     items: itemsOf(s),
+    items_hidden: p.id === "prj_web" ? { resource: 1 } : {},
+    // What the work reads and the project does not link (#2996): one named, one counted.
+    uses:
+      p.id === "prj_web"
+        ? { unlinked: [{ kind: "connection", id: "analytics-db", name: "analytics-db", facts: {}, used_by: [{ kind: "site", id: "acme-www", name: "acme-www" }] }], hidden: 1 }
+        : { unlinked: [], hidden: 0 },
   };
 }
 

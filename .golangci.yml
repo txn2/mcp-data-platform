@@ -623,6 +623,14 @@ linters:
         linters:
           - revive
         text: "max-public-structs"
+      # A site's grant to a project's team is one contract (#2910): the grant
+      # as a manager sees it, the request that makes one, the project a grant
+      # may name, and the service. Each is a value the tool and the portal
+      # routes carry.
+      - path: internal/site/siteteam/
+        linters:
+          - revive
+        text: "max-public-structs"
       # Keeping API catalog specs current is one contract (#2469): a change
       # report and the operations, changes and callers it is made of, a spec's
       # watch and a change record, an upstream warning, and the views the

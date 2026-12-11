@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Failure, grantOpens } from "./SiteParts";
+import { ShareKind } from "./SiteTeams";
 import { bareAddress, envAddress, errorText, orderedEnvironments } from "./siteFormat";
 
 // ShareDialog is the one way to give someone access to a site (#2587, #2604):
@@ -65,7 +66,20 @@ function useShare(site: Site, startLevel: ShareLevel, env: string | undefined, o
   };
 }
 
-export function ShareDialog({ site, env, level: startLevel = "view", onClose }: { site: Site; env?: string; level?: ShareLevel; onClose: () => void }) {
+export function ShareDialog({
+  site,
+  env,
+  level: startLevel = "view",
+  onTeam,
+  onClose,
+}: {
+  site: Site;
+  env?: string;
+  level?: ShareLevel;
+  /** Switches to sharing with a project's team (#2910); absent where that is not offered. */
+  onTeam?: () => void;
+  onClose: () => void;
+}) {
   const sh = useShare(site, startLevel, env, onClose);
   // Any persona on the deployment can be given an environment, not only the
   // sharer's own, so the list comes from the site's access, not /share-personas.
@@ -79,6 +93,7 @@ export function ShareDialog({ site, env, level: startLevel = "view", onClose }: 
           <DialogTitle>Share {site.name}</DialogTitle>
           <DialogDescription>People sign in with their platform account first</DialogDescription>
         </DialogHeader>
+        {onTeam && <ShareKind team={false} onPick={(team) => team && onTeam()} />}
         <div className="min-w-0 space-y-4">
           <div className="space-y-2">
             <p className="text-sm font-medium">People or personas</p>

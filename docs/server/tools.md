@@ -636,7 +636,8 @@ whichever form the file admits rather than describing it. One file, one form:
 | --- | --- |
 | Text (markdown, CSV, JSON, SQL, source, SVG) | its contents in `document.body` |
 | PDF | its extracted text in `document.body` |
-| An Office document (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`) or any zip | its text parts in `document.body`, each under a banner naming the part and its size, followed by an inventory of the members that were not rendered. An Office document is a zip of XML parts, and the parts are what an agent reproducing it as a template needs |
+| An Excel workbook (`.xlsx`, `.xlsm`) | its sheets as text in `document.body` (#2952): first every sheet's name with its row and column counts, then each sheet as a table with row numbers and column letters, cell values as the sheet shows them (dates as dates, shared strings resolved), and the comments on the rows shown. Every sheet gets its first rows before the rest of the budget goes to the sheets in order, so a large first sheet does not hide the others. `sheet` reads one sheet alone and `row` reads it from that row; a sheet cut short says the row to continue from. A sheet name the workbook does not have is refused, naming the sheets it has, and `sheet` on a file that is not a workbook is refused. A workbook the reader cannot open (encrypted, damaged, past a size limit) is returned as bytes with the reason |
+| Another Office document (`.docx`, `.pptx`, `.odt`, `.ods`, `.odp`) or any zip | its text parts in `document.body`, each under a banner naming the part and its size, followed by an inventory of the members that were not rendered. An Office document is a zip of XML parts, and the parts are what an agent reproducing it as a template needs |
 | An image | an MCP `image` content block, which a model looks at directly |
 | Anything else | an MCP `resource` content block carrying the bytes, for the client's own tools to open |
 
@@ -646,6 +647,9 @@ whole file by with no limit.
 
 The same reader feeds the content index, so a PDF and a presentation are found
 by `search` on words that appear only inside them, not on their filename alone.
+A workbook is indexed by its sheets' cells; migration 000302 makes the index read
+every stored workbook again, since one indexed before it was indexed by its raw
+XML parts.
 A picture is indexed on its metadata: there is no text in it to find.
 
 PDF text is read by PDFium compiled to WebAssembly and run under wazero. It is
@@ -868,8 +872,10 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `action` | string | Yes | - | Action to perform: list, get, update, delete, search, patch, locate, get_content, outline, stats, diff, share, list_shares, revoke_share, list_recents, list_favorites, list_trash, restore, list_views, run_view, verify, unverify, publish_version, unpublish (verify needs the Can verify assets permission or an administrator, #2503; publish_version and unpublish need the owner, an administrator or an editor, #2510) |
-| `asset_id` | string | Conditional | - | Required for get, update, delete, share, list_shares, and every content action |
+| `action` | string | Yes | - | Action to perform: list, get, update, delete, search, patch, locate, get_content, outline, stats, diff, share, list_shares, revoke_share, list_recents, list_favorites, list_trash, restore, list_views, run_view, verify, unverify, publish_version, unpublish, capture (verify needs the Can verify assets permission or an administrator, #2503; publish_version and unpublish need the owner, an administrator or an editor, #2510) |
+| `asset_id` | string | Conditional | - | Required for get, update, delete, share, list_shares, capture, and every content action |
+| `size` | string | No | desktop | For capture: `phone` (390 by 844 CSS pixels) or `desktop` (1280 by 800) |
+| `slide` | integer or string | No | 1 | For capture of a slide deck: the slide to draw (an integer, or its digits as a string), or `"all"` for one picture per slide, at most 20 |
 | `asset_ids` | array | No | - | Several assets at once in place of `asset_id`, for update, delete and share (#2507; at most 500). Each asset is acted on as its own call would be, with its own permission check, and nothing changes on one you may not act on. The result lists `applied` and `skipped`, each skipped asset with its `reason`: an asset you cannot open, or that does not exist, reads `not found or no access`. A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email. A JSON string is refused by the schema |
 | `add_tags` | array | No | - | Tags to add (update) without replacing the ones an asset carries; a tag it already carries in another case keeps the asset's spelling. With `asset_ids`, added to every asset |
 | `remove_tags` | array | No | - | Tags to remove (update), in any case, leaving the asset's other tags |
@@ -877,7 +883,7 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 | `status_note` | string | No | - | Note shown with the status (update) |
 | `note` | string | No | - | What was checked (verify, #2503), shown with the Verified badge |
 | `expires_at` | string | No | never | When the Verified badge is removed (verify): a date (the end of that day in UTC) or an RFC 3339 time. The person who verified and the owner are reminded a week before |
-| `version` | integer | No | the newest | For publish_version, the version the asset's readers are served while the owner and editors keep reading the newest (#2510); for revert, the version to restore |
+| `version` | integer | No | the newest | For publish_version, the version the asset's readers are served while the owner and editors keep reading the newest (#2510); for revert, the version to restore; for capture, the version to draw (default the one the caller is served) |
 | `content` | string | No | - | New content (for update; replaces the whole body) |
 | `name` | string | No | - | New name (for update) |
 | `description` | string | No | - | New description (for update) |
@@ -902,6 +908,7 @@ The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, 
 
 **Actions:**
 
+- **capture** (#2980): Draws an HTML asset (a page or a slide deck) in the platform's renderer as the caller sees it, and returns the pictures with what did not load, so an agent can look at what it made. The caller must be able to open the asset, and is refused exactly as `get` refuses them; `version` draws an older version they can open. The document is read through the content route the viewer reads, then drawn in the renderer that draws thumbnails: it reaches the platform's served runtimes, declared references and basemaps and nothing else of the platform, so no endpoint runs and nothing is written, and any other host goes through the renderer's egress guard. Each picture names the slide, its size and the page's size, whether the page is wider than the screen, and each load that failed with its reason; an `mcp://` or `mcp:asset:` reference the document names without declaring it is listed as failed, `not declared`. A deck at `slide` past its last slide is refused; `slide` on a page that is not a deck draws it once and says so. Nothing is stored. It counts against the same ten captures a minute as `manage_site capture`, drawn one at a time on each replica.
 - **list**: Page the assets you can open in `scope` (your own by default) with metadata, narrowed by `owners`, `tags` and `content_type`; `total` counts every match
 - **get**: Retrieve full asset metadata by ID (the metadata row, not the body)
 - **update**: Change name, description, tags, version retention, or replace the whole content. A version pushed past `max_versions` is deleted along with its stored content, which is what makes the setting worth reaching for on an asset a schedule rewrites; see [Version retention](../portal/assets.md#version-retention)

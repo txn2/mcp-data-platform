@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
@@ -73,4 +74,22 @@ func TestContentRef_Refusals(t *testing.T) {
 	res, _, _ := tk.updateFrom(ctx, manageAssetInput{AssetID: "a", ContentRef: "mcp:resource:page"})
 	assert.Contains(t, resultText(t, res), "no resource library")
 	assert.Contains(t, bulkArgsRefusal(manageAssetInput{ContentRef: "mcp:resource:page"}), "one asset at a time")
+}
+
+// TestContentRef_ReadInTheCanonicalForm: a file uploaded with the deployment's
+// display scheme is read as content sent in the call is, with every reference
+// in the canonical mcp: form, so the references it declares match it (#2995).
+func TestContentRef_ReadInTheCanonicalForm(t *testing.T) {
+	require.NoError(t, refscheme.Configure("acme", ""))
+	t.Cleanup(func() { _ = refscheme.Configure("", "") })
+	const uploaded = `<link rel="stylesheet" href="acme://global/brand/site.css"><p>filed</p>`
+	tk, _, ctx := fileToolkit(0)
+	tk.SetContentFiles(func(context.Context, string, int64) (string, error) { return uploaded, nil })
+
+	text, err := tk.contentFrom(ctx, "", "mcp:resource:page", false)
+	require.NoError(t, err)
+	assert.Equal(t, `<link rel="stylesheet" href="mcp://global/brand/site.css"><p>filed</p>`, text)
+
+	assert.Empty(t, unnamedRefs(text, "text/html", []string{"mcp://global/brand/site.css"}),
+		"the declared reference matches the stored content")
 }

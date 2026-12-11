@@ -381,6 +381,9 @@ type Store interface {
 	SiteAccess(ctx context.Context, siteID, env, email, persona string) (*Access, error)
 	Grants(ctx context.Context, siteID string) ([]Grant, error)
 	GrantLevel(ctx context.Context, siteID, email string) (string, error)
+	// HeldLevel is the level a person holds: their own grant's, or manage
+	// through a manage team grant (#2910).
+	HeldLevel(ctx context.Context, siteID, email string) (string, error)
 	// SetGrant adds a person or persona, or changes their grant.
 	SetGrant(ctx context.Context, siteID string, g *Grant) error
 	// RemoveGrant removes the grant to an email or, with email "", a persona.

@@ -118,6 +118,9 @@ const (
 	DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	// XLSX is the canonical type for Excel workbooks.
 	XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	// XLSM is the canonical type for Excel workbooks that may carry macros,
+	// which the platform never runs (#2952).
+	XLSM = "application/vnd.ms-excel.sheet.macroenabled.12"
 	// PPTX is the canonical type for PowerPoint presentations.
 	PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 	// ODT is the canonical type for OpenDocument text documents.

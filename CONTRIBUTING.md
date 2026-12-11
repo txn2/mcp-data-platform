@@ -221,7 +221,7 @@ The rule for the directory:
 
 ## Project Structure
 
-An abridged map; `CLAUDE.md` carries the full package listing.
+An abridged map. Each package's fuller description is in a `CLAUDE.md` in its own directory (`pkg/<name>/CLAUDE.md`, `internal/<name>/CLAUDE.md`), beside the code it describes (#2957).
 
 ```
 mcp-data-platform/

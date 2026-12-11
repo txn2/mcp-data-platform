@@ -100,12 +100,16 @@ const description = "Projects: a team's place for a piece of work and everything
 	"(people by email and personas, each a lead, member or viewer), the fields an administrator defines for every project " +
 	"(a client, a cost center: set with fields={\"<field id>\": \"value\"}, listed by command=fields), a brief and other " +
 	"knowledge pages, a Resources folder (manage_resource scope=project scope_id=<project id>), linked work (sites, " +
-	"applications, automations, assets, collections, resource folders, knowledge pages, prompts, connections), related " +
+	"applications, automations, assets, collections, resource folders, knowledge pages, prompts, connections, webhook " +
+	"sources, catalog tables), related " +
 	"projects, and sub-projects up to three levels deep. A team on a project is a team on every sub-project below it; a " +
 	"sub-project's own entry for someone wins. Linking an item opens it to nobody: each reader sees only the linked items " +
 	"its own rules let them open. Viewers read; members link, write pages and the Resources folder and set team-visible " +
 	"fields; leads change the team, name, status, parent and leads-only fields, and delete a project with no sub-projects. " +
 	"A project you are on no team of is answered as missing. Never put a credential in a field: it is refused. " +
+	"get also returns uses: what the linked automations and applications use (webhook sources their handlers name, " +
+	"connections their sources call, tables their runs read) that the project does not link, each named only when you " +
+	"may open it and counted otherwise. Only an administrator links a webhook source. " +
 	"Start with list, then get for the brief and the linked work by kind."
 
 // The JSON Schema words the input schema is written in.
@@ -136,7 +140,7 @@ func schema() map[string]any {
 			"persona": str("set_member, remove_member: the persona (or email)."),
 			"role":    map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
 			"kind":    map[string]any{kType: tString, kEnum: project.Kinds, kDescription: "link, unlink, projects_of: the item's kind. items: only this kind."},
-			"item":    str("link, unlink, projects_of: the item's id (a site's or application's name, an asset's, resource's or prompt's id, a resource folder's path, a connection's name)."),
+			"item":    str("link, unlink, projects_of: the item's id (a site's or application's name, an asset's, resource's or prompt's id, a resource folder's path, a connection's name, a webhook source's name, a catalog table's mcp:dataset:(kind,connection,path) reference)."),
 			"other":   str("relate, unrelate: the other project's id."),
 			"label":   str("relate: how the projects are related, e.g. \"same client\"."),
 			"query":   str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
