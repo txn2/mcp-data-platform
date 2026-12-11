@@ -136,6 +136,29 @@ func TestForget(t *testing.T) {
 	Forget("api", "never-seen")
 }
 
+func TestForgetBefore(t *testing.T) {
+	reset()
+	t.Cleanup(reset)
+	at := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return at }
+	Observe("api", "older", Unreachable)
+	Observe("api", "newer", Unreachable)
+	Observe("api", "any", Unreachable)
+	ForgetBefore("api", "older", at.Add(time.Second))
+	ForgetBefore("api", "newer", at.Add(-time.Second))
+	ForgetBefore("api", "any", time.Time{})
+	ForgetBefore("api", "never-seen", at)
+	if _, ok := State("api", "older"); ok {
+		t.Error("a state recorded before the announcement was kept")
+	}
+	if s, _ := State("api", "newer"); s != Unreachable {
+		t.Errorf("a state recorded after the announcement read %q", s)
+	}
+	if _, ok := State("api", "any"); ok {
+		t.Error("a zero announcement kept a state")
+	}
+}
+
 // TestTransitionsAreLoggedNamingTheConnection is #2442's first criterion: a
 // call that finds a connection's credential refused writes one WARN record
 // naming it, with from_state, to_state and reason; its recovery writes one

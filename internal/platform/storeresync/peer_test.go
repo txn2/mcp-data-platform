@@ -3,6 +3,7 @@ package storeresync
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,6 +71,25 @@ func TestUpsertedForgetsTheSavedConnectionsState(t *testing.T) {
 	}
 	if s, _ := connstate.State("api", "unread-2444"); s != connstate.AuthFailed {
 		t.Errorf("a failed read changed the state to %q", s)
+	}
+}
+
+// A state a call found after the peer's save was announced is the saved
+// connection's: applying the announcement keeps it, and drops one found
+// before (#2444). The probe that took the connection on from the store and
+// found it unreachable used to read as configured once the announcement landed.
+func TestUpsertedKeepsAStateFoundAfterTheAnnouncement(t *testing.T) {
+	reg, _ := peerRig(t, "before-2444", "after-2444")
+	config := map[string]any{"base_url": "https://x.example.com"}
+	connstate.Observe("api", "before-2444", connstate.AuthFailed)
+	connstate.Observe("api", "after-2444", connstate.Unreachable)
+	Upserted(reg, nil, "api", "before-2444", Read{Found: true, Config: config, Announced: time.Now().Add(time.Minute)})
+	Upserted(reg, nil, "api", "after-2444", Read{Found: true, Config: config, Announced: time.Now().Add(-time.Minute)})
+	if s, seen := connstate.State("api", "before-2444"); seen {
+		t.Errorf("a state found before the announcement was kept: %q", s)
+	}
+	if s, _ := connstate.State("api", "after-2444"); s != connstate.Unreachable {
+		t.Errorf("a state found after the announcement read %q, want unreachable", s)
 	}
 }
 

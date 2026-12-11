@@ -131,6 +131,12 @@ def test_it():
 	require.NoError(t, err)
 	assert.Empty(t, got, "a test's return is not main's")
 
+	const calling = source + "\ndef test_main():\n    return main()\n"
+	_, err = Exec(&starlark.Thread{Name: "t"}, "s", calling, starlark.StringDict{}, Hooks{MainReturned: hook, Entry: "test_main"})
+	require.NoError(t, err)
+	require.Len(t, got, 1, "a main a test calls hands its value over")
+	got = nil
+
 	_, err = Exec(&starlark.Thread{Name: "t"}, "s", source, starlark.StringDict{},
 		Hooks{MainReturned: hook, Handler: &Handler{Name: "handle", Args: starlark.Tuple{starlark.None}}})
 	require.NoError(t, err)

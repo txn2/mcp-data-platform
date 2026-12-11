@@ -153,20 +153,22 @@ func TestIssue1681_OAuthStatusAgreesWithTheStoredVocabulary(t *testing.T) {
 // ticket's secondary defect. An authorization_code connection saved without a
 // client id reported that oauth2.client_id was required when auth_mode was
 // "oauth2_client_credentials" -- two names the connection does not carry, which
-// sent the operator looking for a misconfiguration that did not exist.
+// sent the operator looking for a misconfiguration that did not exist. The
+// client may now be left empty under this grant until it is registered
+// (#3016), so the refusal read here is the one for a missing token endpoint.
 func TestIssue1681_RefusalNamesTheModeAndGrantTheConnectionCarries(t *testing.T) {
 	c := connect(t)
 	name := issue1681Name("refusal")
 	cfg := issue1681Canonical(name)
-	delete(cfg, "oauth_client_id")
+	delete(cfg, "oauth_token_url")
 
 	status, body := issue1681Register(t, c, name, cfg)
 	if status != http.StatusBadRequest {
-		t.Fatalf("saving a connection with no client id: HTTP %d, want 400 (%v)", status, body)
+		t.Fatalf("saving a connection with no token endpoint: HTTP %d, want 400 (%v)", status, body)
 	}
 	detail, _ := body["detail"].(string)
 	for _, want := range []string{
-		"oauth_client_id is required",
+		"oauth_token_url is required",
 		`auth_mode is "oauth"`,
 		`oauth_grant is "authorization_code"`,
 	} {

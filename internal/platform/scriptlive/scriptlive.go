@@ -54,8 +54,11 @@ type Live struct {
 	progress  *script.RunProgress
 	// version moves on every change, so a reader that already wrote a
 	// snapshot can tell there is nothing new to write.
-	version   uint64
-	result    json.RawMessage
+	version uint64
+	result  json.RawMessage
+	// returned is whether result is what main() returned rather than what
+	// platform.result set (#3012).
+	returned  bool
 	maxResult int
 	now       func() time.Time
 }
@@ -140,6 +143,15 @@ func (l *Live) Result() json.RawMessage {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.result
+}
+
+// ResultReturned reports whether the result is what main() returned (#3012),
+// not a value platform.result set: a test that called main() holds that
+// value as main's return.
+func (l *Live) ResultReturned() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.returned
 }
 
 // Bindings are the platform members this package provides, keyed by the
@@ -262,7 +274,7 @@ func (l *Live) MainReturned(value starlark.Value) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.result = encoded
+	l.result, l.returned = encoded, true
 	l.version++
 	return nil
 }

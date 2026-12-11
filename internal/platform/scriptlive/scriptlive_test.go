@@ -153,6 +153,7 @@ func TestMainReturned(t *testing.T) {
 	require.NoError(t, d.SetKey(starlark.String("rows"), starlark.MakeInt(3)))
 	require.NoError(t, l.MainReturned(d))
 	assert.JSONEq(t, `{"rows":3}`, string(l.Result()))
+	assert.True(t, l.ResultReturned(), "the result is main's return")
 	text, _ := l.Log()
 	assert.Empty(t, text, "nothing to say when the return is the result")
 
@@ -160,6 +161,7 @@ func TestMainReturned(t *testing.T) {
 	require.NoError(t, run(t, set, `platform.result({"a": 1})`))
 	require.NoError(t, set.MainReturned(d))
 	assert.JSONEq(t, `{"a":1}`, string(set.Result()), "platform.result wins")
+	assert.False(t, set.ResultReturned(), "platform.result set the result")
 	text, _ = set.Log()
 	assert.Contains(t, text, IgnoredReturn)
 

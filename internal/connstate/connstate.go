@@ -150,6 +150,23 @@ func Forget(kind, connection string) {
 	delete(state, key{kind, connection})
 }
 
+// ForgetBefore is Forget for a peer's save announced at announced: only a
+// state recorded before the announcement is dropped. A call made after it
+// ran on what the save stored, since this replica takes a connection on from
+// the store when a call reaches it before the announcement is applied, and
+// what that call found is the saved connection's state. Applying the
+// announcement after such a call used to drop the state it had just found,
+// which then read as configured until the next call (#2444). A zero
+// announced drops any state, as Forget does.
+func ForgetBefore(kind, connection string, announced time.Time) {
+	mu.Lock()
+	defer mu.Unlock()
+	k := key{kind, connection}
+	if e, ok := state[k]; ok && (announced.IsZero() || e.at.Before(announced)) {
+		delete(state, k)
+	}
+}
+
 // known reports whether s is a state this package defines.
 func known(s string) bool {
 	return s == Healthy || s == Unreachable || s == AuthFailed

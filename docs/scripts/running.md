@@ -503,7 +503,10 @@ the same cap and the same JSON rule (#3012), so `return {"total": total}` and
 `platform.result({"total": total})` hand back the same thing. When the run has
 already set a result with `platform.result`, the returned value is ignored and
 the run's log ends with a line saying so: a run hands back one value. A test's
-return and an endpoint handler's return are not the run's result.
+return and an endpoint handler's return are not the run's result. A test that
+calls `main()` reads what it returned in `testing.outputs().result`, as the run
+would hand it back, and a test asserting on `main()`'s return has read that
+result.
 
 `run_script`, `manage_script command=get_run`, a draft, and the portal's run
 routes all carry it as `result`. Over HTTP the run route can wait for it:

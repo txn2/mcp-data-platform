@@ -79,7 +79,9 @@ func (p *produced) register(r *reads) {
 	if p.state != nil {
 		r.produce(stateID, "the staged state")
 	}
-	if len(p.live.Result()) > 0 {
+	// A result main() returned reached the test as main's return, which is
+	// what it asserts on; one platform.result set is read off the outputs.
+	if len(p.live.Result()) > 0 && !p.live.ResultReturned() {
 		r.produce(resultID, "platform.result")
 	}
 	for _, pub := range p.publishes {
