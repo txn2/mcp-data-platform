@@ -550,7 +550,10 @@ It returns the picture, the files that did not load, and whether the page is wid
 than the screen. `size` is `phone` (390 pixels) or `desktop` (the default),
 `full_page` draws down to 5,000 pixels, and `resource` files the picture in a folder
 the caller can write to. A path the site does not have draws its Not found page and
-says so.
+says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
+`/app` and hands `#/orders/42` to the page's own script, so a single-page
+application's inner screens are captured. The fragment never reaches what serves
+the page.
 
 The page is drawn in the renderer that draws tiles, with no network of its own, as
 the person asking. Someone the environment does not open for is told the site does
@@ -755,6 +758,12 @@ succeeds and lists `warnings` for a file directly under it, and for a template t
 `site.data.<name>` with no such folder (#2960); the release's page shows them to the people
 who manage the site. A site with no `_layouts/` folder is
 served exactly as published.
+
+`blank` and `empty` are Liquid's keywords as Shopify defines them (#3009): `{% if
+x == blank %}` holds for an unset value, `nil`, `false`, an empty or all-space
+string, and an empty list or map; `x == empty` for an empty string, list or map.
+Either side of the comparison may be the keyword, in `if`, `elsif` and `unless`,
+and in an included or rendered template too.
 
 A rendered release holds two trees: the output, which is all the gateway reads, and
 the source, which is what `mcp:site:` references address and what someone who manages
@@ -1125,7 +1134,11 @@ HTML, SVG, JavaScript and XML in a mount are sent as downloads, so a media folde
 cannot become a second, unreviewed site.
 
 Mounting publishes the folder: whoever mounts must manage the site and be able to
-read the folder, and its files are then public at a public domain. A file in a
+read the folder, and its files are then public at a public domain. A folder that
+holds no file yet is mounted by someone who may write to it, by the rule an upload
+there meets (#3007), so a site can mount the folder its uploads will land in and
+serve each file from the moment it is filed; anyone else mounts only a folder that
+is there. A file in a
 mounted folder is refused deletion (`manage_resource delete`, or `DELETE
 /api/v1/resources/{id}` answering 409) unless forced (`force=true`).
 

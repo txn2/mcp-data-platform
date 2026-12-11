@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +64,11 @@ func TestStore_ProjectRecord(t *testing.T) {
 	all, err := s.All(ctx)
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
+	mock.ExpectQuery(`FROM projects WHERE parent_id = ANY\(\$1\)`).WithArgs(pq.Array([]string{"prj_0", "prj_9"})).WillReturnRows(projectRow())
+	children, err := s.Children(ctx, []string{"prj_0", "prj_9"})
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	assert.Equal(t, "prj_1", children[0].ID)
 
 	mock.ExpectQuery("UPDATE projects SET name").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(time.Now()))
 	require.NoError(t, s.Update(ctx, p))

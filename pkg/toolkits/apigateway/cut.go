@@ -22,6 +22,9 @@ func fitToBudget(out *InvokeOutput, in InvokeInput, budget int, hasExport bool, 
 	if text, ok := fitList(out, in, budget, hasExport, plan); ok {
 		return text, true
 	}
+	if text, ok := fitInner(out, in, budget, hasExport); ok {
+		return text, true
+	}
 	return fitPrefix(out, in, budget, hasExport)
 }
 
@@ -37,6 +40,29 @@ func fitList(out *InvokeOutput, in InvokeInput, budget int, hasExport bool, plan
 		return fits
 	}
 	if _, ok := listcut.Fit(whole.Body, in.Query, plan, render); !ok {
+		*out = whole
+		return nil, false
+	}
+	return text, true
+}
+
+// fitInner cuts the list a list body's first item holds, when not even that
+// item fits (#3015). It reports false, leaving out as it found it, when there
+// is no such list or not even one of its elements fits.
+func fitInner(out *InvokeOutput, in InvokeInput, budget int, hasExport bool) ([]byte, bool) {
+	whole, exportTool := *out, ""
+	if hasExport {
+		exportTool = exportToolName
+	}
+	var text []byte
+	if _, ok := listcut.FitInner(whole.Body, func(c listcut.Cut, inner listcut.Inner) bool {
+		*out = whole
+		applyCut(out, in, c, budget, hasExport)
+		out.Hint = inner.Hint(c.Shown, budget, exportTool)
+		var fits bool
+		text, fits = inlinefit.RenderWithin(out, budget)
+		return fits
+	}); !ok {
 		*out = whole
 		return nil, false
 	}

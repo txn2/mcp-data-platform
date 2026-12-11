@@ -15,6 +15,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 // RefreshInput collects the parameters of a refresh_token grant.
@@ -67,10 +68,24 @@ type RefreshResult struct {
 // body-encoding path is unaffected by the URL-encoding bug
 // because url.Values.Encode() is standard form encoding (which
 // the IdP URL-decodes back to the raw secret server-side).
+//
+// A client id or secret naming a stored secret is filled for this request
+// (#3016), and an error never repeats either value.
 func Refresh(ctx context.Context, in RefreshInput) (*RefreshResult, error) {
 	if err := validateRefreshInput(in); err != nil {
 		return nil, err
 	}
+	ctx, cfg, err := in.Config.filled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in.Config = cfg
+	res, err := refreshFilled(ctx, in)
+	return res, redacted(ctx, err)
+}
+
+// refreshFilled makes the refresh request with the client credentials filled.
+func refreshFilled(ctx context.Context, in RefreshInput) (*RefreshResult, error) {
 	req, err := buildRefreshRequest(ctx, in)
 	if err != nil {
 		return nil, err
@@ -79,7 +94,7 @@ func Refresh(ctx context.Context, in RefreshInput) (*RefreshResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := postRefresh(client, req, in.Config.TokenURL)
+	body, err := postRefresh(ctx, client, req, in.Config.TokenURL)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +155,7 @@ func buildRefreshRequest(ctx context.Context, in RefreshInput) (*http.Request, e
 // oauth2.RetrieveError-shaped error on non-200 so the existing
 // classify/sanitize pipeline downstream continues to work
 // unchanged.
-func postRefresh(client *http.Client, req *http.Request, tokenURL string) ([]byte, error) {
+func postRefresh(ctx context.Context, client *http.Client, req *http.Request, tokenURL string) ([]byte, error) {
 	start := time.Now()
 	tokenHost := logsan.SanitizeForLog(urlHost(tokenURL))
 	// #nosec G107 G704 -- request URL is the operator-authored OAuth token
@@ -149,7 +164,7 @@ func postRefresh(client *http.Client, req *http.Request, tokenURL string) ([]byt
 	// and a hard timeout.
 	resp, err := client.Do(req)
 	if err != nil {
-		slog.Warn("connoauth: refresh: transport error",
+		slog.WarnContext(ctx, "connoauth: refresh: transport error",
 			logKeyTokenURLHost, tokenHost, "error", logsan.SanitizeForLog(err.Error()))
 		return nil, fmt.Errorf("connoauth: refresh: token request: %w", err)
 	}
@@ -162,19 +177,23 @@ func postRefresh(client *http.Client, req *http.Request, tokenURL string) ([]byt
 		return nil, fmt.Errorf("connoauth: refresh: read body: %w", err)
 	}
 	if int64(len(body)) > maxTokenResponseBytes {
-		slog.Warn("connoauth: refresh: response exceeds size cap",
+		slog.WarnContext(ctx, "connoauth: refresh: response exceeds size cap",
 			logKeyTokenURLHost, tokenHost, "limit_bytes", maxTokenResponseBytes)
 		return nil, fmt.Errorf("connoauth: refresh: response exceeds %d-byte cap (likely misbehaving IdP)", maxTokenResponseBytes)
 	}
 	if resp.StatusCode != http.StatusOK {
-		slog.Warn("connoauth: refresh: non-200 from token endpoint",
+		// An identity provider may echo the client id or secret in its
+		// refusal; a value filled from a stored secret is replaced before
+		// the body reaches the log, the error or anything reading it (#3016).
+		body = secretref.FromContext(ctx).Bytes(body)
+		slog.WarnContext(ctx, "connoauth: refresh: non-200 from token endpoint",
 			logKeyTokenURLHost, tokenHost,
 			"status", resp.StatusCode,
 			"duration", time.Since(start),
 			"body_excerpt", trimBody(body))
 		return nil, retrieveErrorFromBody(resp, body)
 	}
-	slog.Info("connoauth: refresh: success",
+	slog.InfoContext(ctx, "connoauth: refresh: success",
 		logKeyTokenURLHost, tokenHost,
 		"duration", time.Since(start),
 		"body_len", len(body))

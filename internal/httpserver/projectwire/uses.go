@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/project"
@@ -18,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/script"
+	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
 // uses works out what a project's linked work uses from what the platform
@@ -39,12 +41,22 @@ type uses struct {
 	lineage interface {
 		TablesRead(ctx context.Context, scriptIDs []string) (map[string][]string, error)
 	}
+	// conns is the deployment's connections, and toolKind the connection
+	// kind a tool reaches, which together name a use's connection by kind
+	// and name (#2999): a trino_query on "warehouse" is the Trino
+	// warehouse, not an S3 connection of the same name. Either nil names
+	// a connection by its name alone.
+	conns    func(ctx context.Context) []connreach.Connection
+	toolKind func(tool string) string
 }
 
 // useSet gathers uses, each with the work using it, in the order found.
 type useSet struct {
 	order []string
 	byKey map[string]*project.Use
+	// conns is the deployment's connections, read once per set.
+	conns  []connreach.Connection
+	listed bool
 }
 
 func (s *useSet) add(kind, id string, by project.ItemRef) {
@@ -112,7 +124,7 @@ func (u *uses) application(ctx context.Context, set *useSet, name string, ref pr
 	if err != nil || app == nil {
 		return nil
 	}
-	set.add(project.KindConnection, app.Connection, ref)
+	u.addConnection(ctx, set, app.Connection, []string{postgres.Kind}, ref)
 	var scripts []string
 	for _, p := range app.Parts {
 		switch p.Kind {
@@ -135,6 +147,12 @@ func (u *uses) handlerUses(ctx context.Context, set *useSet, ids []string, by ma
 	for _, h := range handlers {
 		kind, id := handlerUse(h)
 		for _, ref := range by[h.ScriptID] {
+			if kind == project.KindConnection {
+				// A call handler names its connection and operations, not
+				// its kind: every connection of the name is listed.
+				u.addConnection(ctx, set, id, nil, ref)
+				continue
+			}
 			set.add(kind, id, ref)
 		}
 	}
@@ -160,9 +178,11 @@ func (u *uses) sourceUses(ctx context.Context, set *useSet, ids []string, by map
 		if err != nil || s == nil {
 			continue
 		}
-		for _, conn := range scriptrun.Validate(s.Source).Connections {
+		report := scriptrun.Validate(s.Source)
+		for _, conn := range report.Connections {
+			kinds := u.kindsVia(report.ConnectionVia[conn])
 			for _, ref := range by[id] {
-				set.add(project.KindConnection, conn, ref)
+				u.addConnection(ctx, set, conn, kinds, ref)
 			}
 		}
 	}

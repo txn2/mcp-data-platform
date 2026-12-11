@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/retention"
+	"github.com/txn2/mcp-data-platform/internal/platform/schemagate"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -2607,6 +2608,12 @@ func (p *Platform) buildEnrichmentConfig() middleware.EnrichmentConfig {
 	cfg.ConnectionsForURN = func(reference string) []string {
 		return connscope.RefConnections(p.toolkitRegistry.All(), reference)
 	}
+	// A table a statement names without its catalog or schema is read in
+	// the default namespace of the connection it ran on (#3018).
+	cfg.TableNamespace = func(connection string) (catalog, schema string, ok bool) {
+		ns, ok := schemagate.TrinoDescriber{Toolkits: p.toolkitRegistry}.Namespace(connection)
+		return ns.Catalog, ns.Schema, ok
+	}
 
 	if p.config.Enrichment.SessionDedup.IsEnabled() {
 		cfg.SessionCache = p.sessions.StartCache(
@@ -3387,7 +3394,7 @@ func (p *Platform) flushEnrichmentState() {
 	ctx := context.Background()
 	flushed := 0
 	for sessionID, tables := range exported {
-		state := map[string]any{"enrichment_dedup": tables}
+		state := map[string]any{dedup.StateKey: tables}
 		if err := store.UpdateState(ctx, sessionID, state); err != nil {
 			slog.Debug("shutdown: failed to flush enrichment state",
 				"session_id", sessionID, logKeyError, err)
@@ -3416,7 +3423,7 @@ func (p *Platform) loadPersistedEnrichmentState() {
 
 	loaded := 0
 	for _, sess := range sessions {
-		dedupRaw, ok := sess.State["enrichment_dedup"]
+		dedupRaw, ok := sess.State[dedup.StateKey]
 		if !ok {
 			continue
 		}

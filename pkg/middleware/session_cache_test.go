@@ -1,6 +1,10 @@
 package middleware
 
 import (
+	"context"
+	"errors"
+	"maps"
+	"sync"
 	"testing"
 	"time"
 
@@ -269,5 +273,154 @@ func TestSessionEnrichmentCache_ConcurrentAccess(_ *testing.T) {
 
 	for range cacheTestGoroutines {
 		<-done
+	}
+}
+
+// fakeShared is the shared dedup state over one map, standing for the session
+// rows every replica reads and writes.
+type fakeShared struct {
+	mu      sync.Mutex
+	rows    map[string]map[string]SentTableEntry
+	loads   int
+	saves   int
+	loadErr error
+	saveErr error
+}
+
+func (f *fakeShared) LoadSent(_ context.Context, id string) (map[string]SentTableEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.loads++
+	if f.loadErr != nil {
+		return nil, f.loadErr
+	}
+	out := map[string]SentTableEntry{}
+	maps.Copy(out, f.rows[id])
+	return out, nil
+}
+
+func (f *fakeShared) SaveSent(_ context.Context, id string, sent map[string]SentTableEntry) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saves++
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	if f.rows == nil {
+		f.rows = map[string]map[string]SentTableEntry{}
+	}
+	f.rows[id] = sent
+	return nil
+}
+
+// TestSharedDedup_AnotherReplicaReadsWhatOneSent: two caches over one shared
+// state stand for two replicas; a table one sent the session is sent to it
+// as far as the other knows, once the other refreshes (#3020).
+func TestSharedDedup_AnotherReplicaReadsWhatOneSent(t *testing.T) {
+	ctx := context.Background()
+	rows := &fakeShared{}
+	a := NewSessionEnrichmentCache(time.Hour, time.Hour)
+	b := NewSessionEnrichmentCache(time.Hour, time.Hour)
+	a.SetShared(rows.LoadSent, rows.SaveSent)
+	b.SetShared(rows.LoadSent, rows.SaveSent)
+
+	a.refresh(ctx, "s1", []string{"memory.default.orders"})
+	a.MarkSent("s1", "memory.default.orders", 70)
+	a.publish(ctx, "s1")
+
+	if b.WasSentRecently("s1", "memory.default.orders") {
+		t.Fatal("replica b knew of the table before reading the shared state")
+	}
+	b.refresh(ctx, "s1", []string{"memory.default.orders"})
+	if !b.WasSentRecently("s1", "memory.default.orders") {
+		t.Fatal("replica b does not know the table replica a sent the session")
+	}
+	if got := b.GetTokenCount("s1", "memory.default.orders"); got != 70 {
+		t.Errorf("token count = %d, want 70 from replica a", got)
+	}
+
+	// b sends a second table; its write keeps the first.
+	b.MarkSent("s1", "memory.default.customers", 30)
+	b.publish(ctx, "s1")
+	a.refresh(ctx, "s1", []string{"memory.default.orders", "memory.default.customers"})
+	if !a.WasSentRecently("s1", "memory.default.customers") || !a.WasSentRecently("s1", "memory.default.orders") {
+		t.Error("replica a does not hold both tables after b's write")
+	}
+	if len(rows.rows["s1"]) != 2 {
+		t.Errorf("stored tables = %v, want both", rows.rows["s1"])
+	}
+}
+
+// TestSharedDedup_ReadsOnlyWhenATableIsNew: a call naming only tables this
+// process knows were sent asks the shared state nothing.
+func TestSharedDedup_ReadsOnlyWhenATableIsNew(t *testing.T) {
+	ctx := context.Background()
+	rows := &fakeShared{}
+	c := NewSessionEnrichmentCache(time.Hour, time.Hour)
+	c.SetShared(rows.LoadSent, rows.SaveSent)
+	c.MarkSent("s1", "t1", 10)
+	c.refresh(ctx, "s1", []string{"t1"})
+	if rows.loads != 0 {
+		t.Errorf("loads = %d for a table already known sent, want 0", rows.loads)
+	}
+	c.refresh(ctx, "s1", []string{"t1", "t2"})
+	if rows.loads != 1 {
+		t.Errorf("loads = %d with a new table, want 1", rows.loads)
+	}
+}
+
+// TestSharedDedup_KeepsTheLaterEntry: a stored entry older than the one held
+// here does not replace it.
+func TestSharedDedup_KeepsTheLaterEntry(t *testing.T) {
+	ctx := context.Background()
+	old := time.Now().Add(-2 * time.Hour)
+	rows := &fakeShared{rows: map[string]map[string]SentTableEntry{"s1": {
+		"t1": {SentAt: old, TokenCount: 5},
+		"t2": {SentAt: time.Now(), TokenCount: 9},
+	}}}
+	c := NewSessionEnrichmentCache(time.Hour, time.Hour)
+	c.SetShared(rows.LoadSent, rows.SaveSent)
+	c.MarkSent("s1", "t1", 50)
+	c.refresh(ctx, "s1", []string{"t2"})
+	if got := c.GetTokenCount("s1", "t1"); got != 50 {
+		t.Errorf("t1 token count = %d, want this process's later 50", got)
+	}
+	if !c.WasSentRecently("s1", "t2") {
+		t.Error("t2 from the shared state is not known")
+	}
+	// An entry past the TTL is read but is not recent.
+	c.refresh(ctx, "s2", nil)
+	rows.rows["s3"] = map[string]SentTableEntry{"t9": {SentAt: old}}
+	c.refresh(ctx, "s3", []string{"t9"})
+	if c.WasSentRecently("s3", "t9") {
+		t.Error("an entry older than the TTL counts as sent recently")
+	}
+}
+
+// TestSharedDedup_AFailureLeavesTheDecisionHere: a read or a write that fails
+// changes nothing this process decides, and no shared state asks nothing.
+func TestSharedDedup_AFailureLeavesTheDecisionHere(t *testing.T) {
+	ctx := context.Background()
+	rows := &fakeShared{loadErr: errors.New("db down"), saveErr: errors.New("db down")}
+	c := NewSessionEnrichmentCache(time.Hour, time.Hour)
+	c.SetShared(rows.LoadSent, rows.SaveSent)
+	c.refresh(ctx, "s1", []string{"t1"})
+	if c.WasSentRecently("s1", "t1") {
+		t.Error("a failed read marked a table sent")
+	}
+	c.MarkSent("s1", "t1", 1)
+	c.publish(ctx, "s1")
+	if !c.WasSentRecently("s1", "t1") {
+		t.Error("a failed write forgot the table here")
+	}
+
+	alone := NewSessionEnrichmentCache(time.Hour, time.Hour)
+	alone.refresh(ctx, "s1", []string{"t1"})
+	alone.publish(ctx, "s1")
+	c.refresh(ctx, "", []string{"t1"})
+	c.publish(ctx, "")
+	c.publish(ctx, "never-seen")
+	if rows.loads != 1 || rows.saves != 1 {
+		t.Errorf("loads %d saves %d, want 1 and 1: no session id and an empty session ask nothing", rows.loads, rows.saves)
 	}
 }

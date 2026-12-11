@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/exportlibrary"
 	"github.com/txn2/mcp-data-platform/internal/platform/exportrefs"
 	"github.com/txn2/mcp-data-platform/internal/platform/exporttable"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptcallast"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlex"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
@@ -89,6 +90,11 @@ type Report struct {
 	// instead, because the connection is the only claim this report makes
 	// about what is inside those arguments.
 	DynamicTools bool `json:"dynamic_tools"`
+	// ConnectionVia is, for each connection in Connections, what reaches it:
+	// the platform member (platform.query, platform.transaction, ...) or the
+	// tool a platform.call names, "" when that tool is computed. A reader of
+	// a connection's kind tells same-named connections apart by it (#2999).
+	ConnectionVia map[string][]string `json:"-"`
 	// ResourceLibraries is where the "resources" exports file (#2080); {} is the run's own.
 	ResourceLibraries []ResourceLibrary `json:"resource_libraries"`
 	// Library is true when the source is a library: it defines no main()
@@ -151,6 +157,7 @@ func Validate(source string) Report {
 	report.DynamicDestinations = found.dynamicDestinations
 	report.DynamicRefreshTargets = found.dynamicRefreshTargets
 	report.DynamicTools = found.dynamicTools
+	report.ConnectionVia = found.viaSorted()
 	report.StateUse = script.StateUse{Reads: found.readsState, Saves: found.capabilities[CapabilitySaveState]}
 	report.Library = scriptlib.IsLibrary(file)
 	for _, ld := range scriptlib.Loads(file) {
@@ -270,6 +277,7 @@ type inspection struct {
 	destinations          map[string]bool
 	refreshTargets        map[string]bool
 	tools                 map[string]bool
+	via                   map[string]map[string]bool
 	libraries             map[ResourceLibrary]bool
 	dynamicConnections    bool
 	dynamicDestinations   bool
@@ -294,47 +302,18 @@ func inspect(file *syntax.File, consts scriptconst.Table) *inspection {
 	ins := &inspection{
 		capabilities: map[string]bool{}, connections: map[string]bool{}, registerConnections: map[string]bool{},
 		destinations: map[string]bool{}, refreshTargets: map[string]bool{},
-		tools: map[string]bool{}, libraries: map[ResourceLibrary]bool{}, consts: consts,
+		tools: map[string]bool{}, via: map[string]map[string]bool{}, libraries: map[ResourceLibrary]bool{}, consts: consts,
 	}
 	syntax.Walk(file, func(n syntax.Node) bool {
-		if call, dot, ok := platformCall(n); ok {
+		if call, dot, ok := scriptcallast.MemberCall(n, platformName); ok {
 			ins.visit(call, dot)
 		}
-		if isRunStateRead(n) {
+		if scriptcallast.AttrRead(n, runName, "state") {
 			ins.readsState = true
 		}
 		return true
 	})
 	return ins
-}
-
-// isRunStateRead recognizes run.state, the one read of the state a script
-// carries between runs.
-func isRunStateRead(n syntax.Node) bool {
-	dot, ok := n.(*syntax.DotExpr)
-	if !ok || dot.Name.Name != "state" {
-		return false
-	}
-	ident, ok := dot.X.(*syntax.Ident)
-	return ok && ident.Name == runName
-}
-
-// platformCall recognizes a call on the platform module and reports the call
-// with the member selection that named it.
-func platformCall(n syntax.Node) (*syntax.CallExpr, *syntax.DotExpr, bool) {
-	call, ok := n.(*syntax.CallExpr)
-	if !ok {
-		return nil, nil, false
-	}
-	dot, ok := call.Fn.(*syntax.DotExpr)
-	if !ok {
-		return nil, nil, false
-	}
-	ident, ok := dot.X.(*syntax.Ident)
-	if !ok || ident.Name != platformName {
-		return nil, nil, false
-	}
-	return call, dot, true
 }
 
 // visit records what one platform.* call reaches, or refuses a member the
@@ -351,17 +330,23 @@ func (ins *inspection) visit(call *syntax.CallExpr, dot *syntax.DotExpr) {
 		return
 	}
 	ins.capabilities[name] = true
-	if hasStarArg(call) {
+	if scriptcallast.HasStarArg(call) {
 		ins.unreadable(name)
 		return
 	}
 	switch name {
 	case CapabilityQuery, CapabilityExecute:
-		ins.collectKeyword(call, "connection", ins.connections, &ins.dynamicConnections)
+		ins.reached(name, func(into map[string]bool) {
+			ins.collectKeyword(call, "connection", into, &ins.dynamicConnections)
+		})
 	case scripttx.CapabilityTransaction, scripttx.CapabilityBatch, scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn:
-		ins.collectFirstOrKeyword(call, "connection", ins.connections, &ins.dynamicConnections)
+		ins.reached(name, func(into map[string]bool) {
+			ins.collectFirstOrKeyword(call, "connection", into, &ins.dynamicConnections)
+		})
 	case scripttx.CapabilityCopyOut: // reads a connection and writes where an export does; destination is keyword-only
-		ins.collectFirstOrKeyword(call, "connection", ins.connections, &ins.dynamicConnections)
+		ins.reached(name, func(into map[string]bool) {
+			ins.collectFirstOrKeyword(call, "connection", into, &ins.dynamicConnections)
+		})
 		ins.visitExport(call, int(dot.NamePos.Line), false)
 	case CapabilityExport:
 		ins.visitExport(call, int(dot.NamePos.Line), true)
@@ -373,25 +358,6 @@ func (ins *inspection) visit(call *syntax.CallExpr, dot *syntax.DotExpr) {
 	case CapabilityCall:
 		ins.visitCall(call)
 	}
-}
-
-// hasStarArg reports whether a call spreads a computed list or dict into its
-// arguments (f(*args) or f(**kwargs)), which the Starlark AST represents as a
-// unary STAR or STARSTAR.
-//
-// Every collector below reads arguments by position or by keyword, and a
-// spread has neither: the values are in a variable. A call carrying one is
-// therefore not readable at all, and reading past it would let
-// platform.export(**cfg) be reported as a portal write while cfg names a
-// bucket — the same false statement refusePositionalDestination exists to
-// prevent.
-func hasStarArg(call *syntax.CallExpr) bool {
-	for _, arg := range call.Args {
-		if un, ok := arg.(*syntax.UnaryExpr); ok && (un.Op == syntax.STAR || un.Op == syntax.STARSTAR) {
-			return true
-		}
-	}
-	return false
 }
 
 // unreadable records that one platform.* call carried arguments this validator
@@ -461,8 +427,13 @@ func (ins *inspection) visitRegister(call *syntax.CallExpr) {
 // acceptable both read the connection list, and a generic call naming one is
 // exactly as much a use of that connection as platform.query naming it.
 func (ins *inspection) visitCall(call *syntax.CallExpr) {
-	ins.collectFirstOrKeyword(call, "tool", ins.tools, &ins.dynamicTools)
-	args, present := callArgsExpr(call)
+	tools := map[string]bool{}
+	ins.collectFirstOrKeyword(call, "tool", tools, &ins.dynamicTools)
+	tool := ""
+	for t := range tools {
+		ins.tools[t], tool = true, t
+	}
+	args, present := scriptcallast.Arg(call, "args", callArgsPosition)
 	if !present {
 		// A call with no argument set names no connection. That is a fact about
 		// the source, not a gap in this read.
@@ -477,27 +448,9 @@ func (ins *inspection) visitCall(call *syntax.CallExpr) {
 		ins.dynamicConnections = true
 		return
 	}
-	ins.collectDictEntry(dict, "connection", ins.connections, &ins.dynamicConnections)
-}
-
-// callArgsExpr returns the argument-set expression of a platform.call, whether
-// it was passed as args= or as the second positional argument, and reports
-// whether the call carried one at all.
-func callArgsExpr(call *syntax.CallExpr) (syntax.Expr, bool) {
-	positional := 0
-	for _, arg := range call.Args {
-		if bin, ok := arg.(*syntax.BinaryExpr); ok && bin.Op == syntax.EQ {
-			if key, ok := bin.X.(*syntax.Ident); ok && key.Name == "args" {
-				return bin.Y, true
-			}
-			continue
-		}
-		positional++
-		if positional == callArgsPosition {
-			return arg, true
-		}
-	}
-	return nil, false
+	ins.reached(tool, func(into map[string]bool) {
+		ins.collectDictEntry(dict, "connection", into, &ins.dynamicConnections)
+	})
 }
 
 // collectDictEntry records the literal string a dict literal holds under one
@@ -548,7 +501,7 @@ func (ins *inspection) collectFirstOrKeyword(call *syntax.CallExpr, keyword stri
 		return
 	}
 	for _, arg := range call.Args {
-		if isKeywordArg(arg) {
+		if scriptcallast.IsKeywordArg(arg) {
 			continue
 		}
 		if s, ok := ins.consts.String(arg); ok {
@@ -560,14 +513,6 @@ func (ins *inspection) collectFirstOrKeyword(call *syntax.CallExpr, keyword stri
 	}
 	// No value at all: the interpreter refuses the call as a missing argument,
 	// so there is nothing here to report.
-}
-
-// isKeywordArg reports whether one call argument is a keyword argument, which
-// the Starlark AST represents as a BinaryExpr with Op EQ. It is the one
-// spelling of that convention for every collector that walks call arguments.
-func isKeywordArg(arg syntax.Expr) bool {
-	bin, ok := arg.(*syntax.BinaryExpr)
-	return ok && bin.Op == syntax.EQ
 }
 
 // refusePositionalDestination reports a platform.export call that passes its
@@ -582,7 +527,7 @@ func isKeywordArg(arg syntax.Expr) bool {
 func refusePositionalDestination(call *syntax.CallExpr, line int) (Finding, bool) {
 	positional := 0
 	for _, arg := range call.Args {
-		if isKeywordArg(arg) {
+		if scriptcallast.IsKeywordArg(arg) {
 			continue
 		}
 		positional++
@@ -646,5 +591,34 @@ func sortedNames(set map[string]bool) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// reached collects the connections one call names into the report's
+// connections and records via, the platform member or tool the call is,
+// as what reaches each (#2999).
+func (ins *inspection) reached(via string, collect func(into map[string]bool)) {
+	got := map[string]bool{}
+	collect(got)
+	for name := range got {
+		ins.connections[name] = true
+		if ins.via[name] == nil {
+			ins.via[name] = map[string]bool{}
+		}
+		ins.via[name][via] = true
+	}
+}
+
+// viaSorted is what reaches each connection, each list sorted.
+func (ins *inspection) viaSorted() map[string][]string {
+	out := make(map[string][]string, len(ins.via))
+	for name, set := range ins.via {
+		list := make([]string, 0, len(set))
+		for v := range set {
+			list = append(list, v)
+		}
+		sort.Strings(list)
+		out[name] = list
+	}
 	return out
 }

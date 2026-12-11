@@ -87,3 +87,29 @@ describe("OAuthFields — the password grant", () => {
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   });
 });
+
+// #3016: under authorization_code the client may be left empty until it is
+// registered, and either field may name a stored secret.
+describe("OAuthFields — the client under authorization_code", () => {
+  it("reads Not set when empty and offers a stored secret", () => {
+    render(
+      <OAuthFields
+        config={{ auth_mode: "oauth", oauth_grant: "authorization_code" }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(/client id/i)).toHaveAttribute("placeholder", "Not set");
+    expect(screen.getByLabelText(/client secret/i)).toHaveAttribute("placeholder", "Not set");
+    expect(screen.getAllByText(/\{\{secret:<name>\}\}/).length).toBe(2);
+  });
+
+  it("keeps the example placeholder under client_credentials", () => {
+    render(
+      <OAuthFields
+        config={{ auth_mode: "oauth", oauth_grant: "client_credentials" }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText(/client id/i)).toHaveAttribute("placeholder", "platform-client");
+  });
+});

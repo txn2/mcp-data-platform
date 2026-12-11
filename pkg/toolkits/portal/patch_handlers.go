@@ -106,6 +106,7 @@ func (t *Toolkit) handleLocate(ctx context.Context, input manageAssetInput) (*mc
 			Selector:     input.Selector,
 			Occurrence:   input.Occurrence,
 			ContextBytes: input.ContextBytes,
+			ContextLines: input.ContextLines,
 			Limit:        input.Limit,
 		}, t.patchOptions(syntax))
 	})

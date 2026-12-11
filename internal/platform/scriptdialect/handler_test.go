@@ -102,3 +102,45 @@ func TestExecWithoutAMainEndHookStillReturnsMainsValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, starlark.MakeInt(7), got)
 }
+
+// TestExecHandsMainsReturnToMainReturned is #3012: what main() returns is
+// handed to MainReturned, and neither a test's nor a handler's is.
+func TestExecHandsMainsReturnToMainReturned(t *testing.T) {
+	const source = `
+def main():
+    return {"rows": 3}
+
+def handle(req):
+    return "handled"
+
+def test_it():
+    return "tested"
+`
+	var got []starlark.Value
+	hook := func(v starlark.Value) error { got = append(got, v); return nil }
+	_, err := Exec(&starlark.Thread{Name: "t"}, "s", source, starlark.StringDict{}, Hooks{MainReturned: hook})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	d, ok := got[0].(*starlark.Dict)
+	require.True(t, ok, "main's dict: %v", got[0])
+	rows, _, _ := d.Get(starlark.String("rows"))
+	assert.Equal(t, starlark.MakeInt(3), rows)
+
+	got = nil
+	_, err = Exec(&starlark.Thread{Name: "t"}, "s", source, starlark.StringDict{}, Hooks{MainReturned: hook, Entry: "test_it"})
+	require.NoError(t, err)
+	assert.Empty(t, got, "a test's return is not main's")
+
+	_, err = Exec(&starlark.Thread{Name: "t"}, "s", source, starlark.StringDict{},
+		Hooks{MainReturned: hook, Handler: &Handler{Name: "handle", Args: starlark.Tuple{starlark.None}}})
+	require.NoError(t, err)
+	assert.Empty(t, got, "a handler's return is not main's")
+
+	_, err = Exec(&starlark.Thread{Name: "t"}, "s", source, starlark.StringDict{},
+		Hooks{MainReturned: func(starlark.Value) error { return assert.AnError }})
+	require.ErrorIs(t, err, assert.AnError, "a refused return fails the run")
+
+	_, err = Exec(&starlark.Thread{Name: "t"}, "s", source, starlark.StringDict{},
+		Hooks{Handler: &Handler{Name: "handle", Args: starlark.Tuple{starlark.None}}})
+	require.NoError(t, err, "a handler with no Returned hook")
+}

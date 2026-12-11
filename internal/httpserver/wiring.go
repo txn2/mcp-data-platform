@@ -9,6 +9,7 @@ import (
 
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
 
+	"github.com/txn2/mcp-data-platform/internal/connsecretref"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sources"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
@@ -51,6 +52,9 @@ func (r *connOAuthConfigResolver) ResolveConfig(ctx context.Context, key connoau
 	if err != nil {
 		return connoauth.Config{}, connoauth.ErrConfigNotResolvable
 	}
+	// A client id or secret naming a stored secret is filled at each
+	// refresh for the connection the save check read (#3016).
+	cfg.SecretsFor = connsecretref.FilledFor(key.Kind, key.Name, inst.Config)
 	return cfg, nil
 }
 

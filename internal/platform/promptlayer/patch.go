@@ -100,6 +100,7 @@ func (h *Handle) handlePromptLocate(ctx context.Context, input managePromptInput
 			Selector:     input.Selector,
 			Occurrence:   input.Occurrence,
 			ContextBytes: input.ContextBytes,
+			ContextLines: input.ContextLines,
 			Limit:        input.Limit,
 		}, textpatch.Options{Syntax: textpatch.SyntaxMarkdown})
 	})

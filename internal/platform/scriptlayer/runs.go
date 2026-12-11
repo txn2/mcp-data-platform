@@ -30,13 +30,13 @@ func (h *Handle) handleRuns(ctx context.Context, input manageScriptInput) (*mcp.
 	if h.runs == nil {
 		return errorResult("this deployment keeps no script runs"), nil, nil
 	}
-	sc, errResult := h.owned(ctx, input)
-	if errResult != nil {
-		return errResult, nil, nil
-	}
 	limit := input.Limit
 	if limit <= 0 {
 		limit = defaultRunsLimit
+	}
+	sc, errResult := h.owned(ctx, input)
+	if errResult != nil {
+		return h.unsavedRuns(ctx, input, limit, errResult), nil, nil
 	}
 	runs, err := h.runs.ListRuns(ctx, script.RunFilter{ScriptID: sc.ID, Status: input.RunStatus, Limit: limit})
 	if err != nil {
@@ -55,6 +55,43 @@ func (h *Handle) handleRuns(ctx context.Context, input manageScriptInput) (*mcp.
 	return jsonResult(map[string]any{
 		fieldName: sc.Name, fieldOwner: sc.OwnerEmail, "runs": summaries, fieldCount: len(summaries),
 	})
+}
+
+// unsavedDraftHint is what runs adds to its refusal of a name with no saved
+// script and no background draft (#3003).
+const unsavedDraftHint = "; a draft of a script that was never saved has no run history: " +
+	"read a background draft with command=get_run and the run_id run_draft returned, and an inline draft's answer is its whole record"
+
+// unsavedRuns answers runs for a name no saved script has (#3003): the
+// caller's background drafts run under that name, or the refusal saying how
+// an unsaved draft is read. Any other refusal is answered as it was.
+func (h *Handle) unsavedRuns(ctx context.Context, input manageScriptInput, limit int, refused *mcp.CallToolResult) *mcp.CallToolResult {
+	caller := resolveEmail(ctx)
+	if (input.OwnerEmail != "" && input.OwnerEmail != caller) || !refusedWith(refused, scriptNotFound(input.Name)) {
+		return refused
+	}
+	drafts, ok, err := h.longDrafts.ByScript(ctx, caller, input.Name, limit)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to list background drafts", logKeyError, err)
+		return errorResult("failed to list runs")
+	}
+	if !ok {
+		return errorResult(scriptNotFound(input.Name) + unsavedDraftHint)
+	}
+	out, _, _ := jsonResult(map[string]any{
+		fieldName: input.Name, "saved": false, "runs": drafts, fieldCount: len(drafts),
+		"message": "No script is saved under this name; these are your background drafts run under it. Read one with command=get_run run_id=<run_id>.",
+	})
+	return out
+}
+
+// refusedWith reports whether res is a refusal saying exactly msg.
+func refusedWith(res *mcp.CallToolResult, msg string) bool {
+	if res == nil || !res.IsError || len(res.Content) != 1 {
+		return false
+	}
+	text, ok := res.Content[0].(*mcp.TextContent)
+	return ok && text.Text == msg
 }
 
 // handleGetRun returns one run in full, including its captured log.

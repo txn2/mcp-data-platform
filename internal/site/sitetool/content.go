@@ -139,7 +139,7 @@ func (c *Content) onFile(ctx context.Context, actor sitesvc.Actor, q contentCall
 func locateQuery(in portalkit.SiteContentInput) textpatch.LocateQuery {
 	return textpatch.LocateQuery{
 		Find: in.Find, Pattern: in.Pattern, Section: in.Section, Selector: in.Selector, Occurrence: in.Occurrence,
-		ContextBytes: in.ContextBytes, Limit: in.Limit,
+		ContextBytes: in.ContextBytes, ContextLines: in.ContextLines, Limit: in.Limit,
 	}
 }
 

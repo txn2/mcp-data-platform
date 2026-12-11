@@ -3,6 +3,8 @@ package apigateway
 import (
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
@@ -85,7 +87,7 @@ func buildWebDAVRoutes(specs map[string]*specState) []webdavRoute {
 			if len(methods) == 0 {
 				continue // not a WebDAV-flavored path item
 			}
-			segments := pathtemplate.Split(st.effectiveBasePath + rawPath)
+			segments := pathtemplate.Split(apibasepath.Join(st.effectiveBasePath, rawPath))
 			routes = append(routes, webdavRoute{
 				segments: segments,
 				literals: countLiteralSegments(segments),

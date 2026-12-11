@@ -65,6 +65,7 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("PUT "+base+"/{id}/members", a.setMember)
 	route("DELETE "+base+"/{id}/members", a.removeMember)
 	route("GET "+base+"/{id}/items", a.items)
+	route("GET "+base+"/{id}/uses", a.uses)
 	route("POST "+base+"/{id}/links", a.link)
 	route("DELETE "+base+"/{id}/links", a.unlink)
 	route("POST "+base+"/{id}/relations", a.relate)
@@ -187,7 +188,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/portal/projects/{id}.
 //
 // @Summary      Read a project
-// @Description  A project as the caller sees it (#2892): the caller's role, the parent when they see it, the fields they may see (a leads-only field to leads; a connection field to a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. A project the caller is on no team of is 404.
+// @Description  A project as the caller sees it (#2892): the caller's role, the parent when they see it, the fields they may see (a leads-only field to leads; a connection field to a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.
 // @Tags         Projects
 // @Produce      json
 // @Param        id  path  string  true  "Project id"
@@ -203,6 +204,27 @@ func (a *API) get(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := a.Service.Get(r.Context(), actor, r.PathValue(pathID))
 	answer(w, r, http.StatusOK, v, err)
+}
+
+// uses handles GET /api/v1/portal/projects/{id}/uses.
+//
+// @Summary      What a project's work uses
+// @Description  What the project's linked automations and applications use that the project does not link (#2996), read apart from the project so the page opens without waiting for it (#3000): each dependency the caller may open, with the work using it, and how many more they may not. A project the caller is on no team of is 404.
+// @Tags         Projects
+// @Produce      json
+// @Param        id  path  string  true  "Project id"
+// @Success      200  {object}  project.Uses
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/projects/{id}/uses [get]
+func (a *API) uses(w http.ResponseWriter, r *http.Request) {
+	actor, ok := a.actor(w, r)
+	if !ok {
+		return
+	}
+	u, err := a.Service.UsesOf(r.Context(), actor, r.PathValue(pathID))
+	answer(w, r, http.StatusOK, u, err)
 }
 
 // PatchRequest is the body of PATCH /api/v1/portal/projects/{id}; an omitted

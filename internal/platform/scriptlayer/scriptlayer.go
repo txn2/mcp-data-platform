@@ -436,10 +436,13 @@ func (h *Handle) lookup(ctx context.Context, input manageScriptInput) (sc *scrip
 		return nil, false, errorResult("failed to look up the script")
 	}
 	if sc == nil {
-		return nil, false, errorResult(fmt.Sprintf("script %q not found", input.Name))
+		return nil, false, errorResult(scriptNotFound(input.Name))
 	}
 	return sc, byName, nil
 }
+
+// scriptNotFound is the refusal of a name no script the caller reaches has.
+func scriptNotFound(name string) string { return fmt.Sprintf("script %q not found", name) }
 
 // anyones is the one script of a name, whoever owns it: nil for none, and
 // refused when several people have one.

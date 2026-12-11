@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Ref names another project as the reader may see it.
@@ -59,31 +61,68 @@ type View struct {
 	// ItemsHidden counts, by kind, the links the reader cannot open: counted,
 	// never named (#2996).
 	ItemsHidden map[string]int `json:"items_hidden"`
-	// Uses is what the project's work uses that it does not link (#2996).
-	Uses *Uses `json:"uses"`
+	// Uses is what the project's work uses that it does not link (#2996):
+	// manage_project get carries it; the page reads it from its own route
+	// (#3000).
+	Uses *Uses `json:"uses,omitempty"`
 }
 
-// Get is a project as actor sees it: ErrNotFound when they do not.
+// Get is a project as actor sees it, without what its work uses: the
+// page shows it from UsesOf, in its own request, so the header and tabs do
+// not wait for it (#3000). ErrNotFound when actor does not see it.
 func (s *Service) Get(ctx context.Context, actor Actor, id string) (*View, error) {
-	a, err := s.open(ctx, actor, id)
+	v, _, err := s.view(WithReadMemo(ctx), actor, id)
+	return v, err
+}
+
+// GetWithUses is Get with what the project's work uses, each work item's
+// uses included: manage_project get, which answers in one call.
+func (s *Service) GetWithUses(ctx context.Context, actor Actor, id string) (*View, error) {
+	ctx = WithReadMemo(ctx)
+	v, links, err := s.view(ctx, actor, id)
 	if err != nil {
 		return nil, err
+	}
+	if v.Uses, err = s.workUses(ctx, actor, v.Items, links); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// UsesOf is what the project's linked work uses that the project does not
+// link, for actor (#2996, #3000).
+func (s *Service) UsesOf(ctx context.Context, actor Actor, id string) (*Uses, error) {
+	ctx = WithReadMemo(ctx)
+	if _, err := s.open(ctx, actor, id); err != nil {
+		return nil, err
+	}
+	links, err := s.Repo.Links(ctx, []string{id})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store says what failed
+	}
+	work, err := s.resolveKinds(ctx, actor, links, workKinds, "")
+	if err != nil {
+		return nil, err
+	}
+	return s.workUses(ctx, actor, work, links)
+}
+
+// view is the project as actor sees it, with its links.
+func (s *Service) view(ctx context.Context, actor Actor, id string) (*View, []Link, error) {
+	a, err := s.open(ctx, actor, id)
+	if err != nil {
+		return nil, nil, err
 	}
 	v := &View{Project: *a.project, Role: a.role, Admin: actor.Admin, Team: team(a)}
 	s.nameAncestors(ctx, actor, v.Team.Inherited)
 	s.markUnknown(&v.Team)
 	if v.Fields, err = s.fieldValues(ctx, actor, a); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	v.Parent = s.parentRef(ctx, actor, a.project.ParentID)
-	all, err := s.List(ctx, actor, ListFilter{Status: StatusAny})
-	if err != nil {
-		return nil, err
+	if err := s.family(ctx, actor, v); err != nil {
+		return nil, nil, err
 	}
-	if v.Children, v.Related, err = s.neighborsIn(ctx, id, all); err != nil {
-		return nil, err
-	}
-	v.SubProjects = s.subProjects(ctx, actor, id, all)
 	v.Ancestors = s.ancestors(ctx, actor, a)
 	if s.Pages != nil && a.project.BriefPageID != "" {
 		if p, err := s.Pages.Read(ctx, a.project.ID, a.project.BriefPageID); err == nil {
@@ -92,16 +131,28 @@ func (s *Service) Get(ctx context.Context, actor Actor, id string) (*View, error
 	}
 	links, err := s.Repo.Links(ctx, []string{id})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store says what failed
+		return nil, nil, err //nolint:wrapcheck // the store says what failed
 	}
 	if v.Items, err = s.itemsIn(ctx, actor, links, "", ""); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	v.ItemsHidden = hiddenLinks(links, v.Items)
-	if v.Uses, err = s.usesOf(ctx, actor, v.Items, links); err != nil {
-		return nil, err
+	return v, links, nil
+}
+
+// family sets the view's children, its sub-projects table and its related
+// projects, read from the project's own children and relations (#3000).
+func (s *Service) family(ctx context.Context, actor Actor, v *View) error {
+	children, err := s.Repo.Children(ctx, []string{v.ID})
+	if err != nil {
+		return err //nolint:wrapcheck // the store says what failed
 	}
-	return v, nil
+	v.Children = refsOf(children)
+	if v.Related, err = s.related(ctx, actor, v.ID); err != nil {
+		return err
+	}
+	v.SubProjects, err = s.subProjects(ctx, actor, children)
+	return err
 }
 
 func team(a *access) Team {
@@ -168,31 +219,33 @@ func (s *Service) parentRef(ctx context.Context, actor Actor, parent string) *Re
 	return &Ref{}
 }
 
-// neighbors is the children and related projects actor sees.
-func (s *Service) neighborsIn(ctx context.Context, id string, all []Summary) (children, related []Ref, err error) {
-	seen := map[string]Summary{}
-	children = []Ref{}
-	for _, p := range all {
-		seen[p.ID] = p
-		if p.ParentID == id {
-			children = append(children, Ref{ID: p.ID, Name: p.Name, Status: p.Status})
-		}
+// refsOf names projects. A reader who opens a project sees each of its
+// children: a team's reach runs down the tree.
+func refsOf(ps []Project) []Ref {
+	out := make([]Ref, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, Ref{ID: p.ID, Name: p.Name, Status: p.Status})
 	}
+	return out
+}
+
+// related is the projects related to id that actor opens.
+func (s *Service) related(ctx context.Context, actor Actor, id string) ([]Ref, error) {
 	rels, err := s.Repo.Relations(ctx, id)
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the store says what failed
+		return nil, err //nolint:wrapcheck // the store says what failed
 	}
-	related = []Ref{}
+	out := []Ref{}
 	for _, r := range rels {
 		other := r.A
 		if other == id {
 			other = r.B
 		}
-		if p, ok := seen[other]; ok {
-			related = append(related, Ref{ID: p.ID, Name: p.Name, Status: p.Status, Label: r.Label})
+		if a, err := s.open(ctx, actor, other); err == nil {
+			out = append(out, Ref{ID: other, Name: a.project.Name, Status: a.project.Status, Label: r.Label})
 		}
 	}
-	return children, related, nil
+	return out, nil
 }
 
 // fieldValues is every field actor may see with its value.
@@ -244,24 +297,45 @@ func (s *Service) ItemsOf(ctx context.Context, actor Actor, id, kind, search str
 // itemsIn resolves a project's links, which its caller has opened, for
 // actor: by kind, narrowed to one kind and to a search.
 func (s *Service) itemsIn(ctx context.Context, actor Actor, links []Link, kind, search string) (map[string][]Item, error) {
+	kinds := Kinds
+	if kind != "" {
+		kinds = []string{kind}
+	}
+	return s.resolveKinds(ctx, actor, links, kinds, search)
+}
+
+// resolveKinds resolves the links of kinds for actor, every kind at once
+// (#3000): each kind reads its own store.
+func (s *Service) resolveKinds(ctx context.Context, actor Actor, links []Link, kinds []string, search string) (map[string][]Item, error) {
 	ctx = WithLinked(ctx)
 	byKind := map[string][]string{}
 	for _, l := range links {
-		if kind == "" || l.Kind == kind {
+		if slices.Contains(kinds, l.Kind) {
 			byKind[l.Kind] = append(byKind[l.Kind], l.ItemID)
 		}
 	}
 	out := map[string][]Item{}
-	if s.Items == nil {
+	if s.Items == nil || len(byKind) == 0 {
 		return out, nil
 	}
-	for _, k := range Kinds {
-		items, err := s.resolveKind(ctx, actor, k, byKind[k], search)
-		if err != nil {
-			return nil, err
+	got := make([][]Item, len(Kinds))
+	g, gctx := errgroup.WithContext(ctx)
+	for i, k := range Kinds {
+		if len(byKind[k]) == 0 {
+			continue
 		}
-		if len(items) > 0 {
-			out[k] = items
+		g.Go(func() error {
+			items, err := s.resolveKind(gctx, actor, k, byKind[k], search)
+			got[i] = items
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err //nolint:wrapcheck // resolveKind says which kind failed
+	}
+	for i, k := range Kinds {
+		if len(got[i]) > 0 {
+			out[k] = got[i]
 		}
 	}
 	return out, nil

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -544,7 +546,9 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"whole items and flagged with body_truncated; body_items says how many are shown of how many, " +
 			"next_arguments (when the operation declares paging parameters) is the api_invoke_endpoint call " +
 			"that reads the items after them, and export_arguments is the api_export call that streams the " +
-			"whole response into an asset. Any other body is cut to a prefix, flagged the same way and steered to api_export. A response's pagination signal is " +
+			"whole response into an asset. A list of one batch whose first item alone is past it (" +
+			"[{\"results\": [...]}]) is cut inside that item's largest list, its other fields kept, and body_items " +
+			"counts that list. Any other body is cut to a prefix, flagged the same way and steered to api_export. A response's pagination signal is " +
 			"reported in `pagination` and not followed; pass `paginate` to walk every page in " +
 			"this one call and receive the merged array (api_export takes the same block and " +
 			"streams the walk into an asset). Use list_connections to discover " +
@@ -981,9 +985,9 @@ func (t *Toolkit) buildConnSpecs(connName, catalogID, connBaseURL string) (
 		// per connection rather than against servers[0] alone (#1298).
 		basePathSources := []string{e.BasePath}
 		if e.BasePath == "" {
-			basePathSources = specBasePaths(doc)
+			basePathSources = apibasepath.Servers(doc)
 		}
-		effectiveBasePath := computeEffectiveBasePath(connBaseURL, basePathSources)
+		effectiveBasePath := apibasepath.Effective(connBaseURL, basePathSources)
 		specOps, _ := buildOperationIndex(doc, e.SpecName, effectiveBasePath)
 		specs[e.SpecName] = &specState{
 			doc:               doc,

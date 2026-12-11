@@ -226,6 +226,25 @@ func TestStartConnectionOAuth_NotConfiguredForAuthCode(t *testing.T) {
 // connectionOAuthStatus
 // ────────────────────────────────────────────────────────────────────────
 
+// TestConnectionOAuthStatus_NotConfiguredForAuthCode holds that the status
+// and a reacquire answer the kind's own refusal as 409 when the connection
+// is not an authorization_code connection.
+func TestConnectionOAuthStatus_NotConfiguredForAuthCode(t *testing.T) {
+	srv := fakeIDPServer(t, func(http.ResponseWriter, *http.Request) {})
+	fx := setupOAuthFixture(t, srv)
+	fx.kind.parseErr = errors.New("connection is not configured for authorization_code OAuth")
+	for method, path := range map[string]string{
+		http.MethodGet:  "/api/v1/admin/connections/mcp/alpha/oauth-status",
+		http.MethodPost: "/api/v1/admin/connections/mcp/alpha/reacquire-oauth",
+	} {
+		req := httptest.NewRequestWithContext(context.Background(), method, path, http.NoBody)
+		w := httptest.NewRecorder()
+		fx.handler.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusConflict, w.Code, path)
+		assert.Contains(t, w.Body.String(), "not configured for authorization_code", path)
+	}
+}
+
 func TestConnectionOAuthStatus_NoToken(t *testing.T) {
 	srv := fakeIDPServer(t, func(http.ResponseWriter, *http.Request) {})
 	fx := setupOAuthFixture(t, srv)

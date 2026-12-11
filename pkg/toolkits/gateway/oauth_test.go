@@ -55,13 +55,13 @@ func TestConnoauthConfigFor_EmptyScopeIsNil(t *testing.T) {
 // configured-but-unwired error rather than constructing a Source
 // against nil storage.
 func TestConnoauthSourceFor_NilStoreReturnsNil(t *testing.T) {
-	src := connoauthSourceFor(nil, nil, "any", OAuthConfig{TokenURL: "https://idp"})
+	src := connoauthSourceFor(nil, nil, "any", "any", OAuthConfig{TokenURL: "https://idp"})
 	assert.Nil(t, src)
 }
 
 func TestConnoauthSourceFor_BuildsSourceForKindMCP(t *testing.T) {
 	store := connoauth.NewMemoryStore()
-	src := connoauthSourceFor(store, nil, "vendor-mcp", OAuthConfig{
+	src := connoauthSourceFor(store, nil, "vendor-mcp", "vendor-mcp", OAuthConfig{
 		Grant:    OAuthGrantAuthorizationCode,
 		TokenURL: "https://idp.example.com/token",
 		ClientID: "id",
@@ -148,7 +148,7 @@ func TestRoundTripper_BuildsFreshSourcePerCall(t *testing.T) {
 	// mirrors what connoauthTokenProvider does in production, without
 	// pulling a real *Toolkit into the test.
 	tp := tokenProviderFn(func(ctx context.Context) (string, error) {
-		src := connoauthSourceFor(store, nil, "fixture", cfg)
+		src := connoauthSourceFor(store, nil, "fixture", "fixture", cfg)
 		return src.Token(ctx)
 	})
 	rt := &authRoundTripper{
@@ -229,12 +229,12 @@ func TestRoundTripper_OAuthProviderErrorSurfaces(t *testing.T) {
 func TestToolkit_TokenProviderFor_ClientCredentials(t *testing.T) {
 	tk := New("primary")
 	t.Cleanup(func() { _ = tk.Close() })
-	tp, cc := tk.tokenProviderFor("ccg", OAuthConfig{
+	tp, cc := tk.tokenProviderFor("ccg", Config{OAuth: OAuthConfig{
 		Grant:        OAuthGrantClientCredentials,
 		TokenURL:     "https://idp.example/token",
 		ClientID:     "id",
 		ClientSecret: "sec",
-	})
+	}})
 	_, ok := tp.(*clientCredentialsTokenProvider)
 	assert.True(t, ok, "client_credentials grant must produce a *clientCredentialsTokenProvider")
 	require.NotNil(t, cc, "cc grant must also return the typed provider for Status/Reacquire wiring")
@@ -245,20 +245,20 @@ func TestToolkit_TokenProviderFor_AuthorizationCode_RequiresStore(t *testing.T) 
 	t.Cleanup(func() { _ = tk.Close() })
 	// No connoauth.Store wired → authorization_code returns nil so
 	// dial() surfaces the configuration error to the operator.
-	tp, cc := tk.tokenProviderFor("ac", OAuthConfig{
+	tp, cc := tk.tokenProviderFor("ac", Config{OAuth: OAuthConfig{
 		Grant:    OAuthGrantAuthorizationCode,
 		TokenURL: "https://idp.example/token",
 		ClientID: "id",
-	})
+	}})
 	assert.Nil(t, tp)
 	assert.Nil(t, cc)
 
 	tk.SetConnOAuthStore(connoauth.NewMemoryStore())
-	tp, cc = tk.tokenProviderFor("ac", OAuthConfig{
+	tp, cc = tk.tokenProviderFor("ac", Config{OAuth: OAuthConfig{
 		Grant:    OAuthGrantAuthorizationCode,
 		TokenURL: "https://idp.example/token",
 		ClientID: "id",
-	})
+	}})
 	_, ok := tp.(connoauthTokenProvider)
 	assert.True(t, ok, "authorization_code with a wired store must produce a connoauthTokenProvider")
 	assert.Nil(t, cc, "authorization_code grant must NOT produce a cc-typed provider")
@@ -267,7 +267,7 @@ func TestToolkit_TokenProviderFor_AuthorizationCode_RequiresStore(t *testing.T) 
 func TestToolkit_TokenProviderFor_NoGrantReturnsNil(t *testing.T) {
 	tk := New("primary")
 	t.Cleanup(func() { _ = tk.Close() })
-	tp, cc := tk.tokenProviderFor("x", OAuthConfig{})
+	tp, cc := tk.tokenProviderFor("x", Config{OAuth: OAuthConfig{}})
 	assert.Nil(t, tp)
 	assert.Nil(t, cc)
 }

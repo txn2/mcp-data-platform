@@ -757,7 +757,7 @@ func (r *run) inline(name, source string, vars map[string]any) (string, error) {
 		return "", err
 	}
 	var out bytes.Buffer
-	if rerr := render.Render(root, meterWriter{w: &out, m: r.meter}, vars, r.engine.cfg); rerr != nil {
+	if rerr := r.engine.render(root, meterWriter{w: &out, m: r.meter}, vars); rerr != nil {
 		return "", rerr
 	}
 	return out.String(), nil
@@ -826,7 +826,7 @@ func (r *run) applyLayout(file, content string, vars map[string]any) (out, paren
 	scoped["content"] = content
 	scoped["layout"] = l.meta
 	var buf bytes.Buffer
-	if rerr := render.Render(l.root, meterWriter{w: &buf, m: r.meter}, scoped, r.engine.cfg); rerr != nil {
+	if rerr := r.engine.render(l.root, meterWriter{w: &buf, m: r.meter}, scoped); rerr != nil {
 		return "", "", rerr
 	}
 	return buf.String(), l.parent, nil

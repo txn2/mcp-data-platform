@@ -109,10 +109,10 @@ func TestMCPClientCredentialsReadStoredSecrets(t *testing.T) {
 	t.Cleanup(idp.Close)
 
 	tk := New("primary")
-	_, cc := tk.tokenProviderFor("vendor", OAuthConfig{
+	_, cc := tk.tokenProviderFor("vendor", Config{OAuth: OAuthConfig{
 		Grant: OAuthGrantClientCredentials, TokenURL: idp.URL, ClientID: "id",
 		ClientSecret: "{{secret:vendor-cs}}", EndpointAuthStyle: "params",
-	})
+	}})
 	require.NotNil(t, cc)
 	tok, err := cc.Token(t.Context())
 	require.NoError(t, err)
@@ -121,15 +121,15 @@ func TestMCPClientCredentialsReadStoredSecrets(t *testing.T) {
 	assert.Equal(t, "cs-value", got)
 	mu.Unlock()
 
-	_, wrong := tk.tokenProviderFor("other", OAuthConfig{
+	_, wrong := tk.tokenProviderFor("other", Config{OAuth: OAuthConfig{
 		Grant: OAuthGrantClientCredentials, TokenURL: idp.URL, ClientID: "{{secret:vendor-cs}}", ClientSecret: "s",
-	})
+	}})
 	_, err = wrong.Token(t.Context())
 	require.ErrorContains(t, err, `may not be used by connection "other"`)
 
-	_, idOK := tk.tokenProviderFor("vendor", OAuthConfig{
+	_, idOK := tk.tokenProviderFor("vendor", Config{OAuth: OAuthConfig{
 		Grant: OAuthGrantClientCredentials, TokenURL: idp.URL, ClientID: "id", ClientSecret: "{{secret:missing}}",
-	})
+	}})
 	_, err = idOK.Token(t.Context())
 	require.ErrorContains(t, err, `secret "missing" does not exist`)
 }

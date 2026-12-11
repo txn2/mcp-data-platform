@@ -73,9 +73,11 @@ internal/admin/catalogscanapi -> internal/httpjson
 internal/admin/catalogscanapi -> internal/platform/catalogscan
 internal/admin/catalogscanapi -> pkg/blobserve
 internal/admin/catalogscanapi -> pkg/catalog
+internal/admin/connoauthapi -> internal/connsecretref
 internal/admin/connoauthapi -> internal/httpjson
 internal/admin/connoauthapi -> internal/logsan
 internal/admin/connoauthapi -> internal/outbound
+internal/admin/connoauthapi -> internal/secretref
 internal/admin/connoauthapi -> pkg/authevents
 internal/admin/connoauthapi -> pkg/connoauth
 internal/admin/connoauthapi -> pkg/pkcestore
@@ -526,6 +528,7 @@ internal/httpserver -> internal/admin/tablesapi
 internal/httpserver -> internal/apidocs
 internal/httpserver -> internal/blobsheets
 internal/httpserver -> internal/buildinfo
+internal/httpserver -> internal/connsecretref
 internal/httpserver -> internal/exporttrunc
 internal/httpserver -> internal/httpobs
 internal/httpserver -> internal/httpserver/accessgate
@@ -1026,6 +1029,7 @@ internal/httpserver/projectwire -> internal/platform/connreach
 internal/httpserver/projectwire -> internal/platform/scripthandler
 internal/httpserver/projectwire -> internal/platform/scriptrun
 internal/httpserver/projectwire -> internal/platform/scriptstore
+internal/httpserver/projectwire -> internal/platform/scripttx
 internal/httpserver/projectwire -> internal/portal/access
 internal/httpserver/projectwire -> internal/portal/externalfiles
 internal/httpserver/projectwire -> internal/portal/portaldomain
@@ -1051,6 +1055,7 @@ internal/httpserver/projectwire -> pkg/portal/knowledgepage
 internal/httpserver/projectwire -> pkg/prompt
 internal/httpserver/projectwire -> pkg/resource
 internal/httpserver/projectwire -> pkg/script
+internal/httpserver/projectwire -> pkg/toolkits/postgres
 internal/httpserver/resourcelevel -> pkg/persona
 internal/httpserver/resourcelevel -> pkg/resource
 internal/httpserver/resourcesharewire -> internal/httpjson
@@ -2183,6 +2188,7 @@ internal/platform/scriptrun -> internal/platform/exportlibrary
 internal/platform/scriptrun -> internal/platform/exportrefs
 internal/platform/scriptrun -> internal/platform/exporttable
 internal/platform/scriptrun -> internal/platform/scriptbase64
+internal/platform/scriptrun -> internal/platform/scriptcallast
 internal/platform/scriptrun -> internal/platform/scriptdecide
 internal/platform/scriptrun -> internal/platform/scriptdialect
 internal/platform/scriptrun -> internal/platform/scriptenv
@@ -2351,6 +2357,7 @@ internal/platform/searchfed -> pkg/toolkits/knowledge
 internal/platform/searchfed -> pkg/toolkits/search
 internal/platform/servercaps -> internal/mcptask
 internal/platform/sessionsync -> internal/bgloop
+internal/platform/sessionsync -> internal/platform/dedup
 internal/platform/sessionsync -> pkg/middleware
 internal/platform/sessionsync -> pkg/session
 internal/platform/sessionsync -> pkg/session/postgres
@@ -2722,6 +2729,7 @@ internal/project/projecthttp -> internal/project/projecttool
 internal/project/projecthttp -> internal/reqlog
 internal/project/projecttool -> internal/project
 internal/project/projecttool -> internal/wirejson
+internal/project/projecttool -> pkg/resource
 internal/project/projecttool -> pkg/toolkit
 internal/reqlog -> internal/logsan
 internal/schemaref -> internal/platform/scriptlib
@@ -2826,6 +2834,7 @@ internal/site/siteprune -> internal/site/sitestore
 internal/site/siteprune -> internal/site/sitesvc
 internal/site/siteprune -> pkg/portal/s3adapter
 internal/site/siterender -> internal/editdist
+internal/site/siterender -> internal/site/liquidblank
 internal/site/siterender -> internal/site/sitebuild
 internal/site/siterender -> internal/site/sitebuild/pkgmap
 internal/site/siterender -> internal/site/siteescape
@@ -3180,6 +3189,7 @@ pkg/connoauth -> internal/advisorylock
 pkg/connoauth -> internal/bgloop
 pkg/connoauth -> internal/logsan
 pkg/connoauth -> internal/outbound
+pkg/connoauth -> internal/secretref
 pkg/connoauth -> pkg/authevents
 pkg/connoauth -> pkg/observability
 pkg/connreconcile -> internal/connstate
@@ -3564,6 +3574,7 @@ pkg/textpatch -> pkg/contenttype
 pkg/textpatch/patchmcp -> pkg/middleware
 pkg/textpatch/patchmcp -> pkg/textpatch
 pkg/toolkit -> internal/wirejson
+pkg/toolkits/apigateway -> internal/apibasepath
 pkg/toolkits/apigateway -> internal/apigwmetrics
 pkg/toolkits/apigateway -> internal/apiresponse
 pkg/toolkits/apigateway -> internal/calltransform

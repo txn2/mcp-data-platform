@@ -638,19 +638,20 @@ func (c Config) oauthRequirement() string {
 	}
 }
 
-// validateOAuth2AuthCode adds the authorization_code-specific
-// requirement (AuthorizationURL) on top of the client_credentials
-// validation. ClientSecret is still required because OAuth 2.1
-// authorization-code with confidential clients exchanges
-// (client_id, client_secret, code) for tokens.
+// validateOAuth2AuthCode is the authorization_code grant's requirement:
+// both endpoints. The client id and secret may be left empty (#3016): the
+// connection is saved before its client is registered, or before the
+// stored secret holding it is named, and makes no request until someone
+// signs in, which refuses a client that is not set and says what is
+// missing (connoauthapi.signInConfig).
 func (c Config) validateOAuth2AuthCode() error {
-	if err := c.validateOAuth2(); err != nil {
-		return err
+	if c.OAuth2.TokenURL == "" {
+		return c.errf(errOAuthFieldRequired, connoauth.ConfigKeyTokenURL, c.oauthRequirement())
 	}
 	if c.OAuth2.AuthorizationURL == "" {
 		return c.errf(errOAuthFieldRequired, connoauth.ConfigKeyAuthorizationURL, c.oauthRequirement())
 	}
-	return nil
+	return c.validateEndpointAuthStyle()
 }
 
 func (c Config) validateOAuth2() error {
@@ -780,6 +781,7 @@ func (c Config) ConnOAuthConfig() connoauth.Config {
 		EndpointAuthStyle: authStyle,
 		Prompt:            c.OAuth2.Prompt,
 		CABundlePEM:       c.TLSCABundlePEM,
+		SecretsFor:        c.ConnectionName,
 	}
 }
 

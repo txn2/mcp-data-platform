@@ -139,3 +139,32 @@ for i in range(200):
 	assert.Equal(t, int64(199), *snap.Progress.Done)
 	assert.Contains(t, snap.Log, "line 199")
 }
+
+// TestMainReturned is #3012: what main() returns is the result when
+// platform.result set none, under its limits, and is ignored, which the log
+// says, when it set one.
+func TestMainReturned(t *testing.T) {
+	l := New(1024, 0)
+	require.NoError(t, l.MainReturned(starlark.None))
+	require.NoError(t, l.MainReturned(nil))
+	assert.Nil(t, l.Result(), "None is no result")
+
+	d := starlark.NewDict(1)
+	require.NoError(t, d.SetKey(starlark.String("rows"), starlark.MakeInt(3)))
+	require.NoError(t, l.MainReturned(d))
+	assert.JSONEq(t, `{"rows":3}`, string(l.Result()))
+	text, _ := l.Log()
+	assert.Empty(t, text, "nothing to say when the return is the result")
+
+	set := New(1024, 0)
+	require.NoError(t, run(t, set, `platform.result({"a": 1})`))
+	require.NoError(t, set.MainReturned(d))
+	assert.JSONEq(t, `{"a":1}`, string(set.Result()), "platform.result wins")
+	text, _ = set.Log()
+	assert.Contains(t, text, IgnoredReturn)
+
+	require.ErrorContains(t, New(64, 8).MainReturned(starlark.String(strings.Repeat("x", 100))), "over the 8-byte cap")
+	err := New(64, 0).MainReturned(starlark.NewBuiltin("f", nil))
+	require.ErrorContains(t, err, "what main() returned is the run's result")
+	require.ErrorContains(t, err, "cannot be a JSON result")
+}

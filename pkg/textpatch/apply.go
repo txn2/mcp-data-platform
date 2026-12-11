@@ -1,6 +1,7 @@
 package textpatch
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -292,8 +293,20 @@ type Match struct {
 	// empty when the match sits above the first heading.
 	Section string `json:"section,omitempty"`
 	// Context is the surrounding text, wide enough to paste into a "find"
-	// anchor when the match alone would be ambiguous.
-	Context string `json:"context"`
+	// anchor when the match alone would be ambiguous. Empty when the query
+	// asks for whole lines instead.
+	Context string `json:"context,omitempty"`
+	// Lines are the match's whole lines and the lines around them, with
+	// their numbers, when the query sets ContextLines (#3011): a line is
+	// copied whole into a patch "find" anchor.
+	Lines []Line `json:"lines,omitempty"`
+}
+
+// Line is one whole line of a document, without its line break.
+type Line struct {
+	// Number is the 1-based line number.
+	Number int    `json:"number"`
+	Text   string `json:"text"`
 }
 
 // LocateResult reports every hit for a search, and how many there were in
@@ -322,6 +335,10 @@ type LocateQuery struct {
 	// ContextBytes is how much text to include around each hit; 0 uses
 	// DefaultContextBytes.
 	ContextBytes int
+	// ContextLines, when set, reports each hit as its whole lines plus this
+	// many whole lines before and after (0 to MaxContextLines), in place of
+	// the byte window (#3011).
+	ContextLines *int
 	// Limit caps the reported matches; 0 uses DefaultLocateLimit. Count
 	// always reports the true total up to the match cap.
 	Limit int
@@ -333,6 +350,8 @@ const (
 	DefaultContextBytes = 160
 	// DefaultLocateLimit caps reported matches.
 	DefaultLocateLimit = 20
+	// MaxContextLines is the most lines a match reports on each side.
+	MaxContextLines = 10
 )
 
 // Locate finds every occurrence of a literal or regex anchor and reports where
@@ -345,6 +364,9 @@ const (
 func Locate(body string, q LocateQuery, opts Options) (LocateResult, error) {
 	e := Edit{Find: q.Find, Pattern: q.Pattern, Section: q.Section, Selector: q.Selector, Occurrence: q.Occurrence}
 	if err := validateAnchor(e, -1); err != nil {
+		return LocateResult{}, err
+	}
+	if err := validateContextLines(q.ContextLines); err != nil {
 		return LocateResult{}, err
 	}
 	// The outline answers each match's enclosing heading; the window answers the
@@ -373,23 +395,53 @@ func Locate(body string, q LocateQuery, opts Options) (LocateResult, error) {
 	if limit <= 0 {
 		limit = DefaultLocateLimit
 	}
-	result := LocateResult{
+	return LocateResult{
 		Count:     len(spans),
-		Matches:   []Match{},
+		Matches:   reportMatches(body, spans[:min(limit, len(spans))], secs, q),
 		Truncated: capped || len(spans) > limit,
+	}, nil
+}
+
+// reportMatches is each span's line, section, and its context: the byte
+// window, or its whole lines when the query sets ContextLines.
+func reportMatches(body string, spans []span, secs []Section, q LocateQuery) []Match {
+	var lines []string
+	if q.ContextLines != nil {
+		// A final line break ends the last line; it does not start another.
+		lines = strings.Split(strings.TrimSuffix(body, newline), newline)
 	}
-	for i, s := range spans {
-		if i >= limit {
-			break
+	out := make([]Match, 0, len(spans))
+	for _, s := range spans {
+		m := Match{Line: lineAt(body, s.start), Offset: s.start, Section: sectionAt(secs, s.start)}
+		if lines != nil {
+			m.Lines = matchLines(lines, m.Line, lineAt(body, max(s.start, s.end-1)), *q.ContextLines)
+		} else {
+			m.Context = contextWindow(body, s, q.ContextBytes)
 		}
-		result.Matches = append(result.Matches, Match{
-			Line:    lineAt(body, s.start),
-			Offset:  s.start,
-			Section: sectionAt(secs, s.start),
-			Context: contextWindow(body, s, q.ContextBytes),
-		})
+		out = append(out, m)
 	}
-	return result, nil
+	return out
+}
+
+// validateContextLines refuses a context_lines outside 0 to MaxContextLines.
+func validateContextLines(n *int) error {
+	if n == nil || (*n >= 0 && *n <= MaxContextLines) {
+		return nil
+	}
+	return newError(CodeBadEdit, -1,
+		fmt.Sprintf("Pass context_lines from 0 to %d, or leave it out for a window of context_bytes.", MaxContextLines),
+		"context_lines %d is outside 0 to %d", *n, MaxContextLines)
+}
+
+// matchLines is the whole lines from first to last (1-based) and around
+// lines on each side, within the document.
+func matchLines(lines []string, first, last, around int) []Line {
+	from, to := max(1, first-around), min(len(lines), last+around)
+	out := make([]Line, 0, to-from+1)
+	for n := from; n <= to; n++ {
+		out = append(out, Line{Number: n, Text: lines[n-1]})
+	}
+	return out
 }
 
 // contextWindow returns the text around a match, expanded to rune boundaries

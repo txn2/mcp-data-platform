@@ -66,8 +66,14 @@ func TestUses_NamedToWhoMayOpenThemCountedOtherwise(t *testing.T) {
 	err = svc.Link(ctx, priya, p.ID, KindWebhookSource, "orders-hook")
 	require.ErrorIs(t, err, ErrNotAllowed, "a Lead who is not an administrator links no source")
 
-	v, err := svc.Get(ctx, sam, p.ID)
+	page, err := svc.Get(ctx, sam, p.ID)
 	require.NoError(t, err)
+	assert.Nil(t, page.Uses, "the page reads what the work uses from its own route (#3000)")
+	v, err := svc.GetWithUses(ctx, sam, p.ID)
+	require.NoError(t, err)
+	own, err := svc.UsesOf(ctx, sam, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, v.Uses, own, "the route answers what manage_project get carries")
 	names := depNames(v.Uses.Unlinked)
 	assert.Equal(t, []string{"name of crm"}, names, "the source and finance are not Sam's to open")
 	assert.Equal(t, 2, v.Uses.Hidden)
@@ -77,22 +83,27 @@ func TestUses_NamedToWhoMayOpenThemCountedOtherwise(t *testing.T) {
 	assert.Equal(t, 2, sync.UsesHidden)
 
 	require.NoError(t, svc.Link(ctx, admin, p.ID, KindWebhookSource, "orders-hook"))
-	v, err = svc.Get(ctx, sam, p.ID)
+	v, err = svc.GetWithUses(ctx, sam, p.ID)
 	require.NoError(t, err)
 	require.Len(t, v.Items[KindWebhookSource], 1, "linked, the team sees the source")
 	assert.Equal(t, 1, v.Uses.Hidden, "linked, it is no longer an unlinked dependency")
 	assert.True(t, slices.ContainsFunc(v.Items[KindAutomation][0].Uses, func(r ItemRef) bool { return r.ID == "orders-hook" }),
 		"the automation names the source its team now sees")
 
-	v, err = svc.Get(ctx, priya, p.ID)
+	v, err = svc.GetWithUses(ctx, priya, p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"name of crm", "name of finance"}, depNames(v.Uses.Unlinked))
 	assert.Equal(t, 0, v.Uses.Hidden)
 
 	svc.Uses = nil
-	v, err = svc.Get(ctx, priya, p.ID)
+	v, err = svc.GetWithUses(ctx, priya, p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, &Uses{Unlinked: []Dependency{}}, v.Uses)
+
+	_, err = svc.UsesOf(ctx, Actor{Email: "nobody@example.com"}, p.ID)
+	require.ErrorIs(t, err, ErrNotFound, "a reader on no team reads nothing of what the work uses")
+	_, err = svc.GetWithUses(ctx, Actor{Email: "nobody@example.com"}, p.ID)
+	require.ErrorIs(t, err, ErrNotFound, "nor the project with its uses")
 }
 
 func depNames(deps []Dependency) []string {

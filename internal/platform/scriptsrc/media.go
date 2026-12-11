@@ -18,10 +18,20 @@ import (
 // CheckFolder refuses a folder the caller may not read, or one the library
 // does not hold. A library the caller cannot see is reported as absent, so the
 // refusal reveals nothing about it.
+//
+// A folder the caller may write to is accepted before it holds any file
+// (#3007): they are the one who would file there, so a site can mount the
+// folder its uploads will land in and serve each file from the moment it
+// arrives. The rule is the one an upload into that folder meets
+// (resource.Claims.CanWriteFolder). Anyone else mounts only a folder that is
+// there.
 func (r *Reader) CheckFolder(ctx context.Context, lib resource.ScopeFilter, folder string, claims resource.Claims) error {
 	folder = strings.Trim(folder, pathSep)
 	if !resource.CanSeeLibrary(claims, lib) {
 		return fmt.Errorf("folder %s: %w", folder, ErrNotFound)
+	}
+	if claims.CanWriteFolder(lib.Scope, lib.ScopeID, folder) {
+		return nil
 	}
 	if fs, ok := r.store.(resource.FolderStore); ok {
 		exists, err := fs.FolderExists(ctx, lib, folder)

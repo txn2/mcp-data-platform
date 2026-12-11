@@ -130,7 +130,14 @@ auth mode reveals it:
   the secret is encrypted at rest and shown back as `[REDACTED]`. Re-saving with
   `[REDACTED]` keeps the stored value; pasting a new one rotates it. Optional
   under `jwt_bearer`, for an upstream that also authenticates the client on the
-  token request.
+  token request. Under `authorization_code` either may name a
+  [stored secret](../server/api-gateway.md#a-secret-in-the-request) as
+  `{{secret:<name>}}` whose `allow_connections` lists the connection (#3016):
+  Connect fills the client id into the sign-in address, and the token exchange
+  and every refresh fill both, with the values never reaching the connection's
+  read, the config export, an audit row, a log or a refusal's text. Either may
+  also be left empty and set later: the connection saves, its view reads
+  **Not set**, and Connect says which value it still needs.
 - **Username** and **Password** (`oauth_username`, `oauth_password`) — `password`
   only: the upstream's API user. The password is write-only like the client
   secret; either may name a stored secret. Client ID and Client Secret are

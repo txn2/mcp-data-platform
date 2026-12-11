@@ -358,7 +358,8 @@ Parameters are checked against the script's contract before anything is
 queued. The call waits up to two minutes for the run to finish; a longer run
 returns its run_id, keeps going, and is read with manage_script get_run, which
 shows its latest progress and the log so far while it runs. A run that set a
-value with platform.result returns it as "result"; include_state=full adds the
+value with platform.result, or returned one from main(), returns it as
+"result"; include_state=full adds the
 state the run read and saved. manage_script cancel_run
 stops a run: a queued one never starts, a running one ends canceled.
 

@@ -36,6 +36,47 @@ export function goBack(navigate: (path: string) => void, fallback: string): void
   navigate(fallback);
 }
 
+/**
+ * fromTab reports whether the event being handled came from a tab: a
+ * role="tab" control, which every Tabs trigger is (#3000). A tab's address
+ * change is read from the event, in this one place, so every tabbed page
+ * keeps Back working with no page doing anything for it.
+ */
+export function fromTab(ev: Event | undefined = window.event): boolean {
+  const target = ev?.target;
+  return target instanceof Element && target.closest('[role="tab"]') !== null;
+}
+
+/** visitKind is how a navigation is recorded: a replace, a tab switch, or a new entry. */
+export function visitKind(replace?: boolean): "push" | "replace" | "tab" {
+  if (replace) return "replace";
+  return fromTab() ? "tab" : "push";
+}
+
+/**
+ * recordVisit writes the history entry for an in-app navigation to target,
+ * leaving the page at from.
+ *
+ * A tab switch rewrites the current entry and keeps all of it (where the
+ * visit was reached from, its name and the page's own name), so one Back,
+ * the browser's or the page's arrow, leaves the page rather than stepping
+ * through its tabs (#3000). A replace (a canonical redirect, #1359) rewrites
+ * it too, keeping where it was reached from. Anything else pushes a new entry
+ * naming the page left, for the next page's "Back to ..." (#2992).
+ */
+export function recordVisit(target: string, from: string, how: "push" | "replace" | "tab", leftName: () => string | undefined): void {
+  const prior = navState();
+  if (how === "tab") {
+    window.history.replaceState({ ...prior }, "", target);
+    return;
+  }
+  if (how === "replace") {
+    window.history.replaceState({ appNav: true, from, fromName: prior.fromName }, "", target);
+    return;
+  }
+  window.history.pushState({ appNav: true, from, fromName: leftName() }, "", target);
+}
+
 /** placeName is the name the current page gave itself, for the entry navigated to next. */
 export function placeName(): string | undefined {
   return navState().placeName;

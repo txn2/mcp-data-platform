@@ -16,9 +16,11 @@ import { scheduleLine } from "./cadence";
 import {
   NO_FACETS,
   ScheduleFilterBar,
-  matchesFacets,
+  narrow,
+  scriptIDs,
   type ScheduleFacets,
 } from "./ScheduleFilters";
+import { useProjectListing } from "@/components/projects/ProjectListing";
 import {
   AXIS_HEIGHT,
   DOT_RADIUS,
@@ -70,6 +72,7 @@ export function ScheduleTimelineTab({
 }: Props) {
   const { data, isLoading, error } = useScheduleTimeline();
   const [facets, setFacets] = useState<ScheduleFacets>(NO_FACETS);
+  const projects = useProjectListing("automation", scriptIDs(data));
   if (isLoading) {
     return (
       <p className="text-sm text-muted-foreground">Loading schedules...</p>
@@ -101,10 +104,7 @@ export function ScheduleTimelineTab({
       </EmptyState>
     );
   }
-  const shown = drawn.map((section) => ({
-    ...section,
-    rows: section.rows.filter((row) => matchesFacets(row, facets)),
-  }));
+  const { shown, line } = narrow(drawn, facets, projects);
   return (
     <div className="space-y-4">
       {drawn.length > 0 && (
@@ -112,6 +112,8 @@ export function ScheduleTimelineTab({
           rows={drawn.flatMap((s) => s.rows)}
           facets={facets}
           onFacets={setFacets}
+          project={projects.param}
+          onProject={projects.setParam}
         />
       )}
       <Legend timezone={data.timezone} rows={shown.flatMap((s) => s.rows)} />
@@ -141,6 +143,11 @@ export function ScheduleTimelineTab({
           )}
         </SectionCard>
       ))}
+      {line && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {line}
+        </p>
+      )}
       {data.unreadable.length > 0 && (
         <Alert>
           <AlertDescription>

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/internal/connprobe"
@@ -122,7 +124,7 @@ func callableReads(st *specState) []string {
 			anyRequired(item.Parameters) || anyRequired(item.Get.Parameters) {
 			continue
 		}
-		paths = append(paths, st.effectiveBasePath+raw)
+		paths = append(paths, apibasepath.Join(st.effectiveBasePath, raw))
 	}
 	return paths
 }

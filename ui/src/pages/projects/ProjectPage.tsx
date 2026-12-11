@@ -95,7 +95,7 @@ function TabPanel({
     case "details":
       return <ProjectDetails key={view.updated_at} view={view} onNavigate={onNavigate} />;
     default:
-      return <ProjectOverview view={view} onNavigate={onNavigate} />;
+      return <ProjectOverview view={view} location={location} onNavigate={onNavigate} />;
   }
 }
 

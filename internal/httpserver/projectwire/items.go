@@ -117,6 +117,11 @@ type items struct {
 	scripts interface {
 		GetByID(ctx context.Context, id string) (*script.Script, error)
 	}
+	// scriptList finds an automation by its script's name (#3002); nil
+	// names one by its id alone.
+	scriptList interface {
+		List(ctx context.Context, f script.ListFilter) ([]script.Script, error)
+	}
 	sites interface {
 		GetByName(ctx context.Context, name string) (*site.Site, error)
 		SiteAccess(ctx context.Context, siteID, env, email, persona string) (*site.Access, error)
@@ -135,6 +140,8 @@ type items struct {
 	catalog interface {
 		GetDataset(ctx context.Context, ref catalog.Ref) (*catalog.Dataset, error)
 	}
+	// batch reads a kind's links in one statement where its store can (#3000).
+	batch batchReads
 }
 
 // checker is the portal's read rule for the kinds it governs.
@@ -145,13 +152,14 @@ type checker interface {
 }
 
 func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]string) bool) *items {
+	scripts := scriptstore.New(p.DB())
 	it := &items{
 		conns: conns,
 		checker: access.New(access.Config{
 			Assets: p.PortalAssetStore(), Collections: p.PortalCollectionStore(), Shares: p.PortalShareStore(),
 			Prompts: p.PromptStore(), AdminRule: isAdmin,
 		}),
-		apps: appstore.New(p.DB()), scripts: scriptstore.New(p.DB()), sites: sitestore.New(p.DB()),
+		apps: appstore.New(p.DB()), scripts: scripts, scriptList: scripts, sites: sitestore.New(p.DB()),
 		webhooks: whsource.NewStore(p.DB(), nil), handlers: scripthandler.View{DB: p.DB()},
 		catalog: catalogstore.New(p.DB()),
 	}
@@ -163,10 +171,10 @@ func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]stri
 	// A typed nil in an interface is not nil: each store is set only when
 	// the deployment has one.
 	if s := p.PortalAssetStore(); s != nil {
-		it.assets = s
+		it.assets, it.batch.assets = s, s
 	}
 	if s := p.PortalCollectionStore(); s != nil {
-		it.collections = s
+		it.collections, it.batch.collections = s, s
 	}
 	if s := p.PromptStore(); s != nil {
 		it.prompts = s
@@ -175,7 +183,7 @@ func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]stri
 		it.pages = s
 	}
 	if s := p.ResourceStore(); s != nil {
-		it.resources = s
+		it.resources, it.batch.resources = s, s
 	}
 	return it
 }
@@ -183,21 +191,6 @@ func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]stri
 // user is the portal identity the item checks read.
 func user(actor project.Actor) *access.User {
 	return &access.User{UserID: actor.Subject, Email: actor.Email, Roles: actor.Roles}
-}
-
-// Resolve answers the items of one kind the actor may open.
-func (i *items) Resolve(ctx context.Context, actor project.Actor, kind string, ids []string) (map[string]project.Item, error) {
-	out := map[string]project.Item{}
-	for _, id := range ids {
-		if it, ok := i.one(ctx, actor, kind, id); ok {
-			it.Kind, it.ID = kind, id
-			if it.Facts == nil {
-				it.Facts = map[string]any{}
-			}
-			out[id] = it
-		}
-	}
-	return out, nil
 }
 
 func (i *items) one(ctx context.Context, actor project.Actor, kind, id string) (project.Item, bool) {
@@ -235,10 +228,19 @@ func (i *items) asset(ctx context.Context, actor project.Actor, id string) (proj
 		return project.Item{}, false
 	}
 	a, err := i.assets.Get(ctx, id)
-	if err != nil || a == nil || (!actor.Admin && !i.checker.CanViewAsset(ctx, id, a, user(actor))) {
+	if err != nil || a == nil {
 		return project.Item{}, false
 	}
-	return project.Item{Name: a.Name, Path: "/portal/assets/" + id, Facts: map[string]any{
+	return i.assetItem(ctx, actor, a)
+}
+
+// assetItem is an asset actor may open: not deleted, which the portal reads
+// as gone, and theirs or shared with them.
+func (i *items) assetItem(ctx context.Context, actor project.Actor, a *portaldomain.Asset) (project.Item, bool) {
+	if a.DeletedAt != nil || (!actor.Admin && !i.checker.CanViewAsset(ctx, a.ID, a, user(actor))) {
+		return project.Item{}, false
+	}
+	return project.Item{Name: a.Name, Path: "/portal/assets/" + a.ID, Facts: map[string]any{
 		"type": a.ContentType, factOwner: a.OwnerEmail, factUpdatedAt: a.UpdatedAt, factDescription: a.Description,
 	}}, true
 }
@@ -248,10 +250,19 @@ func (i *items) collection(ctx context.Context, actor project.Actor, id string) 
 		return project.Item{}, false
 	}
 	c, err := i.collections.Get(ctx, id)
-	if err != nil || c == nil || (!actor.Admin && !i.checker.CanViewCollection(ctx, c, user(actor))) {
+	if err != nil || c == nil {
 		return project.Item{}, false
 	}
-	return project.Item{Name: c.Name, Path: "/portal/collections/" + id, Facts: map[string]any{
+	return i.collectionItem(ctx, actor, c)
+}
+
+// collectionItem is a collection actor may open: not deleted, and theirs or
+// shared with them.
+func (i *items) collectionItem(ctx context.Context, actor project.Actor, c *portaldomain.Collection) (project.Item, bool) {
+	if c.DeletedAt != nil || (!actor.Admin && !i.checker.CanViewCollection(ctx, c, user(actor))) {
+		return project.Item{}, false
+	}
+	return project.Item{Name: c.Name, Path: "/portal/collections/" + c.ID, Facts: map[string]any{
 		factOwner: c.OwnerEmail, factUpdatedAt: c.UpdatedAt,
 	}}, true
 }
@@ -318,13 +329,17 @@ func (i *items) automation(ctx context.Context, id string) (project.Item, bool) 
 	if err != nil || s == nil {
 		return project.Item{}, false
 	}
+	return automationItem(s), true
+}
+
+func automationItem(s *script.Script) project.Item {
 	name := s.DisplayName
 	if name == "" {
 		name = s.Name
 	}
-	return project.Item{Name: name, Path: "/portal/automations/" + id, Facts: map[string]any{
+	return project.Item{Name: name, Path: "/portal/automations/" + s.ID, Facts: map[string]any{
 		factOwner: s.OwnerEmail, factDescription: s.Description,
-	}}, true
+	}}
 }
 
 // site: its owner, an administrator, and anyone an environment opens for —
@@ -356,10 +371,12 @@ func (i *items) opensSite(ctx context.Context, actor project.Actor, st *site.Sit
 	return false
 }
 
-// connection: one the actor's personas reach.
-func (i *items) connection(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
-	for _, c := range i.conns.ForPersona(ctx, strings.Join(actor.Personas, personaname.Separator), actor.Admin) {
-		if c.Name == name {
+// connection: one the actor's personas reach, by its kind and name
+// (project.ConnectionID) or, for a link made by name, its name alone (#2999).
+func (i *items) connection(ctx context.Context, actor project.Actor, id string) (project.Item, bool) {
+	kind, name := project.SplitConnectionID(id)
+	for _, c := range i.reach(ctx, actor) {
+		if c.Name == name && (kind == "" || c.Kind == kind) {
 			return project.Item{Name: c.Name, Path: "/portal/apis", Facts: map[string]any{"kind": c.Kind, factDescription: c.Description}}, true
 		}
 	}
@@ -368,7 +385,7 @@ func (i *items) connection(ctx context.Context, actor project.Actor, name string
 
 // connections is every connection the actor reaches, as linkable items.
 func (i *items) connections(ctx context.Context, actor project.Actor) []project.Item {
-	conns := i.conns.ForPersona(ctx, strings.Join(actor.Personas, personaname.Separator), actor.Admin)
+	conns := i.reach(ctx, actor)
 	out := make([]project.Item, 0, len(conns))
 	for _, c := range conns {
 		out = append(out, project.Item{
@@ -389,6 +406,11 @@ func (i *items) resourceFile(ctx context.Context, actor project.Actor, id string
 	if err != nil || r == nil {
 		return project.Item{}, false
 	}
+	return resourceItem(actor, r)
+}
+
+// resourceItem is a resource actor may open.
+func resourceItem(actor project.Actor, r *resource.Resource) (project.Item, bool) {
 	claims := resource.Claims{Email: actor.Email, Personas: actor.Personas, Roles: actor.Roles, IsAdmin: actor.Admin, Sub: actor.Subject}
 	if !actor.Admin && !resource.CanAccessResource(claims, r) {
 		return project.Item{}, false

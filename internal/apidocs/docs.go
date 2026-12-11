@@ -966,7 +966,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates or updates a catalog spec from inline content or a fetched URL, then enqueues an embedding job.",
+                "description": "Creates or updates a catalog spec from inline content or a fetched URL, then enqueues an embedding job. A body with no source_kind, content or source_url changes only the base_path, title and description it names on an existing spec, keeping its content and operations.",
                 "consumes": [
                     "application/json"
                 ],
@@ -29470,7 +29470,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "A project as the caller sees it (#2892): the caller's role, the parent when they see it, the fields they may see (a leads-only field to leads; a connection field to a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. A project the caller is on no team of is 404.",
+                "description": "A project as the caller sees it (#2892): the caller's role, the parent when they see it, the fields they may see (a leads-only field to leads; a connection field to a connection they do not see reads as set, without its name), the team and the members it inherits, sub-projects, related projects, the brief, and the linked items they may open, by kind. What the project's work uses is read from GET /portal/projects/{id}/uses (#3000). A project the caller is on no team of is 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -30117,6 +30117,49 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/uses": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the project's linked automations and applications use that the project does not link (#2996), read apart from the project so the page opens without waiting for it (#3000): each dependency the caller may open, with the work using it, and how many more they may not. A project the caller is on no team of is 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "What a project's work uses",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/project.Uses"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
                     }
                 }
             }
@@ -52304,6 +52347,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "base_path": {
+                    "description": "BasePath, Title and Description are pointers so a body that changes\nonly metadata (no source_kind, content or source_url) tells a field\nit leaves alone (absent) from one it clears (\"\") (#3013).",
                     "type": "string"
                 },
                 "content": {
@@ -62843,7 +62887,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "uses": {
-                    "description": "Uses is what the project's work uses that it does not link (#2996).",
+                    "description": "Uses is what the project's work uses that it does not link (#2996):\nmanage_project get carries it; the page reads it from its own route\n(#3000).",
                     "allOf": [
                         {
                             "$ref": "#/definitions/project.Uses"

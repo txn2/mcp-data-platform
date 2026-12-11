@@ -427,10 +427,10 @@ WHAT IS AVAILABLE
   platform.result(value)  Hand one JSON value back to whoever ran the script:
       run_script, get_run and the portal's run route return it as "result".
       Use it for a small answer -- the numbers a tile needs, the ids that
-      failed a check -- that nobody needs kept as a file; anything larger is
-      an output (platform.export). Set it once; a second call, a value that
-      cannot be JSON, or one over the cap (limits.run_result_bytes) fails the
-      run. (It is result, not return: return is a keyword.)
+      failed a check; anything larger is an output (platform.export). Set it
+      once; a second call, a value that cannot be JSON, or one over the cap
+      (limits.run_result_bytes) fails the run. A value other than None that
+      main() returns sets it too, unless already set (the log then says so).
   platform.progress(message, done=None, total=None)  Report how far the run
       has got, e.g. platform.progress("entities", done=120, total=500). The
       latest report is shown on the running run within a few seconds, beside
@@ -791,8 +791,8 @@ THE LOOP
   read.
   A draft stops after 60 seconds. An administrator may give run_draft
   timeout_seconds up to scripts.draft.max_seconds (help: draft_max_seconds);
-  more than you may ask for runs at your limit and timeout_note says so. A
-  draft longer than 60 seconds runs in the background: run_draft answers its
+  more than you may ask for runs at your limit and timeout_note says so. An
+  administrator's ask over 60 runs in the background: run_draft answers its
   run_id at once, and get_run reads its log and progress, then what run_draft
   would have returned.
   Both act on the source you send, else the saved version: a save is at once

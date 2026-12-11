@@ -203,8 +203,9 @@ func Manage(commands []string) any {
 	maps.Copy(props, scriptrename.Properties())
 	maps.Copy(props, linkfilter.Properties("automations (list)"))
 	props["timeout_seconds"] = map[string]any{keyType: "integer", keyDescription: "For run_draft: how long the draft may run. " +
-		"Up to 60 for anyone and scripts.draft.max_seconds for an administrator; asking for more runs at that limit and the answer says so. A draft longer " +
-		"than 60 runs in the background: run_draft answers its run_id at once and get_run reads it. " +
+		"Up to 60 for anyone, and for an administrator up to the deployment's draft_max_seconds, which help reports; asking for more runs at that limit " +
+		"and timeout_note says so. An administrator's draft asking for more than 60 runs in the background, even when its limit was lowered: run_draft " +
+		"answers its run_id at once and get_run reads it; runs with the draft's name lists your background drafts of a script never saved. " +
 		"For an endpoint handler: how long one request may run."}
 	props["source_ref"] = map[string]any{keyType: valString, keyDescription: "For create, update, validate, test and run_draft: a managed " +
 		"resource whose text is the source, as mcp:resource:<id> or its mcp:// uri, instead of sending source. " +

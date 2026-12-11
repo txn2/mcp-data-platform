@@ -45,26 +45,35 @@ func (s *Service) ancestors(ctx context.Context, actor Actor, a *access) []Crumb
 	return out
 }
 
-// subProjects is each sub-project of id that the reader can open, archived
-// ones included: the page hides those behind Show archived.
-func (s *Service) subProjects(ctx context.Context, actor Actor, id string, all []Summary) []SubProject {
-	children := map[string]int{}
-	for _, p := range all {
-		children[p.ParentID]++
-	}
+// subProjects is each of children that the reader can open, archived ones
+// included: the page hides those behind Show archived. Each counts its own
+// children: a reader who opens a project sees every project below it.
+func (s *Service) subProjects(ctx context.Context, actor Actor, children []Project) ([]SubProject, error) {
 	out := []SubProject{}
-	for _, p := range all {
-		if p.ParentID != id {
-			continue
-		}
+	if len(children) == 0 {
+		return out, nil
+	}
+	ids := make([]string, 0, len(children))
+	for _, p := range children {
+		ids = append(ids, p.ID)
+	}
+	below, err := s.Repo.Children(ctx, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store says what failed
+	}
+	count := map[string]int{}
+	for _, p := range below {
+		count[p.ParentID]++
+	}
+	for _, p := range children {
 		sp, err := s.subProject(ctx, actor, p.ID)
 		if err != nil {
 			continue // one the reader cannot open is not shown or counted
 		}
-		sp.SubProjects = children[p.ID]
+		sp.SubProjects = count[p.ID]
 		out = append(out, *sp)
 	}
-	return out
+	return out, nil
 }
 
 func (s *Service) subProject(ctx context.Context, actor Actor, id string) (*SubProject, error) {

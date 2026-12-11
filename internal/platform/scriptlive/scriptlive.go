@@ -204,17 +204,9 @@ func (l *Live) setResult(_ *starlark.Thread, b *starlark.Builtin, args starlark.
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "value", &value); err != nil {
 		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 	}
-	converted, err := starlarkconv.FromStarlark(value)
+	encoded, err := l.encodeResult(value)
 	if err != nil {
-		return nil, fmt.Errorf("in %s: the value cannot be a JSON result: %w", b.Name(), err)
-	}
-	encoded, err := json.Marshal(converted)
-	if err != nil {
-		return nil, fmt.Errorf("in %s: the value cannot be a JSON result: %w", b.Name(), err)
-	}
-	if len(encoded) > l.maxResult {
-		return nil, fmt.Errorf("in %s: the result is %d bytes, over the %d-byte cap; a result is a small answer for the caller, and a larger one is an output (platform.export)",
-			b.Name(), len(encoded), l.maxResult)
+		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -224,6 +216,55 @@ func (l *Live) setResult(_ *starlark.Thread, b *starlark.Builtin, args starlark.
 	l.result = encoded
 	l.version++
 	return starlark.None, nil
+}
+
+// encodeResult is value as the JSON a result holds, refused when it cannot
+// be JSON or is over the cap.
+func (l *Live) encodeResult(value starlark.Value) (json.RawMessage, error) {
+	converted, err := starlarkconv.FromStarlark(value)
+	if err != nil {
+		return nil, fmt.Errorf("the value cannot be a JSON result: %w", err)
+	}
+	encoded, err := json.Marshal(converted)
+	if err != nil {
+		return nil, fmt.Errorf("the value cannot be a JSON result: %w", err)
+	}
+	if len(encoded) > l.maxResult {
+		return nil, fmt.Errorf("the result is %d bytes, over the %d-byte cap; a result is a small answer for the caller, and a larger one is an output (platform.export)",
+			len(encoded), l.maxResult)
+	}
+	return encoded, nil
+}
+
+// IgnoredReturn is the line a run's log ends with when main() returned a
+// value after platform.result had set the run's result (#3012).
+const IgnoredReturn = "main() returned a value, which was ignored: this run set its result with platform.result, and a run hands back one value."
+
+// MainReturned reads what main() returned (#3012): the run's result when it
+// is not None and platform.result set none, under platform.result's limits.
+// When platform.result already set one, the returned value is ignored and the
+// log says so. A value that cannot be a result fails the run, as
+// platform.result's would.
+func (l *Live) MainReturned(value starlark.Value) error {
+	if value == nil || value == starlark.None {
+		return nil
+	}
+	l.mu.Lock()
+	set := l.result != nil
+	l.mu.Unlock()
+	if set {
+		l.Print(IgnoredReturn)
+		return nil
+	}
+	encoded, err := l.encodeResult(value)
+	if err != nil {
+		return fmt.Errorf("what main() returned is the run's result: %w", err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.result = encoded
+	l.version++
+	return nil
 }
 
 // truncateRunes cuts s to at most n bytes without splitting a rune.

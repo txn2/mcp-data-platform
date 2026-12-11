@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sort"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
@@ -154,7 +156,7 @@ func collectOperationMatches(specs map[string]*specState, operationID, specFilte
 		}
 		basePath := st.effectiveBasePath
 		walkOperations(st.doc, func(method, path string, op *openapi3.Operation) {
-			fullPath := basePath + path
+			fullPath := apibasepath.Join(basePath, path)
 			id := op.OperationID
 			if id == "" {
 				// Synthesize from the spec-relative path, NOT the

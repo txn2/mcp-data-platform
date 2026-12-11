@@ -65,6 +65,10 @@ const COPY = {
   secretPassword: "Optional, with a client ID. Encrypted at rest.",
   username: "The upstream's API user. May name a stored secret.",
   password: "Encrypted at rest and never shown again. Leave [REDACTED] to keep it. May name a stored secret.",
+  clientIDAuthCode:
+    "May name a stored secret as {{secret:<name>}}. Can be left empty until the client is registered; Connect asks for it then.",
+  secretAuthCode:
+    "Encrypted at rest. May name a stored secret as {{secret:<name>}}. Can be left empty until the client is registered; Connect asks for it then. Use [REDACTED] to keep the existing value when re-saving.",
 };
 
 // ClientCredentialFields edits the client id and secret. Every grant but
@@ -75,9 +79,24 @@ function ClientCredentialFields({
   onChange,
   isJWTBearer,
   isPassword,
-}: ConfigFormProps & { isJWTBearer: boolean; isPassword: boolean }) {
-  const idHelp = isPassword ? COPY.clientIDPassword : isJWTBearer ? COPY.clientIDJWTBearer : undefined;
-  const secretHelp = isPassword ? COPY.secretPassword : isJWTBearer ? COPY.secretJWTBearer : COPY.secret;
+  isAuthCode,
+}: ConfigFormProps & { isJWTBearer: boolean; isPassword: boolean; isAuthCode: boolean }) {
+  const idHelp = isPassword
+    ? COPY.clientIDPassword
+    : isJWTBearer
+      ? COPY.clientIDJWTBearer
+      : isAuthCode
+        ? COPY.clientIDAuthCode
+        : undefined;
+  const secretHelp = isPassword
+    ? COPY.secretPassword
+    : isJWTBearer
+      ? COPY.secretJWTBearer
+      : isAuthCode
+        ? COPY.secretAuthCode
+        : COPY.secret;
+  // A connection signed in through the browser may be saved before its
+  // client is registered (#3016): an empty field reads "Not set".
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ConfigField
@@ -85,7 +104,7 @@ function ClientCredentialFields({
         help={idHelp}
         value={stored(config, "oauth_client_id")}
         onChange={(v) => onChange(update(config, "oauth_client_id", v))}
-        placeholder="platform-client"
+        placeholder={isAuthCode ? "Not set" : "platform-client"}
         mono
       />
       <ConfigField
@@ -93,6 +112,7 @@ function ClientCredentialFields({
         help={secretHelp}
         value={stored(config, "oauth_client_secret")}
         onChange={(v) => onChange(update(config, "oauth_client_secret", v))}
+        placeholder={isAuthCode ? "Not set" : undefined}
         sensitive
       />
     </div>
@@ -266,6 +286,7 @@ export function OAuthFields({
         onChange={onChange}
         isJWTBearer={isJWTBearer}
         isPassword={isPassword}
+        isAuthCode={isAuthCode}
       />
       <ScopeField config={config} onChange={onChange} isAuthCode={isAuthCode} />
       {endpointAuthStyle && (

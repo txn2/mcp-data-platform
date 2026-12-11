@@ -166,6 +166,7 @@ type manageScriptInput struct {
 	LineStart    int              `json:"line_start,omitempty"`
 	LineEnd      int              `json:"line_end,omitempty"`
 	ContextBytes int              `json:"context_bytes,omitempty"`
+	ContextLines *int             `json:"context_lines,omitempty"`
 	FromVersion  int              `json:"from_version,omitempty"`
 	ToVersion    int              `json:"to_version,omitempty"`
 	// TimeoutSeconds is how long an administrator's run_draft may run (#2117).

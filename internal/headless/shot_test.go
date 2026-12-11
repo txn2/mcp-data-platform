@@ -159,3 +159,34 @@ func TestShot_AnAddressIsAnsweredByFiles(t *testing.T) {
 	assert.Equal(t, http.StatusOK, got.Status)
 	assert.Equal(t, []FailedFile{{URL: "/x.png?v=2", Status: http.StatusNotFound}}, got.Failed)
 }
+
+// TestShot_AFragmentIsLoadedButNeverAsked holds #3005: a page loaded at an
+// address with a fragment navigates with it, so the page's script reads it,
+// and is asked of Files with its path and query alone, as a browser sends no
+// fragment: what serves the page is the same with or without one.
+func TestShot_AFragmentIsLoadedButNeverAsked(t *testing.T) {
+	asked := make(chan string, 2)
+	fb := newFakeBrowser(t, nil)
+	base := sized(10, 10, func(call) answer { return ok(map[string]any{"data": shot}) })
+	fb.reply = func(c call) answer {
+		if c.Method == "Page.navigate" {
+			u, _ := c.Params["url"].(string)
+			sent, _, _ := strings.Cut(u, "#")
+			fb.emit("page1", "Fetch.requestPaused", map[string]any{
+				"requestId": "r1", "frameId": "f1", "resourceType": "Document",
+				"request": map[string]any{"url": sent, "method": "GET"},
+			})
+		}
+		return base(c)
+	}
+	got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/app?tab=2#/orders/42", Ready: "x", Width: 10, Height: 10, Files: func(p string, _ http.Header) (File, bool) {
+		asked <- p
+		return File{}, true
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, "/app?tab=2", <-asked)
+	assert.Equal(t, http.StatusOK, got.Status)
+	calls := fb.waitFor(func(cs []call) bool { return has(cs, "Target.disposeBrowserContext") })
+	address, _ := find(t, calls, "Page.navigate", "page1").Params["url"].(string)
+	assert.True(t, strings.HasSuffix(address, originSuffix+"/app?tab=2#/orders/42"), address)
+}

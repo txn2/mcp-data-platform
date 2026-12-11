@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Use is one thing a project's linked work depends on, as the platform
@@ -66,10 +67,10 @@ func WithLinked(ctx context.Context) context.Context {
 	return context.WithValue(ctx, linkedKey{}, true)
 }
 
-// usesOf fills in what each linked work item uses and what the project's
+// workUses fills in what each linked work item uses and what the project's
 // work uses that it does not link. items is the linked items the reader
 // opens, by kind; links every link of the project.
-func (s *Service) usesOf(ctx context.Context, actor Actor, items map[string][]Item, links []Link) (*Uses, error) {
+func (s *Service) workUses(ctx context.Context, actor Actor, items map[string][]Item, links []Link) (*Uses, error) {
 	out := &Uses{Unlinked: []Dependency{}}
 	if s.Uses == nil || s.Items == nil {
 		return out, nil
@@ -117,13 +118,27 @@ func (out *Uses) tally(uses []Use, opens map[string]Item, linked map[string]bool
 		dep, open := opens[itemKey(u.Kind, u.ID)]
 		noteUses(perItem, u, dep, open)
 		switch {
-		case linked[itemKey(u.Kind, u.ID)]:
+		case linkedUse(linked, u):
 		case open:
 			out.Unlinked = append(out.Unlinked, Dependency{Item: dep, UsedBy: namedBy(u.By, perItem)})
 		default:
 			out.Hidden++
 		}
 	}
+}
+
+// linkedUse reports whether the project links what u uses: a connection
+// used by kind and name is linked by that id or, linked before connections
+// were told apart by kind, by its name alone (#2999).
+func linkedUse(linked map[string]bool, u Use) bool {
+	if linked[itemKey(u.Kind, u.ID)] {
+		return true
+	}
+	if u.Kind != KindConnection {
+		return false
+	}
+	_, name := SplitConnectionID(u.ID)
+	return linked[itemKey(u.Kind, name)]
 }
 
 // sortDependencies orders dependencies by kind, then name.
@@ -229,4 +244,20 @@ func kindRank(k string) int {
 		}
 	}
 	return len(Kinds)
+}
+
+// ConnectionID is the id a connection is named by where its kind is known:
+// "<kind>/<name>" (#2999). Connection identity is the pair, and two
+// connections of different kinds may share a name; a connection name holds
+// no "/", being a path segment of the connection routes. A connection
+// linked by its name alone keeps that id.
+func ConnectionID(kind, name string) string { return kind + "/" + name }
+
+// SplitConnectionID is a connection id's kind and name, kind "" for an id
+// that is a name alone.
+func SplitConnectionID(id string) (kind, name string) {
+	if k, n, ok := strings.Cut(id, "/"); ok {
+		return k, n
+	}
+	return "", id
 }

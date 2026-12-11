@@ -263,6 +263,9 @@ func (h *handler) loadAPIGatewayAuthCodeConfig(w http.ResponseWriter, r *http.Re
 		httpjson.WriteError(w, http.StatusConflict, "connection is not configured for authorization_code OAuth")
 		return apigatewaykit.Config{}, false
 	}
+	if !legacyClientFillable(w, cfg.OAuth2.ClientID, cfg.OAuth2.ClientSecret) {
+		return apigatewaykit.Config{}, false
+	}
 	return cfg, true
 }
 

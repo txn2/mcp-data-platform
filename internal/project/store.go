@@ -188,6 +188,11 @@ func (s *Store) HasChildren(ctx context.Context, id string) (bool, error) {
 	return yes, nil
 }
 
+// Children is every project whose parent is one of ids, by name.
+func (s *Store) Children(ctx context.Context, ids []string) ([]Project, error) {
+	return s.queryProjects(ctx, `SELECT `+projectColumns+` FROM projects WHERE parent_id = ANY($1) ORDER BY lower(name), id`, pq.Array(ids))
+}
+
 // Members is the team of each project named.
 func (s *Store) Members(ctx context.Context, ids []string) (map[string][]Member, error) {
 	rows, err := s.db.QueryContext(ctx, `

@@ -121,7 +121,8 @@ func TestSetConnectionInstance_ResolvesARedactedSecretAcrossVocabularies(t *test
 func TestSetConnectionInstance_NamesTheCanonicalModeAndGrantInAValidationRefusal(t *testing.T) {
 	// The refusal an operator of an authorization_code connection reads used
 	// to name the client_credentials mode, which sent them looking for a
-	// misconfiguration that did not exist (#1681).
+	// misconfiguration that did not exist (#1681). The client may be left
+	// empty under this grant (#3016); the token endpoint may not.
 	store := &mockConnectionStore{}
 	h := connTestHandler(store, true)
 
@@ -130,12 +131,11 @@ func TestSetConnectionInstance_NamesTheCanonicalModeAndGrantInAValidationRefusal
 		"auth_mode":"oauth",
 		"oauth_grant":"authorization_code",
 		"oauth_authorization_url":"https://idp.example.com/auth",
-		"oauth_token_url":"https://idp.example.com/token",
 		"oauth_client_secret":"shh"}}`)
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	pd := decodeProblem(w.Body.Bytes())
-	assert.Contains(t, pd.Detail, "oauth_client_id is required")
+	assert.Contains(t, pd.Detail, "oauth_token_url is required")
 	assert.Contains(t, pd.Detail, `auth_mode is "oauth"`)
 	assert.Contains(t, pd.Detail, `oauth_grant is "authorization_code"`)
 	assert.NotContains(t, pd.Detail, "oauth2_client_credentials")

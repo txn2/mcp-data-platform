@@ -187,6 +187,9 @@ func (p *clientCredentialsTokenProvider) Status() connoauth.OAuthStatus {
 type connoauthTokenProvider struct {
 	tk         *Toolkit
 	connection string
+	// secretsFor is the connection a client id or secret naming a stored
+	// secret is filled for (#3016).
+	secretsFor string
 	cfg        OAuthConfig
 }
 
@@ -204,7 +207,7 @@ func (p connoauthTokenProvider) Token(ctx context.Context) (string, error) {
 	if store == nil {
 		return "", fmt.Errorf("gateway: oauth connection %q has no connoauth.Store wired", p.connection)
 	}
-	src := connoauthSourceFor(store, events, p.connection, p.cfg)
+	src := connoauthSourceFor(store, events, p.connection, p.secretsFor, p.cfg)
 	tok, err := src.Token(ctx)
 	if err != nil {
 		return "", fmt.Errorf("gateway: oauth authorization_code: %w", err)
@@ -269,13 +272,15 @@ func oauth2AuthStyle(s string) oauth2.AuthStyle {
 // surfaces the placeholder needs-reauth state to the admin UI
 // rather than constructing a Source with no backing storage.
 func connoauthSourceFor(store connoauth.Store, events *authevents.Writer,
-	connection string, cfg OAuthConfig,
+	connection, secretsFor string, cfg OAuthConfig,
 ) *connoauth.Source {
 	if store == nil {
 		return nil
 	}
+	oc := connoauthConfigFor(cfg)
+	oc.SecretsFor = secretsFor
 	return connoauth.
-		NewSource(store, connoauth.Key{Kind: connoauth.KindMCP, Name: connection}, connoauthConfigFor(cfg)).
+		NewSource(store, connoauth.Key{Kind: connoauth.KindMCP, Name: connection}, oc).
 		WithEvents(events).
 		WithActor(authevents.SystemToolCall)
 }

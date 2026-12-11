@@ -20,6 +20,15 @@ export interface ProjectListing {
   scoped: boolean;
   /** keep reports whether a row stays listed under In no project. */
   keep: (id: string) => boolean;
+  /**
+   * shows reports whether a row stays listed under the filter chosen: linked
+   * to the project (or a sub-projects unless left out), in no project, or any
+   * row when none is chosen (#3000). For a list that narrows its own rows
+   * rather than showing ProjectScopedList in their place.
+   */
+  shows: (id: string) => boolean;
+  /** The chosen project's name, "this project" until it is known. */
+  name: string;
 }
 
 // useProjectListing is what a list page needs for projects (#2990): the
@@ -29,12 +38,19 @@ export function useProjectListing(kind: ProjectKind, ids: string[]): ProjectList
   const [param, setParam] = useProjectParam();
   const tags = useItemsProjects(kind, ids).data ?? {};
   const none = param.project === "none";
+  const scoped = !!param.project && !none;
+  const linked = useProjectKindItems(scoped ? param.project : "", kind, param.sub).data;
+  const inProject = new Set((linked ?? []).map((it) => it.id));
+  const name = useProjects("active").data?.projects?.find((p) => p.id === param.project)?.name ?? "this project";
+  const keep = (id: string) => !none || (tags[id] !== undefined && tags[id]!.length === 0);
   return {
     param,
     setParam,
     tags,
-    scoped: !!param.project && !none,
-    keep: (id) => !none || (tags[id] !== undefined && tags[id]!.length === 0),
+    scoped,
+    keep,
+    shows: (id) => (scoped ? inProject.has(id) : keep(id)),
+    name,
   };
 }
 
@@ -59,7 +75,7 @@ export function ProjectScopedList({
   own?: React.ReactNode;
 }) {
   const { data = [], isLoading } = useProjectKindItems(param.project, kind, param.sub);
-  const name = useProjects("active").data?.projects.find((p) => p.id === param.project)?.name ?? "this project";
+  const name = useProjects("active").data?.projects?.find((p) => p.id === param.project)?.name ?? "this project";
   const rows = [...data].sort((a, b) => compareNames(a.name, b.name));
   return (
     <div className="space-y-2">

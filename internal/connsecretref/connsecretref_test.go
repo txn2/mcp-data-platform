@@ -39,7 +39,13 @@ func TestAllowed(t *testing.T) {
 		{"api", nil, "base_url", false},
 		{"api", cc, "oauth_client_secret", true},
 		{"api", legacy, "oauth_client_id", true},
-		{"api", ac, "oauth_client_secret", false},
+		{"api", ac, "oauth_client_secret", true},
+		{"api", ac, "oauth_client_id", true},
+		{"graphql", ac, "oauth_client_secret", true},
+		{"mcp", ac, "oauth_client_id", true},
+		{"api", map[string]any{"auth_mode": "oauth2_authorization_code"}, "oauth_client_secret", true},
+		{"api", ac, "oauth_client_secret.x", false},
+		{"api", ac, "oauth_password", false},
 		{"api", map[string]any{"auth_mode": "bearer"}, "oauth_client_secret", false},
 		{"api", pw, "oauth_password", true},
 		{"graphql", pw, "oauth_username", true},
@@ -76,6 +82,16 @@ func TestAllowed(t *testing.T) {
 	assert.Equal(t, "password and the values of persona_role_passwords", Fields("appdb"))
 	assert.Equal(t, "access_key_id, secret_access_key and session_token", Fields("s3"))
 	assert.Equal(t, "none of a ftp connection's fields", Fields("ftp"))
+	assert.Contains(t, Fields("api"), "client_credentials and authorization_code grants")
+}
+
+// TestFilledFor holds the save check and every fill to one connection name:
+// an mcp connection's connection_name when it sets one, else its own name.
+func TestFilledFor(t *testing.T) {
+	assert.Equal(t, "crm", FilledFor("api", "crm", map[string]any{"connection_name": "other"}))
+	assert.Equal(t, "vendor", FilledFor("mcp", "inst", map[string]any{"connection_name": "vendor"}))
+	assert.Equal(t, "inst", FilledFor("mcp", "inst", map[string]any{"connection_name": ""}))
+	assert.Equal(t, "inst", FilledFor("mcp", "inst", nil))
 }
 
 // TestKeysAreTheOnesTheKindsRead pins the spelling of every key Allowed
