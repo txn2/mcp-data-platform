@@ -83,7 +83,7 @@ func captureResult(c captured, body any) *mcp.CallToolResult {
 
 // captureSchema adds capture's arguments to the tool's.
 func captureSchema(props map[string]any) {
-	props["path"] = map[string]any{keyType: typString, keyDesc: "capture: the page's path, with its query if it has one (\"/blog/launch/\"; default \"/\")."}
+	props["path"] = map[string]any{keyType: typString, keyDesc: "capture: the page's path, with its query and fragment if it has them (\"/blog/launch/\", or \"/app#/orders/42\" for a screen a page routes by its fragment; default \"/\")."}
 	props["size"] = map[string]any{
 		keyType: typString, keyEnum: []string{sitecapture.SizePhone, sitecapture.SizeDesktop},
 		keyDesc: "capture: the screen, phone (390 px wide) or desktop (1280 px, the default).",

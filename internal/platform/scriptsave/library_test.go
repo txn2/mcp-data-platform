@@ -138,3 +138,23 @@ func TestALibraryNamingPlatformIsRefusedNamingTheLine(t *testing.T) {
 	require.True(t, res.Refused())
 	assert.Contains(t, res.Refusal, "line 3: the source defines no main(), so it is a library, and a library may not name platform (library-effect)")
 }
+
+// TestATestReadsWhatMainReturnedAsTheResult is #3012 in a test: a main() the
+// test calls hands back a result the way a run of it would, so
+// testing.outputs().result is that value, and a platform.result set first
+// still wins. A test asserting on main()'s return has read that result.
+func TestATestReadsWhatMainReturnedAsTheResult(t *testing.T) {
+	for name, src := range map[string]string{
+		"returned": "def main():\n    \"\"\"Returns one.\"\"\"\n    return 1\n\n" +
+			"def test_main():\n    \"\"\"Reads one.\"\"\"\n    assert.eq(main(), 1)\n    assert.eq(testing.outputs().result, 1)\n",
+		"set first": "def main():\n    \"\"\"Sets two.\"\"\"\n    platform.result(2)\n    return 1\n\n" +
+			"def test_main():\n    \"\"\"Reads two.\"\"\"\n    main()\n    assert.eq(testing.outputs().result, 2)\n",
+		"asserted as main's return": "def main():\n    \"\"\"Returns one.\"\"\"\n    return 1\n\n" +
+			"def test_main():\n    \"\"\"Reads one.\"\"\"\n    assert.eq(main(), 1)\n",
+	} {
+		res := (&Gate{Libraries: libraries{}}).Check(context.Background(), Request{Name: "answer", Source: src, Caller: jane})
+		require.False(t, res.Refused(), "%s: %s", name, res.Refusal)
+		require.NotNil(t, res.Tests, name)
+		assert.Equal(t, 1, res.Tests.Passed, name)
+	}
+}

@@ -6,6 +6,7 @@ import type {
   ProjectMember,
   ProjectPage,
   ProjectSummary,
+  ProjectUses,
   ProjectView,
 } from "@/api/portal/hooks/projects";
 
@@ -13,7 +14,7 @@ import type {
 // mirroring internal/project/projecthttp. Module state, so a write within one
 // mock session is what the page reads back. The mock caller leads every
 // project.
-//   GET/POST /portal/projects, GET/PATCH/DELETE /portal/projects/:id
+//   GET/POST /portal/projects, GET/PATCH/DELETE /portal/projects/:id, GET /portal/projects/:id/uses
 //   PUT/DELETE /portal/projects/:id/members
 //   POST/DELETE /portal/projects/:id/links, POST /portal/projects/:id/relations, DELETE .../relations/:other
 //   GET/POST /portal/projects/:id/knowledge, GET .../knowledge/:page
@@ -142,12 +143,15 @@ function view(s: Stored): ProjectView {
     brief: s.pages[0],
     items: itemsOf(s),
     items_hidden: p.id === "prj_web" ? { resource: 1 } : {},
-    // What the work reads and the project does not link (#2996): one named, one counted.
-    uses:
-      p.id === "prj_web"
-        ? { unlinked: [{ kind: "connection", id: "analytics-db", name: "analytics-db", facts: {}, used_by: [{ kind: "site", id: "acme-www", name: "acme-www" }] }], hidden: 1 }
-        : { unlinked: [], hidden: 0 },
   };
+}
+
+// What the work reads and the project does not link (#2996), served on its
+// own route (#3000): one named, one counted.
+function usesOf(s: Stored): ProjectUses {
+  return s.summary.id === "prj_web"
+    ? { unlinked: [{ kind: "connection", id: "analytics-db", name: "analytics-db", facts: {}, used_by: [{ kind: "site", id: "acme-www", name: "acme-www" }] }], hidden: 1 }
+    : { unlinked: [], hidden: 0 };
 }
 
 const notFound = (id: string) => HttpResponse.json({ detail: `no project "${id}" that you are on the team of` }, { status: 404 });
@@ -171,6 +175,10 @@ export const projectHandlers = [
   http.get(`${PORTAL}/projects/:id`, ({ params }) => {
     const s = get(params.id);
     return s ? HttpResponse.json(view(s)) : notFound(String(params.id));
+  }),
+  http.get(`${PORTAL}/projects/:id/uses`, ({ params }) => {
+    const s = get(params.id);
+    return s ? HttpResponse.json(usesOf(s)) : notFound(String(params.id));
   }),
   http.patch(`${PORTAL}/projects/:id`, async ({ params, request }) => {
     const s = get(params.id);

@@ -16,6 +16,9 @@ import (
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
 )
 
+// keyRunID names a background draft's run in its answer and its log lines.
+const keyRunID = "run_id"
+
 // reportEvery is how often a running draft's log and progress are written.
 const reportEvery = 2 * time.Second
 
@@ -66,9 +69,11 @@ func (l *Launcher) config() Config {
 	return l.cfg
 }
 
-// Plan is Decide under the launcher's configuration.
+// Plan is Decide under the launcher's configuration. A deployment with
+// nowhere to keep a background draft runs every draft inline.
 func (l *Launcher) Plan(seconds int, admin bool) (limit time.Duration, background bool, note string) {
-	return l.config().Decide(seconds, admin)
+	limit, background, note = l.config().Decide(seconds, admin)
+	return limit, background && l != nil, note
 }
 
 // Max is the longest a draft may run here.
@@ -127,7 +132,7 @@ func (l *Launcher) execute(ctx context.Context, run Run, limit time.Duration, ex
 		run.Draft, _ = json.Marshal(draft)
 	}
 	if err := l.store.finish(ctx, run); err != nil {
-		slog.ErrorContext(ctx, "scripts: recording a background draft's end failed", "run_id", run.ID, "error", err)
+		slog.ErrorContext(ctx, "scripts: recording a background draft's end failed", keyRunID, run.ID, "error", err)
 	}
 }
 
@@ -163,9 +168,7 @@ func (l *Launcher) Read(ctx context.Context, id, caller string, admin bool) (out
 	if run.Owner != caller && !admin {
 		return nil, true, ErrNotFound
 	}
-	if run.Status == StatusRunning && stopped(run, time.Now()) {
-		run.Status, run.Error = StatusFailed, "the replica running the draft stopped before it ended"
-	}
+	settle(run, time.Now())
 	return run, true, nil
 }
 
@@ -177,7 +180,7 @@ func (l *Launcher) Begin(ctx context.Context, owner, script string, limit time.D
 		return nil, err
 	}
 	return map[string]any{
-		"run_id": id, "status": StatusRunning, "timeout_seconds": int(limit / time.Second),
+		keyRunID: id, "status": StatusRunning, "timeout_seconds": int(limit / time.Second),
 		"message": fmt.Sprintf("The draft runs in the background for up to %s. Read its log and progress with "+
 			"command=get_run run_id=%s; once it ends, get_run returns what run_draft would have, its recording among it.", limit, id),
 	}, nil
@@ -194,13 +197,49 @@ func (l *Launcher) Answer(ctx context.Context, id, caller string, admin bool) (o
 	case errors.Is(err, ErrNotFound):
 		return nil, true, errors.New("run not found")
 	case err != nil:
-		slog.ErrorContext(ctx, "scripts: reading a background draft failed", "run_id", id, "error", err)
+		slog.ErrorContext(ctx, "scripts: reading a background draft failed", keyRunID, id, "error", err)
 		return nil, true, errors.New("failed to read the run")
 	}
 	b, _ := json.Marshal(run)
 	_ = json.Unmarshal(b, &out)
 	out["kind"] = "draft"
 	return out, true, nil
+}
+
+// ByScript answers runs for a name no saved script of the caller's has
+// (#3003): the caller's background drafts run under that name, newest first,
+// each as get_run reads its status. ok is false when the caller has none, or
+// the deployment keeps no background drafts.
+func (l *Launcher) ByScript(ctx context.Context, caller, script string, limit int) (out []map[string]any, ok bool, err error) {
+	if l == nil {
+		return nil, false, nil
+	}
+	runs, err := l.store.ByScript(ctx, caller, script, limit)
+	if err != nil || len(runs) == 0 {
+		return nil, false, err
+	}
+	now := time.Now()
+	out = make([]map[string]any, 0, len(runs))
+	for i := range runs {
+		r := &runs[i]
+		settle(r, now)
+		row := map[string]any{keyRunID: r.ID, "kind": "draft", "status": r.Status, "started_at": r.StartedAt, "deadline": r.Deadline}
+		if r.FinishedAt != nil {
+			row["finished_at"] = *r.FinishedAt
+		}
+		if r.Error != "" {
+			row["error"] = r.Error
+		}
+		out = append(out, row)
+	}
+	return out, true, nil
+}
+
+// settle reads a running draft whose replica has stopped as failed.
+func settle(run *Run, now time.Time) {
+	if run.Status == StatusRunning && stopped(run, now) {
+		run.Status, run.Error = StatusFailed, "the replica running the draft stopped before it ended"
+	}
 }
 
 // stopped reports whether a running draft's replica has stopped: it is past

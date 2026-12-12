@@ -60,4 +60,11 @@ type Config struct {
 	// Empty is the common case (public IdPs like Auth0, Okta, and
 	// public Keycloak deployments).
 	CABundlePEM string
+	// SecretsFor is the connection a ClientID or ClientSecret naming a
+	// stored secret ({{secret:<name>}}, #3016) is filled for: the name the
+	// secret's allowed connections list (connsecretref.FilledFor). The
+	// values are read as each token request is made and never kept here;
+	// a Config naming a stored secret with SecretsFor empty is refused
+	// before any request, so a placeholder is never sent as written.
+	SecretsFor string
 }

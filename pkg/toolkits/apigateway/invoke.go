@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/internal/apiresponse"
@@ -782,7 +784,7 @@ func findMostSpecificPathMatch(st *specState, path string) *openapi3.PathItem {
 		if item == nil {
 			continue
 		}
-		template := st.effectiveBasePath + rawPath
+		template := apibasepath.Join(st.effectiveBasePath, rawPath)
 		if !pathtemplate.Match(path, template) {
 			continue
 		}

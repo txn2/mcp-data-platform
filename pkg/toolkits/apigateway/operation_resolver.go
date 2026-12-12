@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -148,7 +150,7 @@ func buildOperationRouter(specs map[string]*specState) (router routers.Router, r
 			continue
 		}
 		for rawPath, item := range st.doc.Paths.Map() {
-			key := st.effectiveBasePath + rawPath
+			key := apibasepath.Join(st.effectiveBasePath, rawPath)
 			paths.Set(key, item)
 			rawByKey[key] = rawPath
 			count++

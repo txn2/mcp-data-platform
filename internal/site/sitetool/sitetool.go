@@ -332,7 +332,8 @@ func schema() map[string]any {
 					"{prefix, scope, scope_id, folder}: prefix the URL path it answers at (\"/media/\"), scope global, persona or user " +
 					"(scope_id the persona or the person's subject), folder the folder in that library. A file under a mount is served on every " +
 					"environment after the release's own files, so a release file at the same path wins, and it is PUBLIC on a public " +
-					"environment: mounting publishes the folder. You must manage the site and be able to read the folder. Media sits outside " +
+					"environment: mounting publishes the folder. You must manage the site and be able to read the folder, or, for a folder that holds " +
+					"no file yet, be able to write to it: its files are then served from the moment they are filed. Media sits outside " +
 					"releases (publish, promote and rollback leave it alone, and it counts toward no release limit), a file replaced with " +
 					"manage_resource replace_content shows at once, HTML, SVG, JavaScript and XML in a mount are sent as downloads, and a file in " +
 					"a mounted folder cannot be deleted unless forced.",

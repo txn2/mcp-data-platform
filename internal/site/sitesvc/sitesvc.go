@@ -641,7 +641,8 @@ func (s *Service) ApplyPin(ctx context.Context, actorEmail, siteRef, environment
 // Media (#2591): a site serves managed-resource folders at URL prefixes on
 // every environment. Mounting is a publishing act: whoever mounts must manage
 // the site and be able to read the folder, and its files are then public on a
-// public environment, as the grant references makes on an asset.
+// public environment, as the grant references makes on an asset. An empty
+// folder is mounted only by someone who may write to it (#3007).
 
 // MediaFolders checks a folder a caller mounts, reading the caller from ctx.
 type MediaFolders interface {
@@ -656,7 +657,7 @@ type MediaStore interface {
 	SetEnvironmentMedia(ctx context.Context, env site.EnvironmentRef, mounts []site.Mount, since *time.Time, actor string) error
 }
 
-// ErrNoFolder is a folder the caller cannot read or the library does not hold.
+// ErrNoFolder is a folder the caller can neither read nor write to.
 var ErrNoFolder = errors.New("no such folder")
 
 // setMedia makes a site's mounts exactly mounts. A mount already in place
@@ -678,8 +679,7 @@ func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, moun
 			continue
 		}
 		if err := s.MediaFolders.CheckFolder(ctx, m); err != nil {
-			return &RefusedError{Err: ErrNoFolder, Msg: fmt.Sprintf(
-				"media: there is no folder %q in the %s library that you can read, so it cannot be mounted at %s", m.Folder, m.Scope, m.Prefix)}
+			return &RefusedError{Err: ErrNoFolder, Msg: fmt.Sprintf("media: there is no folder %q in the %s library that you can read, and you cannot write there to start one, so it cannot be mounted at %s", m.Folder, m.Scope, m.Prefix)}
 		}
 	}
 	if err := s.MediaStore.SetMedia(ctx, st.ID, clean, actor.Email); err != nil {

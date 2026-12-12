@@ -2,6 +2,7 @@ package storeresync
 
 import (
 	"log/slog"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
@@ -33,6 +34,10 @@ type Read struct {
 	Config map[string]any
 	Found  bool
 	Err    error
+	// Announced is when this replica received the peer's announcement, before
+	// the store was read: a state a call found after it is the saved
+	// connection's and is kept (connstate.ForgetBefore). Zero drops any.
+	Announced time.Time
 }
 
 // Upserted applies a peer's save once this replica has read the store. The
@@ -56,8 +61,9 @@ func Upserted(toolkits connreconcile.ToolkitSource, declared connid.Declarer, ki
 		Removed(toolkits, declared, kind, name, "reload-bus: failed to remove connection from toolkit")
 	default:
 		// A peer saved it: what calls found it in under its old config is no
-		// longer its state (#2444).
-		connstate.Forget(kind, name)
+		// longer its state (#2444), and what a call found since the
+		// announcement is.
+		connstate.ForgetBefore(kind, name, read.Announced)
 		for _, f := range connreconcile.New(toolkits).Adopt(kind, name, read.Config) {
 			slog.Error("reload-bus: failed to reconcile connection onto toolkit",
 				logKeyKind, kind, logKeyName, name, "phase", f.Phase.String(), logKeyError, f.Err)

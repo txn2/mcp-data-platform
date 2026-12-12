@@ -52,6 +52,8 @@ function ConfigRows({
             : String(value);
         const displayLabel = labelMap[key];
         const isShadowed = shadowed.includes(key);
+        // A field saved empty, such as a client not registered yet (#3016).
+        const notSet = value === "" || value === null;
         return (
           <div key={key} className="flex items-center gap-4 px-4 py-2">
             <span
@@ -67,9 +69,10 @@ function ConfigRows({
               className={cn(
                 "flex-1 truncate font-mono text-xs",
                 isShadowed && "text-muted-foreground line-through",
+                notSet && "font-sans italic text-muted-foreground",
               )}
             >
-              {displayValue}
+              {notSet ? "Not set" : displayValue}
             </span>
             {isShadowed && (
               <Badge

@@ -283,13 +283,23 @@ func TestValidateAuth_OAuthGrants(t *testing.T) {
 			wantMsg: "oauth_token_url is required",
 		},
 		{
-			name:    "missing client_id",
-			cfg:     Config{AuthMode: AuthModeOAuth, OAuth2: withField(full, func(o *OAuth2Config) { o.ClientID = "" })},
+			// #3016: an authorization_code connection is saved before its
+			// client is registered; sign-in refuses the empty client.
+			name: "authorization_code without a client yet",
+			cfg:  Config{AuthMode: AuthModeOAuth, OAuth2: withField(full, func(o *OAuth2Config) { o.ClientID, o.ClientSecret = "", "" })},
+		},
+		{
+			name: "missing client_id under client_credentials",
+			cfg: Config{AuthMode: AuthModeOAuth, OAuth2: withField(full, func(o *OAuth2Config) {
+				o.Grant, o.ClientID = connoauth.GrantClientCredentials, ""
+			})},
 			wantMsg: "oauth_client_id is required",
 		},
 		{
-			name:    "missing client_secret",
-			cfg:     Config{AuthMode: AuthModeOAuth, OAuth2: withField(full, func(o *OAuth2Config) { o.ClientSecret = "" })},
+			name: "missing client_secret under client_credentials",
+			cfg: Config{AuthMode: AuthModeOAuth, OAuth2: withField(full, func(o *OAuth2Config) {
+				o.Grant, o.ClientSecret = connoauth.GrantClientCredentials, ""
+			})},
 			wantMsg: "oauth_client_secret is required",
 		},
 		{

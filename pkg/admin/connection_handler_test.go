@@ -843,6 +843,18 @@ func TestRedactConnectionConfig(t *testing.T) {
 		assert.Nil(t, redactConnectionConfig(nil))
 	})
 
+	// #3016: an empty value hides nothing, so a client secret saved before
+	// the client is registered reads empty ("Not set"); a reference to a
+	// stored secret reads as written.
+	t.Run("empty and reference values read as they are", func(t *testing.T) {
+		redacted := redactConnectionConfig(map[string]any{
+			"oauth_client_secret": "",
+			"password":            "{{secret:db-pw}}",
+		})
+		assert.Equal(t, "", redacted["oauth_client_secret"])
+		assert.Equal(t, "{{secret:db-pw}}", redacted["password"])
+	})
+
 	t.Run("does not modify original", func(t *testing.T) {
 		config := map[string]any{"password": "secret"}
 		_ = redactConnectionConfig(config)

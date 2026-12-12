@@ -357,18 +357,16 @@ func TestParseConfig_ValidationErrors(t *testing.T) {
 			want: "password contains CR/LF/NUL",
 		},
 		{
-			// authorization_code still requires the same client
-			// fields as client_credentials — verifies that the
-			// authorization_code validator chains validateOAuth2.
-			name: "oauth2_authorization_code missing client_secret",
+			// authorization_code requires both endpoints; its client
+			// may be left empty until it is registered, and sign-in
+			// refuses it then (#3016).
+			name: "oauth2_authorization_code missing authorization_url",
 			cfg: map[string]any{
-				"base_url":                 "https://x",
-				"auth_mode":                AuthModeOAuth2AuthorizationCode,
-				"oauth2_token_url":         "https://idp/token",
-				"oauth2_client_id":         "c",
-				"oauth2_authorization_url": "https://idp/auth",
+				"base_url":         "https://x",
+				"auth_mode":        AuthModeOAuth2AuthorizationCode,
+				"oauth2_token_url": "https://idp/token",
 			},
-			want: "oauth_client_secret is required",
+			want: "oauth_authorization_url is required",
 		},
 	}
 	for _, tc := range cases {

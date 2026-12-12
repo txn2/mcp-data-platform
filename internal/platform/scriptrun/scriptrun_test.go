@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.starlark.net/starlark"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -616,4 +617,28 @@ func TestRun_LogTruncationKeepsRunesIntact(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.LogTruncated)
 	assert.True(t, utf8.ValidString(result.Log), "a truncated log must still be valid UTF-8")
+}
+
+// TestRun_MainsReturnIsTheResult is #3012 through a whole run: a value main()
+// returns is the run's result when it called no platform.result, and is
+// ignored, which the log says, when it did.
+func TestRun_MainsReturnIsTheResult(t *testing.T) {
+	result, err := Run(context.Background(), Options{
+		Source: "def main():\n    return {\"rows\": 3}\n", Name: "test", FireTime: fireTime,
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"rows":3}`, string(result.Return))
+
+	result, err = Run(context.Background(), Options{
+		Source: "def main():\n    platform.result({\"a\": 1})\n    return {\"b\": 2}\n", Name: "test", FireTime: fireTime,
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"a":1}`, string(result.Return))
+	assert.Contains(t, result.Log, scriptlive.IgnoredReturn)
+
+	result, err = Run(context.Background(), Options{
+		Source: "def main():\n    print(\"done\")\n", Name: "test", FireTime: fireTime,
+	})
+	require.NoError(t, err)
+	assert.Nil(t, result.Return, "a main that returns None hands back nothing")
 }

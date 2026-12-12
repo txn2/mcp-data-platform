@@ -154,6 +154,13 @@ type EnrichmentConfig struct {
 	// the agent fetches the full record via its reference only when it
 	// matters. Zero disables truncation (full content is rendered). Issue #761.
 	MemorySummaryBytes int
+
+	// TableNamespace resolves the connection a Trino call runs on ("" for
+	// the default connection) to its default catalog and schema, which a
+	// table the statement names without them is read in (#3018): the same
+	// table is one session dedup key however a statement names it, and the
+	// catalog is asked for it by its whole name. Nil leaves names as written.
+	TableNamespace func(connection string) (catalog, schema string, ok bool)
 }
 
 // semanticEnricher holds the enrichment dependencies.
@@ -196,9 +203,9 @@ func (e *semanticEnricher) enrichTrinoResultWithDedup(
 		return e.enrichTrinoResult(ctx, result, request, pc)
 	}
 
-	// Identify tables from the request
-	tableKeys := extractTableKeysFromRequest(request)
-	if len(tableKeys) == 0 {
+	// Identify tables from the request, each by its whole name.
+	tables := e.requestTables(request, pc)
+	if len(tables) == 0 {
 		slog.DebugContext(ctx, "dedup: no table keys extracted, full enrichment",
 			"tool", pc.ToolName,
 			keySessionID, pc.SessionID,
@@ -206,6 +213,7 @@ func (e *semanticEnricher) enrichTrinoResultWithDedup(
 		)
 		return e.enrichTrinoResult(ctx, result, request, pc)
 	}
+	tableKeys := keysOf(tables)
 
 	slog.DebugContext(ctx, "dedup: checking cache",
 		keySessionID, pc.SessionID,
@@ -214,21 +222,165 @@ func (e *semanticEnricher) enrichTrinoResultWithDedup(
 		"session_count", cache.SessionCount(),
 	)
 
-	if allSentRecently(cache, pc.SessionID, tableKeys) {
+	// Dedup is per table (#3018): a statement joining a table this session
+	// was sent with one it was not carries full context for the new one
+	// only, and the dedup mode's reduced content for the other.
+	// A table another replica sent the session is read before it is judged
+	// new (#3020).
+	cache.refresh(ctx, pc.SessionID, tableKeys)
+	split := splitSent(cache, pc.SessionID, tables)
+	switch {
+	case len(split.fresh) == 0:
 		return e.handleDedupEnrichment(ctx, result, request, pc, tableKeys)
+	case len(split.seen) == 0:
+		return e.handleFullEnrichment(ctx, result, request, pc, tableKeys)
 	}
-
-	return e.handleFullEnrichment(ctx, result, request, pc, tableKeys)
+	return e.handleMixedEnrichment(ctx, result, request, pc, split)
 }
 
-// allSentRecently returns true if every table key was recently enriched.
-func allSentRecently(cache *SessionEnrichmentCache, sessionID string, tableKeys []string) bool {
-	for _, key := range tableKeys {
-		if !cache.WasSentRecently(sessionID, key) {
-			return false
+// requestTables is each table a call's request names, once, qualified by
+// the call's connection's default catalog and schema where the request
+// leaves them out.
+func (e *semanticEnricher) requestTables(request mcp.CallToolRequest, pc *PlatformContext) []sqltables.Ref {
+	var refs []sqltables.Ref
+	if sql := extractSQLFromRequest(request); sql != "" {
+		refs = sqltables.Extract(sql)
+	}
+	if len(refs) == 0 {
+		name := extractTableFromRequest(request)
+		if name == "" {
+			return nil
+		}
+		t := parseTableIdentifier(name)
+		refs = []sqltables.Ref{{Catalog: t.Catalog, Schema: t.Schema, Table: t.Table, FullPath: name}}
+	}
+	out := make([]sqltables.Ref, 0, len(refs))
+	keys := map[string]bool{}
+	for _, r := range e.qualify(refs, pc) {
+		if k := tableKey(r); !keys[k] {
+			keys[k] = true
+			out = append(out, r)
 		}
 	}
-	return true
+	return out
+}
+
+// qualify fills the catalog, and the schema of a bare table name, from the
+// default namespace of the connection the call ran on.
+func (e *semanticEnricher) qualify(refs []sqltables.Ref, pc *PlatformContext) []sqltables.Ref {
+	if e.cfg.TableNamespace == nil {
+		return refs
+	}
+	conn := ""
+	if pc != nil {
+		conn = pc.Connection
+	}
+	catalog, schema, ok := e.cfg.TableNamespace(conn)
+	if !ok || catalog == "" {
+		return refs
+	}
+	out := make([]sqltables.Ref, len(refs))
+	for i, r := range refs {
+		if r.Catalog == "" && (r.Schema != "" || schema != "") {
+			r.Catalog = catalog
+			if r.Schema == "" {
+				r.Schema = schema
+			}
+			r.FullPath = r.Catalog + "." + r.Schema + "." + r.Table
+		}
+		out[i] = r
+	}
+	return out
+}
+
+// tableKey is the session dedup key of a table: its name as qualified,
+// case folded, since Trino folds unquoted identifiers.
+func tableKey(r sqltables.Ref) string { return strings.ToLower(r.FullPath) }
+
+// keysOf is the dedup key of each table.
+func keysOf(refs []sqltables.Ref) []string {
+	keys := make([]string, len(refs))
+	for i, r := range refs {
+		keys[i] = tableKey(r)
+	}
+	return keys
+}
+
+// sentSplit is a statement's tables divided by whether this session was
+// sent them recently.
+type sentSplit struct {
+	fresh, seen []sqltables.Ref
+}
+
+// splitSent divides tables into those this session has not been sent
+// recently and those it has.
+func splitSent(cache *SessionEnrichmentCache, sessionID string, tables []sqltables.Ref) sentSplit {
+	var out sentSplit
+	for _, t := range tables {
+		if cache.WasSentRecently(sessionID, tableKey(t)) {
+			out.seen = append(out.seen, t)
+		} else {
+			out.fresh = append(out.fresh, t)
+		}
+	}
+	return out
+}
+
+// markSent records tables as sent, the full enrichment's tokens shared
+// among them.
+func markSent(cache *SessionEnrichmentCache, sessionID string, keys []string, tokens int) {
+	for i, key := range keys {
+		share := tokens / len(keys)
+		if i == 0 {
+			share += tokens % len(keys)
+		}
+		cache.MarkSent(sessionID, key, share)
+	}
+}
+
+// handleMixedEnrichment sends full context for the tables the session has
+// not been sent and the dedup mode's reduced content for the rest, and
+// records each part's tokens: the audit row's full count covers the new
+// tables alone.
+func (e *semanticEnricher) handleMixedEnrichment(
+	ctx context.Context,
+	result *mcp.CallToolResult,
+	request mcp.CallToolRequest,
+	pc *PlatformContext,
+	split sentSplit,
+) (*mcp.CallToolResult, error) {
+	cache := e.cfg.SessionCache
+	beforeChars := contentChars(result)
+	enriched, err := e.enrichTrinoQueryResult(ctx, result, split.fresh, e.filterSQL(request))
+	if err != nil {
+		return enriched, err
+	}
+	fullChars := contentChars(enriched)
+	fullTokens := measureEnrichmentTokens(beforeChars, fullChars)
+	markSent(cache, pc.SessionID, keysOf(split.fresh), fullTokens)
+	cache.publish(ctx, pc.SessionID)
+	cache.AddTokensFull(int64(fullTokens))
+
+	deduped, err := e.applyDedupMode(ctx, enriched, request, keysOf(split.seen))
+	if err != nil {
+		return deduped, err
+	}
+	dedupTokens := measureEnrichmentTokens(fullChars, contentChars(deduped))
+	cache.AddTokensDeduped(int64(dedupTokens))
+
+	pc.EnrichmentTokensFull = fullTokens
+	pc.EnrichmentTokensDedup = dedupTokens
+	pc.EnrichmentMode = enrichmentModeFull
+	return deduped, nil
+}
+
+// filterSQL is the statement column context is narrowed by, "" when column
+// filtering is off.
+func (e *semanticEnricher) filterSQL(request mcp.CallToolRequest) string {
+	if !e.cfg.ColumnContextFiltering {
+		return ""
+	}
+	return extractSQLFromRequest(request)
 }
 
 // handleFullEnrichment performs full enrichment, measures tokens, and marks tables as sent.
@@ -250,10 +402,8 @@ func (e *semanticEnricher) handleFullEnrichment(
 	afterChars := contentChars(enrichedResult)
 	tokens := measureEnrichmentTokens(beforeChars, afterChars)
 
-	// Mark all tables as sent with token count
-	for _, key := range tableKeys {
-		cache.MarkSent(pc.SessionID, key, tokens)
-	}
+	markSent(cache, pc.SessionID, tableKeys, tokens)
+	cache.publish(ctx, pc.SessionID)
 	cache.AddTokensFull(int64(tokens))
 
 	pc.EnrichmentTokensFull = tokens
@@ -405,18 +555,14 @@ func (e *semanticEnricher) enrichTrinoResult(
 ) (*mcp.CallToolResult, error) {
 	// Check for SQL query first (multi-table support)
 	if sql := extractSQLFromRequest(request); sql != "" {
-		tables := sqltables.Extract(sql)
+		tables := e.qualify(sqltables.Extract(sql), pc)
 		if len(tables) > 0 {
 			slog.DebugContext(ctx, "extracted tables from SQL for enrichment",
 				"sql_length", len(sql),
 				"table_count", len(tables),
 				"tables", formatTableRefs(tables),
 			)
-			filterSQL := ""
-			if e.cfg.ColumnContextFiltering {
-				filterSQL = sql
-			}
-			return e.enrichTrinoQueryResult(ctx, result, tables, filterSQL)
+			return e.enrichTrinoQueryResult(ctx, result, tables, e.filterSQL(request))
 		}
 	}
 
@@ -427,6 +573,9 @@ func (e *semanticEnricher) enrichTrinoResult(
 	}
 
 	table := parseTableIdentifier(tableName)
+	if q := e.qualify([]sqltables.Ref{{Catalog: table.Catalog, Schema: table.Schema, Table: table.Table, FullPath: tableName}}, pc); q[0].FullPath != tableName {
+		table, tableName = refToTableIdentifier(q[0]), q[0].FullPath
+	}
 
 	enriched, err := e.enrichTrinoTable(ctx, result, table, tableName, pc)
 	if err != nil {

@@ -277,7 +277,7 @@ type discoverResult struct {
 // caching is correct and the provider is the source of truth for
 // Status / Reacquire).
 func (t *Toolkit) discoverFor(ctx context.Context, name string, cfg Config) (*discoverResult, error) {
-	provider, ccProvider := t.tokenProviderFor(name, cfg.OAuth)
+	provider, ccProvider := t.tokenProviderFor(name, cfg)
 	dialCtx, cancel := context.WithTimeout(ctx, cfg.ConnectTimeout)
 	defer cancel()
 	client, err := dial(dialCtx, cfg, dialDeps{TokenProvider: provider})
@@ -302,11 +302,16 @@ func (t *Toolkit) discoverFor(ctx context.Context, name string, cfg Config) (*di
 // The second return is the cc-specific provider when grant is
 // client_credentials, so the toolkit can stash it on the upstream
 // and route Status / Reacquire through it. Returns nil otherwise.
-func (t *Toolkit) tokenProviderFor(name string, cfg OAuthConfig) (tokenProvider, *clientCredentialsTokenProvider) {
+//
+// A client id or secret naming a stored secret is filled for the
+// connection's ConnectionName, the name the save check reads
+// (connsecretref.FilledFor); the persisted token row stays keyed by name.
+func (t *Toolkit) tokenProviderFor(name string, full Config) (tokenProvider, *clientCredentialsTokenProvider) {
+	cfg, secretsFor := full.OAuth, secretsForOf(name, full)
 	switch cfg.Grant {
 	case OAuthGrantClientCredentials:
 		cc := newClientCredentialsTokenProvider(cfg)
-		cc.connection = name
+		cc.connection = secretsFor
 		return cc, cc
 	case OAuthGrantAuthorizationCode:
 		t.mu.RLock()
@@ -315,9 +320,18 @@ func (t *Toolkit) tokenProviderFor(name string, cfg OAuthConfig) (tokenProvider,
 		if !hasStore {
 			return nil, nil
 		}
-		return connoauthTokenProvider{tk: t, connection: name, cfg: cfg}, nil
+		return connoauthTokenProvider{tk: t, connection: name, secretsFor: secretsFor, cfg: cfg}, nil
 	}
 	return nil, nil
+}
+
+// secretsForOf is the connection a stored secret in cfg is filled for:
+// its ConnectionName, or name when it sets none.
+func secretsForOf(name string, cfg Config) string {
+	if cfg.ConnectionName != "" {
+		return cfg.ConnectionName
+	}
+	return name
 }
 
 // dialContext returns a context bounded by cfg.ConnectTimeout (or the
@@ -1012,7 +1026,7 @@ func authzCodeStatusSnapshot(ctx context.Context, store connoauth.Store, events 
 			Grant:       cfg.Grant,
 		}
 	}
-	return connoauthSourceFor(store, events, name, cfg).Status(ctx)
+	return connoauthSourceFor(store, events, name, name, cfg).Status(ctx)
 }
 
 // ReacquireOAuthToken forces a fresh token mint for the named
@@ -1047,7 +1061,7 @@ func (t *Toolkit) ReacquireOAuthToken(ctx context.Context, name string) error {
 		if store == nil {
 			return fmt.Errorf("gateway: %s: oauth token store not wired", name)
 		}
-		src := connoauthSourceFor(store, events, name, u.config.OAuth)
+		src := connoauthSourceFor(store, events, name, secretsForOf(name, u.config), u.config.OAuth)
 		if err := src.Reacquire(ctx); err != nil {
 			return fmt.Errorf("gateway: %s: reacquire oauth token: %w", name, err)
 		}
@@ -1449,7 +1463,7 @@ func (t *Toolkit) reconnectUpstream(u *upstream, dead *upstreamClient) (*upstrea
 
 	dialCtx, cancel := dialContext(u.config)
 	defer cancel()
-	provider, ccProvider := t.tokenProviderFor(u.name, u.config.OAuth)
+	provider, ccProvider := t.tokenProviderFor(u.name, u.config)
 	fresh, err := dial(dialCtx, u.config, dialDeps{TokenProvider: provider})
 	if err != nil {
 		return nil, err

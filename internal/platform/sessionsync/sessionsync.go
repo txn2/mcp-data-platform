@@ -29,6 +29,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/dedup"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/session"
 	sessionpostgres "github.com/txn2/mcp-data-platform/pkg/session/postgres"
@@ -266,8 +267,34 @@ func (h *Handle) StartCache(entryTTL, sessionTimeout time.Duration) *middleware.
 		return h.cache
 	}
 	h.cache = middleware.NewSessionEnrichmentCache(entryTTL, sessionTimeout)
+	if h.store != nil {
+		// Every replica reads and writes a session's sent tables in its
+		// session row, so the next call is judged on what any replica sent
+		// (#3020).
+		rows := sentTables{store: h.store}
+		h.cache.SetShared(rows.LoadSent, rows.SaveSent)
+	}
 	h.cache.StartCleanup(1 * time.Minute)
 	return h.cache
+}
+
+// sentTables keeps a session's sent tables in its session row (#3020).
+type sentTables struct {
+	store session.Store
+}
+
+// LoadSent is the session row's sent tables, nil for a session with no row.
+func (s sentTables) LoadSent(ctx context.Context, sessionID string) (map[string]middleware.SentTableEntry, error) {
+	sess, err := s.store.Get(ctx, sessionID)
+	if err != nil || sess == nil {
+		return nil, err //nolint:wrapcheck // the cache logs it as the store said it
+	}
+	return dedup.ParseState(sess.State[dedup.StateKey]), nil
+}
+
+// SaveSent writes the session's sent tables into its row.
+func (s sentTables) SaveSent(ctx context.Context, sessionID string, sent map[string]middleware.SentTableEntry) error {
+	return s.store.UpdateState(ctx, sessionID, map[string]any{dedup.StateKey: sent}) //nolint:wrapcheck // the cache logs it as the store said it
 }
 
 // SessionStore returns the externalized session store, or nil on a nil Handle.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -109,7 +110,7 @@ func TestCapture_IsDrawnAsThePersonAskingWithWritesRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, f.viewers[1], "someone who sees only what anyone does is nobody on the page")
 	assert.False(t, f.routes[1].Private)
-	assert.Equal(t, tilepage.View{Address: "/a%20b/?q=1", Width: 390, Height: 844, Phone: true, FullHeight: maxHeight}, f.views[1])
+	assert.Equal(t, tilepage.View{Address: "/a%20b/?q=1#x", Width: 390, Height: 844, Phone: true, FullHeight: maxHeight}, f.views[1])
 
 	f.opens = true
 	_, err = s.Capture(as("sub-pat"), pat, Request{Site: "news"})
@@ -118,6 +119,32 @@ func TestCapture_IsDrawnAsThePersonAskingWithWritesRefused(t *testing.T) {
 	_, err = s.Capture(context.Background(), pat, Request{Site: "news"})
 	require.NoError(t, err)
 	assert.Nil(t, f.viewers[3])
+}
+
+// TestAddressOf_KeepsTheFragmentOnTheSitesOwnPage holds #3005: the fragment a
+// single-page application routes by is kept, escaped, after the path and
+// query, and a fragment holding a whole address is still a fragment of the
+// site's own page: no host or scheme is ever taken from it.
+func TestAddressOf_KeepsTheFragmentOnTheSitesOwnPage(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                      "/",
+		"/":                     "/",
+		"/#":                    "/",
+		"/#/orders":             "/#/orders",
+		"/app#/orders/42":       "/app#/orders/42",
+		"/app?tab=2#/orders/42": "/app?tab=2#/orders/42",
+		"/#https://example.com": "/#https://example.com",
+		"/#//example.com/x":     "/#//example.com/x",
+		"/#a b":                 "/#a%20b",
+		"/a b/?q=1#section two": "/a%20b/?q=1#section%20two",
+	} {
+		got, err := addressOf(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, got, in)
+		u, err := url.Parse("http://own.invalid" + got)
+		require.NoError(t, err, in)
+		assert.Equal(t, "own.invalid", u.Host, "%s is loaded on the site's own host", in)
+	}
 }
 
 func TestCapture_NoAccessIsNoSite(t *testing.T) {

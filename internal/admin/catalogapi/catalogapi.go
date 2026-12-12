@@ -724,18 +724,40 @@ type upsertCatalogSpecRequest struct {
 	// omitted value means) or "wsdl". It is orthogonal to SourceKind, so a
 	// WSDL can be pasted, uploaded, or fetched and refreshed from its ?wsdl
 	// URL exactly like an OpenAPI document.
-	SpecFormat  string `json:"spec_format,omitempty"`
-	Content     string `json:"content,omitempty"`
-	SourceURL   string `json:"source_url,omitempty"`
-	BasePath    string `json:"base_path,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Description string `json:"description,omitempty"`
+	SpecFormat string `json:"spec_format,omitempty"`
+	Content    string `json:"content,omitempty"`
+	SourceURL  string `json:"source_url,omitempty"`
+	// BasePath, Title and Description are pointers so a body that changes
+	// only metadata (no source_kind, content or source_url) tells a field
+	// it leaves alone (absent) from one it clears ("") (#3013).
+	BasePath    *string `json:"base_path,omitempty"`
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
+}
+
+// metadataOnly reports whether the body changes only a spec's base_path,
+// title or description, keeping its stored content (#3013).
+func (r upsertCatalogSpecRequest) metadataOnly() bool {
+	return r.SourceKind == "" && r.SpecFormat == "" && r.Content == "" && r.SourceURL == ""
+}
+
+// applyMetadata sets on entry each metadata field the body names.
+func (r upsertCatalogSpecRequest) applyMetadata(entry *apicatalog.SpecEntry) {
+	if r.BasePath != nil {
+		entry.BasePath = *r.BasePath
+	}
+	if r.Title != nil {
+		entry.Title = *r.Title
+	}
+	if r.Description != nil {
+		entry.Description = *r.Description
+	}
 }
 
 // upsertCatalogSpec handles PUT /api/v1/admin/api-catalogs/{id}/specs/{spec}.
 //
 // @Summary      Upsert catalog spec
-// @Description  Creates or updates a catalog spec from inline content or a fetched URL, then enqueues an embedding job.
+// @Description  Creates or updates a catalog spec from inline content or a fetched URL, then enqueues an embedding job. A body with no source_kind, content or source_url changes only the base_path, title and description it names on an existing spec, keeping its content and operations.
 // @Tags         API Catalogs
 // @Accept       json
 // @Produce      json
@@ -763,6 +785,10 @@ func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if req.metadataOnly() {
+		h.updateSpecMetadata(w, r, id, specName, req)
+		return
+	}
 	entry, err := h.materializeSpec(r.Context(), specName, req)
 	if err != nil {
 		// materializeSpec errors are either user-input mismatches
@@ -786,7 +812,13 @@ func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, h.specErrorStatus(err), "failed to save spec: "+err.Error())
 		return
 	}
-	catalogindex.EnqueueBestEffort(r.Context(), h.cfg.EmbedJobs, id, entry.SpecName)
+	h.savedSpec(w, r, id, entry.SpecName)
+}
+
+// savedSpec enqueues a saved spec's embedding, reloads the connections its
+// catalog backs, and answers the spec as stored.
+func (h *handler) savedSpec(w http.ResponseWriter, r *http.Request, id, specName string) {
+	catalogindex.EnqueueBestEffort(r.Context(), h.cfg.EmbedJobs, id, specName)
 	h.reloadConnectionsForCatalog(id)
 	saved, _ := h.cfg.Catalogs.GetSpec(r.Context(), id, specName)
 	if saved != nil {
@@ -794,6 +826,37 @@ func (h *handler) upsertCatalogSpec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, httpjson.StatusResponse{Status: "ok"})
+}
+
+// updateSpecMetadata changes an existing spec's base_path, title or
+// description and keeps everything else it holds (#3013): a wrong base_path
+// is corrected without sending the document again.
+func (h *handler) updateSpecMetadata(w http.ResponseWriter, r *http.Request, id, specName string, req upsertCatalogSpecRequest) {
+	existing, err := h.cfg.Catalogs.GetSpec(r.Context(), id, specName)
+	switch {
+	case errors.Is(err, apicatalog.ErrNotFound):
+		httpjson.WriteError(w, http.StatusNotFound, fmt.Sprintf(
+			"no spec %q in this catalog; a new spec needs source_kind with content or source_url", specName))
+		return
+	case err != nil:
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to get spec")
+		return
+	}
+	entry := *existing
+	req.applyMetadata(&entry)
+	if err := h.cfg.Catalogs.UpsertSpec(r.Context(), id, entry); err != nil {
+		httpjson.WriteError(w, h.specErrorStatus(err), "failed to save spec: "+err.Error())
+		return
+	}
+	h.savedSpec(w, r, id, specName)
+}
+
+// deref is a metadata field's value, "" when the body leaves it out.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // materializeSpec converts the upsert request into a SpecEntry,
@@ -812,9 +875,9 @@ func (*handler) materializeSpec(ctx context.Context, specName string, req upsert
 			Content:     req.Content,
 			SourceKind:  apicatalog.SourceInline,
 			SpecFormat:  req.SpecFormat,
-			BasePath:    req.BasePath,
-			Title:       req.Title,
-			Description: req.Description,
+			BasePath:    deref(req.BasePath),
+			Title:       deref(req.Title),
+			Description: deref(req.Description),
 		}, nil
 	case apicatalog.SourceURL:
 		if req.SourceURL == "" {
@@ -831,9 +894,9 @@ func (*handler) materializeSpec(ctx context.Context, specName string, req upsert
 			SpecFormat:    req.SpecFormat,
 			SourceURL:     req.SourceURL,
 			ETag:          res.ETag,
-			BasePath:      req.BasePath,
-			Title:         req.Title,
-			Description:   req.Description,
+			BasePath:      deref(req.BasePath),
+			Title:         deref(req.Title),
+			Description:   deref(req.Description),
 			LastFetchedAt: res.FetchedAt,
 		}, nil
 	case apicatalog.SourceUpload:

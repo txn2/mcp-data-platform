@@ -6,6 +6,10 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
+// StateKey is the session state member a session's sent tables are kept
+// under: by every replica as it sends them (#3020), and at shutdown.
+const StateKey = "enrichment_dedup"
+
 // ParseState converts a persisted enrichment_dedup state value into the typed
 // map the session cache expects. It handles three storage formats:
 //   - map[string]middleware.SentTableEntry (memory store preserves Go types directly)

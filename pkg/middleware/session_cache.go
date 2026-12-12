@@ -2,12 +2,14 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 )
 
 // DedupMode controls what content is sent for previously-enriched tables.
@@ -43,6 +45,11 @@ type SessionEnrichmentCache struct {
 	// Cumulative token counters for diagnostics.
 	tokensFull    atomic.Int64
 	tokensDeduped atomic.Int64
+
+	// loadSent and saveSent are where every replica reads and writes a
+	// session's sent tables (#3020); nil keeps them in this process alone.
+	loadSent func(ctx context.Context, sessionID string) (map[string]SentTableEntry, error)
+	saveSent func(ctx context.Context, sessionID string, sent map[string]SentTableEntry) error
 }
 
 // sessionState tracks enrichment state for a single session.
@@ -218,4 +225,86 @@ func (c *SessionEnrichmentCache) cleanup() {
 			}
 		}
 	}
+}
+
+// SetShared keeps the cache's sessions where every replica reads and writes
+// them, as well as in this process (#3020). One client session's calls reach
+// whichever replica a load balancer picks, so a table one replica sent the
+// session is read by the next replica before it judges the table new: load
+// reads a session's sent tables (nil when none are stored), save replaces
+// them. Set before the cache serves a call.
+func (c *SessionEnrichmentCache) SetShared(
+	load func(ctx context.Context, sessionID string) (map[string]SentTableEntry, error),
+	save func(ctx context.Context, sessionID string, sent map[string]SentTableEntry) error,
+) {
+	c.loadSent, c.saveSent = load, save
+}
+
+// refresh reads the session's sent tables from the shared state when one of
+// keys has not been sent recently as far as this process knows: another
+// replica may have sent it. A table this process already knows was sent asks
+// nothing, and a read that fails leaves the decision to this process, as
+// with no shared state.
+func (c *SessionEnrichmentCache) refresh(ctx context.Context, sessionID string, keys []string) {
+	if c.loadSent == nil || sessionID == "" || c.allSentRecently(sessionID, keys) {
+		return
+	}
+	stored, err := c.loadSent(ctx, sessionID)
+	if err != nil {
+		slog.WarnContext(ctx, "dedup: reading the session's sent tables failed", keySessionID, logsan.SanitizeForLog(sessionID),
+			"error", logsan.SanitizeForLog(err.Error()))
+		return
+	}
+	c.merge(sessionID, stored)
+}
+
+// publish stores the session's sent tables in the shared state, after a call
+// sent full context for one or more of them. What this process holds already
+// includes what refresh read before the call decided, so the stored set keeps
+// what other replicas sent.
+func (c *SessionEnrichmentCache) publish(ctx context.Context, sessionID string) {
+	if c.loadSent == nil || sessionID == "" {
+		return
+	}
+	c.mu.RLock()
+	var sent map[string]SentTableEntry
+	if state := c.sessions[sessionID]; state != nil {
+		sent = maps.Clone(state.sentTables)
+	}
+	c.mu.RUnlock()
+	if len(sent) == 0 {
+		return
+	}
+	if err := c.saveSent(ctx, sessionID, sent); err != nil {
+		slog.WarnContext(ctx, "dedup: storing the session's sent tables failed", keySessionID, logsan.SanitizeForLog(sessionID),
+			"error", logsan.SanitizeForLog(err.Error()))
+	}
+}
+
+// allSentRecently reports whether every key was sent to the session within
+// the entry TTL, as this process knows.
+func (c *SessionEnrichmentCache) allSentRecently(sessionID string, keys []string) bool {
+	for _, k := range keys {
+		if !c.WasSentRecently(sessionID, k) {
+			return false
+		}
+	}
+	return true
+}
+
+// merge adds stored to the session's sent tables, an entry kept where this
+// process holds a later one.
+func (c *SessionEnrichmentCache) merge(sessionID string, stored map[string]SentTableEntry) {
+	if len(stored) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	state := c.getOrCreateSession(sessionID)
+	for key, entry := range stored {
+		if held, ok := state.sentTables[key]; !ok || entry.SentAt.After(held.SentAt) {
+			state.sentTables[key] = entry
+		}
+	}
+	state.lastAccess = time.Now()
 }

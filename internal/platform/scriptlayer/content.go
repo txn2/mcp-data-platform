@@ -63,6 +63,7 @@ func (h *Handle) handleLocate(ctx context.Context, input manageScriptInput) (*mc
 			Selector:     input.Selector,
 			Occurrence:   input.Occurrence,
 			ContextBytes: input.ContextBytes,
+			ContextLines: input.ContextLines,
 			Limit:        input.Limit,
 		}, textpatch.Options{Syntax: scriptSyntax})
 	})

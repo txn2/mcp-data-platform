@@ -96,9 +96,16 @@ func TestIssue2996_WhatTheWorkUsesIsNamedOrCounted(t *testing.T) {
 	if hidden, _ := tuses["hidden"].(float64); hidden < 1 {
 		t.Errorf("the Member is not told something is hidden: %v", theirs["uses"])
 	}
-	status, portal := peer.rest(http.MethodGet, "/api/v1/portal/projects/"+s.project, nil)
-	if status != http.StatusOK || strings.Contains(text2892(portal), s.source) {
-		t.Errorf("the portal names the hidden source to the Member: %d", status)
+	// The portal reads what the work uses from its own route (#3000).
+	for _, path := range []string{"/api/v1/portal/projects/" + s.project, "/api/v1/portal/projects/" + s.project + "/uses"} {
+		status, portal := peer.rest(http.MethodGet, path, nil)
+		if status != http.StatusOK || strings.Contains(text2892(portal), s.source) {
+			t.Errorf("%s names the hidden source to the Member: %d", path, status)
+		}
+	}
+	status, portalUses := peer.rest(http.MethodGet, "/api/v1/portal/projects/"+s.project+"/uses", nil)
+	if hidden, _ := portalUses["hidden"].(float64); status != http.StatusOK || hidden < 1 {
+		t.Errorf("the portal does not tell the Member something is hidden: %d %v", status, portalUses)
 	}
 }
 
@@ -135,6 +142,8 @@ func TestIssue2996_OnlyAnAdministratorLinksASourceAndTheTeamReadsItsSummary(t *t
 	}
 	_, portal := peer.rest(http.MethodGet, "/api/v1/portal/projects/"+s.project, nil)
 	noSecret2996(t, "GET /portal/projects/{id} (Member)", portal, s.secret)
+	_, portalUses := peer.rest(http.MethodGet, "/api/v1/portal/projects/"+s.project+"/uses", nil)
+	noSecret2996(t, "GET /portal/projects/{id}/uses (Member)", portalUses, s.secret)
 
 	// Someone on no team reads nothing of it.
 	outsider := connectAs(t, keyOutsider2892)

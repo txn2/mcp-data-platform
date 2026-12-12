@@ -15,6 +15,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 // maxTokenResponseBytes caps the response body read from a token
@@ -72,10 +73,24 @@ type ExchangeResult struct {
 // the per-kind handlers — both old kinds funnel through this code
 // now, so security guards (timeout, redirect-refusal, body cap)
 // cannot drift between kinds.
+//
+// A client id or secret naming a stored secret is filled for this request
+// (#3016), and an error never repeats either value.
 func Exchange(ctx context.Context, in ExchangeInput) (*ExchangeResult, error) {
 	if err := validateExchangeInput(in); err != nil {
 		return nil, err
 	}
+	ctx, cfg, err := in.Config.filled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in.Config = cfg
+	res, err := exchangeFilled(ctx, in)
+	return res, redacted(ctx, err)
+}
+
+// exchangeFilled makes the token request with the client credentials filled.
+func exchangeFilled(ctx context.Context, in ExchangeInput) (*ExchangeResult, error) {
 	req, err := buildExchangeRequest(ctx, in)
 	if err != nil {
 		return nil, err
@@ -84,7 +99,7 @@ func Exchange(ctx context.Context, in ExchangeInput) (*ExchangeResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := postExchange(client, req, in.Config.TokenURL)
+	body, err := postExchange(ctx, client, req, in.Config.TokenURL)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +164,7 @@ func buildExchangeRequest(ctx context.Context, in ExchangeInput) (*http.Request,
 // postExchange performs the POST, drains and caps the body, and
 // translates non-2xx into a structured error. Returns the raw body
 // (capped) on success so decodeExchangeResponse can JSON-decode it.
-func postExchange(client *http.Client, req *http.Request, tokenURL string) ([]byte, error) {
+func postExchange(ctx context.Context, client *http.Client, req *http.Request, tokenURL string) ([]byte, error) {
 	start := time.Now()
 	tokenHost := logsan.SanitizeForLog(urlHost(tokenURL))
 	// #nosec G107 G704 -- request URL is the operator-authored OAuth token
@@ -158,7 +173,7 @@ func postExchange(client *http.Client, req *http.Request, tokenURL string) ([]by
 	// and a hard timeout.
 	resp, err := client.Do(req)
 	if err != nil {
-		slog.Warn("connoauth: exchange: transport error",
+		slog.WarnContext(ctx, "connoauth: exchange: transport error",
 			logKeyTokenURLHost, tokenHost, "error", logsan.SanitizeForLog(err.Error()))
 		return nil, fmt.Errorf("connoauth: exchange: token request: %w", err)
 	}
@@ -175,19 +190,23 @@ func postExchange(client *http.Client, req *http.Request, tokenURL string) ([]by
 		return nil, fmt.Errorf("connoauth: exchange: read body: %w", err)
 	}
 	if int64(len(body)) > maxTokenResponseBytes {
-		slog.Warn("connoauth: exchange: response exceeds size cap",
+		slog.WarnContext(ctx, "connoauth: exchange: response exceeds size cap",
 			logKeyTokenURLHost, tokenHost, "limit_bytes", maxTokenResponseBytes)
 		return nil, fmt.Errorf("connoauth: exchange: response exceeds %d-byte cap (likely misbehaving IdP)", maxTokenResponseBytes)
 	}
 	if resp.StatusCode != http.StatusOK {
-		slog.Warn("connoauth: exchange: non-200 from token endpoint",
+		// An identity provider may echo the client id or secret in its
+		// refusal; a value filled from a stored secret is replaced before
+		// the body reaches the log, the error or anything reading it (#3016).
+		body = secretref.FromContext(ctx).Bytes(body)
+		slog.WarnContext(ctx, "connoauth: exchange: non-200 from token endpoint",
 			logKeyTokenURLHost, tokenHost,
 			"status", resp.StatusCode,
 			"duration", time.Since(start),
 			"body_excerpt", trimBody(body))
 		return nil, fmt.Errorf("connoauth: exchange: token endpoint returned %d: %s", resp.StatusCode, trimBody(body))
 	}
-	slog.Info("connoauth: exchange: success",
+	slog.InfoContext(ctx, "connoauth: exchange: success",
 		logKeyTokenURLHost, tokenHost,
 		"duration", time.Since(start),
 		"body_len", len(body))

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ProjectItem, ProjectKind } from "@/api/portal/hooks/projects";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -67,6 +68,65 @@ function library(it: ProjectItem): string {
   return fact(it, "scope_id") || scope;
 }
 
+/** SectionHeader is a section's title and count, with its kind's icon, the collapse control and its actions. */
+function SectionHeader({
+  id,
+  kind,
+  title,
+  count,
+  icon: Icon,
+  collapsed,
+  onToggle,
+  list,
+  onNavigate,
+  onLink,
+  linkLabel,
+}: {
+  id: string;
+  kind: ProjectKind;
+  title: string;
+  count: number;
+  icon?: LucideIcon;
+  collapsed: boolean;
+  onToggle?: () => void;
+  list?: { label: string; path: string };
+  onNavigate: (path: string) => void;
+  onLink?: () => void;
+  linkLabel: string;
+}) {
+  return (
+    <div className={`flex items-center gap-2 py-2 pr-4 ${onToggle ? "pl-2" : "pl-4"} ${collapsed ? "" : "border-b"}`}>
+      {onToggle && <SectionToggle title={title} body={`${id}-body`} collapsed={collapsed} onToggle={onToggle} />}
+      {Icon && <Icon className="size-[18px] shrink-0" aria-hidden data-testid={`section-icon-${kind}`} />}
+      <h2 id={id} className="text-[15px] font-semibold">
+        {title} <span className="text-xs font-normal text-muted-foreground">{count}</span>
+      </h2>
+      <span className="ml-auto flex items-center gap-1">
+        {list && (
+          <Button variant="ghost" size="sm" onClick={() => onNavigate(list.path)}>
+            See in {list.label}
+          </Button>
+        )}
+        {onLink && (
+          <Button variant="ghost" size="sm" onClick={onLink}>
+            {linkLabel}
+          </Button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** SectionToggle opens and collapses a section (#3000). */
+function SectionToggle({ title, body, collapsed, onToggle }: { title: string; body: string; collapsed: boolean; onToggle: () => void }) {
+  const Chevron = collapsed ? ChevronRight : ChevronDown;
+  return (
+    <Button variant="ghost" size="sm" className="h-8 px-1.5" aria-expanded={!collapsed} aria-controls={body} aria-label={`${collapsed ? "Open" : "Collapse"} ${title}`} onClick={onToggle}>
+      <Chevron className="size-4" aria-hidden />
+    </Button>
+  );
+}
+
 /** inApp is an item's portal address as the shell navigates to it. */
 export function inApp(path: string | undefined): string {
   if (!path) return "";
@@ -98,6 +158,9 @@ export function ItemSection({
   detail,
   hidden = 0,
   linkLabel = "Link",
+  icon,
+  collapsed = false,
+  onToggle,
 }: {
   title: string;
   kinds: ProjectKind[];
@@ -114,6 +177,11 @@ export function ItemSection({
   hidden?: number;
   /** The words on the section's add button. */
   linkLabel?: string;
+  /** The left navigation's icon for the section's kind (#3000). */
+  icon?: LucideIcon;
+  /** Shown as its header alone; onToggle offers the control that opens and collapses it (#3000). */
+  collapsed?: boolean;
+  onToggle?: () => void;
 }) {
   const columns = COLUMNS[kinds[0]!];
   const [sort, setSort] = useState<{ col: number; asc: boolean }>({ col: -1, asc: true });
@@ -132,64 +200,52 @@ export function ItemSection({
   const id = `section-${kinds[0]}`;
   return (
     <section aria-labelledby={id} className="overflow-hidden rounded-xl border bg-card">
-      <div className="flex items-center justify-between border-b px-4 py-2">
-        <h2 id={id} className="text-[15px] font-semibold">
-          {title} <span className="text-xs font-normal text-muted-foreground">{items.length}</span>
-        </h2>
-        <span className="flex items-center gap-1">
-          {list && (
-            <Button variant="ghost" size="sm" onClick={() => onNavigate(list.path)}>
-              See in {list.label}
-            </Button>
-          )}
-          {onLink && (
-            <Button variant="ghost" size="sm" onClick={onLink}>
-              {linkLabel}
-            </Button>
-          )}
-        </span>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {head("Name", -1)}
-            {columns.map((c, i) => head(c.label, i))}
-            {canUnlink && (
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((it) => (
-            <TableRow key={`${it.kind}:${it.id}`}>
-              <TableCell className="whitespace-normal">
-                {it.path ? (
-                  <button type="button" className="font-medium hover:underline" onClick={() => onNavigate(inApp(it.path))}>
-                    {it.name}
-                  </button>
-                ) : (
-                  <span className="font-medium">{it.name}</span>
+      <SectionHeader id={id} kind={kinds[0]!} title={title} count={items.length} icon={icon} collapsed={collapsed} onToggle={onToggle} list={list} onNavigate={onNavigate} onLink={onLink} linkLabel={linkLabel} />
+      {!collapsed && (
+        <div id={`${id}-body`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {head("Name", -1)}
+                {columns.map((c, i) => head(c.label, i))}
+                {canUnlink && (
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 )}
-                {fact(it, "description") && <div className="line-clamp-1 text-xs text-muted-foreground">{fact(it, "description")}</div>}
-                {detail?.(it)}
-              </TableCell>
-              {columns.map((c) => (
-                <TableCell key={c.label}>{c.render(it)}</TableCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((it) => (
+                <TableRow key={`${it.kind}:${it.id}`}>
+                  <TableCell className="whitespace-normal">
+                    {it.path ? (
+                      <button type="button" className="font-medium hover:underline" onClick={() => onNavigate(inApp(it.path))}>
+                        {it.name}
+                      </button>
+                    ) : (
+                      <span className="font-medium">{it.name}</span>
+                    )}
+                    {fact(it, "description") && <div className="line-clamp-1 text-xs text-muted-foreground">{fact(it, "description")}</div>}
+                    {detail?.(it)}
+                  </TableCell>
+                  {columns.map((c) => (
+                    <TableCell key={c.label}>{c.render(it)}</TableCell>
+                  ))}
+                  {canUnlink && (
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="sm" aria-label={`Remove ${it.name} from the project`} onClick={() => onUnlink(it)}>
+                        Remove
+                      </Button>
+                    </TableCell>
+                  )}
+                </TableRow>
               ))}
-              {canUnlink && (
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" aria-label={`Remove ${it.name} from the project`} onClick={() => onUnlink(it)}>
-                    Remove
-                  </Button>
-                </TableCell>
-              )}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {hidden > 0 && <p className="border-t px-4 py-2 text-xs text-muted-foreground">{hidden} more you cannot open</p>}
+            </TableBody>
+          </Table>
+          {hidden > 0 && <p className="border-t px-4 py-2 text-xs text-muted-foreground">{hidden} more you cannot open</p>}
+        </div>
+      )}
     </section>
   );
 }

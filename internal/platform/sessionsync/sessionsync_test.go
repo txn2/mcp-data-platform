@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/pkg/connreconcile"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
@@ -464,4 +465,36 @@ func TestReloadBus_ResyncOnReconnect(t *testing.T) {
 
 	newReloadBus(session.NewMemoryBroadcaster(nil), "self", ReloadHandlers{}, nil).
 		dispatch(session.Event{Method: reloadMethodResync})
+}
+
+// TestSentTables_KeepsASessionsSentTablesInItsRow: the shared state
+// StartCache gives the cache writes a session's sent tables into its session
+// row and reads them back, as a second replica over the same store does
+// (#3020); a session with no row reads nothing and is not an error.
+func TestSentTables_KeepsASessionsSentTablesInItsRow(t *testing.T) {
+	ctx := context.Background()
+	h, err := New(nil, Config{Store: storeKindMemory, TTL: time.Hour, CleanupInterval: time.Minute}, nil, ReloadHandlers{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = h.Close() }()
+	now := time.Now()
+	if err := h.SessionStore().Create(ctx, &session.Session{ID: "s1", CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(time.Hour), State: map[string]any{}}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	cache := h.StartCache(time.Hour, time.Hour)
+	defer cache.Stop()
+
+	rows := sentTables{store: h.SessionStore()}
+	sent := map[string]middleware.SentTableEntry{"memory.default.orders": {SentAt: now, TokenCount: 70}}
+	if err := rows.SaveSent(ctx, "s1", sent); err != nil {
+		t.Fatalf("SaveSent: %v", err)
+	}
+	got, err := rows.LoadSent(ctx, "s1")
+	if err != nil || got["memory.default.orders"].TokenCount != 70 {
+		t.Fatalf("LoadSent = %v, %v; want the table with 70 tokens", got, err)
+	}
+	if got, err := rows.LoadSent(ctx, "no-row"); err != nil || got != nil {
+		t.Errorf("a session with no row: %v, %v; want nothing and no error", got, err)
+	}
 }

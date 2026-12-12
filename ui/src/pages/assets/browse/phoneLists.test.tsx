@@ -6,6 +6,7 @@ import { AssetTable } from "./AssetTable";
 import { AssetFilterBar } from "./AssetFilterBar";
 import { CollectionTable } from "@/pages/collections/browse/CollectionTable";
 import { SectionIntro } from "@/components/patterns/SectionIntro";
+import { renderWithQuery } from "@/test/applicationHarness";
 
 // #2723: below 768px the lists are rows a person can read, the filters fold
 // behind a Filters button, and the section intro starts collapsed.
@@ -115,6 +116,40 @@ describe("Assets on a phone (#2723)", () => {
     expect(screen.getByRole("button", { name: "Show 6 assets" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(onStatusChange).toHaveBeenCalledWith("");
+  });
+
+  it("keeps the Project filter in the Filters sheet with the others (#3000)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ projects: [{ id: "prj_web", name: "Acme website", status: "active" }] }), { status: 200 })),
+    );
+    renderWithQuery(
+      <AssetFilterBar
+        scope="mine"
+        onScopeChange={vi.fn()}
+        search=""
+        onSearchChange={vi.fn()}
+        contentType=""
+        onContentTypeChange={vi.fn()}
+        tag=""
+        onTagChange={vi.fn()}
+        tagFacets={[]}
+        owners={[]}
+        onOwnersChange={vi.fn()}
+        authorFacets={[]}
+        project={{ project: "", sub: true }}
+        onProjectChange={vi.fn()}
+        sort={DEFAULT_ASSET_SORT}
+        onSortChange={vi.fn()}
+        sortDisabled={false}
+        viewMode="table"
+        onViewModeChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    const sheet = screen.getByRole("dialog", { name: "Filters" });
+    expect(await within(sheet).findByRole("button", { name: "Project: Any" })).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });
 

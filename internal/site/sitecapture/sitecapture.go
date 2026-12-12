@@ -56,7 +56,7 @@ type Request struct {
 	Site string
 	// Environment is the environment, dev when empty.
 	Environment string
-	// Path is the page's path and query, "/" when empty.
+	// Path is the page's path, query and fragment, "/" when empty.
 	Path string
 	// Size is SizePhone or SizeDesktop, desktop when empty.
 	Size     string
@@ -312,16 +312,22 @@ func viewOf(req Request) (tilepage.View, string, error) {
 	return v, size, err
 }
 
-// addressOf is the path and query a page is loaded at: never another host's.
+// addressOf is the path, query and fragment a page is loaded at: never another
+// host's. The fragment (#3005) never reaches what serves the page, since a
+// browser does not send it: it only tells the page's own script which screen
+// to show, so a single-page application's inner screens can be captured.
 func addressOf(path string) (string, error) {
 	if path == "" {
 		return "/", nil
 	}
 	u, err := url.Parse(path)
 	if err != nil || len(path) > maxPath || !strings.HasPrefix(path, "/") || u.Host != "" || u.Scheme != "" {
-		return "", refused("path is a path of the site, such as /blog/launch/")
+		return "", refused("path is a path of the site, such as /blog/launch/ or /app#/orders/42")
 	}
-	return u.RequestURI(), nil
+	if u.Fragment == "" {
+		return u.RequestURI(), nil
+	}
+	return u.RequestURI() + "#" + u.EscapedFragment(), nil
 }
 
 // drawFailed is why a page was not drawn, as the caller reads it. The

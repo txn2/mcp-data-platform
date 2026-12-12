@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import type { ScheduleTimeline } from "@/api/portal/hooks/scheduleTimeline";
+import { renderWithQuery } from "@/test/applicationHarness";
 import { ScheduleTimelineTab } from "./ScheduleTimelineTab";
 
 vi.mock("@/api/portal/hooks/scheduleTimeline", async (importActual) => ({
@@ -111,8 +112,32 @@ function answer(data: ScheduleTimeline | undefined, extra: object = {}) {
   } as never);
 }
 
+// The projects the reader is on (#3000): Operations links orders-ingest, and
+// its sub-project Reporting links the weekday report.
+const PROJECTS = [
+  { id: "prj_ops", name: "Operations", status: "active" },
+  { id: "prj_rep", name: "Reporting", status: "active", parent_id: "prj_ops" },
+];
+
+function serveProjects() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = new URL(input, window.location.origin);
+      const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (url.pathname.endsWith("/projects")) return ok({ projects: PROJECTS });
+      if (url.pathname.endsWith("/projects/prj_ops/items")) {
+        const ids = url.searchParams.get("include_sub_projects") === "true" ? ["s-5m", "s-wd"] : ["s-5m"];
+        return ok({ items: { automation: ids.map((id) => ({ kind: "automation", id, name: id, facts: {}, project: "prj_ops", project_name: "Operations" })) } });
+      }
+      if (url.pathname.endsWith("/item-projects")) return ok({ items: { "s-5m": [{ id: "prj_ops", name: "Operations" }], "s-35": [], "s-wd": [{ id: "prj_rep", name: "Reporting" }] } });
+      return ok({});
+    }),
+  );
+}
+
 function renderTab(basePath = "/automations") {
-  render(
+  renderWithQuery(
     <ScheduleTimelineTab
       basePath={basePath}
       onNavigate={onNavigate}
@@ -123,9 +148,14 @@ function renderTab(basePath = "/automations") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  serveProjects();
   answer(timeline());
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
 
 describe("ScheduleTimelineTab", () => {
   it("draws each section that has a schedule, and not the one that has none", () => {
@@ -368,5 +398,36 @@ describe("ScheduleTimelineTab: filters (#1992)", () => {
     await choose("Filter by author", "All authors");
     await choose("Filter by tag", "All tags");
     expect(rowsShown()).toEqual(["schedule-row-s-5m", "schedule-row-s-35", "schedule-row-s-wd"]);
+  });
+  it("offers the Project filter after the tag filter (#3000)", async () => {
+    renderTab();
+    const project = await screen.findByRole("button", { name: "Project: Any" });
+    const tag = screen.getByRole("combobox", { name: "Filter by tag" });
+    expect(tag.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows only the chosen project's automations, its sub-projects' unless left out (#3000)", async () => {
+    window.history.replaceState(null, "", "/automations/schedule?project=prj_ops");
+    renderTab();
+    await waitFor(() => expect(rowsShown()).toEqual(["schedule-row-s-5m", "schedule-row-s-wd"]));
+    expect(await screen.findByRole("status")).toHaveTextContent("2 of 3 scheduled automations are in Operations or its sub-projects.");
+    cleanup();
+    window.history.replaceState(null, "", "/automations/schedule?project=prj_ops&sub=0");
+    renderTab();
+    await waitFor(() => expect(rowsShown()).toEqual(["schedule-row-s-5m"]));
+    expect(await screen.findByRole("status")).toHaveTextContent("1 of 3 scheduled automations are in Operations.");
+  });
+
+  it("counts against what the other filters leave, and lists In no project (#3000)", async () => {
+    window.history.replaceState(null, "", "/automations/schedule?project=prj_ops");
+    renderTab();
+    await choose("Filter by author", /^jane@example.com/);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("2 of 2 scheduled automations are in Operations or its sub-projects."));
+    cleanup();
+    window.history.replaceState(null, "", "/automations/schedule?project=none");
+    renderTab();
+    await waitFor(() => expect(rowsShown()).toEqual(["schedule-row-s-35"]));
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 3 scheduled automations are in no project.");
   });
 });

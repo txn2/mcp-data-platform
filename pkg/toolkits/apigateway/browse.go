@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
@@ -258,7 +260,7 @@ func parseSpecForBrowse(content, basePathOverride string) (doc *openapi3.T, base
 	}
 	sources := []string{basePathOverride}
 	if basePathOverride == "" {
-		sources = specBasePaths(parsed)
+		sources = apibasepath.Servers(parsed)
 	}
-	return parsed, computeEffectiveBasePath("", sources), nil
+	return parsed, apibasepath.Effective("", sources), nil
 }

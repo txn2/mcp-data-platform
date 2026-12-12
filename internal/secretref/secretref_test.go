@@ -169,3 +169,14 @@ func TestContext(t *testing.T) {
 		t.Error("Redaction")
 	}
 }
+
+// TestRedactorEscapedSlash: JSON may write "/" as "\/" (PHP's and Java's
+// encoders do), and an echo spelled so is redacted too (#3016).
+func TestRedactorEscapedSlash(t *testing.T) {
+	r := &Redactor{}
+	r.Add("s", "a/b+c")
+	got := r.String(`{"error_description":"bad a\/b+c and a/b+c"}`)
+	if strings.Contains(got, `a\/b+c`) || strings.Contains(got, "a/b+c") {
+		t.Fatalf("not redacted: %s", got)
+	}
+}

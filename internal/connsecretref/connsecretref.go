@@ -64,6 +64,7 @@ const (
 
 	authModeOAuth             = "oauth"
 	authModeClientCredentials = "oauth2_client_credentials" // #nosec G101 -- an auth mode's name, not a credential
+	authModeAuthorizationCode = "oauth2_authorization_code"
 
 	// listSep joins the names in a refusal.
 	listSep = ", "
@@ -93,9 +94,9 @@ var referenceMapKeys = map[string]bool{
 // stored secret: whether the platform fills it as the connection sends a
 // request. A reference anywhere else would be sent as written. The OAuth
 // client's id and secret are filled for the client_credentials grant, whose
-// token exchange the platform makes on every refresh; the
-// authorization_code grant's exchange is made by the admin flow, which reads
-// them as stored.
+// token exchange the platform makes on every refresh, and for the
+// authorization_code grant, whose sign-in exchange and every refresh go
+// through connoauth.Exchange and connoauth.Refresh (#3016).
 func Allowed(kind string, cfg map[string]any, path string) bool {
 	key, entry, nested := strings.Cut(path, ".")
 	if keys, ok := builtKeys[kind]; ok {
@@ -108,7 +109,7 @@ func Allowed(kind string, cfg map[string]any, path string) bool {
 	case !fillsConfig[kind]:
 		return false
 	case oauthClientKeys[key]:
-		return !nested && (clientCredentialsGrant(cfg) || (kind != kindMCP && passwordGrant(cfg)))
+		return !nested && (clientCredentialsGrant(cfg) || authorizationCodeGrant(cfg) || (kind != kindMCP && passwordGrant(cfg)))
 	case passwordKeys[key]:
 		return !nested && kind != kindMCP && passwordGrant(cfg)
 	case kind == kindMCP:
@@ -137,6 +138,27 @@ func passwordGrant(cfg map[string]any) bool {
 	return mode == authModeOAuth && grant == connoauth.GrantPassword
 }
 
+// authorizationCodeGrant reports whether cfg is an OAuth connection on the
+// authorization_code grant (browser sign-in), canonical or in the legacy
+// mode that named the grant.
+func authorizationCodeGrant(cfg map[string]any) bool {
+	mode, _ := cfg[keyAuthMode].(string)
+	grant, _ := cfg[connoauth.ConfigKeyGrant].(string)
+	return mode == authModeAuthorizationCode || (mode == authModeOAuth && grant == connoauth.GrantAuthorizationCode)
+}
+
+// FilledFor is the connection a stored secret named in a connection's
+// configuration is filled for, and so the name the secret's allowed
+// connections must list: the connection's own name, or for an mcp
+// connection its connection_name when it sets one. The save check and every
+// fill read it, so the two cannot disagree.
+func FilledFor(kind, name string, cfg map[string]any) string {
+	if cn, ok := cfg[keyConnectionName].(string); ok && kind == kindMCP && cn != "" {
+		return cn
+	}
+	return name
+}
+
 // validEntry reports whether a map entry's name is one header, not a path
 // deeper into the configuration.
 func validEntry(entry string) bool {
@@ -160,7 +182,7 @@ func clientCredentialsGrant(cfg map[string]any) bool {
 // Fields names, for an operator reading a refusal, where a connection of
 // kind may name a stored secret.
 func Fields(kind string) string {
-	const oauth = connoauth.ConfigKeyClientID + " and " + connoauth.ConfigKeyClientSecret + " under the client_credentials grant"
+	const oauth = connoauth.ConfigKeyClientID + " and " + connoauth.ConfigKeyClientSecret + " under the client_credentials and authorization_code grants"
 	const password = "oauth_username and oauth_password, and " + connoauth.ConfigKeyClientID + " and " +
 		connoauth.ConfigKeyClientSecret + " under the password grant"
 	switch kind {
@@ -206,11 +228,7 @@ func Check(ctx context.Context, scopes Scopes, kind, name string, cfg map[string
 	if len(refs) == 0 {
 		return nil
 	}
-	connection := name
-	if cn, ok := cfg[keyConnectionName].(string); ok && kind == kindMCP && cn != "" {
-		connection = cn
-	}
-	target := saveTarget{kind: kind, connection: connection, cfg: cfg}
+	target := saveTarget{kind: kind, connection: FilledFor(kind, name, cfg), cfg: cfg}
 	for _, ref := range refs {
 		if err := checkReference(ctx, scopes, target, ref); err != nil {
 			return err

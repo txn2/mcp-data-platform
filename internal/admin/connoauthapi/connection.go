@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/connsecretref"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -97,10 +98,19 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cfg, ok := h.parseConnectionOAuthConfig(w, handler, inst.Config)
+	cfg, ok := h.parseConnectionOAuthConfig(w, handler, kind, name, inst.Config)
 	if !ok {
 		return
 	}
+	// The authorize URL carries the client id in the operator's browser, as
+	// OAuth defines it; a client id naming a stored secret is filled here
+	// for that URL alone (#3016). The secret is filled only at the exchange.
+	clientID, _, err := connoauth.FillClient(r.Context(), cfg.SecretsFor, cfg.ClientID, "")
+	if err != nil {
+		httpjson.WriteError(w, http.StatusConflict, err.Error())
+		return
+	}
+	cfg.ClientID = clientID
 
 	var body startConnectionOAuthRequest
 	if err := h.cfg.DecodeOptional(w, r, &body); err != nil {
@@ -181,7 +191,7 @@ func (h *handler) connectionOAuthStatus(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	cfg, ok := h.parseConnectionOAuthConfig(w, handler, inst.Config)
+	cfg, ok := h.connectionOAuthConfig(w, handler, kind, name, inst.Config)
 	if !ok {
 		return
 	}
@@ -498,7 +508,7 @@ func (h *handler) reacquireConnectionOAuth(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	cfg, ok := h.parseConnectionOAuthConfig(w, handler, inst.Config)
+	cfg, ok := h.connectionOAuthConfig(w, handler, kind, name, inst.Config)
 	if !ok {
 		return
 	}
@@ -623,7 +633,7 @@ func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *
 	if err != nil {
 		return fmt.Errorf("load connection: %w", err)
 	}
-	cfg, err := handler.ParseOAuthConfig(inst.Config)
+	cfg, err := signInConfig(handler, pending.Kind, pending.Connection, inst.Config)
 	if err != nil {
 		return fmt.Errorf("parse config: %w", err)
 	}
@@ -736,13 +746,61 @@ func (h *handler) loadConnectionForOAuth(w http.ResponseWriter, r *http.Request,
 // maps the configuration error to HTTP 409 ("not configured for
 // authorization_code OAuth") matching the prior per-kind handlers'
 // response code.
-func (*handler) parseConnectionOAuthConfig(w http.ResponseWriter, handler OAuthKindHandler, raw map[string]any) (connoauth.Config, bool) {
-	cfg, err := handler.ParseOAuthConfig(raw)
+func (*handler) parseConnectionOAuthConfig(w http.ResponseWriter, handler OAuthKindHandler, kind, name string, raw map[string]any) (connoauth.Config, bool) {
+	cfg, err := signInConfig(handler, kind, name, raw)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 		return connoauth.Config{}, false
 	}
 	return cfg, true
+}
+
+// connectionOAuthConfig is parseConnectionOAuthConfig without the sign-in's
+// refusal of a client id or secret that is not set: the status and a
+// reacquire read a connection as it is saved.
+func (*handler) connectionOAuthConfig(w http.ResponseWriter, handler OAuthKindHandler, kind, name string, raw map[string]any) (connoauth.Config, bool) {
+	cfg, err := oauthConfigFor(handler, kind, name, raw)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusConflict, err.Error())
+		return connoauth.Config{}, false
+	}
+	return cfg, true
+}
+
+// oauthConfigFor is a connection's authorization_code settings with the
+// connection a client id or secret naming a stored secret is filled for
+// (connsecretref.FilledFor, the name the save check reads).
+func oauthConfigFor(handler OAuthKindHandler, kind, name string, raw map[string]any) (connoauth.Config, error) {
+	cfg, err := handler.ParseOAuthConfig(raw)
+	if err != nil {
+		return connoauth.Config{}, err //nolint:wrapcheck // the kind's own operator-facing refusal
+	}
+	cfg.SecretsFor = connsecretref.FilledFor(kind, name, raw)
+	return cfg, nil
+}
+
+// signInConfig is a connection's authorization_code settings as its sign-in
+// uses them: with the connection a client id or secret naming a stored
+// secret is filled for (connsecretref.FilledFor, the name the save check
+// reads), and refused when either is not set, since an authorization_code
+// connection may be saved before its client is registered (#3016).
+func signInConfig(handler OAuthKindHandler, kind, name string, raw map[string]any) (connoauth.Config, error) {
+	cfg, err := oauthConfigFor(handler, kind, name, raw)
+	if err != nil {
+		return connoauth.Config{}, err
+	}
+	var missing []string
+	if strings.TrimSpace(cfg.ClientID) == "" {
+		missing = append(missing, connoauth.ConfigKeyClientID)
+	}
+	if strings.TrimSpace(cfg.ClientSecret) == "" {
+		missing = append(missing, connoauth.ConfigKeyClientSecret)
+	}
+	if len(missing) > 0 {
+		return connoauth.Config{}, fmt.Errorf("sign-in needs %s, which this connection does not set yet: "+
+			"enter the value, or store it under Admin > Secrets and name it as {{secret:<name>}}", strings.Join(missing, " and "))
+	}
+	return cfg, nil
 }
 
 // buildConnectionAuthorizationURL composes the IdP's authorize URL

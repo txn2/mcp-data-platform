@@ -73,16 +73,17 @@ test.describe("Catalog section", () => {
 
   test("the inner tab survives back and forward", async ({ page }) => {
     await authenticate(page);
+    await page.goto("/portal/assets");
     await page.goto("/portal/knowledge");
     await page.getByRole("tab", { name: "Catalog", exact: true }).click();
     await page.getByRole("tab", { name: "Glossary", exact: true }).click();
     await expect(page.getByPlaceholder(glossaryFilter)).toBeVisible();
 
-    // Selecting an inner tab rewrites the hash rather than pushing an entry, so
-    // Back leaves the section entirely and Forward returns to the tab that was
-    // open, not to the section's default.
+    // Selecting a tab, the page's or the section's, rewrites the entry rather
+    // than pushing one (#3000), so Back leaves Knowledge for the page before
+    // it and Forward returns to the tab that was open, not to a default.
     await page.goBack();
-    await expect(page.getByPlaceholder(/Search all knowledge/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/portal\/assets/);
     await page.goForward();
     await expect(page.getByPlaceholder(glossaryFilter)).toBeVisible();
   });

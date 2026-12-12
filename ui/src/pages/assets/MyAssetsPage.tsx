@@ -22,7 +22,7 @@ import { useAssetBrowse } from "./browse/useAssetBrowse";
 import { AssetBulk, rowSelection, type RowSelection } from "./browse/bulk/AssetBulk";
 import { useAssetSelection } from "./browse/bulk/selection";
 import { SaveAsView } from "@/pages/views/SaveAsView";
-import { ProjectFilter, ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
+import { ProjectScopedList, useProjectListing } from "@/components/projects/ProjectListing";
 import { RowProjectsContext } from "@/components/projects/RowProjects";
 
 interface Props {
@@ -77,6 +77,8 @@ export function MyAssetsPage({ onNavigate }: Props) {
         authorFacets={browse.authorFacets}
         status={status}
         onStatusChange={setStatus}
+        project={projects.param}
+        onProjectChange={projects.setParam}
         verified={verified}
         onVerifiedChange={setVerified}
         sort={sort}
@@ -89,7 +91,6 @@ export function MyAssetsPage({ onNavigate }: Props) {
       />
 
       <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
-        <ProjectFilter kind="asset" value={projects.param} onChange={projects.setParam} />
         <SaveAsView filters={{ scope, search, contentType, tag, owners, status, verified, sort }} onNavigate={onNavigate} />
       </div>
 

@@ -20,7 +20,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -61,12 +60,12 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	}
 	reg := p.PersonaRegistry()
 	lister := connreach.New(connreach.Deps{Toolkits: p.ToolkitRegistry(), Personas: reg, Stored: platform.StoredConnections(p)})
+	linkable := newItems(p, lister, isAdmin)
 	svc := &project.Service{
 		Repo:    project.NewStore(p.DB()),
 		Secrets: secretscan.Detector{Known: platformfeedbackwire.KnownValues(p)},
 		ConnectionVisible: func(ctx context.Context, a project.Actor, name string) bool {
-			return slices.ContainsFunc(lister.ForPersona(ctx, strings.Join(a.Personas, personaname.Separator), a.Admin),
-				func(c connreach.Connection) bool { return c.Name == name })
+			return slices.ContainsFunc(linkable.reach(ctx, a), func(c connreach.Connection) bool { return c.Name == name })
 		},
 		Record: recorder(p.Audit().Logger()),
 		Persona: func(name string) (bool, bool) {
@@ -80,9 +79,22 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	if pages := p.PortalKnowledgePageStore(); pages != nil {
 		svc.Pages = pageStore{store: pages}
 	}
-	linkable := newItems(p, lister, isAdmin)
 	svc.Items = linkable
-	svc.Uses = &uses{handlers: linkable.handlers, scripts: linkable.scripts, apps: linkable.apps, lineage: lineageReads{db: p.DB()}}
+	svc.Uses = &uses{
+		handlers: linkable.handlers, scripts: linkable.scripts, apps: linkable.apps, lineage: lineageReads{db: p.DB()},
+		// Every connection of the deployment: which one a use names is a
+		// fact about the work; whether the reader may open it is the item
+		// read's decision.
+		conns: func(ctx context.Context) []connreach.Connection {
+			return linkable.reach(ctx, project.Actor{Admin: true})
+		},
+		toolKind: func(tool string) string {
+			if m := p.ToolkitRegistry().GetToolkitForTool(tool); m.Found {
+				return m.Kind
+			}
+			return ""
+		},
+	}
 	reach := newReach(svc)
 	// A change to a project or its team drops every replica's held reach:
 	// this one's at once, the others' when the notification reaches them (and

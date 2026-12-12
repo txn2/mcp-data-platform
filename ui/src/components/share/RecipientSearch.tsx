@@ -87,6 +87,7 @@ export function RecipientSearch({
   placeholder = "Add people or groups",
   copy,
   blocked,
+  disabled,
 }: {
   personas: SharePersona[];
   has: HasAccess;
@@ -101,6 +102,8 @@ export function RecipientSearch({
   copy?: Partial<typeof SHARE_COPY>;
   /** Why a recipient cannot be chosen here, undefined when it can (#2988). */
   blocked?: (r: Recipient) => string | undefined;
+  /** Nothing can be typed or chosen, as while the last pick saves (#3000). */
+  disabled?: boolean;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -158,7 +161,8 @@ export function RecipientSearch({
           setDismissed(false);
         }}
         onKeyDown={onKey}
-        className="h-11 w-full rounded-[10px] border border-input bg-background/60 pr-3 pl-10 text-sm outline-none focus:border-2 focus:border-primary"
+        disabled={disabled}
+        className="h-11 w-full rounded-[10px] border border-input bg-background/60 pr-3 pl-10 text-sm outline-none focus:border-2 focus:border-primary disabled:opacity-55"
       />
       {open && (
         <div className="absolute inset-x-0 top-full z-20 mt-2 rounded-xl border bg-popover p-1.5 shadow-lg">

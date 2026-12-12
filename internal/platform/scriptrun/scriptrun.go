@@ -349,9 +349,11 @@ type TestHooks struct {
 	Inputs *TestInputs
 }
 
-// hooks is what Exec is asked to do for this execution.
-func (o Options) hooks(atMainEnd func(*starlark.Thread) error) scriptdialect.Hooks {
-	h := scriptdialect.Hooks{AtMainEnd: atMainEnd, Handler: o.Handler}
+// hooks is what Exec is asked to do for this execution: what main() returns
+// goes to mainReturned, the run's result when platform.result set none
+// (#3012).
+func (o Options) hooks(atMainEnd func(*starlark.Thread) error, mainReturned func(starlark.Value) error) scriptdialect.Hooks {
+	h := scriptdialect.Hooks{AtMainEnd: atMainEnd, Handler: o.Handler, MainReturned: mainReturned}
 	if o.Test != nil {
 		h.Entry, h.Cover = o.Test.Entry, o.Test.Cover
 	}
@@ -663,7 +665,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	started := time.Now()
 	env := predeclared(host)
 	thread.Load = scriptlib.Loader(runCtx, opts.Libraries, libraryEnv(env))
-	globals, execErr := scriptdialect.Exec(thread, opts.Name, opts.Source, env, opts.hooks(host.mem.Ended))
+	globals, execErr := scriptdialect.Exec(thread, opts.Name, opts.Source, env, opts.hooks(host.mem.Ended, log.MainReturned))
 	execErr = host.mem.Explain(execErr)
 	if settled := host.mem.Settle(globals); execErr == nil && settled != nil {
 		execErr = settled

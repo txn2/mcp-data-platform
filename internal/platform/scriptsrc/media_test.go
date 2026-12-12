@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/grantsource"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
@@ -42,7 +43,7 @@ func TestCheckFolder_TheCallersLibraryAndAFolderItHolds(t *testing.T) {
 	require.ErrorIs(t, r.CheckFolder(ctx, resource.ScopeFilter{Scope: resource.ScopeGlobal}, "empty", jane), ErrNotFound, "a folder holding nothing")
 	require.ErrorIs(t, r.CheckFolder(ctx, resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "someone-else"}, "flows", jane), ErrNotFound,
 		"a library the caller cannot see reads as absent")
-	require.ErrorIs(t, r.CheckFolder(ctx, mine, "nothing-here", jane), ErrNotFound)
+	require.NoError(t, r.CheckFolder(ctx, mine, "nothing-here", jane), "a folder of the caller's own library, which they may write, before it holds a file (#3007)")
 
 	broken := New(listing{library: lib, listErr: errors.New("down")}, blobs{}, "bucket", "")
 	require.ErrorContains(t, broken.CheckFolder(ctx, resource.ScopeFilter{Scope: resource.ScopeGlobal}, "x", jane), "down")
@@ -60,6 +61,41 @@ type folders struct {
 
 func (f folders) FolderExists(_ context.Context, _ resource.ScopeFilter, folder string) (bool, error) {
 	return f.exists[folder], f.err
+}
+
+// TestCheckFolder_AWriterMountsAFolderBeforeItHoldsFiles holds #3007: a
+// folder holding no file is accepted for a caller who may write to it, by the
+// rule an upload there meets, and never read from the store to decide it; a
+// caller who may only read the library mounts only a folder that is there, and
+// a library the caller cannot see is absent as before.
+func TestCheckFolder_AWriterMountsAFolderBeforeItHoldsFiles(t *testing.T) {
+	ctx := context.Background()
+	_, lib := fixture()
+	broken := New(listing{library: lib, listErr: errors.New("never read")}, blobs{}, "bucket", "")
+	global := resource.ScopeFilter{Scope: resource.ScopeGlobal}
+	admin := resource.BuildClaims("sub-root", "root@example.com", "admin", []string{"admin"}, true)
+
+	require.NoError(t, broken.CheckFolder(ctx, global, "uploads/avatars", admin), "an administrator writes Global")
+	grantsource.Install(grants{"uploads"})
+	t.Cleanup(func() { grantsource.Install(nil) })
+	granted := jane.WithFolderGrants(ctx)
+	require.NoError(t, broken.CheckFolder(ctx, global, "/uploads/avatars/", granted), "a write grant on the folder above covers it")
+	require.ErrorContains(t, broken.CheckFolder(ctx, global, "other/avatars", granted), "never read",
+		"a folder the grant does not cover is looked for, as any reader's is")
+
+	r := New(listing{library: lib}, blobs{}, "bucket", "")
+	require.ErrorIs(t, r.CheckFolder(ctx, global, "uploads/avatars", jane), ErrNotFound, "a reader of Global mounts only a folder that is there")
+	require.NoError(t, r.CheckFolder(ctx, resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "someone-else"}, "uploads", admin),
+		"an administrator writes every user library")
+	require.ErrorIs(t, r.CheckFolder(ctx, resource.ScopeFilter{Scope: resource.ScopeUser, ScopeID: "someone-else"}, "uploads", jane), ErrNotFound,
+		"a library the caller cannot see reads as absent")
+}
+
+// grants is a grant source holding write grants on these Global folders.
+type grants []string
+
+func (g grants) WritableFolders(context.Context, grantsource.Grantee) ([]string, error) {
+	return g, nil
 }
 
 func TestCheckFolder_AnEmptyFolderTheLibraryKnows(t *testing.T) {

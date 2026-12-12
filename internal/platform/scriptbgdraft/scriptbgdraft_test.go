@@ -56,10 +56,34 @@ func TestDecide(t *testing.T) {
 			assert.Equal(t, c.background, background)
 		})
 	}
-	limit, background, note := Config{}.Decide(120, true)
-	assert.Equal(t, 60*time.Second, limit, "a deployment that set no cap allows no long draft")
-	assert.False(t, background)
+	// #3003: an administrator's 300 on a deployment that set no cap is
+	// lowered to 60 and still runs in the background, so the caller gets the
+	// run id and the note at once instead of waiting past their own timeout.
+	limit, background, note := Config{}.Decide(300, true)
+	assert.Equal(t, 60*time.Second, limit, "a deployment that set no cap allows no draft past 60")
+	assert.True(t, background, "asked for more than the inline wait, so it runs in the background")
+	assert.Contains(t, note, "lowered to 60")
 	assert.Contains(t, note, MaxSecondsKey)
+
+	limit, background, _ = Config{}.Decide(60, true)
+	assert.Equal(t, 60*time.Second, limit)
+	assert.False(t, background, "exactly the inline wait stays inline")
+}
+
+// TestPlanWithoutAStoreRunsInline is #3003's other half: a deployment with
+// nowhere to keep a background draft answers every draft inline.
+func TestPlanWithoutAStoreRunsInline(t *testing.T) {
+	var none *Launcher
+	limit, background, note := none.Plan(300, true)
+	assert.Equal(t, 60*time.Second, limit)
+	assert.False(t, background)
+	assert.Contains(t, note, "lowered to 60")
+
+	db, _, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	_, background, _ = NewLauncher(NewStore(db), Config{}).Plan(300, true)
+	assert.True(t, background)
 }
 
 var draftCols = []string{
@@ -285,4 +309,60 @@ func TestAReplicaRunsAtMostMaxBackgroundDrafts(t *testing.T) {
 	require.ErrorIs(t, err, ErrBusy)
 	close(release)
 	require.Eventually(t, func() bool { return launcher.active.Load() == 0 }, 5*time.Second, 5*time.Millisecond)
+}
+
+// TestByScriptListsTheCallersDraftsOfAName is #3003's runs half: a name no
+// saved script has lists the caller's background drafts run under it, newest
+// first, a draft whose replica stopped reading as failed.
+func TestByScriptListsTheCallersDraftsOfAName(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	launcher := NewLauncher(NewStore(db), Config{})
+	cols := []string{"id", "status", "error", "started_at", "deadline", "finished_at", "reported_at"}
+	now := time.Now()
+
+	mock.ExpectQuery("FROM script_draft_runs WHERE owner_email = \\$1 AND script_name = \\$2").
+		WithArgs("jane@example.com", "nightly-sync", 20).
+		WillReturnRows(sqlmock.NewRows(cols).
+			AddRow("dpx_2", StatusRunning, "", now, now.Add(time.Hour), nil, now).
+			AddRow("dpx_1", StatusSucceeded, "", now.Add(-time.Hour), now, now.Add(-30*time.Minute), now).
+			AddRow("dpx_0", StatusRunning, "", now.Add(-3*time.Hour), now.Add(-2*time.Hour), nil, now.Add(-2*time.Hour)))
+	out, ok, err := launcher.ByScript(context.Background(), "jane@example.com", "nightly-sync", 20)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Len(t, out, 3)
+	assert.Equal(t, "dpx_2", out[0]["run_id"])
+	assert.Equal(t, StatusRunning, out[0]["status"])
+	assert.Equal(t, "draft", out[0]["kind"])
+	assert.NotContains(t, out[0], "finished_at")
+	assert.Equal(t, StatusSucceeded, out[1]["status"])
+	assert.Contains(t, out[1], "finished_at")
+	assert.Equal(t, StatusFailed, out[2]["status"], "its replica stopped before it ended")
+	assert.Contains(t, out[2]["error"], "replica")
+
+	mock.ExpectQuery("FROM script_draft_runs").WillReturnRows(sqlmock.NewRows(cols))
+	_, ok, err = launcher.ByScript(context.Background(), "jane@example.com", "other", 20)
+	require.NoError(t, err)
+	assert.False(t, ok, "no drafts of that name")
+
+	mock.ExpectQuery("FROM script_draft_runs").WillReturnError(errors.New("down"))
+	_, ok, err = launcher.ByScript(context.Background(), "jane@example.com", "other", 20)
+	assert.Error(t, err)
+	assert.False(t, ok)
+
+	mock.ExpectQuery("FROM script_draft_runs").WillReturnRows(sqlmock.NewRows(cols).AddRow("dpx_9", StatusRunning, "", "not a time", now, nil, now))
+	_, _, err = launcher.ByScript(context.Background(), "jane@example.com", "other", 20)
+	assert.Error(t, err, "a row that does not scan")
+
+	mock.ExpectQuery("FROM script_draft_runs").WillReturnRows(sqlmock.NewRows(cols).
+		AddRow("dpx_9", StatusRunning, "", now, now.Add(time.Hour), nil, now).RowError(0, errors.New("cut")))
+	_, _, err = launcher.ByScript(context.Background(), "jane@example.com", "other", 20)
+	assert.Error(t, err, "a read that breaks off")
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	var none *Launcher
+	_, ok, err = none.ByScript(context.Background(), "jane@example.com", "nightly-sync", 20)
+	assert.False(t, ok)
+	assert.NoError(t, err)
 }

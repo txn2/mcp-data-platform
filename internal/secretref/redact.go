@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -44,8 +45,14 @@ func (r *Redactor) Add(name, value string) {
 	defer r.mu.Unlock()
 	to := []byte(Redaction(name))
 	// JSON-escaped twice too: an upstream that echoes a JSON request body
-	// inside its own JSON answer escapes the value's escapes again.
-	for _, form := range []string{value, JSONString(value), JSONString(JSONString(value)), url.QueryEscape(value), url.PathEscape(value)} {
+	// inside its own JSON answer escapes the value's escapes again. JSON
+	// also lets "/" be written "\/", which PHP's and Java's encoders do by
+	// default, so that spelling is matched as well (#3016).
+	forms := []string{value, JSONString(value), JSONString(JSONString(value)), url.QueryEscape(value), url.PathEscape(value)}
+	if strings.Contains(value, "/") {
+		forms = append(forms, strings.ReplaceAll(JSONString(value), "/", `\/`))
+	}
+	for _, form := range forms {
 		if !r.has(form) {
 			r.pairs = append(r.pairs, pair{from: []byte(form), to: to})
 		}

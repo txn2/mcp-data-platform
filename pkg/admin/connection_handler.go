@@ -720,7 +720,9 @@ func redactConnectionConfig(config map[string]any) map[string]any {
 	result := make(map[string]any, len(config))
 	maps.Copy(result, config)
 	for _, key := range connectionSensitiveKeys {
-		if v, ok := result[key]; ok && !connsecretref.NamesStoredSecret(v) {
+		// An empty value hides nothing and is read as it is, so a field saved
+		// before its value is known reads "Not set" (#3016).
+		if v, ok := result[key]; ok && v != "" && !connsecretref.NamesStoredSecret(v) {
 			result[key] = redactedValue
 		}
 	}

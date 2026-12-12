@@ -103,7 +103,7 @@ import { confirmLeave } from "@/lib/navigationGuard";
 import { currentBuildWatch } from "@/lib/buildWatch";
 import { BuildNotice } from "./BuildNotice";
 import { pageTitles } from "./pageTitles";
-import { goBack as goBackTo, placeName } from "@/lib/goBack";
+import { goBack as goBackTo, placeName, recordVisit, visitKind } from "@/lib/goBack";
 
 // detailTitles names what a section's detail route is showing, keyed by the
 // prefix such a route starts with. A table rather than a run of conditions:
@@ -334,16 +334,11 @@ export function AppShell() {
     // or a cold deep-link, where state is null on the initial entry). (#709)
     const from = readPath();
     setCurrentPath(path);
-    if (opts?.replace) {
-      // A replace stays the same visit: where it was reached from is kept.
-      const prior = (window.history.state ?? {}) as { fromName?: string };
-      window.history.replaceState({ appNav: true, from, fromName: prior.fromName }, "", target);
-      return;
-    }
-    // The page left names itself (a project, a collection), else its section,
-    // for the next page's "Back to ..." (#2992).
-    const fromName = placeName() ?? pageTitleFor(from.split("?")[0]!);
-    window.history.pushState({ appNav: true, from, fromName }, "", target);
+    // A tab's address change rewrites the entry rather than adding one, so
+    // Back leaves a tabbed page (#3000); a replace stays the same visit; the
+    // page left names itself (a project, a collection), else its section, for
+    // the next page's "Back to ..." (#2992).
+    recordVisit(target, from, visitKind(opts?.replace), () => placeName() ?? pageTitleFor(from.split("?")[0]!));
   }, []);
 
   /**

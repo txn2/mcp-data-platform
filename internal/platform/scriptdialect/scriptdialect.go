@@ -258,6 +258,10 @@ type Hooks struct {
 	// Handler, when not nil, is the top-level function called in place of
 	// main() with arguments: an endpoint's handle(req) (#2172).
 	Handler *Handler
+	// MainReturned, when not nil, is handed what main() returned when the
+	// platform called it and it ended without failing (#3012); an error from
+	// it fails the run. A test or a handler is never main.
+	MainReturned func(starlark.Value) error
 }
 
 // Handler is a top-level function an execution calls with arguments in place
@@ -306,14 +310,16 @@ func (p *Program) compile(name, source string, env starlark.StringDict) (*starla
 
 // Exec loads a script's module and then calls its main() when the platform
 // owns that call (EntryPoint, #1944), the function hooks.Entry names, or the
-// handler hooks.Handler names with its arguments. What main() or a test
-// returns is not the run's result; platform.result is the one way a script
-// reports one, and a handler's return is handed to Handler.Returned. The
+// handler hooks.Handler names with its arguments. What main() returns is
+// handed to hooks.MainReturned, which a run reads as its result when
+// platform.result set none (#3012), also when a test calls main(), so the
+// test reads the result a run would have; a test's own return is dropped,
+// and a handler's is handed to Handler.Returned. The
 // module's globals are returned whatever happened, since a caller that
 // measures the run walks them.
 func Exec(thread *starlark.Thread, name, source string, env starlark.StringDict, hooks Hooks) (starlark.StringDict, error) {
 	if h := hooks.Handler; h != nil && h.Program != nil && hooks.Cover == nil {
-		env = bindMainEnd(dialectEnv(env), hooks.AtMainEnd)
+		env = bindMainEnd(dialectEnv(env), hooks.AtMainEnd, nil)
 		prog, err := h.Program.compile(name, source, env)
 		if err != nil {
 			return nil, err //nolint:wrapcheck // the parser's or resolver's own message is what the author reads
@@ -331,7 +337,7 @@ func Exec(thread *starlark.Thread, name, source string, env starlark.StringDict,
 		env = hooks.Cover.instrument(file, env)
 	}
 	if rewriteMainEnd(file) {
-		env = bindMainEnd(env, hooks.AtMainEnd)
+		env = bindMainEnd(env, hooks.AtMainEnd, hooks.testedMainReturned())
 	}
 	prog, err := starlark.FileProgram(file, env.Has)
 	if err != nil {
@@ -370,10 +376,24 @@ func run(thread *starlark.Thread, prog *starlark.Program, env starlark.StringDic
 		return globals, nil
 	}
 	out, err := starlark.Call(thread, fn, args, nil)
-	if err == nil && hooks.Handler != nil && hooks.Handler.Returned != nil {
-		err = hooks.Handler.Returned(out)
+	if err == nil {
+		err = returned(hooks, entry == main, out)
 	}
 	return globals, err //nolint:wrapcheck // the interpreter's failure, whose backtrace is the message
+}
+
+// returned hands what the called function returned to the hook that reads
+// it: a handler's to Handler.Returned, main's to MainReturned.
+func returned(hooks Hooks, isMain bool, out starlark.Value) error {
+	switch {
+	case hooks.Handler != nil:
+		if hooks.Handler.Returned != nil {
+			return hooks.Handler.Returned(out)
+		}
+	case isMain && hooks.Entry == "" && hooks.MainReturned != nil:
+		return hooks.MainReturned(out)
+	}
+	return nil
 }
 
 // Formatting routes the file's `%` and str.format through the platform's
@@ -420,9 +440,21 @@ func rewriteMainEnd(file *syntax.File) bool {
 	return true
 }
 
+// testedMainReturned is the hook a main() a test calls hands its value to
+// (#3012): MainReturned while a test is the entry, so testing.outputs().result
+// is what a run of main would hand back, and nil otherwise, where the platform
+// calls main itself and run hands its value over.
+func (h Hooks) testedMainReturned() func(starlark.Value) error {
+	if h.Entry == "" || h.Handler != nil {
+		return nil
+	}
+	return h.MainReturned
+}
+
 // bindMainEnd returns env with the mainEndName builtin bound: it calls hook,
-// when there is one, and hands back the value main was returning.
-func bindMainEnd(env starlark.StringDict, hook func(*starlark.Thread) error) starlark.StringDict {
+// when there is one, hands the value main was returning to returned, when
+// there is one, and hands that value back.
+func bindMainEnd(env starlark.StringDict, hook func(*starlark.Thread) error, returned func(starlark.Value) error) starlark.StringDict {
 	out := make(starlark.StringDict, len(env))
 	maps.Copy(out, env)
 	out[mainEndName] = starlark.NewBuiltin(mainEndName, func(th *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
@@ -431,10 +463,16 @@ func bindMainEnd(env starlark.StringDict, hook func(*starlark.Thread) error) sta
 				return nil, err
 			}
 		}
+		value := starlark.Value(starlark.None)
 		if len(args) == 1 {
-			return args[0], nil
+			value = args[0]
 		}
-		return starlark.None, nil
+		if returned != nil {
+			if err := returned(value); err != nil {
+				return nil, err
+			}
+		}
+		return value, nil
 	})
 	return out
 }

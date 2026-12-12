@@ -47,6 +47,8 @@ type Repo interface {
 	SetBrief(ctx context.Context, id, pageID string) error
 	Delete(ctx context.Context, id string) error
 	HasChildren(ctx context.Context, id string) (bool, error)
+	// Children is every project whose parent is one of ids, by name.
+	Children(ctx context.Context, ids []string) ([]Project, error)
 	Members(ctx context.Context, ids []string) (map[string][]Member, error)
 	// SetMember stores m and answers the row's added_at: the time it was
 	// first added, kept when only the role changes (#2973).
@@ -162,6 +164,25 @@ func (a *access) atLeast(role string) bool { return a.admin || AtLeast(a.role, r
 
 // open reads a project the actor sees, ErrNotFound when they do not.
 func (s *Service) open(ctx context.Context, actor Actor, id string) (*access, error) {
+	type opened struct {
+		a   *access
+		err error
+	}
+	o := Remember(ctx, "open\x00"+actorKey(actor)+"\x00"+id, func() opened {
+		a, err := s.openOnce(ctx, actor, id)
+		return opened{a, err}
+	})
+	return o.a, o.err
+}
+
+// actorKey names everything about actor that what a read works out for
+// them depends on.
+func actorKey(a Actor) string {
+	return fmt.Sprintf("%q %q %q %v %v %q", a.Email, a.Subject, a.Personas, a.Admin, a.External, a.Roles)
+}
+
+// openOnce reads a project and the reader's role on it.
+func (s *Service) openOnce(ctx context.Context, actor Actor, id string) (*access, error) {
 	if actor.External && !actor.Admin {
 		return nil, ErrNotFound
 	}
@@ -681,24 +702,34 @@ func (s *Service) RemoveMember(ctx context.Context, actor Actor, id, email, pers
 
 // Link links an item the actor may open to the project.
 func (s *Service) Link(ctx context.Context, actor Actor, id, kind, itemID string) error {
+	_, err := s.linkOne(ctx, actor, id, kind, itemID)
+	return err
+}
+
+// linkOne links one item, named in any form its kind takes, and returns
+// the id it is linked under.
+func (s *Service) linkOne(ctx context.Context, actor Actor, id, kind, item string) (string, error) {
 	if !ValidKind(kind) {
-		return refused("kind is one of " + strings.Join(Kinds, ", "))
+		return "", refused("kind is one of " + strings.Join(Kinds, ", "))
 	}
 	if _, err := s.need(ctx, actor, id, RoleMember, "linking an item"); err != nil {
-		return err
+		return "", err
 	}
 	if adminLinked(kind) && !actor.Admin {
-		return notAllowed("only an administrator links a " + strings.ReplaceAll(kind, "_", " "))
+		return "", notAllowed("only an administrator links a " + strings.ReplaceAll(kind, "_", " "))
 	}
-	itemID = strings.TrimSpace(itemID)
+	itemID, err := s.itemID(ctx, actor, kind, item)
+	if err != nil {
+		return "", err
+	}
 	if !s.canOpen(ctx, actor, kind, itemID) {
-		return refused(fmt.Sprintf("no %s %q that you can open", strings.ReplaceAll(kind, "_", " "), itemID))
+		return "", refused(fmt.Sprintf("no %s %q that you can open", strings.ReplaceAll(kind, "_", " "), itemID))
 	}
 	if err := s.Repo.AddLink(ctx, Link{ProjectID: id, Kind: kind, ItemID: itemID, LinkedBy: actor.Email}); err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return "", err //nolint:wrapcheck // the store says what failed
 	}
 	s.record(ctx, actor, "link", id, map[string]any{"kind": kind, "item": itemID})
-	return nil
+	return itemID, nil
 }
 
 func (s *Service) canOpen(ctx context.Context, actor Actor, kind, itemID string) bool {
@@ -715,21 +746,36 @@ func (s *Service) canOpen(ctx context.Context, actor Actor, kind, itemID string)
 
 // Unlink removes an item from the project.
 func (s *Service) Unlink(ctx context.Context, actor Actor, id, kind, itemID string) error {
+	_, err := s.unlinkOne(ctx, actor, id, kind, itemID)
+	return err
+}
+
+// unlinkOne unlinks one item, named by the id it is linked under or, when
+// no link has that id, in any other form its kind takes, and returns the
+// id it was linked under.
+func (s *Service) unlinkOne(ctx context.Context, actor Actor, id, kind, item string) (string, error) {
 	if _, err := s.need(ctx, actor, id, RoleMember, "unlinking an item"); err != nil {
-		return err
+		return "", err
 	}
+	itemID := strings.TrimSpace(item)
 	ok, err := s.Repo.RemoveLink(ctx, id, kind, itemID)
+	if err == nil && !ok {
+		if other, lerr := s.itemID(ctx, actor, kind, item); lerr == nil && other != itemID {
+			itemID = other
+			ok, err = s.Repo.RemoveLink(ctx, id, kind, itemID)
+		}
+	}
 	if err != nil {
-		return err //nolint:wrapcheck // the store says what failed
+		return "", err //nolint:wrapcheck // the store says what failed
 	}
 	if !ok {
-		return refused(fmt.Sprintf("%s %q is not linked to this project", kind, itemID))
+		return "", refused(fmt.Sprintf("%s %q is not linked to this project", kind, item))
 	}
 	s.record(ctx, actor, "unlink", id, map[string]any{"kind": kind, "item": itemID})
 	if s.Unlinked != nil {
 		s.Unlinked(ctx, actor, id, []Link{{ProjectID: id, Kind: kind, ItemID: itemID}})
 	}
-	return nil
+	return itemID, nil
 }
 
 // Relate relates two projects the actor sees, Member or Lead on the first.

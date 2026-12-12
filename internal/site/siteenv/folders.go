@@ -161,7 +161,7 @@ func (o Ops) folderAfter(ctx context.Context, st *site.Site, c site.Mount, plan 
 	}
 	if err := o.MediaFolders.CheckFolder(ctx, want); err != nil {
 		return "", &sitesvc.RefusedError{Err: sitesvc.ErrNoFolder, Msg: fmt.Sprintf(
-			"media: there is no folder %q in the %s library that you can read, so %s cannot serve it at %s", want.Folder, want.Scope, plan.env, prefix)}
+			"media: there is no folder %q in the %s library that you can read, and you cannot write there to start one, so %s cannot serve it at %s", want.Folder, want.Scope, plan.env, prefix)}
 	}
 	return said, nil
 }

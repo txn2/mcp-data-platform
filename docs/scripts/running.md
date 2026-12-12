@@ -498,6 +498,16 @@ run retention and is never an asset; anything larger, or anything worth keeping,
 is an output. The binding is `result`, not `return`: `return` is a Starlark
 keyword and `platform.return(...)` does not parse.
 
+A value other than `None` that `main()` returns is the run's result too, under
+the same cap and the same JSON rule (#3012), so `return {"total": total}` and
+`platform.result({"total": total})` hand back the same thing. When the run has
+already set a result with `platform.result`, the returned value is ignored and
+the run's log ends with a line saying so: a run hands back one value. A test's
+return and an endpoint handler's return are not the run's result. A test that
+calls `main()` reads what it returned in `testing.outputs().result`, as the run
+would hand it back, and a test asserting on `main()`'s return has read that
+result.
+
 `run_script`, `manage_script command=get_run`, a draft, and the portal's run
 routes all carry it as `result`. Over HTTP the run route can wait for it:
 
@@ -1187,8 +1197,14 @@ scripts:
     max_seconds: 900   # the longest an administrator's draft may run; 60 to 3600 (default 60)
 ```
 
-A draft longer than 60 seconds runs in the background, and `run_draft` answers
-its `run_id` at once. `manage_script command=get_run run_id=<id>` reads its log
+An administrator's draft asking for more than 60 seconds runs in the
+background, and `run_draft` answers its `run_id` at once. It does so even when
+the deployment's `max_seconds` lowers the ask to 60 (#3003): a model client
+gives up on a call after about a minute, so a draft answered inline at that
+length would arrive after the caller had gone. `manage_script command=runs
+name=<name>` for a name no saved script has lists the caller's background drafts
+run under that name, newest first; a draft that was never saved and ran inline
+has no run history, and its answer is its whole record. `manage_script command=get_run run_id=<id>` reads its log
 and progress as it goes, and once it ends returns what `run_draft` would have
 answered, its recording among it, so a test can be written from it without
 saving first. It is the same draft in every other respect: it runs as the

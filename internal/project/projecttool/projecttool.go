@@ -68,6 +68,19 @@ type Input struct {
 	Body        string            `json:"body,omitempty"`
 	// IncludeSubProjects lists the items of every sub-project too (#2987).
 	IncludeSubProjects bool `json:"include_sub_projects,omitempty"`
+	// Items links or unlinks many items in one call (#3002), in place of
+	// kind and item; Scope and ScopeID name a resource folder's library.
+	Items   []ItemInput `json:"items,omitempty"`
+	Scope   string      `json:"scope,omitempty"`
+	ScopeID string      `json:"scope_id,omitempty"`
+}
+
+// ItemInput is one item of a bulk link or unlink.
+type ItemInput struct {
+	Kind    string `json:"kind"`
+	Item    string `json:"item"`
+	Scope   string `json:"scope,omitempty"`
+	ScopeID string `json:"scope_id,omitempty"`
 }
 
 // Tool is the registered tool.
@@ -140,13 +153,29 @@ func schema() map[string]any {
 			"persona": str("set_member, remove_member: the persona (or email)."),
 			"role":    map[string]any{kType: tString, kEnum: []string{project.RoleLead, project.RoleMember, project.RoleViewer}, kDescription: "set_member: the role (member when omitted)."},
 			"kind":    map[string]any{kType: tString, kEnum: project.Kinds, kDescription: "link, unlink, projects_of: the item's kind. items: only this kind."},
-			"item":    str("link, unlink, projects_of: the item's id (a site's or application's name, an asset's, resource's or prompt's id, a resource folder's path, a connection's name, a webhook source's name, a catalog table's mcp:dataset:(kind,connection,path) reference)."),
-			"other":   str("relate, unrelate: the other project's id."),
-			"label":   str("relate: how the projects are related, e.g. \"same client\"."),
-			"query":   str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
-			"page":    str("read_page: the page's id; the brief when omitted. add_page: the parent page's id."),
-			"title":   str("add_page: the page's title."),
-			"body":    str("add_page: the page's markdown."),
+			kItem:     str("link, unlink, projects_of: the item. " + itemForms),
+			"items": map[string]any{
+				kType: "array", "maxItems": project.MaxBulkItems,
+				kDescription: "link, unlink: many items in one call, in place of kind and item; each is checked and applied as its own call " +
+					"would be, and the answer lists applied and skipped, each skipped item with its reason.",
+				"items": map[string]any{
+					kType: "object", "required": []string{"kind", kItem},
+					"properties": map[string]any{
+						"kind":     map[string]any{kType: tString, kEnum: project.Kinds},
+						kItem:      str("The item, in the form its kind takes (see item)."),
+						"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "resource_folder: the library of a plain path."},
+						"scope_id": str("resource_folder: the persona's name or user's id of that library."),
+					},
+				},
+			},
+			"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "link, unlink with kind=resource_folder: the library item's plain path is in, as manage_resource takes it."},
+			"scope_id": str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
+			"other":    str("relate, unrelate: the other project's id."),
+			"label":    str("relate: how the projects are related, e.g. \"same client\"."),
+			"query":    str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
+			"page":     str("read_page: the page's id; the brief when omitted. add_page: the parent page's id."),
+			"title":    str("add_page: the page's title."),
+			"body":     str("add_page: the page's markdown."),
 			"include_sub_projects": map[string]any{
 				kType: "boolean", kDescription: "items: also the items linked to every sub-project below, each labeled with its project.",
 			},
@@ -195,7 +224,9 @@ func (t *Tool) handlers() map[string]handler {
 			list, err := s.List(ctx, a, project.ListFilter{Query: in.Query, Status: deref(in.Status), Parent: deref(in.Parent)})
 			return keyed("projects", list, err)
 		},
-		CmdGet: func(ctx context.Context, a project.Actor, in Input) (any, error) { return s.Get(ctx, a, in.Project) },
+		CmdGet: func(ctx context.Context, a project.Actor, in Input) (any, error) {
+			return s.GetWithUses(ctx, a, in.Project)
+		},
 		CmdCreate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return s.Create(ctx, a, project.CreateInput{Name: deref(in.Name), Description: deref(in.Description), Parent: deref(in.Parent), Values: in.Fields})
 		},
@@ -220,10 +251,10 @@ func (t *Tool) handlers() map[string]handler {
 			return keyed("items", items, err)
 		},
 		CmdLink: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			return done(s.Link(ctx, a, in.Project, in.Kind, in.Item))
+			return linkCommand(ctx, s, a, in, false)
 		},
 		CmdUnlink: func(ctx context.Context, a project.Actor, in Input) (any, error) {
-			return done(s.Unlink(ctx, a, in.Project, in.Kind, in.Item))
+			return linkCommand(ctx, s, a, in, true)
 		},
 		CmdRelate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return done(s.Relate(ctx, a, in.Project, in.Other, in.Label))

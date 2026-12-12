@@ -19,8 +19,10 @@ type SiteContentInput struct {
 	Find, Pattern, Section, Selector string
 	Occurrence, ChangeSummary        string
 	LineStart, LineEnd, ContextBytes int
-	Limit, Offset, BaseVersion       int
-	FromVersion, ToVersion           int
+	// ContextLines asks a locate for whole lines (#3011).
+	ContextLines               *int
+	Limit, Offset, BaseVersion int
+	FromVersion, ToVersion     int
 	// Version is the release a folder read continues from (#2963).
 	Version                   int
 	DryRun, Verbose, Rendered bool
@@ -54,7 +56,7 @@ func (t *Toolkit) handleSiteTarget(ctx context.Context, input manageAssetInput) 
 		Action: input.Action, Target: input.AssetID,
 		Find: input.Find, Pattern: input.Pattern, Section: input.Section, Selector: input.Selector,
 		Occurrence: input.Occurrence, ChangeSummary: input.ChangeSummary,
-		LineStart: input.LineStart, LineEnd: input.LineEnd, ContextBytes: input.ContextBytes,
+		LineStart: input.LineStart, LineEnd: input.LineEnd, ContextBytes: input.ContextBytes, ContextLines: input.ContextLines,
 		Limit: input.Limit, Offset: input.Offset, BaseVersion: input.BaseVersion, Version: input.Version,
 		FromVersion: input.FromVersion, ToVersion: input.ToVersion, DryRun: input.DryRun, Verbose: input.Verbose, Rendered: input.Rendered, Edits: input.Edits,
 		PathPattern: input.PathPattern, Files: input.Files,

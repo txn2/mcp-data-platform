@@ -904,7 +904,7 @@ List, retrieve, update, delete, or share saved assets, and edit an asset's conte
 | `share_id` | string | Conditional | - | Share to end (required for revoke_share) |
 | `view_id` | string | Conditional | - | Saved view to run (required for run_view, #2505). run_view returns the assets the view's filters match that you can open (`data`, `total`, `limit`, `offset`) and the counts per status and per tag (`groups`), the same rows the portal shows you for the view; list_views lists the views you own and the ones shared with you. See [Views](../portal/views.md) |
 
-The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, `pattern`, `section`, `selector`, `occurrence`, `line_start`, `line_end`, `context_bytes`, `from_version`, `to_version`) are the shared content-editing grammar documented in [Editing content in place](#editing-content-in-place). Inside `edits`, `occurrence` is a per-edit field; at the top level it disambiguates a `selector` used to scope `locate` or `get_content`.
+The patch and navigation arguments (`edits`, `base_version`, `dry_run`, `find`, `pattern`, `section`, `selector`, `occurrence`, `line_start`, `line_end`, `context_bytes`, `context_lines`, `from_version`, `to_version`) are the shared content-editing grammar documented in [Editing content in place](#editing-content-in-place). Inside `edits`, `occurrence` is a per-edit field; at the top level it disambiguates a `selector` used to scope `locate` or `get_content`.
 
 **Actions:**
 
@@ -1159,7 +1159,7 @@ Unified diff is rejected as an input format and adopted as the output format. As
 
 **Search and navigation**
 
-`locate` takes `find` (literal) or `pattern` (regex) and returns, per match: the line number, byte offset, enclosing section heading, and a context window wide enough to copy verbatim into a `find` anchor, plus the total match count. The count is the point: an agent that checks first never hits `PATCH_AMBIGUOUS`.
+`locate` takes `find` (literal) or `pattern` (regex) and returns, per match: the line number, byte offset, enclosing section heading, and a context window wide enough to copy verbatim into a `find` anchor, plus the total match count. The count is the point: an agent that checks first never hits `PATCH_AMBIGUOUS`. `context_lines` (0 to 10) reports each match as its whole lines, each with its line number, and that many whole lines before and after, in place of the `context_bytes` window (#3011): a line is copied whole into a `find` anchor, never cut mid-line.
 
 Line numbers are read output only and are never accepted as an edit anchor. A line number is stale the moment a preceding edit lands, whereas an anchor either matches or errors. `line_start` / `line_end` exist on `get_content` for reading a span and nowhere else.
 

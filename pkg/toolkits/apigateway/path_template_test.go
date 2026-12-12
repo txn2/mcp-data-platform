@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
@@ -435,32 +434,5 @@ func TestTemplatedSegmentMatches_DegenerateTemplates(t *testing.T) {
 					c.concrete, c.template, got, c.want)
 			}
 		})
-	}
-}
-
-// TestSpecBasePaths_Positional proves the result is positional rather
-// than filtered: a server that contributes no prefix still occupies its
-// index, so index 0 stays servers[0] and a bare-host first server keeps
-// contributing nothing even when a later server declares a path.
-func TestSpecBasePaths_Positional(t *testing.T) {
-	if got := specBasePaths(nil); got != nil {
-		t.Errorf("specBasePaths(nil) = %v; want nil", got)
-	}
-	doc := &openapi3.T{Servers: openapi3.Servers{
-		nil,
-		{URL: "https://api.example.com"},
-		{URL: "://not-a-url"},
-		{URL: "https://api.example.com/"},
-		{URL: "https://api.example.com/v1"},
-	}}
-	got := specBasePaths(doc)
-	want := []string{"", "", "", "", "/v1"}
-	if len(got) != len(want) {
-		t.Fatalf("specBasePaths = %v; want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("specBasePaths[%d] = %q; want %q", i, got[i], want[i])
-		}
 	}
 }

@@ -34,7 +34,7 @@ func renderText(t *testing.T, limits Limits, source string, vars map[string]any,
 		return "", err
 	}
 	var buf bytes.Buffer
-	if rerr := render.Render(root, meterWriter{w: &buf, m: m}, vars, e.cfg); rerr != nil {
+	if rerr := e.render(root, meterWriter{w: &buf, m: m}, vars); rerr != nil {
 		if m.exceeded != nil {
 			return buf.String(), m.exceeded
 		}

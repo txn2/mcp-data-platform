@@ -112,6 +112,16 @@ func (m *memRepo) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+func (m *memRepo) Children(_ context.Context, ids []string) ([]Project, error) {
+	out := []Project{}
+	for _, p := range m.sorted() {
+		if slices.Contains(ids, p.ParentID) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 func (m *memRepo) HasChildren(_ context.Context, id string) (bool, error) {
 	for _, p := range m.projects {
 		if p.ParentID == id {

@@ -37,7 +37,7 @@ Linking does not copy anything and does not grant access. A Member can link an i
 - Applications: readable by everyone signed in.
 - Automations: the managed-script store.
 - Sites: the owner, administrators, an environment open to anyone, or a share naming the reader's email or persona.
-- Connections: the reader's persona.
+- Connections: the reader's persona. A connection is named by its kind and name, `<kind>/<name>` such as `trino/warehouse` (#2999), since two connections of different kinds may share a name; a link made by the name alone still resolves, to every connection of that name the reader reaches.
 - Resources (single files): the file's own library access, checked against the reader's claims.
 - Resource folders: the library's visibility.
 - Webhook sources (kind `webhook_source`, by name): only an administrator links one (#2996). Once linked, the project's team sees the source's summary (its name, input, whether it is on, the requests it accepted in the last 24 hours, when it last wrote events, and how many compaction windows are failing) and nothing it authenticates with: the summary is read without the source's auth column, so no secret is selected, decrypted or returned. Anyone else, linked or not, sees nothing of a source. `GET /api/v1/portal/project-webhook-sources` lists the sources an administrator can link, and answers an empty list to anyone else.
@@ -45,13 +45,25 @@ Linking does not copy anything and does not grant access. A Member can link an i
 
 In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. No identifier is typed or shown.
 
-The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
+The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns and the icon the portal's left navigation uses for that kind. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
+
+On the Overview (#3000):
+
+- **Show all** and **Show less** on the brief open it to its full length or shrink it to about 200 pixels, faded at the bottom, so a long brief does not push the linked work out of sight. The page keeps the choice for each project in that browser.
+- Each section's chevron collapses it to its header. The page keeps which sections are collapsed for each project and each reader, in that browser.
+- A link in the brief, or in a page opened from it, to a knowledge page, an asset or a resource opens in place of the brief. **Back** returns to the page before, **Brief** returns to the brief, the trail lists the pages opened, and **Open in Knowledge** (or Assets, or Resources) opens the item's own page. Each page opened is one browser history entry, so the browser's Back does what **Back** does. A link to any other portal page opens that page, and its Back returns to the project; a link to another site opens in a new tab.
+- On **Team**, an added member's row appears at once, marked **Saving…**, and **Add** is unavailable until the save is answered; a removed member's row goes at once, with a line saying they are being removed; a role change is held with **Saving…** beside it. A row being saved cannot be changed or removed, and a refused change puts the row back and shows why.
+- Removing linked work from a project asks first, naming the item and the project; a site's dialog also says what access the team loses. Once confirmed, the row leaves the page at once, and a refusal puts it back with the reason.
+
+Switching tabs on any page with tabs (a project, a site, an application, an automation) replaces the browser history entry instead of adding one, so the browser's Back and the page's own back arrow leave the page for the one the reader came from (#3000). Assets has its Project filter in its filter bar, and **Automations > Schedule** has the same Project filter as the automation list, with **Include sub-projects**.
 
 A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` for Global, for example `persona/analyst/reports`. A single file is linked by its resource id (kind `resource`).
 
 ### Used by this project's work
 
-A project's work uses things the project may not link: the webhook source an automation's webhook handler names, the connection a call handler watches or a script calls, the tables an automation's runs read, an application's webhook source parts and its database connection, and what its scripts use. The platform works this out from what it records (#2996); a site declares nothing it uses. `manage_project get` and `GET /api/v1/portal/projects/{id}` return it as `uses`: `unlinked`, each dependency the project does not link with the work using it, and `hidden`, how many more the reader cannot open. A dependency the reader cannot open is counted and never named, on the dependency list and on each work item (`uses`, `uses_hidden`).
+A project's work uses things the project may not link: the webhook source an automation's webhook handler names, the connection a call handler watches or a script calls, the tables an automation's runs read, an application's webhook source parts and its database connection, and what its scripts use. The platform works this out from what it records (#2996); a site declares nothing it uses. Each connection the work uses is named by its kind and name (#2999): a `platform.query` reaches a Trino connection or an application database, a call handler or a `platform.call` the kind of the tool it names, so a Trino `warehouse` is never listed as an S3 connection of the same name; a connection reached by a computed tool name is listed under every kind of that name. `manage_project get` and `GET /api/v1/portal/projects/{id}/uses` return it as `uses`: `unlinked`, each dependency the project does not link with the work using it, and `hidden`, how many more the reader cannot open. A dependency the reader cannot open is counted and never named, on the dependency list and on each work item (`uses`, `uses_hidden`). The project read itself, `GET /api/v1/portal/projects/{id}`, leaves `uses` out (#3000): the page shows its header, tabs, brief and linked work from that read, and **Used by this project's work** arrives from its own request, saying it is being worked out until then.
+
+The project read answers in one pass per kind (#3000): each kind's links are read at once, assets, collections, Resources files and automations each in one statement, and every kind at the same time; the reader's connections are listed once per read however many connections it looks up; and the sub-projects and related projects are read from the project's own children and relations. A linked asset or collection that has been deleted is counted as one the reader cannot open, as the portal reads it as gone.
 
 ### Sub-projects
 
@@ -109,7 +121,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `delete` | Deletes a project with no sub-projects |
 | `set_member`, `remove_member` | `email` or `persona`, with `role` |
 | `items` | Linked work, narrowed by `kind` and `query`; `include_sub_projects` adds the sub-projects' work, each item under the nearest project linking it |
-| `link`, `unlink` | `kind` and `item`; kinds include `webhook_source` (administrators only) and `dataset` |
+| `link`, `unlink` | `kind` and `item`, or `items`, a list of `{kind, item}` (at most 200) applied in one call that answers `applied` and `skipped`, each skipped item with its reason (#3002); kinds include `webhook_source` (administrators only) and `dataset`. An automation may be named by its id, its `mcp:script:` reference or its exact name (a name two owners share is refused naming them); a resource folder by `<scope>/<scope id>/<path>`, or by its plain path with `scope` and `scope_id` |
 | `relate`, `unrelate` | `other`, with an optional `label` |
 | `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`) |
 | `fields` | The fields an administrator defined |
@@ -123,6 +135,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `GET`, `PATCH`, `DELETE /api/v1/portal/projects/{id}` | Read, change or delete one project |
 | `PUT`, `DELETE /api/v1/portal/projects/{id}/members` | Add or change a team member, or remove one |
 | `GET /api/v1/portal/projects/{id}/items` | Linked work; `include_sub_projects=true` adds the sub-projects' work |
+| `GET /api/v1/portal/projects/{id}/uses` | What the project's work uses that it does not link, read apart from the project (#3000) |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages |

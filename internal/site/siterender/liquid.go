@@ -18,6 +18,7 @@ import (
 	"github.com/osteele/liquid/values"
 	"github.com/osteele/tuesday"
 
+	"github.com/txn2/mcp-data-platform/internal/site/liquidblank"
 	"github.com/txn2/mcp-data-platform/internal/site/siteescape"
 )
 
@@ -174,7 +175,12 @@ func (e *engine) includeTag(isolated bool) render.TagCompiler {
 }
 
 func (e *engine) renderInclude(root render.Node, w io.Writer, vars map[string]any) error {
-	return render.Render(root, w, vars, e.cfg) //nolint:wrapcheck // the engine's error carries the file and line
+	return e.render(root, w, vars)
+}
+
+// render runs a parsed template with vars, blank and empty bound (#3009).
+func (e *engine) render(root render.Node, w io.Writer, vars map[string]any) error {
+	return render.Render(root, w, liquidblank.WithKeywords(vars), e.cfg) //nolint:wrapcheck // the engine's error carries the file and line
 }
 
 func (e *engine) loadInclude(ctx render.Context, target expressions.Expression) (render.Node, error) {
@@ -267,25 +273,13 @@ func splitArgs(s string) []string {
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '"', '\'':
-			i = skipString(s, i)
+			i = liquidblank.SkipQuoted(s, i)
 		case ',':
 			parts = append(parts, s[start:i])
 			start = i + 1
 		}
 	}
 	return append(parts, s[start:])
-}
-
-// skipString is the index of the quote closing the string opening at i, reading
-// strings as the engine's lexer does: backslash escapes in double quotes only.
-func skipString(s string, i int) int {
-	quote := s[i]
-	for i++; i < len(s) && s[i] != quote; i++ {
-		if quote == '"' && s[i] == '\\' {
-			i++
-		}
-	}
-	return i
 }
 
 // renderMetered charges one pass through a body and everything it writes.
@@ -315,7 +309,7 @@ func (m meterWriter) Write(p []byte) (int, error) {
 // parse compiles a template and fits it with the meter: the static half of the
 // checks, which is what cannot wait until a template runs.
 func (e *engine) parse(file, source string) (render.Node, error) {
-	root, perr := e.cfg.Compile(source, parser.SourceLoc{Pathname: file, LineNo: 1})
+	root, perr := e.cfg.Compile(liquidblank.KeywordsFirst(source), parser.SourceLoc{Pathname: file, LineNo: 1})
 	if perr != nil {
 		return nil, perr
 	}
@@ -433,7 +427,7 @@ func hasRange(s string) bool {
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '"', '\'':
-			i = skipString(s, i)
+			i = liquidblank.SkipQuoted(s, i)
 		case '.':
 			if i+1 < len(s) && s[i+1] == '.' {
 				return true

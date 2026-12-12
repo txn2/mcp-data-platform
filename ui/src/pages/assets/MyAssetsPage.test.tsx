@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MyAssetsPage } from "./MyAssetsPage";
 
@@ -276,6 +276,35 @@ describe("MyAssetsPage: scope filter and tabs", () => {
     // AssetsTabs rides ui/tabs, so its faces are tabs rather than buttons.
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Collections" }));
     expect(onNavigate).toHaveBeenCalledWith("/collections");
+  });
+});
+
+describe("MyAssetsPage: the Project filter (#3000)", () => {
+  it("sits in the filter bar after the status filter, and nowhere else", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => {
+        const url = new URL(input, window.location.origin);
+        if (url.pathname.endsWith("/projects")) return new Response(JSON.stringify({ projects: [{ id: "prj_web", name: "Acme website", status: "active" }] }), { status: 200 });
+        return new Response(JSON.stringify({ detail: "not in this test" }), { status: 404 });
+      }),
+    );
+    mockUseAssets.mockReturnValue({
+      data: { data: [makeAsset()], total: 1, limit: 50, offset: 0, share_summaries: {} },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useInfiniteAssets>);
+    render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+
+    const project = await screen.findByRole("button", { name: "Project: Any" });
+    const bar = screen.getByPlaceholderText("Search assets by meaning...").closest(".flex-wrap") as HTMLElement;
+    expect(within(bar).getByRole("button", { name: "Project: Any" })).toBe(project);
+    const status = within(bar).getByRole("combobox", { name: "Filter by status" });
+    expect(status.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const verified = within(bar).getByTestId("verified-only");
+    expect(project.compareDocumentPosition(verified) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The row under the bar no longer carries a second one.
+    expect(screen.getAllByRole("button", { name: /^Project:/ })).toHaveLength(1);
+    vi.unstubAllGlobals();
   });
 });
 

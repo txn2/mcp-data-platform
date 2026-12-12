@@ -1843,6 +1843,8 @@ When Trino enrichment is enabled, every tool call targeting a table receives ~2K
 
 Session dedup tracks which tables have been enriched per client session. First call gets full metadata; repeat calls within the TTL get reduced content based on the configured mode.
 
+Dedup is decided per table (#3018): a query joining a table already sent with one not yet sent carries full context for the new table only and the mode's reduced content for the other. A table name without its catalog or schema is read in the connection's default catalog and schema, and names compare case folded. A session's sent tables are kept in its session row as well as in each replica (#3020): a replica that does not know a table was sent reads the row (one read by primary key) before sending full context, and a call that sends full context writes its tables back, so a session whose calls the load balancer spreads over several replicas is not sent a table twice.
+
 ### Configuration
 
 ```yaml
@@ -4182,6 +4184,8 @@ Reauthentication is only required if the upstream invalidates the refresh token.
 
 Salesforce's Hosted MCP (Beta as of Dreamforce 2025) requires `authorization_code` + PKCE through an External Client App with the Web Server Flow enabled. Configure the ECA with callback URL `https://<host>/api/v1/admin/oauth/callback`, scopes `api refresh_token <mcp scope>`, and use the consumer key/secret as `oauth_client_id` / `oauth_client_secret`. Authorization URL is `https://login.salesforce.com/services/oauth2/authorize`; token URL is `https://login.salesforce.com/services/oauth2/token`.
 
+Under `authorization_code`, `oauth_client_id` and `oauth_client_secret` may each name a stored secret as `{{secret:<name>}}` whose `allow_connections` lists the connection (#3016): Connect fills the client id into the sign-in address and the token exchange and every refresh fill both, the values never reaching the connection's read, the config export, an audit row, a log or a refusal's text; either may be left empty and set later, the view reading Not set and Connect naming what it still needs.
+
 ### Test and refresh endpoints
 
 - `POST /api/v1/admin/gateway/connections/{name}/test` — dial without saving, return discovered tools
@@ -4419,6 +4423,8 @@ Two limits bound what a response becomes, and they measure different things for 
 
 - `max_response_bytes` (default 10 MiB), set on the connection, is the upstream read cap: the most the gateway reads of any one response, a page of a walk or an inline call. It is a transfer and buffering limit, and it is the only size limit a REST gateway client or a managed script meets. For those callers a response past it fails with the `upstream_body_too_large` error, which the REST route returns as `413`, rather than arriving cut under a `200`. A model's call past it has its body cut at the cap, flagged and steered to `api_export`.
 - The context budget, `tools.result_budget` (default 32 KiB), is set once for the platform, not per connection (see [Tool result context budget](configuration.md#tool-result-context-budget)). It is the most of a rendered tool result a model client over MCP is handed, and only a model's call is held to it. It is applied to the result the client receives rather than to the bytes read from the upstream, because the two differ by more than a constant: the JSON envelope and the indentation the result is rendered with sit between them, and a parsed JSON body renders to several times its compact size. Fitting spends the cheapest lever first. A result that fits indented is returned indented; one that does not is returned compact. Only a list is cut past that, on whole items (a JSON array, or an object carrying one array), so the body stays valid JSON; the result sets `body_truncated`, reports `body_items: {shown, total}`, and, where the operation's spec declares paging parameters, carries `next_arguments`: the `api_invoke_endpoint` call that reads the items after the ones shown (offset advanced past them, `$skip`/`$top` included; for page paging a page size dividing the items read through the cut and the page starting right after them; for cursor paging this page asked for again that many items at a time, since the response's cursor points past the whole page). The response's own `pagination` signal is dropped from a cut result. `export_arguments` carries the `api_export` call that streams the whole response into a portal asset. A body with no list to cut -- a scalar, a text body, an object with two arrays or none within reach, or a list whose first item alone is past the budget -- is cut to the longest prefix that fits, flagged, and steered to `api_export`, as before. `body_bytes` stays the size read from the upstream.
+
+- A list whose first item alone is past the budget and holds a list of its own (`[{"results": [...], ...}]`) is cut inside that item (#3015): its largest array on whole elements, the item's other fields whole, the hint naming the list cut and the outer items left out. A spec `base_path` of `"/"` adds no prefix and operations join it with one slash, never `//`; a catalog spec PUT with no `source_kind`, `content` or `source_url` changes only the `base_path`, `title` and `description` it names (#3013). `locate` takes `context_lines` (0 to 10): each match as its whole numbered lines plus that many around it, in place of the `context_bytes` window (#3011).
 - The budget is measured against the tool result's text, the size a client was measured refusing. The MCP SDK also marshals the same output into the result's `structuredContent`; a fitted result replaces that copy with the fitted value, so the message carries the cut result twice rather than the whole body once.
 - A REST gateway client, a managed script and an admin call are not held to the budget at all. Each parses the response in code, so a cut body is not what it asked for, and the steer to `api_export` is not something a program acts on. They read to the connection's `max_response_bytes` and receive the response whole.
 - A page walk is never cut. Cutting a merged collection would return a broken array whose resume signal points past items the caller never received, so a walk expresses the budget by refusing the page that would cross it, keeping headroom for the envelope around the array. A walk whose first page alone is past the budget merges nothing and says so, rather than naming a `pagination` field it does not carry.
@@ -5755,7 +5761,7 @@ Linking does not copy anything and does not grant access. A Member can link an i
 - Applications: readable by everyone signed in.
 - Automations: the managed-script store.
 - Sites: the owner, administrators, an environment open to anyone, or a share naming the reader's email or persona.
-- Connections: the reader's persona.
+- Connections: the reader's persona. A connection is named by its kind and name, `<kind>/<name>` such as `trino/warehouse` (#2999), since two connections of different kinds may share a name; a link made by the name alone still resolves, to every connection of that name the reader reaches.
 - Resources (single files): the file's own library access, checked against the reader's claims.
 - Resource folders: the library's visibility.
 - Webhook sources (kind `webhook_source`, by name): only an administrator links one (#2996). Once linked, the project's team sees the source's summary (its name, input, whether it is on, the requests it accepted in the last 24 hours, when it last wrote events, and how many compaction windows are failing) and nothing it authenticates with: the summary is read without the source's auth column, so no secret is selected, decrypted or returned. Anyone else, linked or not, sees nothing of a source. `GET /api/v1/portal/project-webhook-sources` lists the sources an administrator can link, and answers an empty list to anyone else.
@@ -5763,13 +5769,24 @@ Linking does not copy anything and does not grant access. A Member can link an i
 
 In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. No identifier is typed or shown.
 
-The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
+The Overview tab shows the brief first. Below it is one section per kind, each with that kind's own columns and the icon the portal's left navigation uses for that kind. Every column sorts, and one search box filters all the sections at once. A section with nothing in it is not shown.
+
+On the Overview (#3000):
+
+- **Show all** and **Show less** on the brief open it to its full length or shrink it to about 200 pixels, faded at the bottom, so a long brief does not push the linked work out of sight. The page keeps the choice for each project in that browser.
+- Each section's chevron collapses it to its header. The page keeps which sections are collapsed for each project and each reader, in that browser.
+- A link in the brief, or in a page opened from it, to a knowledge page, an asset or a resource opens in place of the brief. **Back** returns to the page before, **Brief** returns to the brief, the trail lists the pages opened, and **Open in Knowledge** (or Assets, or Resources) opens the item's own page. Each page opened is one browser history entry, so the browser's Back does what **Back** does. A link to any other portal page opens that page, and its Back returns to the project; a link to another site opens in a new tab.
+- On **Team**, an added member's row appears at once, marked **Saving…**, and **Add** is unavailable until the save is answered; a removed member's row goes at once, with a line saying they are being removed; a role change is held with **Saving…** beside it. A row being saved cannot be changed or removed, and a refused change puts the row back and shows why. Removing linked work from a project asks first, naming the item and the project; once confirmed the row leaves the page at once, and a refusal puts it back with the reason.
+
+Switching tabs on any page with tabs (a project, a site, an application, an automation) replaces the browser history entry instead of adding one, so the browser's Back and the page's own back arrow leave the page for the one the reader came from (#3000). Assets has its Project filter in its filter bar, and **Automations > Schedule** has the same Project filter as the automation list, with **Include sub-projects**.
 
 A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` for Global, for example `persona/analyst/reports`. A single file is linked by its resource id (kind `resource`).
 
 ### Used by this project's work
 
-A project's work uses things the project may not link: the webhook source an automation's webhook handler names, the connection a call handler watches or a script calls, the tables an automation's runs read, an application's webhook source parts and its database connection, and what its scripts use. The platform works this out from what it records (#2996); a site declares nothing it uses. `manage_project get` and `GET /api/v1/portal/projects/{id}` return it as `uses`: `unlinked`, each dependency the project does not link with the work using it, and `hidden`, how many more the reader cannot open. A dependency the reader cannot open is counted and never named, on the dependency list and on each work item (`uses`, `uses_hidden`).
+A project's work uses things the project may not link: the webhook source an automation's webhook handler names, the connection a call handler watches or a script calls, the tables an automation's runs read, an application's webhook source parts and its database connection, and what its scripts use. The platform works this out from what it records (#2996); a site declares nothing it uses. Each connection the work uses is named by its kind and name (#2999): a `platform.query` reaches a Trino connection or an application database, a call handler or a `platform.call` the kind of the tool it names, so a Trino `warehouse` is never listed as an S3 connection of the same name; a connection reached by a computed tool name is listed under every kind of that name. `manage_project get` and `GET /api/v1/portal/projects/{id}/uses` return it as `uses`: `unlinked`, each dependency the project does not link with the work using it, and `hidden`, how many more the reader cannot open. A dependency the reader cannot open is counted and never named, on the dependency list and on each work item (`uses`, `uses_hidden`). The project read itself, `GET /api/v1/portal/projects/{id}`, leaves `uses` out (#3000): the page shows its header, tabs, brief and linked work from that read, and **Used by this project's work** arrives from its own request, saying it is being worked out until then.
+
+The project read answers in one pass per kind (#3000): each kind's links are read at once, assets, collections, Resources files and automations each in one statement, and every kind at the same time; the reader's connections are listed once per read however many connections it looks up; and the sub-projects and related projects are read from the project's own children and relations. A linked asset or collection that has been deleted is counted as one the reader cannot open, as the portal reads it as gone.
 
 ### Sub-projects
 
@@ -5827,7 +5844,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `delete` | Deletes a project with no sub-projects |
 | `set_member`, `remove_member` | `email` or `persona`, with `role` |
 | `items` | Linked work, narrowed by `kind` and `query`; `include_sub_projects` adds the sub-projects' work, each item under the nearest project linking it |
-| `link`, `unlink` | `kind` and `item`; kinds include `webhook_source` (administrators only) and `dataset` |
+| `link`, `unlink` | `kind` and `item`, or `items`, a list of `{kind, item}` (at most 200) applied in one call that answers `applied` and `skipped`, each skipped item with its reason (#3002); kinds include `webhook_source` (administrators only) and `dataset`. An automation may be named by its id, its `mcp:script:` reference or its exact name (a name two owners share is refused naming them); a resource folder by `<scope>/<scope id>/<path>`, or by its plain path with `scope` and `scope_id` |
 | `relate`, `unrelate` | `other`, with an optional `label` |
 | `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`) |
 | `fields` | The fields an administrator defined |
@@ -5841,6 +5858,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `GET`, `PATCH`, `DELETE /api/v1/portal/projects/{id}` | Read, change or delete one project |
 | `PUT`, `DELETE /api/v1/portal/projects/{id}/members` | Add or change a team member, or remove one |
 | `GET /api/v1/portal/projects/{id}/items` | Linked work; `include_sub_projects=true` adds the sub-projects' work |
+| `GET /api/v1/portal/projects/{id}/uses` | What the project's work uses that it does not link, read apart from the project (#3000) |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages |
@@ -5947,6 +5965,10 @@ Finding outputs again (#1848). `platform.export(..., tags=[...], metadata={...})
 Run grants and caller-bound parameters (#1846, `internal/platform/scriptgrant`). A script's owner or an administrator grants its runs to a persona, a role or an API key by name (`GET`/`POST /api/v1/portal/scripts/{id}/grants`, `DELETE /api/v1/portal/scripts/{id}/grants/{kind}/{principal}`, the Access card on the script's page), each grant and withdrawal audited as `script_grant`/`script_revoke`. A grantee may `POST /api/v1/portal/scripts/{id}/runs` and read the runs it started, with their outputs and results; it reads the definition (source and versions) as everyone signed in does (#1866) but not the state, cannot change the script, and a script it was not granted answers 404. The run still executes as the script with its author's roles. `GET /api/v1/portal/scripts?scope=granted` lists the scripts granted to the caller with their contracts and `granted: true`. A parameter declared `bind: "caller.<claim>"` (a string, int, float, enum or date, with no default) takes its value from the authenticated caller's claim, which for an API key is one of its `attributes` (`auth.api_keys.keys[].attributes` in YAML, or `attributes` on `POST /api/v1/admin/auth/keys`); a request value for it is refused with 400, a caller without the claim with 403, `run_script` applies the same rule with the session's claims, and a script with a bound parameter cannot be scheduled. The run record stores the bound value.
 
 What a run hands back and reports while it runs (#1845, #1847; `internal/platform/scriptlive`, `internal/platform/runcontrol`, migration 000153). `platform.result(value)` hands one JSON value back to whoever ran the script: set once, capped at `scripts.worker.result_max_bytes` (1 MiB default), a second call, a non-JSON value or an oversized one failing the run with the reason rather than being truncated; it is stored in `script_runs.result`, follows run retention, is never an asset, and is carried as `result` by `run_script`, `get_run`, a draft, and the portal run routes. The binding is `result` because `return` is a Starlark keyword and `platform.return(...)` does not parse. `POST /api/v1/portal/scripts/{id}/runs?wait=N` holds the request up to N seconds (capped at 300, `runcontrol.MaxWaitSeconds`, the same cap as `run_script` `wait_seconds`; one shared `runcontrol.AwaitRun` re-reads the row every 300 ms): a run that finishes in time answers 200 with the run detail (status, result, outputs, error), otherwise and without `wait` 202 with the run id as before; a bad `wait` is 400 before anything is queued. `platform.progress(message, done=None, total=None)` records the latest report in memory; the runner's reporter writes it with the log printed so far to the run row every two seconds under the run's lease (`RunStore.RecordProgress`, skipping the log rewrite when nothing changed), so `get_run`, `GET .../runs/{runID}` and the run page show `120 of 500 · entities` and the live log on a running run; `Finish` records the last report. The live log IS the run log: one mutex-guarded buffer the interpreter prints into and the reporter snapshots. Cancel: `manage_script command=cancel_run` (a write verb, refused from inside a run) and `POST /api/v1/portal/scripts/{id}/runs/{runID}/cancel`, allowed to whoever may read the run (owner, administrator, requester). `RunStore.CancelRun` locks the row, returns the status it had, and in the same statement finishes a pending run as `canceled` (never claimed) or stamps `cancel_requested_at/_by` on a running one; the holding worker reads the flag back from its next progress write and cancels that run's own context, so the run ends `canceled` within seconds keeping the outputs it wrote (one that reported success as the request landed stays succeeded), and a worker that claims a run whose previous worker died after the request finishes it canceled without executing. A finished run is left alone and the answer says so. `canceled` is a new terminal status: not retried, not mailed, swept by retention like the others. A client declaring the MCP Tasks extension is answered by `run_script` at once with a task whose id is the run id (#2009, `scriptlayer.RunTasks`): working with the latest progress as `statusMessage`, completed with run_script's own answer inlined (a failed run included, as a tool result), cancelled after `tasks/cancel`, which is `cancel_run`; see MCP Tasks. A progress write refused because the lease moved stops the stale execution. The portal run history shows the progress under a running run's status and Stopping once asked, and an open run re-reads itself every 3 s while in flight, with Cancel run / Stop run and the Result block.
+
+A VALUE main() RETURNS IS THE RESULT (#3012). A value other than None that `main()` returns is the run's result under `platform.result`'s cap and JSON rule; when the run already set one with `platform.result`, the returned value is ignored and the log ends with a line saying so. A test's or an endpoint handler's return is not the run's result. A test that calls `main()` reads what it returned in `testing.outputs().result`, as the run would hand it back, and a test asserting on `main()`'s return has read that result.
+
+A LONG DRAFT (#3003). An administrator's `run_draft` asking for more than 60 seconds runs in the background and answers its `run_id` at once, even when `scripts.draft.max_seconds` lowers the ask to 60, since a model client gives up on a call after about a minute; `manage_script command=runs name=<name>` for a name no saved script has lists the caller's background drafts run under it, newest first, and an inline draft of a never-saved script has no run history (its answer is its whole record).
 
 OVERLAPPING RUNS (#1986, #2209). `exclusive` is `off` (default), `refuse` or `queue`; `true`/`false` read as `refuse`/`off`. Under `refuse` a script has at most one pending or running run: a fire while one is open is `skipped_overlap` and `run_script` or a portal run is refused naming it. Under `queue` a second run is accepted and stays pending until no other run of the script is running, taken in order; a partial unique index (`script_runs.queued`, migration 000205) holds a queued script to one running run across replicas. The portal shows it as Overlapping runs: Allowed, Refused or Queued; `PUT /api/v1/portal/scripts/{id}/exclusive` takes the mode.
 
@@ -7444,7 +7466,10 @@ It returns the picture, the files that did not load, and whether the page is wid
 than the screen. `size` is `phone` (390 pixels) or `desktop` (the default),
 `full_page` draws down to 5,000 pixels, and `resource` files the picture in a folder
 the caller can write to. A path the site does not have draws its Not found page and
-says so.
+says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
+`/app` and hands `#/orders/42` to the page's own script, so a single-page
+application's inner screens are captured. The fragment never reaches what serves
+the page.
 
 The page is drawn in the renderer that draws tiles, with no network of its own, as
 the person asking. Someone the environment does not open for is told the site does
@@ -7638,6 +7663,8 @@ succeeds and lists `warnings` for a file directly under it, and for a template t
 `site.data.<name>` with no such folder (#2960); the release's page shows them to the people
 who manage the site. A site with no `_layouts/` folder is
 served exactly as published.
+
+`blank` and `empty` are Liquid's keywords as Shopify defines them (#3009): `x == blank` holds for an unset value, `nil`, `false`, an empty or all-space string and an empty list or map; `x == empty` for an empty string, list or map; either side may be the keyword, in `if`, `elsif` and `unless`, and in included and rendered templates. `manage_site capture` keeps a path's query and fragment (#3005): `/app#/orders/42` hands the fragment to the page's own script, never to what serves the page. A media folder holding no file yet is mounted by someone who may write to it, by the upload rule (#3007).
 
 A rendered release holds two trees: the output, which is all the gateway reads, and
 the source, which is what `mcp:site:` references address and what someone who manages
@@ -7869,7 +7896,11 @@ HTML, SVG, JavaScript and XML in a mount are sent as downloads, so a media folde
 cannot become a second, unreviewed site.
 
 Mounting publishes the folder: whoever mounts must manage the site and be able to
-read the folder, and its files are then public at a public domain. A file in a
+read the folder, and its files are then public at a public domain. A folder that
+holds no file yet is mounted by someone who may write to it, by the rule an upload
+there meets (#3007), so a site can mount the folder its uploads will land in and
+serve each file from the moment it is filed; anyone else mounts only a folder that
+is there. A file in a
 mounted folder is refused deletion (`manage_resource delete`, or `DELETE
 /api/v1/resources/{id}` answering 409) unless forced (`force=true`).
 

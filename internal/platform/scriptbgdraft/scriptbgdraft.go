@@ -58,9 +58,13 @@ func (c Config) Max() time.Duration {
 }
 
 // Decide reads run_draft's timeout_seconds for a caller: the draft's time
-// limit, and whether it runs in the background because it is longer than a
-// draft is waited on. Zero is the default limit. More than the caller may ask
-// for is the most they may, which note says (#2942).
+// limit, and whether it runs in the background. Zero is the default limit.
+// More than the caller may ask for is the most they may, which note says
+// (#2942). An administrator's draft asking for longer than a draft is waited
+// on runs in the background even when its limit was lowered to that wait
+// (#3003): a model client gives up on a call at about the same time, so an
+// inline answer would arrive after the caller had gone, without the run id or
+// the note.
 func (c Config) Decide(seconds int, admin bool) (limit time.Duration, background bool, note string) {
 	if seconds <= 0 {
 		return scriptrun.DraftTimeout, false, ""
@@ -74,7 +78,7 @@ func (c Config) Decide(seconds int, admin bool) (limit time.Duration, background
 		limit = c.Max()
 		note = fmt.Sprintf("timeout_seconds %d was lowered to %d, the most this deployment allows (%s).", seconds, int(limit/time.Second), MaxSecondsKey)
 	}
-	return limit, limit > scriptrun.DraftTimeout, note
+	return limit, time.Duration(seconds)*time.Second > scriptrun.DraftTimeout, note
 }
 
 // Status values a background draft has.
@@ -150,6 +154,33 @@ func (s *Store) finish(ctx context.Context, r Run) error {
 		return fmt.Errorf("scriptbgdraft: recording the end: %w", err)
 	}
 	return nil
+}
+
+// ByScript is owner's background drafts run under one script name, newest
+// first, at most limit of them.
+func (s *Store) ByScript(ctx context.Context, owner, script string, limit int) ([]Run, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, status, error, started_at, deadline, finished_at, reported_at
+		FROM script_draft_runs WHERE owner_email = $1 AND script_name = $2 ORDER BY started_at DESC LIMIT $3`, owner, script, limit)
+	if err != nil {
+		return nil, fmt.Errorf("scriptbgdraft: listing drafts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Run{}
+	for rows.Next() {
+		r := Run{Owner: owner, Script: script}
+		var finished sql.NullTime
+		if err := rows.Scan(&r.ID, &r.Status, &r.Error, &r.StartedAt, &r.Deadline, &finished, &r.ReportedAt); err != nil {
+			return nil, fmt.Errorf("scriptbgdraft: listing drafts: %w", err)
+		}
+		if finished.Valid {
+			r.FinishedAt = &finished.Time
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("scriptbgdraft: listing drafts: %w", err)
+	}
+	return out, nil
 }
 
 // Get reads one background draft.

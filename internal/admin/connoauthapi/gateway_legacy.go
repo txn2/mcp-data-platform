@@ -18,6 +18,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
@@ -227,7 +228,24 @@ func (h *handler) loadAuthCodeOAuthConfig(w http.ResponseWriter, r *http.Request
 		httpjson.WriteError(w, http.StatusConflict, "connection is not configured for authorization_code OAuth")
 		return gatewaykit.Config{}, false
 	}
+	if !legacyClientFillable(w, cfg.OAuth.ClientID, cfg.OAuth.ClientSecret) {
+		return gatewaykit.Config{}, false
+	}
 	return cfg, true
+}
+
+// legacyClientFillable refuses a sign-in through a per-kind route when the
+// OAuth client id or secret names a stored secret (#3016). Those routes
+// serve only a deployment with no connection token store, where an
+// authorization_code token cannot be kept, and they do not fill a stored
+// secret, so the placeholder would be sent as written; the unified route
+// fills it.
+func legacyClientFillable(w http.ResponseWriter, id, secret string) bool {
+	if !secretref.HasPlaceholder(id) && !secretref.HasPlaceholder(secret) {
+		return true
+	}
+	httpjson.WriteError(w, http.StatusConflict, "the OAuth client names a stored secret, which sign-in fills only on a deployment with a connection token store")
+	return false
 }
 
 // generatePKCEPair returns (verifier, state) or writes a 500 and
@@ -491,7 +509,6 @@ func exchangeAuthorizationCode(ctx context.Context, oc gatewaykit.OAuthConfig,
 	slog.DebugContext(ctx, "oauth-exchange: posting authorization_code grant",
 		gatewaykit.LogKeyTokenURLHost, tokenHost,
 		gatewaykit.LogKeyGrantType, gatewaykit.OAuthGrantAuthorizationCode,
-		"client_id", logsan.SanitizeForLog(oc.ClientID),
 		logKeyRedirectURI, pending.RedirectURI)
 	resp, err := codeExchangeClient.Do(req)
 	if err != nil {

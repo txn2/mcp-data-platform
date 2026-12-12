@@ -5,6 +5,7 @@ import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { SortControl } from "@/components/patterns/SortControl";
 import { AuthorPicker, tagOptions } from "@/components/patterns/AuthorPicker";
 import { ScopeFilter } from "@/components/ScopeFilter";
+import { ProjectFilter } from "@/components/projects/ProjectFilter";
 import type { AssetStatusFilter } from "@/api/portal/hooks/assets";
 import { ASSET_SORT_OPTIONS } from "@/components/listSort";
 import { CONTENT_TYPES, STATUS_OPTIONS, VIEW_OPTIONS, labelOf } from "./assetFilterOptions";
@@ -48,7 +49,7 @@ export function PhoneAssetFilterBar(p: AssetFilterBarProps) {
 
 /** What the Filters sheet holds, each control full width. */
 function PhoneAssetFilters(p: AssetFilterBarProps) {
-  const { status = "", onStatusChange, verified = false, onVerifiedChange } = p;
+  const { status = "", onStatusChange, verified = false, onVerifiedChange, project, onProjectChange } = p;
   return (
     <>
       <FilterSelect label="Filter by content type" value={p.contentType} onChange={p.onContentTypeChange} options={CONTENT_TYPES} />
@@ -57,6 +58,7 @@ function PhoneAssetFilters(p: AssetFilterBarProps) {
       {onStatusChange && (
         <FilterSelect label="Filter by status" value={status} onChange={(v) => onStatusChange(v as AssetStatusFilter | "")} options={STATUS_OPTIONS} />
       )}
+      {project && onProjectChange && <ProjectFilter kind="asset" value={project} onChange={onProjectChange} />}
       {onVerifiedChange && (
         <label className="flex min-h-11 items-center gap-3 text-sm" data-testid="verified-only">
           <input type="checkbox" className="size-5" checked={verified} onChange={(e) => onVerifiedChange(e.target.checked)} />

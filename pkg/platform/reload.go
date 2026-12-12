@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/graphqlwiring"
 	"github.com/txn2/mcp-data-platform/internal/platform/storeresync"
@@ -82,7 +83,9 @@ func (p *Platform) reloadConnectionLocal(kind, name, op string) {
 		return
 	case ReloadUpsert:
 	}
+	announced := time.Now()
 	read := p.readStoredConnection(kind, name)
+	read.Announced = announced
 	storeresync.Upserted(p.toolkitRegistry, p.config, kind, name, read)
 	if read.Found {
 		storeresync.Confirmed(p.toolkitRegistry, p.config, kind, name, p.readStoredConnection(kind, name))

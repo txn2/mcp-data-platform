@@ -179,3 +179,26 @@ describe("ConnectionViewer kind label", () => {
     expect(screen.queryByText("trino")).not.toBeInTheDocument();
   });
 });
+
+// #3016: an authorization_code connection may be saved before its client is
+// registered; the empty fields read "Not set", a stored-secret reference
+// reads as written.
+describe("ConnectionViewer — a client not registered yet", () => {
+  it("shows an empty client id as Not set and a reference as written", () => {
+    renderViewer(
+      connection({
+        kind: "api",
+        name: "acme-crm",
+        config: {
+          catalog_id: "crm",
+          auth_mode: "oauth",
+          oauth_grant: "authorization_code",
+          oauth_client_id: "",
+          oauth_client_secret: "{{secret:crm-client-secret}}",
+        },
+      }),
+    );
+    expect(screen.getByText("Not set")).toBeInTheDocument();
+    expect(screen.getByText("{{secret:crm-client-secret}}")).toBeInTheDocument();
+  });
+});
