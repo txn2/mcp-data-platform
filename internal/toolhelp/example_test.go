@@ -1,6 +1,9 @@
 package toolhelp
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func assetSchema() map[string]any {
 	return map[string]any{
@@ -49,5 +52,31 @@ func TestIntentWordsAndMentions(t *testing.T) {
 	}
 	if len(asMap("x")) != 0 {
 		t.Error("asMap of a non-object is not empty")
+	}
+}
+
+// A command with many parameters does not win on the common words their
+// descriptions all hold (#3033): patch is named by the intent, capture's
+// options only share "the" and "with" with it.
+func TestExample_CommonWordsDoNotCountForACommand(t *testing.T) {
+	look := func(what string) map[string]any {
+		return map[string]any{"type": "string", "description": "capture: the " + what + " with the default."}
+	}
+	schema := map[string]any{"properties": map[string]any{
+		"action":   map[string]any{"type": "string", "enum": []any{"capture", "patch"}},
+		"edits":    map[string]any{"type": "array", "description": "patch (required): the anchored edits."},
+		"format":   look("format"),
+		"width":    look("width"),
+		"scheme":   look("scheme"),
+		"clip":     look("clip"),
+		"steps":    look("steps"),
+		"wait_for": look("element"),
+	}}
+	const intent = "patch the text of a saved asset with anchored edits"
+	if got := Example(schema, intent)["action"]; got != "patch" {
+		t.Errorf("example action = %v, want patch", got)
+	}
+	if got := strings.Join(intentWords(intent), " "); got != "patch text saved asset anchored edits" {
+		t.Errorf("intent words = %q, want the common words left out", got)
 	}
 }

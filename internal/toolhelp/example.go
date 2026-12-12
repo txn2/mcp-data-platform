@@ -10,6 +10,15 @@ import (
 // "me" and "to" match everything.
 const exampleWordMin = 3
 
+// commonWords are words of three letters or more that every description
+// holds. Matching them scored a command by how many parameters it has: the
+// seven capture options each matched "the" and "with", and outscored patch for
+// "patch the text of a saved asset with anchored edits" (#3033).
+var commonWords = map[string]bool{
+	"the": true, "and": true, "with": true, "for": true, "from": true,
+	"that": true, "this": true, "into": true, "its": true, "are": true,
+}
+
 // Example is one call of a tool that fits what a caller said it wants to
 // do, read from the tool's input schema (#2809): for a tool that chooses its
 // operation by a command or action enum, the value whose words best match the
@@ -172,7 +181,7 @@ func intentWords(intent string) []string {
 	for _, w := range strings.FieldsFunc(strings.ToLower(intent), func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_'
 	}) {
-		if len(w) >= exampleWordMin {
+		if len(w) >= exampleWordMin && !commonWords[w] {
 			out = append(out, w)
 		}
 	}
