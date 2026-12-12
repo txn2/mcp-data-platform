@@ -298,6 +298,19 @@ func (s *PostgresStore) GetSpec(ctx context.Context, catalogID, specName string)
 	return &spec, nil
 }
 
+// OperationCount is the number of operations the catalog's specs expose,
+// summed from each spec's stored count. It reads no spec content: a caller
+// that wants only the count, the connection inventory, read every spec's
+// whole document for it (#3000).
+func (s *PostgresStore) OperationCount(ctx context.Context, catalogID string) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(operation_count), 0) FROM api_catalog_specs WHERE catalog_id = $1`, catalogID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("catalog: count operations: %w", err)
+	}
+	return n, nil
+}
+
 // ListSpecs returns every component spec in the catalog, sorted by
 // spec_name. Empty slice (not error) when the catalog has no specs
 // yet.

@@ -115,19 +115,41 @@ func operations(ctx context.Context, catalogs apicatalog.Store, catalogID string
 	if n, ok := counts[catalogID]; ok {
 		return n
 	}
-	specs, err := catalogs.ListSpecs(ctx, catalogID)
+	total, err := operationCount(ctx, catalogs, catalogID)
 	if err != nil {
 		slog.WarnContext(ctx, "reading a catalog's specs for the connection inventory failed",
 			"catalog_id", logsan.SanitizeForLog(catalogID), "error", logsan.SanitizeForLog(err.Error()))
 		counts[catalogID] = 0
 		return 0
 	}
+	counts[catalogID] = total
+	return total
+}
+
+// operationCounter is a catalog store that sums its specs' operation counts
+// without reading the specs: the Postgres store. Listing every spec read each
+// one's whole document for a number, every time the connections were listed,
+// which made a project page take seconds on a deployment with large catalogs
+// (#3000).
+type operationCounter interface {
+	OperationCount(ctx context.Context, catalogID string) (int, error)
+}
+
+// operationCount sums the catalog's operations, by the store's own count when
+// it keeps one and from its specs otherwise.
+func operationCount(ctx context.Context, catalogs apicatalog.Store, catalogID string) (int, error) {
+	if c, ok := catalogs.(operationCounter); ok {
+		return c.OperationCount(ctx, catalogID) //nolint:wrapcheck // the store's error names the catalog read
+	}
+	specs, err := catalogs.ListSpecs(ctx, catalogID)
+	if err != nil {
+		return 0, err //nolint:wrapcheck // the store's error names the catalog read
+	}
 	total := 0
 	for _, spec := range specs {
 		total += spec.OperationCount
 	}
-	counts[catalogID] = total
-	return total
+	return total, nil
 }
 
 // readOnlyKinds are the connection kinds whose config declares writability.

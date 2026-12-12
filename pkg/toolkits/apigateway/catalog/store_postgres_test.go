@@ -1076,3 +1076,24 @@ func TestSpecEntryEffectiveAndFormat(t *testing.T) {
 		t.Errorf("Format() = %q, want %q", got, FormatWSDL)
 	}
 }
+
+func TestOperationCount_SumsTheStoredCountsWithoutReadingContent(t *testing.T) {
+	t.Parallel()
+	store, mock, done := newMockStore(t)
+	defer done()
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COALESCE(SUM(operation_count), 0) FROM api_catalog_specs WHERE catalog_id = $1`)).
+		WithArgs("billing").
+		WillReturnRows(sqlmock.NewRows([]string{"sum"}).AddRow(42))
+	n, err := store.OperationCount(context.Background(), "billing")
+	if err != nil || n != 42 {
+		t.Fatalf("OperationCount = %d, %v; want 42", n, err)
+	}
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COALESCE(SUM(operation_count)`)).WithArgs("broken").WillReturnError(errors.New("db down"))
+	if _, err := store.OperationCount(context.Background(), "broken"); err == nil {
+		t.Fatal("a failed read is an error")
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

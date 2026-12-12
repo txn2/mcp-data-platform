@@ -164,3 +164,41 @@ func TestListStoredConnections_NoCatalogStoreReportsNoSurface(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Zero(t, got[0].OperationCount)
 }
+
+// countedCatalogs is a catalog store that keeps its own operation count, as
+// the Postgres store does: the inventory reads the count and no spec (#3000).
+type countedCatalogs struct {
+	countingCatalogs
+	counted map[string]int
+	err     error
+}
+
+func (c *countedCatalogs) OperationCount(_ context.Context, catalogID string) (int, error) {
+	if c.err != nil {
+		return 0, c.err
+	}
+	return c.counted[catalogID], nil
+}
+
+// TestListStoredConnections_ReadsTheCountAndNoSpec is #3000 on a deployment
+// with large catalogs: every listing read each spec's whole document to add up
+// a number, and a project page lists the connections, so it took seconds.
+func TestListStoredConnections_ReadsTheCountAndNoSpec(t *testing.T) {
+	store := &fakeStore{persistent: true, records: []record{
+		{kind: "api", name: "one", catalogID: "shared"},
+		{kind: "api", name: "two", catalogID: "other"},
+	}}
+	catalogs := &countedCatalogs{counted: map[string]int{"shared": 7, "other": 3}}
+	catalogs.Store = catalogWithSpecs(t, "shared", 2)()
+	got, err := New(store, fixed(catalogs), project).ListStoredConnections(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, 7, got[0].OperationCount)
+	assert.Equal(t, 3, got[1].OperationCount)
+	assert.Zero(t, catalogs.calls, "no spec is read for a count")
+
+	catalogs.err = errors.New("db down")
+	got, err = New(store, fixed(catalogs), project).ListStoredConnections(context.Background())
+	require.NoError(t, err)
+	assert.Zero(t, got[0].OperationCount, "a count that cannot be read reports none")
+}
