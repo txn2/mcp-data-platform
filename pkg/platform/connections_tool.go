@@ -97,5 +97,10 @@ func StoredConnections(p *Platform) connview.StoreLister {
 				CatalogID: cfgmap.String(inst.Config, "catalog_id"),
 				ReadOnly:  connstored.ReadOnly(inst.Kind, inst.Config),
 			}
+		},
+		// Served with no row: what the file declares and what the platform
+		// registers itself, the connections a store resync also leaves alone.
+		func(kind, name string) bool {
+			return p.config.DeclaresConnection(kind, name) || platformRegisteredConnection(kind, name)
 		})
 }

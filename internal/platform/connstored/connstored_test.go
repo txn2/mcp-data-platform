@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/pkg/connview"
 	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
 )
 
@@ -81,10 +82,10 @@ func fixed(store apicatalog.Store) func() apicatalog.Store {
 }
 
 func TestNew_NilWhereThereIsNoSharedInventory(t *testing.T) {
-	assert.Nil(t, New[record](nil, fixed(nil), project), "no store is no inventory to read")
-	assert.Nil(t, New(&fakeStore{persistent: false}, fixed(nil), project),
+	assert.Nil(t, New[record](nil, fixed(nil), project, nil), "no store is no inventory to read")
+	assert.Nil(t, New(&fakeStore{persistent: false}, fixed(nil), project, nil),
 		"a store that does not outlive the process holds nothing another replica wrote")
-	assert.Nil(t, New(&fakeStore{persistent: true}, fixed(nil), nil), "no projection is no way to read a record")
+	assert.Nil(t, New(&fakeStore{persistent: true}, fixed(nil), nil, nil), "no projection is no way to read a record")
 }
 
 // TestListStoredConnections_ReportsEveryRowWithItsCatalogSurface is what the
@@ -96,7 +97,7 @@ func TestListStoredConnections_ReportsEveryRowWithItsCatalogSurface(t *testing.T
 		{kind: "trino", name: "warehouse", description: "The warehouse"},
 	}}
 
-	got, err := New(store, catalogWithSpecs(t, "cat-1", 3, 4), project).ListStoredConnections(context.Background())
+	got, err := New(store, catalogWithSpecs(t, "cat-1", 3, 4), project, nil).ListStoredConnections(context.Background())
 
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -119,7 +120,7 @@ func TestListStoredConnections_ReadsOneCatalogOnce(t *testing.T) {
 	}}
 	catalogs := &countingCatalogs{Store: catalogWithSpecs(t, "shared", 2)()}
 
-	got, err := New(store, fixed(catalogs), project).ListStoredConnections(context.Background())
+	got, err := New(store, fixed(catalogs), project, nil).ListStoredConnections(context.Background())
 
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -135,7 +136,7 @@ func TestListStoredConnections_ACatalogThatCannotBeReadStillReportsTheConnection
 	store := &fakeStore{persistent: true, records: []record{{kind: "api", name: "billing", catalogID: "cat-1"}}}
 	catalogs := &countingCatalogs{Store: apicatalog.NewMemoryStore(), err: errors.New("the catalog is unreachable")}
 
-	got, err := New(store, fixed(catalogs), project).ListStoredConnections(context.Background())
+	got, err := New(store, fixed(catalogs), project, nil).ListStoredConnections(context.Background())
 
 	require.NoError(t, err)
 	require.Len(t, got, 1)
@@ -148,7 +149,7 @@ func TestListStoredConnections_ACatalogThatCannotBeReadStillReportsTheConnection
 func TestListStoredConnections_StoreErrorIsReported(t *testing.T) {
 	store := &fakeStore{persistent: true, err: errors.New("the database is unreachable")}
 
-	_, err := New(store, fixed(nil), project).ListStoredConnections(context.Background())
+	_, err := New(store, fixed(nil), project, nil).ListStoredConnections(context.Background())
 
 	require.Error(t, err)
 }
@@ -158,7 +159,7 @@ func TestListStoredConnections_StoreErrorIsReported(t *testing.T) {
 func TestListStoredConnections_NoCatalogStoreReportsNoSurface(t *testing.T) {
 	store := &fakeStore{persistent: true, records: []record{{kind: "api", name: "billing", catalogID: "cat-1"}}}
 
-	got, err := New(store, fixed(nil), project).ListStoredConnections(context.Background())
+	got, err := New(store, fixed(nil), project, nil).ListStoredConnections(context.Background())
 
 	require.NoError(t, err)
 	require.Len(t, got, 1)
@@ -190,7 +191,7 @@ func TestListStoredConnections_ReadsTheCountAndNoSpec(t *testing.T) {
 	}}
 	catalogs := &countedCatalogs{counted: map[string]int{"shared": 7, "other": 3}}
 	catalogs.Store = catalogWithSpecs(t, "shared", 2)()
-	got, err := New(store, fixed(catalogs), project).ListStoredConnections(context.Background())
+	got, err := New(store, fixed(catalogs), project, nil).ListStoredConnections(context.Background())
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, 7, got[0].OperationCount)
@@ -198,7 +199,24 @@ func TestListStoredConnections_ReadsTheCountAndNoSpec(t *testing.T) {
 	assert.Zero(t, catalogs.calls, "no spec is read for a count")
 
 	catalogs.err = errors.New("db down")
-	got, err = New(store, fixed(catalogs), project).ListStoredConnections(context.Background())
+	got, err = New(store, fixed(catalogs), project, nil).ListStoredConnections(context.Background())
 	require.NoError(t, err)
 	assert.Zero(t, got[0].OperationCount, "a count that cannot be read reports none")
+}
+
+// TestServedWithoutRow_AsksThePredicate: the inventory answers which served
+// connections exist with no row by the predicate it was handed, and with no
+// predicate it names every one, so nothing served is ever left out (#3036).
+func TestServedWithoutRow_AsksThePredicate(t *testing.T) {
+	store := &fakeStore{persistent: true}
+	fromFile := func(_, name string) bool { return name == "from-file" }
+
+	inv, ok := New(store, fixed(nil), project, fromFile).(connview.RowlessServer)
+	require.True(t, ok)
+	assert.True(t, inv.ServedWithoutRow("api", "from-file"))
+	assert.False(t, inv.ServedWithoutRow("api", "saved"))
+
+	inv, ok = New(store, fixed(nil), project, nil).(connview.RowlessServer)
+	require.True(t, ok)
+	assert.True(t, inv.ServedWithoutRow("api", "saved"))
 }

@@ -21,6 +21,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"golang.org/x/sync/errgroup"
 
@@ -189,6 +190,17 @@ type StoreLister interface {
 	ListStoredConnections(ctx context.Context) ([]Stored, error)
 }
 
+// RowlessServer is a StoreLister that also names the connections a process
+// serves with no row: the ones the configuration file declares and the ones
+// the platform registers itself. Every other served connection exists because
+// a row says so, and one whose row is gone was deleted on another replica,
+// which this process has not yet heard (#3036). A StoreLister that does not
+// implement it cannot tell the two apart, so a served connection is listed
+// whether or not it has a row.
+type RowlessServer interface {
+	ServedWithoutRow(kind, name string) bool
+}
+
 // Deps are Build's collaborators, each optional: a nil Pages skips the
 // knowledge enrichment, a nil
 // Permit enumerates every connection (what a system caller with no persona
@@ -231,8 +243,9 @@ func Build(ctx context.Context, toolkits []registry.Toolkit, deps Deps) Output {
 		}
 		withheld += n
 	}
-	entries, n := appendStored(ctx, entries, seen, deps)
+	entries, n, held := appendStored(ctx, entries, seen, deps)
 	withheld += n
+	entries, withheld = dropDeleted(entries, seen, held, deps.Stored, withheld)
 	enrichWithKnowledge(ctx, deps.Pages, entries)
 	enrichWithEntryPages(ctx, toolkits, entries)
 	return Output{Connections: entries, Count: len(entries), Withheld: withheld, CallLimits: callLimits(entries)}
@@ -262,17 +275,22 @@ func seenKey(kind, name string) string { return kind + "/" + name }
 // serves rather than failing it: a caller asking what exists is better served
 // by the connections this replica can name than by an error, and the refusal
 // it would otherwise get says nothing about the connection it was looking for.
-func appendStored(ctx context.Context, entries []Entry, seen map[string]int, deps Deps) (out []Entry, withheld int) {
+//
+// held is every (kind, name) the store answered with, nil when there is no
+// store or it could not answer.
+func appendStored(ctx context.Context, entries []Entry, seen map[string]int, deps Deps) (out []Entry, withheld int, held map[string]bool) {
 	if deps.Stored == nil {
-		return entries, 0
+		return entries, 0, nil
 	}
 	stored, err := deps.Stored.ListStoredConnections(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "listing the connection store failed; reporting the connections this replica serves",
 			"error", logsan.SanitizeForLog(err.Error()))
-		return entries, 0
+		return entries, 0, nil
 	}
+	held = make(map[string]bool, len(stored))
 	for _, sc := range stored {
+		held[seenKey(sc.Kind, sc.Name)] = true
 		if i, ok := seen[seenKey(sc.Kind, sc.Name)]; ok {
 			// A connection this process serves is already accounted for,
 			// whether it was reported or withheld.
@@ -297,7 +315,42 @@ func appendStored(ctx context.Context, entries []Entry, seen map[string]int, dep
 		}
 		entries = append(entries, e)
 	}
-	return entries, withheld
+	return entries, withheld, held
+}
+
+// dropDeleted removes a connection this process serves that the store no
+// longer holds and that is not one served without a row: another replica
+// deleted it, and this one serves it until it hears of the delete, so listing
+// it named a connection the deployment no longer has (#3036). A withheld one
+// is no longer counted, for the same reason. Nothing is dropped when the store
+// did not answer or cannot say which connections are served without a row.
+func dropDeleted(entries []Entry, seen map[string]int, held map[string]bool, stored StoreLister, withheld int) (out []Entry, stillWithheld int) {
+	rowless, ok := stored.(RowlessServer)
+	if held == nil || !ok {
+		return entries, withheld
+	}
+	drop := make(map[int]bool)
+	for key, i := range seen {
+		kind, name, _ := strings.Cut(key, "/")
+		if held[key] || rowless.ServedWithoutRow(kind, name) {
+			continue
+		}
+		if i == withheldEntry {
+			withheld--
+			continue
+		}
+		drop[i] = true
+	}
+	if len(drop) == 0 {
+		return entries, withheld
+	}
+	kept := make([]Entry, 0, len(entries))
+	for i := range entries {
+		if !drop[i] {
+			kept = append(kept, entries[i])
+		}
+	}
+	return kept, withheld
 }
 
 func appendFromLister(

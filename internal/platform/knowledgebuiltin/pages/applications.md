@@ -461,7 +461,7 @@ changed.
 
 `export` writes a release as a bundle (a managed resource) carrying the
 migrations, script versions with every handler each holds (its endpoints,
-schedules and webhook sources) and the recorded runs their tests replay, and asset versions, and naming the
+schedules and webhook sources, each schedule with its environment) and the recorded runs their tests replay, and asset versions, and naming the
 connections, secrets, webhook sources and bot checks they use; it carries no
 secret value, credential, script state or run history. A recording holds the
 answers its run's calls were given, which can include rows. On another
