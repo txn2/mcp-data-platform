@@ -179,7 +179,7 @@ func TestShot_AFragmentIsLoadedButNeverAsked(t *testing.T) {
 		}
 		return base(c)
 	}
-	got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/app?tab=2#/orders/42", Ready: "x", Width: 10, Height: 10, Files: func(p string, _ http.Header) (File, bool) {
+	got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/app?tab=2#/orders/42", Ready: "x", Width: 10, Height: 10, Quiet: 50 * time.Millisecond, QuietMax: 5 * time.Second, Files: func(p string, _ http.Header) (File, bool) {
 		asked <- p
 		return File{}, true
 	}})
