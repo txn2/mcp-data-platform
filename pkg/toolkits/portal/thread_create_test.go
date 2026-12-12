@@ -26,6 +26,8 @@ type portalStub struct {
 	body         map[string]any
 	status       int
 	answer       string
+	// header is set on every answer.
+	header map[string]string
 }
 
 func (p *portalStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +35,9 @@ func (p *portalStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.caller, p.served = selfcall.From(r.Context())
 	if raw, _ := io.ReadAll(r.Body); len(raw) > 0 {
 		_ = json.Unmarshal(raw, &p.body)
+	}
+	for k, v := range p.header {
+		w.Header().Set(k, v)
 	}
 	w.WriteHeader(p.status)
 	_, _ = io.WriteString(w, p.answer)

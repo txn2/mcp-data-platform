@@ -17,6 +17,7 @@ func (*Toolkit) AnswerContracts() []toolkit.AnswerContract {
 		toolkit.ContractFor[saveAssetOutput](SaveToolName, ""),
 		toolkit.ContractFor[portal.Asset](ManageToolName, actionArg, actionGet),
 		toolkit.ContractFor[shareOutput](ManageToolName, actionArg, actionShare),
+		toolkit.ContractFor[exported](ManageToolName, actionArg, actionExport),
 		toolkit.ContractFor[tableRegistrationOutput](ManageTableToolName, actionArg, tableActionRegister),
 		toolkit.ContractFor[tableListOutput](ManageTableToolName, actionArg, tableActionList),
 		toolkit.ContractFor[resourceOutput](ManageResourceToolName, actionArg, resourceActionCreate, resourceActionReplace,

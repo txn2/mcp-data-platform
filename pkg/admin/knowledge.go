@@ -141,14 +141,15 @@ func (h *KnowledgeHandler) GetInsight(w http.ResponseWriter, r *http.Request) {
 
 // statusUpdateRequest represents the body of PUT /insights/:id/status.
 type statusUpdateRequest struct {
-	Status      string `json:"status" example:"approved"`
-	ReviewNotes string `json:"review_notes" example:"Verified with data engineering team"`
+	Status       string `json:"status" example:"approved"`
+	ReviewNotes  string `json:"review_notes" example:"Verified with data engineering team"`
+	SupersededBy string `json:"superseded_by,omitempty" example:"mcp:knowledge_page:orders-export"` // for superseded (#3022)
 }
 
 // UpdateInsightStatus handles PUT /api/v1/admin/knowledge/insights/{id}/status.
 //
 // @Summary      Update insight status
-// @Description  Approve or reject an insight. Status must be 'approved' or 'rejected'.
+// @Description  Approve, reject or supersede an insight. Status is 'approved', 'rejected' or 'superseded'. Superseding retires a pending or applied insight, with an optional superseded_by (an mcp:insight or mcp:knowledge_page reference) and review notes; an applied insight's changeset stays applied (#3022).
 // @Tags         Knowledge
 // @Accept       json
 // @Produce      json
@@ -171,13 +172,11 @@ func (h *KnowledgeHandler) UpdateInsightStatus(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Validate target status
-	if req.Status != knowledge.StatusApproved && req.Status != knowledge.StatusRejected {
-		writeError(w, http.StatusBadRequest, "status must be 'approved' or 'rejected'")
+	if req.Status != knowledge.StatusApproved && req.Status != knowledge.StatusRejected && req.Status != knowledge.StatusSuperseded {
+		writeError(w, http.StatusBadRequest, "status must be 'approved', 'rejected' or 'superseded'")
 		return
 	}
 
-	// Get current insight to validate transition
 	insight, err := h.insightStore.Get(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "insight not found")
@@ -193,9 +192,10 @@ func (h *KnowledgeHandler) UpdateInsightStatus(w http.ResponseWriter, r *http.Re
 	if user := GetUser(r.Context()); user != nil {
 		reviewedBy = user.UserID
 	}
-
-	if err := h.insightStore.UpdateStatus(r.Context(), id, req.Status, reviewedBy, req.ReviewNotes); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+	decision := knowledge.Decision{Status: req.Status, By: reviewedBy, Notes: req.ReviewNotes, SupersededBy: req.SupersededBy}
+	if err := knowledge.Review(r.Context(), h.insightStore, h.pageReverter, id, decision); err != nil {
+		code, msg := knowledge.ReviewFailure(err)
+		writeError(w, code, msg)
 		return
 	}
 

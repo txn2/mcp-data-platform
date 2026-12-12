@@ -1,16 +1,13 @@
 package sitesvc
 
 import (
-	"bytes"
 	"cmp"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"slices"
 	"sync"
@@ -32,7 +29,6 @@ const (
 	renderTimeout = 5 * time.Minute
 	// renderIndexFile names the record of what each output read.
 	renderIndexFile = "index.json.gz"
-	maxIndexBytes   = 256 << 20
 )
 
 // renderedBasis fills in what a rendered release adds to a basis.
@@ -66,7 +62,7 @@ func (s *Service) readIndex(ctx context.Context, siteID string, rel *site.Releas
 	if err != nil {
 		return nil, nil //nolint:nilnil,nilerr // a lost record costs a full render, never the publish
 	}
-	return decodeIndex(data), nil
+	return siterender.DecodeIndex(data), nil
 }
 
 // Warnings are what a release's render warned of (#2960), [] for none.
@@ -79,18 +75,6 @@ func (s *Service) Warnings(ctx context.Context, rel *site.Release) ([]siterender
 		return []siterender.Warning{}, err
 	}
 	return index.Warnings, nil
-}
-
-func decodeIndex(data []byte) *siterender.Index {
-	zr, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil
-	}
-	index := &siterender.Index{}
-	if err := json.NewDecoder(io.LimitReader(zr, maxIndexBytes)).Decode(index); err != nil {
-		return nil
-	}
-	return index
 }
 
 // builtTrees are the trees of a release about to be written.
@@ -115,27 +99,10 @@ func (t *builtTrees) fill(rel *site.Release, base *basis, derived bool) {
 		return
 	}
 	rel.ManifestParent, rel.ManifestDepth = base.release.ID, base.release.ManifestDepth+1
-	rel.Files, rel.Removed = deltaOf(base.output, t.output)
+	rel.Files, rel.Removed = sitetree.Delta(base.output, t.output)
 	if t.rendered {
 		rel.SourceFiles, rel.SourceRemoved = t.stored, t.removed
 	}
-}
-
-// deltaOf is what target changes from base, and the paths it no longer holds.
-func deltaOf(base, target []site.File) (changed []site.File, removed []string) {
-	before := pathIndex(base)
-	changed = []site.File{}
-	for _, f := range target {
-		if prior, ok := before[f.Path]; !ok || prior.SHA256 != f.SHA256 || prior.ContentType != f.ContentType {
-			changed = append(changed, f)
-		}
-		delete(before, f.Path)
-	}
-	for p := range before {
-		removed = append(removed, p)
-	}
-	slices.Sort(removed)
-	return changed, removed
 }
 
 // buildTrees stores a publish's source and, for a site with layouts, renders it.
@@ -186,7 +153,7 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 
 // changes records what a dry run's output differs in from what is served.
 func (p *Published) changes(before, after []site.File) {
-	changed, removed := deltaOf(before, after)
+	changed, removed := sitetree.Delta(before, after)
 	p.OutputsChanged, p.Outputs = len(changed)+len(removed), sitetree.NewOutputs(before, changed, removed)
 }
 
@@ -249,10 +216,11 @@ type renderJob struct {
 }
 
 func (s *Service) render(ctx context.Context, job renderJob, p publication, sink *outputSink) (*siterender.Index, error) {
-	opts := siterender.Options{Previous: p.base.index, Changed: changedPaths(p.base.files, job.whole), Site: p.meta}
+	opts := siterender.Options{Previous: p.base.index, Changed: sitetree.ChangedPaths(p.base.files, job.whole), Site: p.meta}
 	if s.Content != nil && p.st.HasContent() {
-		// A collection the release does not hold is in a content folder.
-		opts.Content = &siterender.Content{}
+		// A collection the release does not hold is in a content folder, and a
+		// publish reads none of its records (#3024).
+		opts.Content = &siterender.Content{Unread: s.unreadCollections(ctx, p.st, p.env.Name)}
 	}
 	index, err := s.RenderTree(ctx, job.fsys, opts, sink, p.req.Phase)
 	if werr := sink.wait(); err == nil {
@@ -287,6 +255,21 @@ type ContentRenderer interface {
 	Prepare(ctx context.Context, st *site.Site, env string, t ReleaseTrees) (site.Rendering, error)
 	// Forget removes what it stored for a deleted site.
 	Forget(ctx context.Context, siteID string)
+	// Collections names the content collections an environment's folders
+	// hold, without reading a record.
+	Collections(ctx context.Context, st *site.Site, env string) ([]string, error)
+}
+
+// unreadCollections names the content collections a publish to env checks the
+// release without, so a page that fails on an empty one can say which. The
+// names only make the message clearer: a folder that cannot be listed leaves
+// the publish as it was, with the renderer's own message.
+func (s *Service) unreadCollections(ctx context.Context, st *site.Site, env string) []string {
+	names, err := s.Content.Collections(ctx, st, env)
+	if err != nil {
+		return nil
+	}
+	return names
 }
 
 // ReleaseTrees are a release's files as a content render takes them: what it
@@ -364,16 +347,6 @@ func (s *Service) ReadStored(ctx context.Context, siteID string, f site.File) ([
 
 // Limits are what a site may hold.
 func (s *Service) Limits() siteconfig.Config { return s.cfg().Limits() }
-
-// changedPaths is every source path that differs between two trees.
-func changedPaths(base, target []site.File) []string {
-	changed, removed := deltaOf(base, target)
-	out := removed
-	for _, f := range changed {
-		out = append(out, f.Path)
-	}
-	return out
-}
 
 func (s *Service) storeIndex(ctx context.Context, siteID string, index *siterender.Index) (*site.File, error) {
 	raw, err := json.Marshal(index)

@@ -69,6 +69,9 @@ type applyKnowledgeInput struct {
 	Instructions *instructionsPromotionInput `json:"instructions,omitempty"`
 	// For approve/reject actions
 	ReviewNotes string `json:"review_notes,omitempty"`
+	// SupersededBy names what replaced the insights a supersede retires: an
+	// insight or a knowledge page reference (#3022).
+	SupersededBy string `json:"superseded_by,omitempty"`
 	// ChangesetID is the target changeset for the rollback action.
 	ChangesetID string `json:"changeset_id,omitempty"`
 	// TagURN is the tag to remove from every entity that carries it, for the
@@ -344,6 +347,8 @@ func (t *Toolkit) dispatchApplyAction(ctx context.Context, input applyKnowledgeI
 		return t.handleApproveReject(ctx, input, StatusApproved)
 	case actionReject:
 		return t.handleApproveReject(ctx, input, StatusRejected)
+	case actionSupersede:
+		return t.handleSupersede(ctx, input)
 	case actionRollback:
 		return t.handleRollback(ctx, input)
 	case actionListChangesets:
@@ -878,6 +883,9 @@ const (
 	fieldDescription = "description"
 	fieldTarget      = "target"
 	fieldDetail      = "detail"
+	fieldAction      = "action"
+	fieldUpdated     = "updated"
+	fieldTotal       = "total"
 	// fieldCreatedURNs is the changeset NewValue key holding the URNs created by an
 	// apply (incidents, queries, documents), used by rollback.
 	fieldCreatedURNs = "created_urns"
@@ -985,9 +993,9 @@ func (t *Toolkit) handleApproveReject(ctx context.Context, input applyKnowledgeI
 	recordReviews(ctx, targetStatus, updated)
 
 	result := map[string]any{
-		"action":  input.Action,
-		"updated": updated,
-		"total":   len(input.InsightIDs),
+		fieldAction:  input.Action,
+		fieldUpdated: updated,
+		fieldTotal:   len(input.InsightIDs),
 	}
 	if len(errors) > 0 {
 		result["errors"] = errors

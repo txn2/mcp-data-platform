@@ -73,17 +73,37 @@ export function folderChanges(rendering: string | undefined): FolderChange[] {
 
 export type CaptureSize = "phone" | "desktop";
 
+/** One thing done on the page before its picture (#3029). */
+export type CaptureStep = { click: string } | { wait_for: string } | { fill: string; value: string };
+
+export type CaptureFormat = "png" | "jpeg" | "webp";
+
 export interface CaptureBody {
   path: string;
   size: CaptureSize;
   full_page: boolean;
+  /** Drawn with prefers-color-scheme: dark; light when absent (#3029). */
+  color_scheme?: "light" | "dark";
+  /** Crops the picture to the first element the CSS selector matches. */
+  clip_selector?: string;
+  /** Crops the picture to a region of the page, in CSS pixels. */
+  clip?: { x: number; y: number; width: number; height: number };
+  /** The picture's width in pixels, 16 to 4000; the screen's width when absent. */
+  output_width?: number;
+  format?: CaptureFormat;
+  /** 1 to 100, for jpeg and webp. */
+  quality?: number;
+  /** At most ten, taken in order before the picture. */
+  steps?: CaptureStep[];
 }
 
 /** A page drawn as the person asking, and what was found drawing it. */
 export interface SiteCapture {
   path: string;
   size: CaptureSize;
+  /** The picture's width and height in pixels when it was cropped or scaled (#3029), else the screen's. */
   width: number;
+  height: number;
   page_width: number;
   wider_than_screen: boolean;
   cut_off?: boolean;

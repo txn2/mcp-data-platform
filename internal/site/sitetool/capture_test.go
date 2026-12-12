@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -23,10 +25,12 @@ import (
 type camera struct {
 	contentType string
 	drawn       int
+	last        headless.Page
 }
 
-func (c *camera) Shot(context.Context, headless.Page) (*headless.Shot, error) {
+func (c *camera) Shot(_ context.Context, p headless.Page) (*headless.Shot, error) {
 	c.drawn++
+	c.last = p
 	return &headless.Shot{Image: []byte("picture"), ContentType: c.contentType, Width: 390, Height: 844, PageWidth: 612, Status: http.StatusOK}, nil
 }
 
@@ -52,6 +56,11 @@ func (s *shelf) LandResource(_ context.Context, dest toolkit.ResourceDestination
 }
 
 func TestCapture(t *testing.T) {
+	// Every capture surface waits on the replica's gate, and this test draws
+	// more pages than one person's minute allows when it runs repeatedly in
+	// one process (go test -count). The limit is the gate's own test, not this.
+	capturegate.Shared().SetPerMinute(math.MaxInt)
+	t.Cleanup(func() { capturegate.Shared().SetPerMinute(0) })
 	f := newFixture()
 	createSite(t, f)
 	in := Input{Command: CmdCapture, Site: siteName, Path: "/about/", Size: sitecapture.SizePhone}
@@ -95,6 +104,14 @@ func TestCapture(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "about.jpg", file.dest.Filename, "a large picture is a JPEG, and is named as one")
 
+	cam.contentType = "image/webp"
+	in.Look = sitecapture.Look{Format: sitecapture.FormatWebP, OutputWidth: 400, ColorScheme: sitecapture.SchemeDark}
+	_, _, err = f.tool.Handle(admin(), in)
+	require.NoError(t, err)
+	assert.Equal(t, "about.webp", file.dest.Filename, "a picture is filed under its format's extension")
+	assert.Equal(t, []any{sitecapture.FormatWebP, 400, true}, []any{cam.last.Format, cam.last.OutputWidth, cam.last.Dark})
+	in.Look = sitecapture.Look{}
+
 	file.fail = errors.New("disk full")
 	assert.Contains(t, refusal(t, f, admin(), in), "captured and not filed")
 
@@ -104,4 +121,19 @@ func TestCapture(t *testing.T) {
 	assert.Equal(t, drawn, cam.drawn, "a picture that cannot be filed is never drawn")
 	in.Site, in.Resource = "nosuch", nil
 	assert.Contains(t, refusal(t, f, admin(), in), "no such site")
+}
+
+func TestPictureName_TakesTheFormatsExtension(t *testing.T) {
+	for _, c := range []struct{ name, contentType, want string }{
+		{"a.png", "image/png", "a.png"},
+		{"a.png", "image/jpeg", "a.jpg"},
+		{"a.PNG", "image/webp", "a.webp"},
+		{"a.jpeg", "image/png", "a.png"},
+		{"a.webp", "image/webp", "a.webp"},
+		{"a", "image/webp", "a"},
+		{"a.txt", "image/webp", "a.txt"},
+		{"a.png", "text/html", "a.png"},
+	} {
+		assert.Equal(t, c.want, pictureName(c.name, c.contentType), c.name+" as "+c.contentType)
+	}
 }

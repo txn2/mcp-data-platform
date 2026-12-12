@@ -1,4 +1,5 @@
 import type { Insight } from "@/api/admin/types";
+import { EntityChip } from "@/components/knowledge/EntityChip";
 import {
   Table,
   TableBody,
@@ -89,7 +90,7 @@ export function InsightLifecycle({
   const at = (iso: string | undefined) => (iso ? new Date(iso).toLocaleString() : "-");
   return (
     <>
-      {insight.reviewed_by && (
+      {insight.reviewed_by && insight.status !== "superseded" && (
         <MetaGrid className="border-t pt-3">
           <MetaField label="Reviewed By" title={insight.reviewed_by}>
             {formatUser(insight.reviewed_by, userLabels[insight.reviewed_by])}
@@ -118,6 +119,71 @@ export function InsightLifecycle({
           )}
         </MetaGrid>
       )}
+
+      {insight.status === "superseded" && (
+        <SupersededBlock insight={insight} userLabels={userLabels} at={at} />
+      )}
     </>
+  );
+}
+
+// SupersededBlock records the supersede (#3022): who retired the insight and
+// when, what replaced it, the note they left and, for one that was applied,
+// that its changeset still stands.
+function SupersededBlock({
+  insight,
+  userLabels,
+  at,
+}: {
+  insight: Insight;
+  userLabels: Record<string, string>;
+  at: (iso: string | undefined) => string;
+}) {
+  return (
+    <div className="space-y-3 border-t pt-3">
+      {insight.reviewed_by && (
+        <MetaGrid>
+          <MetaField label="Superseded By" title={insight.reviewed_by}>
+            {formatUser(insight.reviewed_by, userLabels[insight.reviewed_by])}
+          </MetaField>
+          <MetaField label="Superseded At">{at(insight.reviewed_at)}</MetaField>
+        </MetaGrid>
+      )}
+      {insight.superseded_by && (
+        <LabeledBlock label="Replaced by">
+          <ReplacementLabel reference={insight.superseded_by} />
+        </LabeledBlock>
+      )}
+      {insight.review_notes && (
+        <LabeledBlock label="Review Note">
+          <p className="text-sm">{insight.review_notes}</p>
+        </LabeledBlock>
+      )}
+      {insight.changeset_ref && (
+        <p className="text-xs text-muted-foreground">
+          Its changeset <span className="font-mono">{insight.changeset_ref}</span> is still
+          applied. Rolling it back is done from Changesets.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ReplacementLabel shows a replacement reference: a knowledge page as its
+// chip; another insight by its ID.
+function ReplacementLabel({ reference }: { reference: string }) {
+  const insight = /^mcp:insight:(.+)$/.exec(reference);
+  if (insight) {
+    return (
+      <span className="text-sm">
+        <span className="font-mono">{insight[1]}</span>{" "}
+        <span className="text-muted-foreground">(insight)</span>
+      </span>
+    );
+  }
+  return (
+    <span className="text-sm">
+      <EntityChip urn={reference} /> <span className="text-muted-foreground">(knowledge page)</span>
+    </span>
   );
 }

@@ -64,7 +64,8 @@ func Properties() map[string]any {
 		"max_body_bytes": integer(fmt.Sprintf("For an endpoint handler: the largest request body (default %d, at most %d); "+
 			"a larger one is answered 413 without running the script.", epbinding.DefaultMaxBodyBytes, epbinding.MaxMaxBodyBytes)),
 		"allowed_origins": strings("For an endpoint handler: the browser origins (https://forms.example.com) a cross-origin " +
-			"request may come from. Empty answers no cross-origin preflight."),
+			"request may come from. Empty answers no cross-origin preflight. A portal asset needs none: it calls the " +
+			"endpoint through an mcp:endpoint:<name> reference, and \"null\" is refused."),
 		"response_mode": map[string]any{
 			keyType: valString, "enum": epbinding.ResponseModes,
 			keyDescription: "For an endpoint handler: api (default) answers under a sandbox, so HTML runs nothing; page serves a " +

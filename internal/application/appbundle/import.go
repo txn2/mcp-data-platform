@@ -645,18 +645,23 @@ func (im *importer) endpoint(ctx context.Context, sc *script.Script, caller scri
 }
 
 // schedule gives the script one of the bundle's schedules: the one it holds
-// with the same cadence and arguments, or a new one.
+// in the same environment with the same cadence and arguments, or a new one.
+// A schedule in an environment the application here does not have is
+// imported pinned to none, as every schedule was before bundles carried the
+// environment (#3030).
 func (im *importer) schedule(ctx context.Context, sc *script.Script, caller scripthandler.Caller, s *Schedule) error {
+	env := im.environment(s.Environment)
 	req := scripthandler.SetRequest{
 		Caller: caller, Script: sc, Kind: scripthandler.KindSchedule,
-		Cron: s.CronSpec, Timezone: s.Timezone, Args: maps.Clone(s.Params),
+		Cron: s.CronSpec, Timezone: s.Timezone, Args: maps.Clone(s.Params), Environment: env,
 	}
 	held, _, err := im.Handlers.List(ctx, scripthandler.Filter{ScriptIDs: []string{sc.ID}, Types: []string{scripthandler.KindSchedule}}, caller)
 	if err != nil {
 		return fmt.Errorf("reading the schedules of script %s: %w", sc.Name, err)
 	}
+	match := scripthandler.ScheduleMatch{Environment: env, Cron: s.CronSpec, Timezone: s.Timezone, Args: s.Params}
 	for _, h := range held {
-		if same, err := im.Handlers.SameSchedule(ctx, h.ID, s.CronSpec, s.Timezone, s.Params); err == nil && same {
+		if same, err := im.Handlers.SameSchedule(ctx, h.ID, match); err == nil && same {
 			req.Handler = h.ID
 		}
 	}
@@ -665,6 +670,18 @@ func (im *importer) schedule(ctx context.Context, sc *script.Script, caller scri
 		return refused("the schedule of script %s: %v", sc.Name, err)
 	}
 	return im.setEnabled(ctx, out, s.Enabled, caller)
+}
+
+// environment is env when the application here has an environment of that
+// name, and empty when it has none.
+func (im *importer) environment(env string) string {
+	if env == "" || im.app == nil {
+		return ""
+	}
+	if slices.ContainsFunc(im.app.Environments, func(e application.Environment) bool { return e.Name == env }) {
+		return env
+	}
+	return ""
 }
 
 // asset writes one asset: a new version of the part with its name, or a new

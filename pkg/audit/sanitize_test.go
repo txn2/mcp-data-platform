@@ -2,6 +2,7 @@ package audit
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -231,5 +232,32 @@ func TestSanitizeParameters_PlatformFeedbackText(t *testing.T) {
 	}
 	if other := SanitizeParameters(map[string]any{"action": "create", "kind": "suggestion", "body": "keep", "suggestion": "keep"}); other["suggestion"] != "keep" {
 		t.Errorf("a thread's fields are not a report's: %v", other)
+	}
+}
+
+func TestSanitizeParametersDropsTheTextACaptureStepTypes(t *testing.T) {
+	got := SanitizeParameters(map[string]any{
+		"command": "capture",
+		"steps": []any{
+			map[string]any{"fill": "#q", "value": "jane-private-search"},
+			map[string]any{"action": "fill", "selector": "#name", "value": "Jane Doe"},
+			map[string]any{"click": "#go"},
+		},
+	})
+	steps, _ := got["steps"].([]any)
+	if len(steps) != 3 {
+		t.Fatalf("steps = %v", got["steps"])
+	}
+	for i, want := range []map[string]any{
+		{"fill": "#q", "value": redactedSentinel},
+		{"action": "fill", "selector": "#name", "value": redactedSentinel},
+		{"click": "#go"},
+	} {
+		if !reflect.DeepEqual(steps[i], want) {
+			t.Errorf("step %d = %v, want %v", i, steps[i], want)
+		}
+	}
+	if n := SanitizeParameters(map[string]any{"steps": float64(12)}); n["steps"] != float64(12) {
+		t.Errorf("a count of steps changed: %v", n["steps"])
 	}
 }

@@ -70,9 +70,12 @@ does with no `handler` depends on the kind:
   one. A script with several endpoint handlers and no name sent is refused,
   naming them. A name another script holds is refused, naming the handler that
   holds it and its script.
-- **schedule**: it adds a schedule. A schedule with the same cron, timezone and
-  args as one the script already holds is refused, naming that one, since a
-  repeated call would otherwise double the runs. With `handler`, it replaces
+- **schedule**: it adds a schedule. A schedule with the same environment, cron,
+  timezone and args as one the script already holds is refused, naming that one
+  and its environment, since a repeated call would otherwise double the runs.
+  The same cadence in another environment is another schedule: `*/5 * * * *` in
+  `dev` and in `prod` are two handlers, each running in its own environment
+  (#3030). With `handler`, it replaces
   that schedule's cadence in place, and the runs it produced keep pointing at
   it.
 - **webhook**: it runs the script for the source. Adding a source the script
@@ -115,7 +118,7 @@ schedule_set was removed: use handler_set with kind=schedule (#2441)
 `handler_set kind=webhook event_source=<source>`. A kind's settings keep the
 parameter names the old commands took.
 
-A schedule or webhook handler of a script an application holds runs in an environment (#2696): `handler_environment` with `handler` and `environment` sets it, and its runs execute the version that environment's release pins and read its variables. A new handler runs in the last environment; an environment the application lacks is refused. The portal's schedule and webhook forms show an Environment field for such a script, and `GET /portal/scripts/{id}/handlers` lists the choices as `environments`.
+A schedule or webhook handler of a script an application holds runs in an environment (#2696): `handler_environment` with `handler` and `environment` sets it, and its runs execute the version that environment's release pins and read its variables. A new handler runs in the last environment; an environment the application lacks is refused, and so is moving a schedule into an environment where the script already holds the same one. The portal's schedule and webhook forms show an Environment field for such a script, and `GET /portal/scripts/{id}/handlers` lists the choices as `environments`.
 
 ## What a save checks
 
@@ -187,7 +190,7 @@ on import like every other name). Import reads versions 1 and 2; a version 1
 bundle's one endpoint, one schedule and one `event_source` per script become one
 handler each. An import gives each script its handlers as `handler_set` does,
 with the importing administrator's authority: a handler the script already holds
-(an endpoint by name, a schedule by cadence and args, a webhook handler by
-source) is changed in place, one it holds that the bundle does not name is left,
+(an endpoint by name, a schedule by environment, cadence and args, a webhook
+handler by source) is changed in place, one it holds that the bundle does not name is left,
 and each is turned on or off as the bundle holds it. See
 [Applications](../server/applications.md#export-and-import).

@@ -82,6 +82,13 @@ func TestRealDB_Renders(t *testing.T) {
 	got, err := s.RenderFiles(ctx, "r1")
 	require.NoError(t, err)
 	assert.Equal(t, files, got)
+	served, ok, err := s.ServedRender(ctx, st.ID, site.EnvDev, 1)
+	require.NoError(t, err)
+	require.True(t, ok, "the environment serves the render of release 1 (#3024)")
+	assert.Equal(t, files, served)
+	_, ok, err = s.ServedRender(ctx, st.ID, site.EnvDev, 2)
+	require.NoError(t, err)
+	assert.False(t, ok, "a render of another release is not what is served")
 	var state map[string]string
 	_, found, err := s.RenderState(ctx, "r1", &state)
 	require.NoError(t, err)

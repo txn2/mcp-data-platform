@@ -80,25 +80,37 @@ var (
 	// link issued without one, another for a link issued with one, or a name
 	// that is not a plain file name.
 	ErrBadName = errors.New("bad file name")
+	// ErrTypeNotListed is a PUT whose type is not one of the types a link was
+	// issued for (#3025).
+	ErrTypeNotListed = errors.New("type not listed")
 )
+
+// maxContentTypes is the most types one link is issued for.
+const maxContentTypes = 20
 
 // link is one issued Link as it is kept.
 type link struct {
-	ID          string
-	UserID      string
-	UserEmail   string
-	Claims      resource.Claims
-	Scope       resource.Scope
-	ScopeID     string
-	Path        string
-	Filename    string
+	ID        string
+	UserID    string
+	UserEmail string
+	Claims    resource.Claims
+	Scope     resource.Scope
+	ScopeID   string
+	Path      string
+	Filename  string
+	// Original is the name the link was issued for as given, or the name a
+	// PUT carried, recorded beside the address (#3026).
+	Original    string
 	DisplayName string
 	Description string
 	Tags        []string
 	ContentType string
-	IfExists    string
-	MaxBytes    int64
-	ExpiresAt   time.Time
+	// ContentTypes is the list a link issued for several types takes; each
+	// PUT states its own (#3025). Empty is a link for ContentType alone.
+	ContentTypes []string
+	IfExists     string
+	MaxBytes     int64
+	ExpiresAt    time.Time
 	// MaxFiles is how many files the link takes, FilesUsed how many places
 	// are taken, this PUT's among them (#2844).
 	MaxFiles  int
@@ -108,17 +120,19 @@ type link struct {
 // Open is a link that can still take a file, as its issuer sees it on the
 // Resources page. It never carries the token.
 type Open struct {
-	ID          string    `json:"id"`
-	Scope       string    `json:"scope"`
-	ScopeID     string    `json:"scope_id,omitempty"`
-	Path        string    `json:"path"`
-	Filename    string    `json:"filename,omitempty"`
-	ContentType string    `json:"content_type"`
-	MaxBytes    int64     `json:"max_bytes"`
-	MaxFiles    int       `json:"max_files"`
-	FilesUsed   int       `json:"files_used"`
-	CreatedAt   time.Time `json:"created_at"`
-	ExpiresAt   time.Time `json:"expires_at"`
+	ID          string `json:"id"`
+	Scope       string `json:"scope"`
+	ScopeID     string `json:"scope_id,omitempty"`
+	Path        string `json:"path"`
+	Filename    string `json:"filename,omitempty"`
+	ContentType string `json:"content_type"`
+	// ContentTypes is the list a link for several types takes (#3025).
+	ContentTypes []string  `json:"content_types,omitempty"`
+	MaxBytes     int64     `json:"max_bytes"`
+	MaxFiles     int       `json:"max_files"`
+	FilesUsed    int       `json:"files_used"`
+	CreatedAt    time.Time `json:"created_at"`
+	ExpiresAt    time.Time `json:"expires_at"`
 }
 
 // Store keeps the links (PostgresStore).
@@ -173,7 +187,10 @@ type IssueRequest struct {
 	Description string
 	Tags        []string
 	ContentType string
-	IfExists    string
+	// ContentTypes, in place of ContentType, is the list of types the link
+	// takes, each PUT stating its own in Content-Type (#3025).
+	ContentTypes []string
+	IfExists     string
 	// MaxBytes is the most each file may be.
 	MaxBytes int64
 	// TTL is how long the link lives; zero is DefaultTTL.
@@ -211,14 +228,20 @@ func (s *Service) ceiling() int64 {
 
 // Issue keeps a link for in, writable by claims, and returns it.
 func (s *Service) Issue(ctx context.Context, in IssueRequest, claims resource.Claims, userID string) (Issued, error) {
+	original := ""
 	if in.Filename != "" {
 		// The name a create would file it under, from the tool or the portal.
 		clean, err := resource.SanitizeFilename(in.Filename)
 		if err != nil {
 			return Issued{}, fmt.Errorf("filename must be a plain file name: %w: %w", err, ErrRefused)
 		}
-		in.Filename = clean
+		original, in.Filename = (&resource.NewResource{OriginalFilename: in.Filename, Filename: clean}).GivenName(), clean
 	}
+	types, err := linkTypes(in)
+	if err != nil {
+		return Issued{}, fmt.Errorf("the link's type: %w: %w", err, ErrRefused)
+	}
+	in.ContentTypes = types
 	if err := s.check(in, claims); err != nil {
 		return Issued{}, err
 	}
@@ -240,8 +263,9 @@ func (s *Service) Issue(ctx context.Context, in IssueRequest, claims resource.Cl
 	now := s.now()
 	l := link{
 		ID: uuid.NewString(), UserID: userID, UserEmail: claims.Email, Claims: claims,
-		Scope: in.Scope, ScopeID: in.ScopeID, Path: in.Path, Filename: in.Filename, DisplayName: in.DisplayName,
-		Description: in.Description, Tags: in.Tags, ContentType: in.ContentType, IfExists: in.IfExists,
+		Scope: in.Scope, ScopeID: in.ScopeID, Path: in.Path, Filename: in.Filename, Original: original,
+		DisplayName: in.DisplayName, Description: in.Description, Tags: in.Tags,
+		ContentType: in.ContentType, ContentTypes: in.ContentTypes, IfExists: in.IfExists,
 		MaxBytes: in.MaxBytes, ExpiresAt: now.Add(ttl), MaxFiles: max(in.MaxFiles, 1),
 	}
 	_ = s.Store.sweep(ctx, now.Add(-keptAfterExpiry)) // the record of old links; a failed sweep is retried by the next issue
@@ -287,11 +311,13 @@ func checkPlacement(in IssueRequest) error {
 	if err := resource.ValidatePath(in.Path); err != nil {
 		return err //nolint:wrapcheck // the rule's own sentence
 	}
-	if strings.TrimSpace(in.ContentType) == "" {
-		return errors.New("content_type is required: the type of the file the link takes")
-	}
-	if err := resource.ValidateMIMEType(in.ContentType); err != nil {
-		return err //nolint:wrapcheck // the rule's own sentence
+	if len(in.ContentTypes) == 0 {
+		if strings.TrimSpace(in.ContentType) == "" {
+			return errors.New("content_type is required: the type of the file the link takes, or content_types for several")
+		}
+		if err := resource.ValidateMIMEType(in.ContentType); err != nil {
+			return err //nolint:wrapcheck // the rule's own sentence
+		}
 	}
 	switch in.IfExists {
 	case "", "fail", "replace":
@@ -326,6 +352,16 @@ func Hash(token string) string {
 func (s *Service) Upload(
 	ctx context.Context, token, name string, body io.Reader, declared int64,
 ) (res *resource.Resource, remaining int, err error) {
+	return s.UploadAs(ctx, token, name, Put{Body: body, Declared: declared})
+}
+
+// UploadAs is Upload for a PUT that states its type in Content-Type
+// (put.Sent), which a link issued for several types files it under when it is
+// on the link's list, and refuses with ErrTypeNotListed when it is not
+// (#3025). A link issued for one type files every PUT under it, as before.
+func (s *Service) UploadAs(
+	ctx context.Context, token, name string, put Put,
+) (res *resource.Resource, remaining int, err error) {
 	if token == "" || len(token) > 2*tokenBytes {
 		return nil, 0, ErrNoLink
 	}
@@ -333,7 +369,7 @@ func (s *Service) Upload(
 	if err != nil {
 		return nil, 0, fmt.Errorf("upload link: %w", err)
 	}
-	res, err = s.named(ctx, l, name, body, declared)
+	res, err = s.named(ctx, l, name, put)
 	failure := ""
 	if err != nil {
 		failure = err.Error()
@@ -354,7 +390,7 @@ func (s *Service) Upload(
 
 // named files body under the name the link was issued for, or, for a link
 // issued with none, the name the URL carries.
-func (s *Service) named(ctx context.Context, l *link, name string, body io.Reader, declared int64) (*resource.Resource, error) {
+func (s *Service) named(ctx context.Context, l *link, name string, up Put) (*resource.Resource, error) {
 	clean, err := fileName(name)
 	switch {
 	case err != nil:
@@ -370,8 +406,21 @@ func (s *Service) named(ctx context.Context, l *link, name string, body io.Reade
 			l.DisplayName = clean
 		}
 	}
+	// The name the PUT carried is the one the file was given; a PUT to a link
+	// issued with a name carries none and keeps the issued one (#3026).
+	if given := (&resource.NewResource{OriginalFilename: name, Filename: l.Filename}).GivenName(); given != "" {
+		l.Original = given
+	}
 	describe(l)
-	return s.write(ctx, l, body, declared)
+	return s.write(ctx, l, up)
+}
+
+// Put is one PUT's body as it arrived: the bytes, the Content-Length (-1 for
+// none) and the Content-Type it stated.
+type Put struct {
+	Body     io.Reader
+	Declared int64
+	Sent     string
 }
 
 // fileName is the name a URL carries as a create files it (#2945), empty for
@@ -412,21 +461,24 @@ func (s *Service) Revoke(ctx context.Context, id string, claims resource.Claims)
 
 // write files body at l's address: its next version when l says replace and a
 // file is there, a new file otherwise.
-func (s *Service) write(ctx context.Context, l *link, body io.Reader, declared int64) (*resource.Resource, error) {
+func (s *Service) write(ctx context.Context, l *link, up Put) (*resource.Resource, error) {
 	// The grants are read now, when the file arrives: a grant revoked since
 	// the link was issued no longer covers it (#2684).
 	l.Claims = l.Claims.WithFolderGrants(ctx)
-	if declared > l.MaxBytes {
+	if up.Declared > l.MaxBytes {
 		return nil, ErrTooLarge
 	}
-	bounded := &capped{r: body, left: l.MaxBytes}
+	bounded := &capped{r: up.Body, left: l.MaxBytes}
 	prefix := make([]byte, contenttype.StructuredSniffLen)
 	n, err := io.ReadFull(bounded, prefix)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil, fmt.Errorf("reading the file: %w", err)
 	}
 	prefix = prefix[:n]
-	mimeType := contenttype.DetectFile(l.ContentType, l.Filename, prefix)
+	mimeType, declaredType, err := linkFileType(l, up.Sent, prefix)
+	if err != nil {
+		return nil, err
+	}
 	if err := resource.ValidateMIMEType(mimeType); err != nil {
 		return nil, err //nolint:wrapcheck // the type rule's own refusal
 	}
@@ -446,9 +498,9 @@ func (s *Service) write(ctx context.Context, l *link, body io.Reader, declared i
 		}
 	}
 	res, err := s.Writer.Create(ctx, resource.NewResource{
-		Scope: l.Scope, ScopeID: l.ScopeID, Path: l.Path, Filename: l.Filename,
+		Scope: l.Scope, ScopeID: l.ScopeID, Path: l.Path, Filename: l.Filename, OriginalFilename: l.Original,
 		DisplayName: l.DisplayName, Description: l.Description, Tags: l.Tags,
-		Content: content, MIMEType: mimeType, DeclaredMIMEType: l.ContentType, Origin: indexpolicy.OriginAgent,
+		Content: content, MIMEType: mimeType, DeclaredMIMEType: declaredType, Origin: indexpolicy.OriginAgent,
 	}, l.Claims)
 	return res, s.sized(err, bounded)
 }

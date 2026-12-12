@@ -286,6 +286,10 @@ type Insight struct {
 	AppliedBy    string     `json:"applied_by,omitempty"`
 	AppliedAt    *time.Time `json:"applied_at,omitempty"`
 	ChangesetRef string     `json:"changeset_ref,omitempty"`
+	// SupersededBy is what replaced a superseded insight (#3022): another
+	// insight or a knowledge page, as its mcp: reference. Empty when none was
+	// named, or the insight is not superseded.
+	SupersededBy string `json:"superseded_by,omitempty" example:"mcp:knowledge_page:orders-export"`
 }
 
 // Insight status constants.
@@ -311,6 +315,9 @@ const (
 	// a top-level action rather than a per-entity change because it fans out across
 	// the entities a search finds, recording one changeset that lists them.
 	actionBulkUntag = "bulk_untag"
+	// actionSupersede retires insights as superseded, naming what replaced
+	// them, without touching the changeset an applied one produced (#3022).
+	actionSupersede = "supersede"
 )
 
 // validTransitions defines allowed status transitions.
@@ -332,6 +339,10 @@ var validTransitions = map[string]map[string]bool{
 	},
 	StatusApplied: {
 		StatusPending: true,
+		// An applied fact that went out of date is retired without rolling
+		// back the changeset it produced (#3022): the text it wrote stays,
+		// often corrected by hand since, and the insight leaves search.
+		StatusSuperseded: true,
 	},
 }
 
@@ -637,7 +648,7 @@ type ProposedChange struct {
 }
 
 // actionList is the human-readable list of valid apply_knowledge actions.
-const actionList = "bulk_review, review, synthesize, apply, approve, reject, rollback, list_changesets, bulk_untag"
+const actionList = "bulk_review, review, synthesize, apply, approve, reject, supersede, rollback, list_changesets, bulk_untag"
 
 // ValidateAction checks whether an action value is valid.
 func ValidateAction(action string) error {
@@ -651,6 +662,7 @@ func ValidateAction(action string) error {
 		actionRollback:       true,
 		actionListChangesets: true,
 		actionBulkUntag:      true,
+		actionSupersede:      true,
 	}
 	if action == "" {
 		return fmt.Errorf("action is required and must be one of: %s", actionList)

@@ -38,6 +38,8 @@ type ArchiveExtraction struct {
 	ChangeSummary string
 	// Index is how search indexes every member (#2111).
 	Index string
+	// Types is the type members are filed under by extension (#3025).
+	Types map[string]string
 }
 
 // ExtractedMember is one member written: its name in the archive, and the
@@ -140,6 +142,7 @@ func extractionOf(input manageResourceInput) (ArchiveExtraction, error) {
 		Tags:          normalizeTags(input.Tags),
 		ChangeSummary: input.ChangeSummary,
 		Index:         input.Index,
+		Types:         input.ContentTypesByExtension,
 	}, nil
 }
 

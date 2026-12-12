@@ -16,6 +16,7 @@ import { ContextMenu, Toast } from "./Overlays";
 import { PathBar } from "./PathBar";
 import { PreviewPane } from "./PreviewPane";
 import { SharedWithMe } from "./SharedWithMe";
+import { savedName } from "../shared";
 import { contextItems, projectItems, useFileManager, type FileManagerProps } from "./useFileManager";
 
 type FM = ReturnType<typeof useFileManager>;
@@ -263,7 +264,7 @@ function Pane({ fm, download }: { fm: FM; download: Download }) {
         download={download}
         actions={{
           onOpen: fm.openEntry,
-          onDownload: (r) => void download.run(r.filename, downloadResource(r), r.id),
+          onDownload: (r) => void download.run(savedName(r), downloadResource(r), r.id),
           onCopyURI: fm.copyURI,
           onCopyLink: fm.copyLink,
           onRename: () => first && fm.startRename(first.key),

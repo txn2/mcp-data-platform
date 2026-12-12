@@ -13,6 +13,8 @@ import { INDEX_POLICY_LABELS } from "./IndexPolicyField";
 import { ProducersPanel } from "@/components/producers/ProducersPanel";
 import { UsedByAssets } from "@/components/references/UsedByAssets";
 import { UsedByPrompts } from "./UsedByPrompts";
+import { TypeField } from "./TypeField";
+import { savedName } from "../shared";
 import { HeadIncompleteNotice, VersionsPanel } from "./VersionsPanel";
 
 /** Everything about a managed resource that is not its content, for the
@@ -43,8 +45,19 @@ export function ResourceSidebar({
           </div>
         )}
         <dl className="space-y-1.5 text-sm">
+          {/* The name the file was given, and, when it differs, the lowercased
+              address it is found at (#3026). A file filed before names were
+              recorded shows its address as its name and no Address row. */}
+          <DetailRow label="Name">
+            <span className="break-all">{savedName(r)}</span>
+          </DetailRow>
+          {r.original_filename && r.original_filename !== r.filename && (
+            <DetailRow label="Address">
+              <span className="font-mono text-xs break-all">{r.filename}</span>
+            </DetailRow>
+          )}
           <DetailRow label="Type">
-            <span className="font-mono text-xs">{r.mime_type}</span>
+            <TypeField resource={r} canModify={canModify} />
           </DetailRow>
           <DetailRow label="Size">{formatBytes(r.size_bytes)}</DetailRow>
           {r.index_policy && (

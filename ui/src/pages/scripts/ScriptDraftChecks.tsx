@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { dryRunOutputPhrase } from "./runFormat";
 import { DidNotRun } from "./ScriptTestsView";
+import { StepsByFunction } from "./StepsByFunction";
 
 // The two answers an author gets before saving an edit
 // (#1364): what the code would reach, and what happened when they ran it.
@@ -211,6 +212,8 @@ export function DryRunReport({ result }: { result: ScriptDryRun }) {
         <Metric label="Queries" value={result.metrics.queries} />
         <Metric label="Outputs" value={result.outputs.length} />
       </dl>
+
+      <StepsByFunction rows={result.steps_by_function} />
 
       <DryRunOutputs result={result} />
 

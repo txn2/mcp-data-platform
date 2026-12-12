@@ -1,6 +1,10 @@
 package siterender
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"io"
 	"path"
 	"strings"
 
@@ -104,4 +108,21 @@ func (c changes) touches(input string) bool {
 		return c.data[name]
 	}
 	return c.paths[input]
+}
+
+// maxIndexBytes bounds what a stored index may decode to.
+const maxIndexBytes = 256 << 20
+
+// DecodeIndex is a stored, gzipped index, nil for one that does not decode:
+// a lost record costs a full render, never the publish.
+func DecodeIndex(data []byte) *Index {
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	index := &Index{}
+	if err := json.NewDecoder(io.LimitReader(zr, maxIndexBytes)).Decode(index); err != nil {
+		return nil
+	}
+	return index
 }

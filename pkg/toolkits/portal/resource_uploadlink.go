@@ -57,8 +57,10 @@ type uploadLinkOutput struct {
 	ScopeID  string `json:"scope_id,omitempty"`
 	Path     string `json:"path"`
 	Filename string `json:"filename"`
-	Example  string `json:"example"`
-	Message  string `json:"message"`
+	// ContentTypes is the list a link for several types takes (#3025).
+	ContentTypes []string `json:"content_types,omitempty"`
+	Example      string   `json:"example"`
+	Message      string   `json:"message"`
 }
 
 // handleUploadLink issues a link for the address and size input names, after
@@ -83,10 +85,15 @@ func (t *Toolkit) handleUploadLink(ctx context.Context, input manageResourceInpu
 		}
 		return toolkit.ErrorResult(msg), nil, nil
 	}
+	filename := ""
+	if in.Filename != "" {
+		filename, _ = resource.SanitizeFilename(in.Filename) // checked by uploadLinkRequest
+	}
 	return toolkit.JSONResultTyped(uploadLinkOutput{
-		Issued: issued, Scope: string(in.Scope), ScopeID: in.ScopeID, Path: in.Path, Filename: in.Filename,
-		Example: uploadExample(in.Filename, input.ContentType, issued.URL),
-		Message: uploadMessage(issued),
+		Issued: issued, Scope: string(in.Scope), ScopeID: in.ScopeID, Path: in.Path, Filename: filename,
+		ContentTypes: input.ContentTypes,
+		Example:      uploadExample(filename, exampleType(input), issued.URL),
+		Message:      uploadMessage(issued),
 	})
 }
 
@@ -96,6 +103,15 @@ func uploadExample(filename, contentType, url string) string {
 		return "curl --fail -T 'report.pdf' -H 'Content-Type: " + contentType + "' '" + url + "/report.pdf'"
 	}
 	return "curl --fail -T " + shellQuoted(filename) + " -H 'Content-Type: " + contentType + "' '" + url + "'"
+}
+
+// exampleType is the type the example PUT states: the link's one type, or
+// the first of its list.
+func exampleType(input manageResourceInput) string {
+	if len(input.ContentTypes) > 0 {
+		return input.ContentTypes[0]
+	}
+	return input.ContentType
 }
 
 // uploadMessage says how the link is used.
@@ -117,22 +133,27 @@ func uploadLinkRequest(input manageResourceInput, claims resource.Claims) (in re
 	scope, scopeID := resolveResourceScope(input, claims)
 	filename := ""
 	if strings.TrimSpace(input.Filename) != "" {
-		clean, err := resource.SanitizeFilename(input.Filename)
-		if err != nil {
+		if _, err := resource.SanitizeFilename(input.Filename); err != nil {
 			return resourceupload.IssueRequest{}, "filename must be a plain file name: " + err.Error()
 		}
-		filename = clean
+		// The issuer cleans it, and records the name as given beside the
+		// address it files at (#3026).
+		filename = strings.TrimSpace(input.Filename)
 	}
 	// A display name is optional: a file a link files with none is named for
 	// itself (#2844).
 	if err := validatePlacement(scope, scopeID, input); err != nil {
 		return resourceupload.IssueRequest{}, err.Error()
 	}
-	if strings.TrimSpace(input.ContentType) == "" {
-		return resourceupload.IssueRequest{}, resourceContentTypeRequired
-	}
-	if err := resource.ValidateMIMEType(input.ContentType); err != nil {
-		return resourceupload.IssueRequest{}, err.Error()
+	// A link for several types takes them as a list, each PUT stating its
+	// own; the issuer checks the list (#3025).
+	if len(input.ContentTypes) == 0 {
+		if strings.TrimSpace(input.ContentType) == "" {
+			return resourceupload.IssueRequest{}, resourceContentTypeRequired
+		}
+		if err := resource.ValidateMIMEType(input.ContentType); err != nil {
+			return resourceupload.IssueRequest{}, err.Error()
+		}
 	}
 	if err := validateIfExists(input.IfExists); err != nil {
 		return resourceupload.IssueRequest{}, err.Error()
@@ -140,7 +161,7 @@ func uploadLinkRequest(input manageResourceInput, claims resource.Claims) (in re
 	return resourceupload.IssueRequest{
 		Scope: scope, ScopeID: scopeID, Path: input.Path, Filename: filename,
 		DisplayName: input.DisplayName, Description: input.Description, Tags: normalizeTags(input.Tags),
-		ContentType: input.ContentType, IfExists: strings.TrimSpace(input.IfExists),
+		ContentType: input.ContentType, ContentTypes: input.ContentTypes, IfExists: strings.TrimSpace(input.IfExists),
 		MaxBytes: input.SizeBytes, TTL: time.Duration(input.TTLSeconds) * time.Second, MaxFiles: input.MaxFiles,
 	}, ""
 }

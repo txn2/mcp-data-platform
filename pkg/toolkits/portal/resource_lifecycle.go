@@ -101,21 +101,23 @@ func (t *Toolkit) SetResourceHolds(r ResourceHoldReader) {
 // lookup the caller has to repeat -- and it carries the address as well,
 // because the address is what a caller holding no id looked the file up by.
 type resourceRecord struct {
-	ResourceID  string    `json:"resource_id"`
-	Reference   string    `json:"reference"`
-	URI         string    `json:"uri"`
-	Filename    string    `json:"filename"`
-	DisplayName string    `json:"display_name"`
-	Description string    `json:"description,omitempty"`
-	Tags        []string  `json:"tags,omitempty"`
-	Scope       string    `json:"scope"`
-	ScopeID     string    `json:"scope_id,omitempty"`
-	Path        string    `json:"path"`
-	ContentType string    `json:"content_type"`
-	SizeBytes   int64     `json:"size_bytes"`
-	UploadedBy  string    `json:"uploaded_by,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ResourceID string `json:"resource_id"`
+	Reference  string `json:"reference"`
+	URI        string `json:"uri"`
+	Filename   string `json:"filename"`
+	// OriginalFilename is the name the file was given (#3026).
+	OriginalFilename string    `json:"original_filename,omitempty"`
+	DisplayName      string    `json:"display_name"`
+	Description      string    `json:"description,omitempty"`
+	Tags             []string  `json:"tags,omitempty"`
+	Scope            string    `json:"scope"`
+	ScopeID          string    `json:"scope_id,omitempty"`
+	Path             string    `json:"path"`
+	ContentType      string    `json:"content_type"`
+	SizeBytes        int64     `json:"size_bytes"`
+	UploadedBy       string    `json:"uploaded_by,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // resourceGetOutput is what action=get reports.
@@ -483,20 +485,21 @@ func addressOf(input manageResourceInput) toolkit.ResourceAddress {
 // recordOf renders a resource as get and list report it.
 func recordOf(res *resource.Resource) *resourceRecord {
 	return &resourceRecord{
-		ResourceID:  res.ID,
-		Reference:   knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN(),
-		URI:         res.URI,
-		Filename:    res.Filename,
-		DisplayName: res.DisplayName,
-		Description: res.Description,
-		Tags:        res.Tags,
-		Scope:       string(res.Scope),
-		ScopeID:     res.ScopeID,
-		Path:        res.Path,
-		ContentType: res.MIMEType,
-		SizeBytes:   res.SizeBytes,
-		UploadedBy:  res.UploaderEmail,
-		CreatedAt:   res.CreatedAt,
-		UpdatedAt:   res.UpdatedAt,
+		ResourceID:       res.ID,
+		Reference:        knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN(),
+		URI:              res.URI,
+		Filename:         res.Filename,
+		OriginalFilename: res.OriginalFilename,
+		DisplayName:      res.DisplayName,
+		Description:      res.Description,
+		Tags:             res.Tags,
+		Scope:            string(res.Scope),
+		ScopeID:          res.ScopeID,
+		Path:             res.Path,
+		ContentType:      res.MIMEType,
+		SizeBytes:        res.SizeBytes,
+		UploadedBy:       res.UploaderEmail,
+		CreatedAt:        res.CreatedAt,
+		UpdatedAt:        res.UpdatedAt,
 	}
 }

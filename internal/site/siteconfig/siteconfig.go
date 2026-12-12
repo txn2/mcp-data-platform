@@ -66,6 +66,10 @@ type Config struct {
 	MaxConcurrent        int         `yaml:"max_concurrent_requests"`
 	MaxConcurrentPerSite int         `yaml:"max_concurrent_requests_per_site"`
 	Crawl                CrawlConfig `yaml:"crawl"`
+	// CapturesPerMinute is how many pages one person may have captured in a
+	// minute on each replica, a site's pages and assets together (#2949,
+	// #2980); unset is 10.
+	CapturesPerMinute int `yaml:"captures_per_minute"`
 	// Releases is how many releases an environment keeps, and the sweep that
 	// prunes the rest (#2602).
 	Releases ReleasesConfig `yaml:"releases"`

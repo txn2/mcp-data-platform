@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import type { Site } from "@/api/portal/hooks/sites";
+import type { CaptureBody } from "@/api/portal/hooks/siteContent";
 
 // The mocks of the newer Sites routes (#2636, #2647, #2629, #2630): the name
 // check, a site's traffic and each replica's, a site file's bytes, and
@@ -39,6 +40,16 @@ function totals(requests: number, p95: number) {
 }
 
 const CAPTURED = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+// captureRefusal is the server's refusal of a capture's options (#3029), in
+// its words: a step whose element never appears (".never"), and a
+// clip_selector that matches nothing (".none").
+function captureRefusal(b: CaptureBody): string {
+  const n = (b.steps ?? []).findIndex((s) => "wait_for" in s && s.wait_for === ".never");
+  if (n >= 0) return `step ${n + 1} (wait_for ".never") did not appear within 10 seconds`;
+  if (b.clip_selector === ".none") return `clip_selector ".none" matches no element on the page`;
+  return "";
+}
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 export function siteOpsHandlers(find: (name: string) => Site | undefined, names: () => string[]) {
@@ -82,15 +93,19 @@ export function siteOpsHandlers(find: (name: string) => Site | undefined, names:
       return new HttpResponse(`# ${path}\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }),
     http.post(`${base}/:site/environments/:name/capture`, async ({ params, request }) => {
-      const b = (await request.json()) as { path: string; size: "phone" | "desktop"; full_page: boolean };
+      const b = (await request.json()) as CaptureBody;
       if (b.path.startsWith("/busy")) return HttpResponse.json({ detail: "You have captured 10 pages in the last minute. Try again in 40 seconds." }, { status: 422 });
+      const refused = captureRefusal(b);
+      if (refused) return HttpResponse.json({ detail: refused }, { status: 422 });
       const phone = b.size === "phone";
       const missing = b.path.startsWith("/blog/lunch");
       const failed = missing ? [] : [{ url: "/media/team.jpg", status: 404 }];
+      // #3029: a cropped or scaled picture reports its own pixels; .hero is 400 by 150.
+      const [width, height] = b.output_width ? [b.output_width, Math.round(b.output_width * 0.375)] : b.clip_selector ? [400, 150] : [phone ? 390 : 1280, phone ? 844 : 800];
       return HttpResponse.json({
-        site: params.site, environment: params.name, path: b.path, size: b.size, width: phone ? 390 : 1280, height: phone ? 844 : 800,
+        site: params.site, environment: params.name, path: b.path, size: b.size, width, height,
         page_width: phone && !missing ? 612 : phone ? 390 : 1280, page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
-        not_found: missing, failed, notes: [], image: CAPTURED,
+        not_found: missing, failed, notes: [], image: b.format && b.format !== "png" ? CAPTURED.replace("image/png", `image/${b.format}`) : CAPTURED,
       });
     }),
     http.delete(`${base}/:site/environments/:name`, ({ params }) => {

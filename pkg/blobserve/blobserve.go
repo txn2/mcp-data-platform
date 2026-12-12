@@ -312,7 +312,56 @@ func disposition(ct string, opts Options) string {
 	if name == "" {
 		return kind
 	}
-	return fmt.Sprintf("%s; filename=%q", kind, withExtension(name, ct))
+	return kind + filenameParams(withExtension(name, ct))
+}
+
+// filenameParams is the filename parameters of a Content-Disposition, written
+// as RFC 6266 has them (#3026): a quoted filename every client reads, holding
+// only printable ASCII, and, when the name holds anything else, a filename*
+// carrying the name itself percent-encoded as UTF-8, which a client prefers.
+// The name never reaches the header raw.
+func filenameParams(name string) string {
+	fallback := strings.Map(func(r rune) rune {
+		if r > 0x7e {
+			return '_'
+		}
+		return r
+	}, name)
+	// sanitizeFilename left no quote or backslash, so %q writes the name as
+	// it is, inside quotes.
+	params := fmt.Sprintf("; filename=%q", fallback)
+	if fallback != name {
+		params += "; filename*=UTF-8''" + extValue(name)
+	}
+	return params
+}
+
+// extValue percent-encodes a name as an RFC 8187 ext-value: every byte that
+// is not an attr-char is written as %XX, so nothing in it ends the parameter.
+func extValue(name string) string {
+	const hexDigits = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := range len(name) {
+		c := name[i]
+		if isAttrChar(c) {
+			_ = b.WriteByte(c) // strings.Builder.WriteByte never fails
+			continue
+		}
+		_ = b.WriteByte('%')
+		_ = b.WriteByte(hexDigits[c>>4])
+		_ = b.WriteByte(hexDigits[c&0x0f])
+	}
+	return b.String()
+}
+
+// isAttrChar reports whether c may appear unencoded in an ext-value.
+func isAttrChar(c byte) bool {
+	switch {
+	case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		return true
+	default:
+		return strings.IndexByte("!#$&+-.^_`|~", c) >= 0
+	}
 }
 
 // withExtension gives a name that has no extension the one its content type

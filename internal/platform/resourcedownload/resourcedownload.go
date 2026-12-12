@@ -183,7 +183,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.spend(w, r, target) {
 		return
 	}
-	opts := blobserve.Options{Name: res.Filename, ContentType: res.MIMEType, ModTime: res.UpdatedAt, ForceAttachment: true}
+	opts := blobserve.Options{Name: res.DownloadName(), ContentType: res.MIMEType, ModTime: res.UpdatedAt, ForceAttachment: true}
 	if res.MIMEType != "" && blobserve.ServeRanged(w, r, opts, blobserve.Object{
 		Store: s.objects, Bucket: s.bucket, Key: res.S3Key, Size: res.SizeBytes,
 	}) {

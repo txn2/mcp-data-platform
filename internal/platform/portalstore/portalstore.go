@@ -259,6 +259,9 @@ func NewFromStores(s Stores, embedder embedding.Provider, cfg Config) *Handle {
 		ExternalRoles:     cfg.Personas.IsExternalRoles,
 	})
 	h.toolkit.SetContentRefs(h.declarer)
+	// manage_asset export files through the same lander the export tools
+	// write through (#3001), bound once the resource layer exists.
+	h.toolkit.SetExportLander(h.landing)
 	return h
 }
 

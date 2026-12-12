@@ -271,6 +271,10 @@ type Meter struct {
 	// checkpointAllocated is allocated() at the last step checkpoint that
 	// walked; see checkpoint.
 	checkpointAllocated int64
+	// observe is asked at every step when set (ObserveSteps), and checkAt is
+	// the step the next memory checkpoint is taken at.
+	observe func(*starlark.Thread)
+	checkAt uint64
 }
 
 // NewMeter returns a meter for a run allowed budget bytes; zero or less sets

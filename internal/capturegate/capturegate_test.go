@@ -32,6 +32,26 @@ func TestAllow_TenAMinuteEach(t *testing.T) {
 	assert.NoError(t, (&Gate{taken: map[string][]time.Time{}}).Allow("x"), "a gate with no clock reads the time")
 }
 
+// TestSetPerMinute_TheDeploymentsLimitIsTheOneCounted: a deployment's
+// sites.captures_per_minute replaces the ten, and zero keeps it.
+func TestSetPerMinute_TheDeploymentsLimitIsTheOneCounted(t *testing.T) {
+	g := New()
+	now := time.Now()
+	g.Now = func() time.Time { return now }
+	g.SetPerMinute(3)
+	for range 3 {
+		require.NoError(t, g.Allow("pat"))
+	}
+	err := g.Allow("pat")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "You have captured 3 pages in the last minute.")
+	g.SetPerMinute(-1)
+	for range PerMinute - 3 {
+		require.NoError(t, g.Allow("pat"))
+	}
+	assert.Contains(t, g.Allow("pat").Error(), "captured 10 pages")
+}
+
 func TestTake_OneAtATime(t *testing.T) {
 	g := New()
 	done, err := g.Take(context.Background())

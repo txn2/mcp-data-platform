@@ -159,12 +159,15 @@ type run struct {
 	failures []Failure
 	cut      bool
 	deps     map[string]bool
-	sinkErr  error
-	dataErr  error
-	pageList []any
-	previous map[string]Entry
-	changes  changes
-	held     int64
+	// unreadSeen are the content collections a publish does not read that
+	// the page being rendered read (#3024).
+	unreadSeen map[string]bool
+	sinkErr    error
+	dataErr    error
+	pageList   []any
+	previous   map[string]Entry
+	changes    changes
+	held       int64
 	// liquid is a tree whose pages are templates; compiling one with a build
 	// file, whose fetch reads its URL modules.
 	liquid    bool
@@ -350,6 +353,7 @@ func (r *run) renderAll() (*Index, error) {
 	if err := r.compileAll(index); err != nil {
 		return nil, err
 	}
+	r.checkUnreached(index)
 	if err := r.failed(); err != nil {
 		return nil, err
 	}
@@ -559,6 +563,7 @@ func (r *run) site() sortedMap {
 		}
 		data[name] = c
 	}
+	r.unreadData(data)
 	return sortedMap{
 		"data": data, fieldPages: lazy(r.allPages),
 		fieldTags: lazy(func() any { return r.taxonomy(fieldTags) }), fieldCategories: lazy(func() any { return r.taxonomy(fieldCategories) }),
@@ -584,7 +589,7 @@ func (r *run) allPages() any {
 
 func (r *run) renderInstance(in instance, index *Index) error {
 	r.meter.startPage()
-	r.deps, r.dataErr = map[string]bool{}, nil
+	r.deps, r.unreadSeen, r.dataErr = map[string]bool{}, map[string]bool{}, nil
 	for _, input := range in.inputs {
 		r.dep(input)
 	}
@@ -688,6 +693,7 @@ func (r *run) reportErr(file string, err error) { r.report(failureOf(file, err))
 func (r *run) reportRecord(in instance, err error) {
 	f := failureOf(in.page.src, err)
 	f.Record = r.recordOf(in)
+	f.Message += r.emptyNote()
 	r.report(f)
 }
 

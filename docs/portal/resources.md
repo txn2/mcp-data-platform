@@ -49,7 +49,8 @@ agent's shell, for a file too large for a tool call (#2639), or an external
 service that delivers its output by URL (#2844). `manage_resource
 action=upload_link`, or **Upload > Upload link...** on the Resources page (and
 **Upload link here...** on empty space), makes one for a folder you can write,
-with `content_type` (the type of file it takes), `size_bytes` (the most each
+with `content_type` (the type of file it takes, or `content_types` for several,
+see [A file's type](#a-files-type)), `size_bytes` (the most each
 file may be, at most the upload limit), `max_files` (1 to 100, default 1) and
 `ttl_seconds` (15 minutes by default, at most a day, long enough for a job that
 waits in a queue). It answers `upload_url` on the platform's own origin
@@ -97,6 +98,45 @@ copied from, and `if_exists` decides about a file already there. `action=move` i
 the portal's move, keeping the file's id, history and references. Both are
 audited with the source and the target, and the answer says when the target
 folder is mounted on a site, where the file is then served.
+
+## The name a file was given
+
+A file's address is its name lowercased and cleaned (`SKILL.md` is filed at
+`skill.md`), so two files never differ only by case. The name it was given is
+recorded beside it as `original_filename` (#3026): by a portal upload, a
+`manage_resource` create, a PUT to an upload link, an extract or a copy. It is
+cleaned as the address is apart from lowercasing, so it never carries a path
+(`../Evil.md` is recorded as `Evil.md`), and it is kept only when it differs
+from the address by case alone. `get`, `list`, `fetch` and the Resources page's
+routes report it, and every download offers the file under it: the portal's
+Download, a download link and an old version's download. It reaches the
+`Content-Disposition` header as a quoted ASCII `filename` and, when it is not
+plain ASCII, an RFC 6266 `filename*` encoded value; it is never written there
+raw, and a file is never looked up by it.
+
+## A file's type
+
+A file is filed under one type, checked against its name and its bytes.
+
+- **An upload link for several types** (#3025): `content_types` lists up to 20
+  types in place of `content_type`. Each PUT states its type in `Content-Type`;
+  a PUT that states none, or a generic one, is filed under the type its name and
+  bytes are. A type that is not on the list is refused with 415 naming the list,
+  and nothing is filed, so whoever holds the link chooses only among the types
+  its issuer listed. A type a browser runs (HTML, SVG, JavaScript) is filed
+  through a link only when the issuer listed it.
+- **Extract by extension**: `manage_resource action=extract` takes
+  `content_types_by_extension`, such as `{".svg": "image/svg+xml"}`, so the
+  members with that extension are filed under that type. Each type must agree
+  with its extension (`.png` cannot be `image/svg+xml`); an extension the
+  platform does not know takes only a type a browser does not run.
+- **Changing a type in place**: `manage_resource action=update` with
+  `content_type`, or `PATCH /api/v1/resources/{id}` with `content_type`, changes
+  a file's type without writing a new version of its bytes. The type is checked
+  as a create's declaration is: an SVG filed as `text/plain` can become
+  `image/svg+xml`, and the same on a PNG is refused, naming what the file is.
+  Only someone who can modify the file (its owner, or an administrator) can
+  change its type.
 
 ## Download links
 

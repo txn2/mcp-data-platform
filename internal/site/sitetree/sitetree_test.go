@@ -42,3 +42,22 @@ func TestCollect_ReportsUpToTheLimit(t *testing.T) {
 	empty.Collect(nil, 0)
 	assert.NotNil(t, empty.Files)
 }
+
+// Delta is what a tree changes from another and the paths it no longer holds;
+// ChangedPaths is both as paths.
+func TestDeltaIsWhatATreeChanges(t *testing.T) {
+	base := []site.File{{Path: "a", SHA256: "1"}, {Path: "b", SHA256: "2"}, {Path: "c", SHA256: "3"}, {Path: "e", SHA256: "5", ContentType: "text/plain"}}
+	target := []site.File{{Path: "a", SHA256: "1"}, {Path: "b", SHA256: "9"}, {Path: "d", SHA256: "4"}, {Path: "e", SHA256: "5", ContentType: "text/html"}}
+	changed, removed := Delta(base, target)
+	got := make([]string, 0, len(changed))
+	for _, f := range changed {
+		got = append(got, f.Path)
+	}
+	assert.Equal(t, []string{"b", "d", "e"}, got)
+	assert.Equal(t, []string{"c"}, removed)
+	assert.Equal(t, []string{"c", "b", "d", "e"}, ChangedPaths(base, target))
+	changed, removed = Delta(base, base)
+	assert.Empty(t, changed)
+	assert.NotNil(t, changed, "no change is [], never null")
+	assert.Empty(t, removed)
+}

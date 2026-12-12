@@ -63,6 +63,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptout"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptout/exportrecord"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpace"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttx"
@@ -309,6 +310,10 @@ type Options struct {
 	// Test, when not nil, makes the execution one of the script's tests
 	// (#1939) rather than a run.
 	Test *TestHooks
+	// Profile, when not nil, counts the steps each function spends (#3010):
+	// a draft's and a test's, never a platform run's, since it is asked at
+	// every step. A run stopped at its step limit names its top functions.
+	Profile *scriptprofile.Profile
 	// Handler, when not nil, calls the function it names with its arguments
 	// in place of main(): a request to an endpoint (#2172).
 	Handler *scriptdialect.Handler
@@ -601,6 +606,9 @@ type Result struct {
 	// draft reports so its author sees how close it came to the budget
 	// before a scheduled run does.
 	PeakMemory int64 `json:"peak_memory_bytes"`
+	// StepsByFunction is the functions that spent the most steps, most
+	// first (#3010): a profiled run's (Options.Profile), nil for any other.
+	StepsByFunction []scriptprofile.Function `json:"steps_by_function,omitempty"`
 }
 
 // WriteRecord is one persisting platform.call a run made.
@@ -648,6 +656,11 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	// expensive" apart from "your query took too long". The meter also measures
 	// the run every scriptguard.CheckpointEvery steps on the way there.
 	scriptguard.Attach(thread, host.mem)
+	if opts.Profile != nil {
+		opts.Profile.Begin()
+		scriptprofile.Attach(thread, opts.Profile)
+		host.mem.ObserveSteps(opts.Profile.Step)
+	}
 	host.mem.PaceSteps(thread, opts.MaxSteps, func(th *starlark.Thread) {
 		if opts.overStep(th) {
 			overStep.Store(true)
@@ -680,7 +693,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 	var runErr error
 	if execErr != nil { // classified before the log is read, which then says why
-		runErr = host.upstream.Attribute(classifyExecError(runCtx, execErr, overStep.Load(), opts.MaxSteps), log.Print, ErrStepLimit, ErrTimeout)
+		runErr = host.upstream.Attribute(classifyExecError(runCtx, execErr, overStep.Load(), opts.MaxSteps, opts.Profile.Spent()), log.Print, ErrStepLimit, ErrTimeout)
 	}
 	logText, logTruncated := log.Log()
 	result := &Result{
@@ -699,6 +712,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		RefusedWrite:     host.refused,
 		PeakMemory:       host.mem.Peak(),
 	}
+	result.StepsByFunction = opts.Profile.Top(scriptprofile.TopN)
 	return result, runErr //nolint:wrapcheck // the interpreter's failure, attributed; its backtrace is the message
 }
 
@@ -720,7 +734,7 @@ func watchCancel(ctx context.Context, thread *starlark.Thread, done <-chan struc
 // The step limit is checked before the deadline: a script that burns its step
 // budget may well exceed the wall clock on the way out, and "too expensive" is
 // the actionable half of that pair.
-func classifyExecError(ctx context.Context, err error, overStep bool, maxSteps uint64) error {
+func classifyExecError(ctx context.Context, err error, overStep bool, maxSteps uint64, spent string) error {
 	detail := err.Error()
 	var evalErr *starlark.EvalError
 	if errors.As(err, &evalErr) {
@@ -729,8 +743,8 @@ func classifyExecError(ctx context.Context, err error, overStep bool, maxSteps u
 	failure := &execError{detail: detail, cause: err}
 	switch {
 	case overStep:
-		return fmt.Errorf("halted: %w of %d steps; simplify the script or move the work into SQL: %w",
-			ErrStepLimit, maxSteps, failure)
+		return fmt.Errorf("halted: %w of %d steps;%s simplify the script or move the work into SQL: %w",
+			ErrStepLimit, maxSteps, spent, failure)
 	case ctx.Err() != nil:
 		return fmt.Errorf("halted: %w: %w", ErrTimeout, failure)
 	default:

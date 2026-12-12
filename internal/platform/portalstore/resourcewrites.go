@@ -107,6 +107,7 @@ func (a extractorAdapter) ExtractArchive(
 		ArchiveID: req.ArchiveID, Scope: req.Scope, ScopeID: req.ScopeID, Path: req.Path,
 		Members: req.Members, Filename: req.Filename, Replace: req.Replace,
 		Description: req.Description, Tags: req.Tags, ChangeSummary: req.ChangeSummary, Index: req.Index,
+		Types: req.Types,
 	}, claims)
 	if out == nil {
 		return nil, err //nolint:wrapcheck // the writer's sentence names the archive and what stopped it

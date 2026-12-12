@@ -1,9 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import type { Insight } from "@/api/admin/types";
 
 vi.mock("@/api/admin/hooks", () => ({
   useUpdateInsightStatus: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+}));
+vi.mock("@/api/portal/hooks", () => ({
+  useSearchKnowledgePages: vi.fn(() => ({ data: [] })),
 }));
 
 import { InsightDrawer } from "./InsightDrawer";
@@ -100,5 +103,87 @@ describe("InsightDrawer", () => {
     expect(screen.queryByText("Observed Now")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByText(urn)).toBeInTheDocument();
+  });
+});
+
+// #3022: an applied insight can only be superseded, and a superseded one
+// shows who retired it, what replaced it and that its changeset stands.
+describe("InsightDrawer, applied and superseded insights", () => {
+  const applied = {
+    status: "applied",
+    reviewed_by: "maria@example.com",
+    applied_by: "maria@example.com",
+    applied_at: "2026-11-28T10:03:00Z",
+    changeset_ref: "cs_7f3a21",
+  };
+
+  it("offers Mark superseded on an applied insight instead of Approve and Reject", () => {
+    render(<InsightDrawer insight={insight(applied)} onClose={vi.fn()} userLabels={{}} />);
+
+    expect(screen.getByRole("button", { name: "Mark superseded…" })).toBeEnabled();
+    expect(screen.getByText(/If it is out of date, mark it superseded/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+  });
+
+  it("opens the dialog from the applied insight's footer", () => {
+    render(<InsightDrawer insight={insight(applied)} onClose={vi.fn()} userLabels={{}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark superseded…" }));
+    expect(
+      screen.getByRole("dialog", { name: "Mark this insight superseded" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the supersede, its replacement and the changeset that still stands", () => {
+    render(
+      <InsightDrawer
+        insight={insight({
+          ...applied,
+          status: "superseded",
+          reviewed_at: "2026-12-03T14:20:00Z",
+          review_notes: "Export moved to hourly on Dec 3.",
+          superseded_by: "mcp:knowledge_page:orders-export",
+        })}
+        onClose={vi.fn()}
+        userLabels={{}}
+      />,
+    );
+
+    expect(screen.getByText("Superseded By")).toBeInTheDocument();
+    expect(screen.getByText("Superseded At")).toBeInTheDocument();
+    expect(screen.getByText("Replaced by")).toBeInTheDocument();
+    expect(screen.getByText("(knowledge page)")).toBeInTheDocument();
+    expect(screen.getByText("Export moved to hourly on Dec 3.")).toBeInTheDocument();
+    expect(screen.getByText(/is still\s+applied/)).toBeInTheDocument();
+    expect(screen.getByText("Superseded insights don't come up in search.")).toBeInTheDocument();
+    expect(screen.queryByText("Reviewed By")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark superseded…" })).not.toBeInTheDocument();
+  });
+
+  it("names a replacing insight by its ID", () => {
+    render(
+      <InsightDrawer
+        insight={insight({ ...applied, status: "superseded", superseded_by: "mcp:insight:ins-009" })}
+        onClose={vi.fn()}
+        userLabels={{}}
+      />,
+    );
+
+    expect(screen.getByText("ins-009")).toBeInTheDocument();
+    expect(screen.getByText("(insight)")).toBeInTheDocument();
+  });
+
+  it("leaves out Replaced by when nothing was named", () => {
+    render(
+      <InsightDrawer
+        insight={insight({ ...applied, status: "superseded" })}
+        onClose={vi.fn()}
+        userLabels={{}}
+      />,
+    );
+
+    expect(screen.getByText("Superseded By")).toBeInTheDocument();
+    expect(screen.queryByText("Replaced by")).not.toBeInTheDocument();
   });
 });

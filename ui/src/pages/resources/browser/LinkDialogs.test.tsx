@@ -15,7 +15,7 @@ vi.mock("@/api/resources/links", () => ({
   useUploadLinks: () => api.links,
 }));
 
-import { linkFolder, NewUploadLinkDialog, untilText, UploadLinksDialog } from "./LinkDialogs";
+import { linkFolder, linkTypes, linkTypeText, NewUploadLinkDialog, untilText, UploadLinksDialog } from "./LinkDialogs";
 
 const root: ResourceRoot = {
   key: "user",
@@ -54,7 +54,7 @@ describe("New upload link", () => {
     expect((screen.getByLabelText("Folder in /My Resources") as HTMLInputElement).value).toBe("gpulab/renders");
     const make = screen.getByRole("button", { name: "Make link" }) as HTMLButtonElement;
     expect(make.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("File type"), { target: { value: "image/png" } });
+    fireEvent.change(screen.getByLabelText("File types"), { target: { value: "image/png" } });
     fireEvent.change(screen.getByLabelText("Files"), { target: { value: "4" } });
     fireEvent.change(screen.getByLabelText("Expires after"), { target: { value: "86400" } });
     fireEvent.change(screen.getByLabelText("If a file of that name is already here"), { target: { value: "replace" } });
@@ -75,7 +75,7 @@ describe("New upload link", () => {
 
   it("names a single file when asked, and holds the form until it is complete", () => {
     render(<NewUploadLinkDialog root={{ ...root, target: { scope: "global", scope_id: "" } }} folder="reports" onClose={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("File type"), { target: { value: "text/csv" } });
+    fireEvent.change(screen.getByLabelText("File types"), { target: { value: "text/csv" } });
     fireEvent.click(screen.getByRole("radio", { name: /One file, named/ }));
     expect(screen.getByText("Name the file, or let the service name it.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("File name"), { target: { value: "weekly.csv" } });
@@ -96,7 +96,7 @@ describe("New upload link", () => {
     expect(screen.getByText("Name a folder: a file is filed in a folder, for example renders.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Make link" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Folder in /My Resources"), { target: { value: "/inbox/" } });
-    fireEvent.change(screen.getByLabelText("File type"), { target: { value: "text/csv" } });
+    fireEvent.change(screen.getByLabelText("File types"), { target: { value: "text/csv" } });
     fireEvent.click(screen.getByRole("button", { name: "Make link" }));
     expect(api.create.mutate).toHaveBeenCalledWith(expect.objectContaining({ path: "inbox" }));
   });
@@ -154,17 +154,87 @@ describe("New upload link", () => {
   });
 });
 
+describe("File types (#3025)", () => {
+  it("adds types as chips and sends several as content_types", () => {
+    render(<NewUploadLinkDialog root={root} folder="brand" onClose={vi.fn()} />);
+    const field = screen.getByLabelText("File types");
+    fireEvent.change(field, { target: { value: "image/png" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "Image/JPEG" } });
+    fireEvent.keyDown(field, { key: "," });
+    fireEvent.change(field, { target: { value: "image/png" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getAllByTestId("upload-link-type").map((c) => c.textContent)).toEqual(["image/png", "image/jpeg"]);
+    expect(screen.getByText("Each upload says its type; one not on this list is refused.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "image/svg+xml" } });
+    expect(screen.getByText("image/svg+xml can carry script, so list it only for a service you trust.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Make link" }));
+    const sent = api.create.mutate.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sent.content_types).toEqual(["image/png", "image/jpeg", "image/svg+xml"]);
+    expect(sent).not.toHaveProperty("content_type");
+  });
+
+  it("removes a chip with its button or Backspace, and sends one type as content_type", () => {
+    render(<NewUploadLinkDialog root={root} folder="brand" onClose={vi.fn()} />);
+    const field = screen.getByLabelText("File types");
+    for (const t of ["image/png", "image/jpeg", "application/pdf"]) {
+      fireEvent.change(field, { target: { value: t } });
+      fireEvent.keyDown(field, { key: "Enter" });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Remove image/jpeg" }));
+    fireEvent.keyDown(field, { key: "Backspace" });
+    expect(screen.getAllByTestId("upload-link-type").map((c) => c.textContent)).toEqual(["image/png"]);
+    expect(screen.queryByText(/one not on this list is refused/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Make link" }));
+    const sent = api.create.mutate.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sent.content_type).toBe("image/png");
+    expect(sent.content_types).toBeUndefined();
+  });
+
+  it("adds what was typed when the field loses focus, and refuses an empty list", () => {
+    render(<NewUploadLinkDialog root={root} folder="brand" onClose={vi.fn()} />);
+    const field = screen.getByLabelText("File types");
+    fireEvent.change(field, { target: { value: "  " } });
+    fireEvent.blur(field);
+    expect(screen.queryAllByTestId("upload-link-type")).toHaveLength(0);
+    expect(screen.getByText("Name the type of file the service sends, for example image/png.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "text/csv" } });
+    fireEvent.blur(field);
+    expect(screen.getAllByTestId("upload-link-type").map((c) => c.textContent)).toEqual(["text/csv"]);
+  });
+
+  it("shows every type a link takes once it is made", () => {
+    api.create = {
+      ...api.create,
+      data: { id: "ul-3", upload_url: "https://p/api/v1/resources/uploads/abcdefghijkl", method: "PUT", expires_at: inHours(1), max_bytes: 1024 * 1024, max_files: 2, name_in_url: true },
+    };
+    render(<NewUploadLinkDialog root={root} folder="brand" onClose={vi.fn()} />);
+    expect(screen.getByText(/2 files, .*up to 1 MB each/)).toBeTruthy();
+  });
+
+  it("reads the types of a form and of a listed link", () => {
+    expect(linkTypes({ types: ["image/png", "IMAGE/PNG "], contentType: "image/webp" })).toEqual(["image/png", "image/webp"]);
+    expect(linkTypes({ types: [], contentType: " " })).toEqual([]);
+    expect(linkTypeText({ content_type: "", content_types: ["image/png", "image/svg+xml"] })).toBe("image/png, image/svg+xml");
+    expect(linkTypeText({ content_type: "application/pdf" })).toBe("application/pdf");
+    expect(linkTypeText({ content_type: "application/pdf", content_types: [] })).toBe("application/pdf");
+  });
+});
+
 describe("Upload links", () => {
   const rows = [
     { id: "a", scope: "user", path: "gpulab/renders", content_type: "image/png", max_bytes: 1, max_files: 4, files_used: 1, created_at: "", expires_at: inHours(5) },
     { id: "b", scope: "user", path: "reports", filename: "weekly.csv", content_type: "text/csv", max_bytes: 1, max_files: 1, files_used: 0, created_at: "", expires_at: inHours(0.2) },
+    { id: "c", scope: "user", path: "brand", content_type: "", content_types: ["image/png", "image/jpeg", "image/svg+xml"], max_bytes: 1, max_files: 20, files_used: 2, created_at: "", expires_at: inHours(23) },
   ];
 
   it("lists the open links and revokes one after asking", () => {
     api.links = { data: rows, isLoading: false, error: null };
     render(<UploadLinksDialog onClose={vi.fn()} onNew={vi.fn()} />);
     const found = screen.getAllByTestId("upload-link-row");
-    expect(found).toHaveLength(2);
+    expect(found).toHaveLength(3);
+    expect(within(found[2]!).getByText("image/png, image/jpeg, image/svg+xml")).toBeTruthy();
+    expect(within(found[0]!).getByText("image/png")).toBeTruthy();
     expect(within(found[0]!).getByText("/My Resources/gpulab/renders")).toBeTruthy();
     expect(within(found[0]!).getByText("1 of 4 filed")).toBeTruthy();
     expect(within(found[1]!).getByText("/My Resources/reports/weekly.csv")).toBeTruthy();

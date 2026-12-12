@@ -130,6 +130,12 @@ type manageResourceInput struct {
 	TTLSeconds int   `json:"ttl_seconds,omitempty"`
 	// MaxFiles is how many files an upload link takes (#2844).
 	MaxFiles int `json:"max_files,omitempty"`
+	// ContentTypes is the list of types an upload link takes, each PUT
+	// stating its own (#3025).
+	ContentTypes []string `json:"content_types,omitempty"`
+	// ContentTypesByExtension is the type an extract files members under by
+	// their extension (#3025).
+	ContentTypesByExtension map[string]string `json:"content_types_by_extension,omitempty"`
 	// Expires is a download link's kind (#2847): single_download or 6h.
 	Expires string `json:"expires,omitempty"`
 }
@@ -141,16 +147,19 @@ type manageResourceInput struct {
 // cannot be handed to the next call is a write the caller has to go looking
 // for.
 type resourceOutput struct {
-	ResourceID  string `json:"resource_id"`
-	Reference   string `json:"reference"`
-	URI         string `json:"uri"`
-	Filename    string `json:"filename"`
-	DisplayName string `json:"display_name"`
-	Scope       string `json:"scope"`
-	ScopeID     string `json:"scope_id,omitempty"`
-	Path        string `json:"path"`
-	ContentType string `json:"content_type"`
-	SizeBytes   int64  `json:"size_bytes"`
+	ResourceID string `json:"resource_id"`
+	Reference  string `json:"reference"`
+	URI        string `json:"uri"`
+	Filename   string `json:"filename"`
+	// OriginalFilename is the name the file was given, kept beside the
+	// lowercased address (#3026).
+	OriginalFilename string `json:"original_filename,omitempty"`
+	DisplayName      string `json:"display_name"`
+	Scope            string `json:"scope"`
+	ScopeID          string `json:"scope_id,omitempty"`
+	Path             string `json:"path"`
+	ContentType      string `json:"content_type"`
+	SizeBytes        int64  `json:"size_bytes"`
 	// IndexPolicy is how search indexes the file (#2111): full, metadata, or
 	// none, in which case it is listed in its folder but not ranked itself.
 	IndexPolicy string `json:"index_policy,omitempty"`
@@ -253,7 +262,7 @@ func (t *Toolkit) handleCreateResource(
 
 	res, err := t.resourceWriter.Create(ctx, resource.NewResource{
 		Scope: scope, ScopeID: scopeID,
-		Path: input.Path, Filename: filename,
+		Path: input.Path, Filename: filename, OriginalFilename: input.Filename,
 		DisplayName: input.DisplayName, Description: input.Description,
 		Tags:    normalizeTags(input.Tags),
 		Content: bytes.NewReader(data), MIMEType: mimeType, DeclaredMIMEType: input.ContentType,
@@ -515,19 +524,20 @@ func parseResourceReference(reference string) (string, error) {
 // resourceReport renders a written resource as the tool reports it.
 func resourceReport(res *resource.Resource, version int, message string) resourceOutput {
 	return resourceOutput{
-		ResourceID:  res.ID,
-		Reference:   knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN(),
-		URI:         res.URI,
-		Filename:    res.Filename,
-		DisplayName: res.DisplayName,
-		Scope:       string(res.Scope),
-		ScopeID:     res.ScopeID,
-		Path:        res.Path,
-		ContentType: res.MIMEType,
-		SizeBytes:   res.SizeBytes,
-		IndexPolicy: res.IndexPolicy,
-		Version:     version,
-		Message:     message,
+		ResourceID:       res.ID,
+		Reference:        knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN(),
+		URI:              res.URI,
+		Filename:         res.Filename,
+		OriginalFilename: res.OriginalFilename,
+		DisplayName:      res.DisplayName,
+		Scope:            string(res.Scope),
+		ScopeID:          res.ScopeID,
+		Path:             res.Path,
+		ContentType:      res.MIMEType,
+		SizeBytes:        res.SizeBytes,
+		IndexPolicy:      res.IndexPolicy,
+		Version:          version,
+		Message:          message,
 	}
 }
 

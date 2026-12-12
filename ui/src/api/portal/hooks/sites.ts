@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
 import type { ApprovalRequest } from "./approvals";
 import type { ContentStatus, FolderBody, SiteMedia } from "./siteContent";
-import type { EnvironmentStatus } from "./siteOps";
+import type { EnvironmentStatus, PartWarning } from "./siteOps";
 import type { Routing } from "./siteRouting";
 
 // Sites (#2559, #2604, #2617, #2619): agents and the people who manage a site
@@ -19,7 +19,7 @@ import type { Routing } from "./siteRouting";
 /** The working copy: every publish, copy and edit lands here. */
 export const DEV_ENVIRONMENT = "dev";
 
-export interface SiteEnvironment {
+export interface SiteEnvironment extends PartWarning {
   name: string;
   release: number;
   /** A promotion by someone who is not an administrator waits in Approvals: the rule before who_may_release, turned off and never on (#2938). */

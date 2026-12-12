@@ -336,6 +336,21 @@ Use the `list_changesets` action to find an entity's changesets without already 
 
 Each entry returns `changeset_id`, `created_at`, `applied_by`, `change_type`, `source_insight_ids`, the current `rolled_back` status, and the same `revertible` boolean (plus `unrevertible_change_types` when `false`) the apply response carries.
 
+### Supersede
+
+`supersede` retires insights that are `pending` or `applied` as `superseded` (#3022). It takes `insight_ids`, an optional `superseded_by` (the replacement: `mcp:insight:<id>` or `mcp:knowledge_page:<id or slug>`, which must exist) and optional `review_notes`, and needs the same permission as `reject`.
+
+```json
+{
+  "action": "supersede",
+  "insight_ids": ["a1b2c3d4e5f6"],
+  "superseded_by": "mcp:knowledge_page:orders-export",
+  "review_notes": "The export moved to hourly."
+}
+```
+
+It is how an applied fact that went out of date is retired without undoing what it wrote. The changeset an applied insight produced stays applied, with the text it wrote and any hand edits since, and `rollback` still undoes it. A superseded insight leaves `search`; `fetch` of it still answers, to everyone who could read it while it was applied, with `status: superseded`, `superseded_by` and a line in its body naming the replacement. Who superseded it, when, and the note are its review fields (`reviewed_by`, `reviewed_at`, `review_notes`), which the portal's review queue shows; the queue supersedes with `PUT /api/v1/admin/knowledge/insights/{id}/status` and `{"status": "superseded", "superseded_by": ..., "review_notes": ...}`. An approved insight that was never applied is still rejected rather than superseded.
+
 ## Rollback
 
 A changeset can be rolled back through either the `apply_knowledge` MCP tool or the [Admin REST API](admin-api.md). Both paths use the same revert engine.

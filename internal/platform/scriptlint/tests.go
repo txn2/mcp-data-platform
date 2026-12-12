@@ -88,7 +88,7 @@ func (l *linter) constantAssertions(test syntax.Stmt) {
 		if id, ok := dot.X.(*syntax.Ident); !ok || id.Name != scriptrun.AssertName {
 			return true
 		}
-		compared := map[string]int{"eq": 2, "ne": 2, "contains": 2, "true": 1}[dot.Name.Name]
+		compared := map[string]int{"eq": 2, "ne": 2, "contains": 2, "lt": 2, "true": 1}[dot.Name.Name]
 		if compared == 0 || len(call.Args) < compared {
 			return true
 		}

@@ -70,7 +70,9 @@ export interface ScriptVersion {
 
 // ScriptVersionTests is a saved version's test report.
 export interface ScriptVersionTests {
-  tests: { name: string; passed: boolean; line?: number; failure?: string; not_run?: boolean }[];
+  // steps is the interpreter steps each test's execution spent (#3010),
+  // absent in a report kept before steps were counted.
+  tests: { name: string; passed: boolean; line?: number; failure?: string; not_run?: boolean; steps?: number }[];
   passed: number;
   failed: number;
   coverage: { statements: number; covered: number; percent: number; missed_lines: number[] };

@@ -121,12 +121,15 @@ func (t *Toolkit) handleListCollections(ctx context.Context, input manageAssetIn
 		return toolkit.ErrorResult("failed to list collections: " + err.Error()), nil, nil
 	}
 
-	if collections == nil {
-		collections = []portal.Collection{}
+	// Each collection carries its sections with their item counts, so one
+	// holding items never reads as empty (#3017).
+	listed, err := t.listedCollections(ctx, collections)
+	if err != nil {
+		return toolkit.ErrorResult("failed to list collections: " + err.Error()), nil, nil
 	}
 
 	return toolkit.JSONResultTyped(map[string]any{
-		"collections": collections,
+		"collections": listed,
 		fieldTotal:    total,
 	})
 }

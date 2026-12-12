@@ -26,13 +26,17 @@ import (
 // different places -- a multipart form, a tool call -- and reporting a bad
 // folder path as a form error or as a tool result is theirs to decide.
 type NewResource struct {
-	Scope       Scope
-	ScopeID     string
-	Path        string
-	Filename    string
-	DisplayName string
-	Description string
-	Tags        []string
+	Scope    Scope
+	ScopeID  string
+	Path     string
+	Filename string
+	// OriginalFilename is the name the caller gave the file, before the address
+	// lowercased it (#3026). It is recorded through OriginalName, so only a
+	// spelling of Filename is kept; empty records none.
+	OriginalFilename string
+	DisplayName      string
+	Description      string
+	Tags             []string
 	// Content is the bytes to store, and MIMEType the type they are stored
 	// under. It is a reader rather than a slice because the upload route hands
 	// over the multipart part itself, so a file crosses the platform without
@@ -120,7 +124,7 @@ func insertResource(ctx context.Context, deps Deps, claims *Claims, in NewResour
 	}
 	res := Resource{
 		ID: id, Scope: in.Scope, ScopeID: in.ScopeID,
-		Path: in.Path, Filename: in.Filename,
+		Path: in.Path, Filename: in.Filename, OriginalFilename: in.GivenName(),
 		DisplayName: in.DisplayName, Description: in.Description,
 		MIMEType: in.MIMEType, SizeBytes: stored.size,
 		S3Key: s3Key, URI: uri, Tags: in.Tags,

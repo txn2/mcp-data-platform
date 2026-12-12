@@ -1,6 +1,7 @@
 // Package ephttp is the HTTP surface of endpoints (#2174): every request to
 // /endpoints/{name}/... and the bot check a bot_check one is answered behind
-// (/botcheck/challenge and /botcheck/solver.js).
+// (/botcheck/challenge, /environments/{env}/botcheck/challenge and
+// /botcheck/solver.js).
 //
 // An authenticated endpoint answers a platform API key or a browser session
 // its callers list names, and the identity the platform found is what the
@@ -154,7 +155,9 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.Handle(EnvironmentPrefix+"{env}"+PathPrefix+"{name}/{rest...}", h)
 	mux.HandleFunc("GET "+challengePath, h.challenge)
 	mux.HandleFunc("OPTIONS "+challengePath, h.challenge)
-	mux.HandleFunc("GET "+solverPath, solver)
+	mux.HandleFunc("GET "+EnvironmentPrefix+"{env}"+challengePath, h.challenge)
+	mux.HandleFunc("OPTIONS "+EnvironmentPrefix+"{env}"+challengePath, h.challenge)
+	mux.HandleFunc("GET "+solverPath, ServeSolver)
 }
 
 // Raw serves a request under /endpoints/ whose path has an empty or a dot
@@ -368,7 +371,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, t *eprun.Target)
 	case epbinding.AuthPublic:
 		return h.optional(r, t), true
 	case epbinding.AuthBotCheck:
-		if !h.checked(w, r, b) {
+		if !h.checked(w, r, t) {
 			return nil, false
 		}
 		return h.optional(r, t), true
@@ -381,11 +384,12 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, t *eprun.Target)
 
 // checked reports whether a bot_check endpoint's request passed its check,
 // writing the refusal when it did not.
-func (h *Handler) checked(w http.ResponseWriter, r *http.Request, b *epbinding.Binding) bool {
+func (h *Handler) checked(w http.ResponseWriter, r *http.Request, t *eprun.Target) bool {
+	b := t.Binding
 	if !b.Checks(r.Method) {
 		return true
 	}
-	err := h.Checker.Verify(r.Context(), b.BotCheck, b.Name, r.Header.Get(HeaderBotCheck))
+	err := h.Checker.Verify(r.Context(), b.BotCheck, checkScope(t), r.Header.Get(HeaderBotCheck))
 	switch {
 	case botcheck.Refusal(err):
 		h.refused(b, eprefusal.ReasonBotCheck)
@@ -589,51 +593,6 @@ func tooMany(w http.ResponseWriter, r *http.Request, rpm int) {
 	httpobs.MarkRateLimited(r, httpobs.LimiterEndpoint)
 	w.Header().Set("Retry-After", strconv.Itoa(max(1, (60+rpm-1)/rpm)))
 	httpjson.WriteError(w, http.StatusTooManyRequests, "too many requests to this endpoint; wait and send it again")
-}
-
-// challenge issues the challenge of the bot check a bot_check endpoint names,
-// answering the cross-origin request a page on an allowed origin sends for
-// it.
-func (h *Handler) challenge(w http.ResponseWriter, r *http.Request) {
-	t, ok := h.resolve(w, r, r.URL.Query().Get("endpoint"), "")
-	if !ok {
-		return
-	}
-	b := t.Binding
-	if b.AuthMode != epbinding.AuthBotCheck {
-		httpjson.WriteError(w, http.StatusNotFound, "no bot_check endpoint has this name")
-		return
-	}
-	if !cors(w, r, b, t.Form, h.siteOrigin(r, t)) {
-		return
-	}
-	if r.Method == http.MethodOptions {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	// A challenge is a bucket of its own at the endpoint's rate, so fetching
-	// one does not spend the request it guards.
-	if !h.endpointLimits.allow(b.Name, b.RateLimit, challengeKey) {
-		tooMany(w, r, b.RateLimit)
-		return
-	}
-	ch, err := h.Checker.Issue(r.Context(), b.BotCheck, b.Name)
-	if err != nil {
-		slog.WarnContext(r.Context(), "endpoint: issuing a bot check challenge failed", logKeyError, logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "a bot check challenge could not be issued")
-		return
-	}
-	w.Header().Set(headerCacheControl, "no-store")
-	httpjson.WriteJSON(w, http.StatusOK, ch)
-}
-
-// solver serves the browser script a page answers a bot check with.
-func solver(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set(headerCacheControl, "public, max-age=3600")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	_, _ = w.Write(botcheck.SolverJS)
 }
 
 // limiters is one token-bucket limiter per endpoint, rebuilt when the

@@ -269,6 +269,7 @@ function HandlerItem({
         />
         <HandlerTypeBadge type={handler.type} />
         <span className="min-w-0 flex-1 truncate">{handlerTarget(handler)}</span>
+        <HandlerEnvironmentTag handler={handler} />
         <HandlerState handler={handler} />
       </button>
       <CannotRun handler={handler} />
@@ -282,6 +283,19 @@ function HandlerItem({
         </div>
       )}
     </li>
+  );
+}
+
+// HandlerEnvironmentTag names the environment a handler runs in (#3030), so
+// the same schedule in dev and in prod reads as two rows. A handler of a
+// script no application holds has none and shows none.
+function HandlerEnvironmentTag({ handler }: { handler: HandlerDetail }) {
+  const env = String(handler.environment ?? "");
+  if (!env) return null;
+  return (
+    <Badge variant="info" data-testid="handler-environment">
+      {env}
+    </Badge>
   );
 }
 

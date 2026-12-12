@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -200,25 +201,31 @@ func TestIssue2949_NoAccessIsNoSite(t *testing.T) {
 	}
 }
 
-// TestIssue2949_APersonCapturesInThePortal, up to ten pages a minute.
+// TestIssue2949_APersonCapturesInThePortal, up to the deployment's captures
+// a minute (sites.captures_per_minute, ten unless set): the capture past it is
+// refused, naming the limit it counted to.
 func TestIssue2949_APersonCapturesInThePortal(t *testing.T) {
 	s := site2949(t, keyPeer2604)
 	base := replicas(t)[0].base
-	refusal := ""
-	for i := range 12 {
+	refusal, captured := "", 0
+	for i := range 102 {
 		status, got := restOn2559(t, base, keyPeer2604, http.MethodPost, s.path("/environments/dev/capture"), map[string]any{"path": "/", "size": "phone", "full_page": false})
 		if status != http.StatusOK {
 			refusal = asJSON(got)
 			break
 		}
+		captured++
 		if i == 0 {
 			if pic, _ := got["image"].(string); !strings.HasPrefix(pic, "data:image/png;base64,") || got["wider_than_screen"] != true || got["width"] != float64(390) {
 				t.Errorf("captured: %.40v %v %v", got["image"], got["wider_than_screen"], got["width"])
 			}
 		}
 	}
-	if !strings.Contains(refusal, "You have captured 10 pages in the last minute. Try again in ") {
-		t.Errorf("twelve captures ended with %q", refusal)
+	// The person's other captures of this minute count too, so the limit is
+	// at least what this loop drew.
+	limit := 0
+	if _, err := fmt.Sscanf(refusal[strings.Index(refusal, "You have")+1:], "ou have captured %d pages in the last minute.", &limit); err != nil || limit < captured || captured == 0 {
+		t.Errorf("%d captures ended with %q", captured, refusal)
 	}
 }
 

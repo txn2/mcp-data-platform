@@ -1,6 +1,7 @@
 import type { Folder, Resource, ResourceSort } from "@/api/resources/types";
 import { parentPath, segments } from "../parts/tree";
 import { compareNames, compareOrdinal } from "@/lib/sortByName";
+import { listedName } from "../shared";
 
 /**
  * One row of the listing: a folder or a file. They are one type because the
@@ -70,7 +71,7 @@ export function hasSubfolders(folders: Folder[], path: string, subfolders?: numb
 
 /** The files a listing returned, as rows. */
 export function fileEntries(resources: Resource[]): Entry[] {
-  return resources.map((r) => ({ kind: "file", key: r.id, name: r.display_name, resource: r }));
+  return resources.map((r) => ({ kind: "file", key: r.id, name: listedName(r), resource: r }));
 }
 
 /**

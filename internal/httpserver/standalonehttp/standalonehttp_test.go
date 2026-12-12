@@ -319,3 +319,22 @@ func TestReferenceOrigin_FollowsTheConfiguredBase(t *testing.T) {
 	assert.Equal(t, "internal.example:8080", referenceOrigin(req, "").Host)
 	assert.Nil(t, referenceOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", http.NoBody), "::bad"))
 }
+
+// TestStandalone_AVersionIsReadThroughItsVersionContentRoute holds #3001: one
+// version of an asset is exported from the version's own content route.
+func TestStandalone_AVersionIsReadThroughItsVersionContentRoute(t *testing.T) {
+	var asked string
+	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Path
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="Sales v2.html"`)
+		_, _ = io.WriteString(w, "<html><body><h1>Version two</h1></body></html>")
+	})
+	mux := http.NewServeMux()
+	New(Deps{Routes: routes}).Mount(mux)
+	rec := get(t, mux, "/api/v1/portal/assets/a1/versions/2/standalone")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "/api/v1/portal/assets/a1/versions/2/content", asked)
+	assert.Contains(t, rec.Body.String(), "Version two")
+	assert.Contains(t, rec.Header().Get("Content-Disposition"), `filename="Sales v2.html"`)
+}

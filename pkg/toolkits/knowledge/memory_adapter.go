@@ -23,6 +23,8 @@ const (
 	// so memory_capture and this adapter agree on where review state lives.
 	metaKeyInsightStatus = memory.MetaKeyInsightStatus
 	metaKeyChangesetRef  = "changeset_ref"
+	// metaKeySupersededBy is what replaced a superseded insight (#3022).
+	metaKeySupersededBy = "superseded_by"
 	// metaKeyLegacyStatus is the original review status of an insight migrated
 	// from knowledge_insights (migration 000031); those rows carry no
 	// insight_status, so this is the pending source for migrated candidates.
@@ -480,6 +482,28 @@ func (a *memoryInsightAdapter) ReturnToReview(ctx context.Context, id, rolledBac
 	return true, nil
 }
 
+// MarkSuperseded retires one insight as superseded (#3022), recording who
+// did it, when, the note and what replaced it in one write. The changeset an
+// applied insight produced is not touched, and its application record
+// (applied_by, applied_at, changeset_ref) is kept, since the metadata write is
+// a merge.
+func (a *memoryInsightAdapter) MarkSuperseded(ctx context.Context, id string, r Retirement) error {
+	meta := map[string]any{
+		metaKeyReviewedBy:    r.By,
+		metaKeyReviewNotes:   r.Notes,
+		metaKeyReviewedAt:    time.Now().UTC().Format(time.RFC3339Nano),
+		metaKeyInsightStatus: StatusSuperseded,
+		metaKeySupersededBy:  r.SupersededBy,
+	}
+	if err := a.store.Update(ctx, id, memory.RecordUpdate{
+		Status:   mapInsightStatusToMemory(StatusSuperseded),
+		Metadata: meta,
+	}); err != nil {
+		return fmt.Errorf("superseding insight: %w", err)
+	}
+	return nil
+}
+
 // Supersede marks older insights for an entity as superseded by a newer one.
 func (a *memoryInsightAdapter) Supersede(ctx context.Context, entityURN, excludeID string) (int, error) {
 	// List active records for this entity. Scoped to the knowledge dimension
@@ -659,6 +683,7 @@ func extractInsightMetadata(meta map[string]any, insight *Insight) {
 	extractMetadataString(meta, metaKeyReviewNotes, &insight.ReviewNotes)
 	extractMetadataString(meta, colAppliedBy, &insight.AppliedBy)
 	extractMetadataString(meta, metaKeyChangesetRef, &insight.ChangesetRef)
+	extractMetadataString(meta, metaKeySupersededBy, &insight.SupersededBy)
 	extractMetadataTime(meta, metaKeyReviewedAt, &insight.ReviewedAt)
 	extractMetadataTime(meta, metaKeyAppliedAt, &insight.AppliedAt)
 

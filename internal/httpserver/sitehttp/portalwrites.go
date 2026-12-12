@@ -425,6 +425,7 @@ func (a *portalAPI) setEnvironment(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
+	a.ops().MarkUnmatched(r.Context(), out.Site)
 	view, err := a.fullView(r.Context(), c, out.Site)
 	if err != nil {
 		fail(w, r, err)

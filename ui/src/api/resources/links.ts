@@ -13,6 +13,8 @@ export interface UploadLink {
   path: string;
   filename?: string;
   content_type: string;
+  /** The types a link issued for several takes, each PUT stating its own (#3025). */
+  content_types?: string[];
   max_bytes: number;
   max_files: number;
   files_used: number;
@@ -37,7 +39,10 @@ export interface NewUploadLink {
   scope_id?: string;
   path: string;
   filename?: string;
-  content_type: string;
+  /** The one type every file is filed as; absent when content_types is sent. */
+  content_type?: string;
+  /** Several types, each PUT stating its own in Content-Type (#3025). */
+  content_types?: string[];
   size_bytes: number;
   max_files: number;
   ttl_seconds: number;

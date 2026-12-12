@@ -115,6 +115,8 @@ var ActionEnums = map[string][]string{
 		"locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share",
 		"create_collection", "list_collections", "get_collection", "update_collection",
 		"delete_collection", "set_sections",
+		// A collection's items without its sections (#3017).
+		"add_to_collection", "remove_from_collection",
 		// The caller's library (#2504, #2509) and the Verified badge (#2503).
 		"list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify",
 		// The version readers are served (#2510).
@@ -123,6 +125,8 @@ var ActionEnums = map[string][]string{
 		"list_views", "run_view",
 		// Drawing an asset as a reader sees it (#2980).
 		"capture",
+		// Filing it as a PDF or one self-contained file (#3001).
+		"export",
 	},
 	"manage_feedback": {"create", verbList, verbGet, "reply", "resolve", "request_validation", "respond_validation", "edit", verbDelete, "report"},
 	toolMemoryManage:  {"update", "forget", verbList, "review_stale", "review_duplicates", "consolidate"},

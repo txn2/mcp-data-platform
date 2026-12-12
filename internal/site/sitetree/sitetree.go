@@ -3,6 +3,7 @@
 package sitetree
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -145,4 +146,34 @@ func (t *TreeMatches) CollectFrom(found []*FileMatches, offset, limit int) {
 	if more {
 		t.Truncated, t.NextOffset = true, offset+reported
 	}
+}
+
+// Delta is what target changes from base, and the paths it no longer holds.
+func Delta(base, target []site.File) (changed []site.File, removed []string) {
+	before := make(map[string]site.File, len(base))
+	for _, f := range base {
+		before[f.Path] = f
+	}
+	changed = []site.File{}
+	for _, f := range target {
+		if prior, ok := before[f.Path]; !ok || prior.SHA256 != f.SHA256 || prior.ContentType != f.ContentType {
+			changed = append(changed, f)
+		}
+		delete(before, f.Path)
+	}
+	for p := range before {
+		removed = append(removed, p)
+	}
+	slices.Sort(removed)
+	return changed, removed
+}
+
+// ChangedPaths is every source path that differs between two trees.
+func ChangedPaths(base, target []site.File) []string {
+	changed, removed := Delta(base, target)
+	out := removed
+	for _, f := range changed {
+		out = append(out, f.Path)
+	}
+	return out
 }

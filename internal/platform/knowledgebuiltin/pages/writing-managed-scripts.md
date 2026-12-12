@@ -176,6 +176,13 @@ branch with `testing.answer(tool, args, error = {...})`.
   gateway fills it when the request is sent. `platform.environment()` names
   the environment for a label or a log line; choose a connection by variable,
   never by testing the environment's name.
+- **A run that hits its step limit is reshaped, not retried.** A draft
+  answers `steps_by_function`: the functions that spent the most steps, each
+  one's own and not what it calls, and a draft stopped at the limit names them
+  in its error. The work in the top one usually belongs in SQL, or in a dict
+  built once instead of a list searched in a loop. A test bounds a function's
+  cost with `assert.lt(testing.steps(), 50000)`, and `command=test` lists the
+  functions every test together spent the most steps in.
 - **A truncated query result fails the run** rather than returning a partial
   answer. Aggregate in SQL, or narrow the query.
 - **`platform.query` is the read tool.** A statement that modifies state is

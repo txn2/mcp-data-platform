@@ -13,6 +13,7 @@ import { LabeledBlock, MetaField, MetaGrid } from "./fields";
 import { confidenceVariant, formatCategory } from "./helpers";
 import { InsightLifecycle, InsightTables } from "./insightSections";
 import { ObservedEntities } from "./ObservedEntities";
+import { SupersedeDialog } from "./SupersedeDialog";
 
 export function InsightDrawer({
   insight,
@@ -42,11 +43,13 @@ export function InsightDrawer({
       onClose={onClose}
       busy={updateStatus.isPending}
       footer={
-        <ReviewActions
+        <DrawerFooter
+          insight={insight}
           notes={reviewNotes}
           onNotes={setReviewNotes}
           pending={updateStatus.isPending}
           onAction={handleAction}
+          onSuperseded={onClose}
         />
       }
     >
@@ -98,6 +101,69 @@ export function InsightDrawer({
       <InsightTables insight={insight} />
       <InsightLifecycle insight={insight} userLabels={userLabels} />
     </DrawerShell>
+  );
+}
+
+// DrawerFooter is what a reviewer can do with the insight in its status: a
+// pending one is approved or rejected; an applied one can be marked
+// superseded when it goes out of date (#3022); a superseded one is only read.
+function DrawerFooter({
+  insight,
+  notes,
+  onNotes,
+  pending,
+  onAction,
+  onSuperseded,
+}: {
+  insight: Insight;
+  notes: string;
+  onNotes: (v: string) => void;
+  pending: boolean;
+  onAction: (status: string) => void;
+  onSuperseded: () => void;
+}) {
+  if (insight.status === "applied") {
+    return <AppliedActions insightId={insight.id} onSuperseded={onSuperseded} />;
+  }
+  if (insight.status === "superseded") {
+    return (
+      <p className="text-sm text-muted-foreground">Superseded insights don&apos;t come up in search.</p>
+    );
+  }
+  return <ReviewActions notes={notes} onNotes={onNotes} pending={pending} onAction={onAction} />;
+}
+
+// AppliedActions offers the one decision left on an applied insight: marking
+// it superseded, which takes it out of search and leaves its changeset applied.
+function AppliedActions({
+  insightId,
+  onSuperseded,
+}: {
+  insightId: string;
+  onSuperseded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        This insight is applied. If it is out of date, mark it superseded: it leaves search, and
+        the text it added stays where it is.
+      </p>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Mark superseded…
+      </Button>
+      {open && (
+        <SupersedeDialog
+          insightId={insightId}
+          open={open}
+          onOpenChange={setOpen}
+          onDone={() => {
+            setOpen(false);
+            onSuperseded();
+          }}
+        />
+      )}
+    </div>
   );
 }
 

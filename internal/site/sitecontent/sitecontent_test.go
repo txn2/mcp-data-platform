@@ -508,3 +508,23 @@ func TestLoop(t *testing.T) {
 	close(stop)
 	l.Run(t.Context(), stop)
 }
+
+// The collections a publish checks a release without are named from the
+// folder's listing (#3024), none when nothing is content.
+func TestCollectionsAreNamedFromTheListing(t *testing.T) {
+	w := newWorld(t)
+	w.folder["authors/jo.json"] = `{"name":"Jo"}`
+	st := &site.Site{ID: "s1"}
+	names, err := w.r.Collections(context.Background(), st, "dev")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"authors", "posts"}, names)
+
+	w.mounts[0].Content = false
+	names, err = w.r.Collections(context.Background(), st, "dev")
+	require.NoError(t, err)
+	assert.Empty(t, names)
+
+	w.down = errors.New("down")
+	_, err = w.r.Collections(context.Background(), st, "dev")
+	require.Error(t, err)
+}

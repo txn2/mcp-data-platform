@@ -32,6 +32,20 @@ let links = [
     created_at: inHours(-2),
     expires_at: inHours(0.2),
   },
+  // A link for several types, each PUT stating its own (#3025).
+  {
+    id: "ul-brand",
+    scope: "user",
+    scope_id: "dev-user",
+    path: "brand",
+    content_type: "",
+    content_types: ["image/png", "image/jpeg", "image/svg+xml"],
+    max_bytes: 10 * 1024 * 1024,
+    max_files: 20,
+    files_used: 2,
+    created_at: inHours(-1),
+    expires_at: inHours(23),
+  },
 ];
 
 export const resourceLinkHandlers = [

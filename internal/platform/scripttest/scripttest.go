@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -77,6 +78,9 @@ type Result struct {
 	// alike: an answer declared for a tool that declares no answer contract,
 	// which nothing checked.
 	Notes []string `json:"notes,omitempty"`
+	// Steps is the interpreter steps the test's execution spent, the
+	// statement coverage instrumentation's own taken off (#3010).
+	Steps uint64 `json:"steps"`
 }
 
 // Coverage is the statements the tests reached.
@@ -96,6 +100,10 @@ type Report struct {
 	// Unread is every output the tests' executions produced that no test
 	// read (#1952), as output "weekly" column "region".
 	Unread []string `json:"unread"`
+	// StepsByFunction is the script's and its libraries' functions that
+	// spent the most steps across every test, most first (#3010); the tests
+	// themselves are left out.
+	StepsByFunction []scriptprofile.Function `json:"steps_by_function"`
 }
 
 // OK reports whether the source has tests and every one passed.
@@ -120,7 +128,7 @@ func Run(ctx context.Context, req Request) (*Report, error) {
 	}
 	cover := scriptdialect.NewCoverage()
 	read := newReads()
-	seen := tally{cover: cover, reads: read}
+	seen := tally{cover: cover, reads: read, profile: testProfile(req.Name)}
 	report := &Report{Tests: []Result{}}
 	for _, name := range scriptdialect.Tests(file) {
 		res := runOne(ctx, req, name, replays[name], seen)
@@ -140,14 +148,27 @@ func Run(ctx context.Context, req Request) (*Report, error) {
 		Percent: cover.Percent(), MissedLines: missed,
 	}
 	report.Unread = read.unread()
+	report.StepsByFunction = seen.profile.Top(scriptprofile.TopN)
 	return report, nil
+}
+
+// testProfile is the profile every test of a source adds to, which leaves the
+// tests and each module's own code out: what they spend is the test's, not
+// the script's.
+func testProfile(name string) *scriptprofile.Profile {
+	p := scriptprofile.New(name)
+	p.Skip = func(f scriptprofile.Function) bool {
+		return scriptprofile.IsToplevel(f) || (f.File == "" && strings.HasPrefix(f.Name, scriptdialect.TestPrefix))
+	}
+	return p
 }
 
 // tally is what every test of a source adds to: the statements reached and
 // the outputs read.
 type tally struct {
-	cover *scriptdialect.Coverage
-	reads *reads
+	cover   *scriptdialect.Coverage
+	reads   *reads
+	profile *scriptprofile.Profile
 }
 
 // runOne runs one test.
@@ -167,10 +188,11 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 		// (#2113), so a test of an older run reads that run's text.
 		req.Libraries = scriptres.Replaying(req.Libraries, rec.Files)
 	}
-	out, result, err := execute(ctx, req, execution{entry: name, recording: recording, rec: rec, cover: seen.cover, reads: seen.reads})
+	out, result, err := execute(ctx, req, execution{entry: name, recording: recording, rec: rec, cover: seen.cover, reads: seen.reads, profile: seen.profile})
 	out.register(seen.reads)
 	if result != nil {
 		res.Log = result.Log
+		res.Steps = out.steps.of(result.Steps)
 	}
 	for _, tool := range out.declared.unchecked {
 		res.Notes = append(res.Notes, "the answer declared for "+tool+" was not checked against the tool: "+
@@ -211,6 +233,8 @@ type execution struct {
 	alter func([]any) []any
 	// reads, when set, records what the test reads of its outputs.
 	reads *reads
+	// profile, when set, counts the steps each function spends (#3010).
+	profile *scriptprofile.Profile
 }
 
 // execute runs one execution with every output observed.
@@ -225,7 +249,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 	answers := &declared{contracts: req.Contracts, known: req.RunRefused, alter: e.alter}
 	replay.WithAnswers(answers)
 	inputs := &scriptrun.TestInputs{}
-	out := &produced{replay: replay, live: live, declared: answers, reads: e.reads}
+	out := &produced{replay: replay, live: live, declared: answers, reads: e.reads, steps: stepsFrom(cover)}
 	// The throwaway databases this execution opens, dropped when it ends; an
 	// altered-rows rerun is an execution of its own and starts from a clone.
 	dbs := scriptsession.NewTestDatabases(ctx)
@@ -244,6 +268,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 			Cover:       cover,
 			Inputs:      inputs,
 		},
+		Profile: e.profile,
 	}
 	result, err := scriptrun.Run(ctx, opts)
 	out.notRun = dbs.NotRun()
@@ -273,7 +298,43 @@ func testingModule(recording string, out *produced, inputs *scriptrun.TestInputs
 		"answers":  starlark.NewBuiltin("testing.answers", out.declared.answersBuiltin),
 		"set_run":  setRunBuiltin(inputs),
 		"database": databaseBuiltin(dbs),
+		"steps":    starlark.NewBuiltin("testing.steps", out.steps.builtin),
 	}}
+}
+
+// stepCount is the steps one test's execution has spent, statement coverage's
+// own taken off: CoverStepsPerStatement for each instrumented statement run
+// since the execution began.
+type stepCount struct {
+	cover *scriptdialect.Coverage
+	start uint64
+}
+
+// stepsFrom counts from the coverage calls made so far; nil counts none.
+func stepsFrom(cover *scriptdialect.Coverage) stepCount {
+	if cover == nil {
+		return stepCount{}
+	}
+	return stepCount{cover: cover, start: cover.Calls()}
+}
+
+// of is executed steps less what the instrumentation spent of them.
+func (c stepCount) of(executed uint64) uint64 {
+	if c.cover == nil {
+		return executed
+	}
+	spent := scriptdialect.CoverStepsPerStatement * (c.cover.Calls() - c.start)
+	return executed - min(spent, executed)
+}
+
+// builtin is testing.steps(): the steps the test has spent so far, which a
+// test bounds as assert.lt(testing.steps(), 50000) to catch a function whose
+// cost grows faster than its input (#3010).
+func (c stepCount) builtin(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs); err != nil {
+		return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
+	}
+	return starlark.MakeUint64(c.of(thread.ExecutionSteps())), nil
 }
 
 // describeFailure is what a failed test reports: an assertion's own message,

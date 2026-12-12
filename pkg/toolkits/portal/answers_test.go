@@ -33,6 +33,7 @@ func TestAnswerContractsRequireWhatTheToolsAlwaysAnswer(t *testing.T) {
 		ManageTableToolName + "/" + tableActionList:          {"table_registrations", "total"},
 		ManageToolName + "/" + actionShare:                   {"share_id", "permission"},
 		ManageToolName + "/" + actionGet:                     {"id"},
+		ManageToolName + "/" + actionExport:                  {"asset_id", "format", "resource", "message"},
 		SaveToolName:                                         {"asset_id", "message"},
 	}
 	for call, fields := range required {

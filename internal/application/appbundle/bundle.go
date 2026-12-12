@@ -174,10 +174,14 @@ func handlersOf(s *Script) Handlers {
 
 // Schedule is a script's schedule.
 type Schedule struct {
-	CronSpec string         `json:"cron_spec"`
-	Timezone string         `json:"timezone"`
-	Params   map[string]any `json:"params,omitempty"`
-	Enabled  bool           `json:"enabled"`
+	// Environment is the application environment the schedule runs in,
+	// empty for one pinned to none (#3030). The same cadence may run in
+	// each environment, as one schedule per environment.
+	Environment string         `json:"environment,omitempty"`
+	CronSpec    string         `json:"cron_spec"`
+	Timezone    string         `json:"timezone"`
+	Params      map[string]any `json:"params,omitempty"`
+	Enabled     bool           `json:"enabled"`
 }
 
 // Asset is one asset at its pinned version.

@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 )
@@ -262,20 +261,6 @@ func TestReadIndex_ALostRecordCostsAFullRender(t *testing.T) {
 	_, err := svc.PatchFile(ctx, owner, PatchRequest{Ref: refAt(recordPath), Edits: edit("Anvil", "Hammer")})
 	require.NoError(t, err)
 	assert.Equal(t, 2, envRelease(store))
-
-	assert.Nil(t, decodeIndex([]byte("not gzip")))
-	body, err := contentenc.Gzip([]byte("not json"))
-	require.NoError(t, err)
-	assert.Nil(t, decodeIndex(body))
-}
-
-func TestDeltaOf(t *testing.T) {
-	changed, removed := deltaOf(
-		[]site.File{{Path: "a", SHA256: "1"}, {Path: "b", SHA256: "2"}, {Path: "c", SHA256: "3"}},
-		[]site.File{{Path: "a", SHA256: "1"}, {Path: "b", SHA256: "9"}, {Path: "d", SHA256: "4"}},
-	)
-	assert.Equal(t, []string{"b", "d"}, paths(changed))
-	assert.Equal(t, []string{"c"}, removed)
 }
 
 func TestTreeFS_ReadsNewFilesFromMemoryAndTheRestFromStorage(t *testing.T) {

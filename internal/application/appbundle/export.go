@@ -356,7 +356,9 @@ func (b *Bundler) handlersOf(ctx context.Context, scriptID string, names collect
 			return nil, fmt.Errorf("reading the script's schedules: %w", err)
 		}
 		for _, sched := range schedules {
-			h.Schedules = append(h.Schedules, Schedule{CronSpec: sched.CronSpec, Timezone: sched.Timezone, Params: sched.Params, Enabled: sched.Enabled})
+			h.Schedules = append(h.Schedules, Schedule{
+				Environment: sched.Environment, CronSpec: sched.CronSpec, Timezone: sched.Timezone, Params: sched.Params, Enabled: sched.Enabled,
+			})
 		}
 	}
 	if b.Webhooks != nil {

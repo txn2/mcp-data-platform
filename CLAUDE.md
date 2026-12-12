@@ -101,7 +101,7 @@ Which rule a gate enforces, and which is a human step, is listed in `docs/refere
    - **CRITICAL - Every tool a ticket registers has a criterion that calls it through the real client.** #1277 registered three tools and closed with criteria for two, which is how `graphql_export` reached a release having never been called.
    - The whole rule, with every incident and how each check reads the diff, is in `.claude/rules/acceptance.md`, loaded when a file under `test/acceptance/` is read; read it before writing or recording a criterion.
 
-7. **Human Review Required**: A human must review and approve every line of code before it is committed. Therefore, commits are always performed by a human, not by Claude.
+7. **Epics Run to Release**: A person decides what an epic builds: its tickets, the answers to the agent's questions and the approved mockups, all given before the work starts. From there the agent takes the epic to release without stopping for anyone: `make verify` passes; it commits, pushes and opens the pull request; it fixes and pushes until CI is green; it merges on a clean CI, the one merge rule it never overrides; it tags the epic's version from main, writes the release notes and rolls the release out to the first deployment. Work outside an epic is committed by a person.
 
 8. **Go Report Card**: The project MUST always maintain 100% across all categories on [Go Report Card](https://goreportcard.com/). This includes:
    - **gofmt**: All code must be formatted with `gofmt`

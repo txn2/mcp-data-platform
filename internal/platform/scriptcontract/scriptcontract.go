@@ -886,16 +886,16 @@ TESTS, AND WHAT A SAVE RUNS
   scope, scope_id, columns, rows, row_count, body), publishes (name, data), notifies (each
   notify call's arguments), calls (every tool call: tool, args, error, and
   declared, true when a declared answer answered it), state (what save_state
-  staged, or None; None too when the execution failed under assert.fails,
-  because a failed run's save_state is discarded), state_discarded (that
+  staged, or None; None too when the execution failed under
+  assert.fails), state_discarded (that
   discarded save_state, or None), checkpoint (the last platform.checkpoint,
   which is kept either way, or None), result (platform.result, or None) and
-  log. A row reads as
+  log. testing.steps() is the steps the test has spent. A row reads as
   a dict (row["region"], row.get("n"), items, keys, values) but is its own
   type: compare rows with assert.eq, which compares their contents, not ==.
-  assert.eq(got, want, msg=""), assert.ne(got, other, msg=""),
-  assert.true(cond, msg=""), assert.contains(container, item, msg="") fail
-  the test at their line saying what they got; assert.fails(fn, *args) calls
+  assert.eq(got, want), assert.ne(got, other), assert.true(cond),
+  assert.contains(container, item) and assert.lt(got, bound), each with
+  msg="", fail the test at their line saying what they got; assert.fails(fn, *args) calls
   fn and returns the message it failed with, failing the test if it did not.
   Neither module exists in a run, and a schedule never runs a test.
   command=test runs the tests of the source you send, or of the saved script,

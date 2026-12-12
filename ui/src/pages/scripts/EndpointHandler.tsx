@@ -370,6 +370,7 @@ function EndpointForm({
           placeholder="https://forms.example.com"
           onChange={(e) => set("origins", e.target.value)}
         />
+        <NullOriginNote origins={form.origins} />
       </Field>
       {save.error && (
         <Alert variant="destructive">
@@ -389,6 +390,24 @@ function EndpointForm({
         </Button>
       </div>
     </div>
+  );
+}
+
+// NullOriginNote answers someone who types "null" as an allowed origin
+// (#3027), which the server refuses: a portal asset calls an endpoint through
+// an mcp:endpoint reference, which needs no allowed origin.
+export function NullOriginNote({ origins }: { origins: string }) {
+  const hasNull = origins.split("\n").some((o) => o.trim().toLowerCase() === "null");
+  if (!hasNull) return null;
+  return (
+    <Alert className="mt-2" data-testid="null-origin-note">
+      <AlertDescription>
+        &quot;null&quot; can&apos;t be an allowed origin: every sandboxed frame on any site sends
+        it. A portal asset calls this endpoint by listing mcp:endpoint:&lt;name&gt; in its
+        references, which needs no allowed origin. The knowledge page
+        platform-asset-references-and-the-refresh-loop shows how.
+      </AlertDescription>
+    </Alert>
   );
 }
 

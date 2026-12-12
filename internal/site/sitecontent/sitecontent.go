@@ -277,6 +277,20 @@ func (r *Renderer) Prepare(ctx context.Context, st *site.Site, env string, t sit
 	return out, err
 }
 
+// Collections names the content collections an environment's folders hold,
+// from their listing alone (#3024): a publish checks a release without them.
+func (r *Renderer) Collections(ctx context.Context, st *site.Site, env string) ([]string, error) {
+	f, err := r.list(ctx, st.ID, env)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for p := range f.files {
+		names[path.Base(path.Dir(p))] = true
+	}
+	return slices.Sorted(maps.Keys(names)), nil
+}
+
 // toMove are the records a move renders with, and the failures that stand.
 func (r *Renderer) toMove(ctx context.Context, f *folder, s state) (good map[string]record, failed map[string]failure, err error) {
 	good, failed = remaining(f, s)

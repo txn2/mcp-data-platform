@@ -319,6 +319,9 @@ func validateCreateInput(fields url.Values) (*createInput, error) {
 // one and never assembled anywhere (#1631).
 type uploadStream struct {
 	filename string
+	// given is the part's file name as the browser sent it, recorded beside
+	// the address as the name the file was given (#3026).
+	given string
 	// mimeType is the type the resource is stored under: the multipart part's
 	// declaration when it was specific, otherwise the type detected from the
 	// bytes.
@@ -475,6 +478,7 @@ func openUploadStream(part *multipart.Part, rest *multipart.Reader, limit int64)
 	body := io.MultiReader(bytes.NewReader(prefix), &lastPart{part: part, rest: rest})
 	return &uploadStream{
 		filename:         filename,
+		given:            part.FileName(),
 		mimeType:         mimeType,
 		declaredMIMEType: declared,
 		body:             boundUpload(body, limit),
@@ -663,7 +667,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 	res, err := CreateResource(r.Context(), h.deps, claims, NewResource{
 		Scope: input.scope, ScopeID: input.scopeID,
-		Path: input.path, Filename: file.filename,
+		Path: input.path, Filename: file.filename, OriginalFilename: file.given,
 		DisplayName: input.displayName, Description: input.description,
 		Tags:    input.tags,
 		Content: file.body, MIMEType: file.mimeType, DeclaredMIMEType: file.declaredMIMEType,
@@ -907,7 +911,7 @@ func (h *Handler) handleGetContent(w http.ResponseWriter, r *http.Request) {
 	// or not the client finishes.
 	h.recordRead(r.Context(), res, claims, contentSurface(r), 0)
 	if res.MIMEType != "" && blobserve.ServeRanged(w, r, blobserve.Options{
-		Name:        res.Filename,
+		Name:        res.DownloadName(),
 		ContentType: res.MIMEType,
 		ModTime:     res.UpdatedAt,
 	}, blobserve.Object{
@@ -928,7 +932,7 @@ func (h *Handler) handleGetContent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	blobserve.Serve(w, r, blobserve.Options{
-		Name:        res.Filename,
+		Name:        res.DownloadName(),
 		ContentType: cmp.Or(contentType, res.MIMEType),
 		ModTime:     res.UpdatedAt,
 		Data:        body,
@@ -989,6 +993,13 @@ func UpdateFields(ctx context.Context, deps Deps, claims *Claims, res *Resource,
 		policy := string(decision.Policy)
 		u.Index = &policy
 	}
+	if u.MIMEType != nil {
+		retyped, err := retype(ctx, deps, res, *u.MIMEType)
+		if err != nil {
+			return err
+		}
+		u.MIMEType = &retyped
+	}
 	if err := deps.Store.Update(ctx, res.ID, u); err != nil {
 		return fmt.Errorf("updating resource: %w", err)
 	}
@@ -1010,7 +1021,7 @@ func isInvalid(err error) bool {
 // handleUpdate handles PATCH /api/v1/resources/{id}.
 //
 // @Summary      Update resource
-// @Description  Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both.
+// @Description  Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both. content_type changes the type the file is served as without new content; it is checked against the stored bytes and the file's name and needs the authority to change the file (#3025).
 // @Tags         Resources
 // @Accept       json
 // @Produce      json
@@ -1050,9 +1061,9 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// An editor share renames and describes a file; moving it is its owner's
-	// (#2258).
-	if u.Relocates() && !CanModifyResource(*claims, res) {
+	// An editor share renames and describes a file; moving it, or changing
+	// what type it is served as (#3025), is its owner's (#2258).
+	if (u.Relocates() || u.MIMEType != nil) && !CanModifyResource(*claims, res) {
 		writeError(w, http.StatusForbidden, "insufficient permissions")
 		return
 	}
@@ -1096,6 +1107,10 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 // and drop the stored embedding for nothing.
 func (h *Handler) applyFields(w http.ResponseWriter, r *http.Request, claims *Claims, res *Resource, u Update) bool {
 	if err := UpdateFields(r.Context(), h.deps, claims, res, u); err != nil {
+		if isInvalid(err) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return false
+		}
 		slog.Error("resource update failed", msgError, logsan.SanitizeForLog(err.Error()))
 		writeError(w, http.StatusInternalServerError, "updating resource")
 		return false

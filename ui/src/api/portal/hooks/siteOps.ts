@@ -88,6 +88,12 @@ export function siteFileContentUrl(site: string, path: string, release?: number)
 
 export type EnvironmentStatus = "online" | "offline" | "redirect";
 
+/** What an environment of an application's part is warned of (#3023). */
+export interface PartWarning {
+  /** Set when the application has no environment of its name: its endpoints answer Not found until it has one. */
+  warning?: string;
+}
+
 /** The status an environment is in; one with none reads as online. */
 export function statusOf(env: Pick<SiteEnvironment, "status">): EnvironmentStatus {
   return env.status ?? "online";

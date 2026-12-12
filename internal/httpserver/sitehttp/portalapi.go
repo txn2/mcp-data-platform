@@ -600,7 +600,7 @@ func (a *portalAPI) checkName(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/portal/sites/{site}.
 //
 // @Summary      Read a site
-// @Description  One site with its environments, addresses and what the caller may do to it.
+// @Description  One site with its environments, addresses and what the caller may do to it. An environment of a site that is a part of an application carries a warning when the application has no environment of its name, so its /endpoints/ answer 404 (#3023).
 // @Tags         Sites
 // @Produce      json
 // @Param        site  path      string  true  "Site name or id"
@@ -620,6 +620,7 @@ func (a *portalAPI) get(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
+	a.ops().MarkUnmatched(r.Context(), st)
 	domains, err := a.svc().Store.SiteDomains(r.Context(), st.ID)
 	if err != nil {
 		fail(w, r, err)

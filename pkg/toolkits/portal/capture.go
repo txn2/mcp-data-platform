@@ -60,10 +60,16 @@ func (s *slideArg) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// captureArgs are capture's arguments.
+// captureArgs are capture's and export's arguments. format is capture's
+// picture format (png, jpeg, webp) and export's file format (html, pdf).
 type captureArgs struct {
 	Size  string    `json:"size,omitempty"`
 	Slide *slideArg `json:"slide,omitempty"`
+	// Look is how capture draws the page beyond its screen (#3029).
+	sitecapture.Look
+	// Resource is where export files its file (#3001); the caller's own
+	// library, in exports/, when it is not given.
+	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
 }
 
 // handleCapture draws an asset version as the portal shows it to the caller:
@@ -90,7 +96,7 @@ func (t *Toolkit) handleCapture(ctx context.Context, input manageAssetInput) (*m
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	req := assetcapture.Request{
-		Document: doc, Size: input.Size,
+		Document: doc, Size: input.Size, Look: input.Look,
 		Undeclared: t.undeclaredRefs(ctx, asset.ID, string(doc), nil),
 		Who:        sitecapture.Who(ctx, caller.Email),
 	}

@@ -217,7 +217,7 @@ func (s *Server) serveResource(w http.ResponseWriter, r *http.Request, resourceI
 		return
 	}
 	opts := blobserve.Options{
-		Name:            cmp.Or(res.Filename, res.DisplayName),
+		Name:            cmp.Or(res.DownloadName(), res.DisplayName),
 		ContentType:     res.MIMEType,
 		ModTime:         res.UpdatedAt,
 		ForceAttachment: download,

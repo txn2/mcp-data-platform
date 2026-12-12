@@ -65,8 +65,12 @@ const (
 
 // scrub removes the constructors that open a connection the platform cannot
 // intercept. It is defined non-configurable so the document cannot put them
-// back.
-const scrub = `(()=>{for(const k of ["WebSocket","WebSocketStream","WebTransport","RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel"]){try{Object.defineProperty(globalThis,k,{value:undefined,configurable:false,writable:false})}catch(e){}}})();`
+// back. It also refuses a service worker: the page's origin is https (#3028),
+// where a worker could otherwise be registered, and a worker's own script is
+// fetched outside the page, so its registration would never settle. A page
+// sees the refusal a browser gives where service workers are switched off.
+const scrub = `(()=>{for(const k of ["WebSocket","WebSocketStream","WebTransport","RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel"]){try{Object.defineProperty(globalThis,k,{value:undefined,configurable:false,writable:false})}catch(e){}}` +
+	`try{if(globalThis.ServiceWorkerContainer){Object.defineProperty(ServiceWorkerContainer.prototype,"register",{value:function(){return Promise.reject(new DOMException("Service workers do not run while a page is captured.","SecurityError"))},configurable:false,writable:false})}}catch(e){}})();`
 
 // step is one command issued while arming a session.
 type step struct {
@@ -174,6 +178,21 @@ type Page struct {
 	// is not failed for it.
 	Quiet    time.Duration
 	QuietMax time.Duration
+
+	// Steps are done on the page, in order, once it is drawn and before its
+	// picture is taken (#3029). Only a Shot takes them.
+	Steps []Step
+	// ClipSelector crops a Shot's picture to the first element matching this
+	// CSS selector; Clip crops it to a region of the page. At most one is set.
+	ClipSelector string
+	Clip         *Rect
+	// OutputWidth, when set, is the width of a Shot's picture in pixels: the
+	// picture is scaled to it, keeping its proportions.
+	OutputWidth int
+	// Format is a Shot's picture format, png (the default), jpeg or webp, and
+	// Quality is a lossy format's, 1 to 100 (80 when zero).
+	Format  string
+	Quality int
 }
 
 // ErrIncomplete marks a render whose document named a public file it needs
@@ -311,10 +330,7 @@ func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture
 	if err := rs.settle(ctx, session); err != nil {
 		return nil, err
 	}
-	if err := rs.failedArming(); err != nil {
-		return nil, err
-	}
-	if err := rs.missingFiles(); err != nil {
+	if err := rs.drawnWhole(ctx, session); err != nil {
 		return nil, err
 	}
 	rs.snap(ctx)
@@ -389,12 +405,32 @@ func (rs *render) openPage(ctx context.Context, browserContext string) (string, 
 	return att.SessionID, nil
 }
 
+// drawnWhole reports a page drawn with a part missing -- a child that could
+// not be armed, a public file it needs -- and then takes the page's steps.
+func (rs *render) drawnWhole(ctx context.Context, session string) error {
+	if err := rs.failedArming(); err != nil {
+		return err
+	}
+	if err := rs.missingFiles(); err != nil {
+		return err
+	}
+	return rs.runSteps(ctx, session)
+}
+
+// pageScheme is the scheme the page is loaded at. Its origin is https so the
+// page runs in a secure context, as it does for every visitor (#3028): Web
+// Crypto, the clipboard and the other secure-context features are there. No
+// connection is made for it -- every request is answered here, and the dead
+// proxy refuses whatever is not -- and the browser context, with any service
+// worker or storage the page leaves, is disposed of with the render.
+const pageScheme = schemeHTTPS + "://"
+
 // navigate loads the page at its origin.
 func (rs *render) navigate(ctx context.Context, session string) error {
 	var nav struct {
 		ErrorText string `json:"errorText"`
 	}
-	if err := rs.c.call(ctx, session, "Page.navigate", map[string]any{"url": "http://" + rs.host + rs.page.address()}, &nav); err != nil {
+	if err := rs.c.call(ctx, session, "Page.navigate", map[string]any{"url": pageScheme + rs.host + rs.page.address()}, &nav); err != nil {
 		return err
 	}
 	if nav.ErrorText != "" {
@@ -499,7 +535,7 @@ func (rs *render) awaitReady(ctx context.Context, session string) error {
 		} `json:"exceptionDetails"`
 	}
 	err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{
-		keyExpression: rs.page.Ready, "awaitPromise": true, "returnByValue": true,
+		keyExpression: rs.page.Ready, "awaitPromise": true, keyReturnByValue: true,
 	}, &res)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {

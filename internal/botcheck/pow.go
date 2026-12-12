@@ -59,7 +59,7 @@ var (
 	ErrInvalid       = errors.New("the bot check answer is not valid")
 	ErrExpired       = errors.New("the bot check challenge has expired")
 	ErrReplayed      = errors.New("the bot check answer was already used")
-	ErrOtherEndpoint = errors.New("the bot check challenge was issued for another endpoint")
+	ErrOtherEndpoint = errors.New("the bot check challenge was issued for another endpoint or another environment of it")
 	ErrOtherCheck    = errors.New("the bot check challenge was issued by another bot check")
 	ErrUnavailable   = errors.New("this deployment cannot issue a bot check challenge")
 )

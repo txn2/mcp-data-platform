@@ -202,6 +202,11 @@ export interface Insight {
   applied_at?: string;
   changeset_ref?: string;
   /**
+   * What replaced a superseded insight (#3022): an mcp:knowledge_page or
+   * mcp:insight reference, absent when nothing was named.
+   */
+  superseded_by?: string;
+  /**
    * The warehouse state observed for this insight's entities (#1219). Served
    * only while the insight is pending and only for URNs the query provider
    * resolved as available, so it is absent on most insights.

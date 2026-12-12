@@ -267,6 +267,7 @@ func TestCreateBuildsTheResourceFromTheCall(t *testing.T) {
 	out := decodeResourceOutput(t, callResource(t, tk, createInputFor()))
 
 	assert.Equal(t, "weather-daily.csv", w.created.Filename, "the filename is normalized before it reaches the URI")
+	assert.Equal(t, "Weather Daily.CSV", w.created.OriginalFilename, "the name as given goes to the writer, which records it (#3026)")
 	assert.Equal(t, resource.ScopeUser, w.created.Scope)
 	assert.Equal(t, "user1", w.created.ScopeID, "an unnamed scope is the caller's own")
 	assert.Equal(t, "day,high\nmon,71\ntue,68\n", string(w.createdContent))

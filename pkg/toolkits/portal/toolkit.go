@@ -229,8 +229,11 @@ type manageAssetInput struct {
 	CollectionID string               `json:"collection_id,omitempty"`
 	ViewID       string               `json:"view_id,omitempty"`
 	Sections     []sectionInput       `json:"sections,omitempty"`
-	Search       string               `json:"search,omitempty"`
-	Offset       int                  `json:"offset,omitempty"`
+	// SectionTitle is the section add_to_collection and
+	// remove_from_collection work on (#3017).
+	SectionTitle string `json:"section_title,omitempty"`
+	Search       string `json:"search,omitempty"`
+	Offset       int    `json:"offset,omitempty"`
 
 	// Sources are the calls behind a content edit, cited by call id or
 	// mcp:call: reference (#1320). Applies to the update and patch actions.
@@ -501,6 +504,9 @@ type Toolkit struct {
 	resourceWriter ResourceWriter
 	// downloadLinks mints manage_resource action=download_link's links (#2847).
 	downloadLinks DownloadLinks
+	// exportLander files manage_asset action=export's file as a managed
+	// resource (#3001): the one lander every export tool writes through.
+	exportLander toolkit.ResourceLander
 	// uploadLinks issues manage_resource action=upload_link's links (#2639).
 	uploadLinks UploadLinks
 	// resourceHolds answers what still points at a managed resource, which is
@@ -1089,20 +1095,25 @@ func (t *Toolkit) buildActions() map[string]manageActionHandler {
 		actionUpdateCollection: t.handleUpdateCollection,
 		actionDeleteCollection: t.handleDeleteCollection,
 		actionSetSections:      t.handleSetSections,
-		actionSearch:           t.handleSearch,
-		actionProvenance:       t.handleProvenance,
-		actionPatch:            t.handlePatch,
-		actionLocate:           t.handleLocate,
-		actionGetContent:       t.handleGetContent,
-		actionOutline:          t.handleOutline,
-		actionStats:            t.handleStats,
-		actionDiff:             t.handleDiff,
-		actionShare:            t.handleShare,
-		actionListShares:       t.handleListShares,
-		actionRevokeShare:      t.handleRevokeShare,
-		actionVerify:           t.handleVerify,
-		actionUnverify:         t.handleUnverify,
-		actionCapture:          t.handleCapture,
+		// #3017: file assets into one section, or take them out, without
+		// resending the collection's sections.
+		actionAddToCollection:      t.handleAddToCollection,
+		actionRemoveFromCollection: t.handleRemoveFromCollection,
+		actionSearch:               t.handleSearch,
+		actionProvenance:           t.handleProvenance,
+		actionPatch:                t.handlePatch,
+		actionLocate:               t.handleLocate,
+		actionGetContent:           t.handleGetContent,
+		actionOutline:              t.handleOutline,
+		actionStats:                t.handleStats,
+		actionDiff:                 t.handleDiff,
+		actionShare:                t.handleShare,
+		actionListShares:           t.handleListShares,
+		actionRevokeShare:          t.handleRevokeShare,
+		actionVerify:               t.handleVerify,
+		actionUnverify:             t.handleUnverify,
+		actionCapture:              t.handleCapture,
+		actionExport:               t.handleExport,
 	}
 }
 
@@ -1141,7 +1152,7 @@ func (t *Toolkit) handleManageAsset(ctx context.Context, _ *mcp.CallToolRequest,
 				"share, list_shares, revoke_share, "+
 				"create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections, "+
 				"list_recents, list_favorites, list_trash, restore, verify, unverify, publish_version, unpublish, "+
-				"list_views, run_view, capture",
+				"list_views, run_view, capture, export",
 			input.Action)), nil, nil
 	}
 	return handler(ctx, input)
