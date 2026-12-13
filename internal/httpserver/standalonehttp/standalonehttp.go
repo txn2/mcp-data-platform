@@ -58,6 +58,7 @@ type Route struct {
 // Routes are the standalone routes, each beside the content route it reads.
 var Routes = []Route{
 	{Pattern: "GET /api/v1/portal/assets/{id}/standalone", Content: "/api/v1/portal/assets/{id}/content"},
+	{Pattern: "GET /api/v1/portal/assets/{id}/versions/{version}/standalone", Content: "/api/v1/portal/assets/{id}/versions/{version}/content"},
 	{Pattern: "GET /portal/view/{token}/standalone", Content: "/portal/view/{token}/content", Public: true},
 	{Pattern: "GET /portal/view/{token}/items/{assetId}/standalone", Content: "/portal/view/{token}/items/{assetId}/content", Public: true},
 }
@@ -202,7 +203,11 @@ func (h *Handler) route(rt Route) http.Handler {
 		case <-r.Context().Done():
 			return
 		}
-		h.serve(w, r, contentPath(rt.Content, r))
+		serveDoc := h.serve
+		if strings.Contains(rt.Pattern, "{version}") {
+			serveDoc = h.serveVersion
+		}
+		serveDoc(w, r, contentPath(rt.Content, r))
 	})
 }
 
@@ -258,6 +263,29 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, content *url.URL
 		ContentType: "text/html; charset=utf-8",
 		Data:        file,
 	})
+}
+
+// serveVersion exports one version of an asset (#3001): manage_asset
+// action=export of a version reads it here. It is serve; it carries the
+// annotation of the route with a version in its path.
+//
+// @Summary      Download one version of an HTML or JSX asset as a self-contained file
+// @Description  As GET /portal/assets/{id}/standalone, for the version the path names: read through its .../versions/{version}/content sibling with the caller's own request, so the same access rules apply and that route's refusal status is returned.
+// @Tags         Portal
+// @Produce      text/html
+// @Param        id       path  string  true  "Asset ID"
+// @Param        version  path  int     true  "Version"
+// @Success      200  {file}    file
+// @Failure      401  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Failure      409  {object}  standalonehttp.Refusal
+// @Failure      415  {string}  string
+// @Failure      422  {object}  standalonehttp.Refusal
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/assets/{id}/versions/{version}/standalone [get]
+func (h *Handler) serveVersion(w http.ResponseWriter, r *http.Request, content *url.URL) {
+	h.serve(w, r, content)
 }
 
 // Refusal is a 409 or 422 answer's body.

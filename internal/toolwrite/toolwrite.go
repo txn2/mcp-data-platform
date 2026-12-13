@@ -298,7 +298,10 @@ var actionTools = map[string]actionRule{
 	), writes: set(
 		"update", "delete", "revert", "patch", "share", "revoke_share",
 		"create_collection", "update_collection", "delete_collection", "set_sections",
+		"add_to_collection", "remove_from_collection",
 		"restore", "verify", "unverify", "publish_version", "unpublish",
+		// export files the asset as a managed resource (#3001).
+		"export",
 	)},
 	// manage_table: the tables registered over a managed file.
 	"manage_table": {arg: "action", reads: set("list", "check"), writes: set("register", "unregister")},

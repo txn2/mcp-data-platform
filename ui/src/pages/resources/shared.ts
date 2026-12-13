@@ -28,3 +28,23 @@ export function scopeLabel(scope: string, scopeId: string, viewer?: UserProfile 
   if (scopeId.includes("@")) return `${scopeId}'s resources`;
   return viewer ? "Another person's resources" : "My Resources";
 }
+
+/**
+ * savedName is the name a file is saved under when it is downloaded: the name
+ * it was given (SKILL.md, Makefile) when one was recorded, otherwise its
+ * address (#3026).
+ */
+export function savedName(r: { filename: string; original_filename?: string }): string {
+  return r.original_filename || r.filename;
+}
+
+/**
+ * listedName is the name a file is listed under: its display name, except
+ * that a display name that is only the lowercased address (what a file filed
+ * by a link or an agent gets) shows the name the file was given instead.
+ */
+export function listedName(r: { filename: string; display_name: string; original_filename?: string }): string {
+  if (r.original_filename && (r.display_name === "" || r.display_name === r.filename)) return r.original_filename;
+  return r.display_name || r.filename;
+}
+

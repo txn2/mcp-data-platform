@@ -5,6 +5,12 @@
  *   const answer = await PlatformBotCheck.answer("order-lookup");
  *   fetch("/endpoints/order-lookup", {method: "POST", headers: {[PlatformBotCheck.header]: answer}, body});
  *
+ * On a site's own address the challenge is fetched there and resolves the
+ * endpoint in the site environment's application environment. On the
+ * platform's address, options.environment names one:
+ *
+ *   PlatformBotCheck.answer("order-lookup", {base: "https://data.example.com", environment: "dev"});
+ *
  * answer() fetches a challenge for the endpoint and solves it: a proof of work
  * is computed here, and a Turnstile or hCaptcha widget is rendered into
  * options.container (an element, required for those providers) and answered
@@ -122,9 +128,21 @@
     });
   }
 
+  // challengePath is where the challenge for the environment is fetched: on a
+  // site's own address /botcheck/challenge resolves the endpoint where that
+  // site's /endpoints/ calls run, and on the platform's address
+  // options.environment names the application environment.
+  function challengePath(endpoint, options) {
+    var env = options && options.environment;
+    var prefix = env ? "/environments/" + encodeURIComponent(env) : "";
+    return prefix + "/botcheck/challenge?endpoint=" + encodeURIComponent(endpoint);
+  }
+
   function answer(endpoint, options) {
     var base = (options && options.base) || "";
-    return fetch(base + "/botcheck/challenge?endpoint=" + encodeURIComponent(endpoint), { credentials: "omit" })
+    // same-origin: a private site environment admits the challenge with the
+    // visitor's own cookie; another origin is sent none.
+    return fetch(base + challengePath(endpoint, options), { credentials: "same-origin" })
       .then(function (r) {
         if (!r.ok) { throw new Error("the bot check challenge could not be fetched: HTTP " + r.status); }
         return r.json();

@@ -17,6 +17,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/procload"
 
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetypecheck"
@@ -204,6 +205,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	}
 	routing := &siterouting.Lookup{Addressing: svc.Addressing}
 	captures := sitecapture.New(svc, store)
+	capturegate.Shared().SetPerMinute(d.Config.CapturesPerMinute)
 	teams := &siteteam.Service{Sites: svc, Store: store}
 	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams}
 	if d.Sources != nil {

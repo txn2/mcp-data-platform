@@ -14,8 +14,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 )
 
-// maxBody bounds a request body.
-const maxBody = 8 << 10
+// maxBody bounds a request body: ten steps, each with a fill's text.
+const maxBody = 128 << 10
 
 // Capturer captures a page: sitecapture.Service.
 type Capturer interface {
@@ -37,6 +37,9 @@ type Body struct {
 	Path     string `json:"path" example:"/blog/launch/"`
 	Size     string `json:"size" example:"phone"`
 	FullPage bool   `json:"full_page"`
+	// Look is the color scheme, the clip, the picture's width and format,
+	// and the steps taken on the page first (#3029).
+	sitecapture.Look
 }
 
 // Captured is a captured page and its picture.
@@ -54,7 +57,7 @@ func Register(mux *http.ServeMux, d Deps) {
 // capture handles POST /api/v1/portal/sites/{site}/environments/{name}/capture.
 //
 // @Summary      Capture a page of a site environment
-// @Description  Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.
+// @Description  Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
@@ -80,7 +83,7 @@ func (d Deps) capture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := d.Capturer.Capture(r.Context(), actor, sitecapture.Request{
-		Site: r.PathValue("site"), Environment: r.PathValue("name"), Path: in.Path, Size: in.Size, FullPage: in.FullPage,
+		Site: r.PathValue("site"), Environment: r.PathValue("name"), Path: in.Path, Size: in.Size, FullPage: in.FullPage, Look: in.Look,
 	})
 	if err != nil {
 		d.Fail(w, r, err)

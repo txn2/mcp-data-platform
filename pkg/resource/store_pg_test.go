@@ -26,7 +26,7 @@ func TestPostgresStore_Insert(t *testing.T) {
 		WithArgs(
 			"id-1", "global", sqlmock.AnyArg(), "samples", "test.csv", "Test",
 			"A test resource", "text/csv", int64(100), "s3/key", "mcp://global/samples/test.csv",
-			pq.Array([]string{"tag1"}), "sub-1", "user@example.com", "full", false,
+			pq.Array([]string{"tag1"}), "sub-1", "user@example.com", "full", false, "",
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	// The folder is recorded with the file, in the same transaction (#1872).
@@ -64,11 +64,11 @@ func TestPostgresStore_Get(t *testing.T) {
 		"created_at", "updated_at", "last_read_at",
 		"thumbnail_s3_key", "thumbnail_dark_s3_key",
 		"thumbnail_captured_at", "thumbnail_dark_captured_at", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_at",
-		"index_policy", "index_policy_explicit",
+		"index_policy", "index_policy_explicit", "original_filename",
 	}).AddRow(
 		"id-1", "global", nil, "samples", "test.csv", "Test", "desc",
 		"text/csv", int64(50), "s3/key", "mcp://global/samples/test.csv",
-		pq.Array([]string{"t1"}), "sub-1", "user@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false,
+		pq.Array([]string{"t1"}), "sub-1", "user@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false, "",
 	)
 	mock.ExpectQuery("SELECT .+ FROM resources WHERE id = \\$1").
 		WithArgs("id-1").
@@ -101,11 +101,11 @@ func TestPostgresStore_GetByURI(t *testing.T) {
 		"created_at", "updated_at", "last_read_at",
 		"thumbnail_s3_key", "thumbnail_dark_s3_key",
 		"thumbnail_captured_at", "thumbnail_dark_captured_at", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_at",
-		"index_policy", "index_policy_explicit",
+		"index_policy", "index_policy_explicit", "original_filename",
 	}).AddRow(
 		"id-1", "user", "sub-1", "samples", "test.csv", "Test", "desc",
 		"text/csv", int64(50), "s3/key", "mcp://user/sub-1/samples/test.csv",
-		pq.Array([]string{}), "sub-1", "user@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false,
+		pq.Array([]string{}), "sub-1", "user@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false, "",
 	)
 	mock.ExpectQuery("SELECT .+ FROM resources WHERE uri = \\$1").
 		WithArgs("mcp://user/sub-1/samples/test.csv").
@@ -140,11 +140,11 @@ func TestPostgresStore_List(t *testing.T) {
 		"created_at", "updated_at", "last_read_at",
 		"thumbnail_s3_key", "thumbnail_dark_s3_key",
 		"thumbnail_captured_at", "thumbnail_dark_captured_at", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_at",
-		"index_policy", "index_policy_explicit",
+		"index_policy", "index_policy_explicit", "original_filename",
 	}).AddRow(
 		"id-1", "global", nil, "samples", "test.csv", "Test", "desc",
 		"text/csv", int64(50), "s3/key", "mcp://global/samples/test.csv",
-		pq.Array([]string{}), "sub-1", "user@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false,
+		pq.Array([]string{}), "sub-1", "user@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false, "",
 	)
 	mock.ExpectQuery("SELECT .+ FROM resources WHERE").WillReturnRows(rows)
 
@@ -177,7 +177,7 @@ func TestPostgresStore_List_ClampsLimit(t *testing.T) {
 		"created_at", "updated_at", "last_read_at",
 		"thumbnail_s3_key", "thumbnail_dark_s3_key",
 		"thumbnail_captured_at", "thumbnail_dark_captured_at", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_at",
-		"index_policy", "index_policy_explicit",
+		"index_policy", "index_policy_explicit", "original_filename",
 	})
 	mock.ExpectQuery("SELECT .+ FROM resources WHERE").
 		WithArgs(string(ScopeGlobal), MaxListLimit, 7).
@@ -374,11 +374,11 @@ func TestPostgresStore_Get_NullTagsAndScopeID(t *testing.T) {
 			"created_at", "updated_at", "last_read_at",
 			"thumbnail_s3_key", "thumbnail_dark_s3_key",
 			"thumbnail_captured_at", "thumbnail_dark_captured_at", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_at",
-			"index_policy", "index_policy_explicit",
+			"index_policy", "index_policy_explicit", "original_filename",
 		}).AddRow(
 			"id-null", "global", nil, "samples", "t.csv", "T", "d",
 			"text/csv", int64(1), "k", "mcp://global/samples/t.csv",
-			nil, "sub", "u@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false,
+			nil, "sub", "u@example.com", now, now, nil, "", "", nil, nil, 0, "", nil, "full", false, "",
 		))
 
 	got, err := NewPostgresStore(db).Get(context.Background(), "id-null")
@@ -435,7 +435,7 @@ var resourceColumns = []string{
 	"created_at", "updated_at", "last_read_at",
 	"thumbnail_s3_key", "thumbnail_dark_s3_key",
 	"thumbnail_captured_at", "thumbnail_dark_captured_at", "thumbnail_renderer", "thumbnail_failure", "thumbnail_failed_at",
-	"index_policy", "index_policy_explicit",
+	"index_policy", "index_policy_explicit", "original_filename",
 }
 
 // resourceRow builds one result row in the column order resourceScan expects,
@@ -451,7 +451,7 @@ func resourceRow(id, name string) []driver.Value {
 		// one (#1554, #1787).
 		"", "", nil, nil, 0, "", nil,
 		// Indexed in full, which every resource was before #2111.
-		"full", false,
+		"full", false, "",
 	}
 }
 

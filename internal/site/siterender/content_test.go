@@ -106,3 +106,58 @@ func TestARecordCannotNameItsOwnFile(t *testing.T) {
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "_data/posts/bad.json", failed.Failures[0].Record)
 }
+
+// A publish checks a release without its content (#3024): a page that fails
+// after reading a collection the publish does not read names it and says the
+// collection is empty there, and one guarded for an empty collection renders.
+func TestAPublishSaysAContentCollectionIsEmpty(t *testing.T) {
+	files := map[string]string{
+		"_layouts/base.html": "<html>{{ content }}</html>",
+		"blog/index.html":    "---\nlayout: base\n---\n{% assign posts = site.data.posts %}{{ posts.first.date | date: \"%Y\" }}",
+		"about.html":         "---\nlayout: base\n---\n{% assign t = site.data.nothing %}{{ t.first.date | date: \"%Y\" }}",
+	}
+	publish := &Content{Unread: []string{"posts"}}
+	_, err := renderContent(t, files, publish)
+	require.Error(t, err)
+	var re *RenderError
+	require.ErrorAs(t, err, &re)
+	byFile := map[string]string{}
+	for _, f := range re.Failures {
+		byFile[f.File] = f.Message
+	}
+	if msg, ok := byFile["blog/index.html"]; ok {
+		assert.Contains(t, msg, `content collection "posts"`)
+		assert.Contains(t, msg, "content collections are empty while a publish is checked")
+	} else {
+		t.Fatalf("blog/index.html did not fail: %v", re.Failures)
+	}
+	if msg, ok := byFile["about.html"]; ok {
+		assert.NotContains(t, msg, "while a publish is checked", "a page that read no content collection says nothing of one")
+	}
+
+	files["blog/index.html"] = "---\nlayout: base\n---\n{% assign posts = site.data.posts %}{% if posts.first %}{{ posts.first.date | date: \"%Y\" }}{% endif %}<p>none yet</p>"
+	delete(files, "about.html")
+	out, err := renderContent(t, files, publish)
+	require.NoError(t, err, "a template written for an empty collection renders")
+	assert.Contains(t, out.files["blog/index.html"], "none yet")
+}
+
+// Two collections are named together, a collection the release holds is never
+// one the publish lacks, and a render with no content reads none.
+func TestTheEmptyNoteNamesEveryCollectionRead(t *testing.T) {
+	r := &run{unreadSeen: map[string]bool{"posts": true, "authors": true}}
+	assert.Contains(t, r.emptyNote(), `content collections "authors", "posts"`)
+	r.unreadSeen = map[string]bool{}
+	assert.Empty(t, r.emptyNote())
+
+	data := sortedMap{}
+	(&run{}).unreadData(data)
+	assert.Empty(t, data, "a render with no content adds nothing")
+	held := &run{opts: Options{Content: &Content{Unread: []string{"posts", "tags"}}}, data: map[string]*collection{"tags": {}}}
+	held.unreadData(data)
+	assert.Contains(t, data, "posts")
+	assert.NotContains(t, data, "tags", "a collection the release holds is read as it is")
+	v, ok := data["posts"].(lazy)
+	require.True(t, ok)
+	assert.Nil(t, v.ToLiquid(), "outside a page it reads as nothing and notes nothing")
+}

@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
@@ -350,6 +351,12 @@ func (g *Gateway) serveSiteRoutes(w http.ResponseWriter, r *http.Request, route 
 		return true
 	case route.PartOf != "" && g.deps.Pages != nil && strings.HasPrefix(r.URL.Path, prefixEP):
 		g.deps.Pages.siteEndpoint(w, r, route, viewer, g.deps.Access)
+		return true
+	case route.PartOf != "" && g.deps.Pages != nil && r.URL.Path == pathChallenge:
+		g.deps.Pages.siteChallenge(w, r, route)
+		return true
+	case route.PartOf != "" && r.URL.Path == pathSolver:
+		ephttp.ServeSolver(w, r)
 		return true
 	}
 	return false

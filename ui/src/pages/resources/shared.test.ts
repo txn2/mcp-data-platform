@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { UserProfile } from "@/stores/auth";
-import { scopeIcon, scopeLabel } from "./shared";
+import { listedName, savedName, scopeIcon, scopeLabel } from "./shared";
 
 // How a library is named to the person reading it. A user library is only "My
 // Resources" to the person it belongs to, and the administrator's section lists
@@ -34,5 +34,21 @@ describe("the icon a library wears", () => {
   it("gives each scope its own", () => {
     const icons = ["global", "persona", "user"].map(scopeIcon);
     expect(new Set(icons).size).toBe(3);
+  });
+});
+
+describe("the name a file is saved and listed under (#3026)", () => {
+  it("saves a file under the name it was given, and under its address when none was recorded", () => {
+    expect(savedName({ filename: "skill.md", original_filename: "SKILL.md" })).toBe("SKILL.md");
+    expect(savedName({ filename: "report-q3.pdf" })).toBe("report-q3.pdf");
+    expect(savedName({ filename: "a.md", original_filename: "" })).toBe("a.md");
+  });
+
+  it("lists the given name only where the display name is the lowercased address", () => {
+    expect(listedName({ filename: "makefile", display_name: "makefile", original_filename: "Makefile" })).toBe("Makefile");
+    expect(listedName({ filename: "skill.md", display_name: "", original_filename: "SKILL.md" })).toBe("SKILL.md");
+    expect(listedName({ filename: "skill.md", display_name: "Team skill", original_filename: "SKILL.md" })).toBe("Team skill");
+    expect(listedName({ filename: "report-q3.pdf", display_name: "report-q3.pdf" })).toBe("report-q3.pdf");
+    expect(listedName({ filename: "notes.md", display_name: "" })).toBe("notes.md");
   });
 });

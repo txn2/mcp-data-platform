@@ -104,25 +104,51 @@ func (*reserveError) Unwrap() error { return ErrMemoryBudget }
 // CheckpointEvery steps on the way. At limit, over is called, as
 // starlark.Thread.OnMaxSteps would be; it may cancel the thread or raise its
 // step cap. A checkpoint that finds the run over its budget cancels the
-// thread and keeps the refusal for Explain.
+// thread and keeps the refusal for Explain. With an observer set
+// (ObserveSteps), the hook runs at every step and asks it first.
 func (m *Meter) PaceSteps(thread *starlark.Thread, limit uint64, over func(*starlark.Thread)) {
-	next := func(th *starlark.Thread) {
-		th.SetMaxExecutionSteps(min(limit, th.ExecutionSteps()+CheckpointEvery))
-	}
-	next(thread)
+	m.checkAt = thread.ExecutionSteps() + CheckpointEvery
+	m.pace(thread, limit)
 	thread.OnMaxSteps = func(th *starlark.Thread) {
-		if th.ExecutionSteps() >= limit {
+		if m.observe != nil {
+			m.observe(th)
+		}
+		steps := th.ExecutionSteps()
+		if steps >= limit {
 			over(th)
+			if m.observe != nil {
+				// over raised the cap or canceled the thread; an observed
+				// run asks again at the next step either way.
+				th.SetMaxExecutionSteps(steps + 1)
+			}
 			return
 		}
-		if err := m.checkpoint(th); err != nil {
-			m.refused = err
-			th.Cancel(err.Error())
-			return
+		if steps >= m.checkAt {
+			if err := m.checkpoint(th); err != nil {
+				m.refused = err
+				th.Cancel(err.Error())
+				return
+			}
+			m.checkAt = steps + CheckpointEvery
 		}
-		next(th)
+		m.pace(th, limit)
 	}
 }
+
+// pace sets the step the hook is next asked at: the next one when observed,
+// else the next checkpoint or the limit, whichever comes first.
+func (m *Meter) pace(th *starlark.Thread, limit uint64) {
+	if m.observe != nil {
+		th.SetMaxExecutionSteps(th.ExecutionSteps() + 1)
+		return
+	}
+	th.SetMaxExecutionSteps(min(limit, m.checkAt))
+}
+
+// ObserveSteps makes PaceSteps ask observe at every interpreter step, before
+// anything else (#3010). Set it before PaceSteps. Only a draft or a test is
+// observed: a hook at every step costs what a step does.
+func (m *Meter) ObserveSteps(observe func(*starlark.Thread)) { m.observe = observe }
 
 // checkpoint measures the run between host calls and refuses when what it
 // holds is over its budget. It walks only when what the process allocated

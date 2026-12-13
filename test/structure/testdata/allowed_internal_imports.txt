@@ -1125,6 +1125,7 @@ internal/httpserver/scripthttp/connchoicehttp -> pkg/script
 internal/httpserver/scripthttp/draftview -> internal/platform/exporttable
 internal/httpserver/scripthttp/draftview -> internal/platform/scriptdraft
 internal/httpserver/scripthttp/draftview -> internal/platform/scriptguard
+internal/httpserver/scripthttp/draftview -> internal/platform/scriptprofile
 internal/httpserver/scripthttp/draftview -> internal/platform/scriptrun
 internal/httpserver/scripthttp/draftview -> internal/runstate
 internal/httpserver/scripthttp/draftview -> pkg/script
@@ -1943,12 +1944,14 @@ internal/platform/scriptbgdraft -> pkg/session
 internal/platform/scriptcontract -> internal/refscheme
 internal/platform/scriptcontract -> pkg/script
 internal/platform/scriptdialect -> internal/platform/scriptalloc
+internal/platform/scriptdialect -> internal/platform/scriptprofile
 internal/platform/scriptdialect -> internal/scriptprintf
 internal/platform/scriptdraft -> internal/apireadop
 internal/platform/scriptdraft -> internal/application/appenv
 internal/platform/scriptdraft -> internal/platform/scriptdialect
 internal/platform/scriptdraft -> internal/platform/scriptlib
 internal/platform/scriptdraft -> internal/platform/scriptlive
+internal/platform/scriptdraft -> internal/platform/scriptprofile
 internal/platform/scriptdraft -> internal/platform/scriptrec
 internal/platform/scriptdraft -> internal/platform/scriptres
 internal/platform/scriptdraft -> internal/platform/scriptrun
@@ -2202,6 +2205,7 @@ internal/platform/scriptrun -> internal/platform/scriptout
 internal/platform/scriptrun -> internal/platform/scriptout/exportmeta
 internal/platform/scriptrun -> internal/platform/scriptout/exportrecord
 internal/platform/scriptrun -> internal/platform/scriptpace
+internal/platform/scriptrun -> internal/platform/scriptprofile
 internal/platform/scriptrun -> internal/platform/scriptres
 internal/platform/scriptrun -> internal/platform/scriptsession
 internal/platform/scriptrun -> internal/platform/scriptstmt
@@ -2275,6 +2279,7 @@ internal/platform/scriptstore -> pkg/script
 internal/platform/scripttest -> internal/platform/scriptdialect
 internal/platform/scripttest -> internal/platform/scriptlib
 internal/platform/scripttest -> internal/platform/scriptlive
+internal/platform/scripttest -> internal/platform/scriptprofile
 internal/platform/scripttest -> internal/platform/scriptrec
 internal/platform/scripttest -> internal/platform/scriptres
 internal/platform/scripttest -> internal/platform/scriptrun
@@ -2924,6 +2929,7 @@ internal/site/sitewire -> internal/application
 internal/site/sitewire -> internal/application/appstore
 internal/site/sitewire -> internal/approval
 internal/site/sitewire -> internal/bucketsource
+internal/site/sitewire -> internal/capturegate
 internal/site/sitewire -> internal/endpoint/epaddr
 internal/site/sitewire -> internal/endpoint/epbinding
 internal/site/sitewire -> internal/logsan

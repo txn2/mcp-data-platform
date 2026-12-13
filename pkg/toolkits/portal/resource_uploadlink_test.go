@@ -138,3 +138,32 @@ func TestMountUploadLinkPortal(t *testing.T) {
 	tk.MountUploadLinkPortal(http.NewServeMux(), nil)
 	assert.True(t, p.mounted)
 }
+
+// TestUploadLink_TypeList: a link for several types needs no content_type,
+// hands the list and the name as given to the issuer, and reports the list;
+// the curl example states the first type (#3025, #3026).
+func TestUploadLink_TypeList(t *testing.T) {
+	tk, _ := resourceToolkit(t)
+	links := &fakeLinks{}
+	tk.SetUploadLinks(links)
+	in := linkInput()
+	in.Filename, in.ContentType, in.MaxFiles = "", "", 5
+	in.ContentTypes = []string{"image/png", "image/svg+xml"}
+	res := callResource(t, tk, in)
+	require.False(t, res.IsError, errText(t, res))
+	assert.Equal(t, []string{"image/png", "image/svg+xml"}, links.asked.ContentTypes)
+	assert.Empty(t, links.asked.ContentType)
+	var out map[string]any
+	tc, _ := res.Content[0].(*mcp.TextContent)
+	require.NoError(t, json.Unmarshal([]byte(tc.Text), &out))
+	assert.Equal(t, []any{"image/png", "image/svg+xml"}, out["content_types"])
+	assert.Contains(t, out["example"], "image/png")
+
+	named := linkInput()
+	named.Filename = " Site.ZIP "
+	res = callResource(t, tk, named)
+	require.False(t, res.IsError, errText(t, res))
+	assert.Equal(t, "Site.ZIP", links.asked.Filename, "the issuer gets the name as given")
+
+	assert.Equal(t, "application/zip", exampleType(linkInput()))
+}

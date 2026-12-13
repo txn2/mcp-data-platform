@@ -32,6 +32,7 @@ type fakes struct {
 	viewers []*epform.Viewer
 	routes  []*site.Route
 	views   []tilepage.View
+	drawn   []headless.Page
 	// during is run while a page is drawn.
 	during func(ctx context.Context)
 }
@@ -53,7 +54,8 @@ func (f *fakes) RouteEnv(context.Context, string, string) (*site.Route, error) {
 	return &r, f.err["route"]
 }
 
-func (f *fakes) Shot(ctx context.Context, _ headless.Page) (*headless.Shot, error) {
+func (f *fakes) Shot(ctx context.Context, p headless.Page) (*headless.Shot, error) {
+	f.drawn = append(f.drawn, p)
 	if f.during != nil {
 		f.during(ctx)
 	}

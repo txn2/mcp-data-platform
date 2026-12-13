@@ -4111,6 +4111,15 @@ export const handlers = [
       resource.path = body.path;
     }
     if (Array.isArray(body.tags)) resource.tags = body.tags as string[];
+    // A type changed in place (#3025): the server refuses one the file's
+    // bytes and name do not bear out; the fixture refuses an image retyped
+    // as SVG, the case the portal shows.
+    if (typeof body.content_type === "string") {
+      if (resource.mime_type.startsWith("image/") && body.content_type === "image/svg+xml" && !resource.filename.endsWith(".svg")) {
+        return HttpResponse.json({ error: `${resource.filename} is not an SVG image, so it can't be filed as image/svg+xml.` }, { status: 400 });
+      }
+      resource.mime_type = body.content_type;
+    }
     if (typeof body.scope === "string") {
       const scopeID = typeof body.scope_id === "string" ? body.scope_id : "";
       const tail = `${resource.path}/${resource.filename}`;

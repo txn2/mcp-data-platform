@@ -136,7 +136,7 @@ const selectColumns = `id, scope, scope_id, path, filename, display_name, descri
 		       thumbnail_s3_key, thumbnail_dark_s3_key,
 		       thumbnail_captured_at, thumbnail_dark_captured_at,
 		       thumbnail_renderer, thumbnail_failure, thumbnail_failed_at,
-		       index_policy, index_policy_explicit`
+		       index_policy, index_policy_explicit, original_filename`
 
 // selectResource opens every read with that column list, so the projection is
 // written once rather than at each of the five call sites.
@@ -181,8 +181,8 @@ func (s *postgresStore) Insert(ctx context.Context, r Resource) error { //nolint
 		INSERT INTO resources
 		(id, scope, scope_id, path, filename, display_name, description,
 		 mime_type, size_bytes, s3_key, uri, tags, uploader_sub, uploader_email,
-		 index_policy, index_policy_explicit)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		 index_policy, index_policy_explicit, original_filename)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 	`
 	scopeID := sql.NullString{String: r.ScopeID, Valid: r.ScopeID != ""}
 	// Normalize nil tags to empty: pq.Array(nil) binds SQL NULL, which violates
@@ -201,7 +201,7 @@ func (s *postgresStore) Insert(ctx context.Context, r Resource) error { //nolint
 		r.ID, string(r.Scope), scopeID, r.Path, r.Filename, r.DisplayName,
 		r.Description, r.MIMEType, r.SizeBytes, r.S3Key, r.URI,
 		pq.Array(r.Tags), r.UploaderSub, r.UploaderEmail,
-		indexPolicyOrFull(r.IndexPolicy), r.IndexPolicyExplicit,
+		indexPolicyOrFull(r.IndexPolicy), r.IndexPolicyExplicit, r.OriginalFilename,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting resource: %w", err)
@@ -392,6 +392,11 @@ func buildUpdate(id string, u Update) (query string, args []any) {
 		setClauses = append(setClauses, fmt.Sprintf("index_policy = $%d", idx),
 			"index_policy_explicit = TRUE", "content_text = ''", "content_indexed_at = NULL")
 		args = append(args, *u.Index)
+		idx++
+	}
+	if u.MIMEType != nil {
+		setClauses = append(setClauses, fmt.Sprintf("mime_type = $%d", idx))
+		args = append(args, *u.MIMEType)
 		idx++
 	}
 	query = fmt.Sprintf("UPDATE resources SET %s WHERE id = $%d"+ // #nosec G201 -- dynamic SET clause with parameterized values
@@ -806,7 +811,7 @@ func (s *resourceScan) dest(r *Resource) []any {
 		&r.CreatedAt, &r.UpdatedAt, &s.lastRead,
 		&r.ThumbnailS3Key, &r.ThumbnailDarkS3Key, &s.captured, &s.darkCapture,
 		&r.ThumbnailRenderer, &r.ThumbnailFailure, &s.failedAt,
-		&r.IndexPolicy, &r.IndexPolicyExplicit,
+		&r.IndexPolicy, &r.IndexPolicyExplicit, &r.OriginalFilename,
 	}
 }
 

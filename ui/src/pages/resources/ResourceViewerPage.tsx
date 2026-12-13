@@ -21,7 +21,7 @@ import { libraryTabFor } from "./parts/libraryUrl";
 import { ResourceContent } from "./parts/ResourceContent";
 import { ResourceSidebar } from "./parts/ResourceSidebar";
 import { canWriteScope } from "./scopes";
-import { scopeIcon, scopeLabel } from "./shared";
+import { savedName, scopeIcon, scopeLabel } from "./shared";
 import { downloadResource } from "./browser/actions";
 
 
@@ -240,7 +240,7 @@ function ResourceActions({
 }) {
   return (
     <div data-testid="resource-detail-actions" className="flex flex-wrap items-center gap-2">
-      <DownloadControl progress={download.progress} onClick={() => void download.run(resource.filename, downloadResource(resource))} />
+      <DownloadControl progress={download.progress} onClick={() => void download.run(savedName(resource), downloadResource(resource))} />
       {showShare && (
         <Button variant="outline" size="sm" onClick={onShare}>
           <Share2 />

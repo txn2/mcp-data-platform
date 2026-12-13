@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -21,9 +22,10 @@ const (
 	maxPNG      = 2 << 20
 	jpegQuality = 80
 
-	keyExpression = "expression"
-	keyWidth      = "width"
-	keyHeight     = "height"
+	keyExpression    = "expression"
+	keyReturnByValue = "returnByValue"
+	keyWidth         = "width"
+	keyHeight        = "height"
 
 	formatPNG  = "png"
 	formatJPEG = "jpeg"
@@ -79,7 +81,7 @@ func (rs *render) shoot(ctx context.Context, session string, out *Shot) ([]byte,
 			Value []float64 `json:"value"`
 		} `json:"result"`
 	}
-	if err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: measure, "returnByValue": true}, &res); err != nil {
+	if err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: measure, keyReturnByValue: true}, &res); err != nil {
 		return nil, err
 	}
 	if len(res.Result.Value) != 2 { //nolint:mnd // a width and a height
@@ -97,22 +99,68 @@ func (rs *render) shoot(ctx context.Context, session string, out *Shot) ([]byte,
 			return nil, err
 		}
 	}
-	img, err := rs.picture(ctx, session, out, formatPNG)
-	if err != nil || len(img) <= maxPNG {
+	frame, err := rs.framing(ctx, session, out)
+	if err != nil {
+		return nil, err
+	}
+	format := rs.page.format()
+	out.ContentType = "image/" + format
+	img, err := rs.picture(ctx, session, frame, format)
+	if err != nil || format != formatPNG || len(img) <= maxPNG {
 		return img, err
 	}
 	out.ContentType = "image/" + formatJPEG
-	return rs.picture(ctx, session, out, formatJPEG)
+	return rs.picture(ctx, session, frame, formatJPEG)
 }
 
-// picture captures out's width and height of the page in format.
-func (rs *render) picture(ctx context.Context, session string, out *Shot, format string) ([]byte, error) {
-	params := map[string]any{
-		"format": format, "captureBeyondViewport": out.Height > rs.page.Height,
-		"clip": map[string]any{"x": 0, "y": 0, keyWidth: out.Width, keyHeight: out.Height, "scale": 1},
+// frame is the part of a page a picture is taken of, in CSS pixels, and the
+// image pixels per CSS pixel it is taken at.
+type frame struct {
+	clip   Rect
+	scale  float64
+	beyond bool
+}
+
+// framing is the part of the page the picture is of: the page's first screen
+// (or as much of it as FullHeight asks), an element or a region (#3029), at
+// the scale OutputWidth asks for. out's Width and Height become the picture's.
+func (rs *render) framing(ctx context.Context, session string, out *Shot) (frame, error) {
+	f := frame{clip: Rect{Width: float64(out.Width), Height: float64(out.Height)}, scale: 1, beyond: out.Height > rs.page.Height}
+	switch {
+	case rs.page.ClipSelector != "":
+		r, err := rs.elementRect(ctx, session, rs.page.ClipSelector)
+		if err != nil {
+			return frame{}, err
+		}
+		f.clip, f.beyond = r, true
+	case rs.page.Clip != nil:
+		f.clip, f.beyond = *rs.page.Clip, true
 	}
-	if format == formatJPEG {
-		params["quality"] = jpegQuality
+	if rs.page.OutputWidth > 0 && f.clip.Width > 0 {
+		f.scale = float64(rs.page.OutputWidth) / f.clip.Width
+		f.beyond = true
+	}
+	out.Width, out.Height = int(math.Round(f.clip.Width*f.scale)), int(math.Round(f.clip.Height*f.scale))
+	return f, nil
+}
+
+// format is the picture format a page asks for, png when it names none.
+func (p Page) format() string {
+	switch p.Format {
+	case formatJPEG, FormatWebP:
+		return p.Format
+	}
+	return formatPNG
+}
+
+// picture captures f of the page in format.
+func (rs *render) picture(ctx context.Context, session string, f frame, format string) ([]byte, error) {
+	params := map[string]any{
+		"format": format, "captureBeyondViewport": f.beyond,
+		"clip": map[string]any{"x": f.clip.X, "y": f.clip.Y, keyWidth: f.clip.Width, keyHeight: f.clip.Height, "scale": f.scale},
+	}
+	if format != formatPNG {
+		params["quality"] = rs.page.quality()
 	}
 	var shot struct {
 		Data string `json:"data"`
@@ -177,7 +225,7 @@ func (d *drawn) asked(session string, p pausedRequest, host string) {
 	if d.frame == "" {
 		d.frame = p.FrameID
 	}
-	shown := strings.TrimPrefix(p.Request.URL, "http://"+host)
+	shown := ownPath(p.Request.URL, host)
 	if len(shown) > maxFailedURL {
 		shown = strings.ToValidUTF8(shown[:maxFailedURL], "") + "..."
 	}
@@ -207,6 +255,19 @@ func (d *drawn) answered(session, requestID string, status int, reason string) {
 	}
 	d.seen[a.url] = true
 	d.failed = append(d.failed, FailedFile{URL: a.url, Status: status, Reason: reason})
+}
+
+// ownPath is a URL of the page's own origin as its path and query, and any
+// other URL whole. The page is loaded over https (#3028); a page that names
+// its own host over http is answered from the same files, and listed the same
+// way.
+func ownPath(raw, host string) string {
+	for _, scheme := range []string{pageScheme, "http://"} {
+		if rest, ok := strings.CutPrefix(raw, scheme+host); ok {
+			return rest
+		}
+	}
+	return raw
 }
 
 // report is the page's status and the files it did not get.

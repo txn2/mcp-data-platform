@@ -9,6 +9,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/exporttable"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -131,6 +132,10 @@ type Response struct {
 	// that deliberately wrote nothing is the sentence most likely to be
 	// misread.
 	Message string `json:"message"`
+	// StepsByFunction is the functions that spent the most of the draft's
+	// steps, most first (#3010): each one's own steps, not those of what it
+	// calls.
+	StepsByFunction []scriptprofile.Function `json:"steps_by_function"`
 	// Recording is the run id a test replays this draft's recorded host
 	// calls by, testing.replay("<recording>"), absent when none was kept
 	// (#1939).
@@ -144,6 +149,8 @@ func Of(outcome *scriptdraft.Outcome) Response {
 		Outputs: Outputs(outcome),
 		Writes:  []scriptrun.WriteRecord{},
 		Message: outcome.Persisted("dry run"),
+
+		StepsByFunction: []scriptprofile.Function{},
 	}
 	if outcome.Recorded {
 		out.Recording = outcome.RunID
@@ -152,6 +159,9 @@ func Of(outcome *scriptdraft.Outcome) Response {
 		out.Log = outcome.Result.Log
 		out.LogTruncated = outcome.Result.LogTruncated
 		out.Metrics = Metrics(outcome.Result)
+		if outcome.Result.StepsByFunction != nil {
+			out.StepsByFunction = outcome.Result.StepsByFunction
+		}
 		out.RefusedWrite = outcome.Result.RefusedWrite
 		if len(outcome.Result.Writes) > 0 {
 			out.Writes = outcome.Result.Writes

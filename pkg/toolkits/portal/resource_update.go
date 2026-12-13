@@ -13,7 +13,7 @@ import (
 )
 
 // resourceUpdateEmpty is what an update naming nothing to change is told.
-const resourceUpdateEmpty = "update changes display_name, description, tags or index; pass at least one. " +
+const resourceUpdateEmpty = "update changes display_name, description, tags, index or content_type; pass at least one. " +
 	"Nothing was changed."
 
 // handleUpdateResource changes a file's display name, description, tags or
@@ -57,6 +57,11 @@ func updateOf(input manageResourceInput) resource.Update {
 	}
 	if v := strings.TrimSpace(input.Index); v != "" {
 		u.Index = &v
+	}
+	// A type named on an update changes the file's type in place, checked
+	// against its stored bytes and name; no new version is written (#3025).
+	if v := strings.TrimSpace(input.ContentType); v != "" {
+		u.MIMEType = &v
 	}
 	return u
 }

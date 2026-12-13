@@ -107,11 +107,27 @@ func (s *Service) treeOf(ctx context.Context, st *site.Site, environment, tree s
 	if err != nil {
 		return nil, err //nolint:wrapcheck // read by identity
 	}
-	files, err := s.treeFiles(ctx, rel, tree)
+	files, err := s.servedFiles(ctx, st, env, rel, tree)
 	if err != nil {
 		return nil, err
 	}
 	return &sourceTree{st: st, env: env, rel: rel, files: files, byPath: pathIndex(files)}, nil
+}
+
+// servedFiles is one tree of the release env serves. What it serves is the
+// release rendered with its content when it has any (#3024), so a read of
+// what is served shows the pages a visitor gets, not the release's own output.
+func (s *Service) servedFiles(ctx context.Context, st *site.Site, env *site.Environment, rel *site.Release, tree string) ([]site.File, error) {
+	if tree == site.TreeOutput && s.Content != nil {
+		files, ok, err := s.Store.ServedRender(ctx, st.ID, env.Name, rel.Number)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // read by identity
+		}
+		if ok {
+			return files, nil
+		}
+	}
+	return s.treeFiles(ctx, rel, tree)
 }
 
 // openTree is treeOf for what someone may read.

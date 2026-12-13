@@ -460,7 +460,7 @@ func (h *Handler) handleGetVersionContent(w http.ResponseWriter, r *http.Request
 	// filename, so downloading two of them would otherwise land two different
 	// files under one name.
 	opts := blobserve.Options{
-		Name:        fmt.Sprintf("v%d-%s", version, res.Filename),
+		Name:        fmt.Sprintf("v%d-%s", version, res.DownloadName()),
 		ContentType: v.MIMEType,
 		ModTime:     v.CreatedAt,
 	}

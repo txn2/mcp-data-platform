@@ -74,6 +74,23 @@ func (s *Store) RenderFiles(ctx context.Context, id string) ([]site.File, error)
 	return filesOf(data)
 }
 
+// ServedRender is what an environment serves of release rendered with its
+// content, false when it serves the release's own output or another release.
+func (s *Store) ServedRender(ctx context.Context, siteID, environment string, release int) ([]site.File, bool, error) {
+	var data []byte
+	err := s.db.QueryRowContext(ctx, `
+		SELECT n.files FROM site_environments e JOIN site_renders n ON n.id = e.render_id
+		 WHERE e.site_id = $1 AND e.name = $2 AND e.release_number = $3`, siteID, environment, release).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("read served render: %w", err)
+	}
+	files, err := filesOf(data)
+	return files, err == nil, err
+}
+
 func filesOf(data []byte) ([]site.File, error) {
 	var rows []storedFile
 	if err := unpacked(data, &rows); err != nil {

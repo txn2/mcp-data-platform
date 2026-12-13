@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -377,8 +378,35 @@ func TestInsightsProvider_Fetch(t *testing.T) {
 		in.Status = knowledgekit.StatusSuperseded
 		s := &fakeInsightStore{getInsight: in}
 		doc, owned, err := NewInsightsProvider(s).Fetch(context.Background(), ref, Caller{Email: owner})
-		if !owned || err != nil || doc.Body != "orders.total excludes tax" {
+		if !owned || err != nil || doc.Body != "orders.total excludes tax\n\nThis insight is superseded." {
 			t.Errorf("owned=%v err=%v doc=%+v, want the retracted insight returned to its owner", owned, err, doc)
+		}
+	})
+
+	t.Run("an applied insight later superseded is fetchable by anyone and names its replacement", func(t *testing.T) {
+		in := live()
+		in.Status = knowledgekit.StatusSuperseded
+		applied := time.Now()
+		in.AppliedAt = &applied
+		in.SupersededBy = "mcp:knowledge_page:orders-export"
+		s := &fakeInsightStore{getInsight: in}
+		doc, owned, err := NewInsightsProvider(s).Fetch(context.Background(), ref, Caller{Email: "someone-else@example.com"})
+		if !owned || err != nil {
+			t.Fatalf("owned=%v err=%v, want the superseded insight", owned, err)
+		}
+		want := "orders.total excludes tax\n\nThis insight is superseded by mcp:knowledge_page:orders-export."
+		if doc.Body != want {
+			t.Errorf("body = %q, want %q", doc.Body, want)
+		}
+	})
+
+	t.Run("a superseded insight never applied stays its owner's", func(t *testing.T) {
+		in := live()
+		in.Status = knowledgekit.StatusSuperseded
+		s := &fakeInsightStore{getInsight: in}
+		_, owned, err := NewInsightsProvider(s).Fetch(context.Background(), ref, Caller{Email: "someone-else@example.com"})
+		if !owned || !errors.Is(err, ErrNotFound) {
+			t.Errorf("owned=%v err=%v, want ErrNotFound for another caller", owned, err)
 		}
 	})
 

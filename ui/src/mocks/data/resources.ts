@@ -13,6 +13,8 @@ interface Resource {
   /** The folder path this resource is filed under inside its library. */
   path: string;
   filename: string;
+  /** The name the file was given, when it differs from its address in case (#3026). */
+  original_filename?: string;
   display_name: string;
   description: string;
   mime_type: string;
@@ -161,6 +163,7 @@ const resources: Resource[] = [
     scope_id: "data-engineer",
     path: "runbooks",
     filename: "etl-runbook.md",
+    original_filename: "ETL-Runbook.md",
     display_name: "ETL Runbook",
     description:
       "Step-by-step procedures for diagnosing and resolving common ETL pipeline failures.",

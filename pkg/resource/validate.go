@@ -216,11 +216,47 @@ func SanitizeFilename(name string) (string, error) {
 	return name, nil
 }
 
+// GivenName is the name the file was given (OriginalFilename), as it is
+// recorded beside the address it is filed at (Filename, #3026): cleaned exactly as SanitizeFilename cleans
+// the address -- no path part, no space, nothing but letters, digits, dots,
+// hyphens and underscores -- apart from lowercasing. It is recorded only when
+// it is a spelling of that address, so the name a download is offered under
+// can differ from the address in case alone and never names another file or
+// another extension. It returns "" when there is nothing to record.
+func (in *NewResource) GivenName() string {
+	given, address := in.OriginalFilename, in.Filename
+	if strings.TrimSpace(given) == "" {
+		return ""
+	}
+	given = strings.TrimSpace(given)
+	name := cleanFilename(given)
+	// The address the given name files at is this one: a spelling of it.
+	if name == "" || normalizeFilename(given) != address {
+		return ""
+	}
+	return name
+}
+
+// DownloadName is the name a file is offered under when it is saved: the name
+// it was given when one was recorded, otherwise its address.
+func (r *Resource) DownloadName() string {
+	if r.OriginalFilename != "" {
+		return r.OriginalFilename
+	}
+	return r.Filename
+}
+
 // normalizeFilename strips path components, lowercases, replaces spaces,
 // and removes non-safe characters.
 func normalizeFilename(name string) string {
+	return cleanFilename(strings.ToLower(name))
+}
+
+// cleanFilename strips path components, replaces spaces and removes non-safe
+// characters, keeping the case it was given. The address lowercases before
+// it; the recorded original name does not.
+func cleanFilename(name string) string {
 	name = filepath.Base(name)
-	name = strings.ToLower(name)
 	name = strings.ReplaceAll(name, " ", "-")
 
 	var b strings.Builder

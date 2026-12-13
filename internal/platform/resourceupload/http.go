@@ -54,7 +54,7 @@ func MountFrom[T any](mux *http.ServeMux, kits []T) {
 // put files the file PUT to a link.
 //
 // @Summary      Upload a file to an upload link
-// @Description  Files the request body as a managed resource in the folder the link was issued for (manage_resource action=upload_link or the portal's Resources page, #2639, #2844), as the person who asked for it, with the checks a portal upload gets: the deployment's upload limit, the denied types and the link's if_exists. The link is the credential: it takes no session or key, takes as many files as it was issued for (max_files), and expires when it was issued to (at most a day). A link issued with a filename is PUT to as it is; one issued without is PUT to with each file's name after the token (/resources/uploads/{token}/{filename}). A PUT that files nothing (a body past the size, a refused type) gives its place back, so it can be sent again. An unknown, full, revoked or expired link answers 404, told apart to no one.
+// @Description  Files the request body as a managed resource in the folder the link was issued for (manage_resource action=upload_link or the portal's Resources page, #2639, #2844), as the person who asked for it, with the checks a portal upload gets: the deployment's upload limit, the denied types and the link's if_exists. The link is the credential: it takes no session or key, takes as many files as it was issued for (max_files), and expires when it was issued to (at most a day). A link issued with a filename is PUT to as it is; one issued without is PUT to with each file's name after the token (/resources/uploads/{token}/{filename}). A link issued for several types (content_types, #3025) files each PUT under the type its Content-Type states, which must be on the link's list and match the file's name and bytes; a type off the list answers 415 naming the list. A PUT that files nothing (a body past the size, a refused type) gives its place back, so it can be sent again. An unknown, full, revoked or expired link answers 404, told apart to no one.
 // @Tags         Resources
 // @Accept       octet-stream
 // @Produce      json
@@ -63,15 +63,19 @@ func MountFrom[T any](mux *http.ServeMux, kits []T) {
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      413  {object}  httpjson.ProblemDetail
+// @Failure      415  {object}  httpjson.ProblemDetail
 // @Failure      422  {object}  httpjson.ProblemDetail
 // @Router       /resources/uploads/{token} [put]
 func (s *Service) put(w http.ResponseWriter, r *http.Request) {
-	res, remaining, err := s.Upload(r.Context(), r.PathValue("token"), r.PathValue("filename"), r.Body, r.ContentLength)
+	res, remaining, err := s.UploadAs(r.Context(), r.PathValue("token"), r.PathValue("filename"),
+		Put{Body: r.Body, Declared: r.ContentLength, Sent: r.Header.Get("Content-Type")})
 	switch {
 	case errors.Is(err, ErrNoLink):
 		httpjson.WriteError(w, http.StatusNotFound, ErrNoLink.Error())
 	case errors.Is(err, ErrBadName):
 		httpjson.WriteError(w, http.StatusBadRequest, strings.TrimSuffix(err.Error(), ": "+ErrBadName.Error()))
+	case errors.Is(err, ErrTypeNotListed):
+		httpjson.WriteError(w, http.StatusUnsupportedMediaType, strings.TrimSuffix(err.Error(), ": "+ErrTypeNotListed.Error()))
 	case errors.Is(err, ErrTooLarge):
 		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, ErrTooLarge.Error()+"; ask for a new link with a larger size_bytes")
 	case err != nil:
@@ -98,6 +102,7 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      413  {object}  httpjson.ProblemDetail
+// @Failure      415  {object}  httpjson.ProblemDetail
 // @Failure      422  {object}  httpjson.ProblemDetail
 // @Router       /resources/uploads/{token}/{filename} [put]
 func (s *Service) putNamed(w http.ResponseWriter, r *http.Request) { s.put(w, r) }

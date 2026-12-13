@@ -363,7 +363,7 @@ func TestScheduleHandlers_ADeploymentWithNoScheduleStore(t *testing.T) {
 	_, err := svc.Set(context.Background(), SetRequest{Caller: jane, Script: daily, Kind: KindSchedule, Cron: "@daily"})
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), "cannot store schedules")
-	_, err = svc.SameSchedule(context.Background(), "sched_1", "@daily", "", nil)
+	_, err = svc.SameSchedule(context.Background(), "sched_1", ScheduleMatch{Cron: "@daily"})
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
@@ -385,31 +385,35 @@ func TestSameSchedule(t *testing.T) {
 		ID: "sched_1", ScriptID: "s1", CronSpec: "@daily", Timezone: script.DefaultTimezone, Params: map[string]any{"n": float64(1)},
 	}
 	w.schedules.byID["sched_2"] = script.Schedule{ID: "sched_2", ScriptID: "s1", CronSpec: "@hourly", Timezone: "UTC"}
+	w.schedules.byID["sched_3"] = script.Schedule{ID: "sched_3", ScriptID: "s1", CronSpec: "*/5 * * * *", Timezone: "UTC", Environment: "dev"}
 	svc := w.service()
 	ctx := context.Background()
 
 	cases := []struct {
-		name, id, cron, tz string
-		args               map[string]any
-		want               bool
+		name, id, env, cron, tz string
+		args                    map[string]any
+		want                    bool
 	}{
 		{name: "same, default timezone", id: "sched_1", cron: "@daily", args: map[string]any{"n": float64(1)}, want: true},
 		{name: "other args", id: "sched_1", cron: "@daily", args: map[string]any{"n": float64(2)}},
 		{name: "other cadence", id: "sched_1", cron: "@hourly", args: map[string]any{"n": float64(1)}},
 		{name: "other timezone", id: "sched_2", cron: "@hourly", tz: "America/Chicago"},
 		{name: "no args either way", id: "sched_2", cron: "@hourly", tz: "UTC", args: map[string]any{}, want: true},
+		{name: "same environment", id: "sched_3", env: "dev", cron: "*/5 * * * *", tz: "UTC", want: true},
+		{name: "other environment", id: "sched_3", env: "prod", cron: "*/5 * * * *", tz: "UTC"},
+		{name: "pinned against none", id: "sched_3", cron: "*/5 * * * *", tz: "UTC"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := svc.SameSchedule(ctx, tc.id, tc.cron, tc.tz, tc.args)
+			got, err := svc.SameSchedule(ctx, tc.id, ScheduleMatch{Environment: tc.env, Cron: tc.cron, Timezone: tc.tz, Args: tc.args})
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
-	_, err := svc.SameSchedule(ctx, "nope", "@daily", "", nil)
+	_, err := svc.SameSchedule(ctx, "nope", ScheduleMatch{Cron: "@daily"})
 	require.ErrorIs(t, err, script.ErrScheduleNotFound)
 	w.schedules.readErr = errDown
-	_, err = svc.SameSchedule(ctx, "sched_1", "@daily", "", nil)
+	_, err = svc.SameSchedule(ctx, "sched_1", ScheduleMatch{Cron: "@daily"})
 	require.ErrorIs(t, err, ErrStore)
 }
 

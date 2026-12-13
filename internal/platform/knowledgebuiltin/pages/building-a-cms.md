@@ -225,6 +225,14 @@ img { max-width: 100%; height: auto; }
 
 `{{ origin }}` and the sitemap name the public address: set it once, here.
 
+**Templates must work with an empty collection.** A publish checks a release
+without reading any content records, because the same release is later served
+with each environment's own records, so every content collection is empty while
+a publish is checked. A template that reads a field of a record it assumes is
+there, such as `{{ posts.first.date | date: "%Y" }}`, fails the publish with a
+message naming the collection. Guard it: `{% if posts.first %}...{% endif %}`.
+A loop over an empty collection already renders nothing.
+
 ## 3. The tables
 
 Create the application and its schema (`manage_application create name=harbor-cms`,
@@ -668,6 +676,28 @@ list();
 
 Publish them at the site's root (`index.html`, `editor.js`). A richer text box is a
 library the page loads; the platform cleans whatever HTML it produces.
+
+## How the environments line up
+
+Four sets of environments meet in a CMS: the editor site's, the application's,
+the public site's, and the content folders. Line them up this way:
+
+- **The editor site has exactly the environments of its application**, say `dev`
+  and `prod`. Each editor environment calls the application environment of the
+  same name for its `/endpoints/`, so an editor environment the application lacks
+  (a `stage`) answers 404 on every call. `manage_site get` and the site's page in
+  the portal warn of one, until the application has an environment of that name.
+- **Each application environment writes its own content folder.** The editor's
+  `prod` writes the live folder (and `preview` for drafts); its `dev` writes a
+  draft folder of its own, so trying the editor never changes the public site. Set
+  the folder as an application variable per environment
+  (`manage_application set_variable variable=CONTENT_FOLDER value=sites/harbor-draft
+  environment=dev`) and read it with `platform.env("CONTENT_FOLDER", FOLDER)`.
+- **The public site's environments read those folders**: `prod` the live one,
+  `preview` the preview one, and `dev` the draft one.
+- **Content is written, never promoted.** A record reaches visitors when the
+  editor writes it to the live folder. Templates, the editor's pages and the
+  endpoint's code are what move, by release and promote, from `dev` to `prod`.
 
 ## How each job is done
 

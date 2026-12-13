@@ -261,3 +261,32 @@ describe("EndpointEditor application access (#2878)", () => {
     expect(input).not.toHaveProperty("callers");
   });
 });
+
+// #3027: "null" is refused as an allowed origin; the form says how an asset
+// reaches the endpoint instead, as soon as someone types it.
+describe("EndpointEditor allowed origin null (#3027)", () => {
+  it("says how a portal asset calls the endpoint when null is typed", () => {
+    admin = true;
+    render(<EndpointEditor scriptId="script-001" endpoint={fresh} onDone={vi.fn()} />);
+    expect(screen.queryByTestId("null-origin-note")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Allowed origins"), {
+      target: { value: "https://a.example.com\n NULL " },
+    });
+
+    const note = screen.getByTestId("null-origin-note");
+    expect(note).toHaveTextContent("mcp:endpoint:<name>");
+    expect(note).toHaveTextContent("needs no allowed origin");
+    expect(note).toHaveTextContent("platform-asset-references-and-the-refresh-loop");
+  });
+
+  it("says nothing for real origins, or a host that merely contains null", () => {
+    admin = true;
+    render(<EndpointEditor scriptId="script-001" endpoint={fresh} onDone={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Allowed origins"), {
+      target: { value: "https://null.example.com" },
+    });
+    expect(screen.queryByTestId("null-origin-note")).toBeNull();
+  });
+});
+

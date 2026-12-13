@@ -49,6 +49,15 @@ list. Three forms go in it, and they are not interchangeable:
   A video or audio file named this way, `<video controls src="mcp://...">`,
   is served by byte range, so it plays and seeks at any size without being
   read whole.
+- **An endpoint by `mcp:endpoint:<name>`**: fetch it from the asset's own
+  script, `fetch(new URL("mcp:endpoint:log-search"))`, building sub-paths and
+  query parameters with the URL API. Every viewing surface rewrites it to the
+  endpoint's address with a signed marker that lets the asset's sandboxed frame
+  call it, as the signed-in reader on an `authenticated` endpoint, and read the
+  answer. The endpoint needs no `allowed_origins` for this: the frame's origin
+  is `null`, which `allowed_origins` refuses, because every sandboxed frame on
+  any site sends it. Only the endpoint's owner or an administrator may declare
+  an authenticated endpoint.
 - **A form by `mcp:form:<endpoint>`**: an endpoint whose script defines
   `form_spec` and `form_submit`. Frame it where it shows,
   `<iframe src="mcp:form:contact" style="width:100%;height:640px;border:0"></iframe>`;

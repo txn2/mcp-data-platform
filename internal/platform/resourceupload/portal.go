@@ -31,11 +31,14 @@ type issueBody struct {
 	ScopeID     string `json:"scope_id,omitempty"`
 	Path        string `json:"path" example:"renders"`
 	Filename    string `json:"filename,omitempty" example:"report.pdf"`
-	ContentType string `json:"content_type" example:"image/png"`
-	SizeBytes   int64  `json:"size_bytes" example:"20971520"`
-	MaxFiles    int    `json:"max_files,omitempty" example:"4"`
-	TTLSeconds  int    `json:"ttl_seconds,omitempty" example:"7200"`
-	IfExists    string `json:"if_exists,omitempty" example:"fail"`
+	ContentType string `json:"content_type,omitempty" example:"image/png"`
+	// ContentTypes, in place of content_type, is the list of types the link
+	// takes, each PUT stating its own (#3025).
+	ContentTypes []string `json:"content_types,omitempty" example:"image/png,image/svg+xml"`
+	SizeBytes    int64    `json:"size_bytes" example:"20971520"`
+	MaxFiles     int      `json:"max_files,omitempty" example:"4"`
+	TTLSeconds   int      `json:"ttl_seconds,omitempty" example:"7200"`
+	IfExists     string   `json:"if_exists,omitempty" example:"fail"`
 }
 
 // openList is the caller's open links.
@@ -117,7 +120,7 @@ func (p portal) list(w http.ResponseWriter, r *http.Request) {
 // issue handles POST /api/v1/resources/upload-links.
 //
 // @Summary      Make an upload link
-// @Description  Makes a link an external service PUTs files to (#2844), filed in the folder named as the caller, with the checks a portal upload gets. Without a filename each file is PUT to upload_url/<filename>; max_files (1 to 100) is how many files it takes, size_bytes the most each may be, ttl_seconds how long it lives (default 900, at most 86400). The link is shown once.
+// @Description  Makes a link an external service PUTs files to (#2844), filed in the folder named as the caller, with the checks a portal upload gets. Without a filename each file is PUT to upload_url/<filename>; max_files (1 to 100) is how many files it takes, size_bytes the most each may be, ttl_seconds how long it lives (default 900, at most 86400). content_types, in place of content_type, issues it for several types, each PUT stating its own in Content-Type (#3025). The link is shown once.
 // @Tags         Resources
 // @Accept       json
 // @Produce      json
@@ -142,7 +145,7 @@ func (p portal) issue(w http.ResponseWriter, r *http.Request) {
 	scope, scopeID := resource.ResolveScopeFor(resource.Scope(strings.TrimSpace(in.Scope)), strings.TrimSpace(in.ScopeID), claims)
 	issued, err := p.s.Issue(r.Context(), IssueRequest{
 		Scope: scope, ScopeID: scopeID, Path: in.Path, Filename: strings.TrimSpace(in.Filename),
-		ContentType: strings.TrimSpace(in.ContentType), IfExists: strings.TrimSpace(in.IfExists),
+		ContentType: strings.TrimSpace(in.ContentType), ContentTypes: in.ContentTypes, IfExists: strings.TrimSpace(in.IfExists),
 		MaxBytes: in.SizeBytes, MaxFiles: in.MaxFiles, TTL: time.Duration(in.TTLSeconds) * time.Second,
 	}, claims, claims.Sub)
 	if errors.Is(err, ErrRefused) {

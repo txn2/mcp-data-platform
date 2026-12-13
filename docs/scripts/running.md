@@ -829,6 +829,7 @@ the gates hold the example to every rule a save applies.
 | `testing.answer(tool, args, answer, times=n)` | the same answer for `n` matching calls (1 to 1000), so a flow that makes nine alike declares it once (#2116) |
 | `testing.answers(tool, args, [a1, a2, ...])` | successive matching calls answered in order, one each: how a test polls a job until its third answer says done |
 | `testing.set_run(state=, params=)` | what `run.state` and `run.params` read for the rest of the test, in place of the recording's |
+| `testing.steps()` | the interpreter steps the test has spent so far, the coverage instrumentation's own left out (#3010): `assert.lt(testing.steps(), 50000)` fails a test whose function's cost grows past its bound |
 | `testing.outputs()` | what the execution produced so far, written nowhere (an appended output as one output, page by page as it is written): `exports` (each with `name`, `format`, `destination`, `key`, `columns`, `rows`, `row_count`, `body`), `publishes`, `notifies` (each notify call's arguments), `calls` (every tool call, with `declared` true when a declared answer answered it), `state`, `result`, `log` |
 
 A row of an export reads as a dict (`row["region"]`, `row.get("n")`, `items`,
@@ -836,8 +837,8 @@ A row of an export reads as a dict (`row["region"]`, `row.get("n")`, `items`,
 columns a test read. Compare rows with `assert.eq`, which compares their
 contents; `==` between a row and a dict is `False`.
 
-`assert.eq`, `assert.ne`, `assert.true` and `assert.contains` fail the test at
-their line, saying what they got; `assert.fails(fn, *args)` returns the message
+`assert.eq`, `assert.ne`, `assert.true`, `assert.contains` and `assert.lt`
+(less than) fail the test at their line, saying what they got; `assert.fails(fn, *args)` returns the message
 `fn` failed with. Neither module exists in a run, and a schedule never runs a
 test. A call the recording holds no answer for fails the test naming the call,
 for example `the recording holds no answer for platform.query("select 1")`. A
@@ -1176,6 +1177,20 @@ library, and a portal output becomes a version of the script's own asset, with
 the version's change summary naming it a draft. `platform.save_state` still
 reports the state rather than saving it. The control clears itself after each
 run, because writing for real is a decision about one run.
+
+**Which functions spent the steps.** A draft reports, under
+`steps_by_function`, the ten functions that spent the most of its steps, most
+first: each with `function`, `file` (for a library's function), `line`,
+`calls` and `steps` (#3010). A function's steps are its own, not those of the
+functions it calls, so `main` reads small when the work is in what it calls.
+A draft stopped at its step limit names them in its error too, for example
+`... the functions that spent the most steps: slow_join (1840211 steps, 1
+calls), main (1204 steps, 1 calls); simplify the script or move the work into
+SQL`; a library's function is named with its file, `lib/util:helper`. `command=test` returns the same list
+summed over every test, the tests themselves left out, and each test's own
+`steps`. Only a draft and a test count steps per function; a platform run does
+not, so it runs no slower for it. A call a built-in makes over and over, such
+as a `key=` function `sorted` calls for each element, counts as one call.
 
 **A script that is not saved yet.** `manage_script command=run_draft` also
 runs source sent under a name the caller has no script by, as the script it

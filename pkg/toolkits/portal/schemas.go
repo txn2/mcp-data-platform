@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 // withPatchProperties returns base with the shared textpatch grammar merged
@@ -144,6 +145,17 @@ func withCapture(props map[string]any) {
 		},
 		schemaDescription: fmt.Sprintf("capture of a slide deck: the slide to draw, counted from 1 (default the first), or \"all\" for one picture per slide, at most %d. A page that is no deck is drawn once.", assetcapture.MaxSlides),
 	}
+	// Capture's color scheme, clip, picture size and steps (#3029).
+	sitecapture.LookSchema(props, "capture: ")
+	// format is capture's picture format and export's file format (#3001).
+	props["format"] = map[string]any{
+		schemaType: schemaString, "enum": []string{sitecapture.FormatPNG, sitecapture.FormatJPEG, sitecapture.FormatWebP, exportHTML, exportPDF},
+		schemaDescription: "capture: the picture's format, png (the default), jpeg or webp. export (required): pdf, printed by the platform with scripts run and declared references inlined (an HTML asset), or html, one self-contained file with every declared reference inlined that opens from disk (an HTML or JSX asset).",
+	}
+	var resource map[string]any
+	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module
+	resource[schemaDescription] = "export: the managed resource the file is filed as; you must be able to write to the folder. Default: your own library, in exports/, named after the asset with .pdf or .html."
+	props["resource"] = resource
 }
 
 // withProjectFilter adds list's and list_collections' project filter (#2990).
@@ -185,8 +197,8 @@ var manageAssetSchemaBase = json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view", "capture"],
-      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections, get_collection, update_collection, delete_collection, set_sections. Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. Look at it: capture (asset_id, optional size, slide and version) draws an HTML asset as the portal shows it to you and returns the picture with the files that did not load, a reference the asset does not declare among them; a slide deck draws one slide or each. (Human feedback on assets is handled by the separate manage_feedback tool.)"
+      "enum": ["list", "get", "update", "delete", "list_versions", "revert", "search", "provenance", "patch", "locate", "get_content", "outline", "stats", "diff", "share", "list_shares", "revoke_share", "create_collection", "list_collections", "get_collection", "update_collection", "delete_collection", "set_sections", "add_to_collection", "remove_from_collection", "list_recents", "list_favorites", "list_trash", "restore", "verify", "unverify", "publish_version", "unpublish", "list_views", "run_view", "capture", "export"],
+      "description": "Action to perform. Asset actions: list, get, update, delete, list_versions, revert, search, provenance. Content actions: patch, locate, get_content, outline, stats, diff. Sharing actions: share, list_shares, revoke_share. Collection actions: create_collection, list_collections (each collection with its sections and how many items each holds), get_collection, update_collection, delete_collection, set_sections (replaces the whole section list), add_to_collection and remove_from_collection (collection_id, section_title and asset_ids: add files the assets into that one section, making it at the end when there is none by that title and skipping an asset already in it; remove takes them out; every other section and item stays as it was, and the result lists applied and skipped with why). Library actions: list_recents, list_favorites, list_trash, restore (asset_id or collection_id). Views: list_views, run_view (view_id, limit, offset). Verified badge: verify (asset_id, optional note and expires_at), unverify (asset_id). Published version: publish_version (asset_id, optional version; the newest when omitted) makes that version the one readers are served while you keep editing, unpublish serves the newest to everyone again. Look at it: capture (asset_id, optional size, slide and version) draws an HTML asset as the portal shows it to you and returns the picture with the files that did not load, a reference the asset does not declare among them; a slide deck draws one slide or each; color_scheme, clip_selector or clip, output_width, format, quality and steps (fill, click, wait_for) draw it dark, cropped, at a width and format, or after acting on it. Share it outside the portal: export (asset_id, format pdf or html, optional version and resource) files the asset as a PDF the platform prints or as one self-contained HTML file, as the portal's PDF and Download buttons make them for you, and returns the managed resource and a short-lived download link; a script reaches it through platform.call. (Human feedback on assets is handled by the separate manage_feedback tool.)"
     },
     "asset_id": {
       "type": "string",
@@ -202,7 +214,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "asset_ids": {
       "type": "array",
-      "description": "Several assets at once, in place of asset_id (update, delete and share actions; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",
+      "description": "Several assets at once, in place of asset_id (update, delete and share actions, and the assets add_to_collection and remove_from_collection file or take out; at most 500): an agent tidying a library tags, sets the status of, shares or deletes many assets in one call. Each asset is acted on as its own call would be, with its own permission check, and nothing changes on an asset you may not act on. The result lists applied and skipped, each skipped asset with why; one you cannot open, or that does not exist, reads \"not found or no access\". A bulk update changes name, description, tags, status or retention, never content; a bulk share sends no email.",
       "items": {"type": "string"},
       "minItems": 1,
       "maxItems": 500
@@ -332,11 +344,15 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "version": {
       "type": "integer",
-      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content or locate of a site folder or tree the release the previous answer named, to go on reading the same one)"
+      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content or locate of a site folder or tree the release the previous answer named, to go on reading the same one; for capture and export the version drawn or exported, the one you are served when omitted)"
     },
     "collection_id": {
       "type": "string",
-      "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections)"
+      "description": "Collection ID (required for get_collection, update_collection, delete_collection, set_sections, add_to_collection, remove_from_collection)"
+    },
+    "section_title": {
+      "type": "string",
+      "description": "For add_to_collection and remove_from_collection: the title of the section the assets go in or come out of, matched without regard to case. add_to_collection makes it at the end of the collection when there is none by that title."
     },
     "view_id": {
       "type": "string",
@@ -644,7 +660,18 @@ var manageResourceSchema = json.RawMessage(`{
     },
     "content_type": {
       "type": "string",
-      "description": "Media type the bytes are, for example image/svg+xml, text/markdown, text/html, text/csv or image/png. REQUIRED for create, and not detected for you: SVG, HTML, JSX and Markdown all read as plain text to a byte sniffer, and a file stored as text/plain is served under nosniff, which stops a browser rendering it as an image or a document. replace_content keeps the type the resource already carries when you omit it, so send one there only to change what family the file is; a file stored under a generic type (text/plain or application/octet-stream) is re-detected from its bytes instead, which is the way back for one written before the declaration was required. Fetch mcp:knowledge_page:platform-content-types-for-stored-files for the types this platform stores."
+      "description": "Media type the bytes are, for example image/svg+xml, text/markdown, text/html, text/csv or image/png. REQUIRED for create, and not detected for you: SVG, HTML, JSX and Markdown all read as plain text to a byte sniffer, and a file stored as text/plain is served under nosniff, which stops a browser rendering it as an image or a document. replace_content keeps the type the resource already carries when you omit it, so send one there only to change what family the file is; a file stored under a generic type (text/plain or application/octet-stream) is re-detected from its bytes instead, which is the way back for one written before the declaration was required. On update it changes the file's type in place with no new content and no new version: it is checked against the stored bytes and the file's name, so image/svg+xml is taken for an SVG filed as text/plain and refused for a PNG. Fetch mcp:knowledge_page:platform-content-types-for-stored-files for the types this platform stores."
+    },
+    "content_types": {
+      "type": "array",
+      "items": {"type": "string"},
+      "maxItems": 20,
+      "description": "For upload_link, in place of content_type: the types the link takes, for example [\"image/png\", \"image/jpeg\", \"image/svg+xml\"], so one link files mixed types. Each PUT states its own type in its Content-Type header, and a PUT whose type is not on the list is refused with 415 naming the list and files nothing. Each file's type must still match its name and bytes. List an active type such as image/svg+xml or text/html only if the link should file one."
+    },
+    "content_types_by_extension": {
+      "type": "object",
+      "additionalProperties": {"type": "string"},
+      "description": "For extract: the type to file members under by their extension, for example {\".svg\": \"image/svg+xml\"}. Without it a member's type is detected from its name and bytes, which never names an active type (SVG, HTML, JavaScript), so an SVG in a zip is filed as text/plain. Each type must agree with its extension."
     },
     "filename": {
       "type": "string",

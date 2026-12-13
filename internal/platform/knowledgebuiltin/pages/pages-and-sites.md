@@ -387,7 +387,8 @@ page templates, and the output follows in the same release. A patch re-renders o
 what read the file you changed, and `dry_run` reports the output paths it would add,
 change and remove (`outputs`, with the total in `outputs_changed`) and any
 template error without writing anything. To read a generated page, pass
-`rendered=true` to `get_content`, `outline`, `locate` or `stats`; it is read-only, and
+`rendered=true` to `get_content`, `outline`, `locate` or `stats`, which reads every
+page of the release, the ones made from a content collection included; it is read-only, and
 you edit its source. Everyone who manages the site reads source;
 someone with view reads what is served. Source is never served, because the site is
 served from the rendered output alone.

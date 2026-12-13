@@ -36,6 +36,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -400,6 +401,8 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 		// token it mints is bound to the script, under the drafting person's
 		// persona.
 		Tokens: r.tokens.Bind(scripttoken.Binding{ScriptID: draftScriptID(req)}, req.Identity.Roles),
+		// A draft reports which functions spent its steps (#3010).
+		Profile: scriptprofile.New(req.Name),
 	}
 	if req.Long.Timeout > scriptrun.DraftTimeout {
 		// A long draft is held to a platform run's step budget, which is what

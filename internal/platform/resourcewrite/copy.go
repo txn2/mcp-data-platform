@@ -53,7 +53,8 @@ func (w *Writer) Copy(
 	}
 	res, err := w.Create(ctx, resource.NewResource{
 		Scope: p.scope, ScopeID: p.scopeID, Path: p.path, Filename: p.filename,
-		DisplayName: orElse(to.DisplayName, src.DisplayName), Description: orElse(to.Description, src.Description),
+		OriginalFilename: copiedName(to.Filename, src),
+		DisplayName:      orElse(to.DisplayName, src.DisplayName), Description: orElse(to.Description, src.Description),
 		Tags: copyTags(to.Tags, src.Tags), Content: content, MIMEType: src.MIMEType, DeclaredMIMEType: src.MIMEType,
 		Metadata: metadata, Index: to.Index, Origin: indexpolicy.OriginAgent,
 	}, claims)
@@ -187,4 +188,14 @@ func copyTags(asked, source []string) []string {
 		return asked
 	}
 	return normalizedTags(source)
+}
+
+// copiedName is the name a copy records as given (#3026): the name the caller
+// gave the copy, or, when it keeps the source's name, the name the source was
+// given.
+func copiedName(given string, src *resource.Resource) string {
+	if strings.TrimSpace(given) != "" {
+		return given
+	}
+	return src.DownloadName()
 }

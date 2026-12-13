@@ -54,9 +54,12 @@ flowchart TD
 declaration, and so does `manage_resource action=upload_link`: the type is
 declared when the link is issued and the file sent to it is stored under that
 declaration, read against its first bytes as any declaration is; the `PUT`'s own
-`Content-Type` header does not change it. A link for several files declares one
-type for all of them, so a service delivering images and a JSON manifest uses two
-links. A file handed out through `manage_resource action=download_link` is always
+`Content-Type` header does not change it. A link for files of several types is
+issued with `content_types` in place of `content_type`, such as
+`["image/png", "application/json"]`: each `PUT` then states its own type in its
+`Content-Type` header, which must be on the link's list and match the file's
+name and bytes, and a type off the list is refused with 415 naming the list. A
+file handed out through `manage_resource action=download_link` is always
 served as a download, whatever its type, so an HTML or SVG file reached by that
 link never renders. The upload form takes it too, because a browser declares the type
 of the file a person picked. `manage_resource action=extract` with
@@ -138,6 +141,12 @@ rendering it the same way.
 Send `content_type` on a replacement only to change what family the file is.
 That is a real change: it moves the file to a different viewer everywhere it is
 referenced, and it changes what a browser is told when the bytes are served.
+
+To correct a type without sending the bytes again, `manage_resource
+action=update` with `content_type` changes it in place, with no new version. It
+is checked against the stored bytes and the file's name as a declaration is: an
+SVG filed as `text/plain` can become `image/svg+xml`, and the same on a PNG is
+refused. Only the file's owner or an administrator can change its type.
 
 ## Where a wrong type shows up
 

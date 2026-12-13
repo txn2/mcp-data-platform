@@ -1,7 +1,8 @@
 // Package capturegate is how often one person may have a page drawn for
 // them, and the one-at-a-time turn every drawing on a replica waits for, so
 // a capture never takes the renderer from the tiles (#2949, #2980). A site
-// page and a portal asset are captured through the same gate.
+// page and a portal asset are captured through the same gate. The limit is
+// ten a minute unless the deployment sets sites.captures_per_minute.
 package capturegate
 
 import (
@@ -13,7 +14,7 @@ import (
 
 const (
 	// PerMinute is how many captures one person makes in a minute, on each
-	// replica.
+	// replica, unless the deployment sets sites.captures_per_minute.
 	PerMinute = 10
 	// waitForTurn bounds the wait for the captures ahead of this one.
 	waitForTurn = 30 * time.Second
@@ -33,6 +34,24 @@ type Gate struct {
 
 	mu    sync.Mutex
 	taken map[string][]time.Time
+	// perMinute is the limit, PerMinute when zero.
+	perMinute int
+}
+
+// SetPerMinute sets how many captures one person makes in a minute; zero or
+// less is PerMinute.
+func (g *Gate) SetPerMinute(n int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.perMinute = max(n, 0)
+}
+
+// limit is the captures one person makes in a minute. The caller holds mu.
+func (g *Gate) limit() int {
+	if g.perMinute > 0 {
+		return g.perMinute
+	}
+	return PerMinute
 }
 
 // New returns a gate of its own.
@@ -52,7 +71,8 @@ func (g *Gate) now() time.Time {
 	return time.Now()
 }
 
-// Allow counts one capture against who's minute, refusing the eleventh.
+// Allow counts one capture against who's minute, refusing the one past the
+// limit.
 func (g *Gate) Allow(who string) error {
 	now := g.now()
 	g.mu.Lock()
@@ -67,9 +87,9 @@ func (g *Gate) Allow(who string) error {
 		}
 	}
 	mine := g.taken[who]
-	if len(mine) >= PerMinute {
+	if limit := g.limit(); len(mine) >= limit {
 		wait := int((time.Minute - now.Sub(mine[0]) + time.Second - 1) / time.Second)
-		return &RefusalError{Msg: fmt.Sprintf("You have captured %d pages in the last minute. Try again in %d seconds.", PerMinute, wait)}
+		return &RefusalError{Msg: fmt.Sprintf("You have captured %d pages in the last minute. Try again in %d seconds.", limit, wait)}
 	}
 	g.taken[who] = append(mine, now)
 	return nil

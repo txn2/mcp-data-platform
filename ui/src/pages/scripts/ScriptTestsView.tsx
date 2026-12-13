@@ -129,6 +129,11 @@ function TestReport({
                 <div className="font-mono break-words">{t.name}</div>
                 {t.failure && !t.not_run && <div className="mt-0.5 text-xs break-words text-destructive">{t.failure}</div>}
               </div>
+              {t.steps !== undefined && !t.not_run && (
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {t.steps.toLocaleString()} steps
+                </span>
+              )}
               {t.line ? (
                 onShowLines ? (
                   <Button type="button" variant="ghost" size="xs" onClick={() => onShowLines([t.line!])}>

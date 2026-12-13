@@ -11,11 +11,13 @@ const mockValidate = vi.mocked(useValidateScriptSource);
 const mutate = vi.fn();
 const onShowLines = vi.fn();
 
+type TestRow = { name: string; passed: boolean; line: number; failure?: string; steps?: number };
+
 const report = {
   tests: [
     { name: "test_full_window", passed: true, line: 40 },
     { name: "test_empty_changelog", passed: false, line: 52, failure: "want 0 rows, got 3" },
-  ],
+  ] as TestRow[],
   passed: 1,
   failed: 1,
   coverage: { statements: 140, covered: 121, percent: 86.4, missed_lines: [88, 91] },
@@ -132,5 +134,34 @@ describe("ScriptTestsView (#1972)", () => {
     >);
     render(<ScriptTestsView scriptId="s" version={2} source="x" owned />);
     expect(screen.getByText("The tests of this script could not be read.")).toBeInTheDocument();
+  });
+});
+
+describe("ScriptTestsView steps per test (#3010)", () => {
+  it("shows the steps each test used beside it, and a bound that fails", () => {
+    versions({
+      ...report,
+      tests: [
+        { name: "test_totals_by_day", passed: true, line: 12, steps: 12400 },
+        {
+          name: "test_parse_stays_linear",
+          passed: false,
+          line: 30,
+          steps: 61200,
+          failure: "assert.lt(testing.steps(), 50000) failed: 61200 is not less than 50000",
+        },
+      ],
+    });
+    render(<ScriptTestsView scriptId="s" version={3} source="src" owned />);
+
+    expect(screen.getByText(`${(12400).toLocaleString()} steps`)).toBeInTheDocument();
+    expect(screen.getByText(`${(61200).toLocaleString()} steps`)).toBeInTheDocument();
+    expect(screen.getByText(/61200 is not less than 50000/)).toBeInTheDocument();
+  });
+
+  it("shows no steps for a report kept before steps were counted", () => {
+    versions(report);
+    render(<ScriptTestsView scriptId="s" version={3} source="src" owned />);
+    expect(screen.queryByText(/ steps$/)).toBeNull();
   });
 });

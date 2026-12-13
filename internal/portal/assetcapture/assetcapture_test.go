@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
 
@@ -142,4 +143,21 @@ func TestWithCaptureStep(t *testing.T) {
 	got := string(WithCaptureStep([]byte(`<!DOCTYPE html><html lang="en"><body>x</body></html>`), 4))
 	assert.True(t, strings.HasPrefix(got, `<!DOCTYPE html><html lang="en"><script>`))
 	assert.Contains(t, got, "var target=4;")
+}
+
+func TestCapture_DrawsEachPictureAsItsLookAsks(t *testing.T) {
+	d := &fakeDrawer{slides: 2}
+	look := sitecapture.Look{ColorScheme: sitecapture.SchemeDark, Format: sitecapture.FormatJPEG, Quality: 50, ClipSelector: ".chart"}
+	_, err := service(d).Capture(context.Background(), Request{Document: []byte(page), All: true, Look: look})
+	require.NoError(t, err)
+	require.Len(t, d.pages, 2)
+	for _, p := range d.pages {
+		assert.True(t, p.Dark)
+		assert.Equal(t, []any{".chart", sitecapture.FormatJPEG, 50}, []any{p.ClipSelector, p.Format, p.Quality})
+	}
+
+	_, err = service(&fakeDrawer{}).Capture(context.Background(), Request{Look: sitecapture.Look{Format: "bmp"}})
+	assert.EqualError(t, err, "format is png, jpeg or webp")
+	_, err = service(&fakeDrawer{err: &headless.PageError{Msg: `clip_selector ".chart" matches no element on the page`}}).Capture(context.Background(), Request{})
+	assert.EqualError(t, err, `clip_selector ".chart" matches no element on the page`)
 }

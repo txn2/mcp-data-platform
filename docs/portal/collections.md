@@ -48,3 +48,7 @@ An **Editor** share on a collection grants the collection itself, not only the a
 
 Platform administrators hold owner authority over every asset, collection, and personal prompt, including sharing one they do not own. That is not an extra power: an admin can already read, edit, and delete any asset from the admin portal, so sharing is the weaker right of the two. Every share still records who created it, so an admin-created share is attributed to the admin rather than to the owner.
 
+
+## Filing assets from an agent
+
+`manage_asset` files assets into one section without resending the collection (#3017). `add_to_collection` takes `collection_id`, `section_title` and `asset_ids`, and adds the assets at the end of the section with that title (matched without regard to case), making the section at the end of the collection when there is none. `remove_from_collection` takes the same and takes the assets out of that section. Every other section and item stays as it was, and the answer lists what was `applied` and what was `skipped`, each with why: an asset already in the section, one not in it, or one the caller cannot open, since a collection's share opens every asset it holds. Both are the owner's or an administrator's, as `set_sections` is, and both keep the limits a section has. `list_collections` reports each collection's sections with how many items each holds, and `item_count` for the whole, so a collection holding items never reads as empty; `get_collection` returns the items themselves.

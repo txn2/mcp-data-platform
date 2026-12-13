@@ -38,6 +38,7 @@ func assertModule(made, failures *int) *starlarkstruct.Module {
 		"ne":       counted("assert.ne", assertNe),
 		"true":     counted("assert.true", assertTrue),
 		"contains": counted("assert.contains", assertContains),
+		"lt":       counted("assert.lt", assertLt),
 		"fails": counted("assert.fails", func(th *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 			v, err := assertFails(th, b, args, kwargs)
 			// Only a failure of the run itself -- assert.fails(main) -- counts:
@@ -53,6 +54,12 @@ func assertModule(made, failures *int) *starlarkstruct.Module {
 
 // msgArg is the optional message every comparison takes.
 const msgArg = "msg?"
+
+// inBuiltin is err, a comparison the interpreter could not make, as the
+// assertion that asked for it.
+func inBuiltin(b *starlark.Builtin, err error) error {
+	return fmt.Errorf("in %s: %w", b.Name(), err)
+}
 
 // fail is the AssertionError an assertion raises, at the line of the frame that
 // called it.
@@ -76,7 +83,7 @@ func assertEq(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple,
 	}
 	eq, err := starlark.Equal(got, want)
 	if err != nil {
-		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+		return nil, inBuiltin(b, err)
 	}
 	if !eq {
 		return nil, fail(thread, msg, "%s: got %s, want %s", b.Name(), got, want)
@@ -92,7 +99,7 @@ func assertNe(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple,
 	}
 	eq, err := starlark.Equal(got, other)
 	if err != nil {
-		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+		return nil, inBuiltin(b, err)
 	}
 	if eq {
 		return nil, fail(thread, msg, "%s: both are %s", b.Name(), got)
@@ -120,10 +127,28 @@ func assertContains(thread *starlark.Thread, b *starlark.Builtin, args starlark.
 	}
 	in, err := starlark.Binary(syntax.IN, item, container)
 	if err != nil {
-		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+		return nil, inBuiltin(b, err)
 	}
 	if !in.Truth() {
 		return nil, fail(thread, msg, "%s: %s does not contain %s", b.Name(), container, item)
+	}
+	return starlark.None, nil
+}
+
+// assertLt fails unless got is less than bound, as a test bounds what its
+// execution spent: assert.lt(testing.steps(), 50000) (#3010).
+func assertLt(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var got, bound starlark.Value
+	var msg string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "got", &got, "bound", &bound, msgArg, &msg); err != nil {
+		return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
+	}
+	less, err := starlark.Compare(syntax.LT, got, bound)
+	if err != nil {
+		return nil, inBuiltin(b, err)
+	}
+	if !less {
+		return nil, fail(thread, msg, "%s: %s is not less than %s", b.Name(), got, bound)
 	}
 	return starlark.None, nil
 }

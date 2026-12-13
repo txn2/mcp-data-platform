@@ -59,6 +59,8 @@ type checker struct {
 	used      map[string]bool
 	issued    []string
 	issueErr  error
+	// verified is every check/endpoint an answer was checked against.
+	verified []string
 }
 
 func (c *checker) Issue(_ context.Context, check, endpoint string) (botcheck.Challenge, error) {
@@ -67,6 +69,7 @@ func (c *checker) Issue(_ context.Context, check, endpoint string) (botcheck.Cha
 }
 
 func (c *checker) Verify(_ context.Context, check, endpoint, answer string) error {
+	c.verified = append(c.verified, check+"/"+endpoint)
 	if c.verifyErr != nil {
 		return c.verifyErr
 	}

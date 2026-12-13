@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
@@ -49,6 +50,17 @@ func TestCapture(t *testing.T) {
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, sitecapture.Request{Site: "news", Environment: "dev", Path: "/a/", Size: "phone", FullPage: true}, f.asked)
 	assert.Equal(t, "pat@example.com", f.actor.Email)
+
+	rec = post(`{"path":"/","color_scheme":"dark","clip_selector":".hero","output_width":400,"format":"webp","quality":70,"steps":[{"click":"#open"},{"action":"fill","selector":"#q","value":"orders"}]}`)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, sitecapture.Look{
+		ColorScheme: "dark", ClipSelector: ".hero", OutputWidth: 400, Format: "webp", Quality: 70,
+		Steps: []sitecapture.Step{
+			{Action: headless.StepClick, Selector: "#open"},
+			{Action: headless.StepFill, Selector: "#q", Value: "orders"},
+		},
+	}, f.asked.Look)
+	assert.NotContains(t, rec.Body.String(), "orders", "the answer never repeats what a step typed")
 
 	assert.Equal(t, http.StatusBadRequest, post(`{`).Code)
 	f.err = errors.New("x")

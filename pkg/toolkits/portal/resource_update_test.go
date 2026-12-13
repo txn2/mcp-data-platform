@@ -71,6 +71,16 @@ func TestManageResourceUpdate(t *testing.T) {
 		}))
 		assert.Contains(t, out.Message, "name, description, folder, filename and tags")
 	})
+	t.Run("a type alone changes the type, with no content", func(t *testing.T) {
+		tk, w := resourceToolkit(t)
+		decodeResourceOutput(t, callResource(t, tk, manageResourceInput{
+			Action: resourceActionUpdate, Reference: "mcp:resource:res1", ContentType: " image/svg+xml ",
+		}))
+		require.NotNil(t, w.updated.MIMEType)
+		assert.Equal(t, "image/svg+xml", *w.updated.MIMEType)
+		assert.Nil(t, w.updated.DisplayName)
+		assert.Empty(t, w.replacedContent, "no new version of the bytes")
+	})
 	refusals := map[string]manageResourceInput{
 		"nothing to change": {Action: resourceActionUpdate, Reference: "mcp:resource:res1"},
 		"no reference":      {Action: resourceActionUpdate, Index: "none"},

@@ -107,6 +107,7 @@ func (h *Handle) handleTest(ctx context.Context, input manageScriptInput) (*mcp.
 	return jsonResult(map[string]any{
 		"ok": report.OK(), "tests": report.Tests, "passed": report.Passed, "failed": report.Failed,
 		"coverage": report.Coverage, "min_coverage_percent": scriptsave.MinCoverage, "unread": report.Unread,
+		"steps_by_function": report.StepsByFunction,
 	})
 }
 

@@ -38,6 +38,10 @@ const (
 	pathViewer   = "/_viewer"
 	prefixStatic = "/_static/"
 	prefixEP     = "/endpoints/"
+	// pathChallenge and pathSolver are the bot check's routes on a site
+	// environment's own address (#3031).
+	pathChallenge = "/botcheck/challenge"
+	pathSolver    = "/botcheck/solver.js"
 	// HandoffPath is the portal route that hands a signed-in person to a page
 	// origin.
 	HandoffPath = "/pages/handoff"
@@ -94,6 +98,9 @@ type Assets interface {
 // PageServer answers an application's endpoints on its page origin.
 type PageServer interface {
 	ServePage(w http.ResponseWriter, r *http.Request, route ephttp.PageRoute)
+	// ServeChallenge answers /botcheck/challenge for the application
+	// environment route names (#3031).
+	ServeChallenge(w http.ResponseWriter, r *http.Request, route ephttp.PageRoute)
 }
 
 // Authenticate is who a portal request is signed in as, ephttp.ErrForbidden
@@ -644,6 +651,24 @@ func (p *Pages) runSiteEndpoint(w http.ResponseWriter, r *http.Request, route *s
 		CookiePrefix: p.cookiePrefix(), Secure: p.Secure,
 		CookiesWithheld: withheld,
 	})
+}
+
+// siteChallenge issues the bot check challenge for an endpoint of the
+// application route is a part of, resolved where this address's /endpoints/
+// calls run: the application environment of the site environment's name
+// (#3031). An application with no environment of that name answers 404
+// saying so, as its endpoints do.
+func (p *Pages) siteChallenge(w http.ResponseWriter, r *http.Request, route *site.Route) {
+	entry := p.application(r.Context(), route.PartOf)
+	if entry == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if route.PartOfEnvironment == "" {
+		httpjson.WriteError(w, http.StatusNotFound, noEnvironment(route.PartOf, route.Environment))
+		return
+	}
+	p.Server.ServeChallenge(w, r, ephttp.PageRoute{Application: entry.app.ID, Environment: route.PartOfEnvironment})
 }
 
 // siteCaller is who a site environment's endpoint runs as. Administrator is

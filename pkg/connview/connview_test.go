@@ -418,3 +418,69 @@ func TestBuild_CallLimits(t *testing.T) {
 	none := Build(context.Background(), []registry.Toolkit{&listerTK{kind: "api", conns: []toolkit.ConnectionDetail{{Name: "a"}}}}, Deps{})
 	assert.Nil(t, none.CallLimits)
 }
+
+// rowlessStore is a fakeStore that names the connections served with no row.
+type rowlessStore struct {
+	fakeStore
+	rowless map[string]bool
+}
+
+func (r rowlessStore) ServedWithoutRow(_, name string) bool { return r.rowless[name] }
+
+// TestBuild_AConnectionDeletedOnAnotherReplicaIsNotListed is #3036: another
+// replica deleted the row, and this one still serves the connection until it
+// hears of the delete. The row is the inventory, so the connection is gone;
+// one served with no row by design (declared in the file, registered by the
+// platform) is listed all the same.
+func TestBuild_AConnectionDeletedOnAnotherReplicaIsNotListed(t *testing.T) {
+	tk := &listerTK{kind: "api", conns: []toolkit.ConnectionDetail{
+		{Name: "kept"}, {Name: "deleted"}, {Name: "from-file"},
+	}}
+	store := rowlessStore{
+		rows:    []Stored{{Kind: "api", Name: "kept"}},
+		rowless: map[string]bool{"from-file": true},
+	}
+
+	out := Build(context.Background(), []registry.Toolkit{tk}, Deps{Stored: store})
+
+	assert.Equal(t, []string{"kept", "from-file"}, Names(out))
+	assert.Equal(t, 2, out.Count)
+}
+
+// TestBuild_AWithheldDeletedConnectionIsNotCounted: the notice counts the
+// connections of the deployment hidden from the caller, and a deleted one is
+// no longer one of them.
+func TestBuild_AWithheldDeletedConnectionIsNotCounted(t *testing.T) {
+	tk := &listerTK{kind: "api", conns: []toolkit.ConnectionDetail{{Name: "deleted"}, {Name: "denied"}}}
+	store := rowlessStore{rows: []Stored{{Kind: "api", Name: "denied"}}}
+	permit := func(_, _ string) bool { return false }
+
+	out := Build(context.Background(), []registry.Toolkit{tk}, Deps{Permit: permit, Stored: store})
+
+	assert.Empty(t, out.Connections)
+	assert.Equal(t, 1, out.Withheld, "the denied one, and not the deleted one")
+}
+
+// TestBuild_NothingIsDroppedWithoutAnAnswer: a store that cannot answer, or
+// cannot say which connections are served with no row, drops nothing, since
+// an absent row then says nothing about the connection.
+func TestBuild_NothingIsDroppedWithoutAnAnswer(t *testing.T) {
+	tk := &listerTK{kind: "api", conns: []toolkit.ConnectionDetail{{Name: "served"}}}
+
+	failing := rowlessStore{err: errors.New("the database is unreachable")}
+	assert.Equal(t, []string{"served"}, Names(Build(context.Background(), []registry.Toolkit{tk}, Deps{Stored: failing})))
+
+	silent := fakeStore{rows: []Stored{{Kind: "api", Name: "other"}}}
+	assert.Equal(t, []string{"served", "other"}, Names(Build(context.Background(), []registry.Toolkit{tk}, Deps{Stored: silent})))
+}
+
+// TestBuild_ADeletedFallbackConnectionIsNotListed is the same for a kind that
+// lists no connections of its own, keyed on its instance name.
+func TestBuild_ADeletedFallbackConnectionIsNotListed(t *testing.T) {
+	tk := &mockTK{kind: "s3", name: "data_lake", conn: "Data Lake"}
+	store := rowlessStore{rows: []Stored{}}
+
+	out := Build(context.Background(), []registry.Toolkit{tk}, Deps{Stored: store})
+
+	assert.Empty(t, out.Connections)
+}

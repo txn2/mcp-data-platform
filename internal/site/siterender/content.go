@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -24,6 +25,48 @@ type Content struct {
 	Collections map[string]bool
 	// Taken reports an address that something other than a page answers at.
 	Taken func(output string) bool
+	// Unread names the content collections a publish checks the release
+	// without (#3024). A publish reads no content records, so each is empty
+	// there, and a page that fails after reading one says so.
+	Unread []string
+}
+
+// emptyNote is what a page that failed after reading a content collection a
+// publish does not read adds to its message, "" for one that read none.
+func (r *run) emptyNote() string {
+	if len(r.unreadSeen) == 0 {
+		return ""
+	}
+	names := slices.Sorted(maps.Keys(r.unreadSeen))
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = strconv.Quote(name)
+	}
+	noun := "collection"
+	if len(names) > 1 {
+		noun = "collections"
+	}
+	return fmt.Sprintf(" (content %s %s: content collections are empty while a publish is checked, because the same release is served with each environment's own records; a template must work when a collection is empty, for example {%% if posts.first %%})",
+		noun, strings.Join(quoted, ", "))
+}
+
+// unreadData is what templates see as site.data.<name> for each collection a
+// publish checks without: nothing, as before, its read noted for the message.
+func (r *run) unreadData(data sortedMap) {
+	if r.opts.Content == nil {
+		return
+	}
+	for _, name := range r.opts.Content.Unread {
+		if _, held := r.data[name]; held {
+			continue
+		}
+		data[siteescape.Mark(name)] = lazy(func() any {
+			if r.unreadSeen != nil {
+				r.unreadSeen[name] = true
+			}
+			return nil
+		})
+	}
 }
 
 // RecordDir is where a content collection stands in the tree.

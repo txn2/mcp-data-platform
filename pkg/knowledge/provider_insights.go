@@ -365,7 +365,7 @@ func (p *InsightsProvider) Fetch(ctx context.Context, ref string, caller Caller)
 	return &Document{
 		Reference:  ref,
 		Source:     SourceInsights,
-		Body:       in.InsightText,
+		Body:       insightBody(*in),
 		Content:    in,
 		EntityURNs: in.EntityURNs,
 		Verifiable: p.verifiableFor(ctx, in.EntityURNs, caller),
@@ -391,8 +391,14 @@ func (p *InsightsProvider) verifiableFor(ctx context.Context, urns []string, cal
 // status, or anyone's once it is applied. It is the read-side statement of the
 // two Search arms, so the set fetch dereferences and the set search returns
 // cannot drift apart.
+//
+// An applied insight later superseded (#3022) stays readable by fetch to every
+// caller who could read it before, so a citation of it resolves to the record
+// that says it is superseded and names its replacement; search no longer
+// returns it (isLiveInsightStatus, and the shared arm requires applied).
 func readableBy(in knowledgekit.Insight, caller Caller) bool {
-	return in.CapturedBy == caller.Email || in.Status == knowledgekit.StatusApplied
+	return in.CapturedBy == caller.Email || in.Status == knowledgekit.StatusApplied ||
+		(in.Status == knowledgekit.StatusSuperseded && in.AppliedAt != nil)
 }
 
 // isLiveInsightStatus reports whether an insight status represents knowledge
@@ -409,4 +415,16 @@ func isLiveInsightStatus(status string) bool {
 	default:
 		return true
 	}
+}
+
+// insightBody is the text a fetch of an insight reads: the claim, and for a
+// superseded one, a line saying so and naming what replaced it (#3022).
+func insightBody(in knowledgekit.Insight) string {
+	if in.Status != knowledgekit.StatusSuperseded {
+		return in.InsightText
+	}
+	if in.SupersededBy == "" {
+		return in.InsightText + "\n\nThis insight is superseded."
+	}
+	return in.InsightText + "\n\nThis insight is superseded by " + in.SupersededBy + "."
 }

@@ -74,14 +74,21 @@ export function useUpdateInsightStatus() {
       id,
       status,
       reviewNotes,
+      supersededBy,
     }: {
       id: string;
       status: string;
       reviewNotes?: string;
+      /** For status "superseded" (#3022): the replacing page or insight reference. */
+      supersededBy?: string;
     }) =>
       apiFetch(`/knowledge/insights/${id}/status`, {
         method: "PUT",
-        body: JSON.stringify({ status, review_notes: reviewNotes }),
+        body: JSON.stringify({
+          status,
+          review_notes: reviewNotes,
+          ...(supersededBy ? { superseded_by: supersededBy } : {}),
+        }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["knowledge"] });

@@ -133,6 +133,8 @@ func (s sanitizer) value(v any) any {
 				out[k] = redactedSentinel
 			case secretMapKeys[strings.ToLower(k)]:
 				out[k] = redactAll(inner)
+			case strings.EqualFold(k, captureStepsKey):
+				out[k] = withoutTypedText(s.value(inner))
 			default:
 				out[k] = s.value(inner)
 			}
@@ -151,6 +153,29 @@ func (s sanitizer) value(v any) any {
 		return text
 	}
 	return v
+}
+
+// captureStepsKey holds what a capture does on a page before its picture
+// (#3029). A fill step's value is text the caller typed into the page, a
+// search term or a form's answer, and is never kept.
+const captureStepsKey = "steps"
+
+// withoutTypedText is a list of capture steps with each step's value
+// replaced and the rest kept. Anything that is not a list of steps is
+// returned as it is.
+func withoutTypedText(v any) any {
+	list, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	for _, item := range list {
+		if step, isStep := item.(map[string]any); isStep {
+			if _, typed := step["value"]; typed {
+				step["value"] = redactedSentinel
+			}
+		}
+	}
+	return list
 }
 
 // redactAll is a secret map with each value replaced and its names kept.

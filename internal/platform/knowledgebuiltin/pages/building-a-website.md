@@ -158,6 +158,34 @@ the vote's script replaces (or the endpoint's answer to the voter, when they mus
 right to the second). mcp:knowledge_page:platform-public-applications builds a shop
 for anyone, mcp:knowledge_page:platform-applications one for signed-in people.
 
+**A vote, a sign-up or a comment from anyone takes a bot check.** Bind its
+endpoint with `auth_mode: "bot_check"` and load the solver from the site's own
+address. On a site that is part of the application, both the solver and the
+challenge are answered there, in the application environment of the site
+environment's name, the one its `/endpoints/` calls run in: a page on the `dev`
+site is checked against `dev` before anything is released to `prod`.
+
+```html
+<script src="/botcheck/solver.js"></script>
+<script>
+  async function vote(choice) {
+    const answer = await PlatformBotCheck.answer("poll-vote");
+    await fetch("/endpoints/poll-vote", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", [PlatformBotCheck.header]: answer},
+      body: JSON.stringify({choice}),
+    });
+  }
+</script>
+```
+
+Every call is to the site's own origin, so `allowed_origins` lists nothing for
+it: the application's sites are answered without being listed. List an origin
+only for a page that is NOT one of the application's sites, and that page asks
+the platform's address for the environment by name,
+`PlatformBotCheck.answer("poll-vote", {base: "https://<platform address>", environment: "dev"})`.
+An answer is good for one request, in the environment it was issued for.
+
 ## What people ask for
 
 | Asked for | Build |

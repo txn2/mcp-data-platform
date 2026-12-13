@@ -169,6 +169,8 @@ type Input struct {
 	Size     string                       `json:"size,omitempty"`
 	FullPage bool                         `json:"full_page,omitempty"`
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
+	// Look is capture's color scheme, clip, picture format and steps (#3029).
+	sitecapture.Look
 }
 
 // Sources reads the files a publish names by reference.
@@ -230,6 +232,9 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"environment between them with after, naming the environment it follows (dev, or one between; never prod; when there " +
 	"is only one place it goes there), and moves one later the same way. PROMOTION GOES ONE STEP: an environment takes a release only from the environment immediately before it, and " +
 	"only the release that one serves; promote names the target (to), and from, when given, must be the one before it. " +
+	"On a site that is a part of an application, each environment calls the application environment of its name for its " +
+	"/endpoints/; get and set_environment put a warning on an environment the application lacks, whose endpoints answer 404 " +
+	"until the application has it (#3023): give the site exactly the application's environments. " +
 	"ADDRESSES: every environment answers at <site>--<env>.<pages domain>; the main address, <site>.<pages domain>, serves " +
 	"one environment the owner chooses (prod on a new site) or none; add_domain adds a hostname to any environment but dev. " +
 	"No domain is needed: an environment works at its pages addresses for people who sign in. " +
@@ -278,7 +283,8 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
 	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
 	"phone or desktop, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
-	"screen; check both sizes after a change of layout, before giving the person the dev address."
+	"screen; check both sizes after a change of layout, before giving the person the dev address. color_scheme, clip_selector or clip, " +
+	"output_width, format and steps (click, fill, wait_for) draw it dark, cropped, sized, or after acting on it."
 
 // nextGuide is where a new site's builder is sent before the first publish
 // (#2954).
@@ -655,19 +661,40 @@ func (t *Tool) handlers() map[string]handler {
 // it the main address. rename_to renames it (#2630), alone; status changes
 // what it answers (#2631, #2632), after any setting given with it.
 func (t *Tool) setEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	out, err := t.changeEnvironment(ctx, a, in)
+	if res, ok := out.(*sitesvc.EnvironmentResult); ok && res != nil {
+		t.ops().MarkUnmatched(ctx, res.Site)
+	}
+	return out, err
+}
+
+// changeEnvironment is set_environment's change, its result not yet warned on.
+func (t *Tool) changeEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 	if in.RenameTo != "" {
-		if settingsGiven(in) || in.Status != "" {
-			return nil, &sitesvc.RefusedError{Msg: "rename_to renames the environment and nothing else: change its settings or status in another call"}
-		}
-		st, err := t.ops().RenameEnvironment(ctx, a, in.Site, in.Environment, in.RenameTo)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // the caller's message
-		}
-		return &sitesvc.EnvironmentResult{Site: st, Status: sitesvc.StatusDone}, nil
+		return t.renameEnvironment(ctx, a, in)
 	}
 	if in.Status != "" && !settingsGiven(in) {
 		return t.setStatus(ctx, a, in)
 	}
+	return t.changeSettings(ctx, a, in)
+}
+
+// renameEnvironment is a set_environment call that gives rename_to, which
+// renames the environment and changes nothing else.
+func (t *Tool) renameEnvironment(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	if settingsGiven(in) || in.Status != "" {
+		return nil, &sitesvc.RefusedError{Msg: "rename_to renames the environment and nothing else: change its settings or status in another call"}
+	}
+	st, err := t.ops().RenameEnvironment(ctx, a, in.Site, in.Environment, in.RenameTo)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller's message
+	}
+	return &sitesvc.EnvironmentResult{Site: st, Status: sitesvc.StatusDone}, nil
+}
+
+// changeSettings is a set_environment call that changes settings: then the
+// status, when one is given, or the main address, when main is true.
+func (t *Tool) changeSettings(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 	keep, err := site.ParseKeep(in.KeepReleases)
 	if err != nil {
 		return nil, &sitesvc.RefusedError{Msg: err.Error()}
@@ -731,6 +758,7 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the caller's message
 	}
+	t.ops().MarkUnmatched(ctx, st)
 	domains, err := t.Service.Store.SiteDomains(ctx, st.ID)
 	if err != nil {
 		return nil, fmt.Errorf("listing domains: %w", err)

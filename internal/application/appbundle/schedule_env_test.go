@@ -1,0 +1,78 @@
+package appbundle
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/pkg/script"
+)
+
+// devProd resolves dev and prod for every script, as an application holding
+// both environments does.
+type devProd struct{}
+
+func (devProd) ForScript(_ context.Context, _, env string) (*appenv.Script, error) {
+	if env != "dev" && env != "prod" {
+		return nil, appenv.ErrNoEnvironment
+	}
+	return &appenv.Script{OK: true, Environment: env}, nil
+}
+
+// A bundle carries each schedule's environment, and an import creates or
+// matches one handler per environment (#3030).
+func TestImport_OneScheduleEachEnvironment(t *testing.T) {
+	w := source(t)
+	w.schedules = map[string]*script.Schedule{
+		"sched_dev":  {ID: "sched_dev", ScriptID: apiID, CronSpec: "*/5 * * * *", Timezone: "UTC", Environment: "dev", Enabled: true},
+		"sched_prod": {ID: "sched_prod", ScriptID: apiID, CronSpec: "*/5 * * * *", Timezone: "UTC", Environment: "prod", Enabled: true},
+	}
+	_, err := bundler(w).Export(context.Background(), admin, "shop", 0)
+	require.NoError(t, err)
+	var bundle Bundle
+	require.NoError(t, json.Unmarshal(w.landed, &bundle))
+	envs := make([]string, 0, len(bundle.Scripts[0].Handlers.Schedules))
+	for _, s := range bundle.Scripts[0].Handlers.Schedules {
+		envs = append(envs, s.Environment)
+	}
+	slices.Sort(envs)
+	assert.Equal(t, []string{"dev", "prod"}, envs, "the bundle names each schedule's environment")
+
+	into := newWorld()
+	into.apps["app_shop"] = &application.Application{
+		ID: "app_shop", Name: "shop", OwnerEmail: admin.Email, Connection: "orders-prod", Schema: "shop", Parts: []application.Part{},
+		Environments: []application.Environment{{Name: "dev"}, {Name: "prod"}},
+	}
+	b := bundler(into)
+	b.Handlers.Environments = devProd{}
+	b.Reader = reader{string(w.landed)}
+	_, err = b.Import(adminCtx(), admin, "mcp:resource:r1", fullMap)
+	require.NoError(t, err)
+	_, schedules, _ := into.held("shop-api")
+	require.Len(t, schedules, 2, "the same cadence in dev and prod is two handlers")
+	got := []string{schedules[0].Environment, schedules[1].Environment}
+	slices.Sort(got)
+	assert.Equal(t, []string{"dev", "prod"}, got)
+
+	_, err = b.Import(adminCtx(), admin, "mcp:resource:r1", fullMap)
+	require.NoError(t, err)
+	_, schedules, _ = into.held("shop-api")
+	assert.Len(t, schedules, 2, "a second import matches each environment's schedule, adding none")
+}
+
+// An application here without the schedule's environment takes the schedule
+// pinned to none, as an import did before bundles carried it.
+func TestImporterEnvironment(t *testing.T) {
+	im := &importer{}
+	assert.Empty(t, im.environment("dev"), "no application yet")
+	im.app = &application.Application{Environments: []application.Environment{{Name: "prod"}}}
+	assert.Empty(t, im.environment(""))
+	assert.Empty(t, im.environment("dev"), "an environment the application lacks")
+	assert.Equal(t, "prod", im.environment("prod"))
+}

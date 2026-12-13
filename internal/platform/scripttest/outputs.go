@@ -32,6 +32,8 @@ type produced struct {
 	replay     *scriptrec.Replay
 	live       *scriptlive.Live
 	declared   *declared
+	// steps counts the steps the execution spent (#3010).
+	steps stepCount
 	// reads records what the test reads of testing.outputs(); nil for an
 	// execution whose reads count for nothing.
 	reads *reads

@@ -761,6 +761,10 @@ scripts:
 # stack's fixtures are on private addresses, which production refuses.
 sites:
   pages_domain: pages.localhost
+  # The acceptance suite captures pages as a few people, with several files'
+  # criteria in the same minute; ten a minute (the default) refuses them.
+  # TestIssue2949_APersonCapturesInThePortal reads the limit from the refusal.
+  captures_per_minute: 40
   crawl:
     allow_private_cidrs: ["127.0.0.0/8", "::1/128"]
   # An application's own identity provider (#2878): the dev Keycloak's

@@ -48,7 +48,7 @@ A gate in the last two columns is one of:
 | CRITICAL - The acceptance test sends every JSON form the schema admits | Code Standards | enforced | `make acceptance` `make acceptance-check` | A run fails without the file's `// Wire forms:` comment, and the check fails without the transcript; that every form is sent is a human step. |
 | CRITICAL - A criterion that did not run blocks the PR | Code Standards | enforced | `make acceptance-check` | Every criterion of a changed acceptance file needs a recorded pass; absent, skipped and failed are one verdict. |
 | CRITICAL - Every tool a ticket registers has a criterion that calls it through the real client | Code Standards | enforced | `make acceptance-check` | A tool the diff registers that no changed acceptance file calls fails. |
-| Human Review Required | Code Standards | human | | A person reviews and commits every change. |
+| Epics Run to Release | Code Standards | human | | A person sets an epic's tickets, answers and mockups up front; the agent then merges only on a clean CI, which the agent checks. Work outside an epic is committed by a person. |
 | Go Report Card | Code Standards | enforced | `make fmt` `make lint` `.golangci.yml` | gofmt, go vet, gocyclo, ineffassign and misspell run as linters; the license file is checked by Go Report Card itself. |
 | Diagrams | Code Standards | enforced | `TestDocsDrawDiagramsInMermaid` | No tracked Markdown file draws a box in characters. |
 | Pinned Dependencies | Code Standards | enforced | `TestDependenciesArePinnedByDigest` | Every GitHub Action is pinned to a commit, and every Dockerfile base image and compose image to a digest. |

@@ -60,6 +60,8 @@ export interface ScriptTestReport {
     not_run?: boolean;
     failure?: string;
     line?: number;
+    /** The interpreter steps the test's execution spent (#3010). */
+    steps?: number;
   }[];
   passed: number;
   failed: number;
@@ -129,6 +131,20 @@ export interface ScriptDryRun {
   // recording is the id a test replays this dry run's host calls by,
   // testing.replay("<recording>") (#1939).
   recording?: string;
+  // steps_by_function is the functions that spent the most of the run's
+  // steps, most first, each counting its own steps (#3010).
+  steps_by_function?: ScriptStepsByFunction[];
+}
+
+// ScriptStepsByFunction is one function's share of a run's steps (#3010): its
+// name, the loaded library it is defined in (empty for the script's own), the
+// times it was called and the steps it spent itself.
+export interface ScriptStepsByFunction {
+  function: string;
+  file?: string;
+  line: number;
+  calls: number;
+  steps: number;
 }
 
 // ScriptDryRunWrite is one persisting platform.call: the tool, and the action

@@ -607,7 +607,10 @@ takes as its caller, so the handler sees the reader in `req["caller"]`. Build
 sub-paths and add parameters with the URL API, which keeps both. Neither reaches
 the handler's `req["query"]`, and the request's audit row records the asset it
 came from. Without a valid marker a request from the opaque origin is refused
-as before. A public share has no reader, so an authenticated endpoint answers it
+as before. No `allowed_origins` entry is needed for this, and `"null"` is
+refused as one, naming the reference to use instead: every sandboxed frame on
+any site sends `Origin: null`, so allowing it would let any page call the
+endpoint (#3027). A public share has no reader, so an authenticated endpoint answers it
 401 and a public one answers it. Only the endpoint's owner or an administrator
 may declare an authenticated endpoint, because the asset's own script can read
 the token. The check is made when the reference is declared; a later save of the
@@ -766,12 +769,25 @@ A page fetches a challenge and answers it with the platform's script:
 ```
 
 `GET /botcheck/challenge?endpoint=<name>` issues the challenge of the check a
-`bot_check` endpoint names, and says which (`check`). A proof-of-work challenge
-is signed, bound to the one endpoint and the one check, and answerable for the
+`bot_check` endpoint names, and says which (`check`), for the application's last
+environment. `GET /environments/<env>/botcheck/challenge?endpoint=<name>` issues
+it for the environment `env`, as `/environments/<env>/endpoints/<name>` runs
+there, and answers 404 for an environment the application lacks or whose release
+does not hold the script (#3031). On a site environment's own address,
+`/botcheck/challenge` resolves where that address's `/endpoints/` calls run: the
+application environment of the site environment's name. The site's address also
+serves `/botcheck/solver.js`, so a site page loads the solver and fetches its
+challenge from its own origin and needs no `allowed_origins` entry for either. On
+the platform's address, `PlatformBotCheck.answer(name, {environment: "dev"})`
+fetches the challenge for that environment. A proof-of-work challenge
+is signed, bound to the one endpoint, the environment it was issued for and the
+one check, so an answer solved for `dev` is refused by `prod`, and answerable for the
 check's `challenge_ttl_seconds` (300 by default): an endpoint naming another
 check refuses its answer. Challenges are counted
-against the endpoint's `rate_limit` in a bucket of their own, so fetching one
-does not spend the request it guards. The answer is the
+against the endpoint's `rate_limit` in a bucket of their own for each
+environment, so fetching one does not spend the request it guards and one
+environment's challenges do not spend another's; the difficulty follows each
+environment's own recent rate. The answer is the
 challenge and a counter whose SHA-256 has the challenge's difficulty in leading
 zero bits; the browser script computes it in a fraction of a second at the
 default difficulty of 16. Every accepted answer is recorded in PostgreSQL as

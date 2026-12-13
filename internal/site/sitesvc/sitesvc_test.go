@@ -1538,6 +1538,10 @@ type fakeContent struct {
 	prepared []string
 	trees    []ReleaseTrees
 	forgot   string
+	// collections are what the environment's folders hold, listErr why they
+	// cannot be listed.
+	collections []string
+	listErr     error
 }
 
 func (f *fakeContent) Prepare(_ context.Context, _ *site.Site, env string, t ReleaseTrees) (site.Rendering, error) {
@@ -1546,6 +1550,10 @@ func (f *fakeContent) Prepare(_ context.Context, _ *site.Site, env string, t Rel
 }
 
 func (f *fakeContent) Forget(_ context.Context, id string) { f.forgot = id }
+
+func (f *fakeContent) Collections(context.Context, *site.Site, string) ([]string, error) {
+	return f.collections, f.listErr
+}
 
 // A release is rendered with an environment's content before the environment
 // moves to it (#2955).
@@ -1578,4 +1586,31 @@ func TestAMoveIsRenderedWithTheContentOfItsTarget(t *testing.T) {
 
 	require.NoError(t, svc.Delete(ctx, Actor{Email: "admin@example.com", Admin: true}, "marketing"))
 	assert.Equal(t, siteID, content.forgot)
+}
+
+// A publish of a site with a content folder checks the release with every
+// content collection empty, and a page that fails on one says so, naming it
+// (#3024). A folder that cannot be listed leaves the renderer's own message.
+func TestAPublishNamesTheEmptyContentCollection(t *testing.T) {
+	ctx := context.Background()
+	svc, store, _, _ := fixture(t)
+	content := &fakeContent{collections: []string{"posts"}}
+	svc.Content = content
+	store.sites[siteID].Media = []site.Mount{{Prefix: "/content/", Content: true}}
+	layout := InputFile{Path: "_layouts/base.html", Body: []byte("<html>{{ content }}</html>")}
+	listing := InputFile{Path: "blog/index.html", Body: []byte("---\nlayout: base\n---\n{% assign posts = site.data.posts %}{{ posts.first.date | date: \"%Y\" }}")}
+
+	_, err := svc.Publish(ctx, owner, publishReq(layout, listing))
+	require.ErrorContains(t, err, `content collection "posts"`)
+	require.ErrorContains(t, err, "content collections are empty while a publish is checked")
+
+	content.collections, content.listErr = nil, errors.New("down")
+	_, err = svc.Publish(ctx, owner, publishReq(layout, listing))
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "while a publish is checked")
+
+	content.listErr = nil
+	listing.Body = []byte("---\nlayout: base\n---\n{% assign posts = site.data.posts %}{% if posts.first %}{{ posts.first.date | date: \"%Y\" }}{% endif %}")
+	_, err = svc.Publish(ctx, owner, publishReq(layout, listing))
+	require.NoError(t, err, "a template written for an empty collection publishes")
 }

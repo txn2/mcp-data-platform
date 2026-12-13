@@ -111,6 +111,10 @@ func resultFields(out map[string]any, result *scriptrun.Result) {
 	// How close the draft came to the memory budget, before a scheduled
 	// run finds out (#1861).
 	out["peak_memory_bytes"] = result.PeakMemory
+	// Which functions spent the steps (#3010), most first.
+	if result.StepsByFunction != nil {
+		out["steps_by_function"] = result.StepsByFunction
+	}
 	out["exports"] = orEmptyExports(result.Exports)
 	out["writes"] = orEmptyWrites(result.Writes)
 	// A draft reports what a platform run would hand back and its last

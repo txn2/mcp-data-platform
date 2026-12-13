@@ -218,6 +218,31 @@ function UsedBy({ env, onNavigate }: { env: SiteEnvironment; onNavigate: (path: 
   );
 }
 
+/**
+ * MissingEnvironment warns that the application holding a site environment has
+ * no environment of its name (#3023), so its endpoints answer Not found. The
+ * server sets warning only on an application's part; the reader who may not
+ * open applications reads the server's sentence as it is.
+ */
+export function MissingEnvironment({ env, onNavigate }: { env: SiteEnvironment; onNavigate: (path: string) => void }) {
+  if (!env.warning) return null;
+  return (
+    <Alert variant="warning" data-testid={`env-warning-${env.name}`}>
+      <TriangleAlert aria-hidden />
+      <AlertDescription>
+        {env.application ? (
+          <span>
+            The application {env.application.name} has no environment named <b>{env.name}</b>, so this environment&apos;s endpoints answer Not found. Add <b>{env.name}</b> to{" "}
+            <ApplicationLink name={env.application.name} onNavigate={onNavigate} />, or remove this environment.
+          </span>
+        ) : (
+          env.warning
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 // EnvironmentBadges are an environment card's access and settings badges.
 function EnvironmentBadges({ env }: { env: SiteEnvironment }) {
   return (
@@ -260,6 +285,7 @@ function EnvironmentCard({
           <EnvironmentBadges env={env} />
         </div>
       </div>
+      <MissingEnvironment env={env} onNavigate={onNavigate} />
       <StatusBlock site={site} env={env} canEdit={canEdit} />
       <EnvironmentTile site={site} env={env} />
       <p className="text-sm" data-testid={`env-release-rule-${env.name}`}>

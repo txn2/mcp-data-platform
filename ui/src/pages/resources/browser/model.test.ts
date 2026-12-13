@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Resource } from "@/api/resources/types";
 import {
+  fileEntries,
   folderEntries,
   folderOfKey,
   freshFolderName,
@@ -80,3 +82,18 @@ describe("small words", () => {
     expect(shortDate("not a date", now)).toBe("");
   });
 });
+
+describe("the file rows of a listing (#3026)", () => {
+  const file = (over: Partial<Resource>): Resource =>
+    ({ id: "r", filename: "makefile", display_name: "makefile", tags: [], ...over }) as Resource;
+
+  it("list a file named only by its address under the name it was given", () => {
+    expect(fileEntries([file({ original_filename: "Makefile" })])[0]!.name).toBe("Makefile");
+  });
+
+  it("keep a display name someone chose, and a file with no recorded name as it was", () => {
+    expect(fileEntries([file({ display_name: "Build rules", original_filename: "Makefile" })])[0]!.name).toBe("Build rules");
+    expect(fileEntries([file({ filename: "report-q3.pdf", display_name: "report-q3.pdf" })])[0]!.name).toBe("report-q3.pdf");
+  });
+});
+

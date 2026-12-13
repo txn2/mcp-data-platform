@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import { truncationLabel, truncationOf } from "@/lib/truncation";
 import type { Resource, ResourceVersion } from "@/api/resources/types";
+import { savedName } from "../shared";
 
 // downloadVersion pulls one revision's bytes and hands them to the browser
 // under the resource's filename, which every version shares.
@@ -20,7 +21,7 @@ async function downloadVersion(resource: Resource, version: number) {
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
   a.href = url;
-  a.download = `v${version}-${resource.filename}`;
+  a.download = `v${version}-${savedName(resource)}`;
   a.click();
   URL.revokeObjectURL(url);
 }

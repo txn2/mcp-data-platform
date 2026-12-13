@@ -94,6 +94,12 @@ type Extraction struct {
 	// Index is how search indexes every member (#2111); empty leaves each to
 	// the resources.index rules.
 	Index string
+	// Types files a member whose extension it names under that type rather
+	// than the one detected from its name and bytes (#3025): detection never
+	// names an active type, so an SVG in a zip is otherwise text/plain. Keys
+	// are extensions with their dot, ".svg"; each type agrees with its
+	// extension, which ExtensionTypes checks.
+	Types map[string]string
 }
 
 // ExtractedMember is one member written: its name in the archive, and the
@@ -146,6 +152,10 @@ func (e *Extractor) ExtractArchive(
 func (e *Extractor) extractMembers(
 	ctx context.Context, req Extraction, claims resource.Claims,
 ) (*Extracted, error) {
+	types, err := ExtensionTypes(req.Types)
+	if err != nil {
+		return nil, err
+	}
 	archive, err := e.lander.w.Get(ctx, req.ArchiveID, claims)
 	if err != nil {
 		return nil, err
@@ -166,7 +176,7 @@ func (e *Extractor) extractMembers(
 	err = a.Extract(ctx, func(_ unarchive.Member, r io.Reader) error {
 		p := plans[next]
 		next++
-		declared, body, err := contenttype.DetectStream("", r)
+		declared, body, err := contenttype.DetectStream(types[strings.ToLower(path.Ext(p.plan.filename))], r)
 		if err != nil {
 			return err //nolint:wrapcheck // the archive reader's own failure, which it reports itself
 		}

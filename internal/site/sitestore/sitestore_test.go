@@ -1176,3 +1176,27 @@ func TestRouteHost_ARedirectDomainReadsNoRelease(t *testing.T) {
 	assert.False(t, r.Private, "the primary is public")
 	assert.Nil(t, r.Release)
 }
+
+// ServedRender reads the render an environment serves of one release, none
+// when it serves the release's own output, and says when it cannot (#3024).
+func TestServedRenderReadsTheEnvironmentsRender(t *testing.T) {
+	s, mock := newMock(t)
+	files := []site.File{{Path: "blog/index.html", SHA256: "aa", StoredIn: "render:r1"}}
+	data, err := packed([]storedFile{{File: files[0], In: files[0].StoredIn}})
+	require.NoError(t, err)
+	mock.ExpectQuery(q("JOIN site_renders n ON n.id = e.render_id")).WithArgs("site_1", "dev", 3).
+		WillReturnRows(sqlmock.NewRows([]string{"files"}).AddRow(data))
+	got, ok, err := s.ServedRender(context.Background(), "site_1", "dev", 3)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, files, got)
+
+	mock.ExpectQuery(q("JOIN site_renders")).WillReturnRows(sqlmock.NewRows([]string{"files"}))
+	_, ok, err = s.ServedRender(context.Background(), "site_1", "dev", 3)
+	require.NoError(t, err)
+	assert.False(t, ok)
+
+	mock.ExpectQuery(q("JOIN site_renders")).WillReturnError(errDown)
+	_, _, err = s.ServedRender(context.Background(), "site_1", "dev", 3)
+	require.ErrorIs(t, err, errDown)
+}

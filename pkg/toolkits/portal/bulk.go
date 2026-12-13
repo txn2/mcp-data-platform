@@ -24,6 +24,9 @@ var bulkActions = map[string]bool{actionUpdate: true, actionDelete: true, action
 // wantsBulk reports whether a manage_asset call acts on several assets, or
 // changes one asset's tags by adding or removing rather than replacing them.
 func wantsBulk(input manageAssetInput) bool {
+	if collectionItemActions[input.Action] {
+		return false // they file asset_ids into one section themselves (#3017)
+	}
 	if len(input.AssetIDs) > 0 {
 		return true
 	}

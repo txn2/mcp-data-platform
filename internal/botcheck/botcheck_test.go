@@ -463,3 +463,18 @@ func solve(token string, difficulty int) string {
 		}
 	}
 }
+
+// A challenge issued for one environment of an endpoint is refused in
+// another (#3031): the endpoint's scope names the environment.
+func TestProofOfWork_BoundToTheEnvironment(t *testing.T) {
+	c, _ := powChecker(t, lowDifficulty())
+	ctx := context.Background()
+	dev, err := c.Issue(ctx, DefaultName, "my-form@dev")
+	require.NoError(t, err)
+	err = c.Verify(ctx, DefaultName, "my-form@prod", solve(dev.Token, dev.Difficulty))
+	require.ErrorIs(t, err, ErrOtherEndpoint)
+	assert.Contains(t, err.Error(), "another environment")
+	again, err := c.Issue(ctx, DefaultName, "my-form@dev")
+	require.NoError(t, err)
+	require.NoError(t, c.Verify(ctx, DefaultName, "my-form@dev", solve(again.Token, again.Difficulty)))
+}

@@ -60,14 +60,20 @@ type Row struct {
 // otherwise capture the nil the catalog store is before it is wired and report
 // no surface for the life of the process.
 //
+// rowless names the connections a process serves with no row (the ones the
+// configuration file declares and the ones the platform registers itself), so
+// an enumeration can tell a served connection whose row was deleted on another
+// replica from one that never had a row (#3036). Nil names every served
+// connection, and nothing served is ever left out.
+//
 // A nil store, or one that does not outlive the process and so holds nothing
 // another replica wrote, adapts to nil: where every replica knows only what it
 // was handed, what it was handed is the whole inventory.
-func New[R any](store Inventory[R], catalogs func() apicatalog.Store, row func(R) Row) connview.StoreLister {
+func New[R any](store Inventory[R], catalogs func() apicatalog.Store, row func(R) Row, rowless func(kind, name string) bool) connview.StoreLister {
 	if store == nil || !store.Persistent() || row == nil {
 		return nil
 	}
-	return inventory[R]{store: store, catalogs: catalogs, row: row}
+	return inventory[R]{store: store, catalogs: catalogs, row: row, rowless: rowless}
 }
 
 // inventory is New's adapter.
@@ -75,6 +81,12 @@ type inventory[R any] struct {
 	store    Inventory[R]
 	catalogs func() apicatalog.Store
 	row      func(R) Row
+	rowless  func(kind, name string) bool
+}
+
+// ServedWithoutRow reports whether a served connection exists with no row.
+func (i inventory[R]) ServedWithoutRow(kind, name string) bool {
+	return i.rowless == nil || i.rowless(kind, name)
 }
 
 // ListStoredConnections returns every connection the store holds.

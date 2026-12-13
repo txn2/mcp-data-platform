@@ -66,7 +66,7 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
   "properties": {
     "action": {
       "type": "string",
-      "description": "The action to perform. Valid values: bulk_review, review, synthesize, apply, approve, reject, rollback, list_changesets, bulk_untag. To see the whole review queue, call bulk_review with itemize:true (the search tool is relevance-ranked and cannot list it completely). bulk_untag removes a tag (tag_urn) from every entity that carries it."
+      "description": "The action to perform. Valid values: bulk_review, review, synthesize, apply, approve, reject, supersede, rollback, list_changesets, bulk_untag. supersede retires insights that are pending or applied (insight_ids, optional superseded_by and review_notes): an applied fact that went out of date leaves search, its fetch says superseded and names the replacement, and the changeset it produced stays applied with its text, which rollback still undoes. To see the whole review queue, call bulk_review with itemize:true (the search tool is relevance-ranked and cannot list it completely). bulk_untag removes a tag (tag_urn) from every entity that carries it."
     },
     "itemize": {
       "type": "boolean",
@@ -94,7 +94,7 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
     },
     "insight_ids": {
       "type": "array",
-      "description": "Insight IDs to operate on. Required for approve and reject. On apply, pass the source insight IDs you are promoting so the resulting changeset is linked to them and those insights are marked applied: this closes the review loop, so the queue reflects what is live and the same insight is not re-reviewed. An apply without insight_ids still writes the changes but leaves the source insights in their prior (approved/pending) state.",
+      "description": "Insight IDs to operate on. Required for approve, reject and supersede. On apply, pass the source insight IDs you are promoting so the resulting changeset is linked to them and those insights are marked applied: this closes the review loop, so the queue reflects what is live and the same insight is not re-reviewed. An apply without insight_ids still writes the changes but leaves the source insights in their prior (approved/pending) state.",
       "items": {"type": "string"},
       "maxItems": 50
     },
@@ -139,7 +139,11 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
     },
     "review_notes": {
       "type": "string",
-      "description": "Notes for approve/reject actions"
+      "description": "Notes for approve, reject and supersede actions"
+    },
+    "superseded_by": {
+      "type": "string",
+      "description": "For supersede: what replaced the insights, as a reference to another insight (mcp:insight:<id>) or a knowledge page (mcp:knowledge_page:<id>). It must exist. Optional."
     },
     "sink": {
       "type": "string",

@@ -61,6 +61,8 @@ type Request struct {
 	// Size is SizePhone or SizeDesktop, desktop when empty.
 	Size     string
 	FullPage bool
+	// Look is how the page is drawn beyond its screen (#3029).
+	Look Look
 }
 
 // Result is a captured page.
@@ -196,6 +198,9 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
+	if err := req.Look.Check(); err != nil {
+		return nil, err
+	}
 	route, err := s.route(ctx, as)
 	if err != nil {
 		return nil, err
@@ -211,7 +216,9 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	defer done()
 	ctx, cancel := context.WithTimeout(scriptsession.WithNoWrites(ctx), drawTimeout)
 	defer cancel()
-	shot, err := with.Shot(ctx, pages(ctx, route, as.viewer, view))
+	page := pages(ctx, route, as.viewer, view)
+	req.Look.Apply(&page)
+	shot, err := with.Shot(ctx, page)
 	if err != nil {
 		return nil, drawFailed(ctx, view.Address, err)
 	}
@@ -336,6 +343,9 @@ func drawFailed(ctx context.Context, address string, err error) error {
 	slog.WarnContext(ctx, "sites: a page was not captured", "path", logsan.SanitizeForLog(address), "error", logsan.SanitizeForLog(err.Error()))
 	if errors.Is(err, headless.ErrUnavailable) {
 		return refused(noRenderer)
+	}
+	if asked, ok := errors.AsType[*headless.PageError](err); ok {
+		return refused("%s", asked.Msg)
 	}
 	if ctx.Err() != nil {
 		return refused("%s did not finish drawing in %d seconds.", address, int(drawTimeout/time.Second))

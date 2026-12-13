@@ -33,19 +33,26 @@ type Resource struct {
 	// Path is the slash-separated folder path this resource is filed under
 	// inside its library, and the tail of its URI ahead of the filename. A
 	// one-segment path is what every resource carried before folders (#1529).
-	Path          string    `json:"path" example:"runbooks/etl"`
-	Filename      string    `json:"filename" example:"etl-runbook.md"`
-	DisplayName   string    `json:"display_name" example:"ETL Runbook"`
-	Description   string    `json:"description" example:"Step-by-step procedures for ETL pipeline operations"`
-	MIMEType      string    `json:"mime_type" example:"text/markdown"`
-	SizeBytes     int64     `json:"size_bytes" example:"34000"`
-	S3Key         string    `json:"s3_key" example:"resources/res_01HK7R9F/etl-runbook.md"`
-	URI           string    `json:"uri" example:"mcp://persona/data-engineer/runbooks/etl-runbook.md"`
-	Tags          []string  `json:"tags"`
-	UploaderSub   string    `json:"uploader_sub" example:"550e8400-e29b-41d4-a716-446655440000"`
-	UploaderEmail string    `json:"uploader_email" example:"marcus.johnson@example.com"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	Path     string `json:"path" example:"runbooks/etl"`
+	Filename string `json:"filename" example:"etl-runbook.md"`
+	// OriginalFilename is the name the file was given, before the address
+	// lowercased it (#3026): README.md is filed at readme.md and recorded here
+	// as README.md. It is cleaned like the address apart from case, so it is
+	// always a spelling of Filename and never names another file. A download
+	// offers the file under it; nothing looks a file up by it. Empty for a
+	// file filed before it was recorded.
+	OriginalFilename string    `json:"original_filename,omitempty" example:"ETL-Runbook.md"`
+	DisplayName      string    `json:"display_name" example:"ETL Runbook"`
+	Description      string    `json:"description" example:"Step-by-step procedures for ETL pipeline operations"`
+	MIMEType         string    `json:"mime_type" example:"text/markdown"`
+	SizeBytes        int64     `json:"size_bytes" example:"34000"`
+	S3Key            string    `json:"s3_key" example:"resources/res_01HK7R9F/etl-runbook.md"`
+	URI              string    `json:"uri" example:"mcp://persona/data-engineer/runbooks/etl-runbook.md"`
+	Tags             []string  `json:"tags"`
+	UploaderSub      string    `json:"uploader_sub" example:"550e8400-e29b-41d4-a716-446655440000"`
+	UploaderEmail    string    `json:"uploader_email" example:"marcus.johnson@example.com"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 	// LastReadAt is when the resource's content was last served through any
 	// surface, stamped by the read recorder. NULL means never read since the
 	// deployment began auditing reads (#1014). It is the durable answer, unlike
@@ -233,6 +240,11 @@ type Update struct {
 	// (#2111). The value stored is the one the operator's ceiling allows, and
 	// it is recorded as chosen.
 	Index *string `json:"index,omitempty"`
+	// MIMEType changes the file's type in place, without new content (#3025).
+	// It is checked against the stored bytes and the file's name with the rule
+	// a create's declaration meets (Retype), and needs the authority to change
+	// the file, not only to edit its details.
+	MIMEType *string `json:"content_type,omitempty" example:"image/svg+xml"`
 	// Origin is the writer a rule matches an index change by; the PATCH route
 	// leaves it empty, an upload. Not part of the request body.
 	Origin indexpolicy.Origin `json:"-"`
@@ -251,7 +263,7 @@ type Update struct {
 // only a move has none, and applying an empty Update would still bump
 // updated_at and drop the stored embedding for nothing.
 func (u Update) Fields() bool {
-	return u.DisplayName != nil || u.Description != nil || u.Tags != nil || u.Index != nil
+	return u.DisplayName != nil || u.Description != nil || u.Tags != nil || u.Index != nil || u.MIMEType != nil
 }
 
 // Relocates reports whether the update moves the resource: into another

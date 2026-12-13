@@ -614,13 +614,8 @@ func (s *Service) SetEnvironment(ctx context.Context, id, env string, c Caller) 
 	}
 	switch h.Kind {
 	case KindSchedule:
-		sched, err := s.Schedules.ScheduleByID(ctx, h.ID)
-		if err != nil {
-			return nil, storeOr(err)
-		}
-		sched.Environment, sched.UpdatedBy = env, c.Email
-		if err := s.Schedules.SetSchedule(ctx, sched); err != nil {
-			return nil, storeOr(err)
+		if err := s.moveSchedule(ctx, sc, h.ID, env, c.Email); err != nil {
+			return nil, err
 		}
 	case KindWebhook:
 		w := scriptevents.Handler{ID: h.ID}

@@ -7,6 +7,8 @@ import (
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 )
 
 // TestPrefix starts the name of a test (#1939): a top-level def whose name
@@ -168,9 +170,14 @@ func instrumentInner(s syntax.Stmt, list func([]syntax.Stmt) []syntax.Stmt) {
 	}
 }
 
-// cover is the coverName builtin: it marks one statement as run.
-func (c *Coverage) cover(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
+// cover is the coverName builtin: it marks one statement as run. The steps
+// its call costs are taken off the function that made it in a profiled run
+// (#3010), so a test reports what that function spends uninstrumented.
+func (c *Coverage) cover(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
 	c.calls++
+	if p := scriptprofile.Of(thread); p != nil {
+		p.Discount(thread, CoverStepsPerStatement)
+	}
 	if len(args) == 1 {
 		if n, ok := args[0].(starlark.Int); ok {
 			if i, ok := n.Int64(); ok && i >= 0 && int(i) < len(c.hit) {

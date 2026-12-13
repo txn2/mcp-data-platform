@@ -193,6 +193,11 @@ type Environment struct {
 	// Application is the application that holds the environment as one of its
 	// parts (#2735), absent when none does. A part belongs to one application.
 	Application *EnvironmentApplication `json:"application,omitempty"`
+	// Warning says what keeps the environment from working as a part of its
+	// site's application (#3023): the application has no environment of its
+	// name, so its /endpoints/ answer 404 until it has one. Absent when
+	// nothing is wrong, and on a site that is no application's part.
+	Warning string `json:"warning,omitempty" example:"application my-cms has no environment named stage, so this environment's /endpoints/ answer 404 until my-cms has one: add it to the application, or remove stage from the site"`
 	// Content is how its pages from content stand (#2955), absent when no
 	// folder of the site is content.
 	Content *ContentStatus `json:"content,omitempty"`
@@ -351,6 +356,9 @@ type Store interface {
 	Files(ctx context.Context, releaseID string) ([]File, error)
 	// Tree is one tree of a release, in path order.
 	Tree(ctx context.Context, releaseID, tree string) ([]File, error)
+	// ServedRender is what environment serves of release rendered with its
+	// content (#2955, #3024), false when it serves the release's own output.
+	ServedRender(ctx context.Context, siteID, environment string, release int) ([]File, bool, error)
 	// StoredFiles lists what a site holds in object storage, each object once,
 	// whichever releases share it.
 	StoredFiles(ctx context.Context, siteID string) ([]File, error)

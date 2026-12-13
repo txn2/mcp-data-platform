@@ -40,7 +40,7 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		return nil, err
 	}
 	got, err := t.Captures.Capture(ctx, actor, sitecapture.Request{
-		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, FullPage: in.FullPage,
+		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, FullPage: in.FullPage, Look: in.Look,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
@@ -49,14 +49,29 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 	if dest == nil {
 		return out, nil
 	}
-	if ext := path.Ext(dest.Filename); got.ContentType == "image/jpeg" && strings.EqualFold(ext, ".png") {
-		dest.Filename = strings.TrimSuffix(dest.Filename, ext) + ".jpg"
-	}
+	dest.Filename = pictureName(dest.Filename, got.ContentType)
 	out.Resource, err = t.Lander.LandResource(ctx, *dest, bytes.NewReader(got.Image), got.ContentType)
 	if err != nil {
 		return nil, &sitesvc.RefusedError{Msg: "the page was captured and not filed: " + err.Error()}
 	}
 	return out, nil
+}
+
+// pictureName is a picture's file name with the extension of the format it
+// was taken in (#3029): a name ending in another picture format's extension
+// is given the right one, and any other name is kept as the caller gave it.
+func pictureName(name, contentType string) string {
+	want := sitecapture.Extension(contentType)
+	ext := path.Ext(name)
+	if want == "" || strings.EqualFold(ext, want) {
+		return name
+	}
+	for _, other := range []string{".png", ".jpg", ".jpeg", ".webp"} {
+		if strings.EqualFold(ext, other) {
+			return strings.TrimSuffix(name, ext) + want
+		}
+	}
+	return name
 }
 
 // checkDestination refuses a picture the caller could not file before it is
@@ -89,6 +104,7 @@ func captureSchema(props map[string]any) {
 		keyDesc: "capture: the screen, phone (390 px wide) or desktop (1280 px, the default).",
 	}
 	props["full_page"] = map[string]any{keyType: typBool, keyDesc: "capture: the whole page, down to 5000 px, in place of the first screen."}
+	sitecapture.LookSchema(props, "capture: ")
 	var resource map[string]any
 	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module
 	resource[keyDesc] = "capture: also file the picture as a managed resource, to hand to a person; you must be able to write to the folder."

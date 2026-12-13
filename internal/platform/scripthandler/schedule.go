@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -52,6 +53,30 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	return out, nil
 }
 
+// moveSchedule points the schedule id at env. A schedule the script already
+// holds in env on the same cadence with the same arguments is refused, naming
+// it, as a new one is: two of them would double the runs there (#3030).
+func (s *Service) moveSchedule(ctx context.Context, sc *script.Script, id, env, by string) error {
+	sched, err := s.Schedules.ScheduleByID(ctx, id)
+	if err != nil {
+		return storeOr(err)
+	}
+	held, err := s.Schedules.ListSchedules(ctx, script.ScheduleFilter{ScriptID: sc.ID})
+	if err != nil {
+		return storeErr(err)
+	}
+	sched.Environment, sched.UpdatedBy = env, by
+	others := slices.DeleteFunc(slices.Clone(held), func(h script.Schedule) bool { return h.ID == id })
+	if dup := sameSchedule(others, sched); dup != nil {
+		return fmt.Errorf("script %s already has schedule handler %s on %s (%s) with these args in %s: %w",
+			sc.Name, dup.ID, dup.CronSpec, dup.Timezone, environmentName(dup.Environment), ErrInvalid)
+	}
+	if err := s.Schedules.SetSchedule(ctx, sched); err != nil {
+		return storeOr(err)
+	}
+	return nil
+}
+
 // heldSchedule is the schedule in held with the id, nil for none.
 func heldSchedule(held []script.Schedule, id string) *script.Schedule {
 	if id == "" {
@@ -72,16 +97,35 @@ func checkNewSchedule(sc *script.Script, held []script.Schedule, sched *script.S
 		return fmt.Errorf("script %s already has %d schedule handlers, the most a script may hold: %w", sc.Name, len(held), ErrNotAllowed)
 	}
 	if dup := sameSchedule(held, sched); dup != nil {
-		return fmt.Errorf("script %s already has schedule handler %s on %s (%s) with these args: %w",
-			sc.Name, dup.ID, dup.CronSpec, dup.Timezone, ErrInvalid)
+		return fmt.Errorf("script %s already has schedule handler %s on %s (%s) with these args in %s: %w",
+			sc.Name, dup.ID, dup.CronSpec, dup.Timezone, environmentName(dup.Environment), ErrInvalid)
 	}
 	return nil
 }
 
-// SameSchedule reports whether the schedule handler id fires on the cadence
-// and with the arguments given, as an import matches a bundle's schedule to
-// one the script already holds.
-func (s *Service) SameSchedule(ctx context.Context, id, cron, timezone string, args map[string]any) (bool, error) {
+// environmentName is how a refusal names a schedule's environment: its name,
+// or the words for a schedule pinned to none.
+func environmentName(env string) string {
+	if env == "" {
+		return "no environment"
+	}
+	return "environment " + env
+}
+
+// ScheduleMatch is a schedule as a bundle holds it: the environment it runs
+// in, its cadence and its arguments.
+type ScheduleMatch struct {
+	Environment string
+	Cron        string
+	Timezone    string
+	Args        map[string]any
+}
+
+// SameSchedule reports whether the schedule handler id fires in the
+// environment, on the cadence and with the arguments given, as an import
+// matches a bundle's schedule to one the script already holds. A schedule in
+// another environment is another schedule (#3030).
+func (s *Service) SameSchedule(ctx context.Context, id string, m ScheduleMatch) (bool, error) {
 	if s.Schedules == nil {
 		return false, errNoSchedules
 	}
@@ -89,17 +133,21 @@ func (s *Service) SameSchedule(ctx context.Context, id, cron, timezone string, a
 	if err != nil {
 		return false, storeOr(err)
 	}
-	if timezone == "" {
-		timezone = script.DefaultTimezone
+	if m.Timezone == "" {
+		m.Timezone = script.DefaultTimezone
 	}
-	return sched.CronSpec == cron && sched.Timezone == timezone && sameArgs(sched.Params, args), nil
+	return sched.Environment == m.Environment && sched.CronSpec == m.Cron &&
+		sched.Timezone == m.Timezone && sameArgs(sched.Params, m.Args), nil
 }
 
-// sameSchedule is the schedule in held with sched's cadence and arguments.
+// sameSchedule is the schedule in held with sched's environment, cadence and
+// arguments. The same cadence in another environment is not a repeat: each
+// environment runs its own schedule (#3030).
 func sameSchedule(held []script.Schedule, sched *script.Schedule) *script.Schedule {
 	for i := range held {
 		h := &held[i]
-		if h.CronSpec == sched.CronSpec && h.Timezone == sched.Timezone && sameArgs(h.Params, sched.Params) {
+		if h.Environment == sched.Environment && h.CronSpec == sched.CronSpec &&
+			h.Timezone == sched.Timezone && sameArgs(h.Params, sched.Params) {
 			return h
 		}
 	}

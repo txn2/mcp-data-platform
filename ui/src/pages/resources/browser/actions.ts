@@ -1,6 +1,7 @@
 import { resourceFetch, resourceFetchRaw } from "@/api/resources/client";
 import { saveDownload, type DownloadJob } from "@/components/download/useDownload";
 import type { FolderMoveResult, Resource, ResourceListResponse } from "@/api/resources/types";
+import { savedName } from "../shared";
 import type { ResourceRoot } from "../scopes";
 import { isUnder, joinPath, parentPath } from "../parts/tree";
 
@@ -257,7 +258,7 @@ export async function tagMany(files: Resource[], tags: string[]): Promise<Outcom
  * page and the file browser run it.
  */
 export function downloadResource(r: Resource): DownloadJob {
-  return saveDownload(() => resourceFetchRaw(`/${r.id}/content`), r.filename);
+  return saveDownload(() => resourceFetchRaw(`/${r.id}/content`), savedName(r));
 }
 
 /** A report's one-line summary: "3 moved", "2 of 3 deleted, 1 refused". */

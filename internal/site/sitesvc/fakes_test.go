@@ -3,6 +3,7 @@ package sitesvc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -48,6 +49,9 @@ type memStore struct {
 	failAdd     error
 	failStop    error
 	failList    error
+	// served are the renders an environment serves, by "<site>/<env>/<release>".
+	served     map[string][]site.File
+	failServed error
 }
 
 func newMem() *memStore {
@@ -325,6 +329,16 @@ func (m *memStore) Tree(_ context.Context, releaseID, tree string) ([]site.File,
 		return nil, m.failFiles
 	}
 	return m.resolveTree(releaseID, tree), nil
+}
+
+func (m *memStore) ServedRender(_ context.Context, siteID, environment string, release int) ([]site.File, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failServed != nil {
+		return nil, false, m.failServed
+	}
+	files, ok := m.served[fmt.Sprintf("%s/%s/%d", siteID, environment, release)]
+	return files, ok, nil
 }
 
 // resolveTree walks a release's chain for one tree, as the store's query does.

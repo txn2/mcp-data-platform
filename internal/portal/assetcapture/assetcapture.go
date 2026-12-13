@@ -65,6 +65,8 @@ type Request struct {
 	Undeclared []string
 	// Who is who the capture is counted against.
 	Who string
+	// Look is how each picture is drawn beyond its screen (#3029).
+	Look sitecapture.Look
 }
 
 // Picture is one drawn screen.
@@ -148,6 +150,9 @@ func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
 	}
 	if req.Slide < 0 {
 		return nil, refused("slide is a slide's number, counted from 1, or all")
+	}
+	if err := req.Look.Check(); err != nil {
+		return nil, err //nolint:wrapcheck // the look's refusal is the caller's to read
 	}
 	with, files := s.bound()
 	if with == nil || files == nil {
@@ -247,6 +252,7 @@ func (j job) draw(ctx context.Context, n int) (Picture, int, error) {
 		Phone:      j.sc.phone,
 		Scale:      1,
 	}
+	j.req.Look.Apply(&page)
 	shot, err := j.with.Shot(ctx, page)
 	if err != nil {
 		return Picture{}, 0, drawFailed(ctx, err)
@@ -296,6 +302,9 @@ func drawFailed(ctx context.Context, err error) error {
 	slog.WarnContext(ctx, "assets: an asset was not captured", "error", logsan.SanitizeForLog(err.Error()))
 	if errors.Is(err, headless.ErrUnavailable) {
 		return refused(noRenderer)
+	}
+	if asked, ok := errors.AsType[*headless.PageError](err); ok {
+		return refused("%s", asked.Msg)
 	}
 	if ctx.Err() != nil {
 		return refused("The asset did not finish drawing in %d seconds.", int(drawTimeout/time.Second))

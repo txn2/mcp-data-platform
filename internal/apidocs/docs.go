@@ -8674,7 +8674,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Approve or reject an insight. Status must be 'approved' or 'rejected'.",
+                "description": "Approve, reject or supersede an insight. Status is 'approved', 'rejected' or 'superseded'. Superseding retires a pending or applied insight, with an optional superseded_by (an mcp:insight or mcp:knowledge_page reference) and review notes; an applied insight's changeset stays applied (#3022).",
                 "consumes": [
                     "application/json"
                 ],
@@ -23888,6 +23888,86 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/assets/{id}/versions/{version}/standalone": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "As GET /portal/assets/{id}/standalone, for the version the path names: read through its .../versions/{version}/content sibling with the caller's own request, so the same access rules apply and that route's refusal status is returned.",
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Portal"
+                ],
+                "summary": "Download one version of an HTML or JSX asset as a self-contained file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Version",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/standalonehttp.Refusal"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/standalonehttp.Refusal"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/calls": {
             "get": {
                 "security": [
@@ -35304,7 +35384,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "One site with its environments, addresses and what the caller may do to it.",
+                "description": "One site with its environments, addresses and what the caller may do to it. An environment of a site that is a part of an application carries a warning when the application has no environment of its name, so its /endpoints/ answer 404 (#3023).",
                 "produces": [
                     "application/json"
                 ],
@@ -36133,7 +36213,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -41041,7 +41121,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Makes a link an external service PUTs files to (#2844), filed in the folder named as the caller, with the checks a portal upload gets. Without a filename each file is PUT to upload_url/\u003cfilename\u003e; max_files (1 to 100) is how many files it takes, size_bytes the most each may be, ttl_seconds how long it lives (default 900, at most 86400). The link is shown once.",
+                "description": "Makes a link an external service PUTs files to (#2844), filed in the folder named as the caller, with the checks a portal upload gets. Without a filename each file is PUT to upload_url/\u003cfilename\u003e; max_files (1 to 100) is how many files it takes, size_bytes the most each may be, ttl_seconds how long it lives (default 900, at most 86400). content_types, in place of content_type, issues it for several types, each PUT stating its own in Content-Type (#3025). The link is shown once.",
                 "consumes": [
                     "application/json"
                 ],
@@ -41136,7 +41216,7 @@ const docTemplate = `{
         },
         "/resources/uploads/{token}": {
             "put": {
-                "description": "Files the request body as a managed resource in the folder the link was issued for (manage_resource action=upload_link or the portal's Resources page, #2639, #2844), as the person who asked for it, with the checks a portal upload gets: the deployment's upload limit, the denied types and the link's if_exists. The link is the credential: it takes no session or key, takes as many files as it was issued for (max_files), and expires when it was issued to (at most a day). A link issued with a filename is PUT to as it is; one issued without is PUT to with each file's name after the token (/resources/uploads/{token}/{filename}). A PUT that files nothing (a body past the size, a refused type) gives its place back, so it can be sent again. An unknown, full, revoked or expired link answers 404, told apart to no one.",
+                "description": "Files the request body as a managed resource in the folder the link was issued for (manage_resource action=upload_link or the portal's Resources page, #2639, #2844), as the person who asked for it, with the checks a portal upload gets: the deployment's upload limit, the denied types and the link's if_exists. The link is the credential: it takes no session or key, takes as many files as it was issued for (max_files), and expires when it was issued to (at most a day). A link issued with a filename is PUT to as it is; one issued without is PUT to with each file's name after the token (/resources/uploads/{token}/{filename}). A link issued for several types (content_types, #3025) files each PUT under the type its Content-Type states, which must be on the link's list and match the file's name and bytes; a type off the list answers 415 naming the list. A PUT that files nothing (a body past the size, a refused type) gives its place back, so it can be sent again. An unknown, full, revoked or expired link answers 404, told apart to no one.",
                 "consumes": [
                     "application/octet-stream"
                 ],
@@ -41177,6 +41257,12 @@ const docTemplate = `{
                     },
                     "413": {
                         "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -41240,6 +41326,12 @@ const docTemplate = `{
                     },
                     "413": {
                         "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -41375,7 +41467,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both.",
+                "description": "Update mutable metadata fields of a managed resource, and/or refile it by naming a target scope, a target folder path, or both. content_type changes the type the file is served as without new content; it is checked against the stored bytes and the file's name and needs the authority to change the file (#3025).",
                 "consumes": [
                     "application/json"
                 ],
@@ -44211,6 +44303,11 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/knowledge.SuggestedAction"
                     }
+                },
+                "superseded_by": {
+                    "description": "SupersededBy is what replaced a superseded insight (#3022): another\ninsight or a knowledge page, as its mcp: reference. Empty when none was\nnamed, or the insight is not superseded.",
+                    "type": "string",
+                    "example": "mcp:knowledge_page:orders-export"
                 }
             }
         },
@@ -44636,6 +44733,11 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "approved"
+                },
+                "superseded_by": {
+                    "description": "for superseded (#3022)",
+                    "type": "string",
+                    "example": "mcp:knowledge_page:orders-export"
                 }
             }
         },
@@ -46553,6 +46655,10 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "environment": {
+                    "description": "Environment is the application environment the schedule runs in,\nempty for one pinned to none (#3030). The same cadence may run in\neach environment, as one schedule per environment.",
+                    "type": "string"
                 },
                 "params": {
                     "type": "object",
@@ -51217,16 +51323,40 @@ const docTemplate = `{
         "capturehttp.Body": {
             "type": "object",
             "properties": {
+                "clip": {
+                    "$ref": "#/definitions/headless.Rect"
+                },
+                "clip_selector": {
+                    "type": "string"
+                },
+                "color_scheme": {
+                    "type": "string"
+                },
+                "format": {
+                    "type": "string"
+                },
                 "full_page": {
                     "type": "boolean"
+                },
+                "output_width": {
+                    "type": "integer"
                 },
                 "path": {
                     "type": "string",
                     "example": "/blog/launch/"
                 },
+                "quality": {
+                    "type": "integer"
+                },
                 "size": {
                     "type": "string",
                     "example": "phone"
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitecapture.Step"
+                    }
                 }
             }
         },
@@ -53098,6 +53228,13 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "succeeded"
+                },
+                "steps_by_function": {
+                    "description": "StepsByFunction is the functions that spent the most of the draft's\nsteps, most first (#3010): each one's own steps, not those of what it\ncalls.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptprofile.Function"
+                    }
                 },
                 "writes": {
                     "description": "Writes lists the persisting platform.call calls the run made, empty\nunless it was run with allow_writes (#1664). Those calls landed, and this\nis the only place the response says so.",
@@ -55063,6 +55200,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "text/markdown"
                 },
+                "original_filename": {
+                    "description": "OriginalFilename is the name the file was given, before the address\nlowercased it (#3026): README.md is filed at readme.md and recorded here\nas README.md. It is cleaned like the address apart from case, so it is\nalways a spelling of Filename and never names another file. A download\noffers the file under it; nothing looks a file up by it. Empty for a\nfile filed before it was recorded.",
+                    "type": "string",
+                    "example": "ETL-Runbook.md"
+                },
                 "path": {
                     "description": "Path is the slash-separated folder path this resource is filed under\ninside its library, and the tail of its URI ahead of the filename. A\none-segment path is what every resource carried before folders (#1529).",
                     "type": "string",
@@ -55540,6 +55682,23 @@ const docTemplate = `{
                 "url": {
                     "type": "string",
                     "example": "/media/team.jpg"
+                }
+            }
+        },
+        "headless.Rect": {
+            "type": "object",
+            "properties": {
+                "height": {
+                    "type": "number"
+                },
+                "width": {
+                    "type": "number"
+                },
+                "x": {
+                    "type": "number"
+                },
+                "y": {
+                    "type": "number"
                 }
             }
         },
@@ -63590,6 +63749,11 @@ const docTemplate = `{
         "resource.Update": {
             "type": "object",
             "properties": {
+                "content_type": {
+                    "description": "MIMEType changes the file's type in place, without new content (#3025).\nIt is checked against the stored bytes and the file's name with the rule\na create's declaration meets (Retype), and needs the authority to change\nthe file, not only to edit its details.",
+                    "type": "string",
+                    "example": "image/svg+xml"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -63744,6 +63908,11 @@ const docTemplate = `{
                 "mime_type": {
                     "type": "string",
                     "example": "text/markdown"
+                },
+                "original_filename": {
+                    "description": "OriginalFilename is the name the file was given, before the address\nlowercased it (#3026): README.md is filed at readme.md and recorded here\nas README.md. It is cleaned like the address apart from case, so it is\nalways a spelling of Filename and never names another file. A download\noffers the file under it; nothing looks a file up by it. Empty for a\nfile filed before it was recorded.",
+                    "type": "string",
+                    "example": "ETL-Runbook.md"
                 },
                 "outcome": {
                     "description": "Outcome is created, revised (the address held a resource and these\nbytes are its next version) or unchanged (the address held these exact\nbytes, and nothing was written).",
@@ -64038,6 +64207,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "text/markdown"
                 },
+                "original_filename": {
+                    "description": "OriginalFilename is the name the file was given, before the address\nlowercased it (#3026): README.md is filed at readme.md and recorded here\nas README.md. It is cleaned like the address apart from case, so it is\nalways a spelling of Filename and never names another file. A download\noffers the file under it; nothing looks a file up by it. Empty for a\nfile filed before it was recorded.",
+                    "type": "string",
+                    "example": "ETL-Runbook.md"
+                },
                 "path": {
                     "description": "Path is the slash-separated folder path this resource is filed under\ninside its library, and the tail of its URI ahead of the filename. A\none-segment path is what every resource carried before folders (#1529).",
                     "type": "string",
@@ -64307,6 +64481,13 @@ const docTemplate = `{
                 "content_type": {
                     "type": "string"
                 },
+                "content_types": {
+                    "description": "ContentTypes is the list a link for several types takes (#3025).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -64345,6 +64526,17 @@ const docTemplate = `{
                 "content_type": {
                     "type": "string",
                     "example": "image/png"
+                },
+                "content_types": {
+                    "description": "ContentTypes, in place of content_type, is the list of types the link\ntakes, each PUT stating its own (#3025).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "image/png",
+                        "image/svg+xml"
+                    ]
                 },
                 "filename": {
                     "type": "string",
@@ -67144,6 +67336,28 @@ const docTemplate = `{
                 }
             }
         },
+        "scriptprofile.Function": {
+            "type": "object",
+            "properties": {
+                "calls": {
+                    "type": "integer"
+                },
+                "file": {
+                    "description": "File is the loaded library the function is defined in, empty for one\nof the script's own.",
+                    "type": "string"
+                },
+                "function": {
+                    "description": "Name is the function's name; a module's own code is \u003ctoplevel\u003e.",
+                    "type": "string"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "steps": {
+                    "type": "integer"
+                }
+            }
+        },
         "scriptrename.Loader": {
             "type": "object",
             "properties": {
@@ -67354,6 +67568,13 @@ const docTemplate = `{
                 "passed": {
                     "type": "integer"
                 },
+                "steps_by_function": {
+                    "description": "StepsByFunction is the script's and its libraries' functions that\nspent the most steps across every test, most first (#3010); the tests\nthemselves are left out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/scriptprofile.Function"
+                    }
+                },
                 "tests": {
                     "type": "array",
                     "items": {
@@ -67401,6 +67622,10 @@ const docTemplate = `{
                 },
                 "recording": {
                     "type": "string"
+                },
+                "steps": {
+                    "description": "Steps is the interpreter steps the test's execution spent, the\nstatement coverage instrumentation's own taken off (#3010).",
+                    "type": "integer"
                 }
             }
         },
@@ -68405,6 +68630,11 @@ const docTemplate = `{
                 "updated_by": {
                     "type": "string"
                 },
+                "warning": {
+                    "description": "Warning says what keeps the environment from working as a part of its\nsite's application (#3023): the application has no environment of its\nname, so its /endpoints/ answer 404 until it has one. Absent when\nnothing is wrong, and on a site that is no application's part.",
+                    "type": "string",
+                    "example": "application my-cms has no environment named stage, so this environment's /endpoints/ answer 404 until my-cms has one: add it to the application, or remove stage from the site"
+                },
                 "who_may_release": {
                     "description": "WhoMayRelease is who promotes here and rolls it back (#2938): anyone who\nmanages the site, agents and scripts included, or people, where an\nagent's move waits on one. dev is always anyone.",
                     "type": "string",
@@ -68990,6 +69220,20 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "sitecapture.Step": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "selector": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
                 }
             }
         },

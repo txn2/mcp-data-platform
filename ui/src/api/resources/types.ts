@@ -15,6 +15,12 @@ export interface Resource {
    */
   path: string;
   filename: string;
+  /**
+   * The name the file was given when it was filed (SKILL.md), when it differs
+   * from its lowercased address only in case (#3026). A download saves under
+   * it. Absent for a file filed before names were recorded.
+   */
+  original_filename?: string;
   display_name: string;
   description: string;
   mime_type: string;
@@ -186,6 +192,9 @@ export interface ResourceUpdate {
   // index changes how search indexes the file; the server lowers it to the
   // deployment's ceiling for the folder and records it as chosen (#2111).
   index?: IndexPolicy;
+  // content_type changes the type the file is served as, without new content;
+  // the server checks it against the file's bytes and name (#3025).
+  content_type?: string;
 }
 
 // FolderMoveEntry is one resource a folder move carried.

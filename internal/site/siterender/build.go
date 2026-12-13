@@ -250,3 +250,53 @@ func (r *run) compileFailed(entry string, err error) error {
 	}
 	return nil
 }
+
+// checkUnreached parses every source file no entry reaches (#3008), so a
+// syntax error in a component no screen imports yet fails the publish now,
+// not the day a screen first imports it. Nothing is bundled, served or type
+// checked. A render of a release already published (a content render) has
+// checked it, and a file larger than a compile reads is left to the compile
+// that reaches it.
+func (r *run) checkUnreached(index *Index) {
+	if r.build == nil || r.opts.Compiled != nil || r.ctx.Err() != nil {
+		return
+	}
+	reached := r.reached(index)
+	_ = fs.WalkDir(r.src, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || reached[name] || !r.build.Parseable(name) {
+			return nil //nolint:nilerr // a folder that cannot be listed was reported by the scan
+		}
+		r.checkSyntax(name)
+		return nil
+	})
+}
+
+// reached is every file a compiled entry read, and every file a failure was
+// already reported for by the compile that read it.
+func (r *run) reached(index *Index) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range r.failures {
+		out[f.File] = true
+	}
+	for _, e := range index.Entries {
+		if e.Build == "" {
+			continue
+		}
+		out[e.Source] = true
+		for _, in := range e.Inputs {
+			out[in] = true
+		}
+	}
+	return out
+}
+
+// checkSyntax reports where one unreached source file does not parse.
+func (r *run) checkSyntax(name string) {
+	body, err := r.readFile(name)
+	if err != nil {
+		return
+	}
+	for _, m := range sitebuild.CheckSyntax(name, body) {
+		r.report(Failure{File: m.File, Line: m.Line, Column: m.Column, Message: m.Text + " (no entry imports this file yet; a publish parses it all the same)"})
+	}
+}

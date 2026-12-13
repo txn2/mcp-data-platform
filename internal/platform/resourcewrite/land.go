@@ -192,7 +192,7 @@ type write struct {
 func (l *Lander) create(ctx context.Context, plan landing, w write) (*toolkit.ResourceLanding, error) {
 	res, err := l.w.Create(ctx, resource.NewResource{
 		Scope: plan.scope, ScopeID: plan.scopeID,
-		Path: plan.path, Filename: plan.filename,
+		Path: plan.path, Filename: plan.filename, OriginalFilename: w.dest.Filename,
 		DisplayName: w.dest.DisplayName, Description: w.dest.Description,
 		Tags:             normalizedTags(w.dest.Tags),
 		Content:          w.content,

@@ -93,8 +93,9 @@ func (v *memVersions) GetByVersion(_ context.Context, assetID string, version in
 
 // pageServer records each route it is handed and answers through fn.
 type pageServer struct {
-	routes []ephttp.PageRoute
-	fn     func(w http.ResponseWriter, r *http.Request, route ephttp.PageRoute)
+	routes     []ephttp.PageRoute
+	challenges []ephttp.PageRoute
+	fn         func(w http.ResponseWriter, r *http.Request, route ephttp.PageRoute)
 }
 
 func (s *pageServer) ServePage(w http.ResponseWriter, r *http.Request, route ephttp.PageRoute) {
@@ -104,6 +105,12 @@ func (s *pageServer) ServePage(w http.ResponseWriter, r *http.Request, route eph
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ServeChallenge records the challenge route the gateway asked for (#3031).
+func (s *pageServer) ServeChallenge(w http.ResponseWriter, _ *http.Request, route ephttp.PageRoute) {
+	s.challenges = append(s.challenges, route)
+	w.WriteHeader(http.StatusOK)
 }
 
 // pageHarness drives an application's page origin through the gateway, with

@@ -544,9 +544,25 @@ func (b Binding) validateOrigins() error {
 	return nil
 }
 
+// opaqueOrigin is the Origin a sandboxed frame sends, a portal asset's
+// among them.
+const opaqueOrigin = "null"
+
+// errOpaqueOrigin refuses "null" as an allowed origin (#3027): every sandboxed
+// frame anywhere sends it, so allowing it would let any page call the
+// endpoint. A portal asset reaches an endpoint another way, and the refusal
+// says which.
+var errOpaqueOrigin = errors.New(`allowed origin "null" is refused: every sandboxed frame on any site sends it, ` +
+	"so it would let any page call the endpoint. A portal asset (HTML or JSX) calls an endpoint by declaring " +
+	"mcp:endpoint:<name> in its references and fetching that address, which needs no allowed origin; " +
+	"fetch the knowledge page platform-asset-references-and-the-refresh-loop for how")
+
 // validateOrigin accepts a browser origin: scheme, host and an optional port,
 // nothing else.
 func validateOrigin(o string) error {
+	if strings.EqualFold(strings.TrimSpace(o), opaqueOrigin) {
+		return errOpaqueOrigin
+	}
 	u, err := url.Parse(o)
 	if err != nil || len(o) > maxOriginLen || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {

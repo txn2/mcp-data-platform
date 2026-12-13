@@ -317,6 +317,11 @@ func (m *memStore) Tree(_ context.Context, releaseID, tree string) ([]site.File,
 	return m.resolveTree(releaseID, tree), nil
 }
 
+// ServedRender is none: these environments serve their releases' own output.
+func (*memStore) ServedRender(context.Context, string, string, int) ([]site.File, bool, error) {
+	return nil, false, nil
+}
+
 // resolveTree walks a release's chain for one tree, as the store's query does.
 func (m *memStore) resolveTree(releaseID, tree string) []site.File {
 	byID := map[string]site.Release{}

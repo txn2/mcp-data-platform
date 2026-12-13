@@ -90,6 +90,21 @@ func TestGetAnswersWhatIsFiledAtAnAddress(t *testing.T) {
 	assert.Equal(t, "weather.csv", w.locatedAddr.Filename)
 }
 
+// TestGetReportsTheNameTheFileWasGiven: a file uploaded as Weather.CSV is
+// filed at weather.csv and get says both (#3026).
+func TestGetReportsTheNameTheFileWasGiven(t *testing.T) {
+	tk, w, _ := lifecycleToolkit(t)
+	located := w.existingOrDefault()
+	located.OriginalFilename = "Weather.CSV"
+	w.located = located
+	out := decodeGet(t, callResource(t, tk, manageResourceInput{
+		Action: resourceActionGet, Path: "datasets", Filename: "weather.csv",
+	}))
+	require.NotNil(t, out.Resource)
+	assert.Equal(t, "Weather.CSV", out.Resource.OriginalFilename)
+	assert.Equal(t, "weather.csv", out.Resource.Filename)
+}
+
 func TestGetReportsAnEmptyAddressAndHowToFillIt(t *testing.T) {
 	tk, _, _ := lifecycleToolkit(t)
 

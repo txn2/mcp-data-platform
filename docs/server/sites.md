@@ -162,6 +162,7 @@ sites:
   max_release_bytes: 2147483648  # 2 GiB
   max_concurrent_requests: 1024          # site requests a replica works on at once (#2965)
   max_concurrent_requests_per_site: 256  # of them, for any one site
+  captures_per_minute: 10       # pages one person may have captured a minute, per replica
   cache:
     memory_bytes: 268435456      # per replica
     dir: /var/cache/platform-sites
@@ -559,9 +560,44 @@ The page is drawn in the renderer that draws tiles, with no network of its own, 
 the person asking. Someone the environment does not open for is told the site does
 not exist. Its application endpoints run with writes refused: a GET or HEAD runs, its
 handler's attempt to change anything fails, and any other method answers 405. Ten
-captures a minute for one person, drawn one at a time on each replica; an asset's
+captures a minute for one person (`sites.captures_per_minute`), drawn one at a time on each replica; an asset's
 capture (`manage_asset action=capture`, #2980) counts against the same ten and waits
 its turn on the same replica.
+
+The page runs in a secure context (#3028): it is loaded at an `https` address that
+is answered in-process, as every other request it makes is, so `crypto.subtle`,
+`navigator.clipboard` and the other features a browser gives only a secure page are
+there, as they are for a visitor. Nothing a page leaves reaches the next capture:
+each capture has its own browser, with its own storage, at an address no other
+capture shares, and a page that registers a service worker is refused it, as a
+browser with service workers switched off refuses it.
+
+### Drawing it another way
+
+A capture takes, beside `path` and `size` (#3029):
+
+| Argument | What it does |
+|---|---|
+| `color_scheme` | `light` (the default) or `dark`: the page is drawn with `prefers-color-scheme: dark` |
+| `clip_selector` | Crops the picture to the first element matching a CSS selector, `.hero`. A selector that matches nothing is refused, naming it |
+| `clip` | Crops the picture to a region of the page, `{"x": 0, "y": 400, "width": 600, "height": 300}` in CSS pixels. Give `clip` or `clip_selector`, not both |
+| `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
+| `format` | `png` (the default), `jpeg` or `webp` |
+| `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
+| `steps` | At most ten things done on the page, in order, before the picture: `{"click": "#open-menu"}`, `{"wait_for": ".menu"}` (waits up to ten seconds for the element to be shown: laid out with a size and not hidden), `{"fill": "#search", "value": "orders"}`. Each is also written `{"action": "click", "selector": "#open-menu"}` |
+
+```
+manage_site command=capture site=city-news path=/ color_scheme=dark clip_selector=.hero output_width=400 format=webp resource={"path":"cards","filename":"hero.webp"}
+```
+
+When `resource` is given the picture is filed in the format and at the size asked,
+under its format's extension. A step whose element is never shown fails within the
+capture's time limit, naming the step and its selector. The text a `fill` step types
+is the caller's own: it is not stored, logged, kept in the call's audit row or
+repeated in an error. Steps run on a page the caller may already capture, with the
+same refusal of every write, so they reach nothing the capture did not.
+`manage_asset action=capture` takes the same arguments for an HTML asset, and the
+portal's Capture takes them as `POST .../capture` does.
 
 ## Response headers
 
@@ -653,7 +689,11 @@ or do) and uses the platform's sign-in for who someone is.
   viewer is attached only to a request the browser marks as coming from this
   origin (`Sec-Fetch-Site: same-origin`, or `none` for an address the person typed);
   a sibling site's page cannot call an environment's endpoints as its viewer. At a
-  public domain the endpoints run as nobody.
+  public domain the endpoints run as nobody. Each environment calls the application
+  environment of its own name; on a site that is a part of an application, an
+  environment the application has no environment of carries a `warning` in
+  `manage_site get`, `set_environment` and the site's page in the portal, because
+  its endpoints answer 404 until the application has it (#3023).
 - The platform makes no decision inside the site beyond who may open the
   environment.
 
@@ -775,7 +815,9 @@ a change to a layout renders every page using it, in one release.
 `manage_asset` with `rendered: true` reads the output instead (#2920):
 `get_content`, `outline`, `locate` and `stats` on
 `mcp:site:<site>/<environment>/<path>` answer with what the environment serves, for
-anyone who may read its source. It is read-only: a `patch` of a rendered file is
+anyone who may read its source. On an environment with content folders that is
+the release rendered with the environment's records, content pages included, the
+same files a visitor gets (#3024), not what the publish wrote. It is read-only: a `patch` of a rendered file is
 refused naming the source it comes from. A publish or patch with `dry_run` lists the
 outputs it would add, change and remove (`outputs`, up to 100 paths in all, with
 `outputs_changed` the total).
@@ -847,7 +889,14 @@ them is rendered, Liquid running only where it has layouts or does not compile.
 A file in the release at an output's path, or under `_chunks/`, refuses the
 publish, naming both, also when a publish with `base` adds it beside an entry that
 did not change (#2777). A compile error refuses the release, naming each file, line
-and column, and the environment does not move. Each output records what it read and
+and column, and the environment does not move. A publish, and its `dry_run`, also
+parses every `.ts`, `.tsx`, `.jsx`, `.mts` and `.cts` file that no entry imports, and
+every `.js` and `.mjs` file in a folder an entry is compiled from (#3008), without
+bundling, serving or type checking it: one that does not parse refuses the publish
+naming its file, line and column, so a component written before any screen uses it
+is checked the day it is published. A `.js` file outside those folders (`public/`,
+or beside an entry at the root) is served as it is written and is not parsed, nor is
+a file `exclude` names. Each output records what it read and
 what it looked for, so a patch compiles again only the entries that read the
 changed file, and a newer compiler compiles everything again. The render's
 deadline and limits cover the compile: per entry 2,000 modules, 4 MiB a module,
@@ -1171,6 +1220,11 @@ as a release's `_data` is. A collection is in one or the other, never both.
 - **Moves.** A publish, promote or rollback renders the release with the target's
   records first, and is refused, naming the record, when it does not render. None of
   them changes content.
+- **A publish checks the release with every content collection empty** (#3024). The
+  same release is served with each environment's own records, so a publish reads
+  none of them, and a template must work when a collection is empty. A page that
+  fails after reading one says so, naming the collection: guard a read of a record
+  that may not be there, `{% if posts.first %}`.
 - **A bad record breaks nothing.** The last good page stays up. The Content tab, and
   `content.failures` on the environment in `manage_site get`, name the record, the
   line and the reason.
@@ -1257,7 +1311,7 @@ is left out.
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size`, `full_page`, `resource`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -1274,7 +1328,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, full_page?}`: the page drawn, with `image` as a `data:` URL |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?}`: the page drawn, with `image` as a `data:` URL |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
 | `POST /api/v1/portal/sites/check-name` | `{name}`: what the typed name becomes, its addresses, `environment_name_room` and `refusal?` |
 | `GET /api/v1/portal/sites/{site}/file/content?path=&release=` | One file's bytes for the viewer |
