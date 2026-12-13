@@ -1,3 +1,4 @@
+import type { InsightPagesResponse } from "@/api/admin/types";
 import type { KnowledgePage } from "@/api/portal/types";
 
 // mockKnowledgePages is a mutable in-memory store for the knowledge-pages MSW
@@ -534,4 +535,40 @@ export function pagesReferencing(urn: string): { id: string; slug: string; title
   return mockKnowledgePages
     .filter((p) => !p.deleted_at && (mockPageRefs[p.id] ?? []).includes(urn))
     .map((p) => ({ id: p.id, slug: p.slug ?? "", title: p.title }));
+}
+
+const MAX_PASSAGE = 300;
+
+// candidatePagesFor is the two pages sharing the most words with an insight's
+// text (#3042), each with its first section, cut when it is long.
+export function candidatePagesFor(text: string): InsightPagesResponse {
+  const words = new Set(text.toLowerCase().match(/[a-z_]{5,}/g) ?? []);
+  const ranked = mockKnowledgePages
+    .filter((p) => !p.deleted_at)
+    .map((page) => ({
+      page,
+      shared: new Set((page.body.toLowerCase().match(/[a-z_]{5,}/g) ?? []).filter((w) => words.has(w))).size,
+    }))
+    .filter((r) => r.shared > 0)
+    .sort((a, b) => b.shared - a.shared)
+    .slice(0, 2);
+  return {
+    candidate_pages: ranked.map(({ page, shared }, i) => ({
+      id: page.id,
+      slug: page.slug ?? "",
+      title: page.title,
+      score: Math.min(0.95, 0.6 + shared / 20),
+      version: page.current_version,
+      size_bytes: page.body.length,
+      section: `s${i + 1}`,
+    })),
+    sections: ranked.map(({ page }, i) => ({
+      key: `s${i + 1}`,
+      page_id: page.id,
+      heading: page.body.match(/^#{1,6} .+$/m)?.[0] ?? "",
+      text: page.body.slice(0, MAX_PASSAGE),
+      size_bytes: page.body.length,
+      truncated: page.body.length > MAX_PASSAGE,
+    })),
+  };
 }

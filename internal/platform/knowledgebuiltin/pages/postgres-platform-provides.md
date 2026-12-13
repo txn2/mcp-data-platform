@@ -34,7 +34,7 @@ flowchart LR
 | Serve an HTTP API | a separate service | an endpoint: a managed script bound to `/endpoints/{name}/...`, with authentication, rate limits and an audit row |
 | Serve a browser page or a static site | a web host and a CDN | an endpoint with `response_mode: "page"` on the application's own origin, or `manage_site`: see mcp:knowledge_page:platform-pages-and-sites |
 | A form on a page | a forms service storing rows | a form script: previewed by its owner unbound, published to signed-in people by its owner, and served to everyone at a version an administrator approved; each accepted submission is stored for it |
-| Send an email or a chat message | a mail extension | `platform.notify` to a channel an administrator configured: an email list, Slack, Mattermost or an incoming webhook |
+| Send an email or a chat message | a mail extension | `platform.notify` to a channel an administrator configured: an email list, Slack, Mattermost or an incoming webhook; or, with `people=`, to people who sign in here, by address or name |
 | Maintenance on a timer | `pg_cron` running `VACUUM` | a scheduled script calling `platform.maintain` |
 
 A queue table in the application's database is still right when the queue is

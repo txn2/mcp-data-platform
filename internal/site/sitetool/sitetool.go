@@ -237,6 +237,8 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"until the application has it (#3023): give the site exactly the application's environments. " +
 	"ADDRESSES: every environment answers at <site>--<env>.<pages domain>; the main address, <site>.<pages domain>, serves " +
 	"one environment the owner chooses (prod on a new site) or none; add_domain adds a hostname to any environment but dev. " +
+	"DNS: add_domain, and get for someone who manages the site, answer dns_instructions, the administrator's text on which DNS record a domain needs: " +
+	"give it to the person as written. When it is absent, say an administrator has not provided any; never invent a record. " +
 	"No domain is needed: an environment works at its pages addresses for people who sign in. " +
 	"ACCESS: every address on the pages domain asks for the platform's sign-in and opens only for administrators, the owner, " +
 	"the people who manage the site and whoever the environment is shared with. ONLY AN ADDED DOMAIN CAN BE PUBLIC: add_domain " +
@@ -785,6 +787,9 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 		out[fieldGuide] = guide
 	}
 	if perms.Manage {
+		if dns := t.Service.DNSInstructions(); dns != "" {
+			out["dns_instructions"] = dns
+		}
 		if out["grants"], err = t.Service.Store.Grants(ctx, st.ID); err != nil {
 			return nil, fmt.Errorf("listing grants: %w", err)
 		}

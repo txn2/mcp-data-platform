@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -476,6 +477,17 @@ func TestRefresh(t *testing.T) {
 		require.NoError(t, rt.Refresh(ctx))
 		assert.Equal(t, pagesDomain, rt.Live.Get().PagesDomain)
 	})
+	t.Run("DNS instructions cleared over the file's stay empty after a restart (#3045)", func(t *testing.T) {
+		rt, mock := newDB(t)
+		rt.Config.DNSInstructions = "from the file"
+		expectNoSettings(mock)
+		rt.Live.Set(rt.Config)
+		require.NoError(t, rt.Refresh(ctx))
+		assert.Equal(t, "from the file", rt.Live.Get().DNSInstructions, "the file's until one is saved")
+		expectSettings(mock, siteconfig.Settings{PagesDomain: pagesDomain, DNSInstructions: new(string)})
+		require.NoError(t, rt.Refresh(ctx))
+		assert.Empty(t, rt.Live.Get().DNSInstructions)
+	})
 	t.Run("a read that fails leaves the configuration in force", func(t *testing.T) {
 		rt, mock := newDB(t)
 		mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(errors.New("db down"))
@@ -510,7 +522,7 @@ func TestRefresh(t *testing.T) {
 
 func TestSave(t *testing.T) {
 	ctx := context.Background()
-	saved := siteconfig.Settings{PagesDomain: "saved.example.net", MaxFiles: 7}
+	saved := siteconfig.Settings{PagesDomain: "saved.example.net", MaxFiles: 7, DNSInstructions: new(string)}
 
 	t.Run("stores and applies on this replica", func(t *testing.T) {
 		rt, mock := newDB(t)
@@ -530,6 +542,10 @@ func TestSave(t *testing.T) {
 		{name: "not a DNS name", settings: siteconfig.Settings{PagesDomain: "*.example.net"}, want: "sites.pages_domain:"},
 		{name: "holding the portal", settings: siteconfig.Settings{PagesDomain: "example.com"}, want: "holds the portal's host"},
 		{name: "under the session cookie's domain", settings: siteconfig.Settings{PagesDomain: "pages.example.org"}, cookieDomain: ".example.org", want: "session cookie's domain"},
+		{
+			name: "DNS instructions over the limit", settings: siteconfig.Settings{DNSInstructions: new(strings.Repeat("x", siteconfig.MaxDNSInstructions+1))},
+			want: "DNS instructions can be at most 4,000 characters",
+		},
 	}
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {
@@ -621,4 +637,57 @@ func TestApplicationAddresses(t *testing.T) {
 		_, _, err := rt.ApplicationAddresses(ctx, "shop")
 		require.ErrorContains(t, err, "listing domains")
 	})
+}
+
+// savedValue captures what a save writes.
+type savedValue struct{ got *siteconfig.Settings }
+
+func (v savedValue) Match(raw driver.Value) bool {
+	switch b := raw.(type) {
+	case []byte:
+		return json.Unmarshal(b, v.got) == nil
+	case string:
+		return json.Unmarshal([]byte(b), v.got) == nil
+	}
+	return false
+}
+
+// #3045: a save that leaves the DNS instructions out never changes them, an
+// empty one is stored as empty, and blank text is empty.
+func TestSave_DNSInstructions(t *testing.T) {
+	ctx := context.Background()
+	stored := siteconfig.Settings{DNSInstructions: new("a CNAME")}
+	save := func(t *testing.T, given *string, before func(sqlmock.Sqlmock)) *string {
+		t.Helper()
+		rt, mock := newDB(t)
+		if before != nil {
+			before(mock)
+		}
+		var wrote siteconfig.Settings
+		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a").
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		expectSettings(mock, wrote)
+		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: given}, "a"))
+		require.NoError(t, mock.ExpectationsWereMet())
+		return wrote.DNSInstructions
+	}
+
+	kept := save(t, nil, func(m sqlmock.Sqlmock) { expectSettings(m, stored) })
+	require.NotNil(t, kept)
+	assert.Equal(t, "a CNAME", *kept, "another setting's save keeps what is saved")
+
+	assert.Nil(t, save(t, nil, func(m sqlmock.Sqlmock) {
+		m.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(sql.ErrNoRows)
+	}), "nothing saved: the file's stay in force")
+
+	for _, blank := range []string{"", " \n "} {
+		cleared := save(t, new(blank), nil)
+		require.NotNil(t, cleared)
+		assert.Empty(t, *cleared)
+	}
+
+	rt, mock := newDB(t)
+	mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(errors.New("db down"))
+	require.ErrorContains(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7}, "a"), "reading the sites settings")
+	assert.NoError(t, mock.ExpectationsWereMet(), "and writes nothing")
 }

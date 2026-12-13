@@ -10,6 +10,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifypeople"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -33,9 +34,11 @@ const (
 // toolDescription is what a model reads to decide whether this tool is the
 // one. It states the two things the schema cannot: that a destination has to
 // already exist, and that delivery is queued rather than immediate.
-const toolDescription = `Send a message, or publish a saved asset, to a notification channel an administrator has configured (Slack, Mattermost, an incoming webhook, or an email list).
+const toolDescription = `Send a message, or publish a saved asset, to a notification channel an administrator has configured (Slack, Mattermost, an incoming webhook, or an email list), or to people by name.
 
-Call action=list first: channel names are not guessable, and a channel this session cannot reach is not listed. A Slack or Mattermost channel lists the chat channels its bot is in under targets; pass one as target to post there. action=send posts a title and a markdown body with an optional link and up to 5 attached assets or resources. action=publish posts a portal asset -- its title, its content, its preview image, and a link the channel's readers can open: by default a link share any signed-in user opens (access=signed_in), or access=public with expires_in, or access=existing for the asset page, which opens only for people who already have access. signed_in and public need you to own the asset.
+To reach people, pass people: one address or name, or a list of them, each someone who signs in to this platform. It goes to each one's Inbox, and by email as they chose, from the person you act for. One name that matches nobody, or several people, refuses the whole message and sends it to no one. action=publish to people sends the asset's page to those who can open it; access=share (the default) first gives view access to anyone you could share it with, and access=existing gives none. The answer says who was sent it, who was given access and who was not sent it, and why. Your persona has to allow messaging people, which action=list reports as message_people, and one person's messages reach a limited number of people an hour.
+
+For a channel, call action=list first: channel names are not guessable, and a channel this session cannot reach is not listed. A Slack or Mattermost channel lists the chat channels its bot is in under targets; pass one as target to post there. action=send posts a title and a markdown body with an optional link and up to 5 attached assets or resources. action=publish posts a portal asset -- its title, its content, its preview image, and a link the channel's readers can open: by default a link share any signed-in user opens (access=signed_in), or access=public with expires_in, or access=existing for the asset page, which opens only for people who already have access. signed_in and public need you to own the asset.
 
 On an email channel, reply_to sets where a reader's Reply goes for this message, such as the visitor who filled in a form; it must be one plain address, and a value that is not is left off with the reason in the answer while the message is still sent. Other kinds ignore it.
 
@@ -51,7 +54,10 @@ type notifyInput struct {
 	Action string `json:"action" jsonschema:"list, send or publish"`
 
 	// Channel names the destination for send and publish.
-	Channel string `json:"channel,omitempty" jsonschema:"the channel name, as action=list reports it"`
+	Channel string `json:"channel,omitempty" jsonschema:"the channel name, as action=list reports it; name a channel or people, not both"`
+	// People names the people a send or a publish goes to instead of a
+	// channel (#3044), in any of the forms parsePeople reads.
+	People any `json:"people,omitempty" jsonschema:"for action=send and publish, the people to send to instead of a channel: one email address or name, a list of them (at most 50), or a string holding a JSON list; each has to be someone in this platform's user directory. target, data, reply_to and expires_in do not apply"`
 
 	// Title and Body are the document for action=send.
 	Title string `json:"title,omitempty" jsonschema:"the message title, required for action=send"`
@@ -81,7 +87,7 @@ type notifyInput struct {
 	// ReplyTo is the Reply-To of an email channel's message (#2903).
 	ReplyTo string `json:"reply_to,omitempty" jsonschema:"for action=send on an email channel, the one plain address replies to this message go to, such as the visitor who filled in a form; overrides the channel's own Reply-To; a value that is not one plain address is not used and the answer says why; other kinds ignore it"`
 	// Access is who the posted link opens for, for action=publish (#2088).
-	Access string `json:"access,omitempty" jsonschema:"for action=publish, who can open the posted link: signed_in (the default) creates or reuses a link share any signed-in user opens, public creates a link share anyone opens until expires_in, existing posts the asset page's link, which opens only for the people who already have access. signed_in and public need you to own the asset"`
+	Access string `json:"access,omitempty" jsonschema:"for action=publish, who can open the posted link: signed_in (the default) creates or reuses a link share any signed-in user opens, public creates a link share anyone opens until expires_in, existing posts the asset page's link, which opens only for the people who already have access. signed_in and public need you to own the asset. With people: share (the default) gives view access to each person who lacks it when you could share the asset, existing gives none"`
 	// ExpiresIn is the public link's lifetime, for access=public.
 	ExpiresIn string `json:"expires_in,omitempty" jsonschema:"for access=public, how long the link opens, such as 24h or 168h; required for public and refused otherwise"`
 }
@@ -109,7 +115,12 @@ type channelSummary struct {
 // listResult is the list action's answer.
 type listResult struct {
 	Channels []channelSummary `json:"channels"`
-	Note     string           `json:"note,omitempty"`
+	// MessagePeople says whether this session may send to people by name
+	// (#3044), and PeoplePerHour how many its person's messages may reach in
+	// an hour.
+	MessagePeople bool   `json:"message_people"`
+	PeoplePerHour int    `json:"people_per_hour,omitempty"`
+	Note          string `json:"note,omitempty"`
 }
 
 // sendResult is what send and publish answer with.
@@ -117,8 +128,13 @@ type sendResult struct {
 	Channel string `json:"channel"`
 	Kind    string `json:"kind"`
 	// Queued is how many queue rows were written: one for a chat or webhook
-	// channel, one per deliverable recipient for an email channel.
+	// channel, one per deliverable recipient for an email channel, one for
+	// each person a message to people reached.
 	Queued int `json:"queued"`
+	// Recipients are the people a message to people reached, and NotSent the
+	// ones it named and did not, with why (#3044).
+	Recipients []recipientResult            `json:"recipients,omitempty"`
+	NotSent    []notification.PersonNotSent `json:"not_sent,omitempty"`
 	// Suppressed reports a keyed send held back by the channel's repeat
 	// window: counted, and stated by the next post with the key.
 	Suppressed bool `json:"suppressed,omitempty"`
@@ -152,7 +168,7 @@ func (h *Handle) RegisterTool(server *mcp.Server) {
 	}
 	toolkit.AddTool(server, &mcp.Tool{
 		Name:        ToolName,
-		Title:       "Notify a Channel",
+		Title:       "Notify a Channel or People",
 		Description: toolDescription,
 		InputSchema: inputSchema(),
 		// A send leaves a message in somebody's chat client that nothing here
@@ -332,8 +348,21 @@ func parseRepeatAfter(in string) (time.Duration, error) {
 	return d, nil
 }
 
-// handleSend posts a document the caller composed.
+// handleSend sends a document the caller composed, to a channel or to people
+// by name.
 func (h *Handle) handleSend(ctx context.Context, input notifyInput) (*mcp.CallToolResult, any, error) {
+	names, toPeople, err := peopleOf(input)
+	if err != nil {
+		return refused(err)
+	}
+	if toPeople {
+		return h.sendToPeople(ctx, input, names)
+	}
+	return h.sendToChannel(ctx, input)
+}
+
+// sendToChannel posts a document the caller composed to a channel.
+func (h *Handle) sendToChannel(ctx context.Context, input notifyInput) (*mcp.CallToolResult, any, error) {
 	c := h.resolveCaller(ctx)
 	ch, err := h.resolveChannel(ctx, input.Channel, c)
 	if err != nil {
@@ -429,6 +458,9 @@ func (h *Handle) handleList(ctx context.Context) (*mcp.CallToolResult, any, erro
 		return toolkit.ErrorResult("notify: reading the configured channels failed"), nil, nil
 	}
 	out := listResult{Channels: h.summaries(ctx, channels)}
+	if _, err := h.mayMessage(ctx, c); err == nil {
+		out.MessagePeople, out.PeoplePerHour = true, notifypeople.PerHour(h.cfg.PeoplePerHour)
+	}
 	if len(out.Channels) == 0 {
 		out.Note = "this session can reach no notification channels; an administrator configures them " +
 			"under Admin > Settings > Notification Channels"

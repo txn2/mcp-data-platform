@@ -14,11 +14,17 @@ import (
 const selectByPath = `
 SELECT reference FROM catalog_entities
 WHERE kind = 'dataset' AND connection_kind = $1 AND path = $2
-ORDER BY connection_name`
+ORDER BY removed_at IS NOT NULL, connection_name`
 
-// DatasetsByPath returns the datasets one kind of connection names by path.
+// DatasetsByPath returns the datasets one kind of connection names by path,
+// those their connection still sees first.
 func (s *Store) DatasetsByPath(ctx context.Context, connectionKind, path string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, selectByPath, connectionKind, path)
+	return s.references(ctx, selectByPath, connectionKind, path)
+}
+
+// references runs a query for dataset references.
+func (s *Store) references(ctx context.Context, query string, args ...any) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("finding datasets by path: %w", err)
 	}
@@ -35,6 +41,18 @@ func (s *Store) DatasetsByPath(ctx context.Context, connectionKind, path string)
 		return nil, fmt.Errorf("finding datasets by path: %w", err)
 	}
 	return out, nil
+}
+
+const selectLiveCopies = `
+SELECT reference FROM catalog_entities
+WHERE kind = 'dataset' AND connection_kind = $1 AND path = $2 AND removed_at IS NULL
+  AND connection_name = ANY($3)
+ORDER BY connection_name`
+
+// LiveCopies returns the references of the datasets the named connections of
+// one kind hold at a path and still see, ordered by connection.
+func (s *Store) LiveCopies(ctx context.Context, connectionKind, path string, connections []string) ([]string, error) {
+	return s.references(ctx, selectLiveCopies, connectionKind, path, pq.Array(connections))
 }
 
 // searchDatasets pages through the datasets that are not removed. $1 is the

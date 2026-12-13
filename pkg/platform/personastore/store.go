@@ -48,9 +48,11 @@ type Definition struct {
 	// AllowSharing lets the persona's people share what they own (#2241).
 	// The column defaults true, which is what every persona stored before it
 	// could do.
-	AllowSharing bool      `json:"allow_sharing"`
-	CreatedBy    string    `json:"created_by"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	AllowSharing bool `json:"allow_sharing"`
+	// MessagePeople lets the persona's people message others by name (#3044).
+	MessagePeople bool      `json:"message_people"`
+	CreatedBy     string    `json:"created_by"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // ToPersona converts a Definition to a persona.Persona.
@@ -75,6 +77,7 @@ func (d *Definition) ToPersona() *persona.Persona {
 		Portal:         new(d.Portal),
 		External:       d.External,
 		AllowSharing:   new(d.AllowSharing),
+		MessagePeople:  d.MessagePeople,
 	}
 }
 
@@ -99,7 +102,9 @@ func DefinitionFromPersona(p *persona.Persona, author string) Definition {
 		// shares nothing whatever this says, and unmarking it must not leave
 		// sharing off.
 		AllowSharing: p.AllowSharing == nil || *p.AllowSharing,
-		CreatedBy:    author,
+		// The stored choice too, for the same reason.
+		MessagePeople: p.MessagePeople,
+		CreatedBy:     author,
 	}
 }
 
@@ -134,7 +139,7 @@ func (s *PostgresStore) List(ctx context.Context) ([]Definition, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT name, display_name, description, roles, tools_allow, tools_deny,
 		        connections_allow, connections_deny, api_routes, context, priority, service_account,
-		        portal, external, allow_sharing, created_by, updated_at
+		        portal, external, allow_sharing, message_people, created_by, updated_at
 		 FROM persona_definitions ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("querying persona definitions: %w", err)
@@ -160,14 +165,14 @@ func (s *PostgresStore) Get(ctx context.Context, name string) (*Definition, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT name, display_name, description, roles, tools_allow, tools_deny,
 		        connections_allow, connections_deny, api_routes, context, priority, service_account,
-		        portal, external, allow_sharing, created_by, updated_at
+		        portal, external, allow_sharing, message_people, created_by, updated_at
 		 FROM persona_definitions WHERE name = $1`, name)
 
 	var d Definition
 	var roles, toolsAllow, toolsDeny, connsAllow, connsDeny, apiRoutes, contextJSON, portalJSON []byte
 	err := row.Scan(&d.Name, &d.DisplayName, &d.Description,
 		&roles, &toolsAllow, &toolsDeny, &connsAllow, &connsDeny, &apiRoutes, &contextJSON,
-		&d.Priority, &d.ServiceAccount, &portalJSON, &d.External, &d.AllowSharing, &d.CreatedBy, &d.UpdatedAt)
+		&d.Priority, &d.ServiceAccount, &portalJSON, &d.External, &d.AllowSharing, &d.MessagePeople, &d.CreatedBy, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -200,15 +205,15 @@ func (s *PostgresStore) Set(ctx context.Context, def Definition) error {
 		`INSERT INTO persona_definitions
 		 (name, display_name, description, roles, tools_allow, tools_deny,
 		  connections_allow, connections_deny, api_routes, context, priority, created_by,
-		  service_account, portal, external, allow_sharing, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $15, NOW())
+		  service_account, portal, external, allow_sharing, message_people, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $15, $17, NOW())
 		 ON CONFLICT (name) DO UPDATE SET
 		  display_name = $2, description = $3, roles = $4, tools_allow = $5, tools_deny = $6,
 		  connections_allow = $7, connections_deny = $8, api_routes = $9, context = $10,
-		  priority = $11, created_by = $12, service_account = $13, portal = $14, external = $16, allow_sharing = $15, updated_at = NOW()`,
+		  priority = $11, created_by = $12, service_account = $13, portal = $14, external = $16, allow_sharing = $15, message_people = $17, updated_at = NOW()`,
 		def.Name, def.DisplayName, def.Description,
 		roles, toolsAllow, toolsDeny, connsAllow, connsDeny, apiRoutes, contextJSON,
-		def.Priority, def.CreatedBy, def.ServiceAccount, portalJSON, def.AllowSharing, def.External,
+		def.Priority, def.CreatedBy, def.ServiceAccount, portalJSON, def.AllowSharing, def.External, def.MessagePeople,
 	)
 	if err != nil {
 		return fmt.Errorf("upserting persona definition: %w", err)
@@ -239,7 +244,7 @@ func scanDef(rows *sql.Rows) (Definition, error) {
 	var roles, toolsAllow, toolsDeny, connsAllow, connsDeny, apiRoutes, contextJSON, portalJSON []byte
 	if err := rows.Scan(&d.Name, &d.DisplayName, &d.Description,
 		&roles, &toolsAllow, &toolsDeny, &connsAllow, &connsDeny, &apiRoutes, &contextJSON,
-		&d.Priority, &d.ServiceAccount, &portalJSON, &d.External, &d.AllowSharing, &d.CreatedBy, &d.UpdatedAt); err != nil {
+		&d.Priority, &d.ServiceAccount, &portalJSON, &d.External, &d.AllowSharing, &d.MessagePeople, &d.CreatedBy, &d.UpdatedAt); err != nil {
 		return d, fmt.Errorf("scanning persona definition: %w", err)
 	}
 	if err := unmarshalJSON(&d, jsonFields{

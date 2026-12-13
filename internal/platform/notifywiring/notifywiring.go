@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyqueue"
 	"github.com/txn2/mcp-data-platform/internal/platform/connscope"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifylayer"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -28,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Deps are what the facade hands over. Every field is a value it already
@@ -64,6 +66,16 @@ type Deps struct {
 	Toolkits *registry.Registry
 	// DigestHourUTC is the hour a daily channel's bulletin is scheduled for.
 	DigestHourUTC int
+	// Users is the user directory a message to people names them from, and
+	// People who each one is when they sign in (#3044). A nil Users refuses
+	// every message to people.
+	Users  user.Store
+	People *people.Resolver
+	// AdminPersona is the administrator persona, whose people open every
+	// asset.
+	AdminPersona string
+	// PeoplePerHour is notifications.people_per_hour.
+	PeoplePerHour int
 }
 
 // Wire assembles the notify tool and registers it, or does nothing when this
@@ -78,6 +90,7 @@ func Wire(deps Deps) {
 	if deps.DB == nil || deps.Server == nil || !deps.Enabled {
 		return
 	}
+	dir := directoryOf(deps)
 	handle := notifylayer.New(notifylayer.Config{
 		Channels: notifychannel.NewPostgresStore(deps.DB),
 		Enqueuer: notification.NewEnqueuer(
@@ -92,6 +105,12 @@ func Wire(deps Deps) {
 		Targets:        targetsOf(deps.Toolkits),
 		Shares:         sharesOf(deps.Shares),
 		SharingAllowed: sharingOf(deps.Personas),
+
+		Directory:        dir,
+		MessagingAllowed: messagingOf(deps.Personas),
+		CanOpen:          canOpenOf(deps, dir),
+		Grants:           grantsOf(deps.Shares),
+		PeoplePerHour:    deps.PeoplePerHour,
 	})
 	handle.RegisterTool(deps.Server)
 }

@@ -107,6 +107,15 @@ func TestStateNotificationsAndTheResultAreCompared(t *testing.T) {
 	}, details(diffs))
 }
 
+func TestANotificationMovedFromAChannelToPeopleIsADifference(t *testing.T) {
+	made := func(args map[string]any) scripttest.Outcome {
+		return scripttest.Outcome{Calls: []scriptrec.Made{{Tool: "notify", Args: args}}}
+	}
+	diffs, _ := Compare("r", made(map[string]any{"channel": "ops"}), made(map[string]any{"people": []any{"dana@example.com"}}))
+	require.Len(t, diffs, 1)
+	assert.Contains(t, diffs[0].Detail, "[dana@example.com ops]")
+}
+
 func TestANewCallAndANewFailureAreDifferences(t *testing.T) {
 	diffs, compared := Compare("r", scripttest.Outcome{}, scripttest.Outcome{Missing: `platform.query("x")`})
 	require.True(t, compared)

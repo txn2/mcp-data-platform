@@ -119,7 +119,34 @@ takes the second.
    script's message after, on its row and in `manage_site`.
 
 The platform does not manage or check DNS, certificates or who owns a name, and
-TLS belongs to the ingress.
+TLS belongs to the ingress. Which record to create depends on the deployment's
+load balancer, CDN or ingress, so an administrator writes it once, as the
+[DNS instructions](#dns-instructions).
+
+### DNS instructions
+
+**DNS instructions**, under Admin > Settings > Sites, says which DNS record
+someone adding a domain creates (#3045). It is Markdown, at most 4,000
+characters. Cover a subdomain (`www.example.com`), a bare domain (`example.com`,
+where many DNS providers do not allow a CNAME), and who to contact. Put no secret
+in it: the people who manage a site, and their assistants, read it.
+
+| Where | Who reads it |
+|---|---|
+| A site's **Domains** tab and its **Add domain** dialog | People who can manage the site, and administrators |
+| **Admin > Domains** and its **Add domain** dialog | Administrators |
+| `manage_site add_domain`, as `dns_instructions` with the domain it added, for a site or an application | Whoever added the domain |
+| `manage_site get` and `GET /api/v1/portal/sites/{site}`, as `dns_instructions` | People who can manage the site, and administrators |
+
+Someone who can only view a site gets it from none of these, and the Sites list
+never carries it. With none saved the field is left out, and an administrator's
+pages link to the setting.
+
+`sites.dns_instructions` seeds it. Once it is saved in the portal the saved text
+is used, and saving an empty one leaves it empty, through a restart too. A `PUT
+/api/v1/admin/settings/sites` that leaves `dns_instructions` out keeps what is
+saved. The portal shows the text through its Markdown renderer, so HTML and
+script in it do not run.
 
 ## Addresses
 
@@ -157,6 +184,9 @@ naming the site at startup. Give each environment people use a domain.
 sites:
   enabled: true                  # default: on with a database and a portal bucket
   pages_domain: pages.example.net
+  dns_instructions: |            # which DNS record a domain needs, in Markdown, at most 4,000 characters (#3045)
+    For `www.example.com`, create a **CNAME** to `edge.example.net`.
+    For a bare domain, create an **A** record to `203.0.113.10`.
   max_release_files: 20000
   max_file_bytes: 67108864       # 64 MiB
   max_release_bytes: 2147483648  # 2 GiB
@@ -207,7 +237,7 @@ Settings > Sites, admits it. The ranges are seeded from the file and then read
 from the saved settings on every replica. A provider at an internal name (`localhost`, `*.internal`, `*.svc.cluster.local`) is reached only at addresses inside a listed range.
 
 The file's values are the seed. Once an administrator saves **Admin > Settings >
-Sites** (`PUT /api/v1/admin/settings/sites`), the pages domain and the limits
+Sites** (`PUT /api/v1/admin/settings/sites`), the pages domain, the DNS instructions and the limits
 come from `platform_settings` and apply on every replica within a few seconds,
 with no restart. `sites.verify` no longer exists, and `sites.tls` holds only
 `hsts`: a configuration that sets either's other keys is refused at startup.
@@ -475,7 +505,10 @@ unchanged.
 - `manage_site get` answers `traffic`: the last 24 hours, for the site and per
   environment.
 - `GET /api/v1/admin/sites/traffic/replicas?range=` answers each replica's
-  figures across all sites, for administrators.
+  figures across all sites, for administrators. The portal shows them on
+  **Admin > Dashboard > Health** as
+  [Site traffic by replica](../portal/admin-dashboard.md#site-traffic-by-replica)
+  (#3046), and not on the Sites page.
 
 ## Reading a site file
 
@@ -553,8 +586,10 @@ than the screen. `size` is `phone` (390 pixels) or `desktop` (the default),
 the caller can write to. A path the site does not have draws its Not found page and
 says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
 `/app` and hands `#/orders/42` to the page's own script, so a single-page
-application's inner screens are captured. The fragment never reaches what serves
-the page.
+application's inner screens are captured. A fragment that names a part of the page
+(`path=/#pricing`) scrolls to it, and the picture is the screen a person sees there
+(#3034); `full_page` still starts at the top of the page. The fragment never reaches
+what serves the page.
 
 The page is drawn in the renderer that draws tiles, with no network of its own, as
 the person asking. Someone the environment does not open for is told the site does

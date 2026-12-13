@@ -34,6 +34,7 @@ var kindCategory = map[string]string{
 	KindVerificationExpiring: CategoryVerification,
 	KindChannel:              CategoryChannel,
 	KindAlert:                CategoryAlert,
+	KindMessage:              CategoryMessage,
 	KindAddressAdded:         CategoryAccount,
 }
 

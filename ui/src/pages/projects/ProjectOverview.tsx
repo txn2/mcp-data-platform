@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, LoaderCircle } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   atLeast,
   useProjectUses,
@@ -8,10 +8,9 @@ import {
   type ProjectKind,
   type ProjectView,
 } from "@/api/portal/hooks/projects";
-import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ItemSection, inApp, matchesItem } from "./ItemSection";
+import { ItemSection, matchesItem } from "./ItemSection";
 import { LinkItemDialog } from "./LinkItemDialog";
 import {
   SiteAccessLine,
@@ -20,13 +19,10 @@ import {
 } from "./ProjectSiteAccess";
 import { errorText } from "./projectFormat";
 import { SubProjectsTable, WorkWithin } from "./SubProjects";
-import { KIND_LABEL, SECTIONS, formatDate, listOf } from "./projectFormat";
-import {
-  Linked,
-  OpenedInPlace,
-  useInPlace,
-  type Opened,
-} from "./OpenedInPlace";
+import { SECTIONS, formatDate, listOf } from "./projectFormat";
+import { useInPlace, type InPlace } from "./inPlace";
+import { OpenedInPlace, PageText } from "./OpenedInPlace";
+import { UsedByWork, USES_TITLE, matchingUses } from "./UsedByWork";
 import { useBriefShrunk, useCollapsedSections } from "./overviewPrefs";
 import { KIND_ICON } from "./sectionIcons";
 
@@ -130,6 +126,8 @@ function Work({
   onNavigate: Nav;
   onLink: (k: ProjectKind) => void;
 }) {
+  const uses = useProjectUses(view.id);
+  const [collapsed, toggle] = useCollapsedSections(view.id);
   if (within)
     return <WorkWithin view={view} query={query} onNavigate={onNavigate} />;
   return (
@@ -138,10 +136,21 @@ function Work({
         view={view}
         query={query}
         member={member}
+        usesMatch={matchingUses(uses.data, query).length > 0}
+        collapsed={collapsed}
+        onToggle={toggle}
         onNavigate={onNavigate}
         onLink={onLink}
       />
-      <UsedByWork view={view} onNavigate={onNavigate} />
+      <UsedByWork
+        view={view}
+        uses={uses.data}
+        loading={uses.isLoading}
+        query={query}
+        collapsed={collapsed.has(USES_TITLE)}
+        onToggle={() => toggle(USES_TITLE)}
+        onNavigate={onNavigate}
+      />
     </>
   );
 }
@@ -187,93 +196,6 @@ function NoBrief({ view, onNavigate }: { view: ProjectView; onNavigate: Nav }) {
   );
 }
 
-/**
- * UsedByWork is what the project's work reads and the project does not link
- * (#2996); what the reader cannot open is counted. It arrives in its own
- * request, after the page (#3000).
- */
-function UsedByWork({
-  view,
-  onNavigate,
-}: {
-  view: ProjectView;
-  onNavigate: Nav;
-}) {
-  const { data, isLoading } = useProjectUses(view.id);
-  if (isLoading) {
-    return (
-      <section
-        aria-labelledby="used-by-work"
-        aria-busy="true"
-        className="space-y-1.5 rounded-xl border bg-card px-4 py-3"
-      >
-        <h2 id="used-by-work" className="text-[15px] font-semibold">
-          Used by this project&apos;s work
-        </h2>
-        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-          Working out what this project&apos;s work uses…
-        </p>
-      </section>
-    );
-  }
-  const deps = data?.unlinked ?? [];
-  const hidden = data?.hidden ?? 0;
-  if (deps.length === 0 && hidden === 0) return null;
-  return (
-    <section
-      aria-labelledby="used-by-work"
-      className="overflow-hidden rounded-xl border bg-card"
-    >
-      <div className="border-b px-4 py-2">
-        <h2 id="used-by-work" className="text-[15px] font-semibold">
-          Used by this project&apos;s work{" "}
-          <span className="text-xs font-normal text-muted-foreground">
-            {deps.length + hidden}
-          </span>
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Read by the work above and not linked to this project.
-        </p>
-      </div>
-      <ul className="divide-y text-sm">
-        {deps.map((d) => (
-          <li
-            key={`${d.kind}:${d.id}`}
-            className="flex flex-wrap items-baseline gap-x-3 px-4 py-2"
-          >
-            {d.path ? (
-              <button
-                type="button"
-                className="font-medium hover:underline"
-                onClick={() => onNavigate(inApp(d.path))}
-              >
-                {d.name || d.id}
-              </button>
-            ) : (
-              <span className="font-medium">{d.name || d.id}</span>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {KIND_LABEL[d.kind] ?? d.kind}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Used by{" "}
-              {d.used_by
-                .map((u) => u.name || "work you cannot open")
-                .join(", ")}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {hidden > 0 && (
-        <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          {hidden} more you cannot open
-        </p>
-      )}
-    </section>
-  );
-}
-
 /** Lead is the top of the Overview: a page opened inside the project, else the brief, else the way to write one. */
 function Lead({
   view,
@@ -281,18 +203,15 @@ function Lead({
   onNavigate,
 }: {
   view: ProjectView;
-  place: ReturnType<typeof useInPlace>;
+  place: InPlace;
   onNavigate: Nav;
 }) {
   if (place.trail.length > 0) {
     return (
       <OpenedInPlace
-        trail={place.trail}
-        onBack={place.back}
-        onHome={place.home}
-        onTo={place.to}
-        follow={place.follow}
-        open={place.open}
+        view={view}
+        place={place}
+        home="Brief"
         onNavigate={onNavigate}
       />
     );
@@ -304,7 +223,6 @@ function Lead({
       view={view}
       onNavigate={onNavigate}
       follow={place.follow}
-      open={place.open}
     />
   );
 }
@@ -319,12 +237,10 @@ function Brief({
   view,
   onNavigate,
   follow,
-  open,
 }: {
   view: ProjectView;
   onNavigate: Nav;
   follow: Nav;
-  open: (o: Opened) => void;
 }) {
   const brief = view.brief!;
   const [shrunk, toggle] = useBriefShrunk(view.id);
@@ -377,13 +293,7 @@ function Brief({
           shrunk ? "relative max-h-[200px] overflow-hidden" : undefined
         }
       >
-        <Linked open={open}>
-          <MarkdownRenderer
-            content={brief.body ?? ""}
-            bare
-            onNavigate={follow}
-          />
-        </Linked>
+        <PageText body={brief.body ?? ""} follow={follow} />
         {shrunk && (
           <div
             aria-hidden="true"
@@ -395,17 +305,36 @@ function Brief({
   );
 }
 
+/** NothingLinked is what stands for the sections of a project that links nothing. */
+function NothingLinked({ member }: { member: boolean }) {
+  return (
+    <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+      Nothing is linked yet.{" "}
+      {member
+        ? "Link existing sites, applications, automations, assets, resources, knowledge pages, connections and prompts."
+        : ""}
+    </p>
+  );
+}
+
 /** OwnWork is the project's own linked work, one section per kind. */
 function OwnWork({
   view,
   query,
   member,
+  usesMatch,
+  collapsed,
+  onToggle,
   onNavigate,
   onLink,
 }: {
   view: ProjectView;
   query: string;
   member: boolean;
+  /** Something the work uses matches the search, so the search found something. */
+  usesMatch: boolean;
+  collapsed: Set<string>;
+  onToggle: (section: string) => void;
   onNavigate: Nav;
   onLink: (k: ProjectKind) => void;
 }) {
@@ -419,7 +348,6 @@ function OwnWork({
     setUnlinking(null);
     unlink.mutate({ kind: it.kind, item: it.id });
   };
-  const [collapsed, toggle] = useCollapsedSections(view.id);
   const sections = useMemo(
     () =>
       SECTIONS.map((s) => ({
@@ -434,17 +362,8 @@ function OwnWork({
     (n, s) => n + s.kinds.reduce((m, k) => m + (view.items[k]?.length ?? 0), 0),
     0,
   );
-  if (total === 0) {
-    return (
-      <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-        Nothing is linked yet.{" "}
-        {member
-          ? "Link existing sites, applications, automations, assets, resources, knowledge pages, connections and prompts."
-          : ""}
-      </p>
-    );
-  }
-  if (sections.length === 0)
+  if (total === 0) return <NothingLinked member={member} />;
+  if (sections.length === 0 && !usesMatch)
     return (
       <p className="text-sm text-muted-foreground">
         Nothing in this project matches the search.
@@ -483,7 +402,7 @@ function OwnWork({
           }
           icon={KIND_ICON[s.kinds[0]!]}
           collapsed={collapsed.has(s.title)}
-          onToggle={() => toggle(s.title)}
+          onToggle={() => onToggle(s.title)}
         />
       ))}
       {unlinking?.kind === "site" && (

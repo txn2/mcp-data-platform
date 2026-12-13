@@ -106,7 +106,9 @@ type Body struct {
 // does not have.
 var ErrAttachmentNotFound = errors.New("imapmail: the message has no attachment at that index")
 
-// maxPartBytes bounds how much of one part is read.
+// maxPartBytes bounds how much of one part of a message in memory is read. A
+// larger message's parts are read up to its own size, which no decoded part
+// but a text one converted to UTF-8 can pass.
 const maxPartBytes = 32 << 20
 
 // ReadBody walks a whole message: the first text/plain part is the body, else
@@ -129,20 +131,28 @@ func ReadBody(raw []byte) (Body, error) {
 	if err != nil {
 		return Body{}, err
 	}
-	b := Body{Attachments: atts, Format: "none"}
-	switch {
-	case strings.TrimSpace(plain) != "":
-		b.Text, b.Format = strings.TrimSpace(untrusted.Clean(plain)), "text"
-	case htmlText != "":
-		b.Text, b.Format = HTMLToText(htmlText), "html"
-	}
+	b := Body{Attachments: atts}
+	b.Text, b.Format = readable(plain, htmlText)
 	if b.Attachments == nil {
 		b.Attachments = []Attachment{}
 	}
 	return b, nil
 }
 
-// ReadAttachment returns the bytes of attachment index.
+// readable is a message's text and its format: its plain text when it has any,
+// else its HTML as the text a reader sees.
+func readable(plain, htmlText string) (text, format string) {
+	switch {
+	case strings.TrimSpace(plain) != "":
+		return strings.TrimSpace(untrusted.Clean(plain)), "text"
+	case htmlText != "":
+		return HTMLToText(htmlText), "html"
+	}
+	return "", "none"
+}
+
+// ReadAttachment returns the bytes of attachment index. One larger than is read
+// of a part is refused with ErrPartTooLarge rather than returned cut short.
 func ReadAttachment(raw []byte, index int) (Attachment, []byte, error) {
 	i := 0
 	var found Attachment
@@ -153,6 +163,9 @@ func ReadAttachment(raw []byte, index int) (Attachment, []byte, error) {
 			return nil
 		}
 		if i == index {
+			if p.cut {
+				return ErrPartTooLarge
+			}
 			found = Attachment{Index: i, Name: p.name, ContentType: p.contentType, Size: int64(len(p.data))}
 			data = p.data
 			return errFound
@@ -174,6 +187,8 @@ type part struct {
 	name        string
 	attachment  bool
 	data        []byte
+	// cut reports that the part holds more than data.
+	cut bool
 }
 
 func walk(raw []byte, visit func(part) error) error {
@@ -182,6 +197,7 @@ func walk(raw []byte, visit func(part) error) error {
 		return fmt.Errorf("imapmail: reading message: %w", err)
 	}
 	defer mr.Close() //nolint:errcheck // reader over memory
+	limit := max(maxPartBytes, int64(len(raw)))
 	for {
 		p, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -190,7 +206,7 @@ func walk(raw []byte, visit func(part) error) error {
 		if err != nil {
 			return fmt.Errorf("imapmail: reading part: %w", err)
 		}
-		pt, err := readPart(p)
+		pt, err := readPart(p, limit)
 		if err != nil {
 			return err
 		}
@@ -200,14 +216,18 @@ func walk(raw []byte, visit func(part) error) error {
 	}
 }
 
-// readPart reads one MIME part: its bytes, its type, and whether it is a
-// file, with a file's name made safe.
-func readPart(p *mail.Part) (part, error) {
-	data, err := io.ReadAll(io.LimitReader(p.Body, maxPartBytes))
+// readPart reads one MIME part: its bytes up to limit, its type, and whether it
+// is a file, with a file's name made safe. What was decoded before an error is
+// returned with it.
+func readPart(p *mail.Part, limit int64) (part, error) {
+	data, err := io.ReadAll(io.LimitReader(p.Body, limit+1))
 	if err != nil {
-		return part{}, fmt.Errorf("imapmail: reading part body: %w", err)
+		err = fmt.Errorf("imapmail: reading part body: %w", err)
 	}
 	pt := part{data: data}
+	if int64(len(data)) > limit {
+		pt.data, pt.cut = data[:limit], true
+	}
 	switch h := p.Header.(type) {
 	case *mail.InlineHeader:
 		pt.contentType, _, _ = h.ContentType()
@@ -225,7 +245,7 @@ func readPart(p *mail.Part) (part, error) {
 	if pt.attachment {
 		pt.name = safeFilename(pt.name, pt.contentType)
 	}
-	return pt, nil
+	return pt, err
 }
 
 // maxFilenameRunes bounds a saved attachment's name, the resource library's

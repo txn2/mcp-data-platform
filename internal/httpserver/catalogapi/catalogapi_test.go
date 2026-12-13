@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/txn2/mcp-data-platform/internal/catalogfake"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
@@ -119,6 +121,21 @@ type fixture struct {
 	other catalog.Ref
 }
 
+// liveElsewhere finds the live entry of every table on the connection
+// "elsewhere", which only an administrator reaches, and fails for "broken".
+type liveElsewhere struct{}
+
+func (liveElsewhere) Live(_ context.Context, ref catalog.Ref, reach func(string) bool) (live string, found bool, err error) {
+	if ref.Path[2] == "broken" {
+		return "", false, errors.New("db down")
+	}
+	ref.Connection = "elsewhere"
+	if !reach(ref.String()) {
+		return "", true, nil
+	}
+	return ref.String(), true, nil
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{
@@ -130,7 +147,8 @@ func newFixture(t *testing.T) *fixture {
 	f.other = f.store.AddDataset("elsewhere", "hive.sales.secret", "id")
 	reaches := func(ref string) bool { return !strings.Contains(ref, "elsewhere") }
 	New(Deps{
-		Store: f.store,
+		Store:  f.store,
+		Copies: liveElsewhere{},
 		Connections: func() []Connection {
 			return []Connection{{Kind: "trino", Name: "acme"}, {Kind: "trino", Name: "elsewhere"}}
 		},
@@ -662,4 +680,33 @@ func TestReachableListsByName(t *testing.T) {
 	if want := []string{"Beta", "conn-2", "conn-10"}; !slices.Equal(got, want) {
 		t.Fatalf("reachable = %v, want %v", got, want)
 	}
+}
+
+// A retired dataset's page links to the live entry, for a reader who reaches
+// it, and otherwise says only that it was retired (#3039).
+func TestARetiredDatasetNamesItsLiveEntry(t *testing.T) {
+	f := newFixture(t)
+	path := prefix + "/dataset?ref=" + q(f.ds.String())
+	_, out := f.do(t, roleAdmin, http.MethodGet, path, nil)
+	assert.NotContains(t, out, "live_reference", "a live dataset has none")
+
+	if err := f.store.MarkDatasetRemoved(t.Context(), f.ds); err != nil {
+		t.Fatal(err)
+	}
+	_, out = f.do(t, roleAdmin, http.MethodGet, path, nil)
+	assert.Equal(t, "mcp:dataset:(trino,elsewhere,hive.sales.orders)", out["live_reference"])
+	assert.Equal(t, f.ds.String(), out["reference"], "the page stays on the entry asked for")
+
+	status, out := f.do(t, roleReader, http.MethodGet, path, nil)
+	assert.Equal(t, http.StatusOK, status)
+	assert.NotEmpty(t, out["removed_at"])
+	raw, _ := json.Marshal(out)
+	assert.NotContains(t, string(raw), "elsewhere")
+
+	broken := f.store.AddDataset("acme", "hive.sales.broken")
+	if err := f.store.MarkDatasetRemoved(t.Context(), broken); err != nil {
+		t.Fatal(err)
+	}
+	status, _ = f.do(t, roleAdmin, http.MethodGet, prefix+"/dataset?ref="+q(broken.String()), nil)
+	assert.Equal(t, http.StatusInternalServerError, status)
 }

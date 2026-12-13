@@ -45,6 +45,7 @@ type entity struct {
 	parent  string   // the glossary node a term or node sits under
 	columns []string // a dataset's column names, in order
 	aspects map[catalog.AspectName]json.RawMessage
+	removed *time.Time // when its connection stopped seeing it
 }
 
 // sameJSON reports whether two values are the same JSON, either absent or
@@ -136,7 +137,7 @@ func (f *Store) GetDataset(_ context.Context, ref catalog.Ref) (*catalog.Dataset
 	if e == nil || e.kind != catalog.KindDataset {
 		return nil, catalog.ErrNotFound
 	}
-	d := &catalog.Dataset{Reference: ref.String(), Ref: ref, Name: e.name, Aspects: decodeAspects(e), Columns: []catalog.Column{}}
+	d := &catalog.Dataset{Reference: ref.String(), Ref: ref, Name: e.name, Aspects: decodeAspects(e), Columns: []catalog.Column{}, RemovedAt: e.removed}
 	for i, c := range e.columns {
 		col := f.entities[catalog.ColumnRef(ref, c).String()]
 		d.Columns = append(d.Columns, catalog.Column{Name: c, Ordinal: i, Aspects: decodeAspects(col)})
@@ -363,7 +364,31 @@ func (f *Store) revertOne(id, by string) (catalog.Change, error) {
 func (*Store) MarkRemoved(context.Context, catalog.Removal) (int, error) { return 0, nil }
 
 // MarkDatasetRemoved implements catalog.Store.
-func (*Store) MarkDatasetRemoved(context.Context, catalog.Ref) error { return nil }
+func (f *Store) MarkDatasetRemoved(_ context.Context, ref catalog.Ref) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if e := f.entities[ref.String()]; e != nil && e.removed == nil {
+		now := time.Now()
+		e.removed = &now
+	}
+	return nil
+}
+
+// LiveCopies is the store's: the datasets the connections hold at a path and
+// still see, ordered by connection.
+func (f *Store) LiveCopies(_ context.Context, connectionKind, path string, connections []string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, 0)
+	for ref, e := range f.entities {
+		if e.kind == catalog.KindDataset && e.removed == nil && e.ref.ConnectionKind == connectionKind &&
+			e.ref.PathString() == path && slices.Contains(connections, e.ref.Connection) {
+			out = append(out, ref)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
 
 // AddEdges implements catalog.Store.
 func (*Store) AddEdges(context.Context, []catalog.Edge) error { return nil }
@@ -383,7 +408,12 @@ func (f *Store) DatasetsByPath(_ context.Context, connectionKind, path string) (
 			out = append(out, ref)
 		}
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool {
+		if a, b := f.entities[out[i]].removed == nil, f.entities[out[j]].removed == nil; a != b {
+			return a
+		}
+		return out[i] < out[j]
+	})
 	return out, nil
 }
 

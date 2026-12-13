@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { screen, fireEvent, within } from "@testing-library/react";
-import type { Application } from "@/api/portal/hooks/applications";
+import type { ApplicationSummary } from "@/api/portal/hooks/applications";
 import { renderWithQuery, serveApplications, signIn } from "@/test/applicationHarness";
 import { ApplicationsPage } from "./ApplicationsPage";
 import { needsAttention, statusNotes } from "./ApplicationStatus";
@@ -11,8 +11,8 @@ import { needsAttention, statusNotes } from "./ApplicationStatus";
 beforeEach(() => window.history.replaceState(null, "", "/portal/applications"));
 afterEach(() => vi.unstubAllGlobals());
 
-const app = (counts?: Partial<NonNullable<Application["counts"]>>) =>
-  ({ counts: counts && { known: true, problems: 0, blocking: 0, unreleased: 0, migrations: [], ...counts } }) as Application;
+const app = (counts?: Partial<NonNullable<ApplicationSummary["counts"]>>) =>
+  ({ counts: counts && { known: true, problems: 0, blocking: 0, unreleased: 0, migrations: [], ...counts } }) as ApplicationSummary;
 
 describe("an application's status", () => {
   it("names what it needs, the worst first", () => {

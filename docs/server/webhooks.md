@@ -333,8 +333,9 @@ after.
 | `config.imap.require_auth_pass` | Default `true`: an allowed sender's message is kept only when the receiving server recorded an SPF, DKIM or DMARC pass aligned with the From domain. |
 | `config.imap.trusted_authserv_id` | Required while `require_auth_pass` is on. The id the receiving server writes at the start of its `Authentication-Results` header. Only the topmost header carrying it is read, since a sender can write that header too. |
 | `config.imap.poll_seconds` | How often the mailbox is checked. Default 60, between 15 and 86,400. |
-| `config.imap.max_message_bytes` | Default 10 MiB. A larger message is filed with its headers and no body or attachments, and says why. |
-| `config.imap.max_attachment_bytes` | Default 25 MiB. A larger attachment is listed on the event and not saved. |
+| `config.imap.max_message_bytes` | Default 10 MiB. The largest message read whole, and the most text kept of one. A larger message is read [part by part](#a-message-over-the-limit): its text, then each attachment. |
+| `config.imap.max_attachment_bytes` | Default 25 MiB. A larger attachment is listed on the event with its name and size, and not saved. |
+| `config.imap.max_total_bytes` | Default 100 MiB, or the larger of the other two when one is above it. The most read of one message that is read part by part, counted as the server sends it: an attachment in base64 takes about a third more than its size. The attachments that do not fit are listed and not saved. |
 
 The request settings (`handshake`, `split`, the JSON paths, `max_body_bytes`,
 the flush and buffer settings and the rate limit) do not apply to a mailbox
@@ -404,9 +405,9 @@ attachments of one message with the same name are both kept: the second
 
 The folder is the message's identity, not the server's numbering (#2836), so
 reading a message again, whether a folder the server renumbered (a new
-UIDVALIDITY) or a retried poll, records a new version of each file at the
-address it was saved at, with the same `uri` and `resource_id`, rather than a
-second copy. Before #2836 the folder was `{folder}-{uidvalidity}-{uid}`, and a
+UIDVALIDITY) or a retried poll, finds each file at the address it was saved at,
+with the same `uri` and `resource_id`. A file that holds the same bytes is left as
+it is (#3038); one that does not gets a new version, and neither is a second copy. Before #2836 the folder was `{folder}-{uidvalidity}-{uid}`, and a
 renumbered folder filed every attachment again.
 
 **The repair of a source's earlier attachments.** Each imap source is repaired
@@ -463,14 +464,40 @@ stored folder under `webhooks/{source}`, the day folders its windows were filed
 in included, with its tables and windows; a folder holding a file someone filed
 there themselves is left.
 
+### A message over the limit
+
+A message larger than `max_message_bytes` is read part by part (#3038), once its
+sender is allowed and authenticated like any other's: its text first, up to
+`max_message_bytes` of it, then each attachment on its own. Every attachment of
+at most `max_attachment_bytes` is saved as a resource, in the same folder and
+under the same name it has in a message read whole. One that is larger, or that
+does not fit in what is left of `max_total_bytes`, is listed in `attachments`
+with its name, its size and a `skipped` reason naming the setting, and the ones
+after it are still read. A text that was cut says so in `body_skipped`. At most
+500 parts of one message are read; the attachments past them are listed.
+
+The limits are on what arrives, not on what the server says a part's size is: a
+part that goes on past its limit is cut off and not saved. A file is saved whole
+or not at all. A message whose structure the server describes in a form the
+client cannot read ([below](#a-message-the-mail-client-cannot-read)) has no list
+of parts to read, so over the limit it is filed with its headers and the reason.
+
+A check that has read 128 MiB of one folder's messages, or used half of its five
+minutes, files what it has and leaves the rest to the next. Reading a message
+again saves nothing twice: an attachment whose bytes are already at its address
+is left as it is, with no new version.
+
+Raising a limit changes what is kept of the messages read from then on. Mail
+already filed is not read again.
+
 ### A message the mail client cannot read
 
 Some servers describe a message's structure in a form the IMAP protocol does not allow, such as `NIL` where a list of parts is required. When a batch of headers fails that way, the platform reconnects and fetches each message alone, and fetches a message that still fails without its structure, reading its attachments from the message itself. A message that cannot be read either way is skipped: the folder's place moves past it, so it is never retried, and it is recorded once in the source's rejections list with outcome `unreadable`, its folder and UID, and what the client could not read, which names protocol tokens and nothing of the message. It is counted in `webhook_requests_total{outcome="unreadable"}`. The other messages in the folder are filed as usual. A failure in one folder never stops the others: a connection the failure closed is opened again before the next folder.
 
 ### The source's page
 
-A mailbox source's page shows the server, the login, the allowed senders and, for
-each folder, the messages stored, the ones withheld because the sender is not
+A mailbox source's page shows the server, the login, the allowed senders, the
+three limits on one message with what each does and, for each folder, the messages stored, the ones withheld because the sender is not
 allowed and because the sender was not authenticated, when it was last checked
 and the last error. `GET /api/v1/admin/webhooks/sources/{name}` returns the same
 under `imap`, one entry per folder checked.
@@ -826,8 +853,9 @@ Retention runs in the compactor, per source.
 - **Raw segments** of a compacted window are deleted once the window's last
   segment is older than `raw_retention_days`. A window owed a compaction is never
   touched, so retention never deletes an event that is not yet in a Parquet
-  file. The window's raw partition is unregistered once its segments are
-  deleted. Retention lists a window's segments after choosing it and deletes
+  file. The window's raw partition is unregistered first, and its segments are
+  deleted `compactor.delete_delay` later. The table answers the same throughout:
+  a compacted window is read from its Parquet file. Retention lists a window's segments after choosing it and deletes
   them only when the listing is exactly the set its last compaction read
   (#2151): a segment a spool drained into the window in between, after an
   outage longer than raw retention, is in no Parquet file yet, so the window is
@@ -842,9 +870,34 @@ Retention runs in the compactor, per source.
   partitions** action on the source's page) runs the full listing
   (`sync_partition_metadata` FULL) as a repair, for example after a restore.
 - **A whole window** older than `compacted_retention_days` is removed: its
-  partition is unregistered first, so the view stops serving it, then its
-  resource and any raw segments are deleted. Each step is recorded in the
-  platform database, so a pass that stops part-way is finished by the next.
+  partitions are unregistered first, so the table stops serving it, all of it at
+  once, and its resource and any raw segments are deleted `compactor.delete_delay`
+  later. Each step is recorded in the platform database, so a pass that stops
+  part-way is finished by the next.
+
+### Queries that are running
+
+A query lists a window's files when it is planned and opens them while it runs.
+Retention therefore never deletes a file in the pass that took its partition
+away (#3037): the files stay for `compactor.delete_delay`, an hour unless set,
+so a query that was already running finishes, and one planned later does not
+know them. An hour covers every query the platform runs by default (five minutes
+for a tool call or a script's statement, ten for an export) and the ten minutes
+the [scratch catalog's metastore cache](scratch-catalog.md#the-catalog) may go
+on listing the partition. Raise it when `portal.export.max_timeout` or a
+script's `max_timeout` is raised past it; a delay shorter than either is logged
+at startup as `webhook_delete_delay_short`. A client connected to Trino directly
+is bounded by Trino's own `query.max-execution-time`, which the platform does not
+read.
+
+**Resync partitions** lists every file in the raw table's location, including
+those of a window retention has taken out and not yet deleted. Those windows are
+taken out again by the next pass, and the delay is counted from there.
+
+A segment that lands in a window already released from raw retention has the
+window compacted again, and pointing its partition at the new file is two
+metastore calls. A query planned between the two reads the window's new segment
+and not its older events; the next one reads all of them.
 
 Payloads usually carry personal data. The source's page shows both settings and
 the oldest window still held, and a shorter setting takes effect on the next
@@ -1056,6 +1109,7 @@ webhooks:
     batch: 4
     retry_backoff: 1m
     retention_every: 10m
+    delete_delay: 1h       # how long a window's files outlive its partition
     telemetry_retention_days: 14  # the page's history (#2150); per minute for 48h, per hour after
 ```
 

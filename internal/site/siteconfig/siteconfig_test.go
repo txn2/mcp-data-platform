@@ -1,6 +1,7 @@
 package siteconfig
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -190,6 +191,7 @@ func TestWith_SavedSettingsReplaceTheFileAndLeaveTheRest(t *testing.T) {
 	saved.ReleasesKeep, saved.ReleasesMode = intp(7), ModeReport
 	saved.TrafficEnabled, saved.TrafficMinuteHours, saved.TrafficHourDays = new(true), intp(24), intp(90)
 	saved.IdentityPrivateCIDRs = []string{}
+	saved.DNSInstructions = new("a CNAME")
 	assert.Equal(t, saved, base.With(saved).Settings(), "a saved release limit and mode are in force")
 	assert.Equal(t, base.Cache, got.Cache, "the cache is not a saved setting")
 	assert.Equal(t, base.Crawl.AllowPrivateCIDRs, got.Crawl.AllowPrivateCIDRs, "the private ranges are not a saved setting")
@@ -224,4 +226,19 @@ func TestIdentityPrivateCIDRs(t *testing.T) {
 	assert.Equal(t, []string{"127.0.0.0/8"}, base.With(Settings{IdentityPrivateCIDRs: []string{"127.0.0.0/8"}}).Identity.AllowPrivateCIDRs)
 	bad := Config{Identity: IdentityConfig{AllowPrivateCIDRs: []string{"not-a-range"}}}
 	assert.ErrorContains(t, bad.Validate("portal.example.com", ""), "sites.identity.allow_private_cidrs")
+}
+
+// #3045: a section saved before the setting existed keeps the file's DNS
+// instructions, an empty one saved over them stays empty, and text over the
+// limit is refused by name, counted in characters.
+func TestDNSInstructions(t *testing.T) {
+	file := Config{DNSInstructions: "from the file"}
+	assert.Equal(t, "from the file", file.With(Settings{}).DNSInstructions)
+	assert.Empty(t, file.With(Settings{DNSInstructions: new(string)}).DNSInstructions)
+	assert.Equal(t, "saved", file.With(Settings{DNSInstructions: new("saved")}).DNSInstructions)
+
+	require.NoError(t, Config{DNSInstructions: strings.Repeat("é", MaxDNSInstructions)}.Validate("", ""))
+	err := Config{DNSInstructions: strings.Repeat("é", MaxDNSInstructions+1)}.Validate("", "")
+	require.ErrorIs(t, err, ErrDNSInstructionsTooLong)
+	assert.EqualError(t, err, "sites.dns_instructions: DNS instructions can be at most 4,000 characters")
 }

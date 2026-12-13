@@ -16,7 +16,7 @@ import (
 var EmailCategories = []string{
 	CategoryShare, CategoryComment, CategoryMention, CategoryApproval, CategoryAlert,
 	CategoryScriptRun, CategoryConnectionAuth, CategoryReviewQueue, CategoryVerification,
-	CategoryChannel,
+	CategoryChannel, CategoryMessage,
 }
 
 // categoryLabels are the names the settings page and the unsubscribe page
@@ -32,6 +32,7 @@ var categoryLabels = map[string]string{
 	CategoryReviewQueue:    "Knowledge review",
 	CategoryVerification:   "Verification",
 	CategoryChannel:        "Channels",
+	CategoryMessage:        "Messages",
 	CategoryAccount:        "Account",
 }
 

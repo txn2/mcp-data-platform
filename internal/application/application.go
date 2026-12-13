@@ -474,7 +474,11 @@ type Store interface {
 	Create(ctx context.Context, a *Application) error
 	Get(ctx context.Context, id string) (*Application, error)
 	GetByName(ctx context.Context, name string) (*Application, error)
+	// List is every application, by name.
 	List(ctx context.Context) ([]Application, error)
+	// Page is limit applications by name from offset on, and how many there
+	// are in all.
+	Page(ctx context.Context, limit, offset int) (apps []Application, total int, err error)
 	// Update writes the description and owner.
 	Update(ctx context.Context, a *Application) error
 	// Delete removes the application, its parts and releases, and clears the

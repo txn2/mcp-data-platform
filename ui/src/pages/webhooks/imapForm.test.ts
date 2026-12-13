@@ -25,6 +25,7 @@ describe("mailbox form (#2247)", () => {
       poll_seconds: 60,
       max_message_bytes: 10485760,
       max_attachment_bytes: 26214400,
+      max_total_bytes: 104857600,
     });
     expect(body.config.compact_every_minutes).toBe(60);
     expect(body.config.compacted_retention_days).toBe(400);

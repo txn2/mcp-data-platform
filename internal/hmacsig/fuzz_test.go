@@ -14,6 +14,7 @@ func FuzzPatternRoundTrip(f *testing.F) {
 	for _, s := range []string{"{timestamp}|{signature}", "HMAC {signature}", "sig={signature};", "t={timestamp},v1={signature}"} {
 		f.Add(s, []byte{0xde, 0xad, 0xbe, 0xef}, int64(1700000000), "t=1,v1=00")
 	}
+	f.Add("{timestamp}11{signature}", []byte{0x30}, int64(1699999921), "") // the timestamp's last digit joins the separator (#3050)
 	f.Fuzz(func(t *testing.T, text string, mac []byte, ts int64, value string) {
 		p, err := CompilePattern(text)
 		if err != nil {
@@ -27,12 +28,19 @@ func FuzzPatternRoundTrip(f *testing.F) {
 		if !p.UsesTimestamp() {
 			stamp = ""
 		}
-		// A literal between the two values cannot be told from a value that
-		// holds it; real values (hex or base64 signatures, decimal timestamps)
-		// never hold the separators a preset uses.
+		// The first value ends where the literal after it first occurs, so no
+		// reading separates one that holds the literal, or whose end and the
+		// literal's start spell it. Real values (hex or base64 signatures,
+		// decimal timestamps) never hold the separators a preset uses.
 		for i, seg := range p.segs {
-			if seg.kind == segLiteral && i > 0 && i < len(p.segs)-1 &&
-				(strings.Contains(sig, seg.text) || strings.Contains(stamp, seg.text)) {
+			if seg.kind != segLiteral || i == 0 || i == len(p.segs)-1 {
+				continue
+			}
+			first := sig
+			if p.segs[i-1].kind == segTimestamp {
+				first = stamp
+			}
+			if strings.Index(first+seg.text, seg.text) != len(first) {
 				return
 			}
 		}

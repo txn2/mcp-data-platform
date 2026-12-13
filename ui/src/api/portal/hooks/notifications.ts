@@ -19,6 +19,7 @@ export const EMAIL_CATEGORIES = [
   "review_queue",
   "verification",
   "channel",
+  "message",
 ] as const;
 
 export type EmailCategory = (typeof EMAIL_CATEGORIES)[number];
@@ -57,6 +58,8 @@ export interface NotificationItem {
   actor?: string;
   /** The persona a share was addressed to, when the reader is one of its members. */
   persona?: string;
+  /** The automation a message to people came from (#3044). */
+  automation?: string;
   excerpt?: string;
   link?: string;
   received_at: string;

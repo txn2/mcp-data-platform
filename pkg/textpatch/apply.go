@@ -181,7 +181,11 @@ func applyReplaceSection(body string, e Edit, index int, syntax Syntax) (string,
 	if err != nil {
 		return "", EditResult{}, err
 	}
-	return body[:sec.start] + e.Text + body[sec.end:], EditResult{
+	text := e.Text
+	if syntax == SyntaxMarkdown && text != "" && sec.end < len(body) {
+		text += blankLinePad(text, lineBreak(body))
+	}
+	return body[:sec.start] + text + body[sec.end:], EditResult{
 		Index:   index,
 		Op:      OpReplaceSection,
 		Matches: 1,
@@ -226,17 +230,57 @@ func applyMoveSection(body string, e Edit, index int, syntax Syntax) (string, Ed
 	moved := body[sec.start:sec.end]
 	remainder := body[:sec.start] + body[sec.end:]
 
-	at, err := moveDestination(remainder, e, index, syntax)
+	dest, err := moveDestination(remainder, e, index, syntax)
 	if err != nil {
 		return "", EditResult{}, err
 	}
-	out := remainder[:at] + moved + remainder[at:]
+	out, at := joinMoved(remainder[:dest], moved, remainder[dest:], syntax)
 	return out, EditResult{
 		Index:   index,
 		Op:      OpMoveSection,
 		Matches: 1,
 		Line:    lineAt(out, at),
 	}, nil
+}
+
+// joinMoved puts a moved region between the two parts of the body it goes
+// into. In markdown a heading is only a heading at the start of its own line,
+// so the region is kept off the text before it when that ends without a line
+// break, and a blank line separates it from what follows (#3041).
+func joinMoved(before, moved, after string, syntax Syntax) (out string, at int) {
+	if syntax == SyntaxMarkdown {
+		nl := lineBreak(before + moved + after)
+		if before != "" && !strings.HasSuffix(before, newline) {
+			before += blankLinePad(before, nl)
+		}
+		if after != "" {
+			moved += blankLinePad(moved, nl)
+		}
+	}
+	return before + moved + after, len(before)
+}
+
+// blankLinePad is what must follow text for the next line to come after a
+// blank one: nothing when text already ends in a blank line.
+func blankLinePad(text, nl string) string {
+	tail := text[len(strings.TrimRight(text, " \t\r\n")):]
+	missing := max(blankLineBreaks-strings.Count(tail, newline), 0)
+	if missing == 0 && !strings.HasSuffix(tail, newline) {
+		missing = 1
+	}
+	return strings.Repeat(nl, missing)
+}
+
+// blankLineBreaks is how many line breaks end a paragraph: its own and the
+// blank line's.
+const blankLineBreaks = 2
+
+// lineBreak is the line break a document is written with.
+func lineBreak(body string) string {
+	if strings.Contains(body, "\r\n") {
+		return "\r\n"
+	}
+	return newline
 }
 
 // requireRegion resolves the region an edit names, rejecting an edit that names

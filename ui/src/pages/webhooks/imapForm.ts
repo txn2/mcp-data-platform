@@ -16,7 +16,34 @@ export interface IMAPForm {
   pollSeconds: string;
   maxMessageBytes: string;
   maxAttachmentBytes: string;
+  maxTotalBytes: string;
 }
+
+/** MAIL_LIMITS are the limits on one message (#3038), with the words the form
+ * and the source's page both show them in, and the value an empty one has. */
+export const MAIL_LIMITS = [
+  {
+    field: "maxMessageBytes",
+    key: "max_message_bytes",
+    label: "Largest message read whole (bytes)",
+    preset: 10485760,
+    help: "A larger message is read part by part: its text, then each attachment. This is also the most text kept.",
+  },
+  {
+    field: "maxAttachmentBytes",
+    key: "max_attachment_bytes",
+    label: "Largest attachment (bytes)",
+    preset: 26214400,
+    help: "A larger attachment is listed with its name and size, and not saved.",
+  },
+  {
+    field: "maxTotalBytes",
+    key: "max_total_bytes",
+    label: "Most read from one message (bytes)",
+    preset: 104857600,
+    help: "Once a message reaches this, the attachments left are listed and not saved.",
+  },
+] as const;
 
 export const EMPTY_IMAP: IMAPForm = {
   host: "",
@@ -30,6 +57,7 @@ export const EMPTY_IMAP: IMAPForm = {
   pollSeconds: "",
   maxMessageBytes: "",
   maxAttachmentBytes: "",
+  maxTotalBytes: "",
 };
 
 const text = (n: number | undefined): string => (n === undefined || n === null ? "" : String(n));
@@ -64,6 +92,7 @@ export function fromIMAP(m: WebhookIMAP | undefined): IMAPForm {
     pollSeconds: text(m.poll_seconds),
     maxMessageBytes: text(m.max_message_bytes),
     maxAttachmentBytes: text(m.max_attachment_bytes),
+    maxTotalBytes: text(m.max_total_bytes),
   };
 }
 
@@ -82,6 +111,7 @@ export function imapOf(f: IMAPForm): WebhookIMAP {
     poll_seconds: num(f.pollSeconds),
     max_message_bytes: num(f.maxMessageBytes),
     max_attachment_bytes: num(f.maxAttachmentBytes),
+    max_total_bytes: num(f.maxTotalBytes),
   };
 }
 

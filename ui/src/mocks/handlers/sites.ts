@@ -245,6 +245,7 @@ export function resetSitesMock() {
   sites = makeSites();
   grants = makeGrants();
   jobs.clear();
+  dns.text = DNS_TEXT;
   resetSiteFiles();
 }
 
@@ -339,7 +340,7 @@ export const siteHandlers = [
   }),
   http.get(`${base}/:site`, ({ params }) => {
     const s = find(params.site as string) ?? (params.site === "ab" ? twoCharSite() : undefined);
-    return s ? HttpResponse.json(withAddresses(s)) : missing();
+    return s ? HttpResponse.json({ ...withAddresses(s), ...(s.permissions.manage && dns.text ? { dns_instructions: dns.text } : {}) }) : missing();
   }),
   http.patch(`${base}/:site`, async ({ params, request }) => {
     const s = find(params.site as string);
@@ -583,21 +584,26 @@ export const siteHandlers = [
         { hostname: "marketing.pages.example.net", kind: "site_address", site: "marketing", environment: "dev", created_by: "jane.doe@example.com", created_at: at },
         { hostname: "shop.example.com", kind: "application", application: "shop", created_by: "sarah.chen@example.com", created_at: at },
       ],
+      ...(dns.text ? { dns_instructions: dns.text } : {}),
     }),
   ),
   http.post("/api/v1/admin/sites/domains", () => HttpResponse.json({}, { status: 201 })),
   http.delete("/api/v1/admin/sites/domains/:hostname", () => new HttpResponse(null, { status: 204 })),
   http.get("/api/v1/admin/settings/sites", () =>
-    HttpResponse.json({ pages_domain: "pages.example.net", ...LIMITS, releases_keep: retention.keep_default, releases_mode: retention.mode, updated_by: "sarah.chen@example.com", updated_at: at }),
+    HttpResponse.json({ pages_domain: "pages.example.net", dns_instructions: dns.text, ...LIMITS, releases_keep: retention.keep_default, releases_mode: retention.mode, updated_by: "sarah.chen@example.com", updated_at: at }),
   ),
   http.put("/api/v1/admin/settings/sites", async ({ request }) => {
-    const b = (await request.json()) as { pages_domain: string; releases_keep?: number; releases_mode?: "delete" | "report" };
+    const b = (await request.json()) as { pages_domain: string; dns_instructions?: string; releases_keep?: number; releases_mode?: "delete" | "report" };
     if (b.pages_domain.includes("portal.")) {
       return HttpResponse.json({ detail: "sites.pages_domain holds the portal's host, so a page could be served where the portal is" }, { status: 422 });
     }
     if (b.releases_keep !== undefined && b.releases_keep < 0) {
       return HttpResponse.json({ detail: "sites.releases.keep_default: 0 (keep every release) to 100000, not -1" }, { status: 422 });
     }
+    if (Array.from(b.dns_instructions ?? "").length > 4000) {
+      return HttpResponse.json({ detail: "DNS instructions can be at most 4,000 characters" }, { status: 422 });
+    }
+    if (b.dns_instructions !== undefined) dns.text = b.dns_instructions;
     if (b.releases_keep !== undefined) retention.keep_default = b.releases_keep;
     if (b.releases_mode) retention.mode = b.releases_mode;
     return HttpResponse.json({ ...b, updated_by: "admin@example.com", updated_at: at });
@@ -621,6 +627,9 @@ export const siteHandlers = [
     return HttpResponse.json({ status: "deleted" });
   }),
 ];
+
+const DNS_TEXT = "For a name such as `docs.example.com`, create a **CNAME** to `edge.example.net`.\n\nFor a bare domain, create an **A** record to `203.0.113.10`.\n\nQuestions: it-help@example.com";
+const dns = { text: DNS_TEXT };
 
 const retention: { keep_default: number; mode: "delete" | "report" } = { keep_default: DEFAULT_KEEP, mode: "delete" };
 const SWEEP = {

@@ -159,6 +159,7 @@ internal/admin/tablesapi -> internal/httpjson
 internal/admin/tablesapi -> internal/platform/tablereconcile
 internal/admin/tablesapi -> internal/platform/tableregister
 internal/admin/webhookapi -> internal/httpjson
+internal/admin/webhookapi -> internal/logsan
 internal/admin/webhookapi -> internal/webhook/whadmin
 internal/admin/webhookapi -> internal/webhook/whimap
 internal/admin/webhookapi -> internal/webhook/whpgstate
@@ -196,6 +197,8 @@ internal/apiknowledge -> pkg/portal/knowledgepage
 internal/apiknowledge -> pkg/script
 internal/apireadop -> internal/logsan
 internal/apireadop -> internal/pathtemplate
+internal/apischema -> internal/exporttrunc
+internal/apischema -> pkg/toolkit
 internal/appdbconsole -> internal/pglex
 internal/appdbconsole -> pkg/toolkits/postgres
 internal/appdbdrift -> pkg/toolkits/postgres
@@ -240,6 +243,7 @@ internal/application/apphttp -> internal/application
 internal/application/apphttp -> internal/application/appbundle
 internal/application/apphttp -> internal/application/appdiagram
 internal/application/apphttp -> internal/application/appidentity
+internal/application/apphttp -> internal/application/applisting
 internal/application/apphttp -> internal/application/appprepare
 internal/application/apphttp -> internal/application/apprename
 internal/application/apphttp -> internal/application/appsvc
@@ -258,6 +262,7 @@ internal/application/appidentity -> internal/endpoint/eprun
 internal/application/appidentity -> internal/logsan
 internal/application/appidentity -> internal/releasepolicy
 internal/application/appidentity -> pkg/oidcdiscovery
+internal/application/applisting -> internal/application
 internal/application/appprepare -> internal/application
 internal/application/appprepare -> internal/application/appschema
 internal/application/appprepare -> internal/pglex
@@ -293,6 +298,7 @@ internal/application/appstore -> internal/application/appenv
 internal/application/appsvc -> internal/application
 internal/application/appsvc -> internal/application/appdiagram
 internal/application/appsvc -> internal/application/appidentity
+internal/application/appsvc -> internal/application/applisting
 internal/application/appsvc -> internal/application/appprepare
 internal/application/appsvc -> internal/application/appschema
 internal/application/appsvc -> internal/application/scriptparts
@@ -309,6 +315,7 @@ internal/application/appsvc -> internal/site
 internal/application/appsvc -> pkg/script
 internal/application/apptool -> internal/application
 internal/application/apptool -> internal/application/appidentity
+internal/application/apptool -> internal/application/applisting
 internal/application/apptool -> internal/application/apprename
 internal/application/apptool -> internal/application/appsvc
 internal/application/apptool -> internal/persondecide
@@ -371,6 +378,9 @@ internal/bgloop -> pkg/observability
 internal/blobsheets -> internal/wirejson
 internal/blobsheets -> internal/xlsxread
 internal/blobsheets -> pkg/blobserve
+internal/bodyselect -> internal/calltransform
+internal/bodyselect -> internal/jmespath
+internal/bodyselect -> internal/listcut
 internal/botcheck -> internal/outbound
 internal/botcheck -> pkg/portal/shareguest
 internal/bucketsource -> internal/logsan
@@ -556,6 +566,7 @@ internal/httpserver -> internal/httpserver/gatewayhttp
 internal/httpserver -> internal/httpserver/generalfeedbackwire
 internal/httpserver -> internal/httpserver/health
 internal/httpserver -> internal/httpserver/httpauth
+internal/httpserver -> internal/httpserver/insightpageshttp
 internal/httpserver -> internal/httpserver/instanceheader
 internal/httpserver -> internal/httpserver/integrationwire
 internal/httpserver -> internal/httpserver/mapwire
@@ -814,6 +825,7 @@ internal/httpserver/catalogapi -> pkg/portal
 internal/httpserver/catalogwire -> internal/admin/catalogimportapi
 internal/httpserver/catalogwire -> internal/admin/catalogscanapi
 internal/httpserver/catalogwire -> internal/httpserver/catalogapi
+internal/httpserver/catalogwire -> internal/platform/catalogcopies
 internal/httpserver/catalogwire -> internal/platform/catalogimport
 internal/httpserver/catalogwire -> internal/platform/catalogscan
 internal/httpserver/catalogwire -> internal/platform/catalogstore
@@ -900,6 +912,7 @@ internal/httpserver/formwire -> internal/webhook/whtable
 internal/httpserver/formwire -> pkg/platform
 internal/httpserver/formwire -> pkg/resource
 internal/httpserver/formwire -> pkg/toolkits/trino
+internal/httpserver/gatewayhttp -> internal/bodyselect
 internal/httpserver/gatewayhttp -> internal/inprocess
 internal/httpserver/gatewayhttp -> internal/wirejson
 internal/httpserver/gatewayhttp -> pkg/middleware
@@ -918,6 +931,13 @@ internal/httpserver/httpauth -> pkg/admin
 internal/httpserver/httpauth -> pkg/auth
 internal/httpserver/httpauth -> pkg/middleware
 internal/httpserver/httpauth -> pkg/persona
+internal/httpserver/insightpageshttp -> internal/httpjson
+internal/httpserver/insightpageshttp -> internal/logsan
+internal/httpserver/insightpageshttp -> internal/portal/access
+internal/httpserver/insightpageshttp -> pkg/admin
+internal/httpserver/insightpageshttp -> pkg/platform
+internal/httpserver/insightpageshttp -> pkg/registry
+internal/httpserver/insightpageshttp -> pkg/toolkits/knowledge
 internal/httpserver/integrationwire -> internal/admin/integrationapi
 internal/httpserver/integrationwire -> internal/platform/integration
 internal/httpserver/integrationwire -> pkg/admin
@@ -996,6 +1016,7 @@ internal/httpserver/peoplewire -> pkg/platform/personastore
 internal/httpserver/peoplewire -> pkg/portal
 internal/httpserver/personaaccesswire -> internal/admin/personaaccess
 internal/httpserver/personaaccesswire -> internal/notification/notifychannel
+internal/httpserver/personaaccesswire -> internal/notification/notifypeople
 internal/httpserver/personaaccesswire -> internal/platform/connreach
 internal/httpserver/personaaccesswire -> internal/platform/tableregister
 internal/httpserver/personaaccesswire -> pkg/platform
@@ -1024,7 +1045,7 @@ internal/httpserver/projectwire -> internal/httpserver/platformfeedbackwire
 internal/httpserver/projectwire -> internal/logsan
 internal/httpserver/projectwire -> internal/personaname
 internal/httpserver/projectwire -> internal/pglisten
-internal/httpserver/projectwire -> internal/platform/catalogstore
+internal/httpserver/projectwire -> internal/platform/catalogcopies
 internal/httpserver/projectwire -> internal/platform/connreach
 internal/httpserver/projectwire -> internal/platform/scripthandler
 internal/httpserver/projectwire -> internal/platform/scriptrun
@@ -1055,6 +1076,7 @@ internal/httpserver/projectwire -> pkg/portal/knowledgepage
 internal/httpserver/projectwire -> pkg/prompt
 internal/httpserver/projectwire -> pkg/resource
 internal/httpserver/projectwire -> pkg/script
+internal/httpserver/projectwire -> pkg/semantic
 internal/httpserver/projectwire -> pkg/toolkits/postgres
 internal/httpserver/resourcelevel -> pkg/persona
 internal/httpserver/resourcelevel -> pkg/resource
@@ -1330,10 +1352,13 @@ internal/httpserver/webhookwire -> internal/indexpolicy
 internal/httpserver/webhookwire -> internal/logsan
 internal/httpserver/webhookwire -> internal/objectobs
 internal/httpserver/webhookwire -> internal/pglisten
+internal/httpserver/webhookwire -> internal/platform/configwarn
 internal/httpserver/webhookwire -> internal/platform/levelalert
+internal/httpserver/webhookwire -> internal/platform/portalcfg
 internal/httpserver/webhookwire -> internal/platform/resourcelayer
 internal/httpserver/webhookwire -> internal/platform/resourcewrite
 internal/httpserver/webhookwire -> internal/platform/scriptevents
+internal/httpserver/webhookwire -> internal/platform/scriptstmt
 internal/httpserver/webhookwire -> internal/platform/scriptstore
 internal/httpserver/webhookwire -> internal/platform/tableregister
 internal/httpserver/webhookwire -> internal/platform/tableregister/regstore
@@ -1384,6 +1409,8 @@ internal/notification/notifyattach -> internal/portal/portaldomain
 internal/notification/notifyattach -> pkg/notification
 internal/notification/notifyattach -> pkg/resource
 internal/notification/notifychannel -> pkg/notification
+internal/notification/notifypeople -> internal/logsan
+internal/notification/notifypeople -> pkg/notification
 internal/notification/notifypost -> internal/upstreamretry
 internal/notification/notifypost -> pkg/notification
 internal/notification/notifyprefs -> pkg/notification
@@ -1414,6 +1441,10 @@ internal/outbound -> internal/secretref
 internal/outbound -> internal/upstreamwarn
 internal/outbound -> internal/useragent
 internal/outbound -> pkg/observability
+internal/pagepassage -> internal/opranking
+internal/pagepassage -> internal/textchunk
+internal/pagepassage -> pkg/embedding
+internal/pagepassage -> pkg/textpatch
 internal/pagewalk -> internal/exportasync
 internal/pagewalk -> internal/outbound
 internal/pagewalk -> internal/upstreamretry
@@ -1508,6 +1539,13 @@ internal/platform/capacity -> internal/outbound
 internal/platform/capacity -> internal/platform/toolkitcfg
 internal/platform/capacity -> pkg/observability
 internal/platform/capacity -> pkg/portal/s3adapter
+internal/platform/catalogcopies -> internal/platform/catalogstore
+internal/platform/catalogcopies -> internal/platform/trinoengine
+internal/platform/catalogcopies -> pkg/catalog
+internal/platform/catalogcopies -> pkg/knowledge
+internal/platform/catalogcopies -> pkg/portal/knowledgepage
+internal/platform/catalogcopies -> pkg/registry
+internal/platform/catalogcopies -> pkg/semantic
 internal/platform/catalogimport -> internal/advisorylock
 internal/platform/catalogimport -> internal/logsan
 internal/platform/catalogimport -> internal/outbound
@@ -1559,9 +1597,11 @@ internal/platform/connreach -> pkg/persona
 internal/platform/connreach -> pkg/registry
 internal/platform/connroute -> pkg/knowledge
 internal/platform/connroute -> pkg/middleware
+internal/platform/connscope -> internal/portal/access
 internal/platform/connscope -> pkg/catalog
 internal/platform/connscope -> pkg/connid
 internal/platform/connscope -> pkg/knowledge
+internal/platform/connscope -> pkg/middleware
 internal/platform/connscope -> pkg/persona
 internal/platform/connscope -> pkg/registry
 internal/platform/connstored -> internal/logsan
@@ -1706,8 +1746,11 @@ internal/platform/notifydelivery -> pkg/observability
 internal/platform/notifydelivery -> pkg/portal
 internal/platform/notifydelivery -> pkg/portal/knowledgepage
 internal/platform/notifydelivery -> pkg/portal/threads
+internal/platform/notifylayer -> internal/notification/notifypeople
 internal/platform/notifylayer -> internal/platform/connscope
+internal/platform/notifylayer -> internal/platform/personfind
 internal/platform/notifylayer -> internal/portal/access
+internal/platform/notifylayer -> internal/portal/assetshare
 internal/platform/notifylayer -> internal/portal/portaldomain
 internal/platform/notifylayer -> internal/producedby
 internal/platform/notifylayer -> internal/refscheme
@@ -1719,20 +1762,26 @@ internal/platform/notifylayer -> pkg/portal/shareaccess
 internal/platform/notifylayer -> pkg/resource
 internal/platform/notifylayer -> pkg/session
 internal/platform/notifylayer -> pkg/toolkit
+internal/platform/notifylayer -> pkg/user
 internal/platform/notifywiring -> internal/notification/notifychannel
 internal/platform/notifywiring -> internal/notification/notifypost
 internal/platform/notifywiring -> internal/notification/notifyprefs
 internal/platform/notifywiring -> internal/notification/notifyqueue
 internal/platform/notifywiring -> internal/platform/connscope
 internal/platform/notifywiring -> internal/platform/notifylayer
+internal/platform/notifywiring -> internal/platform/people
 internal/platform/notifywiring -> internal/portal/access
+internal/platform/notifywiring -> internal/portal/assetshare
 internal/platform/notifywiring -> internal/portal/portaldomain
+internal/platform/notifywiring -> internal/portal/threadreach
+internal/platform/notifywiring -> pkg/middleware
 internal/platform/notifywiring -> pkg/notification
 internal/platform/notifywiring -> pkg/persona
 internal/platform/notifywiring -> pkg/portal
 internal/platform/notifywiring -> pkg/registry
 internal/platform/notifywiring -> pkg/resource
 internal/platform/notifywiring -> pkg/toolkits/apigateway
+internal/platform/notifywiring -> pkg/user
 internal/platform/oauthserver -> pkg/oauth
 internal/platform/oauthserver -> pkg/oauth/postgres
 internal/platform/oauthserver -> pkg/observability
@@ -1750,6 +1799,7 @@ internal/platform/people -> pkg/persona
 internal/platform/people -> pkg/user
 internal/platform/personacfg -> internal/platform/configwarn
 internal/platform/personacfg -> pkg/persona
+internal/platform/personfind -> pkg/user
 internal/platform/platformstate -> internal/connstate
 internal/platform/platformstate -> internal/headless
 internal/platform/platformstate -> internal/logsan
@@ -1918,6 +1968,7 @@ internal/platform/schedulefire/firestore -> internal/runstate
 internal/platform/schedulefire/firestore -> pkg/script
 internal/platform/schemagate -> internal/bgloop
 internal/platform/schemagate -> internal/logsan
+internal/platform/schemagate -> internal/platform/trinoengine
 internal/platform/schemagate -> internal/sqltables
 internal/platform/schemagate -> pkg/catalog
 internal/platform/schemagate -> pkg/middleware
@@ -1932,6 +1983,7 @@ internal/platform/scriptalert -> pkg/notification
 internal/platform/scriptalloc -> internal/platform/scriptguard
 internal/platform/scriptalloc -> internal/scriptprintf
 internal/platform/scriptbase64 -> internal/platform/scriptguard
+internal/platform/scriptbehavior -> internal/platform/scriptnotify
 internal/platform/scriptbehavior -> internal/platform/scriptrec
 internal/platform/scriptbehavior -> internal/platform/scriptrun
 internal/platform/scriptbehavior -> internal/platform/scripttest
@@ -2485,6 +2537,8 @@ internal/platform/toolsearch -> internal/toolhelp
 internal/platform/toolsearch -> pkg/embedding
 internal/platform/toolsearch -> pkg/knowledge
 internal/platform/toolsearch -> pkg/toolkits/tools/toolsindex
+internal/platform/trinoengine -> pkg/registry
+internal/platform/trinoengine -> pkg/toolkits/trino
 internal/platform/trinowiring -> pkg/registry
 internal/platform/trinowiring -> pkg/toolkits/trino
 internal/platform/userdir -> internal/platform/people
@@ -3325,6 +3379,7 @@ pkg/platform -> internal/platform/browserauth
 pkg/platform -> internal/platform/callcatchup
 pkg/platform -> internal/platform/callrecord
 pkg/platform -> internal/platform/callrun
+pkg/platform -> internal/platform/catalogcopies
 pkg/platform -> internal/platform/catalogsemantic
 pkg/platform -> internal/platform/catalogstore
 pkg/platform -> internal/platform/completionlayer
@@ -3583,6 +3638,8 @@ pkg/toolkit -> internal/wirejson
 pkg/toolkits/apigateway -> internal/apibasepath
 pkg/toolkits/apigateway -> internal/apigwmetrics
 pkg/toolkits/apigateway -> internal/apiresponse
+pkg/toolkits/apigateway -> internal/apischema
+pkg/toolkits/apigateway -> internal/bodyselect
 pkg/toolkits/apigateway -> internal/calltransform
 pkg/toolkits/apigateway -> internal/cfgmap
 pkg/toolkits/apigateway -> internal/conncatchup
@@ -3674,6 +3731,7 @@ pkg/toolkits/graphql -> pkg/toolkit
 pkg/toolkits/knowledge -> internal/agentinstructions
 pkg/toolkits/knowledge -> internal/logsan
 pkg/toolkits/knowledge -> internal/opsobs
+pkg/toolkits/knowledge -> internal/pagepassage
 pkg/toolkits/knowledge -> internal/refscheme
 pkg/toolkits/knowledge -> internal/toolnames
 pkg/toolkits/knowledge -> pkg/catalog
@@ -3702,6 +3760,7 @@ pkg/toolkits/portal -> internal/handlertransport
 pkg/toolkits/portal -> internal/httpjson
 pkg/toolkits/portal -> internal/indexpolicy
 pkg/toolkits/portal -> internal/logsan
+pkg/toolkits/portal -> internal/platform/personfind
 pkg/toolkits/portal -> internal/platform/resourcedownload
 pkg/toolkits/portal -> internal/platform/resourceupload
 pkg/toolkits/portal -> internal/platformfeedback

@@ -85,13 +85,16 @@ export function placeName(): string | undefined {
 /**
  * usePlaceName records the page's own name in its history entry, so the page
  * opened from it says "Back to <name>". Called by pages named by a person:
- * a project, a collection, a site, an application.
+ * a project, a collection, a site, an application. A page that stays open
+ * while its address changes (a project moving between its knowledge pages,
+ * #3048) names each entry it is shown at.
  */
 export function usePlaceName(name: string | undefined): void {
+  const address = window.location.href;
   useEffect(() => {
     if (!name) return;
     window.history.replaceState({ ...navState(), placeName: name }, "", window.location.href);
-  }, [name]);
+  }, [name, address]);
 }
 
 /**

@@ -16,12 +16,20 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/semantic"
 )
 
 // CatalogReader is what the native catalog provider reads from the platform's
 // catalog store (#1917).
 type CatalogReader interface {
 	GetDataset(ctx context.Context, ref catalog.Ref) (*catalog.Dataset, error)
+}
+
+// CopyFollower reads a dataset, following an entry its connection no longer
+// sees to the table's live entry among those reach allows (#3039). The
+// platform's catalogcopies.Finder is one.
+type CopyFollower interface {
+	Current(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error)
 }
 
 // CatalogBrowser lists one level of a connection's datasets. The catalog store
@@ -73,6 +81,9 @@ type datasetDocument struct {
 	// Nil for a dataset no query engine serves or when the lookup did not
 	// resolve.
 	QueryAvailability *query.TableAvailability `json:"query_availability,omitempty"`
+	// RetiredCopy is set when the reference fetched is an entry its
+	// connection no longer sees, and names the live entry returned for it.
+	RetiredCopy *semantic.RetiredCopy `json:"retired_copy,omitempty"`
 }
 
 // BoundName returns the name a persona's connection rules match for the
@@ -93,6 +104,7 @@ type NativeCatalogProvider struct {
 	store        CatalogReader
 	bound        BoundName
 	availability AvailabilityResolver
+	copies       CopyFollower
 }
 
 // NewNativeCatalogProvider builds the provider over a catalog store. A nil
@@ -107,6 +119,13 @@ func NewNativeCatalogProvider(store CatalogReader, bound BoundName) *NativeCatal
 // time.
 func (p *NativeCatalogProvider) SetAvailabilityResolver(r AvailabilityResolver) {
 	p.availability = r
+}
+
+// SetCopyFollower has a fetch of a retired entry answered by the table's live
+// one, where the caller reaches it. Nil (the default) returns the entry as it
+// is stored. Call once at wiring time.
+func (p *NativeCatalogProvider) SetCopyFollower(f CopyFollower) {
+	p.copies = f
 }
 
 // Name returns the provenance label, the one the catalog's datasets carry.
@@ -125,8 +144,9 @@ func (*NativeCatalogProvider) Search(context.Context, Query) ([]Hit, error) {
 // columnDocument is what fetching a column returns: the column with its
 // curation, and the dataset it belongs to.
 type columnDocument struct {
-	Dataset string         `json:"dataset"`
-	Column  catalog.Column `json:"column"`
+	Dataset     string                `json:"dataset"`
+	Column      catalog.Column        `json:"column"`
+	RetiredCopy *semantic.RetiredCopy `json:"retired_copy,omitempty"`
 }
 
 // Fetch dereferences a catalog reference. Any other reference is declined.
@@ -208,7 +228,7 @@ func (p *NativeCatalogProvider) fetchSchemaDocument(ctx context.Context, r catal
 // fetchDataset reads a dataset, or the one column a column reference names. A
 // dataset reference the store holds no dataset for is browsed instead.
 func (p *NativeCatalogProvider) fetchDataset(ctx context.Context, r catalog.Ref, caller Caller) (*Document, error) {
-	d, err := p.store.GetDataset(ctx, r.Dataset())
+	d, retired, err := p.readDataset(ctx, r.Dataset(), caller)
 	if errors.Is(err, catalog.ErrNotFound) && r.Kind == catalog.KindDataset {
 		return p.browse(ctx, r)
 	}
@@ -217,24 +237,10 @@ func (p *NativeCatalogProvider) fetchDataset(ctx context.Context, r catalog.Ref,
 	}
 	d = scrubDataset(d)
 	if r.Kind == catalog.KindDataset {
-		content, err := p.withLineage(ctx, d, caller)
-		if err != nil {
-			return nil, err
-		}
-		content.QueryAvailability = p.resolveAvailability(ctx, d)
-		doc := &Document{
-			Reference:  d.Reference,
-			Source:     SourceCatalog,
-			Title:      d.Name,
-			Body:       d.Aspects.Description,
-			Content:    content,
-			EntityURNs: []string{d.Reference},
-			References: sourceRefs(d),
-		}
-		if a := content.QueryAvailability; a != nil && a.Available {
-			doc.Verifiable = &query.Verifiable{URN: d.Reference, QueryTable: a.QueryTable, Connection: a.Connection}
-		}
-		return doc, nil
+		return p.datasetDoc(ctx, d, retired, caller)
+	}
+	if retired != nil {
+		r.Connection = d.Ref.Connection // the live entry's, when that is what was read
 	}
 	for _, c := range d.Columns {
 		if c.Name == r.Column {
@@ -243,12 +249,59 @@ func (p *NativeCatalogProvider) fetchDataset(ctx context.Context, r catalog.Ref,
 				Source:     SourceCatalog,
 				Title:      d.Name + "." + c.Name,
 				Body:       c.Aspects.Description,
-				Content:    columnDocument{Dataset: d.Reference, Column: c},
+				Content:    columnDocument{Dataset: d.Reference, Column: c, RetiredCopy: retired},
 				EntityURNs: []string{d.Reference},
+				Note:       retiredNote(retired),
 			}, nil
 		}
 	}
 	return nil, ErrNotFound
+}
+
+// readDataset reads a dataset, or the live entry of one that was retired.
+func (p *NativeCatalogProvider) readDataset(ctx context.Context, r catalog.Ref, caller Caller) (*catalog.Dataset, *semantic.RetiredCopy, error) {
+	if p.copies == nil {
+		d, err := p.store.GetDataset(ctx, r)
+		return d, nil, err //nolint:wrapcheck // fetchDataset maps the store's not-found
+	}
+	return p.copies.Current(ctx, r, func(reference string) bool { return p.reaches(reference, caller) }) //nolint:wrapcheck // as above
+}
+
+// retiredNote is what a document says about the retired entry it was asked
+// for, "" when the entry is live.
+func retiredNote(r *semantic.RetiredCopy) string {
+	if r == nil {
+		return ""
+	}
+	return r.Note
+}
+
+// datasetDoc is the document of a dataset. One whose curation was withheld
+// says nothing of its lineage or where it can be queried either.
+func (p *NativeCatalogProvider) datasetDoc(ctx context.Context, d *catalog.Dataset, retired *semantic.RetiredCopy, caller Caller) (*Document, error) {
+	content := datasetDocument{Dataset: d, Upstream: []catalog.Hop{}, Downstream: []catalog.Hop{}}
+	if retired == nil || !retired.Withheld {
+		var err error
+		if content, err = p.withLineage(ctx, d, caller); err != nil {
+			return nil, err
+		}
+		content.QueryAvailability = p.resolveAvailability(ctx, d)
+	}
+	content.RetiredCopy = retired
+	doc := &Document{
+		Reference:  d.Reference,
+		Source:     SourceCatalog,
+		Title:      d.Name,
+		Body:       d.Aspects.Description,
+		Content:    content,
+		EntityURNs: []string{d.Reference},
+		References: sourceRefs(d),
+		Note:       retiredNote(retired),
+	}
+	if a := content.QueryAvailability; a != nil && a.Available {
+		doc.Verifiable = &query.Verifiable{URN: d.Reference, QueryTable: a.QueryTable, Connection: a.Connection}
+	}
+	return doc, nil
 }
 
 // resolveAvailability asks the query side whether and where a table is

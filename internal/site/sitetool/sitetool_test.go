@@ -1628,3 +1628,35 @@ func TestSetEnvironment_Access(t *testing.T) {
 	assert.Nil(t, optional(""))
 	assert.Equal(t, "x", *optional("x"))
 }
+
+// #3045: an agent reads which DNS record a domain needs with the domain it
+// adds, and before one is added where its caller manages the site; a viewer
+// never reads it, and with none saved the field is absent.
+func TestDNSInstructions(t *testing.T) {
+	const field, text = "dns_instructions", "a CNAME to edge.example.net"
+	f := newFixture()
+	owner := ctxAs("owner@example.com", false, "")
+	call(t, f, owner, Input{Command: CmdCreate, Name: siteName})
+	call(t, f, owner, Input{Command: CmdGrant, Site: siteName, Email: "vi@client.example", Level: site.LevelView})
+	assert.NotContains(t, call(t, f, owner, Input{Command: CmdGet, Site: siteName}), field)
+	assert.NotContains(t, call(t, f, owner, Input{Command: CmdAddDomain, Hostname: "a.client.example", Site: siteName, Environment: "prod"}), field)
+
+	f.tool.Service.Config.DNSInstructions = text
+	assert.Equal(t, text, call(t, f, owner, Input{Command: CmdGet, Site: siteName})[field])
+	assert.Equal(t, text, call(t, f, owner, Input{Command: CmdAddDomain, Hostname: "b.client.example", Site: siteName, Environment: "prod"})[field])
+	assert.Equal(t, text, call(t, f, admin(), Input{Command: CmdAddDomain, Hostname: "c.client.example", Application: "shop"})[field])
+	assert.NotContains(t, call(t, f, ctxAs("vi@client.example", false, ""), Input{Command: CmdGet, Site: siteName}), field)
+
+	// A public domain the person has allowed is added in two steps; the answer
+	// is an added domain's all the same.
+	actor := sitesvc.Actor{Email: adminEmail, Admin: true, Agent: true}
+	req := sitesvc.DomainRequest{Hostname: "d.client.example", Site: siteName, Environment: "prod", Public: true}
+	_, err := siteenv.New(f.tool.Service).AddDomain(context.Background(), actor, req)
+	wait, ok := errors.AsType[*siteenv.PersonDecisionError](err)
+	require.True(t, ok, "a public domain waits on a person: %v", err)
+	actor.Decided, actor.DecidedBy = wait.Move.Key(), site.DecidedByElicitation
+	res, err := siteenv.New(f.tool.Service).AddDomain(context.Background(), actor, req)
+	require.NoError(t, err)
+	assert.True(t, res.Public)
+	assert.Equal(t, text, res.DNSInstructions)
+}

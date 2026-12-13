@@ -36,6 +36,9 @@ export interface PersonaDraft {
   // allowSharing is whether the persona's people may share what they own,
   // with a person or to a channel (#2241).
   allowSharing: boolean;
+  // messagePeople is whether the persona's people may send messages and
+  // reports to other people by name (#3044).
+  messagePeople: boolean;
 }
 
 // StatusFilter narrows the API-endpoint operation list.

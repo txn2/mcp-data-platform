@@ -61,6 +61,10 @@ type SiteView struct {
 	// pages address, by environment (#2659); absent when no script is chosen,
 	// and on the Sites list.
 	PagesRouting map[string]*site.Routing `json:"pages_routing,omitempty"`
+	// DNSInstructions is which DNS record a domain of this site needs, in
+	// Markdown (#3045): only for someone who manages the site, on the site's
+	// own page and never the Sites list. Absent when none is saved.
+	DNSInstructions string `json:"dns_instructions,omitempty"`
 	// Permissions is what the caller may do to this site.
 	Permissions sitesvc.Permissions `json:"permissions"`
 	// Traffic is the site's last 24 hours over the environments the caller

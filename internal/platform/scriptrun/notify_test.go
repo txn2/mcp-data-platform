@@ -72,6 +72,28 @@ platform.notify(channel="ops", title="Threshold crossed", body="queue depth 812"
 	}
 }
 
+// A message to people names them in the call and in the run's log, and
+// carries no link to a run page they could not open (#3044).
+func TestPlatformNotify_PeopleInPlaceOfAChannel(t *testing.T) {
+	caller := &notifyCaller{}
+	out, err := ranWith(t, `
+platform.notify(people=["dana@example.com", "Sam Lee"], title="Threshold crossed")
+`, caller)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	args := onlyNotifyCall(t, caller).args
+	if got, _ := args["people"].([]any); len(got) != 2 || got[1] != "Sam Lee" {
+		t.Errorf("people = %v", args["people"])
+	}
+	if _, named := args["channel"]; named || args["link"] != "" {
+		t.Errorf("args = %+v, want no channel and no link", args)
+	}
+	if !strings.Contains(out.Log, "notify: send to dana@example.com, Sam Lee") {
+		t.Errorf("log = %q, want who it went to", out.Log)
+	}
+}
+
 func TestPlatformNotify_AScriptsOwnLinkWins(t *testing.T) {
 	caller := &notifyCaller{}
 	if _, err := ranWith(t, `

@@ -12,22 +12,23 @@ import (
 // collection inside the one tool call, merging the array Items names
 // from every page. How the next page is reached is decided per page from
 // the signal the response carries: a next URL is followed, pinned to the
-// host the walk started on; a cursor is sent back as the query parameter
-// CursorParam names; with neither, and PageParam named, that query
-// parameter is advanced by PageStep until a page has no items.
+// host the walk started on; a cursor is sent back as the parameter
+// CursorParam names; with neither, and PageParam named, that parameter is
+// advanced by PageStep until a page has no items. In says whether those
+// parameters are in the query or in the JSON request body.
 type PaginateInput struct {
 	// Items is the key of the array merged across pages ("data", "items",
 	// "results", "value"), a dotted path to a nested one ("result.items"),
 	// or "$" when the page body is the array. Required: guessing the key
 	// is how a merged result silently becomes a list of envelopes.
 	Items string `json:"items"`
-	// CursorParam is the query parameter a body cursor (next_cursor,
+	// CursorParam is the parameter a body cursor (next_cursor,
 	// nextPageToken, ...) is sent back as. A cursor signal on a page that
 	// names no CursorParam and no PageParam fails the walk.
 	CursorParam string `json:"cursor_param,omitempty"`
-	// PageParam is the query parameter advanced when a page carries no
-	// next signal (?page=N, ?offset=N). Its starting value must be present
-	// in query_params; the first page is requested exactly as given.
+	// PageParam is the parameter advanced when a page carries no next signal
+	// (?page=N, ?offset=N). Its starting value must be present where In says;
+	// the first page is requested exactly as given.
 	PageParam string `json:"page_param,omitempty"`
 	// PageStep is what PageParam is advanced by per page. 1 (the default)
 	// suits ?page=N; the page size suits ?offset=N.
@@ -36,6 +37,10 @@ type PaginateInput struct {
 	// maxMaxPages. Reaching it is reported as stopped_by "max_pages", with
 	// the signal for the next page in `pagination`.
 	MaxPages int `json:"max_pages,omitempty"`
+	// In is where CursorParam and PageParam are: "query" (the default), or
+	// "body" for an operation that pages by a field of its JSON request body
+	// (#3004), where a dotted name reaches a nested field.
+	In string `json:"in,omitempty" enums:"query,body"`
 }
 
 // WalkStats is what a walk reports on the output of both tools, and what
@@ -72,10 +77,9 @@ const itemsRootPath = "$"
 // continued.
 const sourcePageParam = "page_param"
 
-// normalize validates the block against the query the first page is
-// requested with and fills the defaults. The returned copy is what the
-// walk runs on; the caller's input is left as it was sent, for audit.
-func (p PaginateInput) normalize(query map[string]any) (PaginateInput, error) {
+// normalize validates the block and fills the defaults. The returned copy is
+// what the walk runs on; the caller's input is left as it was sent, for audit.
+func (p PaginateInput) normalize() (PaginateInput, error) {
 	if strings.TrimSpace(p.Items) == "" {
 		return p, errors.New("apigateway: paginate.items is required: the key of the array merged across pages, or \"$\" when the page body is the array")
 	}
@@ -91,10 +95,8 @@ func (p PaginateInput) normalize(query map[string]any) (PaginateInput, error) {
 	if p.PageStep == 0 {
 		p.PageStep = 1
 	}
-	if p.PageParam != "" {
-		if _, err := queryInt(query, p.PageParam); err != nil {
-			return p, fmt.Errorf("apigateway: paginate.page_param names %q: %w", p.PageParam, err)
-		}
+	if p.In != "" && p.In != InQuery && p.In != InBody {
+		return p, fmt.Errorf("apigateway: paginate.in is %q: it is \"query\" or \"body\"", p.In)
 	}
 	return p, nil
 }
@@ -108,19 +110,21 @@ func (p PaginateInput) itemsPath() []string {
 	return strings.Split(p.Items, ".")
 }
 
-// queryInt reads the integer a page parameter currently holds. The value
-// must be present: with no starting value there is nothing to advance
-// from, and a guessed 0 or 1 is wrong for half the APIs either way.
-func queryInt(query map[string]any, name string) (int, error) {
-	raw, ok := query[name]
-	if !ok {
-		return 0, errors.New("query_params does not carry it; set the first page's value there")
+// checkStart refuses a page parameter with no whole number to start from.
+// The value must be present: with no starting value there is nothing to
+// advance from, and a guessed 0 or 1 is wrong for half the APIs either way.
+func (p PaginateInput) checkStart(addr Address) error {
+	if p.PageParam == "" {
+		return nil
 	}
-	n, err := strconv.Atoi(ScalarString(firstScalar(raw)))
-	if err != nil {
-		return 0, fmt.Errorf("query_params value %v is not an integer", raw)
+	at := addr.Param(p.PageParam)
+	if at == "" {
+		return fmt.Errorf("apigateway: paginate.page_param names %q: %s does not carry it; set the first page's value there", p.PageParam, addr.Place())
 	}
-	return n, nil
+	if _, err := strconv.Atoi(at); err != nil {
+		return fmt.Errorf("apigateway: paginate.page_param names %q: the value in %s is not an integer: %q", p.PageParam, addr.Place(), at)
+	}
+	return nil
 }
 
 // firstScalar unwraps a repeated query value to its first element so a

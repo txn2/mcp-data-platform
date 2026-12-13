@@ -75,8 +75,8 @@ type Store interface {
 	// most maxDepth hops, each edge once at its shortest distance.
 	Lineage(ctx context.Context, ref string, direction Direction, maxDepth int) ([]Hop, error)
 	// DatasetsByPath returns the references of the datasets of one connection
-	// kind with the given path, one per connection that sees it, ordered by
-	// connection.
+	// kind with the given path, one per connection that sees or once saw it:
+	// those not removed first, each group ordered by connection.
 	DatasetsByPath(ctx context.Context, connectionKind, path string) ([]string, error)
 	// SearchDatasets returns a page of datasets that are not removed and match
 	// the query, with their curation.

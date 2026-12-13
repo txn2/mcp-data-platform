@@ -15,4 +15,5 @@ password encrypted via `FieldEncryptor`, write-only in the API).
 notifications:
   enabled: false        # opt out of email notifications
   digest_hour_utc: 13   # UTC hour (0-23) daily digests are sent
+  people_per_hour: 100  # people one person's messages by name may reach in an hour (#3044)
 ```

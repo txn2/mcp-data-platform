@@ -109,15 +109,26 @@ func stepScript(s Step) string {
 		`;function shown(e){if(!e)return false;const b=e.getBoundingClientRect();return b.width>0&&b.height>0&&getComputedStyle(e).visibility!=="hidden"}})`
 }
 
-// afterSteps puts the page back at its top and resolves once two frames have
-// been painted, so the picture shows what the steps left.
-const afterSteps = `new Promise(r=>{scrollTo(0,0);requestAnimationFrame(()=>requestAnimationFrame(()=>r("")))})`
+// afterSteps puts the page back at x, y and resolves once two frames have been
+// painted, so the picture shows what the steps left.
+func afterSteps(x, y float64) string {
+	const float64Bits = 64
+	num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, float64Bits) }
+	return `new Promise(r=>{scrollTo({left:` + num(x) + `,top:` + num(y) + `,behavior:"instant"});` +
+		`requestAnimationFrame(()=>requestAnimationFrame(()=>r("")))})`
+}
 
 // runSteps does the page's steps in order, waits for what they started to
-// settle, and puts the page back at its top.
+// settle, and puts the page back where it was before them: its top, or where
+// its address's fragment scrolled it (#3034). A step scrolls to what it acts
+// on, which is not part of what it was asked to do.
 func (rs *render) runSteps(ctx context.Context, session string) error {
 	if len(rs.page.Steps) == 0 {
 		return nil
+	}
+	x, y, err := rs.pair(ctx, session, scrolled, "how far it is scrolled")
+	if err != nil {
+		return err
 	}
 	for i, s := range rs.page.Steps {
 		if err := rs.runStep(ctx, session, i+1, s); err != nil {
@@ -127,7 +138,7 @@ func (rs *render) runSteps(ctx context.Context, session string) error {
 	if rs.page.Quiet > 0 {
 		rs.awaitQuiet(ctx)
 	}
-	_, _, err := rs.evaluate(ctx, session, afterSteps)
+	_, _, err = rs.evaluate(ctx, session, afterSteps(x, y))
 	return err
 }
 

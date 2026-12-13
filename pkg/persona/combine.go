@@ -95,6 +95,7 @@ func combine(members []*Persona) *Persona {
 		roles = append(roles, m.Roles...)
 		c.ServiceAccount = c.ServiceAccount || m.ServiceAccount
 		sharing = sharing || m.SharingAllowed()
+		c.MessagePeople = c.MessagePeople || m.MessagingAllowed()
 	}
 	slices.Sort(roles)
 	c.Name = strings.Join(names, NameSeparator)

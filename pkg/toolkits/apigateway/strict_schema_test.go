@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/internal/apischema"
 )
 
 // strictSchemaCase pairs a tool's published input schema with the Go struct its
@@ -25,9 +27,9 @@ type strictSchemaCase struct {
 
 func strictSchemaCases() []strictSchemaCase {
 	return []strictSchemaCase{
-		{ToolInvokeEndpoint, invokeEndpointSchema, InvokeInput{}},
-		{ToolDiscover, discoverSchema, DiscoverInput{}},
-		{exportToolName, apiExportInputSchema, exportInput{}},
+		{ToolInvokeEndpoint, apischema.Invoke, InvokeInput{}},
+		{ToolDiscover, apischema.Discover, DiscoverInput{}},
+		{exportToolName, apischema.Export, exportInput{}},
 	}
 }
 
@@ -93,7 +95,7 @@ func TestAPISchemas_ClosedAndInSyncWithInputStructs(t *testing.T) {
 // tool's OWN argument names are strict, but query_params / headers / body carry
 // the upstream API's namespace and must keep accepting arbitrary keys.
 func TestAPISchemas_NestedMapsStayOpen(t *testing.T) {
-	for _, raw := range []json.RawMessage{invokeEndpointSchema, apiExportInputSchema} {
+	for _, raw := range []json.RawMessage{apischema.Invoke, apischema.Export} {
 		var obj struct {
 			Properties map[string]struct {
 				AdditionalProperties json.RawMessage `json:"additionalProperties"`
@@ -270,7 +272,7 @@ func TestAPITools_ValidArgumentsUnaffected(t *testing.T) {
 		"method": "GET", "path": "/v1/things", "query": "things", "limit": 5,
 		"ranking": "lexical", "path_params": map[string]any{"id": "1"},
 		"query_params": map[string]any{"limit": 1}, "headers": map[string]any{"X-Trace": "t"},
-		"body": map[string]any{"k": "v"}, "timeout_seconds": 5, "decode": "auto",
+		"body": map[string]any{"k": "v"}, "timeout_seconds": 5, "decode": "auto", "select": "data[].id",
 		"name": "things", "description": "d", "tags": []any{"t"},
 		"idempotency_key": "k1", "create_public_link": false, "async": false,
 		"paginate":      map[string]any{"items": "data", "max_pages": 1},

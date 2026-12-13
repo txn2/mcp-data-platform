@@ -156,6 +156,32 @@ describe("CatalogTab dataset page", () => {
     expect(screen.getByText("sarah@example.com")).toBeInTheDocument();
   });
 
+  // #3039: a retired copy says when, and links to the live entry only for a
+  // reader the answer names it to.
+  it("links a retired entry to the live one the reader can reach", () => {
+    const live = "mcp:dataset:(trino,warehouse,analytics.public.daily_sales)";
+    const removed = new Date(new Date().getFullYear(), 0, 4, 12).toISOString();
+    const day = new Date(removed).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    fx.dataset = dataset({ removed_at: removed, live_reference: live });
+    const { unmount } = render(<CatalogTab />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      `This copy was retired on ${day}. The live entry is analytics.public.daily_sales on warehouse.`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "analytics.public.daily_sales on warehouse" }));
+    expect(new URLSearchParams(window.location.search).get("ref")).toBe(live);
+    unmount();
+
+    fx.dataset = dataset({ removed_at: "2024-12-04T12:00:00Z" });
+    render(<CatalogTab />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^This copy was retired on .*2024\.$/);
+    expect(screen.queryByText(/live entry/)).toBeNull();
+  });
+
+  it("says nothing of retirement for a live entry", () => {
+    render(<CatalogTab />);
+    expect(screen.queryByText(/was retired on/)).toBeNull();
+  });
+
   it("lists columns in their table order", () => {
     render(<CatalogTab />);
     const cells = screen.getAllByRole("row").map((r) => within(r).queryAllByRole("cell")[0]?.textContent);

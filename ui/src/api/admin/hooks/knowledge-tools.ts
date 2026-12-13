@@ -7,6 +7,7 @@ import {
 import { apiFetch } from "../client";
 import type {
   InsightListResponse,
+  InsightPagesResponse,
   InsightStats,
   ToolSchemaMap,
   ToolCallRequest,
@@ -64,6 +65,18 @@ export function useInsightStats(options?: { enabled?: boolean }) {
     // Gated off for callers without review access (the stats endpoint is
     // admin-scoped), so a non-reviewer never fires a 403 just to size a badge.
     enabled: options?.enabled ?? true,
+  });
+}
+
+/** The knowledge pages one insight could change (#3042), read when the insight
+ * is opened: finding them embeds the insight's text. */
+export function useInsightPages(insightId: string) {
+  return useQuery({
+    queryKey: ["knowledge", "insights", "candidate-pages", insightId],
+    queryFn: () =>
+      apiFetch<InsightPagesResponse>(
+        `/knowledge/insights/${encodeURIComponent(insightId)}/candidate-pages`,
+      ),
   });
 }
 

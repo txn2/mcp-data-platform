@@ -43,6 +43,7 @@ type Draft struct {
 	Portal                    *persona.PortalAccess  `json:"portal,omitempty"`
 	External                  bool                   `json:"external,omitempty"`
 	AllowSharing              *bool                  `json:"allow_sharing,omitempty"`
+	MessagePeople             bool                   `json:"message_people,omitempty"`
 }
 
 // Persona is the draft as the registry would hold it.
@@ -63,7 +64,7 @@ func (d Draft) Persona() *persona.Persona {
 			AgentInstructionsSuffix: d.AgentInstructionsSuffix, AgentInstructionsOverride: d.AgentInstructionsOverride,
 		},
 		Priority: d.Priority, ServiceAccount: d.ServiceAccount, Portal: portal,
-		External: d.External, AllowSharing: d.AllowSharing,
+		External: d.External, AllowSharing: d.AllowSharing, MessagePeople: d.MessagePeople,
 	}
 }
 
@@ -77,6 +78,8 @@ type Config struct {
 	RoleMapping map[string]string
 	// ExcludedFromCalls is calls.exclude_personas.
 	ExcludedFromCalls []string
+	// PeoplePerHour is the cap on messages to people, reported as it is.
+	PeoplePerHour int
 	// Inventory reads what the deployment serves now.
 	Inventory func(ctx context.Context) Inventory
 	// DB holds the references; nil reports none.
@@ -101,7 +104,7 @@ func (s *Service) Report(ctx context.Context, p *persona.Persona) (Report, error
 		Persona: p, Admin: s.isAdmin(p), Others: s.cfg.Personas.All(),
 		RoleMapping: s.cfg.RoleMapping, ExcludedFromCalls: s.cfg.ExcludedFromCalls,
 	}, inv)
-	report.AdminPersona = s.cfg.AdminPersona
+	report.AdminPersona, report.PeoplePerHour = s.cfg.AdminPersona, s.cfg.PeoplePerHour
 	refs, unscoped, err := s.readReferences(ctx, p)
 	report.References, report.Unscoped = refs, unscoped
 	return report, err

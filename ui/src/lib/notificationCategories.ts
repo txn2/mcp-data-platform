@@ -14,6 +14,7 @@ export const NOTIFICATION_CATEGORIES: { value: string; label: string; plural: st
   { value: "review_queue", label: "Knowledge review", plural: "Knowledge review" },
   { value: "verification", label: "Verification", plural: "Verification" },
   { value: "channel", label: "Channel", plural: "Channels" },
+  { value: "message", label: "Message", plural: "Messages" },
   { value: "account", label: "Account", plural: "Account" },
 ];
 

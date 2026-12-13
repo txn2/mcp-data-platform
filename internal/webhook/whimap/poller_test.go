@@ -382,8 +382,8 @@ func TestPoll_LimitsAndFailures(t *testing.T) {
 	require.NoError(t, newPoller(f).Poll(ctx, small))
 	var pl Payload
 	require.NoError(t, json.Unmarshal(f.events(t)[0].Payload, &pl))
-	assert.Contains(t, pl.BodySkipped, "max_message_bytes")
-	assert.Empty(t, f.files, "an oversized message saves nothing")
+	assert.Contains(t, pl.BodySkipped, "max_message_bytes", "the text kept is cut at the limit, and says so")
+	assert.Len(t, f.files, 1, "the attachment of a message over the limit is saved (#3038)")
 
 	tiny := srv.source("app-pw")
 	tiny.Config.IMAP.MaxAttachmentBytes = 2

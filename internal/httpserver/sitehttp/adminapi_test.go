@@ -233,6 +233,7 @@ func TestAdmin_Settings(t *testing.T) {
 func TestAdmin_SaveSettings(t *testing.T) {
 	t.Run("stores the domain as a request's Host names it, and applies it", func(t *testing.T) {
 		f := newAdmin(t)
+		f.mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(sql.ErrNoRows)
 		f.mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, sqlmock.AnyArg(), adminEmail).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		f.expectSavedSettings(siteconfig.Settings{PagesDomain: "saved.example.net"})
@@ -252,6 +253,7 @@ func TestAdmin_SaveSettings(t *testing.T) {
 		{"not JSON", `{`, http.StatusBadRequest, "not valid JSON"},
 		{"holding the portal", `{"pages_domain":"example.com"}`, http.StatusUnprocessableEntity, "holds the portal's host"},
 		{"not a DNS name", `{"pages_domain":"*.example.net"}`, http.StatusUnprocessableEntity, "sites.pages_domain"},
+		{"DNS instructions over the limit", `{"dns_instructions":"` + strings.Repeat("x", 4001) + `"}`, http.StatusUnprocessableEntity, "DNS instructions can be at most 4,000 characters"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -264,9 +266,38 @@ func TestAdmin_SaveSettings(t *testing.T) {
 	}
 	t.Run("a write that fails says nothing of why", func(t *testing.T) {
 		f := newAdmin(t)
+		f.mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(sql.ErrNoRows)
 		f.mock.ExpectExec("INSERT INTO platform_settings").WillReturnError(errors.New("pq: 10.1.2.3 refused"))
 		rec := f.do(t, http.MethodPut, adminSettings, `{"pages_domain":"saved.example.net"}`)
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.NotContains(t, rec.Body.String(), secretText)
 	})
+}
+
+// #3045: the administrators' list of domains and the domain they add carry the
+// DNS instructions, for a site and an application, and neither has the field
+// when none is saved.
+func TestAdmin_DNSInstructions(t *testing.T) {
+	const text = "a CNAME to edge.example.net"
+	for _, saved := range []string{text, ""} {
+		f := newAdmin(t)
+		f.rt.Live.Set(siteconfig.Config{PagesDomain: pagesDomain, DNSInstructions: saved})
+		f.expectDomains()
+		f.expectSites()
+		list := f.do(t, http.MethodGet, adminDomains, "")
+		require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+		added := []*httptest.ResponseRecorder{
+			list,
+			f.do(t, http.MethodPost, adminDomains, `{"hostname":"www.client.example","site":"`+siteName+`","environment":"prod"}`),
+			f.do(t, http.MethodPost, adminDomains, `{"hostname":"shop.client.example","application":"shop"}`),
+		}
+		for _, rec := range added {
+			got := decodeBody[map[string]any](t, rec)
+			if saved == "" {
+				assert.NotContains(t, got, "dns_instructions")
+				continue
+			}
+			assert.Equal(t, text, got["dns_instructions"], rec.Body.String())
+		}
+	}
 }

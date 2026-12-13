@@ -93,6 +93,8 @@ export interface WebhookIMAP {
   poll_seconds?: number;
   max_message_bytes?: number;
   max_attachment_bytes?: number;
+  /** The most read of one message larger than max_message_bytes (#3038). */
+  max_total_bytes?: number;
 }
 
 /** WebhookIMAPFolder is one folder of an imap source as its polls left it. */

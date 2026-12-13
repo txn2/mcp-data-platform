@@ -14,6 +14,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"slices"
 	"strconv"
@@ -252,6 +253,9 @@ type Envelope struct {
 	Arrived     time.Time
 	Header      []byte
 	Attachments []Attachment
+	// leaves are the message's parts as the server described them, none when
+	// it was read without its structure.
+	leaves []leaf
 }
 
 // headerSection is BODY.PEEK[HEADER]: the header block, without setting \Seen.
@@ -340,14 +344,14 @@ func (u *unreadableError) Error() string { return u.err.Error() }
 // that fails.
 func (s *Session) fatal(err error) error {
 	if s.ctx != nil && s.ctx.Err() != nil {
-		return fmt.Errorf("imapmail: fetching headers from %s: %w", s.examined, err)
+		return fmt.Errorf("imapmail: fetching from %s: %w", s.examined, err)
 	}
 	var status *imap.Error
 	if errors.As(err, &status) && !s.closed() {
-		return fmt.Errorf("imapmail: fetching headers from %s: %w", s.examined, err)
+		return fmt.Errorf("imapmail: fetching from %s: %w", s.examined, err)
 	}
 	if rerr := s.recover(err); rerr != nil {
-		return fmt.Errorf("imapmail: fetching headers from %s: %w; %w", s.examined, err, rerr)
+		return fmt.Errorf("imapmail: fetching from %s: %w; %w", s.examined, err, rerr)
 	}
 	return nil
 }
@@ -379,12 +383,14 @@ func (s *Session) fetchHeaders(uids []uint32, withStructure bool) ([]Envelope, e
 	}
 	out := make([]Envelope, 0, len(msgs))
 	for _, m := range msgs {
+		leaves := leavesOf(m.BodyStructure)
 		out = append(out, Envelope{
 			UID:         uint32(m.UID),
 			Size:        m.RFC822Size,
 			Arrived:     m.InternalDate,
 			Header:      m.FindBodySection(headerSection),
-			Attachments: attachmentsOf(m.BodyStructure),
+			Attachments: attachmentsOf(leaves),
+			leaves:      leaves,
 		})
 	}
 	slices.SortFunc(out, func(a, b Envelope) int { return int(a.UID) - int(b.UID) })
@@ -397,7 +403,12 @@ var wholeSection = &imap.FetchItemBodySection{Peek: true} //nolint:gochecknoglob
 // ErrNoSuchMessage is the refusal of a UID the folder does not hold.
 var ErrNoSuchMessage = errors.New("imapmail: no message with that uid in the folder")
 
-// Whole fetches one message, refusing it when it is larger than limit bytes.
+// ErrMessageTooLarge is the refusal of a message larger than the limit asked
+// for, by its declared size or by what the server sent.
+var ErrMessageTooLarge = errors.New("over max_message_bytes")
+
+// Whole fetches one message, refusing it when it is larger than limit bytes; 0
+// is no limit. No more than limit is held, whatever size the server declared.
 func (s *Session) Whole(uid uint32, limit int64) ([]byte, error) {
 	set := imap.UIDSetNum(imap.UID(uid))
 	sized, err := s.c.Fetch(set, &imap.FetchOptions{UID: true, RFC822Size: true}).Collect()
@@ -408,16 +419,52 @@ func (s *Session) Whole(uid uint32, limit int64) ([]byte, error) {
 		return nil, ErrNoSuchMessage
 	}
 	if limit > 0 && sized[0].RFC822Size > limit {
-		return nil, fmt.Errorf("imapmail: message %d is %d bytes, over the connection's max_message_bytes (%d)", uid, sized[0].RFC822Size, limit)
+		return nil, fmt.Errorf("imapmail: message %d is %d bytes: %w (%d)", uid, sized[0].RFC822Size, ErrMessageTooLarge, limit)
 	}
-	msgs, err := s.c.Fetch(set, &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{wholeSection}}).Collect()
+	raw, err := s.literal(set, limit)
 	if err != nil {
 		return nil, fmt.Errorf("imapmail: reading message %d: %w", uid, err)
 	}
-	if len(msgs) == 0 {
+	return raw, nil
+}
+
+// literal fetches the one message in set whole, holding at most limit bytes.
+func (s *Session) literal(set imap.UIDSet, limit int64) ([]byte, error) {
+	cmd := s.c.Fetch(set, &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{wholeSection}})
+	var (
+		raw  []byte
+		over bool
+	)
+	for msg := cmd.Next(); msg != nil; msg = cmd.Next() {
+		for item := msg.Next(); item != nil; item = msg.Next() {
+			b, ok := item.(imapclient.FetchItemDataBodySection)
+			if !ok || b.Literal == nil || raw != nil || !b.MatchCommand(wholeSection) {
+				continue
+			}
+			raw, over = upTo(b.Literal, limit)
+		}
+	}
+	switch err := cmd.Close(); {
+	case err != nil:
+		return nil, err //nolint:wrapcheck // the caller names the message
+	case over:
+		return nil, ErrMessageTooLarge
+	case raw == nil:
 		return nil, ErrNoSuchMessage
 	}
-	return msgs[0].FindBodySection(wholeSection), nil
+	return raw, nil
+}
+
+// upTo reads a literal, at most limit bytes of it when there is a limit, and
+// reports whether it is larger than that.
+func upTo(lit imap.LiteralReader, limit int64) (raw []byte, over bool) {
+	src := io.Reader(lit)
+	if limit > 0 {
+		over = lit.Size() > limit
+		src = io.LimitReader(src, limit)
+	}
+	raw, _ = io.ReadAll(src) // a failed read ends the connection, which Close reports
+	return raw, over
 }
 
 func uidSet(uids []uint32) imap.UIDSet {
@@ -428,29 +475,15 @@ func uidSet(uids []uint32) imap.UIDSet {
 	return imap.UIDSetNum(u...)
 }
 
-// attachmentsOf lists the parts of a body structure that are files.
-func attachmentsOf(bs imap.BodyStructure) []Attachment {
+// attachmentsOf lists the parts that are files.
+func attachmentsOf(leaves []leaf) []Attachment {
 	out := []Attachment{}
-	if bs == nil {
-		return out
+	for _, l := range leaves {
+		if l.attachment {
+			a := l.file
+			a.Index = len(out)
+			out = append(out, a)
+		}
 	}
-	bs.Walk(func(_ []int, p imap.BodyStructure) bool {
-		sp, ok := p.(*imap.BodyStructureSinglePart)
-		if !ok {
-			return true
-		}
-		name := sp.Filename()
-		disp := sp.Disposition()
-		if name == "" && (disp == nil || !strings.EqualFold(disp.Value, "attachment")) {
-			return true
-		}
-		out = append(out, Attachment{
-			Index:       len(out),
-			Name:        safeFilename(name, sp.MediaType()),
-			ContentType: sp.MediaType(),
-			Size:        int64(sp.Size),
-		})
-		return true
-	})
 	return out
 }

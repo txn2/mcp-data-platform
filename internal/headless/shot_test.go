@@ -20,6 +20,9 @@ func sized(w, h int, shot func(call) answer) func(call) answer {
 			if c.Params["expression"] == measure {
 				return ok(map[string]any{"result": map[string]any{"value": []int{w, h}}})
 			}
+			if c.Params["expression"] == scrolled {
+				return ok(map[string]any{"result": map[string]any{"value": []int{0, 0}}})
+			}
 			return ok(map[string]any{"result": map[string]any{"value": ""}})
 		},
 		"Page.captureScreenshot": shot,
@@ -47,6 +50,47 @@ func TestShot_MeasuresThePageAndCapturesToItsFoot(t *testing.T) {
 	}
 }
 
+// TestShot_AScrolledPageIsTakenWhereItIs holds #3034: an address's fragment
+// scrolls the page, and the picture of its screen starts where it is scrolled
+// to, while one of the whole page starts at its top.
+func TestShot_AScrolledPageIsTakenWhereItIs(t *testing.T) {
+	for name, c := range map[string]struct {
+		page   Page
+		x, y   float64
+		beyond bool
+	}{
+		"the screen":        {Page{}, 12, 1500, false},
+		"the whole page":    {Page{FullHeight: 5000}, 0, 0, true},
+		"an output width":   {Page{OutputWidth: 640}, 12, 1500, true},
+		"a region":          {Page{Clip: &Rect{X: 3, Y: 4, Width: 5, Height: 6}}, 3, 4, true},
+		"after steps taken": {Page{Steps: []Step{{Action: StepClick, Selector: "#b"}}}, 12, 1500, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := looking(1280, 3000, nil, nil)
+			p := c.page
+			p.Address, p.Ready, p.Width, p.Height = "/#mid", "x", 1280, 800
+			_, calls, err := shotOf(t, func(cl call) answer {
+				if cl.Params["expression"] == scrolled {
+					return ok(map[string]any{"result": map[string]any{"value": []float64{12, 1500}}})
+				}
+				return base(cl)
+			}, p)
+			require.NoError(t, err)
+			params := find(t, calls, "Page.captureScreenshot", "page1").Params
+			clip, _ := params["clip"].(map[string]any)
+			assert.InDelta(t, c.x, clip["x"], 0)
+			assert.InDelta(t, c.y, clip["y"], 0)
+			assert.Equal(t, c.beyond, params["captureBeyondViewport"])
+			if len(p.Steps) > 0 {
+				assert.True(t, slices.ContainsFunc(calls, func(cl call) bool {
+					expr, _ := cl.Params["expression"].(string)
+					return strings.Contains(expr, `scrollTo({left:12,top:1500,behavior:"instant"})`)
+				}), "the steps leave the page where the fragment put it")
+			}
+		})
+	}
+}
+
 func TestShot_ALargePictureIsAJPEG(t *testing.T) {
 	large := base64.StdEncoding.EncodeToString(make([]byte, maxPNG+1))
 	fb := newFakeBrowser(t, sized(10, 10, func(c call) answer {
@@ -70,6 +114,12 @@ func TestShot_Failures(t *testing.T) {
 		"refused":       sized(1, 1, func(call) answer { return refused("no") }),
 		"not measured":  happy(map[string]func(call) answer{"Runtime.evaluate": func(c call) answer { return pick(c.Params["expression"] == measure) }}),
 		"scale refused": nil,
+		"not told how far it is scrolled": func(c call) answer {
+			if c.Params["expression"] == scrolled {
+				return refused("no")
+			}
+			return sized(1, 1, func(call) answer { return ok(map[string]any{"data": shot}) })(c)
+		},
 	} {
 		p := page
 		if name == "scale refused" {

@@ -850,9 +850,10 @@ export MCP_PLATFORM_NOTIFY_PURGE_INTERVAL="${MCP_PLATFORM_NOTIFY_PURGE_INTERVAL:
 # window and the nightly failed with a server still starting.
 # make verify's embed-clean empties the portal and tile page the server embeds;
 # a server compiled from an empty embed draws no tile (#2548). This builds them
-# when they are missing and does nothing otherwise; air runs it before each
-# rebuild too (dev/.air.toml).
-bash scripts/dev-embed.sh || fail "The portal the server embeds did not build (make frontend-build)"
+# when they are missing or older than the portal's sources, and does nothing
+# otherwise; air runs it before each rebuild too (dev/.air.toml), where only a
+# missing one is built.
+DEV_EMBED_FRESH=1 bash scripts/dev-embed.sh || fail "The portal the server embeds did not build (make frontend-build)"
 info "Compiling the server..."
 # Every dev build goes through scripts/dev-build.sh, which stamps the commit
 # both replicas name as their build (#2727).

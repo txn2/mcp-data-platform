@@ -61,6 +61,8 @@ A resource folder is linked as `<scope>/<scope id>/<path>`, or `global/<path>` f
 
 ### Used by this project's work
 
+On the Overview this is a table like the sections above it (#3047), one row for each thing used, with three columns: **Name**, **Type** and **Used by**. A connection's type carries its kind (**Connection · Trino**, **Connection · S3**), so two connections of one name are told apart. It is sorted by type until a heading is chosen, and choosing the same heading again reverses it. A name opens that item's page, and each name under **Used by** opens that work. **Find in this project** narrows it by name, type or the work using it, and its chevron collapses it for that project and reader, as with the other sections. What the reader cannot open is a count at the foot, **3 more you cannot open**, with no names.
+
 A project's work uses things the project may not link: the webhook source an automation's webhook handler names, the connection a call handler watches or a script calls, the tables an automation's runs read, an application's webhook source parts and its database connection, and what its scripts use. The platform works this out from what it records (#2996); a site declares nothing it uses. Each connection the work uses is named by its kind and name (#2999): a `platform.query` reaches a Trino connection or an application database, a call handler or a `platform.call` the kind of the tool it names, so a Trino `warehouse` is never listed as an S3 connection of the same name; a connection reached by a computed tool name is listed under every kind of that name. `manage_project get` and `GET /api/v1/portal/projects/{id}/uses` return it as `uses`: `unlinked`, each dependency the project does not link with the work using it, and `hidden`, how many more the reader cannot open. A dependency the reader cannot open is counted and never named, on the dependency list and on each work item (`uses`, `uses_hidden`). The project read itself, `GET /api/v1/portal/projects/{id}`, leaves `uses` out (#3000): the page shows its header, tabs, brief and linked work from that read, and **Used by this project's work** arrives from its own request, saying it is being worked out until then.
 
 The project read answers in one pass per kind (#3000): each kind's links are read at once, assets, collections, Resources files and automations each in one statement, and every kind at the same time; the reader's connections are listed once per read however many connections it looks up; and the sub-projects and related projects are read from the project's own children and relations. A linked asset or collection that has been deleted is counted as one the reader cannot open, as the portal reads it as gone.
@@ -81,11 +83,22 @@ The filter for items in no project, and a list grouped by project, act on the ro
 
 ## Knowledge and Resources
 
-A project's knowledge pages are ordinary knowledge pages that also carry the project's id. Only people who can open the project can read them, including through search. The Knowledge tab lists the brief first, then the project's other pages. Members and Leads add pages there.
+A project's knowledge pages are ordinary knowledge pages that also carry the project's id. Only people who can open the project can read them, including through search.
+
+The **Knowledge** tab lists the pages beside the one being read (#3048):
+
+- The brief is first, and the project's other pages follow, each under the page it was placed in. A page with pages under it has a chevron that folds them away.
+- **Linked pages** are the knowledge pages linked to the project that are not its own. Only those the reader can open are listed.
+- **Find a page** narrows both lists by title.
+- On a phone the list folds into one button that names the page being read.
+
+A link in a page to a knowledge page, an asset or a resource opens where the page was, with the project's header, tabs and page list still there. It works as it does in the brief on the Overview: **Back** and the browser's Back return one page at a time, the trail lists the pages opened, and its first entry is the page the reader started from, whichever page that was. Reloading, or sending someone the address, shows the same page and trail. A link to any other portal page opens that page, and its Back returns to the page being read. A Member or Lead can **Edit** one of the project's own pages wherever they reached it, and saving returns to it with the trail as it was.
+
+A reference in a page reads as the item's name, on the Knowledge tab, in the Overview's brief and in a page opened from either. One the reader cannot open keeps the words its author gave the link, or reads **an item you cannot open**, and never shows a name or an id. Opening its address says **You cannot open this page, or it no longer exists.**
 
 Each project has a Resources folder of scope `project` (#2989). It is in Resources like any library: **Resources › Projects** lists a folder for each project the reader is on, where folders, preview, upload, move, rename and delete work as in any library, Leads and Members writing and Viewers reading. The project's **Resources** tab is the same Resources browser, opened at that folder, with **Open in Resources** beside it. Below it, **From other libraries** lists the files and folders linked to the project from anywhere, each where it lives; **Add from my libraries** links more. In Resources, **Add to project...** on a file's menu or the selection bar links files to projects without copying them, and a file's details list its projects.
 
-New pages from a project's Knowledge tab ask only for a title and open in the platform's knowledge editor, inside the project; **Edit** on a project page opens the same editor in place, and saving returns to reading the page (#2991). A project page is changed and deleted only by the project's Leads and Members (and administrators): a Viewer, who reads it, is refused a save or delete through every knowledge page route, with "this page belongs to a project, whose pages are changed by its Leads and Members". Knowledge filtered to a project lists the project's own pages first. A change to a project or its team takes effect at once on every replica: each replica holds who reaches which project for a few seconds, and a change is announced on the `projects_changed` channel so every replica drops what it held. Its resources have addresses of the form `mcp://project/<project id>/<path>`. When a project is deleted, its pages are soft-deleted. Its Resources stay, and administrators can move them.
+New pages from a project's Knowledge tab ask for a title and, under **Under**, the project page to place it beneath (none places it at the top level), and open in the platform's knowledge editor, inside the project; **Edit** on a project page opens the same editor in place, and saving returns to reading the page (#2991). A project page is changed and deleted only by the project's Leads and Members (and administrators): a Viewer, who reads it, is refused a save or delete through every knowledge page route, with "this page belongs to a project, whose pages are changed by its Leads and Members". Knowledge filtered to a project lists the project's own pages first. A change to a project or its team takes effect at once on every replica: each replica holds who reaches which project for a few seconds, and a change is announced on the `projects_changed` channel so every replica drops what it held. Its resources have addresses of the form `mcp://project/<project id>/<path>`. When a project is deleted, its pages are soft-deleted. Its Resources stay, and administrators can move them.
 
 ## Site access for the team
 
@@ -123,7 +136,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `items` | Linked work, narrowed by `kind` and `query`; `include_sub_projects` adds the sub-projects' work, each item under the nearest project linking it |
 | `link`, `unlink` | `kind` and `item`, or `items`, a list of `{kind, item}` (at most 200) applied in one call that answers `applied` and `skipped`, each skipped item with its reason (#3002); kinds include `webhook_source` (administrators only) and `dataset`. An automation may be named by its id, its `mcp:script:` reference or its exact name (a name two owners share is refused naming them); a resource folder by `<scope>/<scope id>/<path>`, or by its plain path with `scope` and `scope_id` |
 | `relate`, `unrelate` | `other`, with an optional `label` |
-| `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`) |
+| `knowledge`, `read_page`, `add_page` | The project's pages (`page`, `title`, `body`). For `add_page`, `page` is the page to place the new one under, which has to be one of the project's own (#3048) |
 | `fields` | The fields an administrator defined |
 | `projects_of` | The projects that link one `kind` and `item` |
 
@@ -138,7 +151,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `GET /api/v1/portal/projects/{id}/uses` | What the project's work uses that it does not link, read apart from the project (#3000) |
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
-| `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages |
+| `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages. A `POST` with `parent_page_id` places the page under another of the project's own; any other id is refused (#3048) |
 | `GET /api/v1/portal/project-fields` | The defined fields |
 | `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
 | `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990) |

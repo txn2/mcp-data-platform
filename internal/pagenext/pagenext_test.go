@@ -4,6 +4,8 @@ import (
 	"maps"
 	"reflect"
 	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
 )
 
 func params(names ...string) []Param {
@@ -215,5 +217,62 @@ func TestCut_DefaultsAndErrors(t *testing.T) {
 	offset, _ := Detect(params("offset"))
 	if _, _, err := offset.Cut(map[string]any{"offset": []any{1, 2}}, 10, 5); err == nil {
 		t.Error("Cut with a two-value offset reported no error")
+	}
+}
+
+func TestDetectBody(t *testing.T) {
+	search := `
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /search:
+    post:
+      requestBody:
+        content:
+          application/json; charset=utf-8:
+            schema:
+              allOf:
+                - {$ref: "#/components/schemas/Paged"}
+                - {type: object, properties: {q: {type: string}}}
+      responses: {"200": {description: ok}}
+  /analytics:
+    post:
+      requestBody: {content: {application/vnd.api+json: {schema: {type: object, properties: {startRow: {type: integer}, rowLimit: {type: integer}, startDate: {type: string}}}}}}
+      responses: {"200": {description: ok}}
+  /dated:
+    post:
+      requestBody: {content: {application/json: {schema: {type: object, properties: {start: {type: string}, limit: {type: integer}, cursor: {type: string}}}}}}
+      responses: {"200": {description: ok}}
+  /form:
+    post:
+      requestBody: {content: {application/x-www-form-urlencoded: {schema: {type: object, properties: {offset: {type: integer}}}}}}
+      responses: {"200": {description: ok}}
+  /none:
+    post: {responses: {"200": {description: ok}}}
+components:
+  schemas:
+    Paged: {type: object, allOf: [{$ref: "#/components/schemas/Paged"}], properties: {offset: {type: integer, default: 5}, limit: {type: integer}}}
+`
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(search))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path string
+		want Plan
+	}{
+		{"/search", Plan{Style: StyleOffset, Offset: Param{Name: "offset", Default: "5"}, Size: Param{Name: "limit"}, InBody: true}},
+		{"/analytics", Plan{Style: StyleOffset, Offset: Param{Name: "startRow"}, Size: Param{Name: "rowLimit"}, InBody: true}},
+		{"/dated", Plan{Style: StyleCursor, Cursor: Param{Name: "cursor", Text: true}, Size: Param{Name: "limit"}, InBody: true}},
+		{"/form", Plan{}},
+		{"/none", Plan{}},
+	} {
+		got, ok := DetectBody(FromRequestBody(doc.Paths.Value(tc.path).Post.RequestBody))
+		if !reflect.DeepEqual(got, tc.want) || ok != (tc.want.Style != "") {
+			t.Errorf("%s: plan = %+v, %v; want %+v", tc.path, got, ok, tc.want)
+		}
+	}
+	if _, next, err := (Plan{Style: StyleOffset, Offset: Param{Name: "offset"}}).Cut(map[string]any{"offset": nil}, 10, 4); err != nil || next["offset"] != 4 {
+		t.Errorf("an offset sent as null: next %v, err %v; want it read as not sent", next, err)
 	}
 }

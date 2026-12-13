@@ -77,14 +77,14 @@ func TestPathAddress_ParamsRoundTrip(t *testing.T) {
 	if got := a.Param("missing"); got != "" {
 		t.Errorf("Param(missing) = %q", got)
 	}
-	a.SetParam("cursor", "abc")
+	setParam(t, a, "cursor", "abc")
 	if a.Target().Query["cursor"] != "abc" {
 		t.Errorf("query = %v", a.Target().Query)
 	}
 	// A nil query still accepts a parameter, and a nil ValidatePath accepts
 	// every path.
 	b, _ := newPathAddress(AddressSpec{BaseURL: "https://api.example.com"})
-	b.SetParam("cursor", "x")
+	setParam(t, b, "cursor", "x")
 	if b.Target().Query["cursor"] != "x" {
 		t.Errorf("query = %v", b.Target().Query)
 	}
@@ -103,7 +103,7 @@ func TestFetchAddress(t *testing.T) {
 	if _, ok := a.(*fetchAddress); !ok {
 		t.Fatalf("picked %T", a)
 	}
-	a.SetParam("cursor", "c2")
+	setParam(t, a, "cursor", "c2")
 	if got := a.Param("cursor"); got != "c2" {
 		t.Errorf("Param = %q", got)
 	}
@@ -234,11 +234,11 @@ func TestNextPage_Precedence(t *testing.T) {
 }
 
 func TestPaginateInput_Normalize(t *testing.T) {
-	p, err := PaginateInput{Items: "data"}.normalize(nil)
+	p, err := PaginateInput{Items: "data"}.normalize()
 	if err != nil || p.MaxPages != defaultMaxPages || p.PageStep != 1 {
 		t.Errorf("defaults = %+v err %v", p, err)
 	}
-	p, _ = PaginateInput{Items: "data", MaxPages: 99999}.normalize(nil)
+	p, _ = PaginateInput{Items: "data", MaxPages: 99999}.normalize()
 	if p.MaxPages != maxMaxPages {
 		t.Errorf("max_pages clamp = %d", p.MaxPages)
 	}
@@ -252,10 +252,11 @@ func TestPaginateInput_Normalize(t *testing.T) {
 		{"negative page_step", PaginateInput{Items: "data", PageStep: -1}, nil, "must be positive"},
 		{"page_param without start", PaginateInput{Items: "data", PageParam: "page"}, nil, "query_params does not carry it"},
 		{"page_param not integer", PaginateInput{Items: "data", PageParam: "page"}, map[string]any{"page": "x"}, "is not an integer"},
+		{"a place it does not know", PaginateInput{Items: "data", In: "header"}, nil, `paginate.in is "header"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := tc.in.normalize(tc.query)
+			_, err := New(Options{Paginate: tc.in, Address: AddressSpec{BaseURL: "https://api.example.com", Query: tc.query}})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v; want %q", err, tc.want)
 			}
@@ -267,7 +268,10 @@ func TestPaginateInput_Normalize(t *testing.T) {
 	if got := (PaginateInput{Items: "$"}).itemsPath(); got != nil {
 		t.Errorf("itemsPath($) = %v", got)
 	}
-	if _, err := (PaginateInput{Items: "data", PageParam: "offset", PageStep: 100}).normalize(map[string]any{"offset": float64(0)}); err != nil {
+	if _, err := New(Options{
+		Paginate: PaginateInput{Items: "data", PageParam: "offset", PageStep: 100},
+		Address:  AddressSpec{BaseURL: "https://api.example.com", Query: map[string]any{"offset": float64(0)}},
+	}); err != nil {
 		t.Errorf("a numeric starting value refused: %v", err)
 	}
 }
@@ -299,5 +303,12 @@ func TestFinalCursor(t *testing.T) {
 	}
 	if got := FinalCursor(&PaginationInfo{NextCursor: "c"}); got != "c" {
 		t.Errorf("cursor = %q", got)
+	}
+}
+
+func setParam(t *testing.T, a Address, name string, value any) {
+	t.Helper()
+	if err := a.SetParam(name, value); err != nil {
+		t.Fatal(err)
 	}
 }

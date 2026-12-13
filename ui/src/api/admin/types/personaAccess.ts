@@ -110,6 +110,10 @@ export interface EffectiveAccess {
   scratch: ScratchAccess[];
   portal: { stored: PortalAccess; effective: PortalAccess; capped_by_external: string[] };
   sharing: boolean;
+  /** May send messages and reports to other people by name (#3044). */
+  message_people: boolean;
+  /** How many people one person's messages may reach in an hour, whatever the persona. */
+  people_per_hour: number;
   resource_scopes: string[];
   references: PersonaReferences;
   unscoped: {

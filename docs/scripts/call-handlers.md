@@ -114,7 +114,9 @@ writes, the caller, the persona and the time.
 - **Messages**: `platform.notify` in a policy or transform queues the message (at
   most 5 per call) and the platform sends it once the call has been answered,
   held or refused, as the handler's run identity. A test or the test panel sends
-  nothing.
+  nothing. Since it is sent after the call, a message the platform refuses, such
+  as one to `people` that names nobody, is reported in the server's log and not
+  to the handler.
 
 The built-in examples `policy-rate-limit` and `policy-business-hours` are worked
 policies with typed parameters (`manage_script help`).

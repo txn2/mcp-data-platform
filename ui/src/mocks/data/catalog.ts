@@ -245,7 +245,15 @@ function names(d: StoredDataset): Record<string, string> {
   return out;
 }
 
+// RETIRED is a copy of the daily sales table its connection no longer sees
+// (#3039). A search leaves it out; a link to it still opens it.
+const RETIRED = ds("acme-legacy", "analytics.public.daily_sales");
+
 export function getDataset(ref: string): Dataset | undefined {
+  if (ref === RETIRED) {
+    const live = getDataset(ds("acme-warehouse", "analytics.public.daily_sales"));
+    return live && { ...live, id: ref, reference: ref, removed_at: T0, live_reference: live.reference, upstream: [], downstream: [], writable: false };
+  }
   const d = datasets.find((x) => x.reference === ref);
   if (!d) return undefined;
   return {

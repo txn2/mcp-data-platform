@@ -596,6 +596,7 @@ audit:
 # notifications:
 #   enabled: true
 #   digest_hour_utc: 13   # UTC hour (0-23) daily digest emails are sent
+#   people_per_hour: 100  # people one person's messages by name may reach in an hour
 
 # API Gateway embedding job queue (the worker that turns spec
 # uploads into the per-operation vectors semantic / hybrid

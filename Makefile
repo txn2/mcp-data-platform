@@ -149,15 +149,15 @@ test-realdb:
 	finish() { \
 		if [ -n "$$sampler" ]; then kill -TERM $$sampler 2>/dev/null; wait $$sampler 2>/dev/null || true; cat "$$report"; fi; \
 		rm -f "$$report"; \
-		docker rm -f $(REALDB_PG_CONTAINER) >/dev/null 2>&1 || true; \
-		for img in $(REALDB_APPDB_IMAGES); do docker rm -f $(REALDB_APPDB_CONTAINER)-$${img%%=*} >/dev/null 2>&1 || true; done; \
+		docker rm -fv $(REALDB_PG_CONTAINER) >/dev/null 2>&1 || true; \
+		for img in $(REALDB_APPDB_IMAGES); do docker rm -fv $(REALDB_APPDB_CONTAINER)-$${img%%=*} >/dev/null 2>&1 || true; done; \
 	}; \
 	trap finish EXIT; \
-	docker rm -f $(REALDB_PG_CONTAINER) >/dev/null 2>&1 || true; \
+	docker rm -fv $(REALDB_PG_CONTAINER) >/dev/null 2>&1 || true; \
 	appdb_dsns=; \
 	for img in $(REALDB_APPDB_IMAGES); do \
 		name=$(REALDB_APPDB_CONTAINER)-$${img%%=*}; \
-		docker rm -f $$name >/dev/null 2>&1 || true; \
+		docker rm -fv $$name >/dev/null 2>&1 || true; \
 		DOCKER_DEFAULT_PLATFORM= docker run -d --name $$name -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres \
 			-p 127.0.0.1::5432 $${img#*=} -c fsync=off -c full_page_writes=off -c synchronous_commit=off \
 			-c shared_preload_libraries=pg_stat_statements >/dev/null; \
@@ -302,10 +302,10 @@ MIGRATE_PG_CONTAINER := mcp-migrate-check-pg
 migrate-check:
 	@echo "Running real-Postgres migration gate..."
 	@set -e; \
-	trap 'docker rm -f $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true' EXIT; \
+	trap 'docker rm -fv $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true' EXIT; \
 	for img in $(MIGRATE_PG_IMAGES); do \
 		echo "  === $$img ==="; \
-		docker rm -f $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true; \
+		docker rm -fv $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true; \
 		docker run -d --name $(MIGRATE_PG_CONTAINER) \
 			-e POSTGRES_USER=migrate -e POSTGRES_PASSWORD=migrate -e POSTGRES_DB=migrate_check \
 			-p 127.0.0.1::5432 $$img >/dev/null; \
@@ -319,7 +319,7 @@ migrate-check:
 		done; \
 		MIGRATE_TEST_DSN="postgres://migrate:migrate@localhost:$$pg_port/migrate_check?sslmode=disable" \
 			$(GOTEST) -count=1 -run TestMigrationsAgainstRealPostgres ./pkg/database/migrate/; \
-		docker rm -f $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true; \
+		docker rm -fv $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true; \
 	done
 	@echo "Migration gate passed on every pinned major."
 

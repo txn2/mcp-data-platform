@@ -186,6 +186,11 @@ func TestDecodeInvokeRequest(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:    "select binds",
+			body:    `{"method":"GET","path":"/v1/things","select":"data[].id"}`,
+			wantReq: &invokeRequest{Method: "GET", Path: "/v1/things", Select: "data[].id"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -200,6 +205,12 @@ func TestDecodeInvokeRequest(t *testing.T) {
 			assert.Equal(t, tc.wantReq, got)
 		})
 	}
+}
+
+func TestBuildInvokeArgs_Select(t *testing.T) {
+	args := buildInvokeArgs("crm", &invokeRequest{Method: "GET", Path: "/v1/things", Select: "data[].id"})
+	assert.Equal(t, "data[].id", args["select"])
+	assert.NotContains(t, buildInvokeArgs("crm", &invokeRequest{Method: "GET", Path: "/v1/things"}), "select")
 }
 
 func TestDecodeInvokeRequest_BodySizeLimit(t *testing.T) {
@@ -231,6 +242,16 @@ func TestClassifyToolError(t *testing.T) {
 			payload:    `{"error":"not authorized: persona denies api_invoke_endpoint"}`,
 			wantStatus: http.StatusForbidden,
 			wantMsg:    "not authorized: persona denies api_invoke_endpoint",
+		},
+		{
+			name:       "a select error is the caller's whatever words its expression holds → 400",
+			payload:    `{"error":"select: there is no function typeof() at character 1 of \"typeof(a) | 'not found, tls: eof'\""}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "a select error on a page of a walk → 400",
+			payload:    `{"error":"page 2: select: the response is not JSON, 'connection refused'"}`,
+			wantStatus: http.StatusBadRequest,
 		},
 		{
 			name:       "connection missing → 404",

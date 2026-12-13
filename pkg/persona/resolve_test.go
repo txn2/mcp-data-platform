@@ -127,3 +127,33 @@ func TestIsExternalRoles(t *testing.T) {
 		t.Error("a nil registry marked someone external")
 	}
 }
+
+// Messaging people by name is off unless the persona turns it on, and an
+// external persona never may (#3044).
+func TestMessagingAllowed_DefaultsOffAndReadsTheRegistry(t *testing.T) {
+	var nilPersona *Persona
+	if nilPersona.MessagingAllowed() || (&Persona{}).MessagingAllowed() {
+		t.Error("an unset permission allowed messaging")
+	}
+	if (&Persona{MessagePeople: true, External: true}).MessagingAllowed() {
+		t.Error("an external persona may message people")
+	}
+	r := NewRegistry()
+	if err := r.Register(&Persona{Name: "analyst", Roles: []string{"a"}, MessagePeople: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Register(&Persona{Name: "viewer", Roles: []string{"v"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !r.MessagingAllowed("analyst") || r.MessagingAllowed("viewer") || r.MessagingAllowed("unknown") {
+		t.Error("the registry read the permission wrong")
+	}
+	var nilReg *Registry
+	if nilReg.MessagingAllowed("analyst") {
+		t.Error("a nil registry allowed messaging")
+	}
+	members := []*Persona{{Name: "viewer"}, {Name: "analyst", MessagePeople: true}}
+	if !combine(members).MessagingAllowed() || combine(members[:1]).MessagingAllowed() {
+		t.Error("a combined persona allows messaging when one of its members does")
+	}
+}

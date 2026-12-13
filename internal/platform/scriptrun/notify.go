@@ -10,7 +10,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
 )
 
-// notify posts a message to a channel an administrator configured.
+// notify posts a message to a channel an administrator configured, or sends
+// it to people by address or name (#3044).
 //
 // It is a named helper over one notify action rather than something a script
 // does through platform.call, for the reason query and export are: the call it
@@ -26,7 +27,8 @@ func (h *hostState) notify(_ *starlark.Thread, b *starlark.Builtin, args starlar
 	return h.issueNotify(b, payload)
 }
 
-// publish posts a portal asset this script wrote to a channel.
+// publish posts a portal asset this script wrote to a channel, or sends it to
+// people by address or name.
 func (h *hostState) publish(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	payload, err := scriptnotify.Publish(b, args, kwargs)
 	if err != nil {

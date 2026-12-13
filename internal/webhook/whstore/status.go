@@ -53,8 +53,8 @@ func (s *Store) Status(ctx context.Context, source string, now time.Time) (Statu
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT MAX(last_segment_at),
 		        MAX(window_start) FILTER (WHERE compacted_at IS NOT NULL AND generation = compacted_generation),
-		        COUNT(*) FILTER (WHERE generation <> compacted_generation),
-		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND last_error <> ''),
+		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND unregistered_at IS NULL),
+		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND unregistered_at IS NULL AND last_error <> ''),
 		        MIN(window_start),
 		        (SELECT last_error FROM webhook_windows e
 		          WHERE e.source = $1 AND e.expired_at IS NULL AND e.last_error <> ''

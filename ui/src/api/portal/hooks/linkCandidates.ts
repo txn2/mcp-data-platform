@@ -3,7 +3,7 @@ import { apiFetch } from "../client";
 import { resourceFetch } from "@/api/resources/client";
 import type { ResourceListResponse } from "@/api/resources/types";
 import type { Asset, Collection, KnowledgePage, PaginatedResponse } from "../types";
-import type { ApplicationList } from "./applications";
+import { fetchApplications } from "./applications";
 import type { ProjectItem, ProjectKind } from "./projects";
 import type { ScoredPrompt } from "./prompts";
 import type { ScriptListResponse } from "./scriptListFilter";
@@ -43,7 +43,7 @@ export const FINDERS: Partial<Record<ProjectKind, Finder>> = {
     return r.sites.map((st) => ({ kind: "site", id: st.name, name: st.name, detail: join("Site", st.owner_email) }));
   },
   application: async (q) => {
-    const r = await apiFetch<ApplicationList>("/applications");
+    const r = await fetchApplications();
     return r.applications
       .filter((a) => has(q, a.name, a.description))
       .slice(0, LIMIT)

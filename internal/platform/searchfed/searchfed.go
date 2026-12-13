@@ -130,6 +130,10 @@ type Config struct {
 	// Nil (no database) leaves the source out.
 	Catalog catalog.Store
 
+	// CatalogCopies answers a fetch of a retired catalog entry with the
+	// table's live one (#3039). Nil returns the entry as stored.
+	CatalogCopies knowledge.CopyFollower
+
 	// ResourceBlobs and ResourceBucket let the resources provider return a
 	// resource's contents from `fetch`. Nil leaves fetch returning metadata
 	// plus the canonical URI; it does not affect searchability.
@@ -334,6 +338,7 @@ func appendScriptProvider(cfg Config, providers []knowledge.Provider) []knowledg
 	}
 	if cfg.Catalog != nil {
 		native := knowledge.NewNativeCatalogProvider(cfg.Catalog, catalogBound(cfg.Registry))
+		native.SetCopyFollower(cfg.CatalogCopies)
 		// A fetched table says whether and where it can be queried, through the
 		// query provider's own read: the record keeps the row estimate a query is
 		// sized by, and it keeps a negative answer with its reason.

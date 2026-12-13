@@ -743,6 +743,15 @@ is added. The platform does not check DNS, certificates or who owns the name; a
 system administrator adds the ingress, and whoever owns the domain points its DNS
 at the deployment. `dev` cannot have a domain: it is the working copy.
 
+Which DNS record to create is the deployment administrator's to say.
+`add_domain` answers it as `dns_instructions` with the domain it added, for a
+site or an application, and `get` answers it to someone who manages the site, so
+you can answer "what do I set my DNS to?" before anything is added. Give the
+person that text as it is written. When there is no `dns_instructions`, say that
+an administrator has not provided any, and that one can add them under Admin >
+Settings > Sites. Never invent a record or a target, and never work one out from
+another site's address.
+
 ### Moving a site here
 
 When you hold a site's source, bring it in from the source instead, following

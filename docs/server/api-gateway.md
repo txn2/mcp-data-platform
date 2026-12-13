@@ -88,15 +88,16 @@ Supply one form or the other, not both. `path_params` is only valid alongside `o
 | Field | Required | Description |
 |-------|----------|-------------|
 | `items` | yes | The key of the array merged across pages (`data`, `items`, `results`, `value`), a dotted path to a nested one (`result.items`), or `$` when the page body itself is the array. It is required because guessing the key is how a merged result silently becomes a list of envelopes. |
-| `cursor_param` | no | The query parameter a body cursor is sent back as (`cursor`, `page_token`, `starting_after`). |
-| `page_param` | no | The query parameter advanced when a page carries no next signal (`page`, `offset`). Its starting value must be present in `query_params`; the first page is requested exactly as given. |
+| `cursor_param` | no | The parameter a body cursor is sent back as (`cursor`, `page_token`, `starting_after`). |
+| `page_param` | no | The parameter advanced when a page carries no next signal (`page`, `offset`). Its starting value must be present in `query_params`, or in `body` with `in: "body"`; the first page is requested exactly as given. |
 | `page_step` | no | What `page_param` is advanced by per page. Defaults to 1; set the page size for an offset parameter. |
+| `in` | no | Where `cursor_param` and `page_param` are: `query` (the default) or `body`, the JSON request body of an operation such as a POST search (see [Paging by the request body](#paging-by-the-request-body)). |
 | `max_pages` | no | Upper bound on pages walked. Defaults to 100, at most 10000. |
 
 How the next page is reached is decided per page, from the signal that page carries:
 
 1. A `next_url` (a `Link` header, `@odata.nextLink`, or a URL-valued `next`) is followed. It is pinned to the connection's host and must fall under its `base_url` path (the link's scheme is not compared, because the page is requested through the connection's `base_url` whatever the link says, and an API behind a TLS-terminating proxy writes its links with the scheme it sees inside); the path is then validated and checked against the persona's route policy exactly as the first page was, so a next link cannot move the walk to another host or to an operation the persona is not allowed. Both refusals fail the call before any request is sent to the link.
-2. A `next_cursor` is sent back as the query parameter `cursor_param` names. A cursor on a page that names no `cursor_param` and no `page_param` fails the walk: the gateway has no way to send it.
+2. A `next_cursor` is sent back as the parameter `cursor_param` names. A cursor on a page that names no `cursor_param` and no `page_param` fails the walk: the gateway has no way to send it.
 3. With neither signal, and `page_param` named, that parameter is advanced by `page_step`. A body cursor is ignored in this mode, so an API that pages by number but writes `next: true` still walks.
 
 The walk stops at the first page with no next signal or no items, at `max_pages`, or at the byte cap, and reports where it stopped on the output of both tools: `pages_fetched`, `items_merged`, and `stopped_by` (`end`, `max_pages`, `max_bytes`). A page-numbered walk has no signal to end on, so it ends on the first empty page, which counts as fetched. A walk stopped at `max_pages` also reports `pagination` with the signal for the page it would have requested next, so the caller can resume from it.
@@ -112,7 +113,62 @@ A walk from a model client runs in the background (#2212): `api_export` answers 
 
 One tool call is one rate-limit token, one audit row, and, from a managed script, one `platform.call`. The audit row for the call records the walk under `parameters.result` (`pages_fetched`, `items_merged`, `stopped_by`) beside the `paginate` block it was called with, which is the observability the per-call loop was keeping.
 
-On the built-in `util` connection, a `POST /util/fetch` walk pages the document named by the `url` in the request body: a next link (the fetched response's `Link` header is relayed, as are body signals) is pinned to that document's scheme and host, since the page is requested at the link itself, and a cursor or page parameter is added to that URL's query. The REST shim's raw passthrough route streams one body and refuses `paginate`.
+On the built-in `util` connection, a `POST /util/fetch` walk pages the document named by the `url` in the request body: a next link (the fetched response's `Link` header is relayed, as are body signals) is pinned to that document's scheme and host, since the page is requested at the link itself, and a cursor or page parameter is added to that URL's query. A page parameter's starting value is the one in that URL. The REST shim's raw passthrough route streams one body and refuses `paginate`.
+
+### Paging by the request body
+
+A search is often a `POST` whose paging fields are in its JSON body (#3004). `in: "body"` says so, and the walk moves the field there:
+
+```json
+{
+  "connection": "crm",
+  "method": "POST",
+  "path": "/v3/objects/deals/search",
+  "body": {"filter": {"stage": "open"}, "offset": 0, "limit": 100},
+  "paginate": {"items": "results", "page_param": "offset", "page_step": 100, "in": "body"}
+}
+```
+
+- `page_param` and `cursor_param` name a field of the body, and a dotted name reaches a nested one (`page.offset`). A field whose own name holds the dot is found first.
+- The rest of the body is sent unchanged on every page. A field sent as a number stays a number and one sent as a string stays a string. A cursor the body does not hold yet takes the form the response gave it.
+- `body` is an object, or a string of JSON holding one; a string goes out as a string, with the `Content-Type` a single call of it has. Any other body is refused, and so is `in: "body"` on a method that sends none (`GET`, `HEAD`, `MKCOL`) and on the `util` connection's `fetch_url`, which pages the `url` in its body already. Each refusal comes before anything is sent.
+- A next link in a response is followed as on any walk, and every page passes the same route policy and host checks.
+
+## Selecting fields from a response
+
+A file-storage, CRM or search API returns hundreds of bytes per entry that a task never reads: ids, revisions, hashes, sharing details. `select` on `api_invoke_endpoint` and `api_export` is a [JMESPath](https://jmespath.org) expression the platform applies to the parsed response before the result is fitted to the context budget, cut, merged or exported (#3014). Only what it gives comes back.
+
+```json
+{
+  "connection": "files",
+  "method": "POST",
+  "path": "/2/files/list_folder",
+  "body": {"path": "/reports"},
+  "select": "entries[].{name: name, type: \".tag\", size: size}"
+}
+```
+
+`body_bytes` is the size read from the upstream, and `selected_bytes` the size of what `select` left of it, as compact JSON.
+
+| To get | Expression |
+|--------|------------|
+| Some fields of each item | `entries[].{name: name, size: size}` |
+| A field whose name has other characters than letters, digits and `_` | `entries[].".tag"` |
+| The items that match | ``entries[?size > `1000`].name``, `entries[?state == 'open']` |
+| Fields around the list as well | `{names: entries[].name, cursor: cursor}` |
+| The items in an order | `sort_by(entries, &size)[].name` |
+
+The functions are the ones the JMESPath specification defines. Whole numbers keep every digit.
+
+- **What it applies to.** A 2xx answer that is JSON, whatever type the upstream declared, or one [`decode`](#response-bodies) or the catalog reads as an XML tree. Any other body is an error. The error says which status the upstream answered with, since the request has been made by then. An answer that is not a 2xx, and a `soap:Fault`, come back whole and without `selected_bytes`.
+- **With `paginate`** the expression is applied to each page's whole body before the pages are merged, and must give a list: the same expression works with and without `paginate`. `items` still names the page's list, which decides where the walk ends. `items_merged` counts what was merged, and `body_bytes` the pages read.
+- **With `api_export`** the file holds what the expression gives, as JSON. The response is read whole for it, so it must be within the connection's `max_response_bytes`; without `select` an export has no such limit. An answer that is not a 2xx is written as it is, as any export of one is.
+- **When the selection itself is past the budget** it is cut as any list is. `next_arguments` reads on from it, with the same `select`, when the expression gives one value for each item of the response's list. An expression that filters, sorts or reorders does not, and `hint` says so.
+- **An expression that gives nothing.** A name that is not in the response gives null, and a null is left out of a list. `hint` says when the result is null or an empty list.
+
+An expression that does not parse is refused with the parser's message and the character it is at, and nothing is sent upstream. `select` is refused the same way with `decode: "text"`, on the raw passthrough route, and on a call a [transform](../scripts/call-handlers.md) covers: a transform masks fields by where they are in the whole response, which a selection changes.
+
+One expression is at most 4096 characters, nested at most 100 deep. One evaluation is limited in the steps it takes and the memory it builds, and its result to the connection's `max_response_bytes`; one past a limit is an error. No error repeats a value from the response. A stored secret the upstream echoes is [redacted](#a-secret-in-the-request) before `select` reads the body.
 
 ## Landing a response in a managed resource
 
@@ -299,6 +355,8 @@ A response is returned as JSON when it declares JSON, and as a string otherwise.
 An XML tree is nested objects of `{tag, ns, attrs, text, children}`: `tag` and the attribute names are local names, so the upstream's namespace prefix does not matter and `ns` carries the namespace URI for a caller that needs it; `text` is the element's own character data, trimmed; `children` are the child elements in document order. A response a caller's `decode` cannot parse is returned as text with the reason in `hint`, so an HTML error page from a SOAP endpoint is readable rather than lost. The reason is carried on a `decode` the caller passed, `json` and `xml` alike; `auto` falls back to text silently, because a response that declares JSON and is not JSON has come back as a string since the gateway shipped and nothing asked it to parse.
 
 `auto` never decodes XML on the response `Content-Type` alone. A connection with no catalog — and every WebDAV route, whose `PROPFIND` multistatus is XML by definition — returns the same string it always has until an operator declares the media type in the catalog or a caller passes `decode`.
+
+[`select`](#selecting-fields-from-a-response) reads the parsed body, whichever way it was parsed, and is refused with `decode: "text"`.
 
 `decode` is refused together with `paginate`: a walk merges the pages it collects, so there is no single response to decode.
 
@@ -697,7 +755,7 @@ There is no per-connection "admin only" flag. Connections are deny-by-default ([
 Two limits bound what a response becomes, and they measure different things for different callers.
 
 - `max_response_bytes` (default 10 MiB), set on the connection, is the upstream read cap: the most the gateway reads of any one response, a page of a walk or an inline call. It is a transfer and buffering limit, and it is the only size limit a REST gateway client or a managed script meets. For those callers a response past it fails with the `upstream_body_too_large` error, which the REST route returns as `413`, rather than arriving cut under a `200`. A model's call past it has its body cut at the cap, flagged and steered to `api_export`.
-- The context budget, `tools.result_budget` (default 32 KiB), is set once for the platform, not per connection (see [Tool result context budget](configuration.md#tool-result-context-budget)). It is the most of a rendered tool result a model client over MCP is handed, and only a model's call is held to it. It is applied to the result the client receives rather than to the bytes read from the upstream, because the two differ by more than a constant: the JSON envelope and the indentation the result is rendered with sit between them, and a parsed JSON body renders to several times its compact size. Fitting spends the cheapest lever first. A result that fits indented is returned indented; one that does not is returned compact, since indentation is whitespace and dropping it costs nothing where the alternative is dropping content. Only a list is cut past that, and only on whole items: a body that is a JSON array, or an object carrying one array (found through objects that each carry one object, down to three levels). The cut keeps the most leading items that fit, so the body stays valid JSON; it sets `body_truncated`, reports `body_items: {shown, total}`, and says in `hint` how to read on. Where the operation's spec declares paging parameters, `next_arguments` is the `api_invoke_endpoint` call that reads the items after the ones shown, named in the hint before `api_export`, and the response's own `pagination` signal is dropped from the cut result, since it points past the whole page: with `offset`/`limit` (or `skip`, `$skip`/`$top`, `start`) it is the same call with the offset advanced past them; with `page` and a page size (`per_page`, `page_size`, `limit`, ...) it asks for a page size that divides the items read through the cut and the page that starts right after them, the cut and that size chosen together near what fits; with a cursor (`cursor`, `after`, `page_token`, ...) and a page size it is this page asked for again that many items at a time, because the response's cursor points past the whole page and following it would skip the items cut, and the pagination that smaller response carries continues from there. A page or cursor operation declaring no page size, or an operation declaring no paging, gets no `next_arguments`. `export_arguments` carries the `api_export` call that streams the whole response into a portal asset in one call (the caller adds a `name`). `body_bytes` stays the size read from the upstream. A list whose first item alone is past the budget, and that item holds a list of its own -- `[{"results": [...], "fieldMask": "..."}]`, the shape an API answering one batch per query returns -- is cut inside that item instead (#3015): its largest array is cut on whole elements, the item's other fields kept whole, and the hint names the list cut, how many of its items are shown, and the outer items left out. A body with no list to cut -- a JSON scalar, a text body, an object carrying two arrays or none within reach, or a list whose first item alone is past the budget -- is cut to the longest prefix that fits, as before: `body_truncated` is set, the hint names the budget and the upstream's size, and `export_arguments` carries the `api_export` call. The read cap bounds the read, so a connection whose `max_response_bytes` is lower reads at most that.
+- The context budget, `tools.result_budget` (default 32 KiB), is set once for the platform, not per connection (see [Tool result context budget](configuration.md#tool-result-context-budget)). It is the most of a rendered tool result a model client over MCP is handed, and only a model's call is held to it. It is applied to the result the client receives rather than to the bytes read from the upstream, because the two differ by more than a constant: the JSON envelope and the indentation the result is rendered with sit between them, and a parsed JSON body renders to several times its compact size. Fitting spends the cheapest lever first. A result that fits indented is returned indented; one that does not is returned compact, since indentation is whitespace and dropping it costs nothing where the alternative is dropping content. Only a list is cut past that, and only on whole items: a body that is a JSON array, or an object carrying one array (found through objects that each carry one object, down to three levels). The cut keeps the most leading items that fit, so the body stays valid JSON; it sets `body_truncated`, reports `body_items: {shown, total}`, and says in `hint` how to read on. Where the operation's spec declares paging parameters, `next_arguments` is the `api_invoke_endpoint` call that reads the items after the ones shown, named in the hint before `api_export`, and the response's own `pagination` signal is dropped from the cut result, since it points past the whole page: with `offset`/`limit` (or `skip`, `$skip`/`$top`, `start`, `startRow`/`rowLimit`) it is the same call with the offset advanced past them; with `page` and a page size (`per_page`, `page_size`, `limit`, ...) it asks for a page size that divides the items read through the cut and the page that starts right after them, the cut and that size chosen together near what fits; with a cursor (`cursor`, `after`, `page_token`, ...) and a page size it is this page asked for again that many items at a time, because the response's cursor points past the whole page and following it would skip the items cut, and the pagination that smaller response carries continues from there. An operation that declares none of these in its query is read by the top-level fields of its JSON request body, those of an `allOf` included (#3004): the same three styles, with `next_arguments.body` the caller's body with the field moved, an object in either form it was sent in. A field declared as a string is not taken for an offset, a page or a size there. A page or cursor operation declaring no page size, or an operation declaring no paging, gets no `next_arguments`. `export_arguments` carries the `api_export` call that streams the whole response into a portal asset in one call (the caller adds a `name`). `body_bytes` stays the size read from the upstream. A list whose first item alone is past the budget, and that item holds a list of its own -- `[{"results": [...], "fieldMask": "..."}]`, the shape an API answering one batch per query returns -- is cut inside that item instead (#3015): its largest array is cut on whole elements, the item's other fields kept whole, and the hint names the list cut, how many of its items are shown, and the outer items left out. A body with no list to cut -- a JSON scalar, a text body, an object carrying two arrays or none within reach, or a list whose first item alone is past the budget -- is cut to the longest prefix that fits, as before: `body_truncated` is set, the hint names the budget and the upstream's size, and `export_arguments` carries the `api_export` call. The read cap bounds the read, so a connection whose `max_response_bytes` is lower reads at most that.
 - The budget is measured against the tool result's text, the size a client was measured refusing. The MCP SDK also marshals the same output into the result's `structuredContent`; a fitted result replaces that copy with the fitted value, so the message carries the cut result twice rather than the whole body once.
 - A REST gateway client, a managed script and an admin call are not held to the budget at all. Each parses the response in code, so a cut body is not what it asked for, and the steer to `api_export` is not something a program acts on. They read to the connection's `max_response_bytes` and receive the response whole.
 - A page walk is never cut. Cutting a merged collection would return a broken array whose resume signal points past items the caller never received, so a walk expresses the budget by refusing the page that would cross it, keeping headroom for the envelope around the array. A walk whose first page alone is past the budget merges nothing and says so, rather than naming a `pagination` field it does not carry.
@@ -1008,7 +1066,8 @@ Request body (the `connection` is taken from the URL and overrides any value in 
   "headers":         { "X-Trace": "abc" },
   "body":            null,
   "timeout_seconds": 30,
-  "paginate":        { "items": "data", "cursor_param": "cursor", "max_pages": 10 }
+  "paginate":        { "items": "data", "cursor_param": "cursor", "max_pages": 10 },
+  "select":          "data[].{id: id, name: name}"
 }
 ```
 
@@ -1017,6 +1076,11 @@ thing here: the gateway follows the response's pagination signal itself and
 returns the merged array, so a REST caller reaching a paginated upstream does
 not have to reimplement the follow loop the gateway already owns. It is refused
 on `/invoke-raw`, where there is nothing to merge in a byte stream.
+
+[`select`](#selecting-fields-from-a-response) works here as it does on the tool:
+`body` is what the expression gives, and `selected_bytes` its size. An
+expression that does not parse, or that the response does not take, answers
+`400`. `/invoke-raw` refuses it, since it streams the body unread.
 
 The remaining `api_invoke_endpoint` parameters are MCP-tool-only and are not
 bound on this route: `operation_id`, `path_params`, `spec` and `decode`. A REST

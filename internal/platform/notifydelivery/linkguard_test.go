@@ -41,6 +41,7 @@ var kindLinks = map[string]string{
 	notification.KindScriptRun:              scriptincident.RunPage(guardBase, "s1", "r1"),
 	notification.KindConnectionAuth:         notification.PortalLink(guardBase, connalert.Route),
 	notification.KindChannel:                notification.PortalLink(guardBase, "/admin/storage"),
+	notification.KindMessage:                notification.PortalLink(guardBase, "/assets/a1"),
 	notification.KindAlert:                  notification.PortalLink(guardBase, "/admin/webhooks"),
 	notification.KindAccessRequest:          notification.PortalLink(guardBase, InboxWaitingRoute),
 	notification.KindAccessDecision:         notification.PortalLink(guardBase, "/collections/c1"),

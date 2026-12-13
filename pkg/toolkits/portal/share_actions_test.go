@@ -113,13 +113,12 @@ func (n *recordingShareNotifier) NotifyThreadEvent(context.Context, *portal.Thre
 type stubDirectory struct {
 	people  []user.User
 	err     error
-	errAt   int // 1-based call number the error starts at (0 = from the first)
 	queries []string
 }
 
 func (d *stubDirectory) List(_ context.Context, filter user.Filter) ([]user.User, int, error) {
 	d.queries = append(d.queries, filter.Query)
-	if d.err != nil && len(d.queries) >= max(d.errAt, 1) {
+	if d.err != nil {
 		return nil, 0, d.err
 	}
 	var out []user.User
@@ -251,7 +250,7 @@ func TestShareByName(t *testing.T) {
 
 // A full name reaches the right person even though the directory matches one
 // column at a time and so never matches "John Smith" outright. Neither the
-// other John nor the other Smith is picked up by the retry.
+// other John nor the other Smith is picked up.
 func TestShareByFullName(t *testing.T) {
 	shares := &recordingShareStore{}
 	dir := &stubDirectory{people: []user.User{
@@ -381,20 +380,23 @@ func TestShareDirectoryError(t *testing.T) {
 	assert.Empty(t, shares.shares)
 }
 
-// The full-name retry queries the directory a second time, and a failure there
-// is reported rather than read as "nobody matches".
-func TestShareDirectoryErrorOnRetry(t *testing.T) {
-	shares := &recordingShareStore{}
-	dir := &stubDirectory{err: errors.New("boom"), errAt: 2}
-	tk := shareToolkit(t, shares, dir)
-
-	res := callManage(ownerCtx(), t, tk, manageAssetInput{
-		Action: actionShare, AssetID: shareAssetID, Recipient: "John Smith",
-	})
-	assert.True(t, res.IsError)
-	assert.Contains(t, resultText(t, res), "user directory")
-	assert.Len(t, dir.queries, 2)
-	assert.Empty(t, shares.shares)
+// One match out of a page cut short may not be the person meant, and none may
+// only be unread, so neither shares the asset or says nobody matches.
+func TestShareNameIsCertainOnlyWhenEveryMatchWasRead(t *testing.T) {
+	for _, name := range []string{"John Smith", "John Nobody"} {
+		shares := &recordingShareStore{}
+		tk := shareToolkit(t, shares, &countingDirectory{
+			page:  []user.User{{Email: "john.smith@example.com", FirstName: "John", LastName: "Smith"}},
+			total: 900,
+		})
+		res := callManage(ownerCtx(), t, tk, manageAssetInput{
+			Action: actionShare, AssetID: shareAssetID, Recipient: name,
+		})
+		assert.True(t, res.IsError, name)
+		assert.Contains(t, resultText(t, res), "name the person by email address", name)
+		assert.NotContains(t, resultText(t, res), "nobody", name)
+		assert.Empty(t, shares.shares, name)
+	}
 }
 
 // A share created where nothing mails it must not report that anyone was told.
@@ -806,21 +808,6 @@ func TestShareActionsOverMCPSession(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, refused.IsError)
 	assert.Contains(t, resultText(t, refused), "additional properties")
-}
-
-// --- helpers over the directory ---------------------------------------------
-
-func TestLongestWord(t *testing.T) {
-	assert.Equal(t, "smith", longestWord([]string{"jo", "smith", "b"}))
-	assert.Equal(t, "solo", longestWord([]string{"solo"}))
-}
-
-func TestDescribePeopleSortsAndFallsBackToEmail(t *testing.T) {
-	described := describePeople([]user.User{
-		{Email: "zeta@example.com"},
-		{Email: "alpha@example.com", FirstName: "Alpha", LastName: "Andersson"},
-	})
-	assert.Equal(t, []string{"Alpha Andersson <alpha@example.com>", "zeta@example.com"}, described)
 }
 
 // TestShareRefusesAPersonaWithoutSharing: a persona withholding sharing gets

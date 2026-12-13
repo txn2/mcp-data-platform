@@ -59,8 +59,8 @@ func issue1870Create(t *testing.T, c *client, body map[string]any) {
 	}
 	name, _ := body["name"].(string)
 	t.Cleanup(func() {
-		if st, del := c.rest(http.MethodDelete, "/api/v1/admin/webhooks/sources/"+name, http.NoBody); st != http.StatusNoContent {
-			t.Logf("deleting webhook source %s: status %d: %v", name, st, del)
+		if st, del := c.rest(http.MethodDelete, "/api/v1/admin/webhooks/sources/"+name, http.NoBody); st != http.StatusNoContent && st != http.StatusNotFound {
+			t.Errorf("deleting webhook source %s: status %d: %v", name, st, del)
 		}
 	})
 }
@@ -515,7 +515,7 @@ func TestIssue1870_ARotatedSecretOverlapsThenEnds(t *testing.T) {
 	status, out := c.rest(http.MethodPut, "/api/v1/admin/webhooks/sources/"+name, jsonBody(t, map[string]any{
 		"auth":                     map[string]any{"mode": "hmac", "secret": "whsec_new", "signature_header": "X-Signature", "prefix": "sha256="},
 		"config":                   map[string]any{},
-		"rotation_overlap_seconds": 15,
+		"rotation_overlap_seconds": 25,
 	}))
 	if status != http.StatusOK {
 		t.Fatalf("rotating the secret: %d %v", status, out)
@@ -524,21 +524,36 @@ func TestIssue1870_ARotatedSecretOverlapsThenEnds(t *testing.T) {
 		t.Fatalf("the update answered with a secret: %v", out)
 	}
 	body := []byte(`{"n":1}`)
-	for _, secret := range []string{"whsec_old", "whsec_new"} {
-		if res, text := issue1870Signed(t, name, secret, "application/json", body); res.StatusCode != http.StatusAccepted {
-			t.Fatalf("during the overlap %s was answered %d: %s", secret, res.StatusCode, text)
+	if res, text := issue1870Signed(t, name, "whsec_old", "application/json", body); res.StatusCode != http.StatusAccepted {
+		t.Fatalf("during the overlap whsec_old was answered %d: %s", res.StatusCode, text)
+	}
+	// A replica that did not take the change re-reads sources within five
+	// seconds, so two in a row are both replicas holding the new secret.
+	for accepted, until := 0, time.Now().Add(10*time.Second); accepted < 2; {
+		res, text := issue1870Signed(t, name, "whsec_new", "application/json", body)
+		if res.StatusCode == http.StatusAccepted {
+			accepted++
+			continue
 		}
+		accepted = 0
+		if time.Now().After(until) {
+			t.Fatalf("10s into the overlap whsec_new was answered %d: %s", res.StatusCode, text)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if res, text := issue1870Signed(t, name, "whsec_old", "application/json", body); res.StatusCode != http.StatusAccepted {
+		t.Fatalf("during the overlap whsec_old was answered %d after whsec_new was accepted: %s", res.StatusCode, text)
 	}
 	// The receiver re-reads sources every five seconds, so the end of the
 	// overlap reaches every replica within that of the moment it passes. The
 	// proxy alternates replicas, so three refusals in a row are both of them.
-	deadline := time.Now().Add(45 * time.Second)
+	deadline := time.Now().Add(55 * time.Second)
 	for refused := 0; refused < 3; {
 		res, _ := issue1870Signed(t, name, "whsec_old", "application/json", body)
 		if res.StatusCode != http.StatusUnauthorized {
 			refused = 0
 			if time.Now().After(deadline) {
-				t.Fatalf("45s after the rotation the old secret was still answered %d, want 401", res.StatusCode)
+				t.Fatalf("55s after the rotation the old secret was still answered %d, want 401", res.StatusCode)
 			}
 			time.Sleep(time.Second)
 			continue

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptnotify"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
@@ -257,7 +258,7 @@ func comparePublishes(run string, before, after []scriptrun.PublishRequest) []Di
 }
 
 // compareNotifies lists the messages posted differently. A notification is
-// its arguments: the channel, and what it says.
+// its arguments: the channel or the people it is for, and what it says.
 func compareNotifies(run string, before, after []scriptrec.Made) []Difference {
 	b, a := notifies(before), notifies(after)
 	if sameJSON(b, a) {
@@ -266,8 +267,8 @@ func compareNotifies(run string, before, after []scriptrec.Made) []Difference {
 	channels := []string{}
 	for _, list := range [][]map[string]any{a, b} {
 		for _, n := range list {
-			if ch, ok := n["channel"].(string); ok && !slices.Contains(channels, ch) {
-				channels = append(channels, ch)
+			if to := scriptnotify.To(n); to != "" && !slices.Contains(channels, to) {
+				channels = append(channels, to)
 			}
 		}
 	}

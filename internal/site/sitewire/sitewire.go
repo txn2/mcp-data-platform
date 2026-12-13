@@ -146,16 +146,45 @@ func (rt *Runtime) Refresh(ctx context.Context) error {
 }
 
 // Save checks and stores the settings and applies them on this replica at once;
-// the others read them within their refresh interval.
+// the others read them within their refresh interval. A save that leaves the
+// DNS instructions out keeps the ones saved (#3045): a client that writes the
+// other settings never reverts them to the configuration file's.
 func (rt *Runtime) Save(ctx context.Context, s siteconfig.Settings, by string) error {
 	next := rt.Config.With(s)
 	if err := next.Check(rt.PortalURL, rt.CookieDomain); err != nil {
+		if errors.Is(err, siteconfig.ErrDNSInstructionsTooLong) {
+			err = siteconfig.ErrDNSInstructionsTooLong
+		}
 		return &sitesvc.RefusedError{Msg: err.Error()}
 	}
+	dns, err := rt.dnsToSave(ctx, s.DNSInstructions)
+	if err != nil {
+		return err
+	}
+	s.DNSInstructions = dns
 	if err := rt.Settings.Set(ctx, s, by); err != nil {
 		return fmt.Errorf("saving the sites settings: %w", err)
 	}
 	return rt.Refresh(ctx)
+}
+
+// dnsToSave is the DNS instructions a save stores: the ones given, with blank
+// text as none, or the ones already saved when the save leaves them out.
+func (rt *Runtime) dnsToSave(ctx context.Context, given *string) (*string, error) {
+	if given != nil {
+		if strings.TrimSpace(*given) == "" {
+			return new(string), nil
+		}
+		return given, nil
+	}
+	stored, err := rt.Settings.Get(ctx)
+	if errors.Is(err, settingsjson.ErrNotFound) {
+		return nil, nil //nolint:nilnil // nothing saved: the configuration file's stay in force
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the sites settings: %w", err)
+	}
+	return stored.Value.DNSInstructions, nil
 }
 
 // Contracts reads what a site part serves and the contract a release

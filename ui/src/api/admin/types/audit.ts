@@ -221,6 +221,35 @@ export interface InsightListResponse {
   per_page: number;
 }
 
+/** A knowledge page an insight could change (#3042), closest first. */
+export interface InsightPage {
+  id: string;
+  slug: string;
+  title: string;
+  score: number;
+  version: number;
+  size_bytes: number;
+  /** The key of the part of the page it would change; absent for none. */
+  section?: string;
+}
+
+/** The part of a page an insight would change. */
+export interface InsightPageSection {
+  key: string;
+  page_id: string;
+  /** The heading as a patch names it; "" for text above the first heading. */
+  heading: string;
+  text: string;
+  size_bytes: number;
+  /** The text stops before the section ends. */
+  truncated: boolean;
+}
+
+export interface InsightPagesResponse {
+  candidate_pages: InsightPage[];
+  sections: InsightPageSection[];
+}
+
 export interface EntityInsightSummary {
   entity_urn: string;
   count: number;

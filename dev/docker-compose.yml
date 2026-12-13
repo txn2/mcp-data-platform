@@ -356,9 +356,14 @@ services:
     # -metricsPort serves every component's Prometheus metrics (volume
     # capacity, per-bucket size and object count, S3 requests) for the
     # ClickStack bundle's substrate collector (#1900).
+    #
+    # -volume.minFreeSpace: the default keeps 1% of the disk free and makes
+    # every volume read-only below it, which on a 500 GB disk refuses each
+    # upload with 5 GB left. The stack is bounded above, so 1 GiB is enough.
     command: >
       server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -dir=/data
-      -volume.max=50 -master.volumeSizeLimitMB=128 -metricsPort=9327
+      -volume.max=50 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
+      -metricsPort=9327
     ports:
       # Loopback only, matching the other dev services (see postgres above).
       - "127.0.0.1:${DEV_S3_PORT:-9000}:8333"
@@ -405,7 +410,7 @@ services:
       -s3.cert.file=/etc/seaweedfs/tls/public.crt
       -s3.key.file=/etc/seaweedfs/tls/private.key
       -s3.config=/etc/seaweedfs/s3.json -dir=/data
-      -volume.max=50 -master.volumeSizeLimitMB=128
+      -volume.max=50 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
     ports:
       # Loopback only, matching the other dev services.
       - "127.0.0.1:${DEV_S3_TLS_PORT:-9443}:8443"

@@ -39,6 +39,12 @@ const OutcomeUnreadable = "unreadable"
 // sessionTimeout bounds one source's whole poll.
 const sessionTimeout = 5 * time.Minute
 
+// maxPollBytes is how much message content one poll of a folder reads before it
+// files what it has and leaves the rest to the next (#3038): a message may
+// carry as much as max_total_bytes, and a poll that ran out of time would file
+// none of them.
+const maxPollBytes = 128 << 20
+
 // dialTimeout bounds reaching the source's server.
 const dialTimeout = 30 * time.Second
 
@@ -254,6 +260,15 @@ type folderPoll struct {
 	// skipped are the messages the poll could not read, recorded once its
 	// watermark has moved past them.
 	skipped []imapmail.Unreadable
+	// received is how much message content the poll has read.
+	received int64
+}
+
+// enough reports whether the poll has read as much as one does: maxPollBytes,
+// or half of the session's time, which leaves the rest to file it in.
+func (fp *folderPoll) enough(ctx context.Context) bool {
+	deadline, ok := ctx.Deadline()
+	return fp.received >= maxPollBytes || (ok && time.Until(deadline) < sessionTimeout/2)
 }
 
 // pollFolder files the folder's mail above its watermark, oldest first, and
@@ -278,16 +293,14 @@ func (p *Poller) pollFolder(ctx context.Context, s *imapmail.Session, src whsour
 		uids = uids[:maxPerPoll]
 	}
 	fp := &folderPoll{s: s, src: src, folder: folder, validity: validity, policy: policyOf(*src.Config.IMAP), mark: &mk}
-	events, err := p.read(ctx, fp, uids)
+	events, last, err := p.read(ctx, fp, uids)
 	if err != nil {
 		return p.fail(ctx, mk, err)
 	}
 	if err := p.write(ctx, src, events); err != nil {
 		return p.fail(ctx, mk, err)
 	}
-	if len(uids) > 0 {
-		mk.LastUID = slices.Max(uids)
-	}
+	mk.LastUID = max(mk.LastUID, last)
 	now := p.cfg.Now()
 	mk.Stored += int64(len(events))
 	mk.LastPolledAt, mk.LastError = &now, ""
@@ -339,30 +352,51 @@ func (p *Poller) fail(ctx context.Context, mk Mark, cause error) error {
 }
 
 // read turns the messages at uids into events, counting the ones the sender
-// rules withhold.
-func (p *Poller) read(ctx context.Context, fp *folderPoll, uids []uint32) ([]whevent.Event, error) {
-	var events []whevent.Event
+// rules withhold, and returns the last UID it dealt with: the last of uids, or
+// the one it stopped after once it had read enough.
+func (p *Poller) read(ctx context.Context, fp *folderPoll, uids []uint32) (events []whevent.Event, last uint32, err error) {
 	for start := 0; start < len(uids); start += headerBatch {
 		envs, bad, err := fp.s.Headers(uids[start:min(start+headerBatch, len(uids))])
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the protocol package names itself
+			return nil, 0, err //nolint:wrapcheck // the protocol package names itself
 		}
 		fp.skipped = append(fp.skipped, bad...)
-		for _, env := range envs {
-			ev, kept, err := p.one(ctx, *fp, env)
-			if err != nil {
-				return nil, err
-			}
-			if kept {
-				events = append(events, ev)
-			}
+		got, stopped, err := p.batch(ctx, fp, envs)
+		if err != nil {
+			return nil, 0, err
+		}
+		events = append(events, got...)
+		if stopped != 0 {
+			fp.skipped = slices.DeleteFunc(fp.skipped, func(u imapmail.Unreadable) bool { return u.UID > stopped })
+			return events, stopped, nil
 		}
 	}
-	return events, nil
+	if len(uids) > 0 {
+		last = slices.Max(uids)
+	}
+	return events, last, nil
+}
+
+// batch turns the messages of envs into events. stopped is the UID of the one
+// the poll had read enough after, 0 when it goes on.
+func (p *Poller) batch(ctx context.Context, fp *folderPoll, envs []imapmail.Envelope) (events []whevent.Event, stopped uint32, err error) {
+	for _, env := range envs {
+		ev, kept, err := p.one(ctx, fp, env)
+		if err != nil {
+			return nil, 0, err
+		}
+		if kept {
+			events = append(events, ev)
+		}
+		if fp.enough(ctx) {
+			return events, env.UID, nil
+		}
+	}
+	return events, 0, nil
 }
 
 // one reads one message, reporting whether it became an event.
-func (p *Poller) one(ctx context.Context, fp folderPoll, env imapmail.Envelope) (ev whevent.Event, kept bool, err error) {
+func (p *Poller) one(ctx context.Context, fp *folderPoll, env imapmail.Envelope) (ev whevent.Event, kept bool, err error) {
 	h, err := imapmail.ReadHeaders(env.Header)
 	if err != nil {
 		fp.mark.HiddenNotAllowed++
@@ -378,15 +412,21 @@ func (p *Poller) one(ctx context.Context, fp folderPoll, env imapmail.Envelope) 
 		fp.mark.HiddenNotAllowed++
 		return whevent.Event{}, false, nil
 	}
-	m := message{src: fp.src, folder: fp.folder, validity: fp.validity, env: env, headers: h, judgment: j}
+	m := &message{
+		src: fp.src, folder: fp.folder, validity: fp.validity, env: env, headers: h, judgment: j,
+		parts: func(lim imapmail.PartLimits, file imapmail.FileFunc) (imapmail.PartText, error) {
+			return fp.s.ReadParts(env, lim, file) //nolint:wrapcheck // the protocol package names itself
+		},
+	}
 	if limit := fp.src.Config.IMAP.MaxMessageBytes; env.Size <= limit {
 		raw, err := fp.s.Whole(env.UID, limit)
-		if err != nil {
+		if err != nil && !errors.Is(err, imapmail.ErrMessageTooLarge) {
 			return whevent.Event{}, false, err //nolint:wrapcheck // the protocol package names itself
 		}
-		m.raw = raw
+		m.raw, m.received = raw, int64(len(raw))
 	}
 	ev, err = m.event(ctx, p.cfg.Files, p.cfg.Replica)
+	fp.received += m.received
 	return ev, err == nil, err
 }
 

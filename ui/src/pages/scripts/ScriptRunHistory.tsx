@@ -302,7 +302,7 @@ function RunDetail({
       <RunAttempts run={run} />
       <RunResult run={run} />
       <RunOutputs run={run} onNavigate={onNavigate} />
-      <ScriptRunPosts scriptId={scriptId} runId={run.id} />
+      <ScriptRunPosts scriptId={scriptId} runId={run.id} onNavigate={onNavigate} />
       <RunLog run={run} />
     </div>
   );

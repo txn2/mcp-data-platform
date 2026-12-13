@@ -2,6 +2,7 @@
 package siteconfig
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
@@ -36,6 +38,9 @@ const (
 	DefaultOrphanGrace = 24 * time.Hour
 	// DefaultSweepEvery is how often the release sweep runs.
 	DefaultSweepEvery = 24 * time.Hour
+	// MaxDNSInstructions bounds the DNS instructions, in characters (#3045):
+	// every add_domain answer carries them.
+	MaxDNSInstructions = 4000
 	// MaxKeepReleases bounds a limit: past it, keep every release with 0.
 	MaxKeepReleases = 100000
 )
@@ -55,7 +60,12 @@ type Config struct {
 	// (<app>.<pages_domain>) and every site's own address
 	// (<site>.<pages_domain>). Empty serves neither. It should be a
 	// registrable domain of its own: a sibling of the portal is same-site.
-	PagesDomain     string      `yaml:"pages_domain"`
+	PagesDomain string `yaml:"pages_domain"`
+	// DNSInstructions tells whoever adds a domain which DNS record to create
+	// (#3045), in Markdown: only the deployment's administrator knows its
+	// load balancer, CDN or ingress. People who manage a site, and their
+	// agents, read it, so it holds no secret. Empty shows none.
+	DNSInstructions string      `yaml:"dns_instructions"`
 	MaxFiles        int         `yaml:"max_release_files"`
 	MaxFileBytes    int64       `yaml:"max_file_bytes"`
 	MaxReleaseBytes int64       `yaml:"max_release_bytes"`
@@ -309,6 +319,10 @@ func (c Config) Limits() Config {
 	return c
 }
 
+// ErrDNSInstructionsTooLong refuses DNS instructions over MaxDNSInstructions,
+// in the words the settings page shows.
+var ErrDNSInstructionsTooLong = errors.New("DNS instructions can be at most 4,000 characters")
+
 // Check is Validate over the portal's address as configured.
 func (c Config) Check(portalURL, cookieDomain string) error {
 	host := ""
@@ -324,6 +338,9 @@ func (c Config) Check(portalURL, cookieDomain string) error {
 func (c Config) Validate(portalHost, cookieDomain string) error {
 	if err := c.Releases.validate(); err != nil {
 		return err
+	}
+	if utf8.RuneCountInString(c.DNSInstructions) > MaxDNSInstructions {
+		return fmt.Errorf("sites.dns_instructions: %w", ErrDNSInstructionsTooLong)
 	}
 	for _, cidr := range c.Identity.AllowPrivateCIDRs {
 		if _, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err != nil {

@@ -323,7 +323,7 @@ func (o Ops) AddDomain(ctx context.Context, actor sitesvc.Actor, req sitesvc.Dom
 	host := site.NormalizeHost(req.Hostname)
 	if d, err := o.Store.Domain(ctx, host); err == nil && actor.Decided != "" {
 		if st := o.managed(ctx, actor, req.Site); st != nil && d.SiteID == st.ID {
-			return o.SetDomainAccess(ctx, actor, host, true, req.Reason)
+			return o.openAdded(ctx, actor, host, req.Reason)
 		}
 	}
 	private := req
@@ -331,7 +331,17 @@ func (o Ops) AddDomain(ctx context.Context, actor sitesvc.Actor, req sitesvc.Dom
 	if _, err := o.Service.AddDomain(ctx, actor, private); err != nil {
 		return nil, err //nolint:wrapcheck // the service's answer
 	}
-	return o.SetDomainAccess(ctx, actor, host, true, req.Reason)
+	return o.openAdded(ctx, actor, host, req.Reason)
+}
+
+// openAdded makes a domain just added public, answering what adding one does:
+// the DNS instructions with it (#3045).
+func (o Ops) openAdded(ctx context.Context, actor sitesvc.Actor, host, reason string) (*DomainResult, error) {
+	res, err := o.SetDomainAccess(ctx, actor, host, true, reason)
+	if res != nil {
+		res.DNSInstructions = o.DNSInstructions()
+	}
+	return res, err
 }
 
 // SetDomainAccess is the service's, making a domain public for an agent

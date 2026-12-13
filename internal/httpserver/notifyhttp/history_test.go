@@ -237,3 +237,26 @@ func TestHistoryStoreErrors(t *testing.T) {
 		})
 	}
 }
+
+// A message to people carries its automation's name to the recipient and
+// nothing of who else it named (#3044).
+func TestHistoryItem_AMessageKeepsItsOtherRecipientsToItsSender(t *testing.T) {
+	item := historyItem(notification.Notification{Payload: notification.Payload{
+		Kind: notification.KindMessage, ItemTitle: "Weekly", Actor: "dana@example.com",
+		Document: &notification.Document{Title: "Weekly", Body: "Up 6%."},
+		People: &notification.PeopleMessage{
+			SenderName: "Dana Reyes", Automation: "weekly-report", Access: "given",
+			NotSent: []notification.PersonNotSent{{Person: "lee@example.com", Reason: "they cannot open the asset"}},
+		},
+	}})
+	raw, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Automation != "weekly-report" || item.Subject != "Dana Reyes sent you Weekly" || item.Excerpt != "Up 6%." {
+		t.Errorf("item = %+v", item)
+	}
+	if strings.Contains(string(raw), "lee@example.com") || strings.Contains(string(raw), "given") {
+		t.Errorf("the recipient is served who else was named: %s", raw)
+	}
+}

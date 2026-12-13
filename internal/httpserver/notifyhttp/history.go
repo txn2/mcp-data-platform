@@ -56,6 +56,8 @@ type HistoryItem struct {
 	// Persona names the persona a share was addressed to, when the caller
 	// was told of it as one of its members.
 	Persona string `json:"persona,omitempty"`
+	// Automation names the automation that sent a message for Actor (#3044).
+	Automation string `json:"automation,omitempty"`
 	// Excerpt is the message the email quotes, or the start of what it says.
 	Excerpt string `json:"excerpt,omitempty"`
 	Link    string `json:"link,omitempty"`
@@ -91,7 +93,7 @@ func (a *HistoryAPI) Register(mux *http.ServeMux) {
 // @Description  Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).
 // @Tags         Notifications
 // @Produce      json
-// @Param        category  query  string   false  "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, account)"
+// @Param        category  query  string   false  "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)"
 // @Param        unread    query  boolean  false  "Only the notifications not yet read in the portal"
 // @Param        page      query  integer  false  "Page number, 1-based (default: 1)"
 // @Param        per_page  query  integer  false  "Results per page (default: 50, max: 200)"
@@ -185,8 +187,17 @@ func (a *HistoryAPI) callerEmail(w http.ResponseWriter, r *http.Request) string 
 }
 
 // historyItem projects a queue row onto the recipient-facing shape.
+//
+// Of what a message to people records beside its document (#3044) it carries
+// the automation's name alone: who else the message named, and how each could
+// open it, is the sender's.
 func historyItem(n notification.Notification) HistoryItem {
+	automation := ""
+	if n.Payload.People != nil {
+		automation = n.Payload.People.Automation
+	}
 	return HistoryItem{
+		Automation: automation,
 		ID:         n.ID,
 		Category:   n.Category,
 		Kind:       n.Payload.Kind,

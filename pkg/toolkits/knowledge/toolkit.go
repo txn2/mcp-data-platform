@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
+	"github.com/txn2/mcp-data-platform/internal/pagepassage"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -125,6 +126,8 @@ type Toolkit struct {
 	// no-op (cosine is undefined without a real embedder).
 	pageGuards    knowledgepage.PageGuards
 	embeddingProv embedding.Provider
+	// passages finds the part of a candidate page an insight would change.
+	passages *pagepassage.Finder
 
 	// portalBaseURL is the deployment's public portal address, used to tell a
 	// caller where the page a promotion wrote is read (#1696). Empty leaves the
@@ -139,6 +142,22 @@ type Toolkit struct {
 	// reach reports whether the caller's persona reaches the connection a
 	// catalog reference names. Nil reaches every reference.
 	reach CatalogReach
+
+	// copies follows a retired catalog entry to the table's live one (#3039).
+	// Nil curates every entry as named.
+	copies CatalogCopies
+}
+
+// CatalogCopies reads a dataset, following an entry its connection no longer
+// sees to the table's live entry among those reach allows.
+type CatalogCopies interface {
+	Current(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error)
+}
+
+// SetCatalogCopies has curation of a retired entry read from and written to
+// the table's live one.
+func (t *Toolkit) SetCatalogCopies(c CatalogCopies) {
+	t.copies = c
 }
 
 // CatalogReach reports whether the caller of ctx may curate the entity a
@@ -164,6 +183,7 @@ func (t *Toolkit) reaches(ctx context.Context, reference string) bool {
 func (t *Toolkit) SetPageGuards(guards knowledgepage.PageGuards, emb embedding.Provider) {
 	t.pageGuards = guards
 	t.embeddingProv = emb
+	t.passages = pagepassage.New(emb)
 }
 
 // New creates a new knowledge toolkit.
@@ -231,6 +251,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 				"Be an expert reviewer, not a mechanical one: " +
 				"(1) discover existing knowledge first by searching the catalog and knowledge pages for the topic, so every decision is update-vs-create, never blind-create; " +
 				"(2) compare each insight against what exists (new, a refinement, a correction, or already covered); " +
+				"an itemized bulk_review gives each insight its candidate_pages, each with the page's version and the key of the section the insight would change, and the sections themselves once in sections: " +
+				"to correct one, send page.id, page.base_version and a page.edits replace_section naming the section's heading, and fetch the page first when the section is truncated; " +
 				"(3) strip data: applying an insight shares it with every persona, including those that cannot query its sources, so remove figures and row values before applying, " +
 				"reject an insight that is only figures, and keep a number only when it is a stable definition (a divisor, a code, a threshold); " +
 				"(4) synthesize: merge related insights into one coherent statement and resolve contradictions, rather than writing one record per raw insight; " +
@@ -439,7 +461,8 @@ func (t *Toolkit) bulkReviewCounts(ctx context.Context) (*mcp.CallToolResult, an
 // insights themselves projected for review so a reviewer can enumerate and act on
 // every pending insight. Each part of the response is independently bounded so a large
 // queue never pushes the response past the MCP tool output token limit (#724):
-// the insights window is byte-budgeted (pageInsightsBudgeted), by_entity is capped
+// the insights window is byte-budgeted (pageInsightsBudgeted), the sections of their
+// candidate pages are cut to what that window leaves (withCandidates), by_entity is capped
 // (boundedEntitySummaries), and by_category/by_confidence are inherently small.
 func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeInput) (*mcp.CallToolResult, any, error) {
 	pending, err := t.collectPending(ctx)
@@ -456,6 +479,7 @@ func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeIn
 
 	page := pageInsightsBudgeted(pending, input.Offset, input.Limit, bulkReviewItemBudgetBytes)
 	entities, entitiesTruncated := boundedEntitySummaries(pending, maxBulkReviewEntitySummaries)
+	items, sections := t.withCandidates(ctx, toReviewItems(page.insights))
 	now := time.Now()
 	oldest, over30d := pendingStalenessFromInsights(pending, pendingStalenessCutoff(now))
 	result := map[string]any{
@@ -464,7 +488,8 @@ func (t *Toolkit) bulkReviewItemized(ctx context.Context, input applyKnowledgeIn
 		"by_category":   byCategory,
 		"by_confidence": byConfidence,
 		"note":          bulkReviewScopeNote,
-		"insights":      t.withCandidates(ctx, toReviewItems(page.insights)),
+		"insights":      items,
+		"sections":      sections,
 		"returned":      len(page.insights),
 		"offset":        page.offset,
 	}
@@ -504,17 +529,21 @@ type bulkReviewItem struct {
 	CandidatePages []CandidatePage `json:"candidate_pages"`
 }
 
-// withCandidates sets each item's candidate pages.
-func (t *Toolkit) withCandidates(ctx context.Context, items []bulkReviewItem) []bulkReviewItem {
+// withCandidates sets each item's candidate pages and returns the sections of
+// them the insights would change, cut to what the items leave of the page's
+// byte budget.
+func (t *Toolkit) withCandidates(ctx context.Context, items []bulkReviewItem) ([]bulkReviewItem, []PageSection) {
 	insights := make([]Insight, len(items))
 	for i := range items {
 		insights[i] = items[i].Insight
 	}
 	found := t.candidatePages(ctx, insights)
 	for i := range items {
-		items[i].CandidatePages = found[items[i].ID]
+		items[i].CandidatePages = found.Pages[items[i].ID]
 	}
-	return items
+	b, _ := json.MarshalIndent(items, "", "  ") // no field of an item can fail to marshal
+	found.fit(bulkReviewItemBudgetBytes - len(b))
+	return items, found.Sections
 }
 
 // toReviewItem wraps one insight as a review item: the suggested_actions array is
@@ -664,9 +693,10 @@ func reviewItemSize(in Insight) int {
 }
 
 // candidatePagesReserve is the room an item's candidate pages take, set after
-// the page is windowed (#2985): three entries of a title, a slug, an id and a
-// score, indented.
-const candidatePagesReserve = maxCandidatePages * 400
+// the page is windowed (#2985): three entries of a title, a slug, an id and
+// four short fields, indented, and the text of one section (#3042). Items that
+// name more sections than that share the room left.
+const candidatePagesReserve = maxCandidatePages*450 + maxSectionText
 
 // maxBulkReviewEntitySummaries caps the by_entity array on an itemized bulk_review
 // response. by_entity carries one entry per distinct entity URN across the whole
@@ -787,13 +817,13 @@ func (t *Toolkit) handleSynthesize(ctx context.Context, input applyKnowledgeInpu
 }
 
 // currentMetadata reads the curation the catalog holds on an entity, or nil
-// when there is no catalog or it does not hold the entity: a review is still
-// worth answering without it.
+// when there is no catalog, it does not hold the entity, or the caller may not
+// curate it: a review is still worth answering without it.
 func (t *Toolkit) currentMetadata(ctx context.Context, entity string) *EntityMetadata {
 	if t.curator.store == nil {
 		return nil
 	}
-	ref, err := t.curator.resolveTarget(ctx, entity)
+	ref, _, err := t.applyTarget(ctx, entity)
 	if err != nil {
 		return nil
 	}
@@ -1109,7 +1139,7 @@ Always discover before you apply: search existing memory, insights, and knowledg
 ### The expert review workflow
 
 1. **Discover existing knowledge.** For each pending insight, search the catalog and knowledge pages for the topic. The decision is always update-vs-create, never blind-create.
-2. **Compare.** Is the insight new, a refinement, a correction, or already covered or superseded? Reject or supersede what is redundant or wrong.
+2. **Compare.** Is the insight new, a refinement, a correction, or already covered or superseded? Reject or supersede what is redundant or wrong. An itemized bulk_review lists each insight's candidate_pages and, in sections, the part of each page the insight would change, with its heading and text. Edit that part with page.id, page.base_version and page.edits; fetch the page first when the section is marked truncated.
 3. **Strip data.** Applying an insight shares it with every persona, including those that cannot query its sources. Remove figures and row values before applying; reject an insight that is only figures; keep a number only when it is a stable definition (a divisor, a code, a threshold). This holds for every sink: a knowledge page body is read by every persona, whatever the sources it was written from.
 4. **Synthesize.** Merge related insights into one coherent statement and resolve contradictions. Do not produce one page or one description per raw insight.
 5. **Route to the right home.**

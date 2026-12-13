@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifypeople"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -38,6 +39,7 @@ func Service(p *platform.Platform) *personaaccess.Service {
 		Personas: p.PersonaRegistry(), AdminPersona: cfg.Admin.Persona,
 		RoleMapping:       cfg.Personas.RoleMapping.OIDCToPersona,
 		ExcludedFromCalls: cfg.Calls.ExcludePersonas,
+		PeoplePerHour:     notifypeople.PerHour(cfg.Notifications.PeoplePerHour),
 		Inventory: inventory(p.ToolkitRegistry(), tools, p.DB(),
 			connreach.New(connreach.Deps{Toolkits: p.ToolkitRegistry(), Personas: p.PersonaRegistry(), Stored: platform.StoredConnections(p)})),
 		DB: p.DB(), FileKeyRoles: keys,

@@ -19,12 +19,16 @@ import (
 // Retention has two settings. A compacted window's raw segments are deleted once
 // the last of them is older than raw retention; a window owed a compaction is
 // never touched, so no event is deleted before it is in a Parquet file. A
-// whole window is removed once it is older than compacted retention: its
-// partition is unregistered first, so the view stops serving it, then its
-// resource and any raw segments are deleted, and the window is recorded as
-// expired. Each step is recorded in the platform database, so a pass that
-// stops part-way is finished by the next. Each failure is logged, does not
-// stop the steps after it, and is returned joined with the others.
+// whole window is removed once it is older than compacted retention, and
+// recorded as expired.
+//
+// Either way the window's partition is unregistered first, and its files are
+// deleted by a pass that runs at least Tuning.DeleteDelay later (#3037): a
+// query planned while the partition was there opens its files until it ends, and
+// one planned after does not know them. Each step is recorded in the platform
+// database, so a pass that stops part-way is finished by the next. Each failure
+// is logged, does not stop the steps after it, and is returned joined with the
+// others.
 //
 // The raw table's partitions are kept by name from the window records, never
 // by listing the table's location (#2133): a window whose segments go has its
@@ -70,11 +74,34 @@ func (w *Worker) Retention(ctx context.Context) error {
 	return nil
 }
 
+// windowStep is one retention step over one window.
+type windowStep func(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error
+
+// eachWindow runs step over windows, stopping at the first failure. A window
+// that changed after it was chosen is left for the next pass.
+func (w *Worker) eachWindow(ctx context.Context, tg whtable.Target, src whsource.Source, windows []whstore.Window, step windowStep) error {
+	for _, h := range windows {
+		err := step(ctx, tg, src, h)
+		if errors.Is(err, whstore.ErrChanged) {
+			w.deps.Logger.InfoContext(ctx, "webhooks: a window changed while retention was at work on it; the next pass reads it again",
+				"source", logsan.SanitizeForLog(src.Name), "window", h.Start)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // retainSource applies one source's retention.
 func (w *Worker) retainSource(ctx context.Context, src whsource.Source) error {
 	tg, err := w.deps.Tables.TargetFor(src.Connection)
 	if err != nil {
 		return fmt.Errorf("resolving the source's connection: %w", err)
+	}
+	if err := w.deleteReleased(ctx, tg, src); err != nil {
+		return err
 	}
 	now := w.deps.Now()
 	if keep := src.Config.CompactedRetention(); keep > 0 {
@@ -112,80 +139,144 @@ func (w *Worker) registerRawSince(ctx context.Context, tg whtable.Target, src wh
 	return nil
 }
 
-// expireBefore removes every window of src that ended before cutoff.
+// deleteReleased deletes the files of every window of src whose partitions were
+// unregistered at least DeleteDelay ago.
+func (w *Worker) deleteReleased(ctx context.Context, tg whtable.Target, src whsource.Source) error {
+	expired, err := w.deps.Windows.ExpiryDeletable(ctx, src.Name, w.tuning.DeleteDelay)
+	if err != nil {
+		return fmt.Errorf("reading the expired windows whose files may go: %w", err)
+	}
+	if err := w.eachWindow(ctx, tg, src, expired, w.deleteExpired); err != nil {
+		return err
+	}
+	raw, err := w.deps.Windows.RawDeletable(ctx, src.Name, w.tuning.DeleteDelay)
+	if err != nil {
+		return fmt.Errorf("reading the windows whose segments may go: %w", err)
+	}
+	return w.eachWindow(ctx, tg, src, raw, w.deleteCompactedRaw)
+}
+
+// expireBefore unregisters every window of src that ended before cutoff.
 func (w *Worker) expireBefore(ctx context.Context, tg whtable.Target, src whsource.Source, cutoff time.Time) error {
 	expired, err := w.deps.Windows.Expirable(ctx, src.Name, cutoff)
 	if err != nil {
 		return fmt.Errorf("reading the windows to expire: %w", err)
 	}
-	for _, h := range expired {
-		if err := w.expire(ctx, tg, src, h); err != nil {
-			return err
-		}
-	}
-	return nil
+	return w.eachWindow(ctx, tg, src, expired, w.unregister)
 }
 
-// releaseRawBefore deletes the raw segments of every compacted window of src
-// whose last segment was written before cutoff. A window whose segments are no
-// longer the set its compaction read is left for the compaction it is now owed.
+// releaseRawBefore unregisters the raw partition of every compacted window of
+// src whose last segment was written before cutoff. A window whose segments are
+// no longer the set its compaction read is left for the compaction it is owed.
 func (w *Worker) releaseRawBefore(ctx context.Context, tg whtable.Target, src whsource.Source, cutoff time.Time) error {
-	raw, err := w.deps.Windows.RawDeletable(ctx, src.Name, cutoff)
+	raw, err := w.deps.Windows.RawReleasable(ctx, src.Name, cutoff)
 	if err != nil {
-		return fmt.Errorf("reading the windows whose segments may go: %w", err)
+		return fmt.Errorf("reading the windows to release: %w", err)
 	}
-	for _, h := range raw {
-		released, err := w.releaseCompactedRaw(ctx, src, h)
-		if err != nil {
-			return err
-		}
-		if !released {
-			continue
-		}
-		if err := w.deps.Tables.UnregisterRawWindow(ctx, tg, src, h.Start); err != nil {
-			return fmt.Errorf("unregistering the raw window: %w", err)
-		}
-		if err := w.deps.Windows.MarkRawDeleted(ctx, h); err != nil {
-			return fmt.Errorf("recording the segments deleted: %w", err)
-		}
+	return w.eachWindow(ctx, tg, src, raw, w.releaseRaw)
+}
+
+// releaseRaw unregisters a compacted window's raw partition. The window is
+// served from its Parquet file, so the view answers the same before and after.
+func (w *Worker) releaseRaw(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
+	if _, ok, err := w.compactedKeys(ctx, src, h); err != nil || !ok {
+		return err
+	}
+	if err := w.deps.Tables.UnregisterRawWindow(ctx, tg, src, h.Start); err != nil {
+		return fmt.Errorf("unregistering the raw window: %w", err)
+	}
+	if err := w.deps.Windows.MarkRawUnregistered(ctx, h); err != nil {
+		return fmt.Errorf("recording the raw window unregistered: %w", err)
 	}
 	return nil
 }
 
-// releaseCompactedRaw deletes a compacted window's raw segments when the
-// segments listed now are the ones its current compaction read, and reports
-// whether it did (#2151). The window was chosen before the listing, so a
-// segment written in between is in the listing and in no Parquet file: its
-// writer records it against the window after the put, which may not have
-// happened yet, so the window's generation cannot be relied on to show it.
-// The digest can: a listing holding any segment the compaction did not read
-// does not match, and the window is left until it is compacted again. A
-// segment written after the listing is not deleted; it records itself
-// against the window, which makes the window owed another compaction.
-func (w *Worker) releaseCompactedRaw(ctx context.Context, src whsource.Source, h whstore.Window) (bool, error) {
-	keys, err := w.deps.Objects.ListKeys(ctx, w.deps.Bucket, whlayout.WindowPrefix(src.Name, h.Start))
-	if err != nil {
-		return false, fmt.Errorf("listing the window's segments: %w", err)
+// deleteCompactedRaw deletes a released window's raw segments.
+func (w *Worker) deleteCompactedRaw(ctx context.Context, _ whtable.Target, src whsource.Source, h whstore.Window) error {
+	keys, ok, err := w.compactedKeys(ctx, src, h)
+	if err != nil || !ok {
+		return err
 	}
-	read, current, err := w.deps.Windows.CompactedDigest(ctx, h)
-	if err != nil {
-		return false, fmt.Errorf("reading the window's compaction: %w", err)
+	if err := w.deleteKeys(ctx, keys); err != nil {
+		return err
 	}
-	if !current || read != digest(eventKeys(keys)) {
-		w.deps.Logger.InfoContext(ctx, "webhooks: raw segments kept, the window holds segments its compaction did not read",
-			"source", logsan.SanitizeForLog(src.Name), "window", h.Start)
-		return false, nil
+	if err := w.deps.Windows.MarkRawDeleted(ctx, h); err != nil {
+		return fmt.Errorf("recording the segments deleted: %w", err)
 	}
-	return true, w.deleteKeys(ctx, keys)
+	return nil
 }
 
-// expire removes one window: its partition first, then its objects.
-func (w *Worker) expire(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
-	if err := w.deps.Tables.UnregisterWindow(ctx, tg, src, h.Start); err != nil {
-		return fmt.Errorf("unregistering the window: %w", err)
+// compactedKeys lists a compacted window's raw segments, and reports whether
+// they are the ones its current compaction read (#2151). The window was chosen
+// before the listing, so a segment written in between is in the listing and in
+// no Parquet file: its writer records it against the window after the put,
+// which may not have happened yet, so the window's generation cannot be relied
+// on to show it. The digest can: a listing holding any segment the compaction
+// did not read does not match. A segment written after the listing is not
+// deleted; it records itself against the window, which makes the window owed
+// another compaction.
+//
+// A listing that does not match with no segment recorded since is also what a
+// pass stopped part-way through deleting the segments leaves (#3037). What is
+// left cannot be told from a segment in no Parquet file without reading it, so
+// the window is made owed a compaction, which reads it, and is released after.
+// With no segment left there is nothing to read, and nothing to keep.
+func (w *Worker) compactedKeys(ctx context.Context, src whsource.Source, h whstore.Window) (keys []string, current bool, err error) {
+	keys, err = w.deps.Objects.ListKeys(ctx, w.deps.Bucket, whlayout.WindowPrefix(src.Name, h.Start))
+	if err != nil {
+		return nil, false, fmt.Errorf("listing the window's segments: %w", err)
+	}
+	read, recorded, err := w.deps.Windows.CompactedDigest(ctx, h)
+	if err != nil {
+		return nil, false, fmt.Errorf("reading the window's compaction: %w", err)
+	}
+	segments := eventKeys(keys)
+	if recorded && (len(segments) == 0 || read == digest(segments)) {
+		return keys, true, nil
+	}
+	w.deps.Logger.InfoContext(ctx, "webhooks: raw segments kept, the window holds segments its compaction did not read",
+		"source", logsan.SanitizeForLog(src.Name), "window", h.Start)
+	if !recorded {
+		return nil, false, nil
+	}
+	if err := w.deps.Windows.OweCompaction(ctx, h); err != nil {
+		return nil, false, fmt.Errorf("recording the window owed a compaction: %w", err)
+	}
+	return nil, false, nil
+}
+
+// unregister takes a window out of the source's table. The raw partition goes
+// first: while the compacted one is there the view does not read the raw side,
+// so a compacted window leaves the table in one step, and never through its raw
+// segments, which may be only some of its events.
+func (w *Worker) unregister(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
+	if err := w.dropPartitions(ctx, tg, src, h); err != nil {
+		return err
 	}
 	if err := w.deps.Windows.MarkUnregistered(ctx, h); err != nil {
 		return fmt.Errorf("recording the window unregistered: %w", err)
+	}
+	return nil
+}
+
+// dropPartitions unregisters a window's raw and compacted partitions.
+func (w *Worker) dropPartitions(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
+	if err := w.deps.Tables.UnregisterRawWindow(ctx, tg, src, h.Start); err != nil {
+		return fmt.Errorf("unregistering the raw window: %w", err)
+	}
+	if err := w.deps.Tables.UnregisterWindow(ctx, tg, src, h.Start); err != nil {
+		return fmt.Errorf("unregistering the window: %w", err)
+	}
+	return nil
+}
+
+// deleteExpired deletes what an unregistered window left: its resource and its
+// raw segments, every one of which goes whether or not it was compacted. The
+// partitions are unregistered again first, which covers a window a release
+// before this one recorded as unregistered with its raw partition still there.
+func (w *Worker) deleteExpired(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window) error {
+	if err := w.dropPartitions(ctx, tg, src, h); err != nil {
+		return err
 	}
 	if h.ResourceID != "" {
 		if err := w.deps.Resources.Delete(ctx, h.ResourceID); err != nil {
@@ -194,9 +285,6 @@ func (w *Worker) expire(ctx context.Context, tg whtable.Target, src whsource.Sou
 	}
 	if err := w.deleteRaw(ctx, src, h); err != nil {
 		return err
-	}
-	if err := w.deps.Tables.UnregisterRawWindow(ctx, tg, src, h.Start); err != nil {
-		return fmt.Errorf("unregistering the raw window: %w", err)
 	}
 	if err := w.deps.Windows.MarkExpired(ctx, h); err != nil {
 		return fmt.Errorf("recording the window expired: %w", err)

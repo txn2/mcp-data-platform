@@ -8,6 +8,11 @@
 # make dev runs this before it compiles the server, and air runs it before each
 # rebuild, so the stack is never built from an empty embed. With both builds in
 # place it does nothing.
+#
+# make dev also sets DEV_EMBED_FRESH=1, which rebuilds an embed older than the
+# portal's sources: the browser criteria open the portal the server embeds, so a
+# stack started after a UI change otherwise serves the portal from before it
+# (#3049). air does not set it, so a Go edit never waits for a portal build.
 set -euo pipefail
 
 ui=internal/ui/dist/index.html
@@ -17,6 +22,10 @@ check() {
   missing=()
   [ -f "$ui" ] || missing+=("$ui")
   [ -f "$viewer" ] || missing+=("$viewer")
+  if [ ${#missing[@]} -eq 0 ] && [ -n "${DEV_EMBED_FRESH:-}" ] && [ -d ui/src ] &&
+    [ -n "$(find ui/src ui/index.html ui/package-lock.json -type f -newer "$ui" -print -quit 2>/dev/null)" ]; then
+    missing+=("a portal built since ui/ last changed")
+  fi
 }
 check
 [ ${#missing[@]} -eq 0 ] && exit 0
@@ -40,7 +49,7 @@ check
 [ ${#missing[@]} -eq 0 ] && exit 0
 
 log=build/dev-embed.log
-echo "dev-embed: ${missing[*]} missing (make verify's embed-clean empties them); building the portal and the tile page (make frontend-build, log: $log)..."
+echo "dev-embed: ${missing[*]} missing (make verify's embed-clean empties the embed); building the portal and the tile page (make frontend-build, log: $log)..."
 if ! "${MAKE:-make}" --no-print-directory frontend-build > "$log" 2>&1; then
   echo "dev-embed: make frontend-build failed; the last lines of $log:" >&2
   tail -n 30 "$log" >&2

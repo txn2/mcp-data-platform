@@ -635,9 +635,13 @@ func (a *portalAPI) get(w http.ResponseWriter, r *http.Request) {
 }
 
 // withRouting adds the Site routing script's status to a site's domains and
-// pages addresses (#2659): one read, on a site's own page, never the list.
+// pages addresses (#2659), and the DNS instructions for someone who manages it
+// (#3045): one read, on a site's own page, never the list.
 func (a *portalAPI) withRouting(ctx context.Context, c *caller, v SiteView) SiteView {
 	v.Domains, v.PagesRouting = a.d.Runtime.Routing.Site(ctx, c.actor.Admin, &v.Site, v.Domains)
+	if v.Permissions.Manage {
+		v.DNSInstructions = a.svc().DNSInstructions()
+	}
 	return v
 }
 

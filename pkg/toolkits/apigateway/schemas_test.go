@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/apischema"
 )
 
 // TestInvokeInputJSONTag_QueryParams locks in the rename from
@@ -61,7 +63,7 @@ func TestExportInputJSONTag_QueryParams(t *testing.T) {
 // what makes the rename load-bearing: the schema is what the
 // model's tool-call validator consults.
 func TestSchemas_QueryParamsRename(t *testing.T) {
-	invoke := string(invokeEndpointSchema)
+	invoke := string(apischema.Invoke)
 	if !strings.Contains(invoke, `"query_params"`) {
 		t.Error("invokeEndpointSchema missing query_params property")
 	}
@@ -69,7 +71,7 @@ func TestSchemas_QueryParamsRename(t *testing.T) {
 		t.Error("invokeEndpointSchema still defines a query property; should be query_params")
 	}
 
-	export := string(apiExportInputSchema)
+	export := string(apischema.Export)
 	if !strings.Contains(export, `"query_params"`) {
 		t.Error("apiExportInputSchema missing query_params property")
 	}
@@ -79,7 +81,7 @@ func TestSchemas_QueryParamsRename(t *testing.T) {
 
 	// list_endpoints intentionally keeps `query` (search text, not
 	// HTTP query params). Guard against an over-eager rename.
-	list := string(discoverSchema)
+	list := string(apischema.Discover)
 	if !strings.Contains(list, `"query":`) {
 		t.Error("discoverSchema must keep the `query` search-text property")
 	}

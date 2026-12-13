@@ -36,6 +36,7 @@ const (
 	keyDescription     = "description"
 	keyTags            = "tags"
 	keyDeprecation     = "deprecation"
+	keyRetiredCopy     = "retired_copy"
 	keySemanticContext = "semantic_context"
 	keySessionID       = "session_id"
 
@@ -898,6 +899,7 @@ func buildAdditionalTableContext(ref sqltables.Ref, ctx *semantic.TableContext) 
 	if ctx.DataContract != nil {
 		summary["data_contract"] = ctx.DataContract
 	}
+	addRetiredCopy(summary, ctx)
 	return summary
 }
 
@@ -1090,8 +1092,17 @@ func buildTrinoSemanticContext(ctx *semantic.TableContext) map[string]any {
 	if ctx.DataContract != nil {
 		semanticCtx["data_contract"] = ctx.DataContract
 	}
+	addRetiredCopy(semanticCtx, ctx)
 
 	return semanticCtx
+}
+
+// addRetiredCopy says, in a table's context, that the entry of the connection
+// the call ran on was retired, and which entry answered for it (#3039).
+func addRetiredCopy(out map[string]any, ctx *semantic.TableContext) {
+	if ctx.RetiredCopy != nil {
+		out[keyRetiredCopy] = ctx.RetiredCopy
+	}
 }
 
 // buildCompactSemanticContext extracts only critical safety-relevant fields
@@ -1119,6 +1130,7 @@ func buildCompactSemanticContext(ctx *semantic.TableContext) map[string]any {
 	if ctx.DataContract != nil && ctx.DataContract.Status == assertionStatusFailing {
 		compact["data_contract"] = ctx.DataContract
 	}
+	addRetiredCopy(compact, ctx)
 	return compact
 }
 

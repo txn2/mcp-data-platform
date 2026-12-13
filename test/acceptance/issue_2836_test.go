@@ -176,8 +176,10 @@ func issue2836Renumber(t *testing.T, folder string, validity int64) {
 }
 
 // Criterion 1: the folder is renumbered and polled again; the library holds
-// each attachment once, at the same uri and resource id, with a second
-// version, and the source's events are the same messages.
+// each attachment once, at the same uri and resource id, and the source's
+// events are the same messages. The bytes are the same, so no second version is
+// written either (#3038). The folder's new number is recorded after its
+// messages are read, so a poll that shows it has read them.
 func TestIssue2836_ARenumberedFolderKeepsEachAttachmentOnce(t *testing.T) {
 	c := connect(t)
 	name, folder, _ := issue2836Setup(t, c)
@@ -194,14 +196,11 @@ func TestIssue2836_ARenumberedFolderKeepsEachAttachmentOnce(t *testing.T) {
 		v := issue2836Validity(t, c, name)
 		return v != before, fmt.Sprintf("uid_validity %v", v)
 	})
-	waitFor(t, "a second version of each attachment", func() (bool, string) {
-		for _, a := range first {
-			if n := versionOf1576(t, c, a.ID); n < 2 {
-				return false, fmt.Sprintf("%s has %d versions", a.URI, n)
-			}
+	for _, a := range first {
+		if n := versionOf1576(t, c, a.ID); n != 1 {
+			t.Fatalf("%s has %d versions after the same bytes were read again, want 1", a.URI, n)
 		}
-		return true, ""
-	})
+	}
 	files := issue2836Files(t, c, scope, scopeID, "webhooks/"+name+"/attachments")
 	if len(files) != 3 {
 		t.Fatalf("the library holds %d attachments after the re-read, want the same 3: %v", len(files), files)

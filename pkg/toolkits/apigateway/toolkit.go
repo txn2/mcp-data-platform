@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+	"github.com/txn2/mcp-data-platform/internal/apischema"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/routers"
@@ -551,9 +552,10 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"counts that list. Any other body is cut to a prefix, flagged the same way and steered to api_export. A response's pagination signal is " +
 			"reported in `pagination` and not followed; pass `paginate` to walk every page in " +
 			"this one call and receive the merged array (api_export takes the same block and " +
-			"streams the walk into an asset). Use list_connections to discover " +
+			"streams the walk into an asset). Pass `select`, a JMESPath expression, to get only the fields you need: it is applied " +
+			"to the parsed body before the budget and the cut, so a long list of large entries can fit whole. Use list_connections to discover " +
 			"available kind=api connections. " + toolkit.CaptureRoute,
-		InputSchema: invokeEndpointSchema,
+		InputSchema: apischema.Invoke,
 		Annotations: toolkit.WriteAnnotations(true),
 	}, t.handleInvoke)
 
@@ -572,7 +574,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"deeper. A connection with no catalog answers with a note; call api_invoke_endpoint with " +
 			"method+path directly there. Operations the persona's route rules deny are absent, and " +
 			"persona policy still applies at invoke time.",
-		InputSchema: discoverSchema,
+		InputSchema: apischema.Discover,
 		Annotations: toolkit.ReadOnlyAnnotations(),
 	}, t.handleDiscover)
 
@@ -1153,14 +1155,21 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 		return res, nil, nil
 	}
 
+	// Compiled before the request is built, so an expression that does not
+	// compile sends nothing upstream.
+	selector, selErr := compileSelect(ctx, in)
+	if selErr != nil {
+		return toolkit.ErrorResult(selErr.Error()), nil, nil
+	}
+
 	// Raw passthrough (issue #535): when the REST shim has installed a
 	// RawSink on the context, stream the upstream body straight to it
 	// instead of buffering + enveloping. The route policy above has
 	// already authorized the call, so the streamed path inherits the
 	// same gating as the buffered path.
 	if raw := rawPassthroughFromContext(ctx); raw != nil {
-		if in.Paginate != nil {
-			return toolkit.ErrorResult("paginate is not available on the raw passthrough route; call api_invoke_endpoint through the enveloped route or api_export"), nil, nil
+		if refusal := rawRefusal(in); refusal != "" {
+			return toolkit.ErrorResult(refusal), nil, nil
 		}
 		return t.handleInvokeRaw(ctx, c, in, raw)
 	}
@@ -1172,17 +1181,9 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 	hasExport := t.exportDeps != nil
 	t.mu.RUnlock()
 
-	inv := invocation{cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs, webdavRoutes: c.webdavRoutes(), budget: budget}
+	inv := invocation{cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs, webdavRoutes: c.webdavRoutes(), budget: budget, selector: selector}
 	callerLimits(ctx, &inv)
 	if in.Paginate != nil {
-		// A walk returns one merged collection assembled by
-		// internal/pagewalk from every page's own body, not a single
-		// decoded response, so there is nothing for a decode mode to
-		// apply to. Refusing says so rather than accepting the
-		// parameter and ignoring it.
-		if in.Decode != "" && in.Decode != DecodeAuto {
-			return toolkit.ErrorResult("decode is not available with paginate: a walk merges the pages it collects. Fetch a single page without paginate to decode one response."), nil, nil
-		}
 		return handleInvokeWalk(ctx, inv, pageAuthorizer(ctx, policy, c), in, hasExport)
 	}
 
@@ -1230,6 +1231,14 @@ func renderInvokeResult(out InvokeOutput, in InvokeInput, hasExport bool) (*mcp.
 // A failed page is a tool error naming the page; a budget refusal keeps
 // its structured 429 shape.
 func handleInvokeWalk(ctx context.Context, inv invocation, authorize func(InvokeInput) error, in InvokeInput, hasExport bool) (*mcp.CallToolResult, any, error) {
+	// A walk returns one merged collection assembled by
+	// internal/pagewalk from every page's own body, not a single
+	// decoded response, so there is nothing for a decode mode to
+	// apply to. Refusing says so rather than accepting the
+	// parameter and ignoring it.
+	if in.Decode != "" && in.Decode != DecodeAuto {
+		return toolkit.ErrorResult("decode is not available with paginate: a walk merges the pages it collects. Fetch a single page without paginate to decode one response."), nil, nil
+	}
 	out, err := invokeWalk(ctx, inv, authorize, in)
 	if err != nil {
 		return budgetOrErrorResult(err), nil, nil
@@ -1286,6 +1295,9 @@ func buildInvokeResult(out InvokeOutput, text []byte) *mcp.CallToolResult {
 	}
 	if outcome == observability.OutcomeTransportErr || outcome == observability.OutcomeUpstreamTimeout {
 		result.IsError = true
+	}
+	if out.selectedPerItem {
+		result.Meta[metaSelectedPerItem] = true
 	}
 	stampWalkMeta(result, out.WalkStats)
 	return result

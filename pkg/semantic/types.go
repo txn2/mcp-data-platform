@@ -72,6 +72,27 @@ type TableContext struct {
 
 	// Data contracts
 	DataContract *DataContractStatus `json:"data_contract,omitempty"`
+
+	// RetiredCopy is set when the entry asked for is one its connection no
+	// longer sees (#3039).
+	RetiredCopy *RetiredCopy `json:"retired_copy,omitempty"`
+}
+
+// RetiredCopy says that the catalog entry a read asked for was retired: the
+// connection it belongs to stopped seeing the table.
+type RetiredCopy struct {
+	// Reference is the retired entry.
+	Reference string `json:"reference"`
+	// RetiredAt is when its connection stopped seeing it.
+	RetiredAt time.Time `json:"retired_at"`
+	// LiveReference is the table's live entry, whose curation is what the
+	// read returned. Empty when there is none the caller may read.
+	LiveReference string `json:"live_reference,omitempty"`
+	// Note says this in a sentence.
+	Note string `json:"note"`
+	// Withheld reports that the retired entry's curation was left out,
+	// because it is no longer the table's current one.
+	Withheld bool `json:"-"`
 }
 
 // ColumnContext provides semantic context for a column.

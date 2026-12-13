@@ -33,6 +33,32 @@ describe("ApplicationsPage", () => {
     expect(screen.getByTestId("application-row-app-intake")).toHaveTextContent("None");
   });
 
+  it("covers every page of the list, in the table and in Needs attention (#3043)", async () => {
+    const counts = { known: true, problems: 0, blocking: 0, unreleased: 0, migrations: [] };
+    const all = Array.from({ length: 130 }, (_, i) => ({
+      id: `app-${i}`, name: `app-${i}`, description: "", owner_email: "sarah.chen@example.com", connection: "", schema: "",
+      schema_adopted_version: 0, current_release: 1, created_by: "sarah.chen@example.com", created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z", part_count: 0, environments: [], counts: { ...counts, problems: i === 129 ? 1 : 0 },
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => {
+        const url = new URL(input, window.location.origin);
+        if (!url.pathname.endsWith("/portal/applications")) return new Response("{}", { status: 404 });
+        const offset = Number(url.searchParams.get("offset"));
+        const page = all.slice(offset, offset + Number(url.searchParams.get("limit")));
+        return new Response(JSON.stringify({ applications: page, total: all.length }), { status: 200 });
+      }),
+    );
+    signIn("j.martinez@example.com", false);
+    renderPage();
+    expect(await screen.findByTestId("application-row-app-129")).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^application-row-/)).toHaveLength(130);
+    fireEvent.click(screen.getByRole("button", { name: /^Needs attention 1/ }));
+    expect(screen.getAllByTestId(/^application-row-/)).toHaveLength(1);
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
   it("opens an application from its row", async () => {
     serveApplications();
     signIn("j.martinez@example.com", false);

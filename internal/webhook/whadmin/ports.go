@@ -47,6 +47,9 @@ type Registrations interface {
 // Windows reads a source's status, the overview of every source, and the
 // resources a source's windows were written as.
 type Windows interface {
+	// RestartReleases makes retention unregister again every window whose
+	// files it has still to delete.
+	RestartReleases(ctx context.Context, source string) error
 	Status(ctx context.Context, source string, now time.Time) (whstore.Status, error)
 	Overview(ctx context.Context, source string, now time.Time, span whstore.Span) (whstore.Overview, error)
 	ResourceIDs(ctx context.Context, source string) ([]string, error)

@@ -351,7 +351,7 @@ func CreateFolder(ctx context.Context, deps Deps, claims *Claims, f NewFolder) e
 	if deps.Folders == nil {
 		return ErrFoldersUnsupported
 	}
-	if err := validateFolderTarget(f.Library, f.Path); err != nil {
+	if err := validateFolderTarget(f.Library, f.Path, ValidatePath); err != nil {
 		return err
 	}
 	if !claims.CanWriteFolder(f.Library.Scope, f.Library.ScopeID, parentFolder(f.Path)) {
@@ -372,7 +372,7 @@ func DeleteFolder(ctx context.Context, deps Deps, claims *Claims, f NewFolder) e
 	if deps.Folders == nil {
 		return ErrFoldersUnsupported
 	}
-	if err := validateFolderTarget(f.Library, f.Path); err != nil {
+	if err := validateFolderTarget(f.Library, f.Path, validateStoredPath); err != nil {
 		return err
 	}
 	if !claims.CanWriteFolder(f.Library.Scope, f.Library.ScopeID, parentFolder(f.Path)) {
@@ -388,12 +388,13 @@ func DeleteFolder(ctx context.Context, deps Deps, claims *Claims, f NewFolder) e
 // no folders.
 var ErrFoldersUnsupported = errors.New("this deployment does not store folders")
 
-// validateFolderTarget checks the library and path a folder route names.
-func validateFolderTarget(lib ScopeFilter, path string) error {
+// validateFolderTarget checks the library and path a folder route names, the
+// path by rule.
+func validateFolderTarget(lib ScopeFilter, path string, rule func(string) error) error {
 	if err := ValidateScope(lib.Scope, lib.ScopeID); err != nil {
 		return err
 	}
-	if err := ValidatePath(path); err != nil {
+	if err := rule(path); err != nil {
 		return &invalidPathError{msg: err.Error()}
 	}
 	return nil

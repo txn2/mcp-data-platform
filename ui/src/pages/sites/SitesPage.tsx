@@ -23,7 +23,6 @@ import {
 } from "@/components/projects/ProjectListing";
 import { RowProjects } from "@/components/projects/RowProjects";
 import { SiteTable } from "./SiteList";
-import { ReplicasSection } from "./SiteTraffic";
 import { bareAddress, errorText } from "./siteFormat";
 
 // SitesPage lists the sites (#2559, #2604, #2612, #2658): who owns each, its
@@ -117,7 +116,6 @@ export function SitesPage({ onNavigate }: { onNavigate: (path: string) => void }
           onPage={search.setOffset}
         />
       </SectionCard>
-      {data?.admin && <ReplicasSection />}
       {creating && data && (
         <NewSiteDialog
           onClose={() => setCreating(false)}

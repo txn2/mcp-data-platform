@@ -1,0 +1,11 @@
+-- 000307: when a window's raw partition was unregistered (#3037).
+--
+-- Retention deleted a compacted window's raw segments and only then removed
+-- their partition, so a query planned in between opened a file that was gone.
+-- The partition now goes first and this records when; the segments are deleted
+-- by a pass that runs webhooks.compactor.delete_delay after it. A time before
+-- last_segment_at is void: a segment landed since, and the release starts over.
+--
+-- A row from before this column has no time here. One whose segments were
+-- already deleted says so in raw_deleted_at and is not released again.
+ALTER TABLE webhook_windows ADD COLUMN IF NOT EXISTS raw_unregistered_at TIMESTAMPTZ;

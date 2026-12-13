@@ -1,7 +1,7 @@
 import { refOf } from "@/lib/refScheme";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Pencil, Trash2, History } from "lucide-react";
-import { useKnowledgePage, useResolveRefs, useDeleteKnowledgePage } from "@/api/portal/hooks";
+import { useKnowledgePage, useDeleteKnowledgePage } from "@/api/portal/hooks";
 import type { KnowledgePage } from "@/api/portal/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
@@ -11,7 +11,7 @@ import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { extractRefUrns } from "@/lib/entityRefs";
+import { useBodyRefs } from "@/components/knowledge/useBodyRefs";
 import { markdownToPlainText } from "@/lib/markdownText";
 import { RelatedPanel } from "@/components/knowledge/RelatedPanel";
 import { LineagePanel } from "@/components/knowledge/LineagePanel";
@@ -47,8 +47,7 @@ export function KnowledgePageDetail({
   const [showHistory, setShowHistory] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // Resolve the body's inline entity references to display names for the chips (#664).
-  const refUrns = useMemo(() => extractRefUrns(page?.body ?? ""), [page?.body]);
-  const { data: resolvedRefs } = useResolveRefs(refUrns);
+  const resolvedRefs = useBodyRefs(page?.body);
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading...</p>;
   if (isError || !page) {

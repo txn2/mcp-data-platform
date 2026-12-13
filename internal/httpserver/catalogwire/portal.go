@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogapi"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcopies"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
@@ -23,6 +25,7 @@ func PortalRegistrar(p *platform.Platform, store catalog.Store, resolver portal.
 	docs, _ := store.(catalogapi.Store)
 	handler := catalogapi.New(catalogapi.Deps{
 		Store:           docs,
+		Copies:          catalogcopies.New(catalogstore.New(p.DB()), p.ToolkitRegistry()),
 		Connections:     func() []catalogapi.Connection { return Connections(p.ToolkitRegistry()) },
 		PersonaResolver: resolver,
 		IsAdmin:         isAdmin,

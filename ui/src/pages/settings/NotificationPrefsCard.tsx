@@ -55,6 +55,7 @@ export const CATEGORY_TEXT: Record<EmailCategory, { label: string; help: string 
   },
   verification: { label: "Verification", help: "A Verified badge you put or own expires within a week." },
   channel: { label: "Channels", help: "Messages sent to an email channel that lists your address." },
+  message: { label: "Messages", help: "Someone, or their automation, sends you a message or a report." },
 };
 
 /** sharedMode is the mode every kind has, or null when they differ. */

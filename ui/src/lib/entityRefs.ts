@@ -13,13 +13,14 @@ export type RefType =
   | "knowledge_page"
   | "connection"
   | "script"
+  | "resource"
   | "catalog"
   | "unknown";
 
 export interface ParsedRef {
   urn: string;
   type: RefType;
-  /** The raw id for single-id internal types (asset/prompt/collection/page/script); "" otherwise. */
+  /** The raw id for single-id internal types (asset/prompt/collection/page/script/resource); "" otherwise. */
   id: string;
   /** A label to show before (or instead of) a server-resolved name. */
   fallbackLabel: string;
@@ -49,6 +50,8 @@ export function entityHref(type: string, id: string): string | null {
       // A cited managed script (#1855) opens its script page, which every
       // signed-in reader may read (#2027).
       return `/automations/${id}`;
+    case "resource":
+      return `/resources/${id}`;
     default:
       // Connections have no per-instance portal page. A catalog reference does,
       // but it is keyed by the whole reference rather than a simple id, so it is
@@ -191,6 +194,51 @@ export interface ResolvedRef {
   accessible: boolean;
 }
 
+/** What a reference reads as when the reader cannot open its item, or it is gone (#3048). */
+export const UNOPENED_REF = "an item you cannot open";
+
+/**
+ * namedRef reports whether a resolution says what its item is called. The
+ * server answers a page that is gone, and one the reader may not read, with
+ * the id or the reference itself in the name's place, so neither is a name.
+ */
+export function namedRef(urn: string, r: ResolvedRef): boolean {
+  if (!r.accessible) return false;
+  return r.exists || !(r.label === urn || r.label === r.urn || r.label === parseRef(urn)?.id);
+}
+
+/**
+ * unopenedText is what stands for a reference with no name: the author's own
+ * words for it, or UNOPENED_REF where the author wrote the reference itself,
+ * whose text is the item's id.
+ */
+export function unopenedText(urn: string, written: string): string {
+  const text = written.trim();
+  const id = parseRef(urn)?.id;
+  return text === "" || text === id || text.includes(urn.trim()) ? UNOPENED_REF : written;
+}
+
+/** The word an item is called by its kind until its name arrives. */
+const KIND_WORDS: Partial<Record<RefType, string>> = {
+  asset: "Asset",
+  prompt: "Prompt",
+  collection: "Collection",
+  knowledge_page: "Knowledge page",
+  script: "Automation",
+  resource: "Resource",
+};
+
+/**
+ * awaitingRef is a reference before the server has named it: its kind's word
+ * rather than its id. A reference that names its item itself (a connection, a
+ * table) keeps that name.
+ */
+export function awaitingRef(urn: string): ResolvedRef {
+  const parsed = parseRef(urn);
+  const type = parsed?.type ?? "unknown";
+  return { urn, type, label: KIND_WORDS[type] ?? parsed?.fallbackLabel ?? UNOPENED_REF, exists: true, accessible: true };
+}
+
 // Mirrors the backend refTokenRe: at most one level of parentheses, which covers
 // every reference form. The parenthesized alternative comes first so a
 // connection or dataset token is matched whole rather than truncated at an
@@ -282,6 +330,7 @@ export function parseRef(urn: string): ParsedRef | null {
     case "collection":
     case "knowledge_page":
     case "script":
+    case "resource":
       return { urn: trimmed, type, id, fallbackLabel: id };
     case "connection": {
       const m = id.match(/^\(([^,]+),([^)]+)\)$/);

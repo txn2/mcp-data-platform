@@ -192,7 +192,7 @@ func (c *card) execute(n *Node) {
 
 func (c *card) export(n Node) []Node {
 	n.Role, n.Kind = RoleOutput, KindExport
-	name, _ := c.value(c.arg("name", 0))
+	name, nameFull := c.value(c.arg(argName, 0))
 	format, _ := c.value(c.arg("format", 2))
 	if format == "" {
 		format = "csv"
@@ -201,11 +201,8 @@ func (c *card) export(n Node) []Node {
 	if c.kw["destination"] == nil {
 		dest = "portal"
 	}
-	n.Title = "Export " + strings.ToUpper(format) + " to " + dest
-	n.Subtitle = name
-	n.Computed = !full
-	nameValue, nameFull := c.value(c.arg("name", 0))
-	n.Output = &OutputRef{Kind: KindExport, Name: nameValue, Computed: !nameFull || sqlread.HasHole([]string{nameValue}), Portal: dest == "portal"}
+	n.Title, n.Subtitle, n.Computed = "Export "+strings.ToUpper(format)+" to "+dest, name, !full
+	n.Output = &OutputRef{Kind: KindExport, Name: name, Computed: !nameFull || sqlread.HasHole([]string{name}), Portal: dest == "portal"}
 	if k, ok := c.kw["key"]; ok {
 		kt, _ := c.value(k)
 		n.Detail = append(n.Detail, kt)
@@ -247,30 +244,45 @@ func (c *card) table(export Node, reg syntax.Expr) Node {
 	return t
 }
 
-// tableSuffix is appended to an export's id to name the table it registers.
-const tableSuffix = ":table"
+const (
+	// argName is the argument most host calls name their result by.
+	argName = "name"
+	// tableSuffix is appended to an export's id to name the table it registers.
+	tableSuffix = ":table"
+)
 
 func (c *card) publishData(n *Node) {
 	n.Role, n.Kind = RoleOutput, KindPublishData
-	name, full := c.value(c.arg("name", 0))
+	name, full := c.value(c.arg(argName, 0))
 	n.Title, n.Subtitle, n.Computed = "Refresh data on portal", name, !full
 	n.Output = &OutputRef{Kind: KindPublishData, Name: name, Computed: !full, Portal: true}
 }
 
-func (c *card) notify(n *Node) {
-	n.Role, n.Kind = RoleOutput, KindNotify
-	ch, full := c.value(c.arg("channel", 0))
-	title, _ := c.value(c.arg("title", 1))
-	n.Title, n.Subtitle, n.Computed = "Notify "+ch, title, !full
-	n.Output = &OutputRef{Kind: KindNotify, Name: ch, Computed: !full}
-}
+// notify and publish are a message to a channel, or to the people it names
+// (#3044).
+func (c *card) notify(n *Node) { c.post(n, KindNotify, "Notify ", "Notify ", "title") }
 
-func (c *card) publish(n *Node) {
-	n.Role, n.Kind = RoleOutput, KindPublish
-	ch, full := c.value(c.arg("channel", 0))
-	name, _ := c.value(c.arg("name", 1))
-	n.Title, n.Subtitle, n.Computed = "Post to "+ch, name, !full
-	n.Output = &OutputRef{Kind: KindPublish, Name: ch, Computed: !full}
+func (c *card) publish(n *Node) { c.post(n, KindPublish, "Post to ", "Send to ", argName) }
+
+// post titles a message with who it is for: verb and the channel, or toPeople
+// and the people.
+func (c *card) post(n *Node, kind, verb, toPeople, subject string) {
+	audience := []syntax.Expr{c.arg("channel", 0)}
+	if people, ok := c.kw["people"]; ok {
+		verb, audience = toPeople, []syntax.Expr{people}
+		if list := elements(people); list != nil {
+			audience = list
+		}
+	}
+	names, full := make([]string, len(audience)), true
+	for i, e := range audience {
+		name, known := c.value(e)
+		names[i], full = name, full && known
+	}
+	to := strings.Join(shortList(names, maxDetail), ", ")
+	what, _ := c.value(c.arg(subject, 1))
+	n.Role, n.Kind, n.Title, n.Subtitle, n.Computed = RoleOutput, kind, verb+to, what, !full
+	n.Output = &OutputRef{Kind: kind, Name: to, Computed: !full}
 }
 
 // maxDetail is how many tables or paths a card lists before "+ n more".

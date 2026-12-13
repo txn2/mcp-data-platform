@@ -70,9 +70,11 @@ func (s Statement) String() string {
 // "delete prompt collection: %w" is not mistaken for a DELETE. A SELECT must
 // begin the string: a parenthesized one is a subquery or a projection such as
 // callrecord's `(SELECT COUNT(*) ...) AS reuse_count`, which belongs to a
-// statement rather than being one.
+// statement rather than being one. A colon straight after the word is the name
+// of a parameter opening an error message ("select: ... cannot be selected from
+// it"), which no SELECT has.
 var sqlShapes = []*regexp.Regexp{
-	regexp.MustCompile(`(?is)^\s*SELECT\b.*\bFROM\b`),
+	regexp.MustCompile(`(?is)^\s*SELECT\b[^:].*\bFROM\b`),
 	regexp.MustCompile(`(?is)^\s*INSERT\s+INTO\b`),
 	regexp.MustCompile(`(?is)^\s*UPDATE\b.+\bSET\b`),
 	regexp.MustCompile(`(?is)^\s*DELETE\s+FROM\b`),

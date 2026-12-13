@@ -23,6 +23,7 @@ const threePartName = 3
 // tableRef is one table on one connection, resolved to three parts.
 type tableRef struct {
 	connection string
+	engine     string // "" when the connection's engine is not known
 	catalog    string
 	schema     string
 	table      string
@@ -37,7 +38,7 @@ func (t tableRef) fullName() string {
 // resolve fills a table's missing catalog and schema from the connection's
 // defaults, the way the engine resolves a two- or one-part name.
 func resolve(ns Namespace, t tableRef) tableRef {
-	t.connection = ns.Connection
+	t.connection, t.engine = ns.Connection, ns.Engine
 	if t.catalog == "" {
 		t.catalog = ns.Catalog
 	}

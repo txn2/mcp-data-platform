@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/pagewalk"
 )
@@ -79,9 +80,15 @@ func (r *pageRequester) ReadPage(resp *http.Response) (pagewalk.Page, error) {
 // newPageWalk binds a walk to a connection: the request template, the
 // address kind (the util connection's fetch_url walks the url in its
 // body), the route policy check for every page, and the sink.
-func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) error, sink pagewalk.Sink) (*pagewalk.Walk, error) {
+//
+// read, when not nil, is added to by the size of each page select is applied
+// to.
+func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) error, sink pagewalk.Sink, read *int64) (*pagewalk.Walk, error) {
 	if in.Paginate == nil {
 		return nil, errors.New("apigateway: paginate block is required for a page walk")
+	}
+	if in.Paginate.In == pagewalk.InBody && !methodsAllowingBody[strings.ToUpper(strings.TrimSpace(in.Method))] {
+		return nil, fmt.Errorf("apigateway: paginate.in is \"body\", but a %s request sends no body", strings.ToUpper(in.Method))
 	}
 	var authorizeTarget func(pagewalk.Target) error
 	if authorize != nil {
@@ -96,5 +103,6 @@ func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) err
 		Requester: &pageRequester{inv: inv, base: in},
 		Authorize: authorizeTarget,
 		Sink:      sink,
+		Select:    selectPage(inv, read),
 	})
 }

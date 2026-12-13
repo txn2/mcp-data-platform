@@ -58,6 +58,8 @@ type Store interface {
 // Deps holds what the handler reads and writes through.
 type Deps struct {
 	Store Store
+	// Copies finds the live entry of a retired one; nil finds none.
+	Copies LiveFinder
 	// Connections lists the connections the catalog holds datasets for.
 	Connections func() []Connection
 	// PersonaResolver resolves a caller's roles to the persona's tools and
@@ -69,6 +71,12 @@ type Deps struct {
 	IsAdmin func(roles []string) bool
 	// Audit records each write; nil records none.
 	Audit audit.Logger
+}
+
+// LiveFinder finds the live entry of a table whose entry was retired, among
+// those reach allows (#3039).
+type LiveFinder interface {
+	Live(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (live string, found bool, err error)
 }
 
 // Handler serves the portal catalog routes.

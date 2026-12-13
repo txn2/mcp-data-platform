@@ -341,10 +341,10 @@ func (r *Renderer) buildData(ns []notification.Notification) emailData {
 	}
 	for _, n := range ns {
 		item := buildItem(n)
-		if data.Digest && (n.Payload.Kind == notification.KindChannel || n.Payload.Kind == notification.KindAlert) {
+		if data.Digest && carriesDocument(n.Payload.Kind) {
 			// A digest is a bulletin: each document's first paragraph,
 			// with its link carrying the rest.
-			item.Body = firstParagraph(item.Body)
+			item.Body = digestBody(n.Payload)
 			item.BodyHTML = markdownHTML(item.Body)
 		}
 		data.Items = append(data.Items, item)
@@ -426,6 +426,13 @@ func buildItem(n notification.Notification) emailItem {
 		if item.Link != "" {
 			item.LinkText = "Validate"
 		}
+	case notification.KindMessage:
+		item.Body = messageBody(n.Payload, channelBody(n.Payload))
+		item.BodyHTML = markdownHTML(item.Body)
+		item.Message = ""
+		if item.Link != "" {
+			item.LinkText = messageLinkText(n.Payload)
+		}
 	case notification.KindChannel, notification.KindAlert:
 		item.Body = channelBody(n.Payload)
 		item.BodyHTML = markdownHTML(item.Body)
@@ -490,6 +497,10 @@ func Subject(n notification.Notification) string { return subjectFor(n) }
 // the message it quotes, else the start of what it says, cut to
 // maxExcerptRunes at a word.
 func Excerpt(n notification.Notification) string {
+	if n.Payload.Kind == notification.KindMessage {
+		// The line saying who sent it is in the row's own words already.
+		return cutExcerpt(strings.TrimSpace(channelBody(n.Payload)))
+	}
 	item := buildItem(n)
 	text := item.Message
 	if text == "" {
@@ -549,6 +560,8 @@ func subjectFor(n notification.Notification) string {
 		return connAuthSubject(n.Payload.Connection)
 	case notification.KindChannel, notification.KindAlert:
 		return channelSubject(n.Payload)
+	case notification.KindMessage:
+		return messageSubject(n.Payload)
 	case notification.KindAccessRequest:
 		return fmt.Sprintf("%s asked for access to %q", n.Payload.Actor, n.Payload.ItemTitle)
 	case notification.KindAccessDecision:

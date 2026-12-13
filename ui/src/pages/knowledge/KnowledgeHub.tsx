@@ -333,7 +333,7 @@ export function KnowledgeHub({
           </div>
 
           {activeInsightSub === "mine" && <MyKnowledgeSection />}
-          {activeInsightSub === "review" && <KnowledgeCaptureTab />}
+          {activeInsightSub === "review" && <KnowledgeCaptureTab onNavigate={onNavigate} />}
         </TabsContent>
 
         <TabsContent value="memory" className="space-y-6">

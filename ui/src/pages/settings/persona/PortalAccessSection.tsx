@@ -179,6 +179,7 @@ export function PortalAccessSection({
             <SwitchRow key={sw.key} sw={sw} ctx={ctx} />
           ))}
           <SharingRow draft={draft} onUpdate={onUpdate} disabled={ctx.disabled} />
+          <MessagePeopleRow draft={draft} onUpdate={onUpdate} disabled={ctx.disabled} report={report} />
         </div>
         {!draft.external && <GlobalWritesRow persona={draft.name} blocked={blocksUploads(ctx.effective)} />}
       </fieldset>
@@ -307,6 +308,41 @@ function SharingRow({
           {draft.external
             ? `Set by External: Off. Saved choice: ${switchText(draft.allowSharing)}.`
             : "Share what they own with a person, a persona or a channel"}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+// MessagePeopleRow is whether the persona's people may write to others by
+// name (#3044). Off until an administrator turns it on.
+function MessagePeopleRow({
+  draft,
+  onUpdate,
+  disabled,
+  report,
+}: {
+  draft: PersonaDraft;
+  onUpdate: (partial: Partial<PersonaDraft>) => void;
+  disabled: boolean;
+  report: EffectiveAccess | undefined;
+}) {
+  const cap = report?.people_per_hour ? ` Up to ${report.people_per_hour} people an hour.` : "";
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5"
+        checked={report?.is_admin || (!draft.external && draft.messagePeople)}
+        disabled={disabled || draft.external}
+        onChange={(e) => onUpdate({ messagePeople: e.target.checked })}
+      />
+      <span>
+        <span className="font-medium">Message people</span>
+        <span className="block text-xs text-muted-foreground">
+          {draft.external
+            ? `Set by External: Off. Saved choice: ${switchText(draft.messagePeople)}.`
+            : `Send messages and reports to other users by name, from the assistant or an automation.${cap}`}
         </span>
       </span>
     </label>

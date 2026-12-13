@@ -68,6 +68,19 @@ type windowResources struct {
 	// deleted as its copy (#2842): resource.HandOverAddresses on the
 	// platform's database.
 	handOver func(ctx context.Context, from, to string) error
+	// content reads what a resource holds now; nil reads nothing, and every
+	// file written again is a new version.
+	content func(ctx context.Context, res *resource.Resource) ([]byte, error)
+}
+
+// holds reports whether res already holds exactly data. A resource whose file
+// cannot be read is taken not to, so writing data repairs it.
+func (h windowResources) holds(ctx context.Context, res *resource.Resource, data []byte) bool {
+	if h.content == nil || res.SizeBytes != int64(len(data)) {
+		return false
+	}
+	stored, err := h.content(ctx, res)
+	return err == nil && bytes.Equal(stored, data)
 }
 
 // systemClaims are the platform's authority to write the windows: an
@@ -177,13 +190,18 @@ func (h windowResources) Delete(ctx context.Context, id string) error {
 
 // PutFile writes a file of a source into its library at folder/filename: a
 // new version of the file at that address when there is one, a new resource
-// otherwise. An imap source's attachments are written this way (#2247).
+// otherwise. An imap source's attachments are written this way (#2247). The
+// same bytes again write nothing (#3038): a poll that failed part-way reads its
+// messages again, and each attachment it had saved is already there.
 func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whimap.File) (uri, id string, err error) {
 	scope, scopeID := h.libraryOf(src)
 	address := resource.BuildURI(h.uriScheme, scope, scopeID, f.Folder, f.Name)
 	found, err := h.byURI.GetByURI(ctx, address)
 	if err != nil && !resource.IsNotFound(err) {
 		return "", "", fmt.Errorf("looking up %s: %w", address, err)
+	}
+	if found != nil && h.holds(ctx, found, f.Data) {
+		return found.URI, found.ID, nil
 	}
 	if found != nil {
 		res, _, err := h.w.Replace(ctx, found.ID, resource.RevisionUpload{

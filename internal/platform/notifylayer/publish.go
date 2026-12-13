@@ -25,26 +25,35 @@ import (
 // transport.
 const publishBodyBytes = 8000
 
-// handlePublish posts a portal asset to a channel, with a link that opens
-// for the people access names (#2088): a link share for signed_in and public,
-// made or reused here, or the asset page for existing.
+// handlePublish publishes a portal asset to a channel, or to people by name
+// (#3044). A channel's link opens for the people access names (#2088): a link
+// share for signed_in and public, made or reused here, or the asset page for
+// existing.
 func (h *Handle) handlePublish(ctx context.Context, input notifyInput) (*mcp.CallToolResult, any, error) {
 	if h.cfg.Assets == nil || h.cfg.Access == nil {
 		return toolkit.ErrorResult("notify: publishing an asset is unavailable in this deployment; " +
 			"use action=send with a link instead"), nil, nil
 	}
+	names, toPeople, err := peopleOf(input)
+	if err != nil {
+		return refused(err)
+	}
+	if toPeople {
+		return h.publishToPeople(ctx, input, names)
+	}
+	return h.publishToChannel(ctx, input)
+}
+
+// publishToChannel posts the asset to the channel the call names.
+func (h *Handle) publishToChannel(ctx context.Context, input notifyInput) (*mcp.CallToolResult, any, error) {
 	mode, err := normalizeAccess(input.Access)
 	if err != nil {
 		return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
 	}
 	c := h.resolveCaller(ctx)
-	ch, err := h.resolveChannel(ctx, input.Channel, c)
+	ch, target, err := h.destination(ctx, input, c)
 	if err != nil {
-		return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
-	}
-	target, err := h.resolveTarget(ctx, *ch, input.Target)
-	if err != nil {
-		return toolkit.ErrorResult("notify: " + err.Error()), nil, nil
+		return refused(err)
 	}
 	asset, err := h.readableAsset(ctx, input.Asset, c)
 	if err != nil {
@@ -69,10 +78,26 @@ func (h *Handle) handlePublish(ctx context.Context, input notifyInput) (*mcp.Cal
 		return toolkit.ErrorResult("notify: " + result.Detail), nil, nil
 	}
 	result.Access = mode
+	reportShare(&result, link)
+	return toolkit.JSONResult(result), nil, nil
+}
+
+// destination is the channel a call names and, for a chat channel, the one of
+// its bot's channels the post goes to.
+func (h *Handle) destination(ctx context.Context, input notifyInput, c caller) (*notification.Channel, notification.ChatTarget, error) {
+	ch, err := h.resolveChannel(ctx, input.Channel, c)
+	if err != nil {
+		return nil, notification.ChatTarget{}, err
+	}
+	target, err := h.resolveTarget(ctx, *ch, input.Target)
+	return ch, target, err
+}
+
+// reportShare names the link share a post carries, once something was queued.
+func reportShare(result *sendResult, link postLink) {
 	if link.share != nil && result.Queued > 0 {
 		result.ShareID, result.ExpiresAt = link.share.ID, link.share.ExpiresAt
 	}
-	return toolkit.JSONResult(result), nil, nil
 }
 
 // readableAsset resolves the asset a publish names and refuses one the caller
@@ -88,7 +113,7 @@ func (h *Handle) readableAsset(ctx context.Context, id string, c caller) (*porta
 		return nil, errors.New("asset is required for action=publish")
 	}
 	asset, err := h.cfg.Assets.Get(ctx, id)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.DeletedAt != nil {
 		return nil, fmt.Errorf("no asset %q is available to this session", id)
 	}
 	if !h.cfg.Access.CanRead(ctx, asset, c.userID, c.email) {

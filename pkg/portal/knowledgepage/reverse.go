@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/lib/pq"
 )
 
 // PageRef identifies a knowledge page that references an entity. It is the result
@@ -68,7 +70,11 @@ func reverseLookupFilter(ref EntityRef) (where string, args []any) {
 	case RefTargetConnection:
 		return "r.connection_kind = $1 AND r.connection_name = $2", connArgs(ref)
 	case RefTargetCatalog:
-		return "r.entity_urn = $1", []any{ref.EntityURN}
+		copies := otherCopies(ref.EntityURN)
+		if len(copies) == 0 {
+			return "r.entity_urn = $1", []any{ref.EntityURN}
+		}
+		return "(r.entity_urn = $1 OR r.entity_urn IN (" + selectRetiredCopies + "))", []any{ref.EntityURN, pq.Array(copies)}
 	case RefTargetScript:
 		// script_id is a UUID column: an id that is not one is cited by no page,
 		// and is answered as such rather than handed to the database to fail on.
@@ -80,6 +86,13 @@ func reverseLookupFilter(ref EntityRef) (where string, args []any) {
 		return "", nil
 	}
 }
+
+// selectRetiredCopies keeps, of the references a table or column would have on
+// the engine's other connections, those whose entry is retired. A column is
+// retired with its table.
+const selectRetiredCopies = `SELECT e.reference FROM catalog_entities e
+			LEFT JOIN catalog_entities d ON d.id = e.parent_id
+			WHERE e.reference = ANY($2) AND COALESCE(d.removed_at, e.removed_at) IS NOT NULL`
 
 // connArgs builds the two bound parameters for a connection reverse lookup. The
 // fixed-capacity make plus append avoids a slice-literal-with-field pattern that

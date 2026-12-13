@@ -33,10 +33,12 @@ func TestTrinoDescriber_ResolvesConnections(t *testing.T) {
 
 	ns, ok := d.Namespace("")
 	require.True(t, ok)
-	assert.Equal(t, Namespace{Connection: "warehouse", Catalog: "hive", Schema: "sales"}, ns)
+	engine := ns.Engine
+	assert.NotEmpty(t, engine)
+	assert.Equal(t, Namespace{Connection: "warehouse", Engine: engine, Catalog: "hive", Schema: "sales"}, ns)
 	ns, ok = d.Namespace("archive")
 	require.True(t, ok)
-	assert.Equal(t, Namespace{Connection: "archive", Catalog: "iceberg", Schema: "old"}, ns)
+	assert.Equal(t, Namespace{Connection: "archive", Engine: engine, Catalog: "iceberg", Schema: "old"}, ns)
 	_, ok = d.Namespace("elsewhere")
 	assert.False(t, ok)
 

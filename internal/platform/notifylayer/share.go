@@ -67,7 +67,7 @@ func normalizeAccess(in string) (string, error) {
 	case accessSignedIn, accessPublic, accessExisting:
 		return v, nil
 	default:
-		return "", fmt.Errorf("access %q must be %s, %s or %s", in, accessSignedIn, accessPublic, accessExisting)
+		return "", fmt.Errorf("access %q must be %s, %s or %s with a channel", in, accessSignedIn, accessPublic, accessExisting)
 	}
 }
 
@@ -183,10 +183,16 @@ func (h *Handle) maySharePost(asset *portaldomain.Asset, c caller) error {
 		return errors.New("only the asset's owner can post a link that opens for the channel; " +
 			"pass access=existing to post the asset page's link, which opens for the people who already have access")
 	}
-	if !c.unrestricted && h.cfg.SharingAllowed != nil && !h.cfg.SharingAllowed(c.persona) {
+	if !h.sharingAllowed(c) {
 		return errors.New("sharing is not available to your persona; pass access=existing to post the asset page's link")
 	}
 	return nil
+}
+
+// sharingAllowed reports whether the caller may share: an administrator
+// always, anyone else unless their persona withholds it (#2241).
+func (h *Handle) sharingAllowed(c caller) bool {
+	return c.unrestricted || h.cfg.SharingAllowed == nil || h.cfg.SharingAllowed(c.persona)
 }
 
 // reusableShare is the active signed-in link an earlier post of the asset to

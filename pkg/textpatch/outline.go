@@ -52,6 +52,22 @@ type Section struct {
 	hasInner   bool
 }
 
+// Span is the section's byte range in the body it was read from, end
+// exclusive: what replace_section replaces.
+func (s Section) Span() (start, end int) { return s.start, s.end }
+
+// SectionName is the shortest name that selects secs[i] and no other section
+// of the outline secs: its heading line, its path when the title repeats, and
+// "" when the path repeats too, so that no edit could name it.
+func SectionName(secs []Section, i int) string {
+	for _, name := range []string{secs[i].Heading, secs[i].Path} {
+		if m := matchSections(secs, name); len(m) == 1 && m[0].Line == secs[i].Line {
+			return name
+		}
+	}
+	return ""
+}
+
 // Stats is the cheap metadata of a document: enough to decide whether to read
 // it at all, without reading any of it.
 type Stats struct {

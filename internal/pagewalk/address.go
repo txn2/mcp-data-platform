@@ -28,29 +28,34 @@ type Target struct {
 // built-in util connection's fetch_url address is the url inside the
 // request body, because that is the document being paged. The walk is
 // one implementation over both; only the place the next page is written
-// to differs.
+// to differs. With paginate.in "body" it is a field of the request body.
 type Address interface {
 	// FollowURL moves the address to a next link. It refuses a link whose
 	// scheme or host differs from the one the walk is pinned to.
 	FollowURL(next string) error
-	// Param reads a query parameter of the address ("" when unset).
+	// Param reads a parameter of the address ("" when unset).
 	Param(name string) string
-	// SetParam sets a query parameter of the address.
-	SetParam(name, value string)
+	// SetParam sets a parameter of the address. value is a string, or a
+	// json.Number for one that was a number where it was read.
+	SetParam(name string, value any) error
+	// Place is where the parameters are, as an error names it.
+	Place() string
 	// Target is the request the address currently points at.
 	Target() Target
 }
 
 // AddressSpec is what NewAddress builds an Address from: the first page's
 // request, the connection's base URL, whether the url in the body is the
-// document walked (the util connection's fetch_url), and the path rule a
-// followed link must satisfy (the gateway's validatePath).
+// document walked (the util connection's fetch_url), where the paging
+// parameter is (InBody, or the query for anything else), and the path rule
+// a followed link must satisfy (the gateway's validatePath).
 type AddressSpec struct {
 	BaseURL      string
 	Path         string
 	Query        map[string]any
 	Body         any
 	WalkBodyURL  bool
+	In           string
 	ValidatePath func(string) error
 }
 
@@ -58,31 +63,17 @@ type AddressSpec struct {
 // body carrying a url string, the walk moves that url; everything else
 // is addressed by path and query.
 func NewAddress(spec AddressSpec) (Address, error) {
+	if spec.In == InBody {
+		return newBodyAddress(spec)
+	}
 	if spec.WalkBodyURL {
-		if body, ok := bodyObject(spec.Body); ok {
+		if body, ok := BodyObject(spec.Body); ok {
 			if raw, ok := body["url"].(string); ok {
 				return newFetchAddress(spec, body, raw)
 			}
 		}
 	}
 	return newPathAddress(spec)
-}
-
-// bodyObject returns the request body as an object: one sent as a map,
-// or one sent as a string of JSON that decodes to a map. The gateway
-// accepts a body in either form (a string that parses as JSON passes
-// through as JSON), so a fetch_url body is walked in either.
-func bodyObject(body any) (map[string]any, bool) {
-	switch b := body.(type) {
-	case map[string]any:
-		return b, true
-	case string:
-		var m map[string]any
-		if err := json.Unmarshal([]byte(b), &m); err == nil && m != nil {
-			return m, true
-		}
-	}
-	return nil, false
 }
 
 // pathAddress addresses a page by the path and query joined to the
@@ -142,12 +133,16 @@ func (a *pathAddress) Param(name string) string {
 }
 
 // SetParam implements Address.
-func (a *pathAddress) SetParam(name, value string) {
+func (a *pathAddress) SetParam(name string, value any) error {
 	if a.query == nil {
 		a.query = map[string]any{}
 	}
-	a.query[name] = value
+	a.query[name] = ScalarString(value)
+	return nil
 }
+
+// Place implements Address.
+func (*pathAddress) Place() string { return "query_params" }
 
 // Target implements Address; the body is the first page's, unchanged.
 func (a *pathAddress) Target() Target {
@@ -190,11 +185,15 @@ func (a *fetchAddress) Param(name string) string {
 }
 
 // SetParam implements Address over the url's query.
-func (a *fetchAddress) SetParam(name, value string) {
+func (a *fetchAddress) SetParam(name string, value any) error {
 	q := a.u.Query()
-	q.Set(name, value)
+	q.Set(name, ScalarString(value))
 	a.u.RawQuery = q.Encode()
+	return nil
 }
+
+// Place implements Address.
+func (*fetchAddress) Place() string { return "the query of body.url" }
 
 // Target implements Address; the path and query are the first page's,
 // unchanged, and the body carries the moved url.
@@ -285,8 +284,7 @@ func nextPage(addr Address, p PaginateInput, sig *PaginationInfo, pageNo int) (*
 	case sig != nil && sig.NextURL != "":
 		return sig, addr.FollowURL(sig.NextURL) //nolint:wrapcheck // the address names the refusal
 	case sig != nil && sig.NextCursor != "" && p.CursorParam != "":
-		addr.SetParam(p.CursorParam, sig.NextCursor)
-		return sig, nil
+		return sig, addr.SetParam(p.CursorParam, sig.cursor()) //nolint:wrapcheck // the address names the refusal
 	case p.PageParam != "":
 		return advancePageParam(addr, p)
 	case sig != nil && sig.NextCursor != "":
@@ -304,8 +302,7 @@ func advancePageParam(addr Address, p PaginateInput) (*PaginationInfo, error) {
 		return nil, fmt.Errorf("apigateway: paginate.page_param %q is not an integer on the request: %w", p.PageParam, err)
 	}
 	next := strconv.Itoa(cur + p.PageStep)
-	addr.SetParam(p.PageParam, next)
-	return &PaginationInfo{HasMore: true, NextCursor: next, Source: sourcePageParam}, nil
+	return &PaginationInfo{HasMore: true, NextCursor: next, Source: sourcePageParam}, addr.SetParam(p.PageParam, json.Number(next)) //nolint:wrapcheck // the address names the refusal
 }
 
 // FinalCursor is the cursor or link that addressed the last page of a

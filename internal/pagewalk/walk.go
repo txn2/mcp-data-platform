@@ -52,6 +52,10 @@ type Options struct {
 	// nil when the deployment installed no policy.
 	Authorize func(Target) error
 	Sink      Sink
+	// Select, when set, is what the sink gets of a page in place of the
+	// items as they are (#3014). It reads the whole page. The items the page
+	// carries still decide where the walk ends.
+	Select func(ctx context.Context, body []byte) ([]json.RawMessage, error)
 	// Now is the clock Retry-After dates are read against; nil is
 	// time.Now.
 	Now func() time.Time
@@ -66,6 +70,7 @@ type Walk struct {
 	req       Requester
 	authorize func(Target) error
 	sink      Sink
+	selects   func(ctx context.Context, body []byte) ([]json.RawMessage, error)
 	now       func() time.Time
 
 	// Stats is the page count, item count, and why the walk stopped.
@@ -84,12 +89,16 @@ type Walk struct {
 // New validates the paginate block against the request and binds the
 // address the walk moves.
 func New(opts Options) (*Walk, error) {
-	p, err := opts.Paginate.normalize(opts.Address.Query)
+	p, err := opts.Paginate.normalize()
 	if err != nil {
 		return nil, err
 	}
+	opts.Address.In = p.In
 	addr, err := NewAddress(opts.Address)
 	if err != nil {
+		return nil, err
+	}
+	if err := p.checkStart(addr); err != nil {
 		return nil, err
 	}
 	now := opts.Now
@@ -98,7 +107,7 @@ func New(opts Options) (*Walk, error) {
 	}
 	return &Walk{
 		paginate: p, itemsPath: p.itemsPath(), addr: addr,
-		req: opts.Requester, authorize: opts.Authorize, sink: opts.Sink, now: now,
+		req: opts.Requester, authorize: opts.Authorize, sink: opts.Sink, selects: opts.Select, now: now,
 	}, nil
 }
 
@@ -135,7 +144,13 @@ func (w *Walk) step(ctx context.Context, pageNo int) (stop bool, err error) {
 	if err != nil {
 		return true, err
 	}
-	if err := w.sink(items); err != nil {
+	merged := items
+	if w.selects != nil && len(items) > 0 {
+		if merged, err = w.selects(ctx, page.Body); err != nil {
+			return true, err
+		}
+	}
+	if err := w.sink(merged); err != nil {
 		if errors.Is(err, ErrPageDoesNotFit) {
 			w.Stats.StoppedBy, w.Resume = StoppedByMaxBytes, w.Lead
 			return true, nil
@@ -143,7 +158,7 @@ func (w *Walk) step(ctx context.Context, pageNo int) (stop bool, err error) {
 		return true, err
 	}
 	w.Stats.PagesFetched++
-	w.Stats.ItemsMerged += len(items)
+	w.Stats.ItemsMerged += len(merged)
 	// A walk running as a background export reports how far it has come
 	// (#2212); one answered inline records nothing.
 	exportasync.Report(ctx, w.Stats.PagesFetched, w.Stats.ItemsMerged)

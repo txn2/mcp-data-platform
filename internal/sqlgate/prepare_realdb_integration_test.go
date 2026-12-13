@@ -276,7 +276,10 @@ func TestExtractorSeparatesStatementsFromFragments_RealDB(t *testing.T) {
 	// Prose that opens with a SQL keyword is not SQL.
 	assert.False(t, sqlgate.IsSQL("delete prompt collection: %w"))
 	assert.False(t, sqlgate.IsSQL("DELETE /api/v1/resources/{id}"))
+	assert.False(t, sqlgate.IsSQL("select: fields cannot be selected from it"))
 	assert.True(t, sqlgate.IsSQL("DELETE FROM resources WHERE id = $1"))
+	assert.True(t, sqlgate.IsSQL("SELECT id FROM resources"))
+	assert.True(t, sqlgate.IsSQL("SELECT\n\tid::text FROM resources"))
 }
 
 // prepare asks PostgreSQL to parse and plan the statement. Nothing is executed,

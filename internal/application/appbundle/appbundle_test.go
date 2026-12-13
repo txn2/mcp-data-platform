@@ -106,7 +106,10 @@ func (w *world) Get(_ context.Context, id string) (*application.Application, err
 func (w *world) GetByName(ctx context.Context, name string) (*application.Application, error) {
 	return w.Get(ctx, "app_"+name)
 }
-func (*world) List(context.Context) ([]application.Application, error)         { return nil, nil }
+func (*world) List(context.Context) ([]application.Application, error) { return nil, nil }
+func (*world) Page(context.Context, int, int) ([]application.Application, int, error) {
+	return nil, 0, nil
+}
 func (*world) Update(context.Context, *application.Application) error          { return nil }
 func (*world) Delete(context.Context, string) error                            { return nil }
 func (*world) RemovePart(context.Context, string, string, string) error        { return nil }

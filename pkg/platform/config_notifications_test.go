@@ -40,3 +40,13 @@ func TestNotificationsConfig_DigestHour(t *testing.T) {
 		})
 	}
 }
+
+func TestNotificationsConfig_PeoplePerHourIsRead(t *testing.T) {
+	cfg, err := LoadConfigFromBytes([]byte("server:\n  name: t\nnotifications:\n  people_per_hour: 40\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Notifications.PeoplePerHour; got != 40 {
+		t.Errorf("people_per_hour = %d, want 40", got)
+	}
+}

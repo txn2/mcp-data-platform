@@ -206,8 +206,8 @@ func (s *Store) overviewWindows(ctx context.Context, source string, now time.Tim
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT source,
 		        MAX(last_segment_at),
-		        COUNT(*) FILTER (WHERE generation <> compacted_generation),
-		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND last_error <> ''),
+		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND unregistered_at IS NULL),
+		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND unregistered_at IS NULL AND last_error <> ''),
 		        COALESCE((ARRAY_AGG(last_error ORDER BY window_start DESC) FILTER (WHERE last_error <> ''))[1], ''),
 		        COALESCE(MAX(generation) FILTER (WHERE window_start + make_interval(secs => window_seconds) > $2), 0),
 		        COALESCE(CEIL(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY generation)

@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DNSInstructions } from "./DNSInstructions";
 import { DOMAIN_NOTE } from "./SiteDomains";
 import { errorText, orderedEnvironments, when } from "./siteFormat";
 
@@ -56,58 +57,61 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
         ) : isLoading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Domain</TableHead>
-                  <TableHead>Serves</TableHead>
-                  <TableHead>Added</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(data?.addresses ?? []).map((a) => (
-                  <TableRow key={a.hostname}>
-                    <TableCell className="break-all">
-                      <a className="inline-flex items-center gap-1 font-medium hover:underline" href={`https://${a.hostname}`} target="_blank" rel="noreferrer" title="Open in a new tab">
-                        {a.hostname}
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
-                      </a>
-                    </TableCell>
-                    <TableCell>
-                      <button type="button" className="text-primary hover:underline" onClick={() => open(a)}>
-                        {serves(a)}
-                      </button>
-                      <p className="text-xs text-muted-foreground">
-                        {KIND_LABEL[a.kind]}
-                        {roleNote(a)}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <div>{when(a.created_at)}</div>
-                      <div className="text-xs text-muted-foreground">{a.created_by}</div>
-                    </TableCell>
-                    <TableCell>
-                      {a.kind !== "site_address" && (
-                        <div className="flex justify-end">
-                          <Button size="sm" variant="outline" onClick={() => setRemoving(a.hostname)}>
-                            Remove
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
+          <div className="space-y-3">
+            <DNSInstructions text={data?.dns_instructions} emptyNote />
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Domain</TableHead>
+                    <TableHead>Serves</TableHead>
+                    <TableHead>Added</TableHead>
+                    <TableHead />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {(data?.addresses ?? []).map((a) => (
+                    <TableRow key={a.hostname}>
+                      <TableCell className="break-all">
+                        <a className="inline-flex items-center gap-1 font-medium hover:underline" href={`https://${a.hostname}`} target="_blank" rel="noreferrer" title="Open in a new tab">
+                          {a.hostname}
+                          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+                        </a>
+                      </TableCell>
+                      <TableCell>
+                        <button type="button" className="text-primary hover:underline" onClick={() => open(a)}>
+                          {serves(a)}
+                        </button>
+                        <p className="text-xs text-muted-foreground">
+                          {KIND_LABEL[a.kind]}
+                          {roleNote(a)}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <div>{when(a.created_at)}</div>
+                        <div className="text-xs text-muted-foreground">{a.created_by}</div>
+                      </TableCell>
+                      <TableCell>
+                        {a.kind !== "site_address" && (
+                          <div className="flex justify-end">
+                            <Button size="sm" variant="outline" onClick={() => setRemoving(a.hostname)}>
+                              Remove
+                            </Button>
+                          </div>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </div>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
           Each of these needs an ingress rule, added by a system administrator. A site's own address needs a sign-in, and any other domain is public unless the site asks for one.
         </p>
       </SectionCard>
-      {adding && <AdminAddDomainDialog onClose={() => setAdding(false)} />}
+      {adding && <AdminAddDomainDialog dns={data?.dns_instructions} onClose={() => setAdding(false)} />}
       {removing && (
         <Dialog open onOpenChange={(o) => !o && setRemoving(null)}>
           <DialogContent>
@@ -135,7 +139,7 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
   );
 }
 
-function AdminAddDomainDialog({ onClose }: { onClose: () => void }) {
+function AdminAddDomainDialog({ dns, onClose }: { dns?: string; onClose: () => void }) {
   const add = useAddDeploymentDomain();
   const [hostname, setHostname] = useState("");
   const [target, setTarget] = useState<DomainTarget>({ serves: "site", site: "", environment: "", application: "" });
@@ -148,7 +152,7 @@ function AdminAddDomainDialog({ onClose }: { onClose: () => void }) {
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add domain</DialogTitle>
         </DialogHeader>
@@ -165,6 +169,7 @@ function AdminAddDomainDialog({ onClose }: { onClose: () => void }) {
             <p className="text-xs text-muted-foreground">Not the portal's own hostname, anything under the pages domain, or anything under the portal session's domain.</p>
           </div>
           <ServesPicker target={target} onChange={setTarget} />
+          <DNSInstructions text={dns} />
           <p className="text-xs text-muted-foreground">{DOMAIN_NOTE} A domain answers with its environment's access.</p>
         </div>
         <DialogFooter>

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useReplicaTraffic, useSiteTraffic, type Site, type TrafficRange, type TrafficTotals } from "@/api/portal/hooks/sites";
+import { useSiteTraffic, type Site, type TrafficRange, type TrafficTotals } from "@/api/portal/hooks/sites";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { orderedEnvironments } from "./siteFormat";
 
@@ -13,7 +12,7 @@ import { orderedEnvironments } from "./siteFormat";
 // rows its replicas share, so the figures need no Prometheus and no grant
 // beyond seeing the site. Nothing a visitor's request carried is kept.
 
-const RANGES: { value: TrafficRange; label: string; text: string }[] = [
+export const RANGES: { value: TrafficRange; label: string; text: string }[] = [
   { value: "1h", label: "Last hour", text: "1h" },
   { value: "24h", label: "Last 24 hours", text: "24h" },
   { value: "7d", label: "Last 7 days", text: "7d" },
@@ -195,65 +194,6 @@ function ByEnvironment({ data, envs }: { data: Record<string, TrafficTotals>; en
         </Table>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">An offline environment's 503s count as 5xx, and a redirecting one's 302s as 3xx.</p>
-    </SectionCard>
-  );
-}
-
-/** Whether a replica's p95 stands out: at least twice the others' median. */
-export function slowest(replicas: { instance: string; p95_ms: number }[]): string {
-  if (replicas.length < 2) return "";
-  const sorted = [...replicas].sort((a, b) => b.p95_ms - a.p95_ms);
-  const rest = sorted.slice(1).map((r) => r.p95_ms).sort((a, b) => a - b);
-  const median = rest[Math.floor(rest.length / 2)] ?? 0;
-  return median > 0 && sorted[0]!.p95_ms >= 2 * median ? sorted[0]!.instance : "";
-}
-
-// ReplicasSection is each replica's traffic across every site, for an
-// administrator: a slow node is slow for every site it serves.
-export function ReplicasSection() {
-  const [range, setRange] = useState<TrafficRange>("24h");
-  const { data, error } = useReplicaTraffic(range, true);
-  const slow = slowest(data?.replicas ?? []);
-  return (
-    <SectionCard title="Replicas" action={<SegmentedControl label="Range" value={range} onChange={setRange} options={RANGES} />}>
-      {error && <p className="text-sm text-destructive">{error.message}</p>}
-      {data && data.replicas.length === 0 && <p className="text-sm text-muted-foreground">No replica has answered a site request in this range.</p>}
-      {data && data.replicas.length > 0 && (
-        <div className="overflow-x-auto" data-testid="replicas">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Replica</TableHead>
-                <TableHead className="text-right">Requests</TableHead>
-                <TableHead className="text-right">5xx</TableHead>
-                <TableHead className="text-right">p50</TableHead>
-                <TableHead className="text-right">p95</TableHead>
-                <TableHead className="text-right">p99</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.replicas.map((r) => (
-                <TableRow key={r.instance}>
-                  <TableCell className="font-mono text-xs">
-                    {r.instance}
-                    {r.instance === slow && (
-                      <Badge variant="warning" className="ml-2">
-                        Slowest
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{count(r.requests)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{count(r.classes["5xx"])}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ms(r.p50_ms)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ms(r.p95_ms)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{ms(r.p99_ms)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-      <p className="mt-2 text-xs text-muted-foreground">Named by the X-Platform-Instance each replica answers as. Figures across every site.</p>
     </SectionCard>
   );
 }

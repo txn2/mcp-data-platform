@@ -1,12 +1,11 @@
 package platform
 
 import (
-	"context"
-	"slices"
-
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcopies"
 	"github.com/txn2/mcp-data-platform/internal/platform/connscope"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
+	"github.com/txn2/mcp-data-platform/pkg/registry"
 	knowledgekit "github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
 )
 
@@ -17,24 +16,17 @@ func connectionResolver(p *Platform) *connid.Resolver {
 	return connid.NewResolver(p.toolkitRegistry.All(), p.config)
 }
 
-// catalogReach is the connection boundary apply_knowledge's catalog writes
-// respect: the persona the call is authorized under must reach the connection
-// a dataset or column reference names, the rule the portal's catalog routes
-// apply to their caller. An administrator, a call with no platform context
-// (the platform's own work) and a reference naming no connection pass. The
-// registries are read at each call, so a persona or connection changed through
-// the admin API applies to the next write.
+// catalogReach is the connection boundary every catalog read and write respects.
 func catalogReach(p *Platform) knowledgekit.CatalogReach {
-	return func(ctx context.Context, reference string) bool {
-		pc := middleware.GetPlatformContext(ctx)
-		if pc == nil || pc.IsAdmin || p.personaRegistry == nil {
-			return true
-		}
-		names := connscope.RefConnections(p.toolkitRegistry.All(), reference)
-		if len(names) == 0 {
-			return true
-		}
-		scope := connscope.New(connscope.Deps{Registry: p.personaRegistry})
-		return slices.ContainsFunc(names, func(n string) bool { return scope.AllowConnection(pc.PersonaName, n) })
-	}
+	return connscope.CatalogReach(func() *persona.Registry { return p.personaRegistry }, toolkitsOf(p), p.config.Admin.Persona)
+}
+
+// toolkitsOf lists the live toolkits, none before the registry is built.
+func toolkitsOf(p *Platform) func() []registry.Toolkit {
+	return connscope.LiveToolkits(func() *registry.Registry { return p.toolkitRegistry })
+}
+
+// catalogFinder follows a retired catalog entry to the table's live one (#3039).
+func catalogFinder(p *Platform) *catalogcopies.Finder {
+	return catalogcopies.Over(p.db, toolkitsOf(p))
 }

@@ -84,6 +84,16 @@ func TestRecordWrites(t *testing.T) {
 	mock.ExpectExec(`SET last_error`).WillReturnError(errDown)
 	assert.Error(t, st.RecordFailure(ctx, h, "x", time.Minute))
 
+	mock.ExpectExec(`SET raw_unregistered_at = NOW\(\) WHERE source = \$1 AND window_start = \$2 AND generation = \$3$`).
+		WithArgs("esp", start, h.Generation).WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, st.MarkRawUnregistered(ctx, h))
+	mock.ExpectExec(`SET generation = generation \+ 1 .* AND generation = compacted_generation`).WillReturnResult(sqlmock.NewResult(0, 0))
+	require.ErrorIs(t, st.OweCompaction(ctx, h), ErrChanged, "a window that moved on is left as it is")
+	mock.ExpectExec(`UPDATE webhook_windows\s+SET raw_unregistered_at = CASE`).WithArgs("esp").WillReturnResult(sqlmock.NewResult(0, 2))
+	require.NoError(t, st.RestartReleases(ctx, "esp"))
+	mock.ExpectExec(`UPDATE webhook_windows\s+SET raw_unregistered_at = CASE`).WillReturnError(errDown)
+	require.ErrorIs(t, st.RestartReleases(ctx, "esp"), errDown)
+
 	mock.ExpectExec(`SET raw_deleted_at`).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, st.MarkRawDeleted(ctx, h))
 	mock.ExpectExec(`SET unregistered_at`).WillReturnResult(sqlmock.NewResult(0, 1))
@@ -100,9 +110,16 @@ func TestRecordWrites(t *testing.T) {
 func TestRetentionReads(t *testing.T) {
 	st, mock := newMock(t)
 	mock.ExpectQuery(`FROM webhook_windows`).WillReturnRows(windowRows())
-	got, err := st.RawDeletable(ctx, "esp", start)
+	got, err := st.RawReleasable(ctx, "esp", start)
 	require.NoError(t, err)
 	assert.NotNil(t, got)
+
+	mock.ExpectQuery(`raw_unregistered_at <= NOW\(\) - make_interval`).WithArgs("esp", 90.0).WillReturnRows(windowRows())
+	_, err = st.RawDeletable(ctx, "esp", 90*time.Second)
+	require.NoError(t, err)
+	mock.ExpectQuery(`AND unregistered_at <= NOW\(\) - make_interval`).WithArgs("esp", 90.0).WillReturnRows(windowRows())
+	_, err = st.ExpiryDeletable(ctx, "esp", 90*time.Second)
+	require.NoError(t, err)
 
 	mock.ExpectQuery(`FROM webhook_windows`).WillReturnRows(windowRows().AddRow("esp", start, 3600, 1, "", "", 0))
 	got, err = st.Expirable(ctx, "esp", start)
@@ -369,7 +386,7 @@ func TestCollapseRejections(t *testing.T) {
 // time, by source.
 func TestRawRegistrable(t *testing.T) {
 	st, mock := newMock(t)
-	mock.ExpectQuery(`AND last_segment_at >= \$2\s+AND \(raw_deleted_at IS NULL OR raw_deleted_at < last_segment_at\)`).
+	mock.ExpectQuery(`AND last_segment_at >= \$2\s+AND \(raw_deleted_at IS NULL OR raw_deleted_at < last_segment_at\)\s+AND \(raw_unregistered_at IS NULL`).
 		WithArgs("esp", start).
 		WillReturnRows(windowRows().AddRow("esp", start, 3600, 4, "", "", 0))
 	got, err := st.RawRegistrable(context.Background(), "esp", start)

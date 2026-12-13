@@ -4,6 +4,7 @@ import type { Insight } from "@/api/admin/types";
 
 vi.mock("@/api/admin/hooks", () => ({
   useUpdateInsightStatus: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useInsightPages: vi.fn(() => ({ data: { candidate_pages: [], sections: [] }, isError: false })),
 }));
 vi.mock("@/api/portal/hooks", () => ({
   useSearchKnowledgePages: vi.fn(() => ({ data: [] })),

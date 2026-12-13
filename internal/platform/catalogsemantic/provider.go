@@ -9,6 +9,10 @@
 // connection from the call being enriched when there is one, and otherwise
 // reads the first connection that catalogs a table at that path. A dataset is
 // named by its mcp:dataset reference; any other form is not found.
+//
+// An entry its connection no longer sees is retired. Where the table has a
+// live entry on the same engine, that entry answers for it (catalogcopies,
+// #3039).
 package catalogsemantic
 
 import (
@@ -53,7 +57,20 @@ type Provider struct {
 	sanitizer *semantic.Sanitizer
 	// reach is set when lineage inheritance is on (WithInheritance).
 	reach Reach
+	// copies and copyReach are set by WithCopies.
+	copies    Copies
+	copyReach Reach
 }
+
+// entry is a dataset as a read answers with it: the one asked for or, when
+// that was retired, what stands in for it.
+type entry struct {
+	*catalog.Dataset
+	retired *semantic.RetiredCopy
+}
+
+// withheld reports an entry whose curation was left out.
+func (e entry) withheld() bool { return e.retired != nil && e.retired.Withheld }
 
 // New builds the provider. A nil instance lookup uses the bound name as the
 // instance.
@@ -83,9 +100,9 @@ func notFound(what string) error {
 }
 
 // dataset reads the dataset a table identifier names.
-func (p *Provider) dataset(ctx context.Context, table semantic.TableIdentifier) (*catalog.Dataset, error) {
+func (p *Provider) dataset(ctx context.Context, table semantic.TableIdentifier) (entry, error) {
 	if table.Catalog == "" || table.Schema == "" || table.Table == "" {
-		return nil, notFound("table " + table.String())
+		return entry{}, notFound("table " + table.String())
 	}
 	if d, onConnection, err := p.onCallConnection(ctx, table); onConnection {
 		return d, err
@@ -101,54 +118,59 @@ func (p *Provider) dataset(ctx context.Context, table semantic.TableIdentifier) 
 // caller did not use and may not be allowed to reach.
 func (p *Provider) onCallConnection(
 	ctx context.Context, table semantic.TableIdentifier,
-) (d *catalog.Dataset, onConnection bool, err error) {
+) (d entry, onConnection bool, err error) {
 	pc := middleware.GetPlatformContext(ctx)
 	if pc == nil || pc.ToolkitKind != trinoKind || pc.Connection == "" {
-		return nil, false, nil
+		return entry{}, false, nil
 	}
 	inst, ok := p.instance(pc.Connection)
 	if !ok {
-		return nil, true, notFound("table " + table.String() + " on connection " + pc.Connection)
+		return entry{}, true, notFound("table " + table.String() + " on connection " + pc.Connection)
 	}
-	d, err = p.store.GetDataset(ctx, catalog.DatasetRef(trinoKind, inst, table.Catalog, table.Schema, table.Table))
-	if err != nil {
-		return nil, true, datasetError(err, table.String())
-	}
-	return d, true, nil
+	d, err = p.current(ctx, catalog.DatasetRef(trinoKind, inst, table.Catalog, table.Schema, table.Table), table.String())
+	return d, true, err
 }
 
-// byPath reads the first dataset that a Trino connection catalogs at path.
-func (p *Provider) byPath(ctx context.Context, path, what string) (*catalog.Dataset, error) {
+// current reads a dataset, or what stands in for it when it was retired.
+func (p *Provider) current(ctx context.Context, ref catalog.Ref, what string) (entry, error) {
+	var e entry
+	var err error
+	if p.copies == nil {
+		e.Dataset, err = p.store.GetDataset(ctx, ref)
+	} else {
+		e.Dataset, e.retired, err = p.copies.Current(ctx, ref, func(reference string) bool { return p.copyReach(ctx, reference) })
+	}
+	if err != nil {
+		return entry{}, datasetError(err, what)
+	}
+	return e, nil
+}
+
+// byPath reads the first dataset that a Trino connection catalogs at path, one
+// still seen before any that was retired.
+func (p *Provider) byPath(ctx context.Context, path, what string) (entry, error) {
 	refs, err := p.store.DatasetsByPath(ctx, trinoKind, path)
 	if err != nil {
-		return nil, fmt.Errorf("finding %s: %w", what, err)
+		return entry{}, fmt.Errorf("finding %s: %w", what, err)
 	}
 	if len(refs) == 0 {
-		return nil, notFound("table " + what)
+		return entry{}, notFound("table " + what)
 	}
 	ref, err := catalog.ParseRef(refs[0])
 	if err != nil {
-		return nil, fmt.Errorf("stored reference %s: %w", refs[0], err)
+		return entry{}, fmt.Errorf("stored reference %s: %w", refs[0], err)
 	}
-	d, err := p.store.GetDataset(ctx, ref)
-	if err != nil {
-		return nil, datasetError(err, what)
-	}
-	return d, nil
+	return p.current(ctx, ref, what)
 }
 
 // datasetByURN reads the dataset an mcp:dataset reference names. Any other
 // string names no dataset, and the not-found says which form is read.
-func (p *Provider) datasetByURN(ctx context.Context, urn string) (*catalog.Dataset, error) {
+func (p *Provider) datasetByURN(ctx context.Context, urn string) (entry, error) {
 	ref, err := catalog.ParseRef(urn)
 	if err != nil || ref.Kind != catalog.KindDataset {
-		return nil, notFound("dataset " + urn + " (a dataset is named mcp:dataset:(<kind>,<connection>,<path>))")
+		return entry{}, notFound("dataset " + urn + " (a dataset is named mcp:dataset:(<kind>,<connection>,<path>))")
 	}
-	d, err := p.store.GetDataset(ctx, ref)
-	if err != nil {
-		return nil, datasetError(err, urn)
-	}
-	return d, nil
+	return p.current(ctx, ref, urn)
 }
 
 // datasetError maps the store's not-found onto the semantic sentinel.
@@ -165,7 +187,8 @@ func (p *Provider) GetTableContext(ctx context.Context, table semantic.TableIden
 	if err != nil {
 		return nil, err
 	}
-	raw := p.tableContext(ctx, d)
+	raw := p.tableContext(ctx, d.Dataset)
+	raw.RetiredCopy = d.retired
 	p.logPlanted(raw.URN, raw)
 	tc := p.sanitizer.SanitizeTableContext(raw)
 	tc.TagRefs = tagRefs(tc.Tags)
@@ -242,7 +265,10 @@ func (p *Provider) GetColumnsContext(ctx context.Context, table semantic.TableId
 	if err != nil {
 		return nil, err
 	}
-	borrowed := p.inherited(ctx, d)
+	var borrowed map[string]inheritedColumn
+	if !d.withheld() {
+		borrowed = p.inherited(ctx, d.Dataset)
+	}
 	out := make(map[string]*semantic.ColumnContext, len(d.Columns))
 	for _, c := range d.Columns {
 		description, terms := c.Aspects.Description, c.Aspects.GlossaryTerms
@@ -334,6 +360,9 @@ func (p *Provider) GetLineage(
 	}
 	if err != nil {
 		return nil, err
+	}
+	if d.withheld() {
+		return info, nil
 	}
 	dir := catalog.Upstream
 	if direction == semantic.LineageDownstream {

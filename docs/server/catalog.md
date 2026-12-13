@@ -108,6 +108,26 @@ unread with the reason, and marks nothing in it removed: what it did not read
 is not evidence that it is gone. A scan that cannot list the connection at all,
 or cannot write to the catalog, fails and marks nothing removed.
 
+### A retired copy of a table
+
+Connections to the same Trino (the same configured host and port) each have
+their own entry for a table. When one of them stops seeing the table, its entry
+is retired, and its description stops being corrected. `trino_describe_table`,
+`fetch`, the table context added to a query's result, and the descriptions a
+column inherits from its upstream tables all answer a retired entry from the
+live entry of the same table on another connection (#3039). The answer's `retired_copy` says when the
+copy was retired and names the live entry. `apply_knowledge` on the retired
+reference writes the live entry, and a knowledge page that cites the table
+keeps its citation. The portal's page for a retired entry says when it was
+retired and links to the live one.
+
+- A reader whose persona does not reach the live entry's connection is told
+  only that the copy was retired, when, and that its description is not shown.
+  A change they apply to it is refused.
+- With no live entry on that Trino, the retired entry's own last description is
+  shown with the day it was retired.
+- A table of the same name on a different Trino is never used.
+
 Replicas take turns: one advisory lock guards the scan, and the time of the
 last scan any replica started decides when the next one is due.
 

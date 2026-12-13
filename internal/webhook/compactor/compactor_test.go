@@ -43,9 +43,12 @@ type fakeWindows struct {
 	pruned   bool
 	// expiredBefore is the cutoff the last DeleteExpired was given.
 	expiredBefore time.Time
-	// afterRawDeletable runs once RawDeletable has chosen its windows, before
-	// retention lists any of them: the moment a writer can land a segment.
-	afterRawDeletable func()
+	// now is the database's clock, the rig's.
+	now func() time.Time
+	// afterReleasable runs once RawReleasable has chosen its windows, and
+	// afterDeletable once RawDeletable has, before retention lists any of
+	// them: the moment a writer can land a segment.
+	afterReleasable, afterDeletable func()
 	// runs are the compaction runs recorded; rolledUp the last rollup's
 	// cutoff and prunedBefore the last prune's.
 	runs         []whstore.CompactionRun
@@ -57,14 +60,24 @@ type windowRow struct {
 	whstore.Window
 	compactedGen int64
 	compacted    bool
-	rawDeleted   bool
-	unregistered bool
-	expired      bool
 	compaction   whstore.Compaction
 	// lastSegment is when the window's last segment was written; zero reads
 	// as the window's start.
 	lastSegment time.Time
+	// The retention steps taken, each zero until it is.
+	rawUnregistered, rawDeleted, unregistered, expired time.Time
 }
+
+// last is when the window's last segment was written.
+func (r *windowRow) last() time.Time {
+	if r.lastSegment.IsZero() {
+		return r.Start
+	}
+	return r.lastSegment
+}
+
+// segmentRecorded is what MarkSegment does to the row.
+func (r *windowRow) segmentRecorded(at time.Time) { r.Generation, r.lastSegment = r.Generation+1, at }
 
 func newWindows() *fakeWindows {
 	return &fakeWindows{rows: map[string]*windowRow{}, err: map[string]error{}}
@@ -88,7 +101,7 @@ func (f *fakeWindows) ClaimOwed(_ context.Context, endedBy time.Time, _ time.Dur
 	defer f.mu.Unlock()
 	var out []whstore.Window
 	for _, r := range f.rows {
-		if r.Generation != r.compactedGen && !r.expired && !r.Start.Add(r.Length).After(endedBy) && len(out) < limit {
+		if r.Generation != r.compactedGen && r.expired.IsZero() && r.unregistered.IsZero() && !r.Start.Add(r.Length).After(endedBy) && len(out) < limit {
 			r.Attempts++
 			out = append(out, r.Window)
 		}
@@ -115,6 +128,7 @@ func (f *fakeWindows) RecordCompacted(_ context.Context, h whstore.Window, c whs
 	defer f.mu.Unlock()
 	r := f.row(h)
 	r.compactedGen, r.compacted, r.compaction, r.Attempts = h.Generation, true, c, 0
+	r.ResourceID, r.Location = c.ResourceID, c.Location
 	return nil
 }
 
@@ -125,40 +139,63 @@ func (f *fakeWindows) RecordFailure(_ context.Context, _ whstore.Window, reason 
 	return f.err["failure"]
 }
 
-func (f *fakeWindows) RawDeletable(_ context.Context, source string, cutoff time.Time) ([]whstore.Window, error) {
-	if err := f.err["rawdeletable"]; err != nil {
+// pick returns the windows of source keep admits, oldest first, or the error
+// set under key.
+func (f *fakeWindows) pick(key, source string, keep func(*windowRow) bool) ([]whstore.Window, error) {
+	if err := f.err[key]; err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []whstore.Window
 	for _, r := range f.rows {
-		if r.Source == source && !r.expired && r.compacted && r.Generation == r.compactedGen && !r.rawDeleted &&
-			!r.Start.Add(r.Length).After(cutoff) {
+		if r.Source == source && keep(r) {
 			out = append(out, r.Window)
 		}
 	}
-	if f.afterRawDeletable != nil {
-		f.mu.Unlock()
-		f.afterRawDeletable()
-		f.mu.Lock()
-	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Start.Before(out[j].Start) })
 	return out, nil
 }
 
+// run calls hook once, when there is one.
+func run(hook *func()) {
+	if h := *hook; h != nil {
+		*hook = nil
+		h()
+	}
+}
+
+func (f *fakeWindows) RawReleasable(_ context.Context, source string, cutoff time.Time) ([]whstore.Window, error) {
+	out, err := f.pick("rawreleasable", source, func(r *windowRow) bool {
+		return r.expired.IsZero() && r.unregistered.IsZero() && r.compacted && r.Generation == r.compactedGen &&
+			!r.last().After(cutoff) && r.rawDeleted.Before(r.last()) && r.rawUnregistered.Before(r.last())
+	})
+	run(&f.afterReleasable)
+	return out, err
+}
+
+func (f *fakeWindows) RawDeletable(_ context.Context, source string, delay time.Duration) ([]whstore.Window, error) {
+	out, err := f.pick("rawdeletable", source, func(r *windowRow) bool {
+		return r.expired.IsZero() && r.unregistered.IsZero() && r.Generation == r.compactedGen &&
+			!r.rawUnregistered.Before(r.last()) && !r.rawUnregistered.After(f.now().Add(-delay)) &&
+			r.rawDeleted.Before(r.rawUnregistered)
+	})
+	run(&f.afterDeletable)
+	return out, err
+}
+
 func (f *fakeWindows) Expirable(_ context.Context, source string, cutoff time.Time) ([]whstore.Window, error) {
-	if err := f.err["expirable"]; err != nil {
-		return nil, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []whstore.Window
-	for _, r := range f.rows {
-		if r.Source == source && !r.expired && !r.Start.Add(r.Length).After(cutoff) {
-			out = append(out, r.Window)
-		}
-	}
-	return out, nil
+	return f.pick("expirable", source, func(r *windowRow) bool {
+		begun := !r.unregistered.IsZero() && r.expired.IsZero()
+		return (begun || !r.Start.Add(r.Length).After(cutoff)) &&
+			r.expired.Before(r.last()) && r.unregistered.Before(r.last())
+	})
+}
+
+func (f *fakeWindows) ExpiryDeletable(_ context.Context, source string, delay time.Duration) ([]whstore.Window, error) {
+	return f.pick("expirydeletable", source, func(r *windowRow) bool {
+		return !r.unregistered.Before(r.last()) && !r.unregistered.After(f.now().Add(-delay)) && r.expired.Before(r.unregistered)
+	})
 }
 
 func (f *fakeWindows) Live(_ context.Context, source string) ([]whstore.Window, error) {
@@ -166,7 +203,7 @@ func (f *fakeWindows) Live(_ context.Context, source string) ([]whstore.Window, 
 	defer f.mu.Unlock()
 	var out []whstore.Window
 	for _, r := range f.rows {
-		if r.Source == source && !r.expired {
+		if r.Source == source && r.expired.IsZero() {
 			out = append(out, r.Window)
 		}
 	}
@@ -175,22 +212,10 @@ func (f *fakeWindows) Live(_ context.Context, source string) ([]whstore.Window, 
 }
 
 func (f *fakeWindows) RawRegistrable(_ context.Context, source string, since time.Time) ([]whstore.Window, error) {
-	if err := f.err["rawregistrable"]; err != nil {
-		return nil, err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []whstore.Window
-	for _, r := range f.rows {
-		last := r.lastSegment
-		if last.IsZero() {
-			last = r.Start
-		}
-		if r.Source == source && !r.expired && !r.rawDeleted && !last.Before(since) {
-			out = append(out, r.Window)
-		}
-	}
-	return out, nil
+	return f.pick("rawregistrable", source, func(r *windowRow) bool {
+		return r.expired.IsZero() && r.unregistered.IsZero() && !r.last().Before(since) &&
+			r.rawDeleted.Before(r.last()) && r.rawUnregistered.Before(r.last())
+	})
 }
 
 func (f *fakeWindows) CompactedDigest(_ context.Context, h whstore.Window) (sum string, current bool, err error) {
@@ -203,26 +228,40 @@ func (f *fakeWindows) CompactedDigest(_ context.Context, h whstore.Window) (sum 
 	return r.compaction.Digest, r.compacted && r.Generation == r.compactedGen, nil
 }
 
-func (f *fakeWindows) MarkRawDeleted(_ context.Context, h whstore.Window) error {
-	if err := f.err["rawdeleted"]; err != nil {
+// stamp applies set to h's row, refusing one a segment was recorded against
+// since h was read, or the error set under key.
+func (f *fakeWindows) stamp(key string, h whstore.Window, set func(*windowRow)) error {
+	if err := f.err[key]; err != nil {
 		return err
 	}
-	f.row(h).rawDeleted = true
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.row(h)
+	if r.Generation != h.Generation {
+		return whstore.ErrChanged
+	}
+	set(r)
 	return nil
+}
+
+func (f *fakeWindows) OweCompaction(_ context.Context, h whstore.Window) error {
+	return f.stamp("owe", h, func(r *windowRow) { r.Generation++ })
+}
+
+func (f *fakeWindows) MarkRawUnregistered(_ context.Context, h whstore.Window) error {
+	return f.stamp("rawunregistered", h, func(r *windowRow) { r.rawUnregistered = f.now() })
+}
+
+func (f *fakeWindows) MarkRawDeleted(_ context.Context, h whstore.Window) error {
+	return f.stamp("rawdeleted", h, func(r *windowRow) { r.rawDeleted = f.now() })
 }
 
 func (f *fakeWindows) MarkUnregistered(_ context.Context, h whstore.Window) error {
-	if err := f.err["unregistered"]; err != nil {
-		return err
-	}
-	f.row(h).unregistered = true
-	return nil
+	return f.stamp("unregistered", h, func(r *windowRow) { r.unregistered = f.now() })
 }
 
 func (f *fakeWindows) MarkExpired(_ context.Context, h whstore.Window) error {
-	r := f.row(h)
-	r.expired, r.ResourceID, r.Location = true, "", ""
-	return nil
+	return f.stamp("expired", h, func(r *windowRow) { r.expired, r.ResourceID, r.Location = f.now(), "", "" })
 }
 
 func (f *fakeWindows) PruneCounts(_ context.Context, before time.Time) error {
@@ -329,7 +368,10 @@ type fakeTables struct {
 	raw map[string]bool
 	// views is the sources whose view was rewritten, in order.
 	views []string
-	err   map[string]error
+	// afterUnregister runs once a window's compacted partition is
+	// unregistered, before the step is recorded.
+	afterUnregister func()
+	err             map[string]error
 }
 
 func newTables() *fakeTables {
@@ -358,6 +400,7 @@ func (f *fakeTables) UnregisterWindow(_ context.Context, _ whtable.Target, src w
 		return err
 	}
 	delete(f.registered, src.Name+h.String())
+	run(&f.afterUnregister)
 	return nil
 }
 
@@ -462,6 +505,7 @@ func newRig(t *testing.T) *rig {
 		objects: newObjects(), tables: newTables(), metrics: &fakeMetrics{results: map[string]int{}},
 		clock: now,
 	}
+	r.windows.now = func() time.Time { return r.clock }
 	r.resources = &fakeResources{objects: r.objects, keys: map[string]string{}, err: map[string]error{}}
 	r.w = New(Tuning{RetentionEvery: time.Hour}, Deps{
 		Windows: r.windows, Sources: r.sources, Objects: r.objects, Bucket: "managed-resources",
@@ -502,6 +546,36 @@ func (r *rig) compactedOver(row *windowRow) {
 	keys, _ := r.objects.ListKeys(ctx, "", whlayout.WindowPrefix(row.Source, row.Start))
 	row.compacted, row.compactedGen = true, 1
 	row.compaction.Digest = digest(eventKeys(keys))
+}
+
+// retain runs a pass, waits out the delete delay, and runs another: the two
+// steps a window's files go in.
+func (r *rig) retain(t *testing.T) {
+	t.Helper()
+	require.NoError(t, r.w.Retention(ctx))
+	r.clock = r.clock.Add(DefaultDeleteDelay)
+	require.NoError(t, r.w.Retention(ctx))
+}
+
+// rawKeys is the raw segments a window of esp holds.
+func (r *rig) rawKeys(h time.Time) []string {
+	keys, _ := r.objects.ListKeys(ctx, "", whlayout.WindowPrefix("esp", h))
+	return keys
+}
+
+// compactedWindow is a window of esp that ended age ago, compacted over one
+// segment holding ids, with both of its partitions registered.
+func (r *rig) compactedWindow(t *testing.T, age time.Duration, ids ...string) *windowRow {
+	t.Helper()
+	start := window.Add(-age)
+	row := r.windows.add("esp", start, 1)
+	r.segment(t, start, segAt{"a", 1, 0}, ids...)
+	r.clock = start.Add(3 * time.Hour)
+	require.True(t, r.w.Pass(ctx))
+	require.True(t, row.compacted)
+	r.tables.raw["esp"+start.String()] = true
+	r.clock = now
+	return row
 }
 
 func (r *rig) parquetIDs(t *testing.T, id string) []string {
@@ -581,8 +655,8 @@ func TestRetentionLeavesAttachments(t *testing.T) {
 	r.resources.keys["attachment-1"] = "resources/attachment-1/minutes.pdf"
 	r.clock = now
 
-	require.NoError(t, r.w.Retention(ctx))
-	assert.True(t, row.expired)
+	r.retain(t)
+	assert.False(t, row.expired.IsZero())
 	assert.Equal(t, map[string]string{"attachment-1": "resources/attachment-1/minutes.pdf"}, r.resources.keys,
 		"the window's file is gone and the attachment is kept")
 }
@@ -713,63 +787,207 @@ func TestRawRetention(t *testing.T) {
 	r.compactedOver(compacted)
 	r.compactedOver(dirty)
 
-	_ = r.w.Retention(ctx)
-	assert.True(t, compacted.rawDeleted)
-	assert.False(t, dirty.rawDeleted, "a dirty window's segments are never deleted")
-	assert.False(t, pending.rawDeleted, "an uncompacted window's segments are never deleted")
+	r.retain(t)
+	assert.False(t, compacted.rawDeleted.IsZero())
+	assert.True(t, dirty.rawDeleted.IsZero(), "a dirty window's segments are never deleted")
+	assert.True(t, pending.rawDeleted.IsZero(), "an uncompacted window's segments are never deleted")
 	keys, _ := r.objects.ListKeys(ctx, "", "webhooks/esp/raw/")
 	assert.Len(t, keys, 2)
 	assert.True(t, r.windows.pruned)
 }
 
+// TestRetentionUnregistersBeforeItDeletes covers #3037: a window leaves the
+// tables in one pass, and its files stay until a pass that runs the delete
+// delay later, whichever of the two settings it passed.
+func TestRetentionUnregistersBeforeItDeletes(t *testing.T) {
+	t.Run("raw", func(t *testing.T) {
+		r := newRig(t)
+		row := r.compactedWindow(t, 10*24*time.Hour, "a", "b")
+		at := "esp" + row.Start.String()
+
+		require.NoError(t, r.w.Retention(ctx))
+		assert.NotContains(t, r.tables.raw, at, "a query planned from here on does not read the raw segments")
+		assert.Contains(t, r.tables.registered, at, "the window is still served from its file")
+		assert.Len(t, r.rawKeys(row.Start), 1, "a query already running still finds its segment")
+
+		r.clock = r.clock.Add(DefaultDeleteDelay - time.Second)
+		require.NoError(t, r.w.Retention(ctx))
+		assert.Len(t, r.rawKeys(row.Start), 1, "until the delay has passed")
+
+		r.clock = r.clock.Add(time.Second)
+		require.NoError(t, r.w.Retention(ctx))
+		assert.Empty(t, r.rawKeys(row.Start))
+		assert.False(t, row.rawDeleted.IsZero())
+		assert.Equal(t, []string{"a", "b"}, r.parquetIDs(t, row.ResourceID))
+	})
+	t.Run("compacted", func(t *testing.T) {
+		r := newRig(t)
+		row := r.compactedWindow(t, 500*24*time.Hour, "a")
+
+		require.NoError(t, r.w.Retention(ctx))
+		assert.Empty(t, r.tables.raw)
+		assert.Empty(t, r.tables.registered, "the whole window leaves the table")
+		assert.Len(t, r.rawKeys(row.Start), 1)
+		assert.Contains(t, r.resources.keys, row.ResourceID, "a query already running still finds its file")
+
+		r.clock = r.clock.Add(DefaultDeleteDelay - time.Second)
+		require.NoError(t, r.w.Retention(ctx))
+		assert.Contains(t, r.resources.keys, row.ResourceID)
+
+		r.clock = r.clock.Add(time.Second)
+		require.NoError(t, r.w.Retention(ctx))
+		assert.False(t, row.expired.IsZero())
+		assert.Empty(t, r.resources.keys)
+		assert.Empty(t, r.rawKeys(row.Start))
+	})
+}
+
+// TestExpiryFinishesWhenRetentionIsLengthened: a window the table has stopped
+// serving is finished even when compacted retention was raised in between.
+func TestExpiryFinishesWhenRetentionIsLengthened(t *testing.T) {
+	r := newRig(t)
+	row := r.compactedWindow(t, 500*24*time.Hour, "a")
+	require.NoError(t, r.w.Retention(ctx))
+
+	longer, src := 5000, esp
+	src.Config.CompactedRetentionDays = &longer
+	r.sources.list = []whsource.Source{src}
+	r.clock = r.clock.Add(DefaultDeleteDelay)
+	require.NoError(t, r.w.Retention(ctx))
+	assert.False(t, row.expired.IsZero())
+	assert.Empty(t, r.resources.keys)
+}
+
 // TestRawRetentionKeepsASegmentWrittenAfterTheWindowWasChosen covers #2151:
-// a drain backlog lands a segment in a window raw retention has just chosen.
-// Its events were acknowledged and are in no Parquet file, so retention keeps
-// the window's segments, and the compaction the window is then owed holds
-// them. Both orders of the writer's put and its record are covered: the
-// record lands after the listing, or before it.
+// a drain backlog lands a segment in a window raw retention has just chosen,
+// to unregister or to delete. Its events were acknowledged and are in no
+// Parquet file, so retention keeps the window's segments, and the compaction
+// the window is then owed holds them. Both orders of the writer's put and its
+// record are covered: the record lands after the listing, or before it.
 func TestRawRetentionKeepsASegmentWrittenAfterTheWindowWasChosen(t *testing.T) {
-	for _, markBeforeListing := range []bool{false, true} {
-		name := map[bool]string{false: "recorded after the listing", true: "recorded before the listing"}[markBeforeListing]
-		t.Run(name, func(t *testing.T) {
-			r := newRig(t)
-			old := window.Add(-10 * 24 * time.Hour)
-			row := r.windows.add("esp", old, 1)
-			r.segment(t, old, segAt{"a", 1, 0}, "a", "b")
-			r.clock = old.Add(3 * time.Hour)
-			require.True(t, r.w.Pass(ctx))
-			require.True(t, row.compacted)
-			r.clock = now
+	for _, step := range []string{"unregister", "delete"} {
+		for _, markBeforeListing := range []bool{false, true} {
+			name := step + map[bool]string{false: ", recorded after the listing", true: ", recorded before the listing"}[markBeforeListing]
+			t.Run(name, func(t *testing.T) {
+				r := newRig(t)
+				row := r.compactedWindow(t, 10*24*time.Hour, "a", "b")
+				old := row.Start
 
-			r.windows.afterRawDeletable = func() {
-				r.windows.afterRawDeletable = nil
-				r.segment(t, old, segAt{"spool", 7, 40}, "late-1", "late-2")
-				if markBeforeListing {
-					row.Generation++
+				land := func() {
+					r.segment(t, old, segAt{"spool", 7, 40}, "late-1", "late-2")
+					if markBeforeListing {
+						row.segmentRecorded(r.clock)
+					}
 				}
-			}
-			require.NoError(t, r.w.Retention(ctx))
-			assert.False(t, row.rawDeleted, "the window's segments are no longer the set its compaction read")
-			keys, _ := r.objects.ListKeys(ctx, "", whlayout.WindowPrefix("esp", old))
-			assert.Len(t, keys, 2, "no segment of the window is deleted")
-			if !markBeforeListing {
-				row.Generation++
-			}
+				if step == "unregister" {
+					r.windows.afterReleasable = land
+				} else {
+					require.NoError(t, r.w.Retention(ctx))
+					r.clock = r.clock.Add(DefaultDeleteDelay)
+					r.windows.afterDeletable = land
+				}
+				require.NoError(t, r.w.Retention(ctx))
+				assert.True(t, row.rawDeleted.IsZero(), "the window's segments are no longer the set its compaction read")
+				assert.Len(t, r.rawKeys(old), 2, "no segment of the window is deleted")
+				if !markBeforeListing {
+					row.segmentRecorded(r.clock)
+				}
 
-			require.True(t, r.w.Pass(ctx), "the window is owed a compaction")
-			assert.Equal(t, []string{"a", "b", "late-1", "late-2"}, r.parquetIDs(t, row.ResourceID))
+				require.True(t, r.w.Pass(ctx), "the window is owed a compaction")
+				assert.Equal(t, []string{"a", "b", "late-1", "late-2"}, r.parquetIDs(t, row.ResourceID))
 
-			// Once compacted over everything, the next pass releases it.
-			require.NoError(t, r.w.Retention(ctx))
-			assert.True(t, row.rawDeleted)
-			keys, _ = r.objects.ListKeys(ctx, "", whlayout.WindowPrefix("esp", old))
-			assert.Empty(t, keys)
-		})
+				// Once compacted over everything, and its last segment past raw
+				// retention again, it is released.
+				r.clock = r.clock.Add(10 * 24 * time.Hour)
+				r.retain(t)
+				assert.False(t, row.rawDeleted.IsZero())
+				assert.Empty(t, r.rawKeys(old))
+			})
+		}
 	}
 }
 
+// TestInterruptedRawDeletionLeavesNothing covers #3037: a pass stopped after
+// deleting some of a window's segments leaves a listing its compaction's digest
+// never matches. The window is compacted again over what is left, which writes
+// nothing and moves no partition, and the rest goes with the next release.
+func TestInterruptedRawDeletionLeavesNothing(t *testing.T) {
+	r := newRig(t)
+	old := window.Add(-10 * 24 * time.Hour)
+	row := r.windows.add("esp", old, 1)
+	r.segment(t, old, segAt{"a", 1, 0}, "a")
+	r.segment(t, old, segAt{"b", 1, 5}, "b")
+	r.clock = old.Add(3 * time.Hour)
+	require.True(t, r.w.Pass(ctx))
+	file := r.resources.keys[row.ResourceID]
+	r.clock = now
+
+	require.NoError(t, r.w.Retention(ctx))
+	require.NoError(t, r.objects.DeleteObject(ctx, "", r.rawKeys(old)[0]))
+	r.clock = r.clock.Add(DefaultDeleteDelay)
+	require.NoError(t, r.w.Retention(ctx))
+	assert.Len(t, r.rawKeys(old), 1, "what is left is not deleted unread")
+
+	r.tables.err["register"] = errBoom
+	require.True(t, r.w.Pass(ctx), "the window is owed a compaction")
+	assert.Empty(t, r.windows.failures, "which registers nothing")
+	assert.Equal(t, file, r.resources.keys[row.ResourceID], "and writes nothing")
+
+	r.retain(t)
+	assert.Empty(t, r.rawKeys(old))
+	assert.Equal(t, []string{"a", "b"}, r.parquetIDs(t, row.ResourceID), "no event is lost")
+}
+
+// TestRawDeletionStoppedBeforeItWasRecorded: every segment is gone and the
+// window does not say so; the next pass records it, with no compaction.
+func TestRawDeletionStoppedBeforeItWasRecorded(t *testing.T) {
+	r := newRig(t)
+	row := r.compactedWindow(t, 10*24*time.Hour, "a")
+	r.windows.err["rawdeleted"] = errBoom
+	require.NoError(t, r.w.Retention(ctx))
+	r.clock = r.clock.Add(DefaultDeleteDelay)
+	require.Error(t, r.w.Retention(ctx))
+	require.Empty(t, r.rawKeys(row.Start))
+
+	delete(r.windows.err, "rawdeleted")
+	require.NoError(t, r.w.Retention(ctx))
+	assert.False(t, row.rawDeleted.IsZero())
+	assert.Equal(t, int64(1), row.Generation)
+}
+
+// TestRecompactionThatFailedWritesAgain: an attempt that wrote the file and
+// did not register it is not mistaken for one with nothing to do.
+func TestRecompactionThatFailedWritesAgain(t *testing.T) {
+	r := newRig(t)
+	row := r.compactedWindow(t, 24*time.Hour, "a")
+	r.segment(t, row.Start, segAt{"b", 1, 5}, "b")
+	row.segmentRecorded(r.clock)
+	r.tables.err["register"] = errBoom
+	r.w.Pass(ctx)
+	require.Len(t, r.windows.failures, 1)
+
+	delete(r.tables.err, "register")
+	require.True(t, r.w.Pass(ctx))
+	assert.Equal(t, "s3://managed-resources/"+dirOf(r.resources.keys[row.ResourceID]), r.tables.registered["esp"+row.Start.String()])
+	assert.Equal(t, []string{"a", "b"}, r.parquetIDs(t, row.ResourceID))
+}
+
+// TestRetentionLeavesAWindowThatChanged: a segment landing in an expiring
+// window between its unregistering and the record of it sends the window back
+// to the start, and does not stop the pass.
+func TestRetentionLeavesAWindowThatChanged(t *testing.T) {
+	r := newRig(t)
+	row := r.compactedWindow(t, 500*24*time.Hour, "a")
+	r.tables.afterUnregister = func() { row.segmentRecorded(r.clock) }
+	require.NoError(t, r.w.Retention(ctx))
+	assert.True(t, row.unregistered.IsZero())
+
+	r.retain(t)
+	assert.False(t, row.expired.IsZero())
+}
+
 // TestRetentionKeepsRawPartitionsByName covers #2133: a pass unregisters the
-// raw partition of each window whose segments it deleted and registers the
+// raw partition of each window past raw retention and registers the
 // raw partition of each window a segment landed in since the previous pass,
 // by name, with no listing of the table's location; a window untouched since
 // is left as it is.
@@ -789,7 +1007,7 @@ func TestRetentionKeepsRawPartitionsByName(t *testing.T) {
 	quiet.lastSegment = now.Add(-5 * time.Hour)
 
 	require.NoError(t, r.w.Retention(ctx))
-	assert.True(t, released.rawDeleted)
+	assert.False(t, released.rawUnregistered.IsZero())
 	assert.NotContains(t, r.tables.raw, "esp"+old.String(), "the released window's raw partition is unregistered")
 	assert.Contains(t, r.tables.raw, "esp"+recent.String(), "a window written since the last pass is registered")
 	assert.NotContains(t, r.tables.raw, "esp"+quiet.Start.String(), "a window nothing changed is not touched")
@@ -839,11 +1057,11 @@ func TestExpireUnregistersTheRawWindow(t *testing.T) {
 	err := r.w.Retention(ctx)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unregistering the raw window")
-	assert.False(t, row.expired)
+	assert.True(t, row.unregistered.IsZero())
 
 	delete(r.tables.err, "unregisterraw")
-	require.NoError(t, r.w.Retention(ctx))
-	assert.True(t, row.expired)
+	r.retain(t)
+	assert.False(t, row.expired.IsZero())
 	assert.NotContains(t, r.tables.raw, "esp"+old.String())
 }
 
@@ -867,14 +1085,16 @@ func TestCompactedRetentionResumes(t *testing.T) {
 
 	// The pass stops between unregistering and deleting.
 	r.resources.err["delete"] = errBoom
-	_ = r.w.Retention(ctx)
-	assert.True(t, row.unregistered)
+	require.NoError(t, r.w.Retention(ctx))
+	assert.False(t, row.unregistered.IsZero())
 	assert.Empty(t, r.tables.registered, "the view stops serving the window first")
-	assert.False(t, row.expired)
+	r.clock = r.clock.Add(DefaultDeleteDelay)
+	require.ErrorIs(t, r.w.Retention(ctx), errBoom)
+	assert.True(t, row.expired.IsZero())
 
 	delete(r.resources.err, "delete")
-	_ = r.w.Retention(ctx)
-	assert.True(t, row.expired, "the next pass finishes the job")
+	require.NoError(t, r.w.Retention(ctx))
+	assert.False(t, row.expired.IsZero(), "the next pass finishes the job")
 	assert.Empty(t, r.resources.keys)
 	keys, _ := r.objects.ListKeys(ctx, "", "webhooks/")
 	assert.Empty(t, keys)
@@ -904,37 +1124,51 @@ func TestRetentionForeverKeepsHours(t *testing.T) {
 	src.Config.CompactedRetentionDays = &zero
 	r.sources.list = []whsource.Source{src}
 	row := r.windows.add("esp", window.Add(-5000*24*time.Hour), 1)
-	_ = r.w.Retention(ctx)
-	assert.False(t, row.expired)
+	r.retain(t)
+	assert.True(t, row.unregistered.IsZero())
 }
 
+// TestRetentionFailures: each step's failure is returned, and no window is
+// recorded as gone on the strength of a step that failed.
 func TestRetentionFailures(t *testing.T) {
-	old := window.Add(-500 * 24 * time.Hour)
 	cases := map[string]func(*rig){
-		"sources":      func(r *rig) { r.sources.err = errBoom },
-		"target":       func(r *rig) { r.tables.err["target"] = errBoom },
-		"expirable":    func(r *rig) { r.windows.err["expirable"] = errBoom },
-		"unregister":   func(r *rig) { r.tables.err["unregister"] = errBoom },
-		"unregistered": func(r *rig) { r.windows.err["unregistered"] = errBoom },
-		"list":         func(r *rig) { r.objects.err["list"] = errBoom },
-		"delete":       func(r *rig) { r.objects.err["delete"] = errBoom },
-		"rawdeletable": func(r *rig) { r.windows.err["rawdeletable"] = errBoom },
-		"rawdeleted":   func(r *rig) { r.windows.err["rawdeleted"] = errBoom },
-		"digest":       func(r *rig) { r.windows.err["digest"] = errBoom },
-		"sync":         func(r *rig) { r.tables.err["sync"] = errBoom },
-		"prune":        func(r *rig) { r.windows.err["prune"] = errBoom },
-		"rollup":       func(r *rig) { r.windows.err["rollup"] = errBoom },
+		"sources":         func(r *rig) { r.sources.err = errBoom },
+		"target":          func(r *rig) { r.tables.err["target"] = errBoom },
+		"expirable":       func(r *rig) { r.windows.err["expirable"] = errBoom },
+		"expirydeletable": func(r *rig) { r.windows.err["expirydeletable"] = errBoom },
+		"unregister":      func(r *rig) { r.tables.err["unregister"] = errBoom },
+		"unregistered":    func(r *rig) { r.windows.err["unregistered"] = errBoom },
+		"expired":         func(r *rig) { r.windows.err["expired"] = errBoom },
+		"list":            func(r *rig) { r.objects.err["list"] = errBoom },
+		"delete":          func(r *rig) { r.objects.err["delete"] = errBoom },
+		"rawreleasable":   func(r *rig) { r.windows.err["rawreleasable"] = errBoom },
+		"rawunregistered": func(r *rig) { r.windows.err["rawunregistered"] = errBoom },
+		"rawdeletable":    func(r *rig) { r.windows.err["rawdeletable"] = errBoom },
+		"rawdeleted":      func(r *rig) { r.windows.err["rawdeleted"] = errBoom },
+		"digest":          func(r *rig) { r.windows.err["digest"] = errBoom },
+		"owe": func(r *rig) {
+			r.windows.err["owe"] = errBoom
+			r.objects.put(whlayout.SegmentKey("esp", window.Add(-10*24*time.Hour), "stray", 9), []byte("x"))
+		},
+		"prune":  func(r *rig) { r.windows.err["prune"] = errBoom },
+		"rollup": func(r *rig) { r.windows.err["rollup"] = errBoom },
 	}
 	for name, breakIt := range cases {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
-			exp := r.windows.add("esp", old, 1)
-			exp.compacted, exp.compactedGen = true, 1
-			raw := r.windows.add("esp", window.Add(-10*24*time.Hour), 1)
-			r.segment(t, raw.Start, segAt{"a", 1, 0}, "a")
-			r.compactedOver(raw)
+			raw := r.compactedWindow(t, 10*24*time.Hour, "a")
+			exp := r.compactedWindow(t, 500*24*time.Hour, "b")
 			breakIt(r)
-			_ = r.w.Retention(ctx)
+			first := r.w.Retention(ctx)
+			r.clock = r.clock.Add(DefaultDeleteDelay)
+			second := r.w.Retention(ctx)
+			require.ErrorIs(t, errors.Join(first, second), errBoom)
+			if len(r.rawKeys(raw.Start)) > 0 {
+				assert.True(t, raw.rawDeleted.IsZero())
+			}
+			if len(r.rawKeys(exp.Start)) > 0 {
+				assert.True(t, exp.expired.IsZero())
+			}
 		})
 	}
 }

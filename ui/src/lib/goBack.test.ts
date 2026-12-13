@@ -43,6 +43,16 @@ describe("goBack (#2992)", () => {
     expect((window.history.state as { appNav?: boolean }).appNav).toBe(true);
   });
 
+  it("names every entry a page that stays open is shown at (#3048)", () => {
+    const named = () => (window.history.state as { placeName?: string }).placeName;
+    window.history.replaceState({ appNav: true }, "", "/projects/p1/knowledge");
+    const page = renderHook(() => useNamedPage("Projects", { name: "Acme website" }));
+    window.history.pushState({ appNav: true }, "", "/projects/p1/knowledge/positioning");
+    expect(named()).toBeUndefined();
+    page.rerender();
+    expect(named()).toBe("Acme website");
+  });
+
   it("no page sends its back arrow to a fixed path", () => {
     const fixed = /onBack=\{\(\) => (?:on)?[nN]avigate\(|const back = \(\) => (?:on)?[nN]avigate\(/;
     const offenders = Object.entries(sources)

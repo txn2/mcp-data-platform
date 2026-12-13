@@ -31,9 +31,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/instanceheader"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
+	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
+	"github.com/txn2/mcp-data-platform/internal/platform/portalcfg"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcelayer"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regstore"
 	"github.com/txn2/mcp-data-platform/internal/procload"
@@ -186,14 +189,18 @@ func buildFrom(p platformSource, address string, exec whtable.Executor) (*Webhoo
 		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
 		IndexPolicy: cfg.Resources.Index.Resolver(),
 	})
+	objs := objects{c: client}
 	return assemble(parts{
-		db: p, objects: objects{c: client}, bucket: cfg.Resources.Managed.S3Bucket,
+		db: p, objects: objs, bucket: cfg.Resources.Managed.S3Bucket,
 		tables: whtable.New(exec, cfg.Resources.Managed.S3Bucket),
 		resources: windowResources{
 			w: writer, byURI: p.ResourceStore(), uriScheme: uriScheme, adminPersona: cfg.Admin.Persona,
 			external: externalPersona(p.PersonaRegistry()),
 			handOver: func(ctx context.Context, from, to string) error {
 				return resourcewrite.HandOverAddresses(ctx, p.DB(), from, to)
+			},
+			content: func(ctx context.Context, res *resource.Resource) ([]byte, error) {
+				return objs.GetObject(ctx, cfg.Resources.Managed.S3Bucket, res.S3Key)
 			},
 		},
 		encryptor: p.RestEncryptor(), metrics: p.Metrics(), observe: p.Metrics(), cfg: cfg,
@@ -283,6 +290,7 @@ func assemble(pt parts) (*Webhooks, error) {
 		w.receiver = receiver.New(rcfg)
 	}
 	if wcfg.CompactorEnabled() {
+		warnShortDeleteDelay(pt.cfg)
 		w.compactor = compactor.New(wcfg.Tuning(), compactor.Deps{
 			Windows: windows, Sources: sources, Objects: pt.objects, Bucket: pt.bucket,
 			Tables: pt.tables, Resources: pt.resources, Metrics: pt.metrics,
@@ -325,6 +333,33 @@ func assemble(pt parts) (*Webhooks, error) {
 		Database: adminDatabase(pt.appdb, db),
 	})
 	return w, nil
+}
+
+// defaultExportTimeout is the longest an export may run when
+// portal.export.max_timeout is not set.
+const defaultExportTimeout = 10 * time.Minute
+
+// longestQuery is the longest query the platform runs on a Trino connection: a
+// tool call, a script's statement or an export. A client connected to Trino
+// itself is bounded by Trino alone, which the platform cannot see.
+func longestQuery(cfg *platform.Config) time.Duration {
+	return max(scriptstmt.ToolMaxTimeout, cfg.Scripts.SQL.MaxTimeout(),
+		orDefault(portalcfg.Duration(cfg.Portal.Export.MaxTimeout), defaultExportTimeout))
+}
+
+// warnShortDeleteDelay warns when the configured delete delay is shorter than
+// a query may run (#3037).
+func warnShortDeleteDelay(cfg *platform.Config) {
+	delay, longest := cfg.Webhooks.Compactor.DeleteDelay, longestQuery(cfg)
+	if delay == 0 {
+		delay = compactor.DefaultDeleteDelay
+	}
+	if delay >= longest {
+		return
+	}
+	configwarn.Warn(context.Background(), configwarn.CodeWebhookDeleteDelayShort,
+		"webhooks.compactor.delete_delay is shorter than a query may run; a query still reading a window retention cleared can fail",
+		"delete_delay", delay, "longest_query", longest)
 }
 
 // encrypts reports whether e encrypts what it is given rather than passing it

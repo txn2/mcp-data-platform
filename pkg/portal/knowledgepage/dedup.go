@@ -56,6 +56,9 @@ type DedupCandidate struct {
 	// consolidated onto, so a caller shown this candidate either hides it and
 	// writes their own page or knowingly creates a separate one (force_new).
 	Builtin bool `json:"builtin,omitempty"`
+	// Page is the row the search read, under the caller's read scope. It is
+	// never part of an answer by itself.
+	Page Page `json:"-"`
 }
 
 // NearDuplicatePages returns the existing pages whose cosine similarity to the
@@ -112,6 +115,7 @@ func mergeCandidates(best map[string]DedupCandidate, scored []ScoredPage, thresh
 			Title:   scored[i].Page.Title,
 			Score:   scored[i].Score,
 			Builtin: scored[i].Page.Builtin,
+			Page:    scored[i].Page,
 		}
 	}
 }

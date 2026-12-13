@@ -87,7 +87,7 @@ function TabPanel({
 }) {
   switch (tab) {
     case "knowledge":
-      return <ProjectKnowledge view={view} page={page} editing={location.split("?")[0]!.endsWith("/edit")} onNavigate={onNavigate} />;
+      return <ProjectKnowledge view={view} page={page} location={location} editing={location.split("?")[0]!.endsWith("/edit")} onNavigate={onNavigate} />;
     case "resources":
       return <ProjectResources view={view} location={location} onNavigate={onNavigate} />;
     case "team":

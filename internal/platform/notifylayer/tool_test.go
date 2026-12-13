@@ -50,6 +50,8 @@ type memQueue struct {
 	gates []notification.ChannelGate
 	// suppress makes every keyed send read as absorbed by its window.
 	suppress bool
+	// refuse is the gate's refusal of every send.
+	refuse error
 }
 
 func (q *memQueue) Enqueue(_ context.Context, n notification.Notification) error {
@@ -76,6 +78,9 @@ func (*memQueue) PurgeOld(context.Context, notification.Retention) (int64, error
 // gate.
 func (q *memQueue) EnqueueChannel(ctx context.Context, rows []notification.Notification, gate notification.ChannelGate) (notification.ChannelOutcome, error) {
 	q.gates = append(q.gates, gate)
+	if q.refuse != nil {
+		return notification.ChannelOutcome{}, q.refuse
+	}
 	if q.suppress && gate.Key != "" {
 		return notification.ChannelOutcome{Suppressed: true}, nil
 	}

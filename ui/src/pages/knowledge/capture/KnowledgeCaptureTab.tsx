@@ -8,7 +8,7 @@ import { InsightStatsRow } from "./InsightStatsRow";
 import { InsightsTable } from "./InsightsTable";
 import { PER_PAGE } from "./helpers";
 
-export function KnowledgeCaptureTab() {
+export function KnowledgeCaptureTab({ onNavigate }: { onNavigate?: (path: string) => void }) {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -74,6 +74,7 @@ export function KnowledgeCaptureTab() {
           insight={selectedInsight}
           onClose={() => setSelectedInsight(null)}
           userLabels={ul}
+          onNavigate={onNavigate}
         />
       )}
     </>

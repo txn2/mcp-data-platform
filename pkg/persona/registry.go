@@ -220,6 +220,17 @@ func (r *Registry) SharingAllowed(name string) bool {
 	return ok && p.SharingAllowed()
 }
 
+// MessagingAllowed reports whether the persona registered under name lets its
+// people message others by name (#3044), read from the registry as it is now.
+// An unknown name is refused, as SharingAllowed refuses one.
+func (r *Registry) MessagingAllowed(name string) bool {
+	if r == nil {
+		return false
+	}
+	p, ok := r.Get(name)
+	return ok && p.MessagingAllowed()
+}
+
 // ToolAllowed reports whether the persona registered under name holds tool, by
 // the same rules a tools/call is authorized under. A tool that changes what
 // another tool governs asks it: manage_asset may edit a site only for a persona

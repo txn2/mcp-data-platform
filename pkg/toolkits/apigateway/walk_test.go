@@ -926,10 +926,10 @@ func TestWalk_UtilFetchBodyAsJSONString(t *testing.T) {
 // --- failure corners the shape tests do not reach ---------------------------
 
 func TestNewPageWalk_Refusals(t *testing.T) {
-	if _, err := newPageWalk(invocation{cfg: Config{BaseURL: "https://api.example.com"}}, InvokeInput{}, nil, nil); err == nil {
+	if _, err := newPageWalk(invocation{cfg: Config{BaseURL: "https://api.example.com"}}, InvokeInput{}, nil, nil, nil); err == nil {
 		t.Error("nil paginate accepted")
 	}
-	if _, err := newPageWalk(invocation{cfg: Config{BaseURL: "nope"}}, InvokeInput{Paginate: &PaginateInput{Items: "data"}}, nil, nil); err == nil {
+	if _, err := newPageWalk(invocation{cfg: Config{BaseURL: "nope"}}, InvokeInput{Paginate: &PaginateInput{Items: "data"}}, nil, nil, nil); err == nil {
 		t.Error("bad base_url accepted")
 	}
 }
@@ -1082,5 +1082,39 @@ func TestInvokeWalk_AScriptRunStillHasACeiling(t *testing.T) {
 	// mid-script, so the ceiling is reported without one.
 	if out.Hint != "" {
 		t.Errorf("hint = %q; want no steer a run cannot act on", out.Hint)
+	}
+}
+
+// A search paged by a field of its body is walked to its end in either form
+// the body is sent in, by both tools, and a page whose body cannot be sent is
+// refused before anything is (#3004).
+func TestWalk_ByAFieldOfTheBody(t *testing.T) {
+	srv := cutUpstream(t, 130)
+	defer srv.Close()
+	tk := cutToolkit(t, srv.URL)
+	paginate := func() *PaginateInput {
+		return &PaginateInput{Items: "rows", PageParam: "offset", PageStep: 50, In: "body"}
+	}
+	for _, body := range []any{map[string]any{"offset": 0, "limit": 50}, `{"offset":0,"limit":50}`} {
+		res, out := invokeWalkCall(t, tk, InvokeInput{Connection: "crm", Method: "POST", Path: "/search", Body: body, Paginate: paginate()})
+		if res.IsError {
+			t.Fatalf("%T: %s", body, resultText(t, res))
+		}
+		merged, err := json.Marshal(out.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertUnion(t, decodeMergedIDs(t, merged), 130)
+		if out.StoppedBy != "end" {
+			t.Errorf("%T: stopped by %s; want the end", body, out.StoppedBy)
+		}
+		exported, _ := exportWalk(t, tk, exportInput{Connection: "crm", Method: "POST", Path: "/search", Name: "x", Body: body, Paginate: paginate()})
+		if exported.IsError {
+			t.Errorf("%T: export: %s", body, resultText(t, exported))
+		}
+	}
+	res, _ := invokeWalkCall(t, tk, InvokeInput{Connection: "crm", Method: "get", Path: "/offset", Body: map[string]any{"offset": 0}, Paginate: paginate()})
+	if !res.IsError || !strings.Contains(resultText(t, res), "a GET request sends no body") {
+		t.Errorf("a GET paged by its body: %s", resultText(t, res))
 	}
 }

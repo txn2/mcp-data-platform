@@ -9,7 +9,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
-	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcopies"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
+	"github.com/txn2/mcp-data-platform/pkg/semantic"
 )
 
 // pageStore is the knowledge system as a project uses it. The service has
@@ -59,15 +60,23 @@ func (s pageStore) Create(ctx context.Context, projectID string, in project.Page
 
 // List is projectID's pages, without bodies.
 func (s pageStore) List(ctx context.Context, projectID string) ([]project.Page, error) {
-	pages, _, err := s.store.List(forProject(ctx, projectID), knowledgepage.Filter{ProjectID: projectID, Limit: 500})
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the page store says what failed
+	ctx = forProject(ctx, projectID)
+	out := []project.Page{}
+	// The store answers at most MaxHonoredLimit pages at a time, and reads a
+	// larger request as its small default, so the list is read in full by
+	// turning its pages (#3048).
+	for {
+		pages, total, err := s.store.List(ctx, knowledgepage.Filter{ProjectID: projectID, Limit: knowledgepage.MaxHonoredLimit, Offset: len(out)})
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the page store says what failed
+		}
+		for _, p := range pages {
+			out = append(out, toPage(p, false))
+		}
+		if len(pages) == 0 || len(out) >= total {
+			return out, nil
+		}
 	}
-	out := make([]project.Page, 0, len(pages))
-	for _, p := range pages {
-		out = append(out, toPage(p, false))
-	}
-	return out, nil
 }
 
 // Read is one page of projectID's, with its body.
@@ -137,8 +146,10 @@ type items struct {
 	handlers     interface {
 		List(ctx context.Context, f scripthandler.Filter) ([]scripthandler.Handler, int, error)
 	}
+	// A retired table is shown by its live entry where the reader reaches it,
+	// and without its old description where they do not (#3039).
 	catalog interface {
-		GetDataset(ctx context.Context, ref catalog.Ref) (*catalog.Dataset, error)
+		Current(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error)
 	}
 	// batch reads a kind's links in one statement where its store can (#3000).
 	batch batchReads
@@ -161,7 +172,7 @@ func newItems(p *platform.Platform, conns *connreach.Lister, isAdmin func([]stri
 		}),
 		apps: appstore.New(p.DB()), scripts: scripts, scriptList: scripts, sites: sitestore.New(p.DB()),
 		webhooks: whsource.NewStore(p.DB(), nil), handlers: scripthandler.View{DB: p.DB()},
-		catalog: catalogstore.New(p.DB()),
+		catalog: catalogcopies.Over(p.DB(), p.ToolkitRegistry().All),
 	}
 	// The persona webhookwire writes a source naming none to.
 	it.adminPersona = "admin"
