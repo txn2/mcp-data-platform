@@ -52,7 +52,7 @@ func catalogReg(kind, id string) tableregister.Registration {
 func TestCatalogingStoreCatalogsARegisteredTable(t *testing.T) {
 	ctx := context.Background()
 	cat := &fakeCatalog{}
-	s := New(newMemStore(), cat, func(string) string { return "warehouse" })
+	s := New(newMemStore(), cat, func(string) string { return "warehouse" }, nil)
 
 	require.NoError(t, s.Insert(ctx, catalogReg(tableregister.KindResource, "r1")))
 	require.Len(t, cat.datasets, 1)
@@ -84,7 +84,7 @@ func TestCatalogingStoreFailures(t *testing.T) {
 	inner := newMemStore()
 	inner.insertErr = errCatalog
 	cat := &fakeCatalog{}
-	s := New(inner, cat, nil)
+	s := New(inner, cat, nil, nil)
 	assert.ErrorIs(t, s.Insert(ctx, catalogReg(tableregister.KindResource, "r1")), errCatalog)
 	assert.Empty(t, cat.datasets, "a registration that was not recorded is not cataloged")
 
@@ -101,7 +101,7 @@ func TestCatalogingStoreFailures(t *testing.T) {
 	inner.relocateErr = errCatalog
 	assert.ErrorIs(t, s.Relocate(ctx, "reg-r3", "x", "csv", nil), errCatalog)
 	inner.relocateErr = nil
-	lost := New(getFails{inner}, cat, nil)
+	lost := New(getFails{inner}, cat, nil, nil)
 	require.NoError(t, lost.Relocate(ctx, "reg-r3", "x", "csv", nil),
 		"a relocation whose row cannot be read back is logged, not failed")
 }
@@ -164,7 +164,7 @@ func TestCatalogingStoreMarksAnUnregisteredTableRemoved(t *testing.T) {
 	ctx := context.Background()
 	inner := newMemStore()
 	cat := &fakeCatalog{}
-	s := New(inner, cat, func(string) string { return "warehouse" })
+	s := New(inner, cat, func(string) string { return "warehouse" }, nil)
 	require.NoError(t, s.Insert(ctx, catalogReg(tableregister.KindResource, "r1")))
 
 	require.NoError(t, s.Delete(ctx, "reg-r1"))
@@ -180,4 +180,19 @@ func TestCatalogingStoreMarksAnUnregisteredTableRemoved(t *testing.T) {
 	require.NoError(t, s.Insert(ctx, catalogReg(tableregister.KindResource, "r3")))
 	inner.deleteErr = errCatalog
 	assert.ErrorIs(t, s.Delete(ctx, "reg-r3"), errCatalog)
+}
+
+// TestAnUnregisteredTableIsRemovedOnEveryConnectionToItsEngine: an entry a scan
+// wrote on another connection is not left to answer for the removed one (#3039).
+func TestAnUnregisteredTableIsRemovedOnEveryConnectionToItsEngine(t *testing.T) {
+	ctx := context.Background()
+	cat := &fakeCatalog{}
+	s := New(newMemStore(), cat, func(string) string { return "warehouse" }, func(connection string) []string {
+		return []string{"analytics", connection}
+	})
+	require.NoError(t, s.Insert(ctx, catalogReg(tableregister.KindResource, "r1")))
+	require.NoError(t, s.Delete(ctx, "reg-r1"))
+	assert.Equal(t, []string{
+		"mcp:dataset:(trino,warehouse,scratch.uploads.t_r1)", "mcp:dataset:(trino,analytics,scratch.uploads.t_r1)",
+	}, cat.removed)
 }

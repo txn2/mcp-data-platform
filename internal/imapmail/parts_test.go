@@ -182,17 +182,16 @@ func TestReadParts_AnUnderDeclaredSizeDoesNotPassTheLimit(t *testing.T) {
 // whose header contradicts the structure and one past the parts read are each
 // listed with a reason that repeats nothing of theirs, and the rest are read.
 func TestReadParts_WhatCannotBeReadIsListed(t *testing.T) {
-	parts := append(make([]string, 0, maxParts+1),
+	raw := mixed(
 		"Content-Type: text/plain\r\n\r\nhi",
 		"Content-Type: application/pdf; name=\"odd.pdf\"\r\nContent-Disposition: attachment; filename=\"odd.pdf\"\r\n"+
 			"Content-Transfer-Encoding: say-the-password\r\n\r\nx",
 		attachedFile("good.pdf", []byte("ok")),
+		attachedFile("past.pdf", []byte("n")),
 	)
-	for len(parts) < maxParts { // text past the first is not read, so these cost no fetch each
-		parts = append(parts, "Content-Type: text/plain\r\n\r\nmore")
-	}
-	parts = append(parts, attachedFile("past.pdf", []byte("n")))
-	_, files := readParts(t, startServer(t, mixed(parts...)), wide)
+	limits := wide
+	limits.parts = 3 // the test server reads the whole message again for each part asked for
+	_, files := readParts(t, startServer(t, raw), limits)
 	require.Len(t, files, 3)
 	require.ErrorIs(t, files[0].skipped, ErrPartUnreadable)
 	assert.NotContains(t, files[0].skipped.Error(), "password")

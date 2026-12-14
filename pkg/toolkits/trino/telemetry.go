@@ -119,7 +119,7 @@ func (q *queryTelemetry) query(
 	ctx context.Context, client *trinoclient.Client, connection, sql string, opts trinoclient.QueryOptions,
 ) (*trinoclient.QueryResult, error) {
 	ctx, c := q.begin(ctx, sqltables.StatementKind(sql), sqltables.Summary(sql), connection)
-	res, err := client.Query(ctx, sql, opts)
+	res, err := reread(ctx, sql, func() (*trinoclient.QueryResult, error) { return client.Query(ctx, sql, opts) })
 	if res != nil && res.Stats.QueryID != "" {
 		c.span.SetAttributes(attribute.String(attrQueryID, res.Stats.QueryID))
 	}

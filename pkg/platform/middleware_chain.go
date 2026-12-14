@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/toolhelp"
 	"github.com/txn2/mcp-data-platform/internal/toolschema"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	trinokit "github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
 
 // mwName identifies a receiving middleware within the canonical chain order.
@@ -62,6 +63,7 @@ const (
 	mwResultCapture       mwName = "result_capture"
 	mwUnwrapJSON          mwName = "unwrap_json"
 	mwCallHandlers        mwName = "call_handlers"
+	mwReread              mwName = "reread"
 )
 
 // mwSpec declares one receiving middleware's identity, the middlewares that
@@ -238,12 +240,8 @@ func (p *Platform) receivingMiddlewareChain() []mwSpec {
 			}
 		}},
 
-		// Enrichment reads PlatformContext (session dedup) and sets
-		// EnrichmentApplied on the way out. The observers that record it —
-		// audit, tracing, and client logging — read it after next() returns, so
-		// they must be outer to enrichment (enrichment inner to them), or they
-		// record enrichment as not-applied. Metrics reads EnrichmentBytes the
-		// same way.
+		// Enrichment reads PlatformContext and sets EnrichmentApplied and EnrichmentBytes on the way out;
+		// audit, tracing, client logging and metrics read them after next() returns, so they are outer to it.
 		{Name: mwEnrichment, Requires: []mwName{mwToolCall, mwTracing, mwMetrics, mwAudit, mwClientLogging}, Register: p.addEnrichmentMiddleware},
 
 		// Result capture (#1878): the tool's own result, for the budget.
@@ -256,8 +254,10 @@ func (p *Platform) receivingMiddlewareChain() []mwSpec {
 			p.mcpServer.AddReceivingMiddleware(callrun.RuntimeMiddleware(func() *callrun.Runtime { return p.scripts.CallHandlers() })) // read per call: WireRuntime binds p.scripts later
 		}},
 
-		// Unwrap JSON (innermost): rewrites tool arguments before the handler runs.
+		// Unwrap JSON: rewrites tool arguments before the handler runs.
 		{Name: mwUnwrapJSON, Register: p.addUnwrapJSONMiddleware},
+		// Reread (innermost, #3037): a trino_query that lost a partition while it was planned runs again, as one call.
+		{Name: mwReread, Requires: []mwName{mwToolCall, mwRateLimit, mwAudit, mwCallHandlers}, Register: func() { p.mcpServer.AddReceivingMiddleware(trinokit.RereadMiddleware()) }},
 	}
 }
 

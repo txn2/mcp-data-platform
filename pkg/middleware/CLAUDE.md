@@ -60,6 +60,7 @@ Execution order (outermost to innermost):
    - **Schema gate** (`internal/platform/schemagate`, #2386, #2387), directly inner to it: refuses a SQL statement (`trino_query`, `trino_execute`, `trino_export`) against a table whose columns the session has not read, with `SCHEMA_REQUIRED` carrying the table's schema; adds the columns of a failed statement's tables to a column or type error. Default-on; the refusal is disabled by `workflow.require_schema: false`.
 4. **MCPAuditMiddleware** - Logs tool calls asynchronously (reads PlatformContext from ctx)
 5. **MCPSemanticEnrichmentMiddleware** - Adds cross-service context to results
+6. **trino.RereadMiddleware** (`pkg/toolkits/trino`, #3037) - Innermost: runs a `trino_query` again when Trino reports a partition it had listed was unregistered while it planned, so the call is authorized, counted and audited once
 
 All middleware intercepts `tools/call` requests at the MCP protocol level. MCPToolCallMiddleware must be **outer** to MCPAuditMiddleware so that `PlatformContext` (set via `context.WithValue`) is present in the `ctx` that MCPAuditMiddleware receives. MCPWorkflowGateMiddleware is inner to MCPToolCallMiddleware (needs PlatformContext and the recorded tool call) and outer to Audit/enrichment so a gated call never reaches them, mirroring the session gate.
 

@@ -212,6 +212,10 @@ func TestIssue1918_ANewTableIsCatalogedAndADroppedOneMarkedRemoved(t *testing.T)
 	exec1918(c, "DROP TABLE memory."+schema+".added")
 	scan1918(t, c)
 
+	// A connection left live would answer for the removed one (#3039).
+	if n := liveAt3039(t, "memory."+schema+".added"); n != 0 {
+		t.Errorf("%d connections still list a table dropped before the scan", n)
+	}
 	content := issue1917Fetch(t, c, ref1918(schema, "added"))
 	if content["removed_at"] == nil {
 		t.Errorf("a dropped table is not marked removed: %v", content)

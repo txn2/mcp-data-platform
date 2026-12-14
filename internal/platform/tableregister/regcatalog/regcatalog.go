@@ -47,15 +47,22 @@ type Store struct {
 	// instance returns the instance name of the connection a registration
 	// names by the name a call binds it by.
 	instance func(bound string) string
+	// peers returns every connection to the engine the named one reaches,
+	// itself included.
+	peers func(connection string) []string
 }
 
 // New wraps inner. instance maps a registration's connection to
-// the instance name catalog references carry; nil uses it as it stands.
-func New(inner tableregister.Store, cat Writer, instance func(bound string) string) *Store {
+// the instance name catalog references carry; nil uses it as it stands. peers
+// names the connections to one engine; nil is none but the registration's own.
+func New(inner tableregister.Store, cat Writer, instance func(bound string) string, peers func(connection string) []string) *Store {
 	if instance == nil {
 		instance = func(bound string) string { return bound }
 	}
-	return &Store{Store: inner, catalog: cat, instance: instance}
+	if peers == nil {
+		peers = func(string) []string { return nil }
+	}
+	return &Store{Store: inner, catalog: cat, instance: instance, peers: peers}
 }
 
 // Insert records the registration, then catalogs its table.
@@ -87,6 +94,10 @@ func (s *Store) Relocate(ctx context.Context, id, location, format string, colum
 // Delete removes the registration, then marks its table removed in the
 // catalog: a scan does not mark a registered table removed, so without this an
 // unregistered table would stay listed. Its curation stays readable.
+//
+// A scan may have cataloged the table on the engine's other connections too.
+// Those entries are marked with it: one left live would answer for the removed
+// one until the next scan (#3039).
 func (s *Store) Delete(ctx context.Context, id string) error {
 	r, getErr := s.Get(ctx, id)
 	if err := s.Store.Delete(ctx, id); err != nil {
@@ -97,12 +108,27 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		slog.WarnContext(ctx, "catalog: reading an unregistered table failed", "registration", logsan.SanitizeForLog(id),
 			logFieldError, logsan.SanitizeForLog(getErr.Error()))
 	case r != nil:
-		if err := s.catalog.MarkDatasetRemoved(ctx, s.datasetRef(*r)); err != nil {
+		s.markRemoved(ctx, *r)
+	}
+	return nil
+}
+
+// markRemoved marks a registration's table removed on every connection to its
+// engine.
+func (s *Store) markRemoved(ctx context.Context, r tableregister.Registration) {
+	ref := s.datasetRef(r)
+	refs := []catalog.Ref{ref}
+	for _, c := range s.peers(ref.Connection) {
+		if c != ref.Connection {
+			refs = append(refs, catalog.DatasetRef(catalogKind, c, r.Catalog, r.Schema, r.Table))
+		}
+	}
+	for _, ref := range refs {
+		if err := s.catalog.MarkDatasetRemoved(ctx, ref); err != nil {
 			slog.WarnContext(ctx, "catalog: marking an unregistered table removed failed", logFieldTable, logsan.SanitizeForLog(r.QualifiedName()),
 				logFieldError, logsan.SanitizeForLog(err.Error()))
 		}
 	}
-	return nil
 }
 
 // datasetRef is the catalog reference of a registration's table.

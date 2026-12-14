@@ -890,6 +890,13 @@ at startup as `webhook_delete_delay_short`. A client connected to Trino directly
 is bounded by Trino's own `query.max-execution-time`, which the platform does not
 read.
 
+A query can also meet retention while it is still being planned: Trino lists the
+table's partitions, then loads each one, and fails with `Partition no longer
+exists` when one was unregistered in between. No row has been returned by then,
+so the platform runs a `trino_query`, a script's query or an export again, up to
+three times, and the caller sees one answer. A client connected to Trino
+directly repeats the query itself.
+
 **Resync partitions** lists every file in the raw table's location, including
 those of a window retention has taken out and not yet deleted. Those windows are
 taken out again by the next pass, and the delay is counted from there.

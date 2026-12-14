@@ -3,6 +3,7 @@ package imapmail
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +56,8 @@ type PartLimits struct {
 	Text, Attachment int64
 	// Total is the most read from the server, as sent.
 	Total int64
+	// parts is how many parts are read, maxParts when it is zero.
+	parts int
 }
 
 // PartText is the readable text of a message read part by part.
@@ -128,8 +131,8 @@ type partReader struct {
 func (s *Session) ReadParts(env Envelope, limits PartLimits, file FileFunc) (PartText, error) {
 	r := &partReader{s: s, uid: env.UID, limits: limits}
 	leaves, beyond := env.leaves, []leaf(nil)
-	if len(leaves) > maxParts {
-		leaves, beyond = leaves[:maxParts], leaves[maxParts:]
+	if most := cmp.Or(limits.parts, maxParts); len(leaves) > most {
+		leaves, beyond = leaves[:most], leaves[most:]
 	}
 	heads, err := r.describe(env.Header, leaves)
 	if err != nil {

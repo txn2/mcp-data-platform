@@ -831,6 +831,7 @@ internal/httpserver/catalogwire -> internal/platform/catalogscan
 internal/httpserver/catalogwire -> internal/platform/catalogstore
 internal/httpserver/catalogwire -> internal/platform/tableregister
 internal/httpserver/catalogwire -> internal/platform/tableregister/regcatalog
+internal/httpserver/catalogwire -> internal/platform/trinoengine
 internal/httpserver/catalogwire -> pkg/audit
 internal/httpserver/catalogwire -> pkg/catalog
 internal/httpserver/catalogwire -> pkg/connid

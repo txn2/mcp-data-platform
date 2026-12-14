@@ -98,7 +98,7 @@ func TestTrinoReaderConnectionsAndClients(t *testing.T) {
 	require.NoError(t, reg.Register(multi))
 	r := trinoReader{reg: reg}
 
-	assert.Equal(t, []catalogscan.Connection{{Instance: "warehouse", Bound: "warehouse"}}, r.Connections())
+	assert.Equal(t, []catalogscan.Connection{{Instance: "warehouse", Bound: "warehouse", Engine: "warehouse"}}, r.Connections())
 	c, err := r.client("warehouse")
 	require.NoError(t, err)
 	assert.NotNil(t, c)

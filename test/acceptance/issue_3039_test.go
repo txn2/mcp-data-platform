@@ -4,6 +4,7 @@ package acceptance
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -102,6 +103,13 @@ func retire3039(t *testing.T, c *client, keep ...string) table3039 {
 func live3039(t *testing.T, ref catalog.Ref) bool {
 	t.Helper()
 	return issue1904Count(t, devDB(t), `SELECT count(*) FROM catalog_entities WHERE reference = $1 AND removed_at IS NULL`, ref.String()) == 1
+}
+
+// liveAt3039 counts the connections whose entry for a Trino table is live.
+func liveAt3039(t *testing.T, path string) int {
+	t.Helper()
+	return issue1904Count(t, devDB(t), `SELECT count(*) FROM catalog_entities
+		WHERE kind = 'dataset' AND connection_kind = 'trino' AND path = $1 AND removed_at IS NULL`, path)
 }
 
 // await3039 polls for what a scan leaves behind, up to a scan's own bound.
@@ -311,4 +319,35 @@ func retiredDay3039(t *testing.T, ref catalog.Ref) string {
 		t.Fatalf("when %s was retired: %v", ref, err)
 	}
 	return at.UTC().Format(time.DateOnly)
+}
+
+// TestIssue3039_AnUnregisteredTableLeavesNoLiveCopy: a registered table that a
+// scan cataloged on the engine's other connections is removed on all of them
+// when it is unregistered, with no scan between.
+func TestIssue3039_AnUnregisteredTableLeavesNoLiveCopy(t *testing.T) {
+	c := connectFor(t, 2*scanTimeout+time.Minute)
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	upload := c.call("manage_resource", map[string]any{
+		"action": "create", "display_name": "Acceptance 3039 " + stamp, "description": "Acceptance #3039: a CSV registered as a table.",
+		"filename": "acc-3039-" + stamp + ".csv", "path": "acceptance/issue-3039", "content_type": "text/csv", "content": "region,units\nnorth,10\n",
+	})
+	t.Cleanup(func() {
+		_, _ = connect(t).rest(http.MethodDelete, "/api/v1/resources/"+asString(upload["resource_id"]), http.NoBody)
+	})
+	registered := c.call("manage_table", map[string]any{
+		"action": "register", "reference": upload["reference"], "connection": scratchResourceConnection, "table_name": "acc_3039_" + stamp,
+	})
+	path := asString(registered["query_table"])
+	unregister := func(c *client) {
+		_, _, _ = c.callRaw("manage_table", map[string]any{"action": "unregister", "registration_id": registered["registration_id"]})
+	}
+	t.Cleanup(func() { unregister(connect(t)) })
+	scan1918(t, c)
+	if n := liveAt3039(t, path); n < 2 {
+		t.Fatalf("%d connections list %s after a scan, want the registration's and another", n, path)
+	}
+	unregister(c)
+	if n := liveAt3039(t, path); n != 0 {
+		t.Errorf("%d connections still list %s after it was unregistered", n, path)
+	}
 }
