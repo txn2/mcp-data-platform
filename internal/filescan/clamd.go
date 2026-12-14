@@ -116,27 +116,27 @@ func exchange(ctx context.Context, addr string, send func(net.Conn) error) (stri
 
 // sendStream writes data as an INSTREAM body: chunks that each carry their
 // length, ended by one of length zero.
-func sendStream(w io.Writer, data []byte) error {
-	if _, err := io.WriteString(w, cmdInstream); err != nil {
+func sendStream(conn net.Conn, data []byte) error {
+	if _, err := io.WriteString(conn, cmdInstream); err != nil {
 		return err //nolint:wrapcheck // exchange names the step
 	}
 	for len(data) > 0 {
 		n := min(len(data), chunkBytes)
-		if err := sendChunk(w, data[:n]); err != nil {
+		if err := sendChunk(conn, data[:n]); err != nil {
 			return err
 		}
 		data = data[n:]
 	}
-	return sendChunk(w, nil)
+	return sendChunk(conn, nil)
 }
 
 // sendChunk writes one length-prefixed chunk.
-func sendChunk(w io.Writer, chunk []byte) error {
+func sendChunk(conn net.Conn, chunk []byte) error {
 	size := min(len(chunk), chunkBytes)
-	if err := binary.Write(w, binary.BigEndian, uint32(size)); err != nil {
+	if err := binary.Write(conn, binary.BigEndian, uint32(size)); err != nil {
 		return err //nolint:wrapcheck // exchange names the step
 	}
-	_, err := w.Write(chunk[:size])
+	_, err := conn.Write(chunk[:size])
 	return err //nolint:wrapcheck // exchange names the step
 }
 

@@ -316,7 +316,10 @@ func TestPing_NotClamd(t *testing.T) {
 }
 
 // failAfter takes n writes and refuses the rest, as a connection clamd closed.
-type failAfter struct{ n int }
+type failAfter struct {
+	net.Conn
+	n int
+}
 
 func (w *failAfter) Write(p []byte) (int, error) {
 	w.n--
