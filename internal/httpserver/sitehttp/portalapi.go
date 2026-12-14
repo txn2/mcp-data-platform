@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/branchhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
@@ -93,6 +94,9 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+pathSite+"/releases/{number}", a.release)
 	typecheckhttp.Register(mux, typecheckhttp.Deps{Site: a.typecheckSite, Queue: a.d.Runtime.Typechecks, Releases: a.svc(), Fail: fail})
 	capturehttp.Register(mux, capturehttp.Deps{Capturer: a.d.Runtime.Captures, Fail: fail, Who: a.actorOf})
+	if b := a.d.Runtime.Branches; b != nil {
+		branchhttp.Register(mux, branchhttp.Deps{Branches: b, Fail: fail, Who: a.teamCaller})
+	}
 	if a.d.Runtime.Teams != nil {
 		teamhttp.Register(mux, teamhttp.Deps{Teams: a.d.Runtime.Teams, Fail: fail, Who: a.teamCaller})
 	}
@@ -167,7 +171,7 @@ func (a *portalAPI) teamCaller(w http.ResponseWriter, r *http.Request) (teamhttp
 	if !ok {
 		return teamhttp.Caller{}, r, false
 	}
-	return teamhttp.Caller{Actor: c.actor, Record: func(ctx context.Context, command string, params map[string]any, err error) {
+	return teamhttp.Caller{Actor: c.actor, CanCreate: c.canCreate(), Record: func(ctx context.Context, command string, params map[string]any, err error) {
 		a.record(ctx, c, command, params, err)
 	}}, r, true
 }

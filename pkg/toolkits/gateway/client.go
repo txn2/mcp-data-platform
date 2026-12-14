@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
@@ -125,6 +127,7 @@ func (u *upstreamClient) callTool(ctx context.Context, name string, args any) (*
 		return nil, redactedError{msg: u.filled.String(fmt.Sprintf("call tool %s: %v", name, err)), err: err}
 	}
 	redactResult(u.filled, res)
+	jsonnum.Plain(res.StructuredContent)
 	return res, nil
 }
 
@@ -162,8 +165,10 @@ func redactResult(r *secretref.Redactor, res *mcp.CallToolResult) {
 		res.StructuredContent = nil
 		return
 	}
+	dec := json.NewDecoder(bytes.NewReader(r.Bytes(b)))
+	dec.UseNumber()
 	var out any
-	if json.Unmarshal(r.Bytes(b), &out) != nil {
+	if dec.Decode(&out) != nil {
 		res.StructuredContent = nil
 		return
 	}

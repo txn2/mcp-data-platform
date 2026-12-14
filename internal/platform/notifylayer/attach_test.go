@@ -79,6 +79,8 @@ func TestParseAttachments_Refusals(t *testing.T) {
 		"both ids":     {map[string]any{"asset_id": "a", "resource_id": "r"}},
 		"neither id":   {map[string]any{"name": "x"}},
 		"a number":     {42.0},
+		"a scan of 1":  {map[string]any{"asset_id": "a", "scan": 1.0}},
+		"a scan text":  {map[string]any{"asset_id": "a", "scan": "true"}},
 		"too many":     six,
 	}
 	for name, raw := range cases {
@@ -304,5 +306,39 @@ func TestFileNameOf(t *testing.T) {
 		if got := extensionFor(ct); got != ext {
 			t.Errorf("extensionFor(%s) = %q", ct, got)
 		}
+	}
+}
+
+func TestNotifySend_ScanIsAskedBeforeAnythingIsQueued(t *testing.T) {
+	var asked []notification.Attachment
+	var refusal error
+	h, queue := attachHandle(t, allowAll{})
+	h.cfg.ScanAttachment = func(_ context.Context, att notification.Attachment) error {
+		asked = append(asked, att)
+		return refusal
+	}
+	send := func(attachments string) *mcp.CallToolResult {
+		return callNotify(t, h, `{"action":"send","channel":"ops","title":"t","attachments":`+attachments+`}`)
+	}
+	for _, unasked := range []string{`["a1"]`, `[{"asset_id":"a1"}]`, `[{"asset_id":"a1","scan":false}]`, `[{"asset_id":"a1","scan":null}]`} {
+		if res := send(unasked); res.IsError || len(asked) != 0 {
+			t.Fatalf("%s: scanned %v, %s", unasked, asked, resultText(t, res))
+		}
+	}
+	queued := len(queue.rows)
+	if res := send(`[{"asset_id":"a1","scan":true}]`); res.IsError || len(asked) != 1 {
+		t.Fatalf("scanned %v, %s", asked, resultText(t, res))
+	}
+	if atts := queue.rows[queued].Payload.Document.Attachments; len(atts) != 1 || !atts[0].Scan {
+		t.Errorf("queued %+v, want the delivery to scan it again", atts)
+	}
+
+	queued, refusal = len(queue.rows), errors.New("the file is infected: Bad.File")
+	res := send(`["a1",{"asset_id":"a1","scan":true}]`)
+	if text := resultText(t, res); !res.IsError || !strings.Contains(text, "attachment 2 was not accepted, and nothing was sent: the file is infected: Bad.File") {
+		t.Errorf("an infected attachment: %s", text)
+	}
+	if len(queue.rows) != queued {
+		t.Error("a message with an infected attachment was queued")
 	}
 }

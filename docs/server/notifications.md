@@ -766,7 +766,10 @@ excerpt of the upstream's answer.
 URL, a resource id or `mcp:resource:` reference, or an object naming
 `asset_id` or `resource_id` with an optional `name`; the two forms may be
 mixed. A string that could be either an asset or a resource id is tried as an
-asset first.
+asset first. An object may also carry `"scan": true`, which has the
+deployment's [file scanner](file-scanning.md) check the file when the message is
+sent and again when it is delivered (#3032); an infected file, or one the
+scanner gives no verdict on, is not sent.
 
 `notify` is an ordinary tool, so persona allow lists, the per-session rate
 limit and audit apply to it unchanged. A script's send is the run's principal,
@@ -789,6 +792,12 @@ Inbox, and by email as they chose for **Messages**.
 ```python
 platform.publish(people=["dana@example.com", "Sam Lee"], name="Weekly store report", key="weekly")
 ```
+
+In a script, `name` is the name `platform.export` saved the asset under, in
+this run or an earlier one (#3065), or an asset's id or portal address. A name
+finds only the script's own outputs: another script's output of the same name
+is never published, and a name the script has none under fails the run with the
+outputs it has. The same holds for a publish to a channel.
 
 **Who may send.** The persona's [Message people](../personas/overview.md#message-people)
 setting, off until an administrator turns it on; administrators always may, and

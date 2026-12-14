@@ -3,6 +3,7 @@ package scriptdraft
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,10 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.starlark.net/starlark"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
+	"github.com/txn2/mcp-data-platform/internal/filescan/filescantest"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
@@ -47,7 +52,7 @@ func server(t *testing.T) *mcp.Server {
 // TestRun_ExecutesTheSourceAndReportsIt is the ordinary case: real interpreter,
 // real result, no persistence.
 func TestRun_ExecutesTheSourceAndReportsIt(t *testing.T) {
-	outcome, err := New(server(t), nil).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: "print(\"hello \" + run.params[\"who\"])\n",
 		Name:   "greeter", Params: map[string]any{"who": "world"},
 		Identity: jane,
@@ -63,7 +68,7 @@ func TestRun_ExecutesTheSourceAndReportsIt(t *testing.T) {
 // TestRun_MintsARunIDThatIsAlsoTheSessionID is what makes a run one thing in
 // audit rather than one row per platform call.
 func TestRun_MintsARunIDThatIsAlsoTheSessionID(t *testing.T) {
-	outcome, err := New(server(t), nil).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: "x = 1\n", Name: "trivial", Identity: jane,
 	})
 
@@ -76,7 +81,7 @@ func TestRun_MintsARunIDThatIsAlsoTheSessionID(t *testing.T) {
 // TestRun_CarriesAFailureRatherThanReturningIt keeps the log, which is the
 // whole reason to have run a draft at all.
 func TestRun_CarriesAFailureRatherThanReturningIt(t *testing.T) {
-	outcome, err := New(server(t), nil).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: "print(\"before\")\nfail(\"deliberate\")\n", Name: "boom", Identity: jane,
 	})
 
@@ -91,7 +96,7 @@ func TestRun_CarriesAFailureRatherThanReturningIt(t *testing.T) {
 // TestRun_PinsTheFireTimeSoADraftNeverReadsAClock is the determinism contract:
 // what an author verifies in the loop is what a scheduled run will do.
 func TestRun_PinsTheFireTimeSoADraftNeverReadsAClock(t *testing.T) {
-	runner := New(server(t), nil)
+	runner := New(server(t), nil, livewrite.Classifier(nil, nil))
 	pinned := time.Date(2026, 8, 18, 7, 0, 0, 0, time.UTC)
 	runner.now = func() time.Time { return pinned }
 
@@ -108,7 +113,7 @@ func TestRun_PinsTheFireTimeSoADraftNeverReadsAClock(t *testing.T) {
 // no-new-authority property: a draft has no identity of its own to fall back
 // to, so a request carrying none cannot execute.
 func TestRun_RefusesARequestWithNobodyToRunAs(t *testing.T) {
-	_, err := New(server(t), nil).Run(context.Background(), Request{
+	_, err := New(server(t), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: "x = 1\n", Name: "anonymous",
 	})
 
@@ -118,7 +123,7 @@ func TestRun_RefusesARequestWithNobodyToRunAs(t *testing.T) {
 // TestRun_RefusesWhenThereIsNoServerToRunAgainst is the honest shape for a
 // deployment that cannot execute anything.
 func TestRun_RefusesWhenThereIsNoServerToRunAgainst(t *testing.T) {
-	_, err := New(nil, nil).Run(context.Background(), Request{
+	_, err := New(nil, nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: "x = 1\n", Name: "nowhere", Identity: jane,
 	})
 
@@ -145,7 +150,7 @@ func TestOutcome_FailedOnNothing(t *testing.T) {
 // pathological draft can reach: an interpreter's heap cannot be capped, so the
 // number running at once is what is capped instead.
 func TestRun_BoundsConcurrentDrafts(t *testing.T) {
-	runner := New(server(t), nil)
+	runner := New(server(t), nil, livewrite.Classifier(nil, nil))
 	// Fill every slot, so the next request has nowhere to run.
 	for range maxConcurrentDrafts {
 		runner.slots <- struct{}{}
@@ -166,7 +171,7 @@ func TestRun_BoundsConcurrentDrafts(t *testing.T) {
 // TestRun_ReleasesItsSlot keeps a failed run from leaking the slot it took,
 // which would shrink the bound by one on every failure until nothing could run.
 func TestRun_ReleasesItsSlot(t *testing.T) {
-	runner := New(server(t), nil)
+	runner := New(server(t), nil, livewrite.Classifier(nil, nil))
 
 	for range maxConcurrentDrafts + 2 {
 		outcome, err := runner.Run(context.Background(), Request{
@@ -225,7 +230,7 @@ print("preview", out["preview"])
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			writer := &recordingExports{}
-			outcome, err := New(server(t), nil).WithExports(writer.exports).Run(context.Background(), Request{
+			outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithExports(writer.exports).Run(context.Background(), Request{
 				Source: source, Name: "staging", Script: tt.script, Identity: jane, AllowWrites: tt.allow,
 			})
 			require.NoError(t, err)
@@ -256,7 +261,7 @@ func TestWithExports_OnANilRunner(t *testing.T) {
 // TestRun_HoldsADraftToTheStatementCeiling holds #2073 on the draft path: a
 // draft's statement is refused above the deployment's ceiling, by name.
 func TestRun_HoldsADraftToTheStatementCeiling(t *testing.T) {
-	outcome, err := New(server(t), nil).WithStatementCeiling(30*time.Second).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithStatementCeiling(30*time.Second).Run(context.Background(), Request{
 		Source: "platform.call(\"trino_query\", {\"sql\": \"SELECT 1\", \"timeout_seconds\": 45})\n",
 		Name:   "slow", Identity: jane,
 	})
@@ -269,7 +274,7 @@ func TestRun_HoldsADraftToTheStatementCeiling(t *testing.T) {
 // runs on a serving replica and meets the budget a platform run does, and
 // reports the peak it reached.
 func TestRun_HoldsADraftToTheMemoryBudget(t *testing.T) {
-	outcome, err := New(server(t), nil).WithMemoryBudget(64<<10).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithMemoryBudget(64<<10).Run(context.Background(), Request{
 		Source: "held = [\"x\" * 1024 + str(i) for i in range(200)]\nplatform.call(\"echo\", {})\n",
 		Name:   "big", Identity: jane,
 	})
@@ -301,7 +306,7 @@ func (*recordings) Purge(context.Context, time.Duration) (int64, error)  { retur
 // (#1939); a draft of a script not yet saved names no script.
 func TestRun_RecordsTheDraft(t *testing.T) {
 	st := &recordings{}
-	outcome, err := New(server(t), nil).WithRecordings(st).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithRecordings(st).Run(context.Background(), Request{
 		Source: "print(1)\n", Name: "greeter", Identity: jane,
 	})
 	require.NoError(t, err)
@@ -312,13 +317,13 @@ func TestRun_RecordsTheDraft(t *testing.T) {
 	assert.Equal(t, jane.Email, st.saved[0].RecordedBy)
 	assert.Empty(t, st.saved[0].ScriptID)
 
-	_, err = New(server(t), nil).WithRecordings(st).Run(context.Background(), Request{
+	_, err = New(server(t), nil, livewrite.Classifier(nil, nil)).WithRecordings(st).Run(context.Background(), Request{
 		Source: "print(1)\n", Name: "greeter", Identity: jane, Script: &script.Script{ID: "s1"},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "s1", st.saved[1].ScriptID)
 
-	outcome, err = New(server(t), nil).Run(context.Background(), Request{Source: "print(1)\n", Name: "g", Identity: jane})
+	outcome, err = New(server(t), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{Source: "print(1)\n", Name: "g", Identity: jane})
 	require.NoError(t, err)
 	assert.False(t, outcome.Recorded, "a deployment keeping no recordings records nothing")
 	var none *Runner
@@ -342,7 +347,7 @@ func TestRun_TokensAreBoundToTheScriptUnderTheDrafter(t *testing.T) {
     tok = platform.mint_token({"n": 1}, 60, secret = "s")
     print(platform.verify_token(tok, secret = "s")["ok"])
 `
-	outcome, err := New(server(t), nil).WithTokens(issuer).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithTokens(issuer).Run(context.Background(), Request{
 		Source: src, Name: "tok", Script: &script.Script{ID: "s1", Name: "tok"}, Identity: jane,
 	})
 	require.NoError(t, err)
@@ -352,6 +357,24 @@ func TestRun_TokensAreBoundToTheScriptUnderTheDrafter(t *testing.T) {
 
 	var none *Runner
 	assert.Nil(t, none.WithTokens(issuer))
+}
+
+// A draft's platform.scan asks the deployment's file scanner (#3032).
+func TestRun_WithScanner(t *testing.T) {
+	scanner := filescan.New(nil, filescan.Config{Address: filescantest.Start(t, filescantest.Detecting)})
+	src := `def main():
+    """Scans a file."""
+    print(platform.scan("` + filescantest.Marker + `")["verdict"])
+`
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithScanner(scanner).Run(context.Background(), Request{
+		Source: src, Name: "scan", Script: &script.Script{ID: "s1", Name: "scan"}, Identity: jane,
+	})
+	require.NoError(t, err)
+	require.NoError(t, outcome.Err)
+	assert.Contains(t, outcome.Result.Log, filescan.VerdictInfected)
+
+	var none *Runner
+	assert.Nil(t, none.WithScanner(scanner))
 }
 
 // A token a draft mints and hands on to another call is kept out of the
@@ -379,7 +402,7 @@ func TestRun_ARecordingHoldsNoTokenTheDraftHandedOn(t *testing.T) {
     print(platform.verify_token(tok, secret = "s")["ok"])
 `
 	st := &recordings{}
-	outcome, err := New(s, nil).WithTokens(issuer).WithRecordings(st).Run(context.Background(), Request{
+	outcome, err := New(s, nil, livewrite.Classifier(nil, nil)).WithTokens(issuer).WithRecordings(st).Run(context.Background(), Request{
 		Source: src, Name: "tok", Script: &script.Script{ID: "s1", Name: "tok"}, Identity: jane,
 	})
 	require.NoError(t, err)
@@ -411,7 +434,7 @@ func TestRun_ARecordingHoldsNoTokenTheDraftHandedOn(t *testing.T) {
 func TestRun_CallsAHandlerInPlaceOfMain(t *testing.T) {
 	var got starlark.Value
 	st := &recordings{}
-	outcome, err := New(server(t), nil).WithRecordings(st).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).WithRecordings(st).Run(context.Background(), Request{
 		Source: "def main():\n    fail(\"main ran\")\n\ndef form_spec(req):\n    return {\"seen\": req}\n",
 		Name:   "preview", Identity: jane,
 		Handler: &scriptdialect.Handler{Name: "form_spec", Args: starlark.Tuple{starlark.String("r")}, Returned: func(v starlark.Value) error {
@@ -426,4 +449,52 @@ func TestRun_CallsAHandlerInPlaceOfMain(t *testing.T) {
 	require.True(t, ok)
 	seen, _, _ := d.Get(starlark.String("seen"))
 	assert.Equal(t, starlark.String("r"), seen)
+}
+
+// envStub answers a draft's application environment.
+type envStub struct{ err error }
+
+func (e envStub) ForScript(_ context.Context, id, _ string) (*appenv.Script, error) {
+	return &appenv.Script{OK: id == "part", Environment: "dev", Variables: map[string]string{"API_BASE": "https://part.example.com", "KEY": "{{secret:crm-key}}"}}, e.err
+}
+
+func (envStub) ForApplication(context.Context, string, string) (*appenv.Script, error) {
+	return &appenv.Script{OK: true, Environment: "dev", Variables: map[string]string{"API_BASE": "https://named.example.com"}}, nil
+}
+
+// A draft reads its application's first environment and says which it ran in;
+// its recording gives a test the same (#3068).
+func TestRun_ADraftReadsItsApplicationsEnvironment(t *testing.T) {
+	st := &recordings{}
+	runner := New(server(t), nil, livewrite.Classifier(nil, nil)).WithEnvironments(envStub{}).WithRecordings(st)
+	src := `print(platform.environment(), platform.env("API_BASE"), platform.env("KEY", default="none"))` + "\n"
+	for _, tc := range []struct {
+		req      Request
+		log, env string
+	}{
+		{Request{Script: &script.Script{ID: "part"}}, "dev https://part.example.com {{secret:crm-key}}\n", "dev"},
+		{Request{Script: &script.Script{Name: "new"}, Application: "app_1"}, "dev https://named.example.com none\n", "dev"},
+		{Request{Script: &script.Script{ID: "loose"}}, "None None none\n", ""},
+	} {
+		tc.req.Source, tc.req.Name, tc.req.Identity = src, "x", jane
+		outcome, err := runner.Run(context.Background(), tc.req)
+		require.NoError(t, err)
+		require.NoError(t, outcome.Err)
+		assert.Equal(t, tc.log, outcome.Result.Log)
+		assert.Equal(t, tc.env, outcome.Environment)
+		report := Report(tc.req.Script, outcome)
+		if tc.env == "" {
+			assert.NotContains(t, report, "environment")
+		} else {
+			assert.Equal(t, tc.env, report["environment"])
+		}
+		rec, err := scriptrec.Decode(st.saved[len(st.saved)-1].Data)
+		require.NoError(t, err)
+		assert.Equal(t, tc.env, rec.Environment)
+	}
+
+	_, err := runner.WithEnvironments(envStub{err: errors.New("down")}).Run(context.Background(), Request{
+		Source: src, Name: "x", Identity: jane, Script: &script.Script{ID: "part"},
+	})
+	require.ErrorContains(t, err, "first environment", "a draft never runs with variables it could not read")
 }

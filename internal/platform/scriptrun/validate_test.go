@@ -51,6 +51,16 @@ print(r.sha256)
 	assert.Equal(t, []string{"platform.read_resource"}, report.Capabilities)
 }
 
+// platform.scan validates and is reported (#3032); scanning writes nothing.
+func TestValidate_AcceptsScan(t *testing.T) {
+	report := Validate(`
+v = platform.scan(resource=run.params["ref"])
+print(v["verdict"], platform.scan("text")["signature"])
+`)
+	assert.True(t, report.OK, "%+v", report.Findings)
+	assert.Equal(t, []string{"platform.scan"}, report.Capabilities)
+}
+
 // TestValidate_ReportsWhereAScriptWrites is the raw material for the half of
 // the capability diff that matters most: a reviewer must be able to read every
 // place this code sends data before agreeing to it.

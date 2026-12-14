@@ -32,6 +32,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyprefs"
@@ -179,6 +180,8 @@ type Config struct {
 	// Tokens answers the tokens a run mints and verifies, bound to the script
 	// (#2175); nil refuses them.
 	Tokens *scripttoken.Issuer
+	// Scanner answers platform.scan (#3032).
+	Scanner *filescan.Scanner
 
 	// Libraries is where the libraries a run's source loads are read from
 	// (#1941). Nil falls back to PostgreSQL over DB, and with no DB every

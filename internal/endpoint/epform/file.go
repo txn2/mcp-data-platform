@@ -98,8 +98,8 @@ func (f Field) validateFile() error {
 
 // validateNotFile refuses a file field's bounds on another type.
 func (f Field) validateNotFile() error {
-	if f.MaxFiles != 0 || f.MaxBytes != 0 || len(f.Accept) > 0 {
-		return fmt.Errorf("field %q is a %s and names max_files, max_bytes or accept, which are a file field's", f.Name, f.Type)
+	if f.MaxFiles != 0 || f.MaxBytes != 0 || len(f.Accept) > 0 || f.Scan {
+		return fmt.Errorf("field %q is a %s and names max_files, max_bytes, accept or scan, which are a file field's", f.Name, f.Type)
 	}
 	return nil
 }
@@ -158,16 +158,17 @@ func (f Field) checkFiles(values []string, files []Upload) (value any, refusal s
 		ct := u.ContentType()
 		switch {
 		case int64(len(u.Data)) > f.MaxBytes:
-			return nil, fmt.Sprintf("%s is larger than %d bytes", fileLabel(u), f.MaxBytes)
+			return nil, fmt.Sprintf("%s is larger than %d bytes", u.Label(), f.MaxBytes)
 		case !f.accepts(ct):
-			return nil, fmt.Sprintf("%s is %s, which this field does not take", fileLabel(u), ct)
+			return nil, fmt.Sprintf("%s is %s, which this field does not take", u.Label(), ct)
 		}
 		out = append(out, map[string]any{FileKeyName: u.Name, FileKeyContentType: ct, FileKeySize: int64(len(u.Data))})
 	}
 	return out, ""
 }
 
-func fileLabel(u Upload) string {
+// Label is how a message to the submitter names the file.
+func (u Upload) Label() string {
 	if u.Name == "" {
 		return "a file"
 	}

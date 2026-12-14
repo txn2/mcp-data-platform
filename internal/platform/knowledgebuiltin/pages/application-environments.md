@@ -109,7 +109,9 @@ refuses it in dev, and a save of a script that adds one is refused naming the
 line.
 
 A draft of an application's part runs in its first environment, as that
-environment's run role. A script that is not a part yet, being written
+environment's run role, and `platform.environment()` and `platform.env(...)`
+read that environment's name and variables; the draft's answer names it as
+`environment`. A script that is not a part yet, being written
 before its first save, names the application to draft in:
 `manage_script command=run_draft application=shop`. Without it the draft
 belongs to no application, and an unqualified table resolves to nothing

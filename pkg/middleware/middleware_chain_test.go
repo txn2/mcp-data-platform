@@ -2410,7 +2410,9 @@ func TestMiddlewareChain_AwareHandler_SessionIDReachesAudit(t *testing.T) {
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "v0.0.1"}, nil)
 	ctx := context.Background()
-	clientSession, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	// A revision with sessions: a client on 2026-07-28 keeps no
+	// Mcp-Session-Id, and its calls are one session by the session_id handle.
+	clientSession, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL}, &mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
 	if err != nil {
 		t.Fatalf("connecting client: %v", err)
 	}

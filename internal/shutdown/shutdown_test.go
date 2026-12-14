@@ -74,7 +74,7 @@ func TestCloseSessions_LeavesInProcessSessions(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if err := cs.Ping(context.Background(), nil); err != nil {
+	if _, err := cs.ListTools(context.Background(), nil); err != nil {
 		t.Fatalf("the in-process session was closed: %v", err)
 	}
 }

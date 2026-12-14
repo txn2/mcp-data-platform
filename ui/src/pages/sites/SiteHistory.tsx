@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SiteLink } from "./SiteParts";
 import { orderedEnvironments, when } from "./siteFormat";
 
 const ALL = "_:all";
@@ -12,6 +13,7 @@ const LABELS: Record<string, { label: string; variant: "info" | "success" | "war
   publish: { label: "Publish", variant: "info" },
   promote: { label: "Promote", variant: "success" },
   rollback: { label: "Roll back", variant: "warning" },
+  branch: { label: "Branch released", variant: "info" },
   application: { label: "Application release", variant: "muted" },
   offline: { label: "Taken offline", variant: "danger" },
   online: { label: "Back online", variant: "success" },
@@ -36,8 +38,18 @@ function details(d: SiteDeployment): string {
   return parts.join(". ");
 }
 
+/** BranchOf names the branch a release came from (#2893), "redesign release 18", as a link to it. */
+function BranchOf({ detail, onNavigate }: { detail: string; onNavigate: (path: string) => void }) {
+  const [name, ...rest] = detail.split(" ");
+  return (
+    <>
+      From <SiteLink name={name ?? ""} onNavigate={onNavigate} /> {rest.join(" ")}
+    </>
+  );
+}
+
 // SiteHistoryTab is every move of the site's environments (#2559).
-export function SiteHistoryTab({ site }: { site: Site }) {
+export function SiteHistoryTab({ site, onNavigate }: { site: Site; onNavigate: (path: string) => void }) {
   const [env, setEnv] = useState(ALL);
   const { data, isLoading, error } = useSiteDeployments(site.name, env === ALL ? "" : env);
   return (
@@ -99,7 +111,7 @@ export function SiteHistoryTab({ site }: { site: Site }) {
                     </TableCell>
                     <TableCell>{d.from_release > 0 && d.from_release !== d.to_release ? `${d.from_release} to ${d.to_release}` : d.to_release}</TableCell>
                     <TableCell>{d.actor}</TableCell>
-                    <TableCell className="max-w-72 text-xs break-words whitespace-normal text-muted-foreground">{details(d)}</TableCell>
+                    <TableCell className="max-w-72 text-xs break-words whitespace-normal text-muted-foreground">{d.action === "branch" && d.detail ? <BranchOf detail={d.detail} onNavigate={onNavigate} /> : details(d)}</TableCell>
                   </TableRow>
                 );
               })}

@@ -33,6 +33,20 @@ func refused(format string, args ...any) error {
 
 func refusedBy(err error) error { return &sitesvc.RefusedError{Msg: err.Error()} }
 
+// takesReleases refuses a move of a branch that was released or closed
+// (#2893) before anything is asked of a person or filed. The store refuses it
+// again, against the state as it stands then.
+func (o Ops) takesReleases(ctx context.Context, ref string) error {
+	st, err := o.Find(ctx, ref)
+	if err != nil {
+		return err //nolint:wrapcheck // read by identity
+	}
+	if err := st.Branch.ReadOnly(); err != nil {
+		return refusedBy(err)
+	}
+	return nil
+}
+
 func noEnvironment(name string) error {
 	return fmt.Errorf("environment %q: %w", name, site.ErrNoEnvironment)
 }

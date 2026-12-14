@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
@@ -22,6 +23,8 @@ type answer struct {
 	ctype  string
 	body   string
 	header map[string]string
+	// refused is a call the endpoint answering here was refused.
+	refused string
 }
 
 // gateway is a fake site gateway: paths it answers for the release, and the
@@ -41,6 +44,9 @@ func (g *gateway) Tile(w http.ResponseWriter, r *http.Request, route *site.Route
 	g.asked = append(g.asked, route.SiteID+":"+r.URL.RequestURI())
 	g.routes, g.owners = append(g.routes, route), append(g.owners, owner)
 	a, ok := g.paths[r.URL.Path]
+	if a.refused != "" {
+		scriptsession.NoteRefusal(r.Context(), a.refused)
+	}
 	if !ok {
 		a = answer{status: http.StatusNotFound, ctype: "text/html", body: "<404.html>"}
 	}
@@ -333,4 +339,26 @@ func TestCapture_IsThePageAsTheViewerSeesIt(t *testing.T) {
 	whole := rel.Capture(context.Background(), route, nil, View{Address: "/", FullHeight: 5000}, platformRoutes)
 	assert.Contains(t, whole.Ready, "lazy")
 	assert.Equal(t, 5000, whole.FullHeight)
+}
+
+// TestCapture_SaysWhyAnEndpointFailed: the call an endpoint was refused is the
+// failed request's reason, beside an answer that says what a visitor reads; a
+// request that answered, and one that failed for anything else, give none
+// (#3070).
+func TestCapture_SaysWhyAnEndpointFailed(t *testing.T) {
+	g := newGateway()
+	g.paths["/endpoints/orders"] = answer{status: http.StatusInternalServerError, ctype: "application/json", body: "the endpoint failed", refused: "api_invoke_endpoint POST"}
+	g.paths["/endpoints/caught"] = answer{status: http.StatusOK, ctype: "application/json", body: "{}", refused: "api_invoke_endpoint POST"}
+	ctx := scriptsession.WithNoWrites(context.Background())
+	p := (Release{Server: g}).Capture(ctx, &site.Route{SiteID: "s1"}, nil, View{Address: "/"}, platformRoutes)
+	for path, reason := range map[string]string{
+		"/endpoints/orders": "api_invoke_endpoint POST was refused: a page being captured writes nothing",
+		"/endpoints/caught": "",
+		"/endpoints/gone":   "",
+	} {
+		f, ok := p.Files(path, nil)
+		require.True(t, ok)
+		assert.Equal(t, reason, f.Reason, path)
+		assert.NotContains(t, string(f.Body), "api_invoke_endpoint", path)
+	}
 }

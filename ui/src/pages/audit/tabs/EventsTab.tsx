@@ -15,6 +15,7 @@ const NO_FILTERS: EventFilterState = {
   userId: "",
   toolName: "",
   toolkitKind: "",
+  connection: "",
   source: "",
   success: "",
 };
@@ -56,6 +57,7 @@ export function EventsTab({ onNavigate }: { onNavigate?: (path: string) => void 
       userId: filterState.userId || undefined,
       toolName: filterState.toolName || undefined,
       toolkitKind: filterState.toolkitKind || undefined,
+      connection: filterState.connection || undefined,
       source: filterState.source || undefined,
       sessionId: filterState.sessionId || undefined,
       search: filterState.search || undefined,

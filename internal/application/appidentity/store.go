@@ -65,6 +65,11 @@ type Store interface {
 	EndSession(ctx context.Context, appID, env, id string, now time.Time) (bool, error)
 	EndSessions(ctx context.Context, appID, env string, now time.Time) (int, error)
 	endByHash(ctx context.Context, idHash string, now time.Time) error
+	// The account a platform user confirmed is theirs, for a capture (#3006).
+	confirmCaptureAccount(ctx context.Context, a *CaptureAccount) error
+	captureAccount(ctx context.Context, userID, appID, env string) (*CaptureAccount, error)
+	removeCaptureAccount(ctx context.Context, userID, appID, env string) (bool, error)
+	sessionOf(ctx context.Context, a *CaptureAccount, now time.Time) (*Session, error)
 }
 
 // PostgresStore is the Store over the platform's database.

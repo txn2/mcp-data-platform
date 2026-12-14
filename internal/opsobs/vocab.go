@@ -81,6 +81,7 @@ const (
 	OpConfigStoreWrite = "configstore.write"
 	OpResourceUpload   = "resource.upload"
 	OpResourceExtract  = "resource.extract"
+	OpFileScan         = "file.scan"
 	OpTableRegister    = "table.register"
 	OpPromptServe      = "prompt.serve"
 )

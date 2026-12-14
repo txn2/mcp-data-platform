@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import type { DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteDeployment, SiteRelease } from "@/api/portal/hooks/sites";
+import { BRANCHES, resetSiteBranches, siteBranchHandlers } from "./siteBranches";
 import { siteFileHandlers, resetSiteFiles } from "./siteFiles";
 import { siteOpsHandlers } from "./siteOps";
 import { siteTypecheckHandlers } from "./siteTypecheck";
@@ -183,6 +184,18 @@ function placeEnv(s: Site, e: SiteEnvironment, after?: string) {
   Object.assign(s, withAddresses(s));
 }
 
+/** The deployment's branches (#2893), opened by address and from their original; the list leaves them out, so its rows stay as they were. */
+function makeBranches(): Site[] {
+  return Object.entries(BRANCHES).map(([name, b]) =>
+    withAddresses({
+      id: `site_${name}`, name, description: b.description, owner_email: b.owner, main_environment: "prod", environments: [env("dev", b.release), env("prod", 0)], domains: [],
+      permissions: { manage: true, own: true, delete: true }, created_by: b.owner, created_at: b.branch.created_at, updated_at: at, address: "", addresses: {}, pages_addresses: {}, media: [], applications: [],
+      branch: { ...b.branch },
+    }),
+  );
+}
+
+let branchSites = makeBranches();
 let sites = makeSites();
 const grant = (g: Partial<SiteGrant> & Pick<SiteGrant, "level">): SiteGrant => ({ email: "", persona: "", environments: [], granted_by: "jane.doe@example.com", created_at: at, ...g });
 const makeGrants = (): Record<string, SiteGrant[]> => ({
@@ -208,7 +221,7 @@ const releases: SiteRelease[] = [
   release(9, "Fall homepage", ["prod"], ["prod", "application shop"]),
   removed(8, "Try a new header"),
   removed(7, "Fix a typo"),
-  release(5, "Launch", [], ["prod"], 0, "site-5.zip"),
+  release(5, "Launch", [], ["prod"], 0, "branch holiday-pages release 6"),
 ];
 // Release 9's previous release, 8, was removed before it was counted.
 delete releases[3]!.changes;
@@ -233,16 +246,19 @@ function deploymentRows(): SiteDeployment[] {
     { environment: "stage", action: "promote", from_release: 0, to_release: 11, actor: "jane.doe@example.com", decided_by: "elicitation", created_at: at },
     { environment: "prod", action: "promote", from_release: 5, to_release: 9, actor: "sarah.chen@example.com", created_at: at },
     { environment: "prod", action: "promote", from_release: 0, to_release: 5, actor: "sarah.chen@example.com", created_at: at },
+    { environment: "dev", action: "branch", from_release: 4, to_release: 5, actor: "sam.lee@example.com", detail: "holiday-pages release 6", created_at: at },
   ];
 }
 
 const page = () => new URLSearchParams(window.location.search).get("state");
-const find = (name: string) => sites.find((s) => s.name === name);
+const find = (name: string) => [...sites, ...branchSites].find((s) => s.name === name);
 const missing = () => HttpResponse.json({ detail: "no such site" }, { status: 404 });
 const LIMITS = { max_release_files: 20000, max_file_bytes: 67108864, max_release_bytes: 2147483648, crawl_max_pages: 2000, crawl_max_bytes: 536870912 };
 
 export function resetSitesMock() {
   sites = makeSites();
+  branchSites = makeBranches();
+  resetSiteBranches();
   grants = makeGrants();
   jobs.clear();
   dns.text = DNS_TEXT;
@@ -267,6 +283,21 @@ function publishJob(source: string, note: string): SiteJob {
   else if (/\brefuse\b/i.test(note)) endSiteJob(j.id, "failed", REFUSED);
   else if (/\bstop\b/i.test(note)) endSiteJob(j.id, "stopped");
   return j;
+}
+
+/** newSite is a site just created, owned by the caller. */
+function newSite(name: string, description: string): Site {
+  return withAddresses({
+    id: `site_${name}`, name, description, owner_email: "admin@example.com", main_environment: "prod", environments: [env("dev", 0), env("prod", 0)], domains: [],
+    permissions: { manage: true, own: true, delete: true }, created_by: "admin@example.com", created_at: at, updated_at: at, address: "", addresses: {}, pages_addresses: {},
+  });
+}
+
+/** addBranch creates the site a new branch is. */
+function addBranch(name: string, description: string): Site {
+  const s = newSite(name, description);
+  branchSites = [...branchSites, s];
+  return s;
 }
 
 /** endSiteJob ends a mocked job: published as release 13 with 6,118 pages, refused with error, or stopped. */
@@ -331,10 +362,7 @@ export const siteHandlers = [
         { status: 422 },
       );
     }
-    const s: Site = withAddresses({
-      id: `site_${b.name}`, name: b.name, description: b.description, owner_email: "admin@example.com", main_environment: "prod", environments: [env("dev", 0), env("prod", 0)], domains: [],
-      permissions: { manage: true, own: true, delete: true }, created_by: "admin@example.com", created_at: at, updated_at: at, address: "", addresses: {}, pages_addresses: {},
-    });
+    const s = newSite(b.name, b.description);
     sites = [...sites, s];
     return HttpResponse.json(s, { status: 201 });
   }),
@@ -614,6 +642,7 @@ export const siteHandlers = [
   }),
   ...siteFileHandlers,
   ...siteTypecheckHandlers,
+  ...siteBranchHandlers(find, () => [...branchSites, ...sites], addBranch),
   ...siteOpsHandlers(find, () => sites.map((s) => s.name)),
   // A file a site serves from a mounted media folder goes only with force (#2591).
   http.delete("/api/v1/resources/:id", ({ params, request }) => {

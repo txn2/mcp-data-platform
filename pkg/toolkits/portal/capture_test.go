@@ -11,16 +11,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
 
-type captureDrawer struct{ pages []headless.Page }
+type captureDrawer struct {
+	pages []headless.Page
+	// tall is how long the page is, of one screen when zero.
+	tall int
+}
 
 func (d *captureDrawer) Shot(_ context.Context, p headless.Page) (*headless.Shot, error) {
 	d.pages = append(d.pages, p)
+	if p.FullHeight > 0 && d.tall > 0 {
+		shot := &headless.Shot{ContentType: "image/png", PageWidth: p.Width, PageHeight: d.tall, Failed: []headless.FailedFile{}}
+		for y := 0; y < d.tall; y += p.PartHeight {
+			shot.Parts = append(shot.Parts, headless.Part{Image: []byte("png"), ContentType: "image/png", Y: y, PageHeight: d.tall, Width: p.Width, Height: min(p.PartHeight, d.tall-y)})
+		}
+		shot.Image, shot.Width, shot.Height = shot.Parts[0].Image, p.Width, shot.Parts[0].Height
+		return shot, nil
+	}
 	return &headless.Shot{Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width, Failed: []headless.FailedFile{}}, nil
 }
 
@@ -34,7 +47,13 @@ func captureToolkit(t *testing.T, contentType string, stub *portalStub) (*Toolki
 	tk.SetSelfHandler(stub)
 	d := &captureDrawer{}
 	assetcapture.Default().Bind(d, func(string, http.Header) (headless.File, bool) { return headless.File{}, false })
-	t.Cleanup(func() { assetcapture.Default().Bind(nil, nil) })
+	// The limit is the replica's, so it would count the captures of every test
+	// and every repeat of one.
+	capturegate.Shared().SetPerMinute(1 << 20)
+	t.Cleanup(func() {
+		assetcapture.Default().Bind(nil, nil)
+		capturegate.Shared().SetPerMinute(0)
+	})
 	return tk, d
 }
 
@@ -69,6 +88,32 @@ func TestCapture_DrawsWhatTheContentRouteServes(t *testing.T) {
 	assert.Equal(t, "/api/v1/portal/assets/"+shareAssetID+"/versions/2/content", stub.path)
 }
 
+// TestCapture_FullPageReturnsEveryPicture: a page longer than one picture
+// holds is several images, each described by where it starts, and full_page is
+// refused with what asks for a part of the page (#3066).
+func TestCapture_FullPageReturnsEveryPicture(t *testing.T) {
+	tk, d := captureToolkit(t, "text/html", &portalStub{status: http.StatusOK, answer: "<p>x</p>"})
+	d.tall = 14000
+
+	res := callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Size: "phone", FullPage: true})
+	require.False(t, res.IsError, resultText(t, res))
+	pictures, _ := decodeResult(t, res)["pictures"].([]any)
+	require.Len(t, pictures, 3)
+	require.Len(t, res.Content, 4, "the answer and an image for each picture")
+	next := 0.0
+	for _, p := range pictures {
+		one, _ := p.(map[string]any)
+		y, _ := one["y"].(float64)
+		height, _ := one["height"].(float64)
+		assert.InDelta(t, next, y, 0)
+		next = y + height
+	}
+	assert.InDelta(t, 14000, next, 0)
+
+	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, FullPage: true, Slide: &slideArg{all: true}})
+	assert.Contains(t, resultText(t, res), "give full_page or slide, not both")
+}
+
 func TestCapture_Refusals(t *testing.T) {
 	stub := &portalStub{status: http.StatusOK, answer: "<p>x</p>"}
 	tk, _ := captureToolkit(t, "text/html", stub)
@@ -97,7 +142,7 @@ func TestCapture_Refusals(t *testing.T) {
 
 	stub.status = http.StatusOK
 	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Size: "watch"})
-	assert.Contains(t, resultText(t, res), "size is phone or desktop")
+	assert.Contains(t, resultText(t, res), "size is phone, tablet or desktop")
 
 	stub.answer = strings.Repeat("x", maxCaptureDocument+1)
 	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID})

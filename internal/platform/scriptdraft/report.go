@@ -16,6 +16,9 @@ func Report(sc *script.Script, outcome *Outcome) map[string]any {
 		"status": "succeeded", "queries": 0, "exports": []scriptrun.ExportRecord{},
 		"writes": []scriptrun.WriteRecord{},
 	}
+	if outcome.Environment != "" {
+		out["environment"] = outcome.Environment
+	}
 	resultFields(out, result)
 	stateFields(out, outcome)
 	if outcome.Recorded {

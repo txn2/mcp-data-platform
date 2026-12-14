@@ -114,6 +114,10 @@ type Field struct {
 	MaxFiles int      `json:"max_files,omitempty"`
 	MaxBytes int64    `json:"max_bytes,omitempty"`
 	Accept   []string `json:"accept,omitempty"`
+	// Scan has the deployment's file scanner check each file of a file field
+	// before form_submit runs (#3032). A file it does not find clean is
+	// refused; with no scanner set, the field is as one that names no scan.
+	Scan bool `json:"scan,omitempty"`
 }
 
 // Sensitive names the spec's sensitive fields, in the order declared.

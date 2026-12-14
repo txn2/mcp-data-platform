@@ -139,3 +139,25 @@ func TestAddTool_PanicsOnAnOutputTypeWithNoSchema(t *testing.T) {
 		})
 	})
 }
+
+// What a tool says of its own failure stays in the error result, and an error
+// with no output has no structured content.
+func TestAddTool_AnErrorKeepsItsOutput(t *testing.T) {
+	s := newServer()
+	failed := func() *mcp.CallToolResult {
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "down"}}}
+	}
+	AddTool(s, &mcp.Tool{Name: "said"}, func(context.Context, *mcp.CallToolRequest, listIn) (*mcp.CallToolResult, *listOut, error) {
+		return failed(), &listOut{Count: 3}, nil
+	})
+	AddTool(s, &mcp.Tool{Name: "silent"}, func(context.Context, *mcp.CallToolRequest, listIn) (*mcp.CallToolResult, *listOut, error) {
+		return failed(), nil, nil
+	})
+	cs := connectTools(t, s)
+	res := callTool(t, cs, "said")
+	assert.True(t, res.IsError)
+	assert.JSONEq(t, `{"items":[],"count":3}`, structuredJSON(t, res))
+	res = callTool(t, cs, "silent")
+	assert.True(t, res.IsError)
+	assert.Nil(t, res.StructuredContent)
+}

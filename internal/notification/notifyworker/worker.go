@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifypost"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
@@ -363,7 +364,7 @@ func displayReferences(batch []notification.Notification) {
 func (w *Worker) deliverByEmail(ctx context.Context, settings *smtp.Settings, batch []notification.Notification) (terminal bool, err error) {
 	email, err := w.renderEmail(ctx, batch)
 	if err != nil {
-		return true, err //nolint:wrapcheck // the renderer's message is what the history records
+		return !scanRetry(err), err //nolint:wrapcheck // the renderer's message is what the history records
 	}
 	if w.cfg.Address != nil {
 		if to := w.cfg.Address(ctx, email.To); to != "" {
@@ -383,7 +384,10 @@ func (w *Worker) renderEmail(ctx context.Context, batch []notification.Notificat
 	if len(batch) != 1 || batch[0].Payload.Document == nil || len(batch[0].Payload.Document.Attachments) == 0 {
 		return w.cfg.Renderer.Render(batch) //nolint:wrapcheck // the renderer's message is what the history records
 	}
-	files, linked := w.loadFiles(ctx, batch[0].Payload.Document.Attachments)
+	files, linked, err := w.loadFiles(ctx, batch[0].Payload.Document.Attachments)
+	if err != nil {
+		return nil, err
+	}
 	links := make([]notifyrender.AttachmentLink, 0, len(linked))
 	for _, a := range linked {
 		links = append(links, notifyrender.AttachmentLink{Name: a.Name, URL: a.Link})
@@ -398,13 +402,19 @@ func (w *Worker) renderEmail(ctx context.Context, batch []notification.Notificat
 // An attachment that cannot be read does not fail the delivery. The message
 // still says what it was meant to, and its link still reaches the file, which
 // is better than a monitor's alert waiting on a report that was deleted.
-func (w *Worker) loadFiles(ctx context.Context, atts []notification.Attachment) (files []notification.File, linked []notification.Attachment) {
-	for _, a := range atts {
+//
+// An attachment sent with scan true that the file scanner does not find clean
+// does fail it (#3032): neither the file nor a link to it is sent.
+func (w *Worker) loadFiles(ctx context.Context, atts []notification.Attachment) (files []notification.File, linked []notification.Attachment, err error) {
+	for i, a := range atts {
 		if w.cfg.Attachments == nil {
 			linked = append(linked, a)
 			continue
 		}
 		f, err := w.cfg.Attachments.Load(ctx, a)
+		if _, refused := errors.AsType[*filescan.RefusedError](err); refused {
+			return nil, nil, fmt.Errorf("attachment %d was not sent: %w", i+1, err)
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "notification: attachment sent as a link", "attachment", a.Name, logKeyError, err)
 			linked = append(linked, a)
@@ -413,7 +423,14 @@ func (w *Worker) loadFiles(ctx context.Context, atts []notification.Attachment) 
 		f.Preview = a.Preview
 		files = append(files, f)
 	}
-	return files, linked
+	return files, linked, nil
+}
+
+// scanRetry reports whether a delivery failed on an attachment the scanner
+// gave no verdict on, which a later attempt may get.
+func scanRetry(err error) bool {
+	refusal, refused := errors.AsType[*filescan.RefusedError](err)
+	return refused && refusal.Retry()
 }
 
 // deliverToChannel posts the batch to the destination it names, reporting the
@@ -448,7 +465,9 @@ func (w *Worker) deliverToChannel(ctx context.Context, name string, batch []noti
 	}
 	for _, d := range deliveries {
 		if notification.ChannelCarriesFiles(ch.Kind) {
-			d.Files, d.Linked = w.loadFiles(ctx, d.Attachments)
+			if d.Files, d.Linked, err = w.loadFiles(ctx, d.Attachments); err != nil {
+				return ch.Kind, !scanRetry(err), err
+			}
 		}
 		if err := w.cfg.ChannelSenders.Send(ctx, *ch, d); err != nil {
 			return ch.Kind, errors.Is(err, notifypost.ErrTerminal), err

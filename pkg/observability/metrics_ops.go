@@ -22,6 +22,7 @@ import (
 //   - search_results_returned_total                  hits search returned
 //   - archive_members_extracted_total, archive_extracted_bytes_total
 //   - archive_refusals_total{reason}
+//   - file_scans_total{source, result}               result: clean, infected, error
 //
 // Every operation also opens a span of the operation's name under the calling
 // tool_call (ChildSpan), so its cost is visible inside the call's trace.
@@ -37,6 +38,7 @@ const (
 	instArchiveMembers   = "archive_members_extracted"
 	instArchiveBytes     = "archive_extracted"
 	instArchiveRefusals  = "archive_refusals"
+	instFileScans        = "file_scans"
 	attrSink             = "sink"
 	opResultOK           = "ok"
 	opResultError        = "error"
@@ -51,6 +53,7 @@ type opInstruments struct {
 	archiveMembers   metric.Int64Counter
 	archiveBytes     metric.Int64Counter
 	archiveRefusals  metric.Int64Counter
+	fileScans        metric.Int64Counter
 }
 
 // registerOpInstruments registers the domain-operation series.
@@ -75,6 +78,8 @@ func (m *Metrics) registerOpInstruments(meter metric.Meter) error {
 	o.archiveBytes = counter(instArchiveBytes, "Uncompressed bytes a managed-resource extraction wrote.", metric.WithUnit(unitBytes))
 	o.archiveRefusals = counter(instArchiveRefusals,
 		"Managed-resource extractions refused, labeled by reason (the extraction limit or archive defect internal/unarchive reports).")
+	o.fileScans = counter(instFileScans,
+		"Files sent to the deployment's file scanner, labeled by source (script, form, notify) and result (clean, infected, error).")
 	if err != nil {
 		return err
 	}
@@ -160,4 +165,13 @@ func (m *Metrics) RecordArchiveRefusal(ctx context.Context, reason string) {
 		return
 	}
 	m.domain.ops.archiveRefusals.Add(ctx, 1, metric.WithAttributes(attribute.String(attrReason, reason)))
+}
+
+// RecordFileScan records one file scan's verdict. Nil-safe.
+func (m *Metrics) RecordFileScan(ctx context.Context, source, verdict string) {
+	if m == nil {
+		return
+	}
+	m.domain.ops.fileScans.Add(ctx, 1, metric.WithAttributes(
+		attribute.String(attrSource, source), attribute.String(attrResult, verdict)))
 }

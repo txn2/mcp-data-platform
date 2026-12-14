@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/mail"
 
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/channelhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/generalfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifyhttp"
@@ -264,6 +265,7 @@ func attachmentLoader(p *platform.Platform) *notifyattach.Loader {
 		Resources:      p.ResourceStore(),
 		ResourceObjs:   p.ResourceS3Client(),
 		ResourceBucket: p.Config().Resources.Managed.S3Bucket,
+		Scanner:        filescan.New(p.DB(), p.Config().FileScan),
 	}
 	if assets := p.PortalAssetStore(); assets != nil {
 		l.Assets = assets

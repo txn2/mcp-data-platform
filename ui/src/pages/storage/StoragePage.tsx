@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Area, AreaChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, ComposedChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { axisTick, seriesOrder } from "@/components/charts/axes";
 import { useStorageHistory, useStorageReport } from "@/api/admin/hooks";
 import type { StorageReport, StoreView } from "@/api/admin/types";
 import { ChartSkeleton } from "@/components/charts/ChartSkeleton";
@@ -260,25 +261,24 @@ function HistorySection({ store, report }: { store: string; report: StorageRepor
         <p className="text-sm text-muted-foreground">No samples yet. A store is sampled every 15 minutes.</p>
       ) : (
         <ResponsiveContainer width="100%" height={220}>
-          <AreaChart data={points} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+          <ComposedChart data={points} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
             <XAxis
               dataKey="t"
               type="number"
               domain={["dataMin", "dataMax"]}
               tickFormatter={(v: number) => new Date(v).toLocaleDateString()}
-              className="text-xs"
-              tick={{ fill: "hsl(var(--muted-foreground))" }}
+              tick={axisTick}
             />
             <YAxis
               tickFormatter={(v: number) => formatBytes(v)}
-              className="text-xs"
-              tick={{ fill: "hsl(var(--muted-foreground))" }}
+              tick={axisTick}
               width={72}
             />
             <Tooltip
-              labelFormatter={(v: number) => new Date(v).toLocaleString()}
-              formatter={(v: number, n: string) => [formatBytes(v), n === "used_bytes" ? "Used" : "Capacity"]}
+              itemSorter={seriesOrder}
+              labelFormatter={(v) => new Date(Number(v)).toLocaleString()}
+              formatter={(v, n) => [formatBytes(Number(v)), n === "used_bytes" ? "Used" : "Capacity"]}
               contentStyle={{
                 backgroundColor: "hsl(var(--card))",
                 border: "1px solid hsl(var(--border))",
@@ -288,7 +288,7 @@ function HistorySection({ store, report }: { store: string; report: StorageRepor
             />
             <Area dataKey="used_bytes" stroke="hsl(221, 83%, 53%)" fill="hsl(221, 83%, 53%)" fillOpacity={0.2} isAnimationActive={false} />
             <Line dataKey="total_bytes" stroke="hsl(0, 72%, 51%)" strokeDasharray="4 3" dot={false} isAnimationActive={false} />
-          </AreaChart>
+          </ComposedChart>
         </ResponsiveContainer>
       )}
     </SectionCard>

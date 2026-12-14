@@ -1109,10 +1109,16 @@ Returns paginated audit events with optional filtering.
 |-----------|------|-------------|
 | `user_id` | string | Filter by the principal that made the call: an OIDC subject, `apikey:<name>`, or `script:<name>`. See [Who made the call](audit.md#who-made-the-call) |
 | `tool_name` | string | Filter by tool name |
+| `toolkit_kind` | string | Filter by toolkit kind (`api`, `trino`, `s3`, `memory`) |
+| `connection` | string | Filter by connection, by its exact name |
+| `source` | string | Filter by event source (`mcp`, `rest`, `admin`) |
+| `event_kind` | string | Filter by event kind. See [event kinds](audit.md#event-kind) |
 | `session_id` | string | Filter by MCP session ID |
 | `success` | boolean | Filter by success/failure |
+| `search` | string | Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose |
 | `start_time` | RFC 3339 | Events after this time |
 | `end_time` | RFC 3339 | Events before this time |
+| `sort_by`, `sort_order` | string | The column to sort by (default: `timestamp`) and `asc` or `desc` (default: `desc`) |
 | `page` | integer | Page number, 1-based (default: 1) |
 | `per_page` | integer | Results per page (default: 50) |
 
@@ -1157,6 +1163,16 @@ Returns paginated audit events with optional filtering.
 ```
 
 `total` counts the matching events no further than 10,000 (#2272): counting every match of an unfiltered view read the whole table on every load. When the count stops there the response also carries `"total_capped": true`, meaning at least that many, and the portal shows "of 10,000+". A narrower filter or time range reaches past it.
+
+Filters combine: an event matches all of them. A query parameter that is not in the table answers `400` naming it and listing the ones the route reads, as do the two routes below with theirs.
+
+### Get Audit Event Filter Values
+
+```
+GET /api/v1/admin/audit/events/filters
+```
+
+Returns the distinct values present for each filter, sorted: `users`, `tools`, `toolkit_kinds`, `connections`, `sources` and `event_kinds`, and `user_labels`, a map of user ID to email. `start_time` and `end_time` (RFC 3339) narrow it to a time range.
 
 ### Get Audit Event
 
@@ -1886,6 +1902,46 @@ nothing.
 A persona deleted on one replica is removed on the others too, or reverted to
 the configuration file's definition when the file has one, the same as on the
 replica that deleted it.
+
+## File Scanner Endpoints
+
+The ClamAV server files are sent to; see [File Scanning](file-scanning.md). The
+settings are stored in the database whatever the operating mode.
+
+### Get File Scanner Settings
+
+```
+GET /api/v1/admin/settings/file-scan
+```
+
+**Response (`200 OK`):** the settings in force, the configuration file's until
+some are saved, and whether the scanner answers now.
+
+```json
+{
+  "address": "clamd:3310",
+  "timeout_seconds": 15,
+  "max_bytes": 26214400,
+  "status": "unreachable",
+  "status_message": "connecting: dial tcp 10.0.4.12:3310: connect: connection refused",
+  "updated_by": "admin@example.com",
+  "updated_at": "2026-12-14T09:15:00Z"
+}
+```
+
+`status` is `answering`, `unreachable` (with why in `status_message`) or
+`not_set` when there is no address.
+
+### Save File Scanner Settings
+
+```
+PUT /api/v1/admin/settings/file-scan
+```
+
+The body is `address`, `timeout_seconds` and `max_bytes`. An empty `address`
+turns scanning off, and a `0` for either number is its default. Returns `400`
+for an address that is not a host and a port, a timeout outside 1 to 60 seconds
+or a size over 100 MiB, and the same answer as the GET otherwise.
 
 ## Catalog Endpoints
 

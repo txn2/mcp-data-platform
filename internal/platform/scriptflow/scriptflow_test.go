@@ -795,6 +795,27 @@ other = platform.decrypt(form = run.params["form"], payload = payload)
 	assert.True(t, titled[1].Computed)
 }
 
+// platform.scan is a card naming what it scans (#3032).
+func TestDerive_ScanCard(t *testing.T) {
+	g := deriveGraph(`
+a = platform.scan(run.params["text"])
+b = platform.scan(resource = "mcp:resource:r1")
+c = platform.scan(resource = run.params["ref"])
+`)
+	require.True(t, g.OK, "%+v", g.Findings)
+	got := map[string]bool{}
+	for _, n := range g.Nodes {
+		if n.Title == "Scan file" {
+			assert.Equal(t, RoleReads, n.Role)
+			got[n.Subtitle] = n.Computed
+		}
+	}
+	require.Len(t, got, 3, "%v", got)
+	computed, shown := got["mcp:resource:r1"]
+	assert.True(t, shown, "%v", got)
+	assert.False(t, computed)
+}
+
 func TestDerive_ATransactionIsOneCardHoldingItsStatements(t *testing.T) {
 	g := deriveGraph(`
 def place(tx):

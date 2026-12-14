@@ -57,8 +57,8 @@ func (l *Lifecycle) MarkWired() {
 		if l.wired == nil {
 			return
 		}
+		slog.Info("platform: runtime wiring finished") // before the close, so what it releases logs after this
 		close(l.wired)
-		slog.Info("platform: runtime wiring finished")
 	})
 }
 

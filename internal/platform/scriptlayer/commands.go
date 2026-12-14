@@ -85,10 +85,19 @@ func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mc
 // for a new script) by the caller, carrying the change summary they sent.
 func (h *Handle) saveRequest(ctx context.Context, existing *script.Script, name, source string, input manageScriptInput) scriptsave.Request {
 	return scriptsave.Request{
-		Existing: existing, Name: name, Source: source,
+		Existing: existing, Name: name, Source: source, Params: declaredParams(existing, input),
 		Caller:        h.saveCaller(ctx),
 		ChangeSummary: input.ChangeSummary, Agreed: input.UserAgreed,
 	}
+}
+
+// declaredParams is the parameters the source a call sends declares: the ones
+// the call sends, else the saved script's.
+func declaredParams(existing *script.Script, input manageScriptInput) []script.Param {
+	if input.Params != nil || existing == nil {
+		return input.Params
+	}
+	return existing.Params
 }
 
 // saveCaller is who saves: their address, and the authority a run of the

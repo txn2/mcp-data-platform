@@ -1,21 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { goBack, useBackLabel, usePlaceName } from "@/lib/goBack";
 import { ItemProjectsLine } from "@/components/projects/ItemProjectsLine";
 import { Globe } from "lucide-react";
-import { DEV_ENVIRONMENT, useDeleteSite, useSite, useSiteReleases, useUpdateSite, type Site } from "@/api/portal/hooks/sites";
+import { DEV_ENVIRONMENT, branchEnded, canChange, useSite, type Site } from "@/api/portal/hooks/sites";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
-import { UserPicker } from "@/components/UserPicker";
 import type { SITE_TABS } from "@/lib/portalRoutes";
 import { SiteAccessTab } from "./SiteAccess";
+import { BranchBanner, NewBranchDialog, SiteBranchReleaseTab, SiteBranchesTab } from "./SiteBranches";
 import { ApplicationLink } from "./SiteParts";
 import { SiteDomainsTab } from "./SiteDomains";
+import { DeleteSiteDialog, EditSiteDialog } from "./SiteEditDialogs";
 import { SiteEnvironmentsTab } from "./SiteEnvironments";
 import { SiteFilesTab } from "./SiteFiles";
 import { SiteMediaTab } from "./SiteMedia";
@@ -23,7 +20,7 @@ import { SiteHistoryTab } from "./SiteHistory";
 import { CopySiteDialog } from "./SiteCopy";
 import { SiteReleasesTab } from "./SiteReleases";
 import { SiteTrafficTab } from "./SiteTraffic";
-import { bareAddress, day, errorText } from "./siteFormat";
+import { bareAddress, day } from "./siteFormat";
 
 export type SiteTab = (typeof SITE_TABS)[number];
 
@@ -32,6 +29,8 @@ const TAB_LABELS: Record<SiteTab, string> = {
   files: "Files",
   media: "Content",
   releases: "Releases",
+  branches: "Branches",
+  release: "Release",
   traffic: "Traffic",
   access: "Access",
   domains: "Domains",
@@ -60,7 +59,8 @@ export function SiteDetailPage({ site, tab, onNavigate }: { site: string; tab: S
   const tabs = (Object.keys(TAB_LABELS) as SiteTab[]).filter((t) => shows(t, data));
   return (
     <div className="space-y-4">
-      <PageHeader backLabel={backLabel} onBack={back} icon={Globe} title={data.name} subtitle={data.description} actions={<SiteActions permissions={data.permissions} onOpen={setDialog} />} />
+      <PageHeader backLabel={backLabel} onBack={back} icon={Globe} title={data.name} subtitle={data.description} actions={<SiteActions site={data} onOpen={setDialog} />} />
+      <BranchBanner site={data} onNavigate={onNavigate} />
       <Facts site={data} onNavigate={onNavigate} />
       <ItemProjectsLine kind="site" id={data.name} name={data.name} onNavigate={onNavigate} />
       <Tabs value={tab} onValueChange={(t) => onNavigate(`/sites/${encodeURIComponent(data.name)}/${t}`)}>
@@ -73,28 +73,40 @@ export function SiteDetailPage({ site, tab, onNavigate }: { site: string; tab: S
         </TabsList>
       </Tabs>
       <TabBody site={data} tab={tab} onNavigate={onNavigate} />
-      <SiteDialogs site={data} dialog={dialog} onClose={() => setDialog(null)} onDeleted={back} />
+      <SiteDialogs site={data} dialog={dialog} onClose={() => setDialog(null)} onDeleted={back} onNavigate={onNavigate} />
     </div>
   );
 }
 
 // shows says who sees a tab: Access and Content (#2591) are for whoever manages
-// the site, and Files (#2590) for whoever can open dev, its tree.
+// the site, and Files (#2590) for whoever can open dev, its tree. Branches and
+// Release (#2893) are managers' too: a branch has the second, and every other
+// site the first, since a branch is never branched.
 function shows(tab: SiteTab, site: Site): boolean {
   if (tab === "access" || tab === "media") return site.permissions.manage;
+  if (tab === "branches") return site.permissions.manage && !site.branch;
+  if (tab === "release") return !!site.branch && (site.permissions.manage || branchEnded(site));
   if (tab === "files") return site.permissions.manage || site.environments.some((e) => e.name === DEV_ENVIRONMENT);
   return true;
 }
 
-type SiteDialog = "copy" | "edit" | "delete" | null;
+type SiteDialog = "branch" | "copy" | "edit" | "delete" | null;
 
-function SiteActions({ permissions: p, onOpen }: { permissions: Site["permissions"]; onOpen: (d: SiteDialog) => void }) {
+function SiteActions({ site, onOpen }: { site: Site; onOpen: (d: SiteDialog) => void }) {
+  const p = site.permissions;
   if (!p.manage) return null;
   return (
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" onClick={() => onOpen("copy")}>
-        Copy a site
-      </Button>
+      {!site.branch && (
+        <Button size="sm" variant="outline" onClick={() => onOpen("branch")}>
+          New branch
+        </Button>
+      )}
+      {canChange(site) && (
+        <Button size="sm" variant="outline" onClick={() => onOpen("copy")}>
+          Copy a site
+        </Button>
+      )}
       {p.own && (
         <Button size="sm" variant="outline" onClick={() => onOpen("edit")}>
           Edit
@@ -109,29 +121,27 @@ function SiteActions({ permissions: p, onOpen }: { permissions: Site["permission
   );
 }
 
+const TAB_BODY: Record<SiteTab, ComponentType<{ site: Site; onNavigate: (path: string) => void }>> = {
+  environments: SiteEnvironmentsTab,
+  files: SiteFilesTab,
+  media: SiteMediaTab,
+  releases: SiteReleasesTab,
+  branches: SiteBranchesTab,
+  release: SiteBranchReleaseTab,
+  access: SiteAccessTab,
+  domains: SiteDomainsTab,
+  history: SiteHistoryTab,
+  traffic: SiteTrafficTab,
+};
+
 function TabBody({ site, tab, onNavigate }: { site: Site; tab: SiteTab; onNavigate: (path: string) => void }) {
   if (!shows(tab, site)) return null;
-  switch (tab) {
-    case "environments":
-      return <SiteEnvironmentsTab site={site} onNavigate={onNavigate} />;
-    case "files":
-      return <SiteFilesTab site={site} onNavigate={onNavigate} />;
-    case "media":
-      return <SiteMediaTab site={site} />;
-    case "releases":
-      return <SiteReleasesTab site={site} onNavigate={onNavigate} />;
-    case "access":
-      return <SiteAccessTab site={site} />;
-    case "domains":
-      return <SiteDomainsTab site={site} />;
-    case "history":
-      return <SiteHistoryTab site={site} />;
-    case "traffic":
-      return <SiteTrafficTab site={site} />;
-  }
+  const Body = TAB_BODY[tab];
+  return <Body site={site} onNavigate={onNavigate} />;
 }
 
-function SiteDialogs({ site, dialog, onClose, onDeleted }: { site: Site; dialog: SiteDialog; onClose: () => void; onDeleted: () => void }) {
+function SiteDialogs({ site, dialog, onClose, onDeleted, onNavigate }: { site: Site; dialog: SiteDialog; onClose: () => void; onDeleted: () => void; onNavigate: (path: string) => void }) {
+  if (dialog === "branch") return <NewBranchDialog site={site} onClose={onClose} onNavigate={onNavigate} />;
   if (dialog === "copy") return <CopySiteDialog site={site} onClose={onClose} />;
   if (dialog === "edit") return <EditSiteDialog site={site} onClose={onClose} />;
   if (dialog === "delete") return <DeleteSiteDialog site={site} onClose={onClose} onDeleted={onDeleted} />;
@@ -180,110 +190,5 @@ function Fact({ label, mono, children }: { label: string; mono?: boolean; childr
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={`break-words text-sm ${mono ? "font-mono" : ""}`}>{children}</dd>
     </div>
-  );
-}
-
-function EditSiteDialog({ site, onClose }: { site: Site; onClose: () => void }) {
-  const update = useUpdateSite(site.name);
-  const [description, setDescription] = useState(site.description);
-  const [owner, setOwner] = useState(site.owner_email);
-  const [failure, setFailure] = useState<string | null>(null);
-  const submit = () => {
-    setFailure(null);
-    update.mutate(
-      {
-        ...(description !== site.description ? { description } : {}),
-        ...(owner.trim() !== site.owner_email ? { owner_email: owner.trim() } : {}),
-      },
-      { onSuccess: onClose, onError: (e) => setFailure(errorText(e, "The site could not be saved")) },
-    );
-  };
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit site</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="edit-name">Name</Label>
-            <Input id="edit-name" value={site.name} disabled />
-            <p className="text-xs text-muted-foreground">A site's name is part of its address, so it does not change.</p>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="edit-description">Description</Label>
-            <Textarea id="edit-description" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label>Owner</Label>
-            <UserPicker value={owner} onChange={setOwner} />
-          </div>
-          {failure && (
-            <Alert variant="destructive">
-              <AlertDescription>{failure}</AlertDescription>
-            </Alert>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={update.isPending}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function DeleteSiteDialog({ site, onClose, onDeleted }: { site: Site; onClose: () => void; onDeleted: () => void }) {
-  const remove = useDeleteSite(site.name);
-  const releases = useSiteReleases(site.name);
-  const [typed, setTyped] = useState("");
-  const [failure, setFailure] = useState<string | null>(null);
-  const addresses = [...new Set([...Object.values(site.pages_addresses ?? {}).filter(Boolean).map(bareAddress), ...site.domains.map((d) => d.hostname)])];
-  const submit = () => {
-    setFailure(null);
-    remove.mutate(undefined, { onSuccess: onDeleted, onError: (e) => setFailure(errorText(e, "The site could not be deleted")) });
-  };
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete {site.name}?</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <p className="text-sm">
-            This takes the site offline and deletes all {releases.data?.releases.length ?? 0} releases. It cannot be undone.
-          </p>
-          <div>
-            <p className="text-sm font-medium">These addresses stop working</p>
-            {addresses.map((a) => (
-              <p key={a} className="font-mono text-sm">
-                {a}
-              </p>
-            ))}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="delete-confirm">Type {site.name} to confirm</Label>
-            <Input id="delete-confirm" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
-          </div>
-          {failure && (
-            <Alert variant="destructive">
-              <AlertDescription>{failure}</AlertDescription>
-            </Alert>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={submit} disabled={typed !== site.name || remove.isPending}>
-            Delete site
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

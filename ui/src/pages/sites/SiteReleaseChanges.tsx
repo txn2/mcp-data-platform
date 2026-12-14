@@ -99,7 +99,8 @@ function countLine(n: number): string {
   return `${n} ${n === 1 ? "file" : "files"} changed`;
 }
 
-function FileChangeDialog({ site, path, from, to, onClose }: { site: string; path: string; from: number; to: number; onClose: () => void }) {
+/** FileChangeDialog is one file's change between two releases as a diff. */
+export function FileChangeDialog({ site, path, from, to, onClose }: { site: string; path: string; from: number; to: number; onClose: () => void }) {
   const { data, isLoading, error } = useSiteFileDiff(site, path, from, to);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

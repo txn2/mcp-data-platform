@@ -69,6 +69,9 @@ func (r *Runner) ServePreview(ctx context.Context, p Preview, req Request) (Resp
 	if refusal != nil {
 		return *refusal, nil
 	}
+	if refusal, err := r.scanFiles(ctx, ok); refusal != nil {
+		return *refusal, err
+	}
 	describeUnsaved(ok.values, ok.uploads)
 	sv, err := starlarkconv.ToStarlark(ok.values)
 	if err != nil {

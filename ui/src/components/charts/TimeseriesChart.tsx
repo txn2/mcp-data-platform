@@ -7,6 +7,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
+import { axisTick, seriesOrder } from "./axes";
 import type { TimeseriesBucket } from "@/api/admin/types";
 import { ChartSkeleton } from "./ChartSkeleton";
 import { formatDuration } from "@/lib/formatDuration";
@@ -68,17 +69,16 @@ export function TimeseriesChart({
         <XAxis
           dataKey="bucket"
           tickFormatter={(v) => formatTick(v as string, preset)}
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
         />
         <YAxis
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
         />
         <Tooltip
+          itemSorter={seriesOrder}
           labelFormatter={(v) => new Date(v as string).toLocaleString()}
-          formatter={(value: number, name: string) => {
-            if (name === "avg_duration_ms") return [formatDuration(value), "Avg Duration"];
+          formatter={(value, name) => {
+            if (name === "avg_duration_ms") return [formatDuration(Number(value)), "Avg Duration"];
             return [value, name];
           }}
           contentStyle={{

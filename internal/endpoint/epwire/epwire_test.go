@@ -13,7 +13,9 @@ import (
 )
 
 func TestBuild_NothingWithoutADatabase(t *testing.T) {
-	assert.Nil(t, Build(Deps{}))
+	none := Build(Deps{})
+	assert.Nil(t, none)
+	assert.Nil(t, none.FileScanner())
 }
 
 func TestBuild_AssemblesOverOneDatabase(t *testing.T) {
@@ -26,6 +28,8 @@ func TestBuild_AssemblesOverOneDatabase(t *testing.T) {
 	assert.Same(t, e.Bindings, e.Commands.Store)
 	assert.Equal(t, []byte("k"), e.Checker.Key)
 	assert.Equal(t, "https://data.example.com", e.Commands.BaseURL)
+	require.NotNil(t, e.FileScanner())
+	assert.Same(t, e.Runner.Scanner, e.FileScanner(), "a draft asks the scanner a form does")
 
 	mock.ExpectQuery("FROM scripts").WillReturnError(sqlmock.ErrCancelled)
 	assert.Empty(t, e.Commands.ScriptName(context.Background(), "s1"), "an unreadable script is named nothing")

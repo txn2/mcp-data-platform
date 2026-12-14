@@ -213,7 +213,9 @@ const resultTypeProtocolVersion = "2026-07-28"
 // contract's normalized replacement of a bare error result, and the managed
 // resource read all answer with a fresh result the SDK never saw. A client on
 // revision 2026-07-28 rejects such a result as invalid, and the refusal text
-// the platform composed for the person is discarded with it.
+// the platform composed for the person is discarded with it. From 1.9 the SDK
+// also stamps what a receiving middleware returns; the type is set here too, so
+// it does not depend on the SDK's version.
 //
 // This middleware is the outermost layer of the chain, so it sees the final
 // result whatever built it, and it mirrors the SDK's own rule: for a client on

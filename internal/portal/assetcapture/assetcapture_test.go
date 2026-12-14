@@ -22,6 +22,8 @@ type fakeDrawer struct {
 	slides int
 	pages  []headless.Page
 	failed []headless.FailedFile
+	// height is the page's; a full page is drawn in parts down to it.
+	height int
 	err    error
 }
 
@@ -36,10 +38,18 @@ func (f *fakeDrawer) Shot(_ context.Context, p headless.Page) (*headless.Shot, e
 			return nil, errors.New("the slide count was not answered")
 		}
 	}
-	return &headless.Shot{
-		Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width + 10, PageHeight: 900,
+	shot := &headless.Shot{
+		Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width + 10, PageHeight: max(f.height, 900),
 		Failed: append([]headless.FailedFile{{URL: slidesPath + "3"}}, f.failed...),
-	}, nil
+	}
+	for y := 0; p.PartHeight > 0 && y < min(shot.PageHeight, p.FullHeight); y += p.PartHeight {
+		h := min(p.PartHeight, shot.PageHeight-y)
+		shot.Parts = append(shot.Parts, headless.Part{Image: []byte("at " + strconv.Itoa(y)), ContentType: "image/png", Y: y, PageHeight: h, Width: p.Width, Height: h})
+	}
+	if len(shot.Parts) > 0 {
+		shot.Image, shot.Height = shot.Parts[0].Image, shot.Parts[0].Height
+	}
+	return shot, nil
 }
 
 func service(d *fakeDrawer) *Service {
@@ -112,7 +122,7 @@ func TestCapture_ADeck(t *testing.T) {
 func TestCapture_Refusals(t *testing.T) {
 	ctx := context.Background()
 	_, err := service(&fakeDrawer{}).Capture(ctx, Request{Size: "watch"})
-	assert.EqualError(t, err, "size is phone or desktop")
+	assert.EqualError(t, err, "size is phone, tablet or desktop")
 	_, err = service(&fakeDrawer{}).Capture(ctx, Request{Slide: -1})
 	assert.ErrorContains(t, err, "counted from 1")
 	_, err = New().Capture(ctx, Request{})
@@ -160,4 +170,57 @@ func TestCapture_DrawsEachPictureAsItsLookAsks(t *testing.T) {
 	assert.EqualError(t, err, "format is png, jpeg or webp")
 	_, err = service(&fakeDrawer{err: &headless.PageError{Msg: `clip_selector ".chart" matches no element on the page`}}).Capture(context.Background(), Request{})
 	assert.EqualError(t, err, `clip_selector ".chart" matches no element on the page`)
+}
+
+// TestCapture_AFullPage holds #3066: an asset page is drawn to its foot, in
+// pictures that cover it with no gap, past the bound it says where it stopped,
+// and a part of an asset is refused with it.
+func TestCapture_AFullPage(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		height, pictures, reach int
+		notes                   []string
+	}{
+		{3000, 1, 3000, []string{}},
+		{14_000, 3, 14_000, []string{"The page is 3 pictures, each starting where the one before it ends."}},
+		{130_000, 20, 100_000, []string{"The page is 20 pictures, each starting where the one before it ends.", "The capture stops 100000 px down a page 130000 px long."}},
+	} {
+		d := &fakeDrawer{height: c.height, failed: []headless.FailedFile{{URL: "/gone", Status: http.StatusNotFound}}}
+		got, err := service(d).Capture(ctx, Request{Document: []byte(page), Size: "phone", FullPage: true})
+		require.NoError(t, err)
+		require.Len(t, got.Pictures, c.pictures)
+		next := 0
+		for i, p := range got.Pictures {
+			assert.Equal(t, next, p.Y)
+			assert.Equal(t, "at "+strconv.Itoa(p.Y), string(p.Image))
+			assert.NotNil(t, p.Failed)
+			assert.NotNil(t, p.Notes)
+			assert.Equal(t, i == 0, len(p.Failed) == 1, "a file that failed is listed once")
+			next = p.Y + p.Height
+		}
+		assert.Equal(t, c.reach, next)
+		assert.Equal(t, c.height > c.reach, got.CutOff)
+		assert.Equal(t, c.notes, got.Notes)
+		assert.Len(t, d.pages, 1, "the page is loaded once")
+		assert.Contains(t, d.pages[0].Ready, "loading", "images below the fold are waited on")
+	}
+
+	deck, err := service(&fakeDrawer{slides: 3}).Capture(ctx, Request{Document: []byte(page), FullPage: true})
+	require.NoError(t, err)
+	assert.Len(t, deck.Pictures, 1)
+	assert.Contains(t, deck.Notes[0], "slide deck")
+
+	for want, req := range map[string]Request{
+		"give full_page or slide, not both":         {Slide: 2},
+		"give full_page or clip, not both":          {Look: sitecapture.Look{Clip: &headless.Rect{Width: 1, Height: 1}}},
+		"give full_page or clip_selector, not both": {Look: sitecapture.Look{ClipSelector: ".hero"}},
+	} {
+		d := &fakeDrawer{}
+		req.FullPage = true
+		_, err := service(d).Capture(ctx, req)
+		require.EqualError(t, err, want)
+		assert.Empty(t, d.pages)
+	}
+	_, err = service(&fakeDrawer{}).Capture(ctx, Request{All: true, FullPage: true})
+	require.EqualError(t, err, "give full_page or slide, not both")
 }

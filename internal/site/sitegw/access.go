@@ -529,6 +529,7 @@ var notFoundPage = template.Must(template.New("notfound").Parse(pageHead + `<tit
 type AppIdentity interface {
 	Serve(w http.ResponseWriter, r *http.Request, t appidentity.Target)
 	Session(r *http.Request, appID, env string) (*appidentity.Person, error)
+	ServeCapture(w http.ResponseWriter, r *http.Request, t appidentity.Target, user appidentity.PlatformUser, person *appidentity.Person)
 }
 
 // appTarget is the application environment a site environment's host signs
@@ -554,7 +555,70 @@ func (g *Gateway) serveAppSignIn(w http.ResponseWriter, r *http.Request, route *
 		http.NotFound(w, r)
 		return true
 	}
+	if r.URL.Path == appidentity.PathCapture {
+		g.serveCaptureAccount(w, r, route, t)
+		return true
+	}
 	g.deps.Identity.Serve(w, r, t)
+	return true
+}
+
+// serveCaptureAccount answers the page a person confirms, in one browser,
+// that an application account and a platform account are both theirs (#3006),
+// for an environment opened to its application's people. Both are proven here:
+// the application's session first, then a platform sign-in handed over by the
+// portal as it is for a private address, and forgotten once the account is
+// confirmed. Neither sign-in opens anything else on this address.
+func (g *Gateway) serveCaptureAccount(w http.ResponseWriter, r *http.Request, route *site.Route, t appidentity.Target) {
+	h := w.Header()
+	h.Set(hdrCache, noStore)
+	h.Set(hdrRobots, noIndex)
+	h.Set(hdrReferer, noReferrer)
+	if !route.Private || !route.ApplicationAccess || g.deps.Access == nil {
+		http.NotFound(w, r)
+		return
+	}
+	person, err := g.deps.Identity.Session(r, t.ApplicationID, t.Environment)
+	if err != nil && !errors.Is(err, appidentity.ErrNoSession) {
+		reqlog.Failed(r, "sites: reading an application session failed", err)
+		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		return
+	}
+	viewer, ok := g.deps.Access.openViewer(r, route)
+	if person == nil || !ok {
+		g.startCaptureSignIn(w, r, route, person == nil)
+		return
+	}
+	g.deps.Identity.ServeCapture(w, r, t, appidentity.PlatformUser{
+		ID: viewer.UserID, Email: viewer.Email, Forget: func() { g.deps.Access.setCookie(w, cookieSiteViewer, "", -1) },
+	}, person)
+}
+
+// startCaptureSignIn sends a browser missing one of the confirm page's two
+// sign-ins to it, the application's first.
+func (g *Gateway) startCaptureSignIn(w http.ResponseWriter, r *http.Request, route *site.Route, application bool) {
+	switch {
+	case r.Method != http.MethodGet && r.Method != http.MethodHead:
+		// The page's form may post to this address alone, so a browser would
+		// not follow it into a sign-in.
+		http.Error(w, "your sign-in has ended; open this page again", http.StatusUnauthorized)
+	case application:
+		http.Redirect(w, r, appidentity.StartURL(appidentity.PathCapture), http.StatusFound)
+	default:
+		g.deps.Access.startSignIn(w, r, route, appidentity.PathCapture)
+	}
+}
+
+// completeCaptureSignIn finishes the platform sign-in serveCaptureAccount
+// began, and reports whether the request was one: on an environment opened to
+// its application's people a platform sign-in is taken for that page alone.
+func (g *Gateway) completeCaptureSignIn(w http.ResponseWriter, r *http.Request, route *site.Route) bool {
+	if r.URL.Path != pathSiteAuth || !route.Private || !route.ApplicationAccess || g.deps.Access == nil ||
+		r.URL.Query().Get(queryPath) != appidentity.PathCapture {
+		return false
+	}
+	w.Header().Set(hdrRobots, noIndex)
+	g.deps.Access.completeHandoff(w, r, route)
 	return true
 }
 

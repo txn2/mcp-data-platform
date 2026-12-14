@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { goBack } from "@/lib/goBack";
 import { Globe } from "lucide-react";
-import { useSite, useSiteRelease, useSiteReleases, previousEnvironment, type Site, type SiteEnvironment, type SiteFile, type SiteReleaseDetail } from "@/api/portal/hooks/sites";
+import { canChange, useSite, useSiteRelease, useSiteReleases, previousEnvironment, type Site, type SiteEnvironment, type SiteFile, type SiteReleaseDetail } from "@/api/portal/hooks/sites";
 import { useSiteTypechecks, type TypecheckSummary } from "@/api/portal/hooks/siteTypecheck";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -14,10 +14,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ChangesFrom } from "./SiteReleaseChanges";
 import { ReleaseWarnings } from "./SiteReleaseWarnings";
 import { ReleaseMoves } from "./SiteReleaseMoves";
+import { SiteLink } from "./SiteParts";
 import { PromoteDialog } from "./SitePromote";
 import { SiteTypecheckCard, typecheckBadge } from "./SiteTypecheck";
 import { day, envOpenUrl, fileRoute, formatBytes, when } from "./siteFormat";
-import { changedFigure, filesFigure, keptByLabel, plural, sizeFigure, type ReleaseFigure } from "./releaseFormat";
+import { branchSource, changedFigure, filesFigure, keptByLabel, plural, sizeFigure, type ReleaseFigure } from "./releaseFormat";
 
 const PAGE = 50;
 
@@ -42,7 +43,7 @@ export function SiteReleasePage({ site, number, onNavigate }: { site: string; nu
   const manage = owner?.permissions.manage === true;
   return (
     <div className="space-y-4">
-      <ReleaseHeader site={site} release={data} owner={owner} manage={manage} onBack={back} compare={compare} />
+      <ReleaseHeader site={site} release={data} owner={owner} onBack={back} compare={compare} onNavigate={onNavigate} />
       {data.pruned && <RemovedNote release={data} />}
       <ReleaseFigures site={site} release={data} manage={manage} />
       <ReleaseWarnings site={site} release={data} onNavigate={onNavigate} />
@@ -80,7 +81,7 @@ function ReleaseNote({ note }: { note: string }) {
 }
 
 /** ReleaseHeader is the release's title, the environments serving it, and what can be done with it. */
-function ReleaseHeader({ site, release: data, owner, manage, onBack, compare }: { site: string; release: SiteReleaseDetail; owner?: Site; manage: boolean; onBack: () => void; compare: { choices: CompareChoice[]; value: number; onChange: (n: number) => void } }) {
+function ReleaseHeader({ site, release: data, owner, onBack, compare, onNavigate }: { site: string; release: SiteReleaseDetail; owner?: Site; onBack: () => void; onNavigate: (path: string) => void; compare: { choices: CompareChoice[]; value: number; onChange: (n: number) => void } }) {
   const live = !data.pruned;
   return (
     <PageHeader
@@ -88,7 +89,7 @@ function ReleaseHeader({ site, release: data, owner, manage, onBack, compare }: 
       onBack={onBack}
       icon={Globe}
       title={`Release ${data.number}`}
-      subtitle={<Byline release={data} />}
+      subtitle={<Byline release={data} onNavigate={onNavigate} />}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {data.served_in.map((e) => (
@@ -97,7 +98,7 @@ function ReleaseHeader({ site, release: data, owner, manage, onBack, compare }: 
             </Badge>
           ))}
           {!live && <Badge variant="muted">Removed{data.pruned_at ? ` ${day(data.pruned_at)}` : ""}</Badge>}
-          {live && owner && <ReleaseActions owner={owner} release={data} manage={manage} />}
+          {live && owner && <ReleaseActions owner={owner} release={data} manage={canChange(owner)} />}
           {live && compare.choices.length > 0 && <CompareWith {...compare} />}
         </div>
       }
@@ -106,11 +107,22 @@ function ReleaseHeader({ site, release: data, owner, manage, onBack, compare }: 
 }
 
 /** Byline is "Published <when> by <who> · <source> · based on release M" (or "published whole"). */
-function Byline({ release: r }: { release: SiteReleaseDetail }) {
+function Byline({ release: r, onNavigate }: { release: SiteReleaseDetail; onNavigate: (path: string) => void }) {
+  const from = branchSource(r.source);
   return (
     <span data-testid="release-byline">
       Published {when(r.created_at)} by {r.created_by}
-      {r.source ? ` · ${r.source}` : ""} · {r.base ? `based on release ${r.base}` : "published whole"}
+      {from ? (
+        <>
+          {" · From branch "}
+          <SiteLink name={from.branch} onNavigate={onNavigate} /> release {from.release}
+        </>
+      ) : r.source ? (
+        ` · ${r.source}`
+      ) : (
+        ""
+      )}{" "}
+      · {r.base ? `based on release ${r.base}` : "published whole"}
     </span>
   );
 }

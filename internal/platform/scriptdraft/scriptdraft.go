@@ -33,9 +33,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptopts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
@@ -166,6 +168,9 @@ type Outcome struct {
 	// AllowWrites is whether the draft was run with its writes allowed, which
 	// decides what Persisted says it did.
 	AllowWrites bool
+	// Environment is the application environment the draft ran in, the first
+	// one of its application (#3068); empty outside an application.
+	Environment string
 	// Recorded is true when the draft's host calls and their answers were
 	// kept (#1939): a test replays it as testing.replay(RunID).
 	Recorded bool
@@ -180,10 +185,11 @@ type Runner struct {
 	// destinations is the configured bucket destination set export names
 	// resolve against.
 	destinations []script.Destination
-	// classifier decides which of a draft's platform.call calls persist. Its
-	// zero value classifies from the declared table alone; WithToolkits gives
-	// it the lookups that read the live connections.
-	classifier toolwrite.Classifier
+	// classifier decides which of a draft's platform.call calls persist
+	// (livewrite.Classifier); no draft runs without one.
+	classifier *toolwrite.Classifier
+	// environments resolves the application environment a draft runs in.
+	environments appenv.DraftResolver
 	// slots bounds concurrent executions on this replica. A buffered channel
 	// rather than a mutex because a caller must be able to give up waiting.
 	slots chan struct{}
@@ -204,6 +210,8 @@ type Runner struct {
 	statementCeiling time.Duration
 	// tokens answers platform.mint_token and platform.verify_token (#2175).
 	tokens *scripttoken.Issuer
+	// scanner answers platform.scan (#3032).
+	scanner *filescan.Scanner
 	// recordings keeps what each draft's host calls were answered, for the
 	// script's tests to replay (#1939). Nil keeps nothing.
 	recordings scriptrec.Store
@@ -251,6 +259,15 @@ func (r *Runner) WithLibraries(src scriptlib.Source) *Runner {
 func (r *Runner) WithTokens(tokens *scripttoken.Issuer) *Runner {
 	if r != nil {
 		r.tokens = tokens
+	}
+	return r
+}
+
+// WithScanner returns the Runner answering platform.scan with the deployment's
+// file scanner (#3032); without it there is none.
+func (r *Runner) WithScanner(scanner *filescan.Scanner) *Runner {
+	if r != nil {
+		r.scanner = scanner
 	}
 	return r
 }
@@ -308,27 +325,25 @@ func (r *Runner) WithExports(exports Exports) *Runner {
 // as a platform run resolves it, so a destination a real run would refuse
 // fails while the author is iterating. A nil server yields a Runner that
 // refuses every request, which is the honest shape for a deployment with no
-// server to run against.
-func New(server *mcp.Server, destinations []script.Destination) *Runner {
+// server to run against. classifier is what its write barrier decides with,
+// the one every execution that refuses writes is given (livewrite.Classifier);
+// a Runner with none refuses every draft (#3070).
+func New(server *mcp.Server, destinations []script.Destination, classifier *toolwrite.Classifier) *Runner {
 	return &Runner{
 		server:       server,
 		destinations: destinations,
+		classifier:   classifier,
 		slots:        make(chan struct{}, maxConcurrentDrafts),
 		now:          func() time.Time { return time.Now().UTC() },
 	}
 }
 
-// WithToolkits returns the Runner with the write barrier's live lookups
-// installed, and is how a composition root that holds the toolkit registry
-// hands them over: the api gateway's operation-id to HTTP method resolution,
-// and what an MCP gateway's upstream declares about a proxied tool.
-//
-// Without them the barrier classifies from the declared table alone, which
-// refuses both of those forms. With them, a draft pulls through the address
-// api_discover names and calls a proxied tool its upstream says reads.
-func (r *Runner) WithToolkits(toolkits ToolkitLister) *Runner {
+// WithEnvironments returns the Runner resolving the application environment a
+// draft runs in (#3068); nil, for a deployment that keeps no applications,
+// runs every draft in none.
+func (r *Runner) WithEnvironments(environments appenv.DraftResolver) *Runner {
 	if r != nil {
-		r.classifier = ClassifierOver(toolkits)
+		r.environments = environments
 	}
 	return r
 }
@@ -363,6 +378,10 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 			return nil, fmt.Errorf("minting a run id: %w", err)
 		}
 	}
+	environment, variables, err := appenv.ForDraft(ctx, r.environments, draftScriptID(req), req.Application)
+	if err != nil {
+		return nil, fmt.Errorf("a draft runs in its application's first environment: %w", err)
+	}
 	release, err := r.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -378,36 +397,9 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 		return nil, err
 	}
 	defer cleanup()
-	opts := scriptrun.Options{
-		Source: req.Source, Name: req.Name, RunID: runID,
-		// The fire time is pinned here, once, and handed to the script as
-		// run.fire_time: even a draft never reads a clock, so what an author
-		// verifies in the loop is what a scheduled run will do.
-		FireTime: r.now(), Params: req.Params, State: req.State, Caller: caller,
-		Destinations: r.destinations,
-		// The barrier is on unless the caller asked for the writes, and a
-		// caller who asked is owed the list. Both surfaces that reach a draft
-		// pass the request through here, so this is one decision rather than
-		// one per surface.
-		Writes:         barrierFor(req.AllowWrites),
-		Classifier:     r.classifier,
-		Exporter:       r.exporterFor(req, runID, caller),
-		MaxMemoryBytes: r.memoryBudget,
-		Libraries:      r.draftLibraries(ctx, req),
-
-		MaxStatementTimeout: r.statementCeiling,
-		Timeout:             req.Long.Timeout, Live: req.Long.Live,
-		// A draft is not an endpoint request, even a draft of a handler: a
-		// token it mints is bound to the script, under the drafting person's
-		// persona.
-		Tokens: r.tokens.Bind(scripttoken.Binding{ScriptID: draftScriptID(req)}, req.Identity.Roles),
-		// A draft reports which functions spent its steps (#3010).
-		Profile: scriptprofile.New(req.Name),
-	}
-	if req.Long.Timeout > scriptrun.DraftTimeout {
-		// A long draft is held to a platform run's step budget, which is what
-		// lets it get as far as its time limit does.
-		opts.MaxSteps = scriptrun.RunMaxSteps
+	opts, err := r.options(ctx, req, runID, caller, scriptopts.In(environment, variables))
+	if err != nil {
+		return nil, err
 	}
 	var rec *scriptrec.Recorder
 	if req.Handler != nil {
@@ -416,7 +408,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 		rec = r.record(&opts)
 	}
 	result, runErr := scriptrun.Run(ctx, opts)
-	out := &Outcome{RunID: runID, Result: result, Err: runErr, AllowWrites: req.AllowWrites}
+	out := &Outcome{RunID: runID, Result: result, Err: runErr, AllowWrites: req.AllowWrites, Environment: environment}
 	if rec != nil {
 		meta := scriptrec.Meta{
 			RunID: runID, ScriptName: req.Name, Kind: scriptrec.KindDraft,
@@ -428,6 +420,44 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Outcome, error) {
 		out.Recorded = rec.SaveTo(ctx, r.recordings, meta)
 	}
 	return out, nil
+}
+
+// options is what a draft runs with: a draft's limits, the writer and the
+// barrier its caller asked for, and the environment it runs in.
+func (r *Runner) options(ctx context.Context, req Request, runID string, caller scriptrun.Caller, env scriptopts.Environment) (scriptrun.Options, error) {
+	limits := scriptrun.Options{
+		MaxMemoryBytes: r.memoryBudget, MaxStatementTimeout: r.statementCeiling, Timeout: req.Long.Timeout,
+	}
+	if req.Long.Timeout > scriptrun.DraftTimeout {
+		// A long draft is held to a platform run's step budget, which is what
+		// lets it get as far as its time limit does.
+		limits.MaxSteps = scriptrun.RunMaxSteps
+	}
+	opts, err := scriptopts.Compose(limits, scriptopts.Execution{
+		Source: req.Source, Name: req.Name, RunID: runID,
+		// The fire time is pinned here, once, and handed to the script as
+		// run.fire_time: even a draft never reads a clock, so what an author
+		// verifies in the loop is what a scheduled run will do.
+		FireTime: r.now(), Params: req.Params, State: req.State, Caller: caller,
+		Destinations: r.destinations, Environment: env,
+		// The barrier is on unless the caller asked for the writes, and a
+		// caller who asked is owed the list. Both surfaces that reach a draft
+		// pass the request through here, so this is one decision rather than
+		// one per surface.
+		Writes: barrierFor(req.AllowWrites), Classifier: r.classifier, Scanner: r.scanner,
+	})
+	if err != nil {
+		return opts, fmt.Errorf("building the draft's run: %w", err)
+	}
+	opts.Exporter = r.exporterFor(req, runID, caller)
+	opts.Libraries = r.draftLibraries(ctx, req)
+	opts.Live = req.Long.Live
+	// A draft is not an endpoint request, even a draft of a handler: a token
+	// it mints is bound to the script, under the drafting person's persona.
+	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: draftScriptID(req)}, req.Identity.Roles)
+	// A draft reports which functions spent its steps (#3010).
+	opts.Profile = scriptprofile.New(req.Name)
+	return opts, nil
 }
 
 // draftScriptID is the script a draft runs as, empty for one not yet saved.
@@ -447,6 +477,7 @@ func (r *Runner) record(opts *scriptrun.Options) *scriptrec.Recorder {
 	rec := scriptrec.NewRecorder(scriptrec.Header{
 		RunID: opts.RunID, FireTime: opts.FireTime, Params: opts.Params, State: opts.State,
 		MaxRows: scriptrun.DraftMaxRows, Preview: opts.Exporter == nil,
+		Environment: opts.Environment, Variables: opts.Variables,
 		Files: scriptres.PinsOf(opts.Libraries),
 	})
 	opts.OnCall = rec.OnCall

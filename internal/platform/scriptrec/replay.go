@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 )
@@ -268,8 +269,8 @@ func cloneMap(m map[string]any) map[string]any {
 	if err != nil {
 		return m
 	}
-	var out map[string]any
-	if err := json.Unmarshal(b, &out); err != nil {
+	out, err := jsonnum.Unmarshal(b)
+	if err != nil {
 		return m
 	}
 	return out

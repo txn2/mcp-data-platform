@@ -812,6 +812,7 @@ operation's name under the calling `tools/call` span:
 | `configstore.read`, `configstore.write` | the config store (a write also logs `config store: entry changed` with the key and author) |
 | `resource.upload`, `resource.extract` | a managed resource created, and an archive extraction |
 | `table.register` | a table registration |
+| `file.scan` | a file sent to the deployment's [file scanner](file-scanning.md); `error` is a scan that ended with no verdict |
 | `prompt.serve` | a database prompt served through `prompts/get` or `use_prompt` |
 
 `knowledge_changes_total{sink, result}` counts what `apply_knowledge`
@@ -826,6 +827,10 @@ extraction counts `archive_members_extracted_total` and
 `unsupported`, `corrupt`, `no_members`, or the
 `resources.managed.extract` limit it passed: `max_member_bytes`,
 `max_total_bytes`, `max_members`, `max_ratio`).
+`file_scans_total{source, result}` counts the files sent to the file scanner:
+`source` is `script`, `form` or `notify`, and `result` is `clean`, `infected`
+or `error`. A rise in `error` is a scanner that is down or too slow, and forms
+with scanning on are refusing files.
 
 ### Background indexing
 

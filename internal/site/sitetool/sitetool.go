@@ -24,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
@@ -63,6 +64,10 @@ const (
 	// CmdRemoveEnvironment removes an environment between dev and prod
 	// (#2630).
 	CmdRemoveEnvironment = "remove_environment"
+	// The commands of a branch (#2893); create starts one with branch_of.
+	CmdBranchCheck   = "branch_check"
+	CmdReleaseBranch = "release_branch"
+	CmdCloseBranch   = "close_branch"
 )
 
 // Commands is every command, in the order the schema lists them.
@@ -70,6 +75,7 @@ var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
 	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture,
+	CmdBranchCheck, CmdReleaseBranch, CmdCloseBranch,
 }
 
 // File is one file handed to publish.
@@ -164,11 +170,15 @@ type Input struct {
 	RenameTo string `json:"rename_to,omitempty"`
 	// WhoMayRelease is who promotes into the environment (#2938).
 	WhoMayRelease string `json:"who_may_release,omitempty"`
-	// Path, Size, FullPage and Resource are capture's (#2949).
+	// Path, Size, Sizes (#3006), FullPage and Resource are capture's (#2949).
 	Path     string                       `json:"path,omitempty"`
 	Size     string                       `json:"size,omitempty"`
+	Sizes    []string                     `json:"sizes,omitempty"`
 	FullPage bool                         `json:"full_page,omitempty"`
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
+	// BranchOf makes create start a branch of that site, from its prod, dev or
+	// empty (#2893).
+	BranchOf string `json:"branch_of,omitempty"`
 	// Look is capture's color scheme, clip, picture format and steps (#3029).
 	sitecapture.Look
 }
@@ -217,6 +227,8 @@ type Tool struct {
 	// Teams makes, lists and removes grants to a project's team (#2910); nil
 	// where the deployment has none.
 	Teams *siteteam.Service
+	// Branches starts, compares, releases and closes branches (#2893).
+	Branches *sitebranch.Service
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -264,6 +276,13 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"who_may_release is anyone, which an administrator sets in the portal; a public domain always waits. CONTENT NEVER RELEASES, AN AUTOMATION NEVER RELEASES: " +
 	"posts, products and numbers are files in a resource folder the site mounts (update with media; content true has the site's templates make a " +
 	"page of each record), so saving one shows in seconds. " +
+	"BRANCHES: a branch is a separate site that starts from another site's files, for a redesign that takes weeks while the original goes on " +
+	"being published to. create with branch_of (the original, which you must manage) and from (prod, the default; dev; or empty) starts one, " +
+	"owned by you, with none of the original's access, domains or application. Work in it like any site. branch_check lists what the original " +
+	"changed since (releasing replaces those files with the branch's, so copy what must be kept into the branch first) and the pages it serves " +
+	"that the branch has no page or redirect for (add a _redirects line for each). release_branch makes the branch's release a release of the " +
+	"original in the original's dev, and nothing else: prod changes when a person promotes it. A released or closed branch is read-only. " +
+	"A branch cannot be branched. " +
 	"COMMANDS: publish writes a new release into dev (from files, an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
 	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy, " +
 	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options; a release " +
@@ -284,8 +303,9 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"TYPE CHECKS: a site whose _build.json sets \"typecheck\": {\"tsconfig\": \"tsconfig.json\"} has each release type-checked " +
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
 	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
-	"phone or desktop, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
-	"screen; check both sizes after a change of layout, before giving the person the dev address. color_scheme, clip_selector or clip, " +
+	"phone, tablet or desktop, or sizes for several at once, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
+	"screen; check phone and desktop after a change of layout, before giving the person the dev address. An environment that signs people " +
+	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. color_scheme, clip_selector or clip, " +
 	"output_width, format and steps (click, fill, wait_for) draw it dark, cropped, sized, or after acting on it."
 
 // nextGuide is where a new site's builder is sent before the first publish
@@ -327,6 +347,7 @@ func schema() map[string]any {
 			"command":     map[string]any{keyType: typString, keyEnum: Commands, keyDesc: "The operation."},
 			keySite:       str("The site, by name or id (every command but create, list and domains)."),
 			"name":        str("create: the site's name, a lowercase slug."),
+			"branch_of":   str("create: start the new site as a branch of this site, by name or id. You must manage it."),
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
 			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; every site without it."),
@@ -377,13 +398,13 @@ func schema() map[string]any {
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
 				"A daily sweep removes every release no environment keeps (one an application release pins or a pending approval names stays), " +
 				"and the files only those releases held: a removed release cannot be rolled back to. Only the owner or an administrator changes it."},
-			"from":       str("promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
+			"from":       str("create with branch_of: whose files the branch starts with, prod (the default), dev or empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
 			"to":         str("promote: the environment that moves."),
-			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named)."),
+			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named)."),
 			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
 			"stack":      str("symbolicate: a stack trace from the site's minified JavaScript, as the browser printed it; each file:line:column is mapped to the original source through the release's source maps."),
 			"base":       num("publish: overlay this release instead of replacing the file set. It must be the release dev serves now, so read it first; files you do not send carry over."),
-			"note":       str("publish: what the release is for."),
+			"note":       str("publish, release_branch: what the release is for."),
 			"reason":     str("promote, add_domain and set_domain making a domain public: why, for the approver."),
 			"files": map[string]any{
 				keyType: typArray, keyDesc: "publish: the files, up to the inline size a tool call carries.",
@@ -503,6 +524,7 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 	actor := actorOf(ctx)
 	result := func(v any) *mcp.CallToolResult {
 		shot, pictured := v.(captured)
+		named, _ := v.(auditNamed)
 		if aliased {
 			v = withNote(v)
 		}
@@ -510,7 +532,7 @@ func (t *Tool) HandleRequest(ctx context.Context, req *mcp.CallToolRequest, in I
 			return captureResult(shot, v)
 		}
 		res, _, _ := jsonResult(v)
-		return res
+		return withFacts(res, named)
 	}
 	return t.decisionFlow(actor, result).Run(ctx, req, func(decided string) (any, error) {
 		a := actor
@@ -558,8 +580,14 @@ func withNote(v any) any {
 func (t *Tool) handlers() map[string]handler {
 	s := t.Service
 	return map[string]handler{
-		CmdCapture: t.capture,
+		CmdCapture:       t.capture,
+		CmdBranchCheck:   t.branchCheck,
+		CmdReleaseBranch: t.releaseBranch,
+		CmdCloseBranch:   t.closeBranch,
 		CmdCreate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+			if in.BranchOf != "" {
+				return t.startBranch(ctx, a, in)
+			}
 			made, err := s.Create(ctx, a, in.Name, in.Description)
 			if err != nil {
 				return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
@@ -754,7 +782,8 @@ func placeOf(in Input) *site.Place {
 }
 
 // get is a site with where each environment answers, its domains with each
-// one's access, and, for someone who manages it, who has access.
+// one's access, and, for someone who manages it, who has access and its
+// branches.
 func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	st, err := t.Service.Find(ctx, in.Site)
 	if err != nil {
@@ -796,6 +825,11 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 		if t.Teams != nil {
 			if out["team_grants"], err = t.Teams.List(ctx, actor, st.Name); err != nil {
 				return nil, fmt.Errorf("listing team grants: %w", err)
+			}
+		}
+		if t.Branches != nil && st.Branch == nil {
+			if out["branches"], err = t.Branches.List(ctx, actor, st.Name); err != nil {
+				return nil, fmt.Errorf("listing branches: %w", err)
 			}
 		}
 	}

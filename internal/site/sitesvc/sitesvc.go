@@ -554,7 +554,7 @@ func (s *Service) move(ctx context.Context, actor Actor, m repoint) error {
 		return prunedRefusal(m.st, m.to)
 	}
 	if err != nil {
-		return err //nolint:wrapcheck // read by identity
+		return holdRefusal(err)
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(m.st.Name)

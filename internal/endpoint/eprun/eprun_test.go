@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,6 +21,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -191,7 +194,7 @@ func newFixture(t *testing.T, source string) *fixture {
 	scripts := &memScripts{sc: &script.Script{ID: "s1", Name: "order-lookup", OwnerEmail: "jane@example.com", Enabled: true, Status: script.StatusActive}, versions: map[int]*script.Version{}}
 	scripts.save(source)
 	f := &fixture{bindings: newBindings(b), scripts: scripts, audit: &memAudit{}}
-	f.runner = &Runner{Bindings: f.bindings, Scripts: scripts, Server: lookupServer(), Audit: f.audit}
+	f.runner = &Runner{Bindings: f.bindings, Scripts: scripts, Server: lookupServer(), Audit: f.audit, Classifier: livewrite.Classifier(nil, nil)}
 	return f
 }
 
@@ -690,8 +693,12 @@ def handle(req):
 `)
 	target, err := f.runner.Resolve(context.Background(), "orders")
 	require.NoError(t, err)
-	resp := f.runner.Serve(scriptsession.WithNoWrites(context.Background()), target, Request{Method: "GET", Caller: &Caller{Email: "pat@example.com"}})
+	ctx, refusal := scriptsession.WithRefusal(scriptsession.WithNoWrites(context.Background()))
+	resp := f.runner.Serve(ctx, target, Request{Method: "GET", Caller: &Caller{Email: "pat@example.com"}})
 	assert.Equal(t, http.StatusInternalServerError, resp.Status)
+	assert.Contains(t, refusal.Reason(), "manage_resource", "whoever asked for the capture reads why (#3070)")
+	assert.Contains(t, refusal.Reason(), "was refused: a page being captured writes nothing")
+	assert.NotContains(t, string(resp.Body), "manage_resource", "the page reads what a visitor reads")
 	assert.Empty(t, f.bindings.failures)
 	require.Len(t, f.audit.events, 1)
 	assert.Equal(t, true, f.audit.events[0].Parameters["page_capture"])
@@ -700,4 +707,64 @@ def handle(req):
 	f.serve(t, Request{Method: "GET"})
 	assert.NotContains(t, f.audit.events[1].Parameters, "page_capture")
 	assert.NotEmpty(t, f.bindings.failures)
+}
+
+// While its page is captured an endpoint reads by operation id, an operation
+// marked as only reading included, and what writes or cannot be resolved is
+// refused before it is sent (#3070). The response says only that it failed.
+func TestServe_ACaptureReadsByOperationID(t *testing.T) {
+	for _, tc := range []struct {
+		operation string
+		headers   string
+		status    int
+		sent      int
+	}{
+		{"listItems", "{}", http.StatusOK, 1},
+		{"searchItems", "{}", http.StatusOK, 1},
+		{"createItem", "{}", http.StatusInternalServerError, 0},
+		{"unknown", "{}", http.StatusInternalServerError, 0},
+		{"listItems", `{"X-HTTP-Method-Override": "DELETE"}`, http.StatusInternalServerError, 0},
+	} {
+		t.Run(tc.operation+tc.headers, func(t *testing.T) {
+			f := newFixture(t, fmt.Sprintf(`
+def handle(req):
+    """Lists the items."""
+    got = platform.call("api_invoke_endpoint", {"connection": "example-api", "operation_id": %q, "headers": %s})
+    return {"json": got}
+`, tc.operation, tc.headers))
+			sent := 0
+			mcp.AddTool(f.runner.Server, &mcp.Tool{Name: "api_invoke_endpoint"},
+				func(context.Context, *mcp.CallToolRequest, map[string]any) (*mcp.CallToolResult, any, error) {
+					sent++
+					return &mcp.CallToolResult{}, map[string]any{"items": "two"}, nil
+				})
+			methods := map[string]string{"listItems": "GET", "createItem": "POST", "searchItems": "POST"}
+			f.runner.Classifier = &toolwrite.Classifier{
+				ResolveMethod: func(_, _, id string) (string, bool) { m, ok := methods[id]; return m, ok },
+				OnlyReads:     func(args map[string]any) bool { return args["operation_id"] == "searchItems" },
+			}
+			target, err := f.runner.Resolve(context.Background(), "orders")
+			require.NoError(t, err)
+			resp := f.runner.Serve(scriptsession.WithNoWrites(context.Background()), target, Request{Method: "GET"})
+			assert.Equal(t, tc.status, resp.Status, string(resp.Body))
+			assert.Equal(t, tc.sent, sent)
+			if tc.status != http.StatusOK {
+				assert.Contains(t, string(resp.Body), "the endpoint failed")
+				assert.NotContains(t, string(resp.Body), "api_invoke_endpoint")
+			}
+		})
+	}
+}
+
+// A runner given no classifier answers visitors and refuses a capture (#3070).
+func TestServe_ACaptureNeedsAClassifier(t *testing.T) {
+	f := newFixture(t, lookupSource)
+	f.runner.Classifier = nil
+	req := Request{Method: "GET", Params: map[string]string{"id": "1"}}
+	assert.Equal(t, http.StatusOK, f.serve(t, req).Status)
+	target, err := f.runner.Resolve(context.Background(), "orders")
+	require.NoError(t, err)
+	resp := f.runner.Serve(scriptsession.WithNoWrites(context.Background()), target, req)
+	assert.Equal(t, http.StatusInternalServerError, resp.Status)
+	assert.Contains(t, string(resp.Body), "could not start")
 }

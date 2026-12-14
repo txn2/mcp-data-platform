@@ -119,7 +119,23 @@ func (s *Store) DropExpiredPartitions(ctx context.Context, retentionDays int) er
 // audit_logs, excluding audit_logs_default. The order is name-ascending
 // (which is chronological because the suffix is YYYY_MM).
 func (s *Store) listMonthlyPartitions(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, listPartitionsQuery)
+	all, err := s.partitionNames(ctx, listPartitionsQuery)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, name := range all {
+		if strings.HasSuffix(name, "_"+defaultPartitionSuffix) || !strings.HasPrefix(name, partitionPrefix) {
+			continue
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+// partitionNames reads the partition names query selects.
+func (s *Store) partitionNames(ctx context.Context, query string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("listing audit_logs partitions: %w", err)
 	}
@@ -130,12 +146,6 @@ func (s *Store) listMonthlyPartitions(ctx context.Context) ([]string, error) {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("scanning partition row: %w", err)
-		}
-		if strings.HasSuffix(name, "_"+defaultPartitionSuffix) {
-			continue
-		}
-		if !strings.HasPrefix(name, partitionPrefix) {
-			continue
 		}
 		names = append(names, name)
 	}

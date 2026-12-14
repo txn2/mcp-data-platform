@@ -96,6 +96,8 @@ func TestJWTMonday(t *testing.T) {
 	noExp := sign("signing", jwt.MapClaims{"dat": "x"}, jwt.SigningMethodHS256)
 	assert.NoError(t, v.Verify(Request{Header: headers("Authorization", noExp)}, now), "a token with no exp does not expire")
 
+	atZero := sign("signing", jwt.MapClaims{"exp": 0}, jwt.SigningMethodHS256)
+	assert.ErrorIs(t, v.Verify(Request{Header: headers("Authorization", atZero)}, now), ErrExpiredToken, "an exp of 0 is 1970, not no expiry")
 	expired := sign("signing", jwt.MapClaims{"exp": now.Add(-time.Minute).Unix()}, jwt.SigningMethodHS256)
 	assert.ErrorIs(t, v.Verify(Request{Header: headers("Authorization", expired)}, now), ErrExpiredToken)
 	assert.ErrorIs(t, v.Verify(Request{Header: headers("Authorization", sign("other", jwt.MapClaims{}, jwt.SigningMethodHS256))}, now),

@@ -93,7 +93,7 @@ func (h *Handler) portalSetSource(w http.ResponseWriter, r *http.Request, user *
 	}
 	gate := h.gate()
 	gated := gate.Check(r.Context(), scriptsave.Request{
-		Existing: sc, Name: sc.Name, Source: req.Source,
+		Existing: sc, Name: sc.Name, Source: req.Source, Params: sc.Params,
 		Caller:        saveCaller(user),
 		ChangeSummary: req.ChangeSummary, Agreed: req.UserAgreed,
 	})

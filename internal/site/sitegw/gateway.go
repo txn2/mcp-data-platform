@@ -233,7 +233,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, host string) {
 		g.deps.Pages.serve(w, r, route.Application)
 		return
 	}
-	if g.serveAppSignIn(w, r, route, host) {
+	if g.serveAppSignIn(w, r, route, host) || g.completeCaptureSignIn(w, r, route) {
 		return
 	}
 	viewer, person, ok := g.admit(w, r, route, host)
@@ -486,7 +486,7 @@ func (g *Gateway) fileAt(r *http.Request, route *site.Route, m *manifest, p stri
 
 // redirect answers a path a redirect rule matches, reporting whether one did.
 func (g *Gateway) redirect(w http.ResponseWriter, r *http.Request, route *site.Route, m *manifest, p string) bool {
-	target, status, ok := matchRedirect(route.Release.Redirects, p)
+	target, status, ok := site.MatchRedirect(route.Release.Redirects, p)
 	if !ok {
 		return false
 	}
@@ -528,39 +528,9 @@ func (g *Gateway) answerNotFound(w http.ResponseWriter, r *http.Request, route *
 	http.Error(w, "not found", http.StatusNotFound)
 }
 
-// resolve is the file a path names: exactly, its directory index when the
-// path ends in a slash, or name.html.
+// resolve is the file a path names.
 func (m *manifest) resolve(p string, dir bool) (site.File, bool) {
-	name := strings.TrimPrefix(p, pathSep)
-	if name == "" {
-		name = indexFile
-	}
-	if f, ok := m.files[name]; ok {
-		return f, true
-	}
-	if f, ok := m.files[name+pathSep+indexFile]; ok && dir {
-		return f, true
-	}
-	f, ok := m.files[name+".html"]
-	return f, ok
-}
-
-// matchRedirect is the first rule p matches, and where it sends p.
-func matchRedirect(rules []site.Redirect, p string) (target string, status int, ok bool) {
-	for _, rule := range rules {
-		prefix, splat := strings.CutSuffix(rule.From, "/*")
-		switch {
-		case !splat && (rule.From == p || strings.TrimSuffix(rule.From, pathSep) == p):
-			return rule.To, rule.Status, true
-		case splat && (p == prefix || strings.HasPrefix(p, prefix+pathSep)):
-			rest := strings.TrimPrefix(strings.TrimPrefix(p, prefix), pathSep)
-			if strings.ContainsAny(rest, "\\\r\n\t") {
-				continue // a browser reads a backslash in a target as a slash
-			}
-			return strings.ReplaceAll(rule.To, ":splat", rest), rule.Status, true
-		}
-	}
-	return "", 0, false
+	return site.ResolvePath(m.files, p, dir)
 }
 
 // encoding is the stored form to send for the request's Accept-Encoding: "br",

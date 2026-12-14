@@ -85,8 +85,8 @@ func TestWorker_AKindWithoutFilesReadsNone(t *testing.T) {
 }
 
 func TestWorker_NoLoaderSendsEveryAttachmentAsALink(t *testing.T) {
-	files, linked := (&Worker{}).loadFiles(context.Background(), attachedRow("x").Payload.Document.Attachments)
-	if len(files) != 0 || len(linked) != 2 {
+	files, linked, err := (&Worker{}).loadFiles(context.Background(), attachedRow("x").Payload.Document.Attachments)
+	if err != nil || len(files) != 0 || len(linked) != 2 {
 		t.Errorf("files %d linked %d; want none read and both linked", len(files), len(linked))
 	}
 }

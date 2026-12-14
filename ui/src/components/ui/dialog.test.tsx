@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 
 // #2468: a click on the backdrop closed a dialog and discarded the form in
@@ -28,8 +28,9 @@ describe("DialogContent", () => {
     fireEvent.pointerDown(overlay);
     fireEvent.click(overlay);
 
+    // Radix reports the press a tick after the click that ends it.
+    await waitFor(() => expect(outside).toHaveBeenCalled());
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(outside).toHaveBeenCalled();
     expect(screen.getByLabelText("Name")).toHaveValue("typed");
   });
 

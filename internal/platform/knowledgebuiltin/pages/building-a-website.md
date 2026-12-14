@@ -199,6 +199,7 @@ An answer is good for one request, in the environment it was issued for.
 | Search, a store finder, a filterable list | A JSON page the templates make, filtered in the browser |
 | A contact or sign-up form | A platform form: mcp:knowledge_page:platform-applications |
 | Voting, polls, ratings | Static page, one endpoint for the vote |
+| "Redesign our site while we keep updating it" | A branch of the site, released into it when it is ready |
 | Comments | An endpoint that takes one; approved ones are content records |
 | Members only | A private site environment, shared with people or a persona |
 | A customer's own account | An application, with the pages still files |

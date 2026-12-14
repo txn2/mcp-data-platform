@@ -28,14 +28,7 @@ func wireCallHandlers(deps Deps, endpoints *epwire.Endpoints, layer *scriptlayer
 		return nil
 	}
 	store := callhandler.NewStore(deps.DB)
-	e := &callrun.Evaluator{
-		Environments: environments(deps.DB),
-		Index:        &callhandler.Index{Reader: store}, Store: store, Scripts: scriptstore.New(deps.DB),
-		Approvals: endpoints.Approvals, Limits: runLimits(deps.Worker, deps.SQL),
-		Watches: callrun.NewWatchQueue(deps.DB, 0),
-		Shapes:  shapesFrom(deps.Toolkits),
-		Protect: protectWith(deps.Toolkits),
-	}
+	e := evaluatorOver(deps, endpoints, store)
 	e.SetServer(deps.Server)
 	layer.SetCallTester(e)
 	if svc := layer.Handlers(); svc != nil {
@@ -49,6 +42,20 @@ func wireCallHandlers(deps Deps, endpoints *epwire.Endpoints, layer *scriptlayer
 	// handlers there (#2436).
 	scriptsession.InstallAppDBHandlers(e)
 	return rt
+}
+
+// evaluatorOver is the evaluator over the deployment's stores and live
+// toolkits. Its classifier is the one a draft refuses writes with (#3070).
+func evaluatorOver(deps Deps, endpoints *epwire.Endpoints, store *callhandler.Store) *callrun.Evaluator {
+	return &callrun.Evaluator{
+		Environments: environments(deps.DB),
+		Index:        &callhandler.Index{Reader: store}, Store: store, Scripts: scriptstore.New(deps.DB),
+		Approvals: endpoints.Approvals, Limits: runLimits(deps.Worker, deps.SQL),
+		Watches:    callrun.NewWatchQueue(deps.DB, 0),
+		Classifier: classifier(deps), Scanner: endpoints.FileScanner(),
+		Shapes:  shapesFrom(deps.Toolkits),
+		Protect: protectWith(deps.Toolkits),
+	}
 }
 
 // shapesFrom reads an api call's operation through the toolkit of that kind.

@@ -33,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
@@ -66,6 +67,13 @@ type Header struct {
 	// Preview is true when the run's outputs were previewed rather than
 	// written: a draft. A replay of it previews them too.
 	Preview bool `json:"preview"`
+	// Environment is the application environment a draft ran in and Variables
+	// its variables as the draft read them (#3068), so a test replaying it
+	// reads the same ones. A variable naming a stored secret is kept as it is
+	// written, {{secret:<name>}}. A platform run's recording carries neither:
+	// it ran in a later environment, whose variables a test has no use for.
+	Environment string            `json:"environment,omitempty"`
+	Variables   map[string]string `json:"variables,omitempty"`
 	// Files is the version of each file the run's res: loads read (#2113),
 	// keyed by module, so a replay of it reads the same text whatever the
 	// file holds now.
@@ -225,6 +233,9 @@ func (r *Recorder) output(key string, res *scriptrun.ExportResult, err error) {
 // script writes carries it.
 const keySep = "\x00"
 
+// exportKey starts the key of an output platform.export wrote.
+const exportKey = "export"
+
 // ToolKey is what a tool call is matched by: its tool and its arguments. A
 // statement's timeout_seconds is left out (#2073): it changes how long the
 // statement may run, not what it answers, and the host sets it from the time
@@ -242,10 +253,27 @@ func ToolKey(tool string, args map[string]any) string {
 	return "tool" + keySep + tool + keySep + string(b)
 }
 
+// OutputName is the name of the portal output the call wrote or refreshed
+// (ExportKey, PublishKey), "" for any other call.
+func (c Call) OutputName() string {
+	if c.Output == nil {
+		return ""
+	}
+	kind, rest, ok := strings.Cut(c.Key, keySep)
+	if !ok {
+		return ""
+	}
+	name, rest, located := strings.Cut(rest, keySep)
+	if destination, _, _ := strings.Cut(rest, keySep); kind == exportKey && located && destination != script.DestinationPortal {
+		return ""
+	}
+	return name
+}
+
 // ExportKey is what an output write is matched by: its name, where it goes,
 // its format and its key.
 func ExportKey(req scriptrun.ExportRequest) string {
-	return strings.Join([]string{"export", req.Name, req.Destination.Name, req.Format, req.Key}, keySep)
+	return strings.Join([]string{exportKey, req.Name, req.Destination.Name, req.Format, req.Key}, keySep)
 }
 
 // PublishKey is what a data-region refresh is matched by: the asset's name.
@@ -275,8 +303,8 @@ func Decode(data []byte) (*Recording, error) {
 			}
 			continue
 		}
-		var c Call
-		if err := json.Unmarshal(scanner.Bytes(), &c); err != nil {
+		c, err := decodeCall(scanner.Bytes())
+		if err != nil {
 			return nil, fmt.Errorf("reading call %d of the recording: %w", len(rec.Calls)+1, err)
 		}
 		rec.Calls = append(rec.Calls, c)
@@ -288,6 +316,20 @@ func Decode(data []byte) (*Recording, error) {
 		return nil, errors.New("the recording is empty")
 	}
 	return rec, nil
+}
+
+// decodeCall reads one recorded call with its numbers as the run read them.
+func decodeCall(line []byte) (Call, error) {
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.UseNumber()
+	var c Call
+	if err := dec.Decode(&c); err != nil {
+		return Call{}, err //nolint:wrapcheck // the caller names the call
+	}
+	for _, m := range []map[string]any{c.Args, c.Out, c.Refusal} {
+		jsonnum.Plain(m)
+	}
+	return c, nil
 }
 
 // SaveTo finishes the recording and stores it under m, with the reason when

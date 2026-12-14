@@ -118,8 +118,10 @@ func TestRealDB_RecordingIsSealedAtRest(t *testing.T) {
 	require.True(t, bytes.HasPrefix(raw, []byte("encb:")), "the stored recording is sealed")
 	_, gzErr := gzip.NewReader(bytes.NewReader(raw))
 	require.Error(t, gzErr, "the stored bytes are not a readable gzip stream")
-	for _, form := range []string{secret, base64.StdEncoding.EncodeToString([]byte(secret)), hex.EncodeToString([]byte(secret)),
-		url.QueryEscape(secret), strings.Trim(mustJSON(t, secret), `"`)} {
+	for _, form := range []string{
+		secret, base64.StdEncoding.EncodeToString([]byte(secret)), hex.EncodeToString([]byte(secret)),
+		url.QueryEscape(secret), strings.Trim(mustJSON(t, secret), `"`),
+	} {
 		assert.NotContains(t, string(raw), form)
 	}
 

@@ -92,18 +92,27 @@ export function ShareChip({ label, kind, external }: { label: string; kind: "per
  * address a reader can open in a new tab, and an in-app move on a plain click.
  */
 export function ApplicationLink({ name, onNavigate }: { name: string; onNavigate: (path: string) => void }) {
-  const path = `/applications/${encodeURIComponent(name)}`;
+  return <PortalLink path={`/applications/${encodeURIComponent(name)}`} text={name} onNavigate={onNavigate} />;
+}
+
+/** SiteLink opens a site's page in the portal, as a branch names its original (#2893). */
+export function SiteLink({ name, onNavigate }: { name: string; onNavigate: (path: string) => void }) {
+  return <PortalLink path={`/sites/${encodeURIComponent(name)}`} text={name} onNavigate={onNavigate} />;
+}
+
+/** PortalLink is an address of the portal, moved to in place on a plain click. */
+export function PortalLink({ path, text, onNavigate }: { path: string; text: string; onNavigate: (path: string) => void }) {
   return (
     <a
       href={`/portal${path}`}
-      className="text-primary hover:underline"
+      className="break-words text-primary hover:underline"
       onClick={(e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         onNavigate(path);
       }}
     >
-      {name}
+      {text}
     </a>
   );
 }

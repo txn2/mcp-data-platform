@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 
@@ -150,6 +151,7 @@ type Config struct {
 	Thumbnails           ThumbnailsConfig         `yaml:"thumbnails"`
 	Webhooks             whconfig.Config          `yaml:"webhooks"`
 	Sites                scriptwiring.SitesConfig `yaml:"sites"`
+	FileScan             filescan.Config          `yaml:"file_scan"` // the file scanner until an administrator saves another (#3032)
 	ClientLogging        ClientLoggingConfig      `yaml:"client_logging"`
 	Icons                IconsConfig              `yaml:"icons"`
 	Elicitation          ElicitationConfig        `yaml:"elicitation"`
@@ -2103,7 +2105,7 @@ func (c *Config) Validate() error {
 	_, runBudget := c.Scripts.Worker.RunMemoryBudget(0)
 	_, thumbs := c.Thumbnails.Tuning()
 	_, thumbSources := c.Thumbnails.SourceLimits()
-	for _, err := range []error{admission, runBudget, thumbs, thumbSources, dbobs.CheckPoolSize(c.Database.MaxOpenConns), c.Scripts.SQL.Validate(), c.Scripts.Draft.Validate(), c.Webhooks.Validate(), c.Resources.Index.Validate(), c.Tools.ResultBudget.Validate(), c.Portal.AssetRefs.Validate(), c.Portal.Embeds.Validate(), c.Sites.Check(c.Portal.PublicBaseURL, c.Auth.BrowserSession.Domain), ratelimit.CheckTrustedProxies("server.trusted_proxies", c.Server.TrustedProxies), refscheme.Validate(c.Server.ReferenceScheme)} {
+	for _, err := range []error{admission, runBudget, thumbs, thumbSources, dbobs.CheckPoolSize(c.Database.MaxOpenConns), c.Scripts.SQL.Validate(), c.Scripts.Draft.Validate(), c.Webhooks.Validate(), c.Resources.Index.Validate(), c.Tools.ResultBudget.Validate(), c.Portal.AssetRefs.Validate(), c.Portal.Embeds.Validate(), c.FileScan.Validate(), c.Sites.Check(c.Portal.PublicBaseURL, c.Auth.BrowserSession.Domain), ratelimit.CheckTrustedProxies("server.trusted_proxies", c.Server.TrustedProxies), refscheme.Validate(c.Server.ReferenceScheme)} {
 		if err != nil {
 			errs = append(errs, err.Error())
 		}

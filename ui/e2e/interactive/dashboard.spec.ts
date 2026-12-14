@@ -65,6 +65,12 @@ test.describe("Admin Dashboard", () => {
     // d3 heatmap draws a full 7x24 grid.
     const heatmap = page.locator('svg[aria-label="Call volume by day of week and hour of day"]');
     await expect(heatmap.locator("rect")).toHaveCount(168);
+    // Every chart's axis labels are the small text their widths are set for:
+    // at the page's size a name is cut off and some are left out.
+    const labels = page.locator(".recharts-cartesian-axis-tick-value");
+    await expect(labels.first()).toBeVisible();
+    const sizes = await labels.evaluateAll((all) => [...new Set(all.map((l) => getComputedStyle(l).fontSize))]);
+    expect(sizes).toEqual(["12px"]);
   });
 
   test("switching tabs and back keeps MCP data loaded", async ({ page }) => {
@@ -145,5 +151,14 @@ test.describe("Admin Dashboard", () => {
     await clickTab(page, "Events");
     await expect(page.locator("main").getByText("Timestamp")).toBeVisible();
     await expect(page.locator("main").getByText("Tool", { exact: true })).toBeVisible();
+  });
+
+  test("Events tab narrows to one connection", async ({ page }) => {
+    await clickTab(page, "Events");
+    await page.getByRole("combobox", { name: "Filter by connection", exact: true }).click();
+    await page.getByRole("option", { name: "acme-warehouse", exact: true }).click();
+    const rows = page.locator("main table tbody tr");
+    await expect(rows.filter({ hasText: "acme-warehouse" }).first()).toBeVisible();
+    await expect(rows.filter({ hasNotText: "acme-warehouse" })).toHaveCount(0);
   });
 });

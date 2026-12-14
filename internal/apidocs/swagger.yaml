@@ -6075,6 +6075,13 @@ definitions:
     type: object
   auditapi.auditFiltersResponse:
     properties:
+      connections:
+        example:
+        - warehouse
+        - crm-api
+        items:
+          type: string
+        type: array
       event_kinds:
         example:
         - admin
@@ -6290,6 +6297,51 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  branchhttp.LeftGoneBody:
+    properties:
+      left_gone:
+        type: boolean
+      page:
+        example: /blog/2025-launch/
+        type: string
+    type: object
+  branchhttp.List:
+    properties:
+      branches:
+        items:
+          $ref: '#/definitions/site.BranchSummary'
+        type: array
+    type: object
+  branchhttp.RedirectsBody:
+    properties:
+      redirects:
+        items:
+          $ref: '#/definitions/sitebranch.PageRedirect'
+        type: array
+    type: object
+  branchhttp.ReleaseBody:
+    properties:
+      note:
+        type: string
+      release:
+        example: 18
+        type: integer
+    type: object
+  branchhttp.StartBody:
+    properties:
+      description:
+        type: string
+      from:
+        enum:
+        - prod
+        - dev
+        - empty
+        example: prod
+        type: string
+      name:
+        example: marketing-2026
+        type: string
     type: object
   bucketsource.Source:
     properties:
@@ -6570,8 +6622,14 @@ definitions:
       quality:
         type: integer
       size:
+        description: Size is phone, tablet or desktop, and Sizes, in its place, is
+          several.
         example: phone
         type: string
+      sizes:
+        items:
+          type: string
+        type: array
       steps:
         items:
           $ref: '#/definitions/sitecapture.Step'
@@ -6594,7 +6652,7 @@ definitions:
         example: 844
         type: integer
       image:
-        description: 'Image is the picture as a data: URL.'
+        description: 'Image is the picture as a data: URL, the first of several.'
         type: string
       not_found:
         description: |-
@@ -6616,6 +6674,11 @@ definitions:
       path:
         example: /blog/launch/
         type: string
+      pictures:
+        description: Pictures is each picture of a capture that returns several.
+        items:
+          $ref: '#/definitions/capturehttp.Picture'
+        type: array
       site:
         example: city-news
         type: string
@@ -6633,6 +6696,36 @@ definitions:
       width:
         description: Width and Height are the picture's, in pixels.
         example: 390
+        type: integer
+    type: object
+  capturehttp.Picture:
+    properties:
+      height:
+        example: 5000
+        type: integer
+      image:
+        description: 'Image is the picture as a data: URL.'
+        type: string
+      page_height:
+        example: 14000
+        type: integer
+      page_width:
+        description: PageWidth and PageHeight are the whole page's at this size.
+        example: 390
+        type: integer
+      size:
+        example: phone
+        type: string
+      wider_than_screen:
+        type: boolean
+      width:
+        description: Width and Height are the picture's, in pixels.
+        example: 390
+        type: integer
+      "y":
+        description: Y is how far down the page the picture starts, in the page's
+          CSS pixels.
+        example: 5000
         type: integer
     type: object
   catalog.AspectName:
@@ -8015,6 +8108,12 @@ definitions:
     type: object
   draftview.Response:
     properties:
+      environment:
+        description: |-
+          Environment is the application environment the draft ran in, absent
+          outside an application (#3068).
+        example: dev
+        type: string
       error:
         type: string
       log:
@@ -8917,6 +9016,43 @@ definitions:
           timeline. A person of an external persona cannot change it.
         example: shared
         type: string
+    type: object
+  filescan.Response:
+    properties:
+      address:
+        type: string
+      max_bytes:
+        type: integer
+      status:
+        description: |-
+          Status is not_set, answering or unreachable, asked of the scanner for
+          this answer.
+        enum:
+        - not_set
+        - answering
+        - unreachable
+        example: answering
+        type: string
+      status_message:
+        description: StatusMessage is why the scanner is unreachable.
+        example: ""
+        type: string
+      timeout_seconds:
+        type: integer
+      updated_at:
+        type: string
+      updated_by:
+        example: admin@example.com
+        type: string
+    type: object
+  filescan.Settings:
+    properties:
+      address:
+        type: string
+      max_bytes:
+        type: integer
+      timeout_seconds:
+        type: integer
     type: object
   fireshttp.Timeline:
     properties:
@@ -20289,6 +20425,118 @@ definitions:
         example: hello
         type: string
     type: object
+  site.Branch:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      ended_at:
+        type: string
+      ended_by:
+        type: string
+      original:
+        example: marketing
+        type: string
+      original_id:
+        example: site_01J9
+        type: string
+      original_release:
+        example: 87
+        type: integer
+      released:
+        description: |-
+          Released is the release of the branch that was released, and
+          OriginalRelease the release of the original it became.
+        example: 18
+        type: integer
+      start_release:
+        description: |-
+          StartRelease is the original's release it started from, or for an empty
+          branch the one the original's prod served then; 0 for none.
+        example: 82
+        type: integer
+      started_from:
+        description: |-
+          StartedFrom is whose files it started with: the original's prod or dev,
+          or empty.
+        enum:
+        - prod
+        - dev
+        - empty
+        example: prod
+        type: string
+      status:
+        enum:
+        - open
+        - released
+        - closed
+        example: open
+        type: string
+    type: object
+  site.BranchSummary:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      ended_at:
+        type: string
+      ended_by:
+        type: string
+      name:
+        example: marketing-2026
+        type: string
+      original:
+        example: marketing
+        type: string
+      original_id:
+        example: site_01J9
+        type: string
+      original_release:
+        example: 87
+        type: integer
+      owner_email:
+        example: jane@example.com
+        type: string
+      released:
+        description: |-
+          Released is the release of the branch that was released, and
+          OriginalRelease the release of the original it became.
+        example: 18
+        type: integer
+      releases:
+        description: |-
+          Releases is how many releases the branch has published since the copy
+          it started with.
+        example: 4
+        type: integer
+      start_release:
+        description: |-
+          StartRelease is the original's release it started from, or for an empty
+          branch the one the original's prod served then; 0 for none.
+        example: 82
+        type: integer
+      started_from:
+        description: |-
+          StartedFrom is whose files it started with: the original's prod or dev,
+          or empty.
+        enum:
+        - prod
+        - dev
+        - empty
+        example: prod
+        type: string
+      status:
+        enum:
+        - open
+        - released
+        - closed
+        example: open
+        type: string
+    type: object
   site.ContentFailure:
     properties:
       file:
@@ -20349,7 +20597,8 @@ definitions:
       detail:
         description: |-
           Detail is what a status change said: the offline message or the
-          redirect target (#2631, #2632); a rename's old name (#2630).
+          redirect target (#2631, #2632); a rename's old name (#2630); the branch
+          and its release for a branch released into the site (#2893).
         type: string
       environment:
         type: string
@@ -20846,6 +21095,12 @@ definitions:
     type: object
   site.Site:
     properties:
+      branch:
+        allOf:
+        - $ref: '#/definitions/site.Branch'
+        description: |-
+          Branch is what the site is a branch of (#2893), absent on a site that
+          is no branch, and on one whose original was deleted.
       created_at:
         type: string
       created_by:
@@ -20938,6 +21193,192 @@ definitions:
         example: marketing
         type: string
     type: object
+  sitebranch.Change:
+    properties:
+      here:
+        enum:
+        - changed
+        - unchanged
+        - missing
+        - still_here
+        - same
+        example: changed
+        type: string
+      path:
+        example: about.html
+        type: string
+      there:
+        enum:
+        - changed
+        - added
+        - removed
+        example: changed
+        type: string
+    type: object
+  sitebranch.Check:
+    properties:
+      branch:
+        type: string
+      branch_release:
+        description: 'BranchRelease is the release compared: what the branch''s dev
+          serves.'
+        example: 18
+        type: integer
+      changes:
+        description: |-
+          Changes are the files the original changed since the branch started.
+          Releasing replaces them with the branch's.
+        items:
+          $ref: '#/definitions/sitebranch.Change'
+        type: array
+      changes_total:
+        example: 3
+        type: integer
+      dev_release:
+        description: |-
+          DevRelease is the release of the original's dev when it is newer than
+          the one compared: work not promoted yet, which releasing the branch
+          replaces in dev.
+        example: 88
+        type: integer
+      missing_pages:
+        description: Missing are the original's pages the branch has no page or redirect
+          for.
+        items:
+          $ref: '#/definitions/sitebranch.MissingPage'
+        type: array
+      missing_total:
+        example: 2
+        type: integer
+      original:
+        type: string
+      original_environment:
+        example: prod
+        type: string
+      original_release:
+        example: 86
+        type: integer
+      start_release:
+        description: |-
+          StartRelease is the original's release the branch is compared from, and
+          OriginalRelease the one its OriginalEnvironment serves now.
+        example: 82
+        type: integer
+      started_at:
+        type: string
+    type: object
+  sitebranch.Closed:
+    properties:
+      branch:
+        type: string
+      original:
+        type: string
+      status:
+        example: closed
+        type: string
+    type: object
+  sitebranch.MissingPage:
+    properties:
+      left_gone:
+        description: LeftGone is true for a page a person chose to leave without one.
+        type: boolean
+      page:
+        example: /team/
+        type: string
+      redirect_to:
+        description: RedirectTo is the page suggested for it, "" when none fits.
+        example: /about/team/
+        type: string
+    type: object
+  sitebranch.PageRedirect:
+    properties:
+      page:
+        example: /team/
+        type: string
+      to:
+        example: /about/team/
+        type: string
+    type: object
+  sitebranch.Released:
+    properties:
+      address:
+        type: string
+      branch:
+        type: string
+      branch_release:
+        example: 18
+        type: integer
+      environment:
+        example: dev
+        type: string
+      original:
+        type: string
+      release:
+        description: |-
+          Release is the original's release it became, served in the original's
+          dev and nowhere else until it is promoted.
+        example: 87
+        type: integer
+      status:
+        example: released
+        type: string
+    type: object
+  sitebranch.Started:
+    properties:
+      address:
+        type: string
+      branch:
+        allOf:
+        - $ref: '#/definitions/site.Branch'
+        description: |-
+          Branch is what the site is a branch of (#2893), absent on a site that
+          is no branch, and on one whose original was deleted.
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      environments:
+        items:
+          $ref: '#/definitions/site.Environment'
+        type: array
+      folders_left_out:
+        description: |-
+          FoldersLeftOut are the folders the original serves that the branch does
+          not, since the person starting it cannot read them.
+        items:
+          type: string
+        type: array
+      id:
+        example: site_01J9
+        type: string
+      main_environment:
+        description: |-
+          MainEnvironment is the environment the main address,
+          <site>.<pages domain>, serves; "" is none, and the address answers not
+          found.
+        example: prod
+        type: string
+      media:
+        description: |-
+          Media is the resource folders the site serves at URL prefixes (#2591),
+          filled by a read of one site.
+        items:
+          $ref: '#/definitions/site.Mount'
+        type: array
+      name:
+        example: marketing
+        type: string
+      owner_email:
+        example: jane@example.com
+        type: string
+      release:
+        description: Release is its first release, 0 for an empty branch.
+        type: integer
+      updated_at:
+        type: string
+    type: object
   sitebuild.InputSize:
     properties:
       bytes:
@@ -21008,6 +21449,68 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  sitecapture.Account:
+    properties:
+      address:
+        description: |-
+          Address is where to sign in and confirm, "" when the environment has no
+          address.
+        example: https://orders--dev.pages.example.com/_auth/app/capture
+        type: string
+      confirmed:
+        description: |-
+          Confirmed is true once the caller confirmed their account, and Email,
+          Name and Issuer are that account's.
+        type: boolean
+      confirmed_at:
+        type: string
+      email:
+        example: pat@example.com
+        type: string
+      issuer:
+        example: https://login.example.com
+        type: string
+      name:
+        example: Pat Lee
+        type: string
+      needed:
+        description: |-
+          Needed is true for an environment that signs people in through its
+          application. The rest says nothing on any other.
+        type: boolean
+      signed_in:
+        description: |-
+          SignedIn is true while the account is signed in on the environment,
+          which a capture needs.
+        type: boolean
+    type: object
+  sitecapture.Picture:
+    properties:
+      height:
+        example: 5000
+        type: integer
+      page_height:
+        example: 14000
+        type: integer
+      page_width:
+        description: PageWidth and PageHeight are the whole page's at this size.
+        example: 390
+        type: integer
+      size:
+        example: phone
+        type: string
+      wider_than_screen:
+        type: boolean
+      width:
+        description: Width and Height are the picture's, in pixels.
+        example: 390
+        type: integer
+      "y":
+        description: Y is how far down the page the picture starts, in the page's
+          CSS pixels.
+        example: 5000
+        type: integer
     type: object
   sitecapture.Step:
     properties:
@@ -21994,6 +22497,12 @@ definitions:
         items:
           $ref: '#/definitions/site.Application'
         type: array
+      branch:
+        allOf:
+        - $ref: '#/definitions/site.Branch'
+        description: |-
+          Branch is what the site is a branch of (#2893), absent on a site that
+          is no branch, and on one whose original was deleted.
       created_at:
         type: string
       created_by:
@@ -27635,8 +28144,10 @@ paths:
       - Portal Assets
   /admin/audit/events:
     get:
-      description: Returns paginated audit events with optional filtering. total counts
-        matching events no further than 10,000; total_capped says it stopped there.
+      description: 'Returns paginated audit events with optional filtering. total
+        counts matching events no further than 10,000; total_capped says it stopped
+        there. Filters combine: an event matches all of them. A query parameter not
+        listed here answers 400 naming it.'
       parameters:
       - description: Filter by user ID
         in: query
@@ -27649,6 +28160,10 @@ paths:
       - description: Filter by toolkit kind (e.g. api, trino, s3, memory)
         in: query
         name: toolkit_kind
+        type: string
+      - description: Filter by connection, by its exact name
+        in: query
+        name: connection
         type: string
       - description: Filter by event source (e.g. mcp)
         in: query
@@ -27669,6 +28184,11 @@ paths:
         in: query
         name: success
         type: boolean
+      - description: Events with this text, in any case, in their user ID, tool name,
+          toolkit kind, connection, persona, error message or purpose
+        in: query
+        name: search
+        type: string
       - description: Events after this time (RFC 3339)
         in: query
         name: start_time
@@ -27700,6 +28220,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/auditapi.auditEventResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
           description: Internal Server Error
           schema:
@@ -27726,6 +28250,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/audit.Event'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "404":
           description: Not Found
           schema:
@@ -27743,9 +28271,9 @@ paths:
   /admin/audit/events/filters:
     get:
       description: Returns the distinct values present in the audit log for each filter
-        dropdown (user IDs, tool names, toolkit kinds, sources, and event kinds),
-        sorted alphabetically, plus a user ID to email map for display labels. The
-        event kinds it returns are the ones this deployment has actually produced,
+        dropdown (user IDs, tool names, toolkit kinds, connections, sources, and event
+        kinds), sorted alphabetically, plus a user ID to email map for display labels.
+        The event kinds it returns are the ones this deployment has actually produced,
         which is what the event_kind filter on the other audit endpoints should be
         driven from.
       parameters:
@@ -27764,6 +28292,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/auditapi.auditFiltersResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "500":
           description: Internal Server Error
           schema:
@@ -34914,6 +35446,61 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Set the embed hosts
+      tags:
+      - Settings
+  /admin/settings/file-scan:
+    get:
+      description: Returns the address, timeout and size limit of the file scanner
+        this deployment sends files to (#3032), and whether it answers now.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/filescan.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get the file scanner settings
+      tags:
+      - Settings
+    put:
+      consumes:
+      - application/json
+      description: Replaces the file scanner's settings. The address is a host and
+        port where clamd listens; an empty one turns scanning off. A timeout_seconds
+        or max_bytes of 0 is the default. The answer says whether the scanner answers.
+      parameters:
+      - description: The settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/filescan.Settings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/filescan.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set the file scanner settings
       tags:
       - Settings
   /admin/settings/general-feedback:
@@ -49756,6 +50343,339 @@ paths:
       summary: Give someone access
       tags:
       - Sites
+  /portal/sites/{site}/branch/check:
+    get:
+      description: 'For someone who manages the branch: the files the original''s
+        releases changed, added or removed since the branch started, each with how
+        the branch holds it, and the pages the original serves that the branch neither
+        has nor redirects, each with a redirect suggested. Source files are compared
+        for someone who manages the original too, the files it serves for anyone else.
+        At most 500 of each are listed; the totals count every one.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitebranch.Check'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Compare a branch with its original
+      tags:
+      - Sites
+  /portal/sites/{site}/branch/close:
+    post:
+      description: 'Ends a branch without releasing it. The original is not changed,
+        and the branch is read-only from then on: its files and releases are kept
+        until it is deleted.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitebranch.Closed'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Close a branch
+      tags:
+      - Sites
+  /portal/sites/{site}/branch/left-gone:
+    put:
+      consumes:
+      - application/json
+      description: Records that a page the original serves is left without a redirect
+        on the branch, or takes that back. It stays in the check, marked.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: The page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/branchhttp.LeftGoneBody'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Leave a missing page without a redirect
+      tags:
+      - Sites
+  /portal/sites/{site}/branch/redirects:
+    post:
+      consumes:
+      - application/json
+      description: Publishes a release into the branch's dev whose _redirects file
+        sends each page given to another, before the rules it had.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: The redirects
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/branchhttp.RedirectsBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitesvc.Published'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Redirect a branch's missing pages
+      tags:
+      - Sites
+  /portal/sites/{site}/branch/release:
+    post:
+      consumes:
+      - application/json
+      description: Makes a release of the branch a release of its original, with the
+        same files and the branch's redirects, in the original's dev. Needs manage
+        access to both sites. The original's other environments serve what they served
+        until the release is promoted, and its name, domains, access, folders and
+        application are unchanged. The branch is read-only from then on.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: The release
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/branchhttp.ReleaseBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitebranch.Released'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Release a branch into its original
+      tags:
+      - Sites
+  /portal/sites/{site}/branches:
+    get:
+      description: 'The branches started from the site, newest first, for someone
+        who manages it: each one''s name, owner, what it started from, how many releases
+        it has published since, and for a released or closed one when and by whom.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/branchhttp.List'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: A site's branches
+      tags:
+      - Sites
+    post:
+      consumes:
+      - application/json
+      description: Creates a site that is a branch of this one, for someone who manages
+        it, whose persona must hold manage_site. Its first release is a copy of the
+        files this site serves in prod (the default) or dev; empty starts it with
+        none. The caller owns it, and this site's access, domains and application
+        are not copied. Resource folders the caller cannot read are left out and named.
+        A branch cannot be branched.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: The branch
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/branchhttp.StartBody'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/sitebranch.Started'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Start a branch of a site
+      tags:
+      - Sites
   /portal/sites/{site}/compare:
     get:
       description: The files changed, added and removed and the redirects added and
@@ -50115,16 +51035,22 @@ paths:
     post:
       consumes:
       - application/json
-      description: Draws a page as the caller sees it and returns its picture, with
+      description: 'Draws a page as the caller sees it and returns its picture, with
         the files that did not load and whether the page is wider than the screen.
-        size is phone (390 px) or desktop (1280 px, the default); full_page captures
-        the page down to 5000 px. color_scheme draws it light or dark; clip_selector
-        or clip crops the picture to an element or a region; output_width, format
-        (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill,
-        click and wait_for) are taken on the page before the picture, and a fill's
-        text is never stored or logged. A step or clip_selector that matches nothing
-        is refused naming it. The page's application endpoints run with every write
-        refused. A caller may capture 10 pages a minute.
+        size is phone (390 px), tablet (820 px) or desktop (1280 px, the default);
+        sizes, in its place, draws the page once at each size listed. full_page captures
+        the whole page: one longer than 5000 px comes as several pictures in pictures,
+        at most 20 in all, each with the y it starts at, and it is refused with clip
+        or clip_selector. An environment that signs people in through its application
+        is drawn as the account the caller confirmed there (capture-account), while
+        it is signed in, and is refused otherwise with the address to sign in at.
+        color_scheme draws it light or dark; clip_selector or clip crops the picture
+        to an element or a region; output_width, format (png, jpeg, webp) and quality
+        set the picture; steps (at most 10 of fill, click and wait_for) are taken
+        on the page before the picture, and a fill''s text is never stored or logged.
+        A step or clip_selector that matches nothing is refused naming it. The page''s
+        application endpoints run with every write refused. A caller may capture 10
+        pages a minute.'
       parameters:
       - description: Site name or id
         in: path
@@ -50169,6 +51095,78 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Capture a page of a site environment
+      tags:
+      - Sites
+  /portal/sites/{site}/environments/{name}/capture-account:
+    delete:
+      description: Removes the caller's own confirmation; their captures of the environment
+        are refused until they confirm an account again. The account's sign-in on
+        the environment is left as it is.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: name
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Forget the application account the caller confirmed
+      tags:
+      - Sites
+    get:
+      description: 'For an environment that signs people in through its application
+        (access: application): whether the caller confirmed which account there is
+        theirs, which one, whether it is signed in now, and the address where they
+        sign in and confirm it. Captures need a confirmed account that is signed in.
+        It is the caller''s own: another person''s is never shown. needed is false
+        for any other environment.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitecapture.Account'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: The application account the caller's captures are drawn as
       tags:
       - Sites
   /portal/sites/{site}/environments/{name}/tile:

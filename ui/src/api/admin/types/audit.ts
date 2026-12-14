@@ -125,6 +125,7 @@ export interface AuditFiltersResponse {
   users: string[];
   tools: string[];
   toolkit_kinds: string[];
+  connections: string[];
   sources: string[];
   user_labels?: Record<string, string>;
 }

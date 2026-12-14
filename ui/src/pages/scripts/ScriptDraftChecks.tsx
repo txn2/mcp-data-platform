@@ -182,6 +182,21 @@ function Findings({ findings }: { findings: ScriptFinding[] }) {
   );
 }
 
+// DryRunMetrics is what a draft cost, and the environment it ran in.
+function DryRunMetrics({ result }: { result: ScriptDryRun }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+      <Metric label="Steps" value={result.metrics.steps} />
+      <Metric label="Duration" value={`${result.metrics.duration_ms} ms`} />
+      <Metric label="Queries" value={result.metrics.queries} />
+      <Metric label="Outputs" value={result.outputs.length} />
+      {result.environment && (
+        <Metric label="Environment" value={result.environment} />
+      )}
+    </dl>
+  );
+}
+
 // DryRunReport is what happened when the author ran the edit. A failed run is
 // reported with the same fields a successful one is: the log is the whole
 // reason to have run it.
@@ -206,12 +221,7 @@ export function DryRunReport({ result }: { result: ScriptDryRun }) {
         </Alert>
       )}
 
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
-        <Metric label="Steps" value={result.metrics.steps} />
-        <Metric label="Duration" value={`${result.metrics.duration_ms} ms`} />
-        <Metric label="Queries" value={result.metrics.queries} />
-        <Metric label="Outputs" value={result.outputs.length} />
-      </dl>
+      <DryRunMetrics result={result} />
 
       <StepsByFunction rows={result.steps_by_function} />
 

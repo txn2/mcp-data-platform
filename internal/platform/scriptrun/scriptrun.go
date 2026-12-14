@@ -65,6 +65,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpace"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptprofile"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptscan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttx"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
@@ -320,6 +321,9 @@ type Options struct {
 	// Tokens answers platform.mint_token, verify_token and decrypt in a run
 	// (#2175, #2179); nil refuses them. A test answers them from its recording.
 	Tokens scripttoken.Caller
+	// Scanner answers platform.scan in a run (#3032); nil is a deployment
+	// with no file scanner set. A test answers it from its recording.
+	Scanner scriptscan.Scanner
 	// Call is the tool call a handler run was given (#2436, #2635), handed
 	// to the script as run.call; nil, run.call is None.
 	Call map[string]any
@@ -797,6 +801,7 @@ func predeclared(host *hostState) starlark.StringDict {
 	minted := scripttoken.Recorded(&host.opts.OnCall)
 	clock := host.clock()
 	tokens := scripttoken.Host{Ctx: host.ctx, Testing: host.opts.Test != nil, Replay: host.opts.Caller, Live: host.opts.Tokens, Record: host.opts.OnCall, Minted: minted.Add}
+	scans := scriptscan.Host{Ctx: host.ctx, Testing: host.opts.Test != nil, Calls: host.opts.Caller, Scanner: host.opts.Scanner, Record: host.opts.OnCall}
 	env := starlark.StringDict{
 		platformName: &starlarkstruct.Module{
 			Name: platformName,
@@ -824,6 +829,7 @@ func predeclared(host *hostState) starlark.StringDict {
 				"verify_token":     starlark.NewBuiltin(scripttoken.CapabilityVerify, host.guarded(tokens.Verify)),
 				"decrypt":          starlark.NewBuiltin(scripttoken.CapabilityDecrypt, host.guarded(tokens.Decrypt)),
 				"read_resource":    starlark.NewBuiltin(scriptres.CapabilityRead, host.guarded(scriptres.Read(host.invokeRaw))),
+				"scan":             starlark.NewBuiltin(scriptscan.Capability, host.guarded(scans.Scan)),
 				"allow":            starlark.NewBuiltin(scriptdecide.CapabilityAllow, scriptdecide.Allow),
 				"deny":             starlark.NewBuiltin(scriptdecide.CapabilityDeny, scriptdecide.Deny),
 				"require_approval": starlark.NewBuiltin(scriptdecide.CapabilityRequireApproval, scriptdecide.RequireApproval),

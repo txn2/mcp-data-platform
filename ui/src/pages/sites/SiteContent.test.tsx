@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { setCaptureAccount } from "@/mocks/handlers/siteOps";
 import { resetSitesMock } from "@/mocks/handlers/sites";
 import { renderWithQuery, signIn } from "@/test/applicationHarness";
 import { SiteDetailPage } from "./SiteDetailPage";
@@ -154,8 +155,96 @@ describe("capturing a page", () => {
   });
 
   it("names a picture after its page", () => {
-    const shot = { path: "/?q=1", size: "desktop", image: "data:image/jpeg;base64,x" } as Parameters<typeof captureName>[2];
-    expect(captureName("news", "dev", shot)).toBe("news-dev-home-desktop.jpg");
+    const shot = { size: "desktop" as const, image: "data:image/jpeg;base64,x" };
+    expect(captureName("news", "dev", "/?q=1", shot)).toBe("news-dev-home-desktop.jpg");
+    expect(captureName("news", "dev", "/?q=1", shot, 2)).toBe("news-dev-home-desktop-2.jpg");
+  });
+});
+
+describe("several pictures of a page", () => {
+  async function open() {
+    const { sent } = environments();
+    fireEvent.click(within(await screen.findByTestId("env-prod")).getByRole("button", { name: "Capture" }));
+    return { sent, dialog: await screen.findByRole("dialog", { name: "Capture a page of prod" }) };
+  }
+  const capture = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Capture" }));
+
+  it("draws every screen in one capture", async () => {
+    const { sent, dialog } = await open();
+    fireEvent.click(within(dialog).getByRole("button", { name: "All three" }));
+    capture(dialog);
+    const shot = await within(dialog).findByTestId("captured");
+    expect(sent.filter((r) => r.path.endsWith("/capture")).map((r) => r.body)).toEqual([{ path: "/", sizes: ["phone", "tablet", "desktop"], full_page: false }]);
+    expect(within(shot).getAllByRole("img")).toHaveLength(3);
+    expect(within(within(shot).getByTestId("picture-tablet-1")).getByRole("link", { name: "Download" })).toHaveAttribute("download", "marketing-prod-home-tablet.png");
+    expect(shot).toHaveTextContent("It is 612 px wide on a 390 px phone.");
+    expect(shot).not.toHaveTextContent("820 px tablet.");
+  });
+
+  it("shows a long page's pictures in order down the page", async () => {
+    const { dialog } = await open();
+    fireEvent.change(within(dialog).getByLabelText("Path"), { target: { value: "/long/" } });
+    fireEvent.click(within(dialog).getByLabelText("Full page"));
+    capture(dialog);
+    const shot = await within(dialog).findByTestId("captured");
+    expect(within(shot).getAllByRole("img").map((i) => i.getAttribute("alt"))).toEqual([
+      "/long/ of prod, phone", "/long/ of prod, phone, from 5000 px down", "/long/ of prod, phone, from 10000 px down",
+    ]);
+    expect(within(within(shot).getByTestId("picture-phone-3")).getByRole("link", { name: "Download" })).toHaveAttribute("download", "marketing-prod-long-phone-3.png");
+  });
+
+  it("sends no full page with one element or area", async () => {
+    const { sent, dialog } = await open();
+    fireEvent.click(within(dialog).getByLabelText("Full page"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "One element" }));
+    expect(within(dialog).getByLabelText("Full page")).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("CSS selector"), { target: { value: ".hero" } });
+    capture(dialog);
+    await within(dialog).findByTestId("captured");
+    expect(sent.find((r) => r.path.endsWith("/capture"))?.body).toEqual({ path: "/", size: "phone", full_page: false, clip_selector: ".hero" });
+  });
+});
+
+describe("the application account a capture is drawn as", () => {
+  const address = "https://marketing.pages.example.net/_auth/app/capture";
+  async function open(account?: Parameters<typeof setCaptureAccount>[0]) {
+    setCaptureAccount(account);
+    const { sent } = environments();
+    fireEvent.click(within(await screen.findByTestId("env-prod")).getByRole("button", { name: "Capture" }));
+    return { sent, dialog: await screen.findByRole("dialog", { name: "Capture a page of prod" }) };
+  }
+  afterEach(() => setCaptureAccount());
+
+  it("links to where one is confirmed, and shows the refusal of a capture without it", async () => {
+    const { dialog } = await open({ needed: true, address });
+    const panel = await within(dialog).findByTestId("capture-account");
+    expect(panel).toHaveTextContent("prod signs people in through its application");
+    expect(within(panel).getByRole("link", { name: "Sign in and confirm" })).toHaveAttribute("href", address);
+    expect(within(panel).queryByRole("button", { name: "Stop using this account" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Capture" }));
+    expect(await within(dialog).findByTestId("capture-refused")).toHaveTextContent(address);
+  });
+
+  it("names the confirmed account and removes it", async () => {
+    const { sent, dialog } = await open({ needed: true, confirmed: true, signed_in: true, email: "dana@partner.example", address });
+    const panel = await within(dialog).findByTestId("capture-account");
+    expect(panel).toHaveTextContent("Drawn as dana@partner.example, your account in this application.");
+    fireEvent.click(within(panel).getByRole("button", { name: "Stop using this account" }));
+    await waitFor(() => expect(within(dialog).getByTestId("capture-account")).toHaveTextContent("confirm your account"));
+    expect(sent.filter((r) => r.method === "DELETE").map((r) => r.path)).toEqual(["/api/v1/portal/sites/marketing/environments/prod/capture-account"]);
+  });
+
+  it("says when the confirmed account is signed out", async () => {
+    const { dialog } = await open({ needed: true, confirmed: true, email: "dana@partner.example", address });
+    const panel = await within(dialog).findByTestId("capture-account");
+    expect(panel).toHaveTextContent("dana@partner.example is not signed in");
+    expect(within(panel).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", address);
+  });
+
+  it("shows nothing where the platform signs people in", async () => {
+    const { sent, dialog } = await open();
+    await waitFor(() => expect(sent.some((r) => r.path.endsWith("/capture-account"))).toBe(true));
+    expect(within(dialog).queryByTestId("capture-account")).toBeNull();
   });
 });
 

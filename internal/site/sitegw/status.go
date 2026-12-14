@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -99,8 +100,16 @@ var offlinePage = template.Must(template.New("offline").Parse(pageHead + `<style
 // script. The run's caller is marked eprun.AuthTypeSiteTile, which its audit
 // row records, and the request's application cookies are withheld. Nothing is
 // counted as the site's traffic.
+//
+// A page captured on an environment opened to its application's people is
+// drawn as the person the capture names (#3006): /_viewer names them, and an
+// endpoint answering the application's people runs as them, read from the
+// request's context alone.
 func (g *Gateway) Tile(w http.ResponseWriter, r *http.Request, route *site.Route, owner *epform.Viewer) {
+	person := appidentity.Captured(r.Context(), route.PartOfID, route.PartOfEnvironment)
 	switch {
+	case r.URL.Path == pathViewer && person != nil:
+		writeAppViewer(w, person)
 	case r.URL.Path == pathViewer:
 		writeSiteViewer(w, owner)
 	case strings.HasPrefix(r.URL.Path, prefixEP):

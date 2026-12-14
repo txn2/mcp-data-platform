@@ -57,6 +57,7 @@ type auditFiltersResponse struct {
 	Tools        []string          `json:"tools" example:"trino_query,search,s3_list"`
 	ToolkitKinds []string          `json:"toolkit_kinds" example:"api,trino,s3,memory"`
 	Sources      []string          `json:"sources" example:"mcp,rest,admin"`
+	Connections  []string          `json:"connections" example:"warehouse,crm-api"`
 	EventKinds   []string          `json:"event_kinds" example:"admin,mcp_tool_call,apigateway_invoke,prompt_serve,resource_read,resource_move,script_run,endpoint_request,form_decrypt"`
 	UserLabels   map[string]string `json:"user_labels,omitempty"`
 }
@@ -75,21 +76,24 @@ const (
 	colToolkitKind    = "toolkit_kind"
 	colSource         = "source"
 	colEventKind      = "event_kind"
+	colConnection     = "connection"
 )
 
 // listAuditEvents handles GET /api/v1/admin/audit/events.
 //
 // @Summary      List audit events
-// @Description  Returns paginated audit events with optional filtering. total counts matching events no further than 10,000; total_capped says it stopped there.
+// @Description  Returns paginated audit events with optional filtering. total counts matching events no further than 10,000; total_capped says it stopped there. Filters combine: an event matches all of them. A query parameter not listed here answers 400 naming it.
 // @Tags         Audit
 // @Produce      json
 // @Param        user_id       query  string  false  "Filter by user ID"
 // @Param        tool_name     query  string  false  "Filter by tool name"
 // @Param        toolkit_kind  query  string  false  "Filter by toolkit kind (e.g. api, trino, s3, memory)"
+// @Param        connection    query  string  false  "Filter by connection, by its exact name"
 // @Param        source        query  string  false  "Filter by event source (e.g. mcp)"
 // @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
 // @Param        session_id    query  string  false  "Filter by MCP session ID"
 // @Param        success       query  boolean false  "Filter by success/failure"
+// @Param        search        query  string  false  "Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose"
 // @Param        start_time    query  string  false  "Events after this time (RFC 3339)"
 // @Param        end_time      query  string  false  "Events before this time (RFC 3339)"
 // @Param        sort_by       query  string  false  "Sort column (default: timestamp)"
@@ -97,23 +101,28 @@ const (
 // @Param        page          query  integer false  "Page number, 1-based (default: 1)"
 // @Param        per_page      query  integer false  "Results per page (default: 50)"
 // @Success      200  {object}  auditEventResponse
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/audit/events [get]
 func (h *handler) listAuditEvents(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if !accepts(w, q, eventParams) {
+		return
+	}
 	filter := audit.QueryFilter{
 		UserID:      q.Get(colUserID),
 		ToolName:    q.Get(colToolName),
 		ToolkitKind: q.Get(colToolkitKind),
+		Connection:  q.Get(colConnection),
 		Source:      q.Get(colSource),
 		EventKind:   q.Get(colEventKind),
 		SessionID:   q.Get("session_id"),
 		Search:      q.Get("search"),
 		SortBy:      q.Get("sort_by"),
-		StartTime:   httpjson.ParseTimeParam(q, "start_time"),
-		EndTime:     httpjson.ParseTimeParam(q, "end_time"),
+		StartTime:   httpjson.ParseTimeParam(q, paramStartTime),
+		EndTime:     httpjson.ParseTimeParam(q, paramEndTime),
 	}
 
 	if order := audit.SortOrder(q.Get("sort_order")); order == audit.SortAsc || order == audit.SortDesc {
@@ -163,23 +172,39 @@ func (h *handler) listAuditEvents(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// named is values without the empty one, which an event that has none stores
+// and no filter can choose. It is never nil: the dropdowns expect an array.
+func named(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // listAuditEventFilters handles GET /api/v1/admin/audit/events/filters.
 //
 // @Summary      Get audit event filter values
-// @Description  Returns the distinct values present in the audit log for each filter dropdown (user IDs, tool names, toolkit kinds, sources, and event kinds), sorted alphabetically, plus a user ID to email map for display labels. The event kinds it returns are the ones this deployment has actually produced, which is what the event_kind filter on the other audit endpoints should be driven from.
+// @Description  Returns the distinct values present in the audit log for each filter dropdown (user IDs, tool names, toolkit kinds, connections, sources, and event kinds), sorted alphabetically, plus a user ID to email map for display labels. The event kinds it returns are the ones this deployment has actually produced, which is what the event_kind filter on the other audit endpoints should be driven from.
 // @Tags         Audit
 // @Produce      json
 // @Param        start_time  query  string  false  "Events after this time (RFC 3339)"
 // @Param        end_time    query  string  false  "Events before this time (RFC 3339)"
 // @Success      200  {object}  auditFiltersResponse
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/audit/events/filters [get]
 func (h *handler) listAuditEventFilters(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	startTime := httpjson.ParseTimeParam(q, "start_time")
-	endTime := httpjson.ParseTimeParam(q, "end_time")
+	if !accepts(w, q, filterParams) {
+		return
+	}
+	startTime := httpjson.ParseTimeParam(q, paramStartTime)
+	endTime := httpjson.ParseTimeParam(q, paramEndTime)
 
 	// One distinct query per filter dropdown, in this order: the first
 	// failure decides the response, so the messages stay tied to their
@@ -193,6 +218,7 @@ func (h *handler) listAuditEventFilters(w http.ResponseWriter, r *http.Request) 
 		{colUserID, "failed to query distinct users", &resp.Users},
 		{colToolName, "failed to query distinct tools", &resp.Tools},
 		{colToolkitKind, "failed to query distinct toolkit kinds", &resp.ToolkitKinds},
+		{colConnection, "failed to query distinct connections", &resp.Connections},
 		{colSource, "failed to query distinct sources", &resp.Sources},
 		{colEventKind, "failed to query distinct event kinds", &resp.EventKinds},
 	}
@@ -202,11 +228,7 @@ func (h *handler) listAuditEventFilters(w http.ResponseWriter, r *http.Request) 
 			httpjson.WriteError(w, http.StatusInternalServerError, c.errMsg)
 			return
 		}
-		// A nil slice marshals to null; the dropdowns expect an empty array.
-		if values == nil {
-			values = []string{}
-		}
-		*c.dest = values
+		*c.dest = named(values)
 	}
 
 	// Fetch user_id → user_email mapping for display labels. Non-fatal:
@@ -226,12 +248,16 @@ func (h *handler) listAuditEventFilters(w http.ResponseWriter, r *http.Request) 
 // @Produce      json
 // @Param        id  path  string  true  "Audit event ID"
 // @Success      200  {object}  audit.Event
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/audit/events/{id} [get]
 func (h *handler) getAuditEvent(w http.ResponseWriter, r *http.Request) {
+	if !accepts(w, r.URL.Query(), nil) {
+		return
+	}
 	id := r.PathValue(pathParamID)
 	filter := audit.QueryFilter{ID: id, Limit: 1}
 	events, err := h.cfg.Events.Query(r.Context(), filter)
@@ -272,8 +298,8 @@ func (h *handler) getAuditStats(w http.ResponseWriter, r *http.Request) {
 		ToolkitKind: q.Get(colToolkitKind),
 		Source:      q.Get(colSource),
 		EventKind:   q.Get(colEventKind),
-		StartTime:   httpjson.ParseTimeParam(q, "start_time"),
-		EndTime:     httpjson.ParseTimeParam(q, "end_time"),
+		StartTime:   httpjson.ParseTimeParam(q, paramStartTime),
+		EndTime:     httpjson.ParseTimeParam(q, paramEndTime),
 	}
 
 	total, err := h.cfg.Events.Count(r.Context(), baseFilter)

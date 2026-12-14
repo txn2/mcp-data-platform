@@ -65,6 +65,43 @@ type Resolver interface {
 	ForScript(ctx context.Context, scriptID, env string) (*Script, error)
 }
 
+// DraftResolver resolves the environment a draft runs in (#3068): the first
+// one (First) of the application holding its script, or of the application it
+// names when the script is not yet a part of one.
+type DraftResolver interface {
+	Resolver
+	// ForApplication is an environment of an application: its name and its
+	// variables, with no script version. ErrNoEnvironment when it has none
+	// by that name.
+	ForApplication(ctx context.Context, applicationID, env string) (*Script, error)
+}
+
+// ForDraft is the environment a draft of scriptID runs in and its variables:
+// the first of the application it names, else of the one holding the script.
+// A draft outside any application, and one in an application with no
+// environments, runs in none.
+func ForDraft(ctx context.Context, r DraftResolver, scriptID, applicationID string) (name string, vars map[string]string, err error) {
+	var res *Script
+	switch {
+	case r == nil || (scriptID == "" && applicationID == ""):
+		return "", nil, nil
+	case applicationID != "":
+		res, err = r.ForApplication(ctx, applicationID, First)
+	default:
+		res, err = r.ForScript(ctx, scriptID, First)
+	}
+	if errors.Is(err, ErrNoEnvironment) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: %w", ErrRead, err) //nolint:revive // begins with the error it wraps
+	}
+	if !res.OK {
+		return "", nil, nil
+	}
+	return res.Environment, res.Variables, nil
+}
+
 // RunVersionIn is the version a run of sc in env executes. The last
 // environment, named "" or by name, runs the script's released version or
 // else its newest, unless it runs released versions alone. That environment, and any

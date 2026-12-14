@@ -8,7 +8,6 @@ package scriptsession
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/inprocess"
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/mcpobs"
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 )
@@ -102,6 +102,7 @@ func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[stri
 	if err != nil {
 		return nil, fmt.Errorf("calling %s: %w", name, err)
 	}
+	jsonnum.Plain(res.StructuredContent)
 	if res.IsError {
 		return nil, refusalError(res)
 	}
@@ -119,8 +120,7 @@ func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[stri
 	// script "the tool returned an error with no details" as data it will then
 	// log or act on.
 	text := textOf(res)
-	var parsed map[string]any
-	if err := json.Unmarshal([]byte(text), &parsed); err == nil {
+	if parsed, err := jsonnum.Unmarshal([]byte(text)); err == nil {
 		return parsed, nil
 	}
 	// Anything else — plain prose, a JSON array, a gateway-proxied upstream

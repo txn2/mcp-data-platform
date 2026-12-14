@@ -83,7 +83,7 @@ func (h *Handle) publishToPeople(ctx context.Context, input notifyInput, names [
 	}
 	result.Access = mode
 	if who.withheld != nil {
-		result.Detail += "; nobody was given access: " + who.withheld.Error()
+		result.Detail = fmt.Sprintf("%s; nobody was given access: %v", result.Detail, who.withheld)
 	}
 	return toolkit.JSONResult(result), nil, nil
 }

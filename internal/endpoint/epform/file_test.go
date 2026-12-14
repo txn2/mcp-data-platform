@@ -140,6 +140,7 @@ func TestValidate_FileFields(t *testing.T) {
 		"wildcard type":    {Field{Name: "f", Type: TypeFile, MaxLength: 1, MaxFiles: 1, MaxBytes: 1, Accept: []string{"*/*"}}, `accept "*/*"`},
 		"params":           {Field{Name: "f", Type: TypeFile, MaxLength: 1, MaxFiles: 1, MaxBytes: 1, Accept: []string{"text/plain; charset=utf-8"}}, "accept"},
 		"too many accepts": {Field{Name: "f", Type: TypeFile, MaxLength: 1, MaxFiles: 1, MaxBytes: 1, Accept: append(make([]string, maxAccept), "image/png")}, "more than 50 types"},
+		"text with a scan": {Field{Name: "f", Type: TypeText, MaxLength: 10, Scan: true}, "a file field's"},
 		"text with bounds": {Field{Name: "f", Type: TypeText, MaxLength: 10, MaxFiles: 2}, "a file field's"},
 	} {
 		t.Run(name, func(t *testing.T) {

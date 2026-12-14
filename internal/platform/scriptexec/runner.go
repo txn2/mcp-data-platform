@@ -13,11 +13,13 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptincident"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptopts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -82,6 +84,7 @@ type runner struct {
 	lineage *sqllineage.Scripts
 	// tokens answers platform.mint_token and platform.verify_token (#2175).
 	tokens       *scripttoken.Issuer
+	scanner      *filescan.Scanner
 	environments appenv.Resolver // #2696; nil runs outside any
 	access       AccessChecker   // #2269; nil runs every run
 }
@@ -93,7 +96,7 @@ func newRunner(runs script.RunStore, cfg Config) *runner {
 		audit: cfg.Audit, destinations: cfg.Destinations, subjects: cfg.Subjects,
 		portalURL: cfg.PortalURL, limits: cfg.Limits.WithDefaults(),
 		reportEvery: liveReportEvery, recordings: cfg.Recordings, libraries: cfg.libraries(), sources: cfg.Sources,
-		lineage: cfg.Lineage, tokens: cfg.Tokens, environments: cfg.Environments, access: cfg.Access,
+		lineage: cfg.Lineage, tokens: cfg.Tokens, scanner: cfg.Scanner, environments: cfg.Environments, access: cfg.Access,
 	}
 }
 
@@ -149,39 +152,42 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 	}
 	defer cleanup()
 
-	opts := scriptrun.RunLimits(r.limits)
-	opts.Source = v.Source
-	opts.ClampStatementTimeout = v.PredatesStatementCap
-	opts.Name = sc.Name
-	opts.RunID = run.ID
-	// The fire time is what the run was created to compute against, not the
-	// moment a worker got to it and not the moment it became due again after a
-	// retry. A run delayed either way must produce the same report it would have
-	// produced on time, or the delay would silently change the answer.
-	opts.FireTime = run.FireTime.UTC()
-	opts.Params = run.Params
-	// The state as the run's own row recorded it, when the run was created or,
-	// for one that waited its turn, claimed (#1537, #2913): a run executes against what it recorded, never against a fresh
-	// read, so a reset between creation and execution fails the run at its
-	// write instead of silently changing what it computed.
-	opts.State = run.StateRead
-	// The event an event run was enqueued for (#2332), from its own row.
-	opts.Event = run.Event
-	// The call a watch run was queued for (#2635).
-	opts.Call = run.Call
-	if opts.Environment, opts.Variables, err = appenv.ForRun(ctx, r.environments, run); err != nil {
+	// Read when the run executes, so a variable changed since it was queued is
+	// the one it sees (#2696).
+	environment, variables, err := appenv.ForRun(ctx, r.environments, run)
+	if err != nil {
 		if errors.Is(err, appenv.ErrNotReleased) {
 			return *terminal("Not run: "+err.Error(), runstate.CauseRefused)
 		}
-		return *retryable("reading the run's environment " + run.Environment + " failed: " + err.Error()) // #2696
+		return *retryable("reading the run's environment " + run.Environment + " failed: " + err.Error())
 	}
+	opts, err := scriptopts.Compose(scriptrun.RunLimits(r.limits), scriptopts.Execution{
+		Source: v.Source, Name: sc.Name, RunID: run.ID,
+		// The fire time is what the run was created to compute against, not the
+		// moment a worker got to it and not the moment it became due again after
+		// a retry. A run delayed either way must produce the same report it would
+		// have produced on time, or the delay would silently change the answer.
+		FireTime: run.FireTime, Params: run.Params,
+		// The state as the run's own row recorded it, when the run was created
+		// or, for one that waited its turn, claimed (#1537, #2913): a run
+		// executes against what it recorded, never against a fresh read, so a
+		// reset between creation and execution fails the run at its write
+		// instead of silently changing what it computed.
+		State: run.StateRead, Caller: caller, Destinations: r.destinations,
+		Environment: scriptopts.In(environment, variables), Writes: scriptrun.WritesMade, Scanner: r.scanner,
+	})
+	if err != nil {
+		return *terminal(err.Error(), runstate.CausePlatform)
+	}
+	opts.ClampStatementTimeout = v.PredatesStatementCap
+	// The event an event run was enqueued for (#2332), and the call a watch run
+	// was queued for (#2635), from the run's own row.
+	opts.Event, opts.Call = run.Event, run.Call
 	finish, err := integration.Prepare(run.Trigger, &opts) // an integration's run calls its operation's function (#2659)
 	if err != nil {
 		return *terminal(err.Error(), runstate.CausePlatform)
 	}
-	opts.Caller = caller
 	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: sc.ID}, v.AuthorRoles)
-	opts.Destinations = r.destinations
 	if opts.Libraries, err = r.librariesFor(ctx, v); err != nil {
 		return *retryable("reading the files the version loads failed: " + err.Error())
 	}

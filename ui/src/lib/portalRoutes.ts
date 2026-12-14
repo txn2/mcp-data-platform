@@ -19,7 +19,7 @@ import { SETTINGS_SECTIONS } from "@/pages/settings/settingsSections";
 const ADMIN_PREFIX = "/admin";
 
 /** SITE_TABS are a site's tabs (#2559, #2590), in the order its page shows them. */
-export const SITE_TABS = ["environments", "files", "media", "releases", "traffic", "access", "domains", "history"] as const;
+export const SITE_TABS = ["environments", "files", "media", "releases", "branches", "release", "traffic", "access", "domains", "history"] as const;
 
 /**
  * SITE_ROUTES are the Sites section's detail addresses: a site with one of its

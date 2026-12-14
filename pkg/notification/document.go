@@ -82,6 +82,10 @@ type Attachment struct {
 	// Preview, with AssetID, sends the asset's light tile image instead of
 	// its content: what a chat reader sees of a report before opening it.
 	Preview bool `json:"preview,omitempty"`
+	// Scan has the deployment's file scanner check the file when the message
+	// is queued and again when it is delivered (#3032). A message with a file
+	// it does not find clean is not sent.
+	Scan bool `json:"scan,omitempty"`
 	// Name is the file name the reader sees.
 	Name string `json:"name,omitempty"`
 	// Link is where a reader opens the asset or resource, used in place of

@@ -5,7 +5,7 @@ import type { AuditFiltersResponse } from "@/api/admin/types";
 import { principalOptions } from "@/lib/formatUser";
 import { sortNames } from "@/lib/sortByName";
 
-// EventFilters is the events table's facet bar: free-text search, the five
+// EventFilters is the events table's facet bar: free-text search, the seven
 // dimensions the audit index is queryable on, and the export of whatever the
 // filters currently select. Extracted from EventsTab.tsx (#1207).
 
@@ -18,8 +18,14 @@ export interface EventFilterState {
   userId: string;
   toolName: string;
   toolkitKind: string;
+  connection: string;
   source: string;
   success: string;
+}
+
+/** A facet's options: the unfiltered choice, then its values by name. */
+function facetOptions(all: string, values: string[] = []) {
+  return [{ value: "", label: all }, ...sortNames(values).map((v) => ({ value: v, label: v }))];
 }
 
 export function EventFilters({
@@ -60,30 +66,28 @@ export function EventFilters({
         label="Filter by tool"
         value={value.toolName}
         onChange={(toolName) => onChange({ toolName })}
-        options={[
-          { value: "", label: "All Tools" },
-          ...sortNames(filters?.tools ?? []).map((t) => ({ value: t, label: t })),
-        ]}
+        options={facetOptions("All Tools", filters?.tools)}
       />
       <FilterSelect
         label="Filter by toolkit"
         title="Filter by toolkit kind (api, trino, s3, search, knowledge, memory)"
         value={value.toolkitKind}
         onChange={(toolkitKind) => onChange({ toolkitKind })}
-        options={[
-          { value: "", label: "All Toolkits" },
-          ...sortNames(filters?.toolkit_kinds ?? []).map((k) => ({ value: k, label: k })),
-        ]}
+        options={facetOptions("All Toolkits", filters?.toolkit_kinds)}
+      />
+      <FilterSelect
+        label="Filter by connection"
+        className="max-w-56"
+        value={value.connection}
+        onChange={(connection) => onChange({ connection })}
+        options={facetOptions("All Connections", filters?.connections)}
       />
       <FilterSelect
         label="Filter by source"
         title="mcp: agents over MCP. rest: NiFi/cronjobs via gateway REST shim. admin: portal-driven tool runs."
         value={value.source}
         onChange={(source) => onChange({ source })}
-        options={[
-          { value: "", label: "All Sources" },
-          ...sortNames(filters?.sources ?? []).map((s) => ({ value: s, label: s })),
-        ]}
+        options={facetOptions("All Sources", filters?.sources)}
       />
       <Input
         type="text"

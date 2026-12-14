@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
@@ -82,6 +83,8 @@ type Store struct {
 	retentionDays int
 	cancel        context.CancelFunc
 	done          chan struct{}
+	// connectionIndexed is set once every partition has its connection index.
+	connectionIndexed atomic.Bool
 }
 
 // Config configures the PostgreSQL audit store.
@@ -167,6 +170,7 @@ func applyAuditFilter(qb sq.SelectBuilder, filter audit.QueryFilter) sq.SelectBu
 		{colSessionID, filter.SessionID},
 		{colToolName, filter.ToolName},
 		{colToolkitKind, filter.ToolkitKind},
+		{colConnection, filter.Connection},
 		{colSource, filter.Source},
 		{colEventKind, filter.EventKind},
 	} {
@@ -361,9 +365,14 @@ func (s *Store) Distinct(ctx context.Context, column string, startTime, endTime 
 		colToolkitKind: true,
 		colSource:      true,
 		colEventKind:   true,
+		colConnection:  true,
 	}
 	if !allowed[column] {
 		return nil, fmt.Errorf("distinct not supported for column %q", column)
+	}
+
+	if column == colConnection && startTime == nil && endTime == nil {
+		startTime = s.connectionsSince(ctx)
 	}
 
 	query, args, err := buildDistinctQuery(column, startTime, endTime)
@@ -597,6 +606,7 @@ func (s *Store) StartCleanupRoutine(interval time.Duration) {
 
 	go func() {
 		defer close(s.done)
+		_ = s.runUnderMaintenanceLock(ctx, s.connectionIndexStep)
 		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameAuditMaintenance, Every: interval, Body: s.runMaintenanceTick})
 	}()
 }
@@ -624,8 +634,19 @@ func (s *Store) runMaintenanceTick(ctx context.Context) error {
 			slog.WarnContext(ctx, "audit cleanup: drop expired partitions", slogKeyError, err)
 			errs = append(errs, err)
 		}
+		errs = append(errs, s.connectionIndexStep(ctx))
 		return errors.Join(errs...)
 	})
+}
+
+// connectionIndexStep is EnsureConnectionIndex as a maintenance step: its
+// failure is logged and the next round tries again.
+func (s *Store) connectionIndexStep(ctx context.Context) error {
+	err := s.EnsureConnectionIndex(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "audit cleanup: connection index", slogKeyError, logsan.SanitizeForLog(err.Error()))
+	}
+	return err
 }
 
 // runUnderMaintenanceLock attempts to acquire the audit maintenance advisory

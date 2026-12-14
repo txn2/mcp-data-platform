@@ -97,7 +97,7 @@ func (h *Handle) handleTest(ctx context.Context, input manageScriptInput) (*mcp.
 	target := h.validateTarget(ctx, input)
 	caller := scriptsave.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx)}
 	report, err := scripttest.Run(ctx, scripttest.Request{
-		Source: source, Name: orScriptName(input.Name), Destinations: h.destinations,
+		Source: source, Name: orScriptName(input.Name), Params: declaredParams(target, input), Destinations: h.destinations,
 		Load: h.gate.Loader(target, caller), MaxMemoryBytes: h.runLimits.MaxMemoryBytes,
 		Contracts: h.gate.Contracts, Libraries: scriptres.With(h.gate.Libraries, h.sources, nil, new(resourcewrite.CallerClaims(ctx))),
 	})
@@ -228,11 +228,11 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 		return errorResult(err.Error()), nil, nil
 	}
 	exec := func(ctx context.Context, long scriptdraft.Long) (map[string]any, bool, error) {
-		outcome, err := scriptdraft.New(h.server, h.destinations).WithToolkits(h.toolkits).WithReadOperations(h.readOps, h.toolkits).
+		outcome, err := scriptdraft.New(h.server, h.destinations, h.classifier).WithEnvironments(h.environments).
 			WithExports(h.draftExports).WithMemoryBudget(h.runLimits.MaxMemoryBytes).
 			WithStatementCeiling(h.runLimits.MaxStatementTimeout).
 			WithRecordings(h.recordings).WithLibraries(h.gate.Libraries).WithResources(h.sources).
-			WithTokens(h.endpoints.TokenIssuer()).Run(ctx, scriptdraft.Request{
+			WithTokens(h.endpoints.TokenIssuer()).WithScanner(h.endpoints.FileScanner()).Run(ctx, scriptdraft.Request{
 			Source: source, Name: sc.Name, Script: sc, Params: params,
 			// The live state, so the draft reads what a platform run created now
 			// would read. Nothing is written back: what the draft would have saved

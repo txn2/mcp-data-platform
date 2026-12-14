@@ -476,6 +476,9 @@ func (s *Service) publishTarget(st *site.Site, req PublishRequest) (*site.Enviro
 	if s.Objects == nil || s.Bucket == "" {
 		return nil, refused("this deployment serves no sites: it has no portal bucket, or sites.enabled is false")
 	}
+	if err := st.Branch.ReadOnly(); err != nil {
+		return nil, refusedBy(err)
+	}
 	name, _ := site.CanonicalEnvironment(cmp.Or(req.Environment, site.EnvDev))
 	if name != site.EnvDev {
 		return nil, readOnly(name)
@@ -543,7 +546,7 @@ func (s *Service) record(ctx context.Context, actor Actor, p *publication) (*sit
 	}
 	rel := &site.Release{
 		ID: sitestore.NewReleaseID(), SiteID: p.st.ID, Number: p.meta.Release, Source: p.req.Source, Note: p.req.Note, Base: p.req.Base, Rendered: trees.rendered,
-		FileCount: len(trees.output), TotalBytes: totalSize(trees.output), ManifestSHA256: Digest(trees.output), Redirects: p.built.data.Redirects, Headers: p.built.data.Headers, Contract: p.built.data.Contract,
+		FileCount: len(trees.output), TotalBytes: site.TotalSize(trees.output), ManifestSHA256: Digest(trees.output), Redirects: p.built.data.Redirects, Headers: p.built.data.Headers, Contract: p.built.data.Contract,
 		CreatedBy: actor.Email, RenderIndex: trees.index,
 	}
 	trees.fill(rel, p.base, p.req.Base != 0)
@@ -585,18 +588,13 @@ func (s *Service) holdUpload(ctx context.Context, siteID string) (*sitestore.Hol
 // holdRefusal is a publish stopped by its hold on the site's stored files, in
 // the hold's words; any other error as it was.
 func holdRefusal(err error) error {
+	if ended, ok := errors.AsType[*site.BranchEndedError](err); ok {
+		return refusedBy(ended)
+	}
 	for _, held := range []error{sitestore.ErrCleanupRunning, sitestore.ErrHoldExpired} {
 		if errors.Is(err, held) {
 			return &RefusedError{Err: held, Msg: held.Error()}
 		}
 	}
 	return err
-}
-
-func totalSize(files []site.File) int64 {
-	var total int64
-	for _, f := range files {
-		total += f.Size
-	}
-	return total
 }

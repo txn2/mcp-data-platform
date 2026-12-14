@@ -141,7 +141,7 @@ describe("capture options (#3029)", () => {
 
   it("names and describes a picture by its format", () => {
     const shot = { path: "/", size: "desktop", width: 1280, height: 800, image: "data:image/webp;base64,AAAA" } as SiteCapture;
-    expect(captureName("news", "dev", shot)).toBe("news-dev-home-desktop.webp");
+    expect(captureName("news", "dev", "/", shot)).toBe("news-dev-home-desktop.webp");
     expect(pictureLine(shot, false)).toBe("WebP · 1 KB");
     expect(pictureLine({ ...shot, image: "data:image/png;base64,AAAA" }, true)).toBe("PNG · 1280 × 800 px · 1 KB");
   });

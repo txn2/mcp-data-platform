@@ -15,6 +15,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/txn2/mcp-data-platform/internal/testdb/pgmemory"
 )
 
 // latestMigrationVersion returns the highest version number in the embedded
@@ -53,7 +55,7 @@ func TestMigrations_RealDB(t *testing.T) {
 	// Start PostgreSQL container. The pgvector image is required because the
 	// migration set creates the `vector` extension (000031+); a plain postgres
 	// image fails the CREATE EXTENSION with "extension vector is not available".
-	pgContainer, err := postgres.Run(ctx, "pgvector/pgvector:pg16",
+	pgContainer, err := postgres.Run(ctx, "pgvector/pgvector:pg16", pgmemory.Data(),
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("testuser"),
 		postgres.WithPassword("testpass"),
@@ -164,7 +166,7 @@ func TestMigrations_RealDB(t *testing.T) {
 func startPostgres(t *testing.T) (*sql.DB, func()) {
 	t.Helper()
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:15",
+	pg, err := postgres.Run(ctx, "postgres:15", pgmemory.Data(),
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("testuser"),
 		postgres.WithPassword("testpass"),

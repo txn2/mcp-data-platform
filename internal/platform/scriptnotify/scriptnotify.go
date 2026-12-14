@@ -25,8 +25,9 @@ const Tool = "notify"
 
 // notify actions, as the tool's schema names them.
 const (
-	actionSend    = "send"
-	actionPublish = "publish"
+	actionSend = "send"
+	// ActionPublish posts an asset.
+	ActionPublish = "publish"
 )
 
 // keyChannel and keyPeople are the payload keys naming who a message is for,
@@ -244,7 +245,7 @@ func Publish(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) 
 		"people?", &people); err != nil {
 		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 	}
-	payload := map[string]any{"action": actionPublish}
+	payload := map[string]any{"action": ActionPublish}
 	if err := addressee(b, payload, channel, people, `name="Weekly report"`); err != nil {
 		return nil, err
 	}

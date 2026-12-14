@@ -291,15 +291,19 @@ func (s *Store) DeleteVariable(ctx context.Context, applicationID, environment, 
 	return nil
 }
 
-// ForScript resolves env ("" for the last) for the application holding
-// scriptID, in one statement: the environment, the version its release pins
-// and its variables over the defaults. A script no application holds answers
+// ForScript resolves env ("" for the last, appenv.First for the first) for
+// the application holding scriptID, in one statement: the environment, the
+// version its release pins and its variables over the defaults. A script no application holds answers
 // OK false; an environment the application lacks answers ErrNoEnvironment.
 func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Script, error) {
 	var name sql.NullString
 	var version int
 	var vars []byte
 	var releasedOnly, last bool
+	first := env == appenv.First
+	if first {
+		env = ""
+	}
 	err := s.db.QueryRowContext(ctx, `
 		SELECT e.name, COALESCE(e.released_only, false), COALESCE(pin.version, 0),
 		       COALESCE(e.position = (SELECT MAX(position) FROM application_environments
@@ -312,11 +316,11 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 		  LEFT JOIN LATERAL (
 			SELECT name, release, position, released_only FROM application_environments
 			 WHERE application_id = p.application_id AND ($2 = '' OR name = $2)
-			 ORDER BY position DESC LIMIT 1) e ON TRUE
+			 ORDER BY CASE WHEN $3 THEN -position ELSE position END DESC LIMIT 1) e ON TRUE
 		  LEFT JOIN application_release_pins pin
 		    ON pin.application_id = p.application_id AND pin.number = e.release
 		   AND pin.kind = 'script' AND pin.part_id = p.part_id
-		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env).Scan(&name, &releasedOnly, &version, &last, &vars)
+		 WHERE p.kind = 'script' AND p.part_id = $1`, scriptID, env, first).Scan(&name, &releasedOnly, &version, &last, &vars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &appenv.Script{}, nil
 	}
@@ -327,6 +331,37 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 		return nil, appenv.ErrNoEnvironment
 	}
 	out := &appenv.Script{OK: true, Environment: name.String, Version: version, Variables: map[string]string{}, Last: last, ReleasedOnly: releasedOnly}
+	if err := json.Unmarshal(vars, &out.Variables); err != nil {
+		return nil, fmt.Errorf("read environment variables: %w", err)
+	}
+	return out, nil
+}
+
+// ForApplication resolves env ("" for the last, appenv.First for the first)
+// of an application, with its variables over the defaults, for a draft of a
+// script that is not yet its part (#3068).
+func (s *Store) ForApplication(ctx context.Context, applicationID, env string) (*appenv.Script, error) {
+	first := env == appenv.First
+	if first {
+		env = ""
+	}
+	out := &appenv.Script{OK: true, Variables: map[string]string{}}
+	var vars []byte
+	err := s.db.QueryRowContext(ctx, `
+		SELECT e.name,
+		       COALESCE((SELECT json_object_agg(v.name, v.value) FROM (
+		           SELECT DISTINCT ON (name) name, value FROM application_variables
+		            WHERE application_id = e.application_id AND environment IN ('', e.name)
+		            ORDER BY name, environment DESC) v), '{}'::json)
+		  FROM application_environments e
+		 WHERE e.application_id = $1 AND ($2 = '' OR e.name = $2)
+		 ORDER BY CASE WHEN $3 THEN -e.position ELSE e.position END DESC LIMIT 1`, applicationID, env, first).Scan(&out.Environment, &vars)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, appenv.ErrNoEnvironment
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve application environment: %w", err)
+	}
 	if err := json.Unmarshal(vars, &out.Variables); err != nil {
 		return nil, fmt.Errorf("read environment variables: %w", err)
 	}

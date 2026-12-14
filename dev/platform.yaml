@@ -756,6 +756,11 @@ scripts:
 # replica of its own with them set (test/acceptance/issue_2121_test.go), so the
 # criteria about a stalled object store and a killed replica run against a
 # process they can stall and kill without touching the others.
+# The file scanner (#3032): the clamd dev/docker-compose.yml runs, which knows
+# the EICAR test file and nothing else.
+file_scan:
+  address: "localhost:${DEV_CLAMD_PORT:-3310}"
+
 # Static sites and browser pages (#2517, #2518). pages.localhost resolves to
 # loopback in a browser and the suite reaches it with a Host header; the dev
 # stack's fixtures are on private addresses, which production refuses.

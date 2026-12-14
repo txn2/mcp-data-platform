@@ -781,7 +781,7 @@ func TestEncoding_AnUnparsableWeightIsNotAnExclusion(t *testing.T) {
 
 func TestMatchRedirect_TheFirstRuleWins(t *testing.T) {
 	rules := []site.Redirect{{From: "/a", To: "/one", Status: 301}, {From: "/a", To: "/two", Status: 302}}
-	to, status, ok := matchRedirect(rules, "/a")
+	to, status, ok := site.MatchRedirect(rules, "/a")
 	require.True(t, ok)
 	assert.Equal(t, "/one", to)
 	assert.Equal(t, 301, status)
@@ -789,7 +789,7 @@ func TestMatchRedirect_TheFirstRuleWins(t *testing.T) {
 
 func TestMatchRedirect_ASplatDoesNotMatchASiblingPrefix(t *testing.T) {
 	rules := []site.Redirect{{From: "/blog/*", To: "/x/:splat", Status: 301}}
-	_, _, ok := matchRedirect(rules, "/blogroll")
+	_, _, ok := site.MatchRedirect(rules, "/blogroll")
 	assert.False(t, ok)
 }
 

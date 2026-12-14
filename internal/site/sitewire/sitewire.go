@@ -41,6 +41,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild/modfetch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild/tailwind"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecontract"
@@ -97,6 +98,8 @@ type Runtime struct {
 	Crawler sitetool.Crawler
 	// Teams is the grants to a project's team (#2910).
 	Teams *siteteam.Service
+	// Branches starts, compares, releases and closes branches of a site (#2893).
+	Branches *sitebranch.Service
 	// Content answers manage_asset's content actions for a site reference.
 	Content *sitetool.Content
 	// Prune is the release sweep (#2602), run on a schedule by the serving
@@ -236,7 +239,8 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	captures := sitecapture.New(svc, store)
 	capturegate.Shared().SetPerMinute(d.Config.CapturesPerMinute)
 	teams := &siteteam.Service{Sites: svc, Store: store}
-	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams}
+	branches := &sitebranch.Service{Sites: svc, Store: store}
+	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches}
 	if d.Sources != nil {
 		tool.Sources = sources{reader: d.Sources, live: live, buckets: d.Buckets}
 	}
@@ -264,7 +268,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Sources:  tool.Sources, Crawler: crawler, PortalURL: d.PortalURL, CookieDomain: d.CookieDomain,
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
-		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams,
+		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {

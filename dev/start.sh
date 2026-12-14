@@ -184,6 +184,16 @@ probe_ok() { curl -sf --max-time 5 "$@"; }
 probe_graphql() { curl -sf --max-time 5 -H 'Content-Type: application/json' -d '{"query":"{ __typename }"}' "http://localhost:9286/graphql"; }
 probe_radicale() { [ "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -X PROPFIND "http://localhost:${DEV_RADICALE_PORT:-5232}/")" = "401" ]; }
 probe_dovecot() { printf 'a LOGOUT\r\n' | openssl s_client -quiet -connect "127.0.0.1:${DEV_IMAPS_PORT:-9993}" 2> /dev/null | grep -q 'Dovecot ready'; }
+probe_clamd() {
+  local answer=""
+  {
+    exec 3<> "/dev/tcp/127.0.0.1/${DEV_CLAMD_PORT:-3310}" || return 1
+    printf 'zPING\0' >&3
+    IFS= read -r -t 5 -n 4 answer <&3
+    exec 3>&-
+  } 2> /dev/null
+  [ "$answer" = "PONG" ]
+}
 probe_target_pg() { docker exec acme-dev-postgres-target pg_isready -h 127.0.0.1 -U orders_app -d orders; }
 
 # pull_images pulls the compose images a machine lacks, retrying a failed
@@ -638,6 +648,10 @@ ok "CalDAV server ready on :${DEV_RADICALE_PORT:-5232} (dana / calendar-pw, ${WA
 info "Waiting for the IMAP server..."
 wait_ready "The IMAP server (Dovecot)" acme-dev-dovecot probe_dovecot || fail "Dovecot did not answer on :${DEV_IMAPS_PORT:-9993}"
 ok "IMAP server ready on :${DEV_IMAPS_PORT:-9993} (platform / app-password, IMAPS, ${WAITED}s)"
+
+info "Waiting for the file scanner..."
+wait_ready "The file scanner (clamd)" acme-dev-clamd probe_clamd || fail "clamd did not answer on :${DEV_CLAMD_PORT:-3310}"
+ok "File scanner ready on :${DEV_CLAMD_PORT:-3310} (clamd, the EICAR test signature only, ${WAITED}s)"
 
 # Wait for Ollama (the embedding provider for semantic indexing), when
 # embeddings are on (DEV_EMBEDDING_PROVIDER=ollama, #2637). The platform
@@ -1401,6 +1415,7 @@ echo -e "                    ${CYAN}API key: $APITEST_DEV_KEY_VAL${NC}"
 echo -e "  graphql fixture:  ${CYAN}http://localhost:9286/graphql${NC} (PostGraphile over gql_fixture)"
 echo -e "  caldav server:    ${CYAN}http://localhost:${DEV_RADICALE_PORT:-5232}/${NC} (Radicale, dana / calendar-pw)"
 echo -e "  imap server:      ${CYAN}imaps://localhost:${DEV_IMAPS_PORT:-9993}${NC} (Dovecot, platform / app-password)"
+echo -e "  file scanner:     ${CYAN}localhost:${DEV_CLAMD_PORT:-3310}${NC} (clamd, the EICAR test signature only)"
 echo -e "  mailpit (SMTP):   ${CYAN}http://localhost:${DEV_MAILPIT_HTTP_PORT:-8025}${NC} — every email the platform sends lands here"
 echo -e "  mattermost:       ${CYAN}http://localhost:${DEV_MATTERMOST_PORT:-8065}${NC} — admin@example.com / Dev-Password-1"
 

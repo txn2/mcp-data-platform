@@ -2936,7 +2936,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns paginated audit events with optional filtering. total counts matching events no further than 10,000; total_capped says it stopped there.",
+                "description": "Returns paginated audit events with optional filtering. total counts matching events no further than 10,000; total_capped says it stopped there. Filters combine: an event matches all of them. A query parameter not listed here answers 400 naming it.",
                 "produces": [
                     "application/json"
                 ],
@@ -2965,6 +2965,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "Filter by connection, by its exact name",
+                        "name": "connection",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Filter by event source (e.g. mcp)",
                         "name": "source",
                         "in": "query"
@@ -2985,6 +2991,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Filter by success/failure",
                         "name": "success",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose",
+                        "name": "search",
                         "in": "query"
                     },
                     {
@@ -3031,6 +3043,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/auditapi.auditEventResponse"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3050,7 +3068,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the distinct values present in the audit log for each filter dropdown (user IDs, tool names, toolkit kinds, sources, and event kinds), sorted alphabetically, plus a user ID to email map for display labels. The event kinds it returns are the ones this deployment has actually produced, which is what the event_kind filter on the other audit endpoints should be driven from.",
+                "description": "Returns the distinct values present in the audit log for each filter dropdown (user IDs, tool names, toolkit kinds, connections, sources, and event kinds), sorted alphabetically, plus a user ID to email map for display labels. The event kinds it returns are the ones this deployment has actually produced, which is what the event_kind filter on the other audit endpoints should be driven from.",
                 "produces": [
                     "application/json"
                 ],
@@ -3077,6 +3095,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/auditapi.auditFiltersResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "500": {
@@ -3120,6 +3144,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/audit.Event"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "404": {
@@ -13819,6 +13849,92 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/settings/file-scan": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the address, timeout and size limit of the file scanner this deployment sends files to (#3032), and whether it answers now.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Get the file scanner settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/filescan.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the file scanner's settings. The address is a host and port where clamd listens; an empty one turns scanning off. A timeout_seconds or max_bytes of 0 is the default. The answer says whether the scanner answers.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Set the file scanner settings",
+                "parameters": [
+                    {
+                        "description": "The settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/filescan.Settings"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/filescan.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -35775,6 +35891,503 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/sites/{site}/branch/check": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For someone who manages the branch: the files the original's releases changed, added or removed since the branch started, each with how the branch holds it, and the pages the original serves that the branch neither has nor redirects, each with a redirect suggested. Source files are compared for someone who manages the original too, the files it serves for anyone else. At most 500 of each are listed; the totals count every one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Compare a branch with its original",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.Check"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/branch/close": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ends a branch without releasing it. The original is not changed, and the branch is read-only from then on: its files and releases are kept until it is deleted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Close a branch",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.Closed"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/branch/left-gone": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Records that a page the original serves is left without a redirect on the branch, or takes that back. It stays in the check, marked.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Leave a missing page without a redirect",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.LeftGoneBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/branch/redirects": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Publishes a release into the branch's dev whose _redirects file sends each page given to another, before the rules it had.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Redirect a branch's missing pages",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The redirects",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.RedirectsBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitesvc.Published"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/branch/release": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes a release of the branch a release of its original, with the same files and the branch's redirects, in the original's dev. Needs manage access to both sites. The original's other environments serve what they served until the release is promoted, and its name, domains, access, folders and application are unchanged. The branch is read-only from then on.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Release a branch into its original",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The release",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.ReleaseBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.Released"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/branches": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The branches started from the site, newest first, for someone who manages it: each one's name, owner, what it started from, how many releases it has published since, and for a released or closed one when and by whom.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "A site's branches",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.List"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a site that is a branch of this one, for someone who manages it, whose persona must hold manage_site. Its first release is a copy of the files this site serves in prod (the default) or dev; empty starts it with none. The caller owns it, and this site's access, domains and application are not copied. Resource folders the caller cannot read are left out and named. A branch cannot be branched.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Start a branch of a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The branch",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.StartBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.Started"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/compare": {
             "get": {
                 "security": [
@@ -36286,7 +36899,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px) or desktop (1280 px, the default); full_page captures the page down to 5000 px. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36349,6 +36962,110 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/environments/{name}/capture-account": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For an environment that signs people in through its application (access: application): whether the caller confirmed which account there is theirs, which one, whether it is signed in now, and the address where they sign in and confirm it. Captures need a confirmed account that is signed in. It is the caller's own: another person's is never shown. needed is false for any other environment.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "The application account the caller's captures are drawn as",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitecapture.Account"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the caller's own confirmation; their captures of the environment are refused until they confirm an account again. The account's sign-in on the environment is left as it is.",
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Forget the application account the caller confirmed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -50851,6 +51568,16 @@ const docTemplate = `{
         "auditapi.auditFiltersResponse": {
             "type": "object",
             "properties": {
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "warehouse",
+                        "crm-api"
+                    ]
+                },
                 "event_kinds": {
                     "type": "array",
                     "items": {
@@ -51104,6 +51831,73 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "branchhttp.LeftGoneBody": {
+            "type": "object",
+            "properties": {
+                "left_gone": {
+                    "type": "boolean"
+                },
+                "page": {
+                    "type": "string",
+                    "example": "/blog/2025-launch/"
+                }
+            }
+        },
+        "branchhttp.List": {
+            "type": "object",
+            "properties": {
+                "branches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.BranchSummary"
+                    }
+                }
+            }
+        },
+        "branchhttp.RedirectsBody": {
+            "type": "object",
+            "properties": {
+                "redirects": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitebranch.PageRedirect"
+                    }
+                }
+            }
+        },
+        "branchhttp.ReleaseBody": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 18
+                }
+            }
+        },
+        "branchhttp.StartBody": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string",
+                    "enum": [
+                        "prod",
+                        "dev",
+                        "empty"
+                    ],
+                    "example": "prod"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "marketing-2026"
                 }
             }
         },
@@ -51445,8 +52239,15 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "size": {
+                    "description": "Size is phone, tablet or desktop, and Sizes, in its place, is several.",
                     "type": "string",
                     "example": "phone"
+                },
+                "sizes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "steps": {
                     "type": "array",
@@ -51479,7 +52280,7 @@ const docTemplate = `{
                     "example": 844
                 },
                 "image": {
-                    "description": "Image is the picture as a data: URL.",
+                    "description": "Image is the picture as a data: URL, the first of several.",
                     "type": "string"
                 },
                 "not_found": {
@@ -51506,6 +52307,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "/blog/launch/"
                 },
+                "pictures": {
+                    "description": "Pictures is each picture of a capture that returns several.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/capturehttp.Picture"
+                    }
+                },
                 "site": {
                     "type": "string",
                     "example": "city-news"
@@ -51527,6 +52335,45 @@ const docTemplate = `{
                     "description": "Width and Height are the picture's, in pixels.",
                     "type": "integer",
                     "example": 390
+                }
+            }
+        },
+        "capturehttp.Picture": {
+            "type": "object",
+            "properties": {
+                "height": {
+                    "type": "integer",
+                    "example": 5000
+                },
+                "image": {
+                    "description": "Image is the picture as a data: URL.",
+                    "type": "string"
+                },
+                "page_height": {
+                    "type": "integer",
+                    "example": 14000
+                },
+                "page_width": {
+                    "description": "PageWidth and PageHeight are the whole page's at this size.",
+                    "type": "integer",
+                    "example": 390
+                },
+                "size": {
+                    "type": "string",
+                    "example": "phone"
+                },
+                "wider_than_screen": {
+                    "type": "boolean"
+                },
+                "width": {
+                    "description": "Width and Height are the picture's, in pixels.",
+                    "type": "integer",
+                    "example": 390
+                },
+                "y": {
+                    "description": "Y is how far down the page the picture starts, in the page's CSS pixels.",
+                    "type": "integer",
+                    "example": 5000
                 }
             }
         },
@@ -53272,6 +54119,11 @@ const docTemplate = `{
         "draftview.Response": {
             "type": "object",
             "properties": {
+                "environment": {
+                    "description": "Environment is the application environment the draft ran in, absent\noutside an application (#3068).",
+                    "type": "string",
+                    "example": "dev"
+                },
                 "error": {
                     "type": "string"
                 },
@@ -54501,6 +55353,56 @@ const docTemplate = `{
                     "description": "Visibility makes the thread internal or shared (#2227); recorded on its\ntimeline. A person of an external persona cannot change it.",
                     "type": "string",
                     "example": "shared"
+                }
+            }
+        },
+        "filescan.Response": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "max_bytes": {
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status is not_set, answering or unreachable, asked of the scanner for\nthis answer.",
+                    "type": "string",
+                    "enum": [
+                        "not_set",
+                        "answering",
+                        "unreachable"
+                    ],
+                    "example": "answering"
+                },
+                "status_message": {
+                    "description": "StatusMessage is why the scanner is unreachable.",
+                    "type": "string",
+                    "example": ""
+                },
+                "timeout_seconds": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                }
+            }
+        },
+        "filescan.Settings": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "max_bytes": {
+                    "type": "integer"
+                },
+                "timeout_seconds": {
+                    "type": "integer"
                 }
             }
         },
@@ -68632,6 +69534,138 @@ const docTemplate = `{
                 }
             }
         },
+        "site.Branch": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "ended_at": {
+                    "type": "string"
+                },
+                "ended_by": {
+                    "type": "string"
+                },
+                "original": {
+                    "type": "string",
+                    "example": "marketing"
+                },
+                "original_id": {
+                    "type": "string",
+                    "example": "site_01J9"
+                },
+                "original_release": {
+                    "type": "integer",
+                    "example": 87
+                },
+                "released": {
+                    "description": "Released is the release of the branch that was released, and\nOriginalRelease the release of the original it became.",
+                    "type": "integer",
+                    "example": 18
+                },
+                "start_release": {
+                    "description": "StartRelease is the original's release it started from, or for an empty\nbranch the one the original's prod served then; 0 for none.",
+                    "type": "integer",
+                    "example": 82
+                },
+                "started_from": {
+                    "description": "StartedFrom is whose files it started with: the original's prod or dev,\nor empty.",
+                    "type": "string",
+                    "enum": [
+                        "prod",
+                        "dev",
+                        "empty"
+                    ],
+                    "example": "prod"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "open",
+                        "released",
+                        "closed"
+                    ],
+                    "example": "open"
+                }
+            }
+        },
+        "site.BranchSummary": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ended_at": {
+                    "type": "string"
+                },
+                "ended_by": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "marketing-2026"
+                },
+                "original": {
+                    "type": "string",
+                    "example": "marketing"
+                },
+                "original_id": {
+                    "type": "string",
+                    "example": "site_01J9"
+                },
+                "original_release": {
+                    "type": "integer",
+                    "example": 87
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "released": {
+                    "description": "Released is the release of the branch that was released, and\nOriginalRelease the release of the original it became.",
+                    "type": "integer",
+                    "example": 18
+                },
+                "releases": {
+                    "description": "Releases is how many releases the branch has published since the copy\nit started with.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "start_release": {
+                    "description": "StartRelease is the original's release it started from, or for an empty\nbranch the one the original's prod served then; 0 for none.",
+                    "type": "integer",
+                    "example": 82
+                },
+                "started_from": {
+                    "description": "StartedFrom is whose files it started with: the original's prod or dev,\nor empty.",
+                    "type": "string",
+                    "enum": [
+                        "prod",
+                        "dev",
+                        "empty"
+                    ],
+                    "example": "prod"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "open",
+                        "released",
+                        "closed"
+                    ],
+                    "example": "open"
+                }
+            }
+        },
         "site.ContentFailure": {
             "type": "object",
             "properties": {
@@ -68709,7 +69743,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "detail": {
-                    "description": "Detail is what a status change said: the offline message or the\nredirect target (#2631, #2632); a rename's old name (#2630).",
+                    "description": "Detail is what a status change said: the offline message or the\nredirect target (#2631, #2632); a rename's old name (#2630); the branch\nand its release for a branch released into the site (#2893).",
                     "type": "string"
                 },
                 "environment": {
@@ -69296,6 +70330,14 @@ const docTemplate = `{
         "site.Site": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "description": "Branch is what the site is a branch of (#2893), absent on a site that\nis no branch, and on one whose original was deleted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Branch"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -69412,6 +70454,240 @@ const docTemplate = `{
                 }
             }
         },
+        "sitebranch.Change": {
+            "type": "object",
+            "properties": {
+                "here": {
+                    "type": "string",
+                    "enum": [
+                        "changed",
+                        "unchanged",
+                        "missing",
+                        "still_here",
+                        "same"
+                    ],
+                    "example": "changed"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "about.html"
+                },
+                "there": {
+                    "type": "string",
+                    "enum": [
+                        "changed",
+                        "added",
+                        "removed"
+                    ],
+                    "example": "changed"
+                }
+            }
+        },
+        "sitebranch.Check": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "type": "string"
+                },
+                "branch_release": {
+                    "description": "BranchRelease is the release compared: what the branch's dev serves.",
+                    "type": "integer",
+                    "example": 18
+                },
+                "changes": {
+                    "description": "Changes are the files the original changed since the branch started.\nReleasing replaces them with the branch's.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitebranch.Change"
+                    }
+                },
+                "changes_total": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "dev_release": {
+                    "description": "DevRelease is the release of the original's dev when it is newer than\nthe one compared: work not promoted yet, which releasing the branch\nreplaces in dev.",
+                    "type": "integer",
+                    "example": 88
+                },
+                "missing_pages": {
+                    "description": "Missing are the original's pages the branch has no page or redirect for.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitebranch.MissingPage"
+                    }
+                },
+                "missing_total": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "original": {
+                    "type": "string"
+                },
+                "original_environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "original_release": {
+                    "type": "integer",
+                    "example": 86
+                },
+                "start_release": {
+                    "description": "StartRelease is the original's release the branch is compared from, and\nOriginalRelease the one its OriginalEnvironment serves now.",
+                    "type": "integer",
+                    "example": 82
+                },
+                "started_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "sitebranch.Closed": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "type": "string"
+                },
+                "original": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "closed"
+                }
+            }
+        },
+        "sitebranch.MissingPage": {
+            "type": "object",
+            "properties": {
+                "left_gone": {
+                    "description": "LeftGone is true for a page a person chose to leave without one.",
+                    "type": "boolean"
+                },
+                "page": {
+                    "type": "string",
+                    "example": "/team/"
+                },
+                "redirect_to": {
+                    "description": "RedirectTo is the page suggested for it, \"\" when none fits.",
+                    "type": "string",
+                    "example": "/about/team/"
+                }
+            }
+        },
+        "sitebranch.PageRedirect": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "string",
+                    "example": "/team/"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "/about/team/"
+                }
+            }
+        },
+        "sitebranch.Released": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "branch_release": {
+                    "type": "integer",
+                    "example": 18
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "dev"
+                },
+                "original": {
+                    "type": "string"
+                },
+                "release": {
+                    "description": "Release is the original's release it became, served in the original's\ndev and nowhere else until it is promoted.",
+                    "type": "integer",
+                    "example": 87
+                },
+                "status": {
+                    "type": "string",
+                    "example": "released"
+                }
+            }
+        },
+        "sitebranch.Started": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "branch": {
+                    "description": "Branch is what the site is a branch of (#2893), absent on a site that\nis no branch, and on one whose original was deleted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Branch"
+                        }
+                    ]
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Environment"
+                    }
+                },
+                "folders_left_out": {
+                    "description": "FoldersLeftOut are the folders the original serves that the branch does\nnot, since the person starting it cannot read them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "site_01J9"
+                },
+                "main_environment": {
+                    "description": "MainEnvironment is the environment the main address,\n\u003csite\u003e.\u003cpages domain\u003e, serves; \"\" is none, and the address answers not\nfound.",
+                    "type": "string",
+                    "example": "prod"
+                },
+                "media": {
+                    "description": "Media is the resource folders the site serves at URL prefixes (#2591),\nfilled by a read of one site.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Mount"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "marketing"
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "release": {
+                    "description": "Release is its first release, 0 for an empty branch.",
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "sitebuild.InputSize": {
             "type": "object",
             "properties": {
@@ -69494,6 +70770,78 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "sitecapture.Account": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Address is where to sign in and confirm, \"\" when the environment has no\naddress.",
+                    "type": "string",
+                    "example": "https://orders--dev.pages.example.com/_auth/app/capture"
+                },
+                "confirmed": {
+                    "description": "Confirmed is true once the caller confirmed their account, and Email,\nName and Issuer are that account's.",
+                    "type": "boolean"
+                },
+                "confirmed_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "pat@example.com"
+                },
+                "issuer": {
+                    "type": "string",
+                    "example": "https://login.example.com"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Pat Lee"
+                },
+                "needed": {
+                    "description": "Needed is true for an environment that signs people in through its\napplication. The rest says nothing on any other.",
+                    "type": "boolean"
+                },
+                "signed_in": {
+                    "description": "SignedIn is true while the account is signed in on the environment,\nwhich a capture needs.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "sitecapture.Picture": {
+            "type": "object",
+            "properties": {
+                "height": {
+                    "type": "integer",
+                    "example": 5000
+                },
+                "page_height": {
+                    "type": "integer",
+                    "example": 14000
+                },
+                "page_width": {
+                    "description": "PageWidth and PageHeight are the whole page's at this size.",
+                    "type": "integer",
+                    "example": 390
+                },
+                "size": {
+                    "type": "string",
+                    "example": "phone"
+                },
+                "wider_than_screen": {
+                    "type": "boolean"
+                },
+                "width": {
+                    "description": "Width and Height are the picture's, in pixels.",
+                    "type": "integer",
+                    "example": 390
+                },
+                "y": {
+                    "description": "Y is how far down the page the picture starts, in the page's CSS pixels.",
+                    "type": "integer",
+                    "example": 5000
                 }
             }
         },
@@ -70677,6 +72025,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/site.Application"
                     }
+                },
+                "branch": {
+                    "description": "Branch is what the site is a branch of (#2893), absent on a site that\nis no branch, and on one whose original was deleted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Branch"
+                        }
+                    ]
                 },
                 "created_at": {
                     "type": "string"

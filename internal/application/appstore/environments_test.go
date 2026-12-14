@@ -143,6 +143,27 @@ func TestVariablesAndResolution(t *testing.T) {
 	_, err = s.ForScript(ctx, "s1", "dev")
 	require.Error(t, err)
 
+	// The first environment's sentinel never reaches the database: its NUL is
+	// no text PostgreSQL stores.
+	mock.ExpectQuery("FROM application_parts p").WithArgs("s1", "", true).WillReturnRows(sqlmock.NewRows(cols).AddRow("dev", false, 0, false, []byte(`{}`)))
+	_, err = s.ForScript(ctx, "s1", appenv.First)
+	require.NoError(t, err)
+
+	appCols := []string{"name", "vars"}
+	mock.ExpectQuery("FROM application_environments e").WithArgs("app_1", "", true).WillReturnRows(sqlmock.NewRows(appCols).AddRow("dev", []byte(`{"A":"1"}`)))
+	got, err = s.ForApplication(ctx, "app_1", appenv.First)
+	require.NoError(t, err)
+	assert.Equal(t, appenv.Script{OK: true, Environment: "dev", Variables: map[string]string{"A": "1"}}, *got)
+	mock.ExpectQuery("FROM application_environments e").WithArgs("app_1", "qa", false).WillReturnRows(sqlmock.NewRows(appCols))
+	_, err = s.ForApplication(ctx, "app_1", "qa")
+	require.ErrorIs(t, err, appenv.ErrNoEnvironment)
+	mock.ExpectQuery("FROM application_environments e").WillReturnRows(sqlmock.NewRows(appCols).AddRow("dev", []byte(`[`)))
+	_, err = s.ForApplication(ctx, "app_1", "dev")
+	require.ErrorContains(t, err, "variables")
+	mock.ExpectQuery("FROM application_environments e").WillReturnError(errDown)
+	_, err = s.ForApplication(ctx, "app_1", "dev")
+	require.ErrorIs(t, err, errDown)
+
 	mock.ExpectQuery("JOIN application_environments e").WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("dev").AddRow("prod"))
 	names, err := s.EnvironmentNames(ctx, "s1")
 	require.NoError(t, err)

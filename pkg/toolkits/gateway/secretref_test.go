@@ -217,3 +217,16 @@ func TestRedactResultEveryPart(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "s3cret-2357", text.Text, "an empty redactor changes nothing")
 }
+
+// An upstream's integer past 2^53 is the same integer after its result is
+// searched for secrets.
+func TestRedactResultKeepsALargeInteger(t *testing.T) {
+	r := &secretref.Redactor{}
+	r.Add("k", "s3cret-2357")
+	res := &mcp.CallToolResult{StructuredContent: map[string]any{"id": json.Number("9007199254740993"), "n": json.Number("2"), "s": "s3cret-2357"}}
+	redactResult(r, res)
+	got, err := json.Marshal(res.StructuredContent)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":9007199254740993,"n":2,"s":"`+secretref.Redaction("k")+`"}`, string(got))
+	assert.Contains(t, string(got), "9007199254740993")
+}

@@ -99,6 +99,10 @@ type Request struct {
 	// Name labels the script in tracebacks.
 	Name   string
 	Source string
+	// Params is what the version being saved declares, which its tests'
+	// testing.set_run values bind against (#3067): the script's own for a
+	// save that changes none.
+	Params []script.Param
 	Caller Caller
 	// ChangeSummary is what the new version does differently, in plain
 	// language, and Agreed the confirmation that the person the automation
@@ -287,7 +291,7 @@ func (g *Gate) checkTests(ctx context.Context, req Request, source string, res *
 
 func (g *Gate) testRequest(req Request, source string) scripttest.Request {
 	return scripttest.Request{
-		Source: source, Name: req.Name, Destinations: g.Destinations,
+		Source: source, Name: req.Name, Params: req.Params, Destinations: g.Destinations,
 		Load:           rewritten(carriedFirst(req.Carried, g.Loader(req.Existing, req.Caller)), req.RecordingText),
 		MaxMemoryBytes: g.MaxMemoryBytes, Contracts: g.Contracts, RunRefused: scriptlint.RunRefused(savedSource(req)), Libraries: g.libraries(req.Caller),
 	}

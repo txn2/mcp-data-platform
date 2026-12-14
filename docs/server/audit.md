@@ -363,6 +363,7 @@ CREATE TABLE audit_logs (
 | `idx_audit_logs_tool_name` | `tool_name` | Tool usage analytics |
 | `idx_audit_logs_success` | `success` | Failure investigation |
 | `idx_audit_logs_created_date` | `created_date` | Partition pruning, retention cleanup |
+| `idx_audit_logs_connection` | `connection, timestamp` | One connection's events, newest first, and the connections present (migration 000312, #3069) |
 | `idx_audit_logs_toolkit_kind`, `idx_audit_logs_source`, `idx_audit_logs_event_kind` | `toolkit_kind`, `source`, `event_kind` | The events view's filter dropdowns (migration 000223, #2272) |
 
 ### The events view on a large table
@@ -376,6 +377,20 @@ The portal's audit events view (`GET /api/v1/admin/audit/events` and `GET /api/v
 Measured on 20 million rows over 90 days (200 users, 60 tools; PostgreSQL 16, warm cache), opening the view went from 10.2 s to 39 ms: the total from 653 ms to 1 ms, the six dropdown queries from 1.2 to 1.9 s each to 1 to 29 ms, and the total with a search typed from 15.2 s to 391 ms. Page 1 and page 150 of the list read 1 ms and 2 ms both before and after; the list was never the slow part.
 
 Migration 000223 builds the three dropdown indexes. On that table it took 27 seconds, during which writes to `audit_logs` wait.
+
+Migration 000312 declares the connection index without building it, so it takes no time on a table of any size. One replica then builds each partition's index after it starts, with `CREATE INDEX CONCURRENTLY`, and audit writes go on during the build. Until every partition has its index, the connection dropdown lists the connections of the last 24 hours; filtering by a connection works throughout. A build that stops partway is finished after the next start or on the next daily maintenance round.
+
+### Finding one connection's failures
+
+`connection` filters by a connection's exact name and combines with every other filter:
+
+```
+GET /api/v1/admin/audit/events?connection=crm-api&success=false&start_time=2026-12-01T00:00:00Z
+```
+
+In the portal, choose the connection beside the toolkit on **Admin > Dashboard > Events**. `search` looks for part of a text in seven columns at once (user ID, tool name, toolkit kind, connection, persona, error message and purpose), so it also finds events that only mention the connection.
+
+The events routes answer `400` for a query parameter they do not read, naming it and listing the ones they do, so a misspelled filter is not answered with unfiltered events.
 
 ## Querying Audit Logs
 

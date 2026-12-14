@@ -34,7 +34,7 @@ const (
 
 var (
 	adminDomainCols = []string{"hostname", "site_id", "name", "environment", "application_id", "application", "created_by", "created_at", "public", "access_changed_at", "is_primary", "mode", "redirects_to", "primary_public"}
-	adminSiteCols   = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at"}
+	adminSiteCols   = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at", "branch"}
 	adminEnvCols    = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "shared_cache_seconds", "folders_changed_at", "media", "who_may_release", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access", "content_failures", "content_rendered_at", "records", "pages", "has_content"}
 	stamp           = time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 )
@@ -89,7 +89,7 @@ func (f *adminFixture) expectDomains(rows ...[]driver.Value) {
 func (f *adminFixture) expectSites(names ...string) {
 	rows := sqlmock.NewRows(adminSiteCols)
 	for _, n := range names {
-		rows.AddRow("site_"+n, n, "", userOwner.Email, "dev", "creator@example.com", stamp, stamp)
+		rows.AddRow("site_"+n, n, "", userOwner.Email, "dev", "creator@example.com", stamp, stamp, nil)
 	}
 	f.mock.ExpectQuery(regexp.QuoteMeta("FROM sites ORDER BY name")).WillReturnRows(rows)
 	for range names {

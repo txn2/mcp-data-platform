@@ -61,6 +61,7 @@ interface AuditEventsParams {
   userId?: string;
   toolName?: string;
   toolkitKind?: string;
+  connection?: string;
   source?: string;
   sessionId?: string;
   search?: string;
@@ -72,25 +73,35 @@ interface AuditEventsParams {
   endTime?: string;
 }
 
-export function useAuditEvents(params: AuditEventsParams = {}) {
-  const searchParams = new URLSearchParams();
-  if (params.page) searchParams.set("page", String(params.page));
-  if (params.perPage) searchParams.set("per_page", String(params.perPage));
-  if (params.userId) searchParams.set("user_id", params.userId);
-  if (params.toolName) searchParams.set("tool_name", params.toolName);
-  if (params.toolkitKind) searchParams.set("toolkit_kind", params.toolkitKind);
-  if (params.source) searchParams.set("source", params.source);
-  if (params.sessionId) searchParams.set("session_id", params.sessionId);
-  if (params.eventKind) searchParams.set("event_kind", params.eventKind);
-  if (params.search) searchParams.set("search", params.search);
-  if (params.sortBy) searchParams.set("sort_by", params.sortBy);
-  if (params.sortOrder) searchParams.set("sort_order", params.sortOrder);
-  if (params.success !== null && params.success !== undefined)
-    searchParams.set("success", String(params.success));
-  if (params.startTime) searchParams.set("start_time", params.startTime);
-  if (params.endTime) searchParams.set("end_time", params.endTime);
+// auditEventsQuery is the events route's query string, with the filters that
+// are set.
+function auditEventsQuery(params: AuditEventsParams): string {
+  const query = new URLSearchParams();
+  const filters: [string, string | number | undefined][] = [
+    ["page", params.page],
+    ["per_page", params.perPage],
+    ["user_id", params.userId],
+    ["tool_name", params.toolName],
+    ["toolkit_kind", params.toolkitKind],
+    ["connection", params.connection],
+    ["source", params.source],
+    ["session_id", params.sessionId],
+    ["event_kind", params.eventKind],
+    ["search", params.search],
+    ["sort_by", params.sortBy],
+    ["sort_order", params.sortOrder],
+    ["start_time", params.startTime],
+    ["end_time", params.endTime],
+  ];
+  for (const [name, value] of filters) {
+    if (value) query.set(name, String(value));
+  }
+  if (params.success !== null && params.success !== undefined) query.set("success", String(params.success));
+  return query.toString();
+}
 
-  const qs = searchParams.toString();
+export function useAuditEvents(params: AuditEventsParams = {}) {
+  const qs = auditEventsQuery(params);
   return useQuery({
     queryKey: ["audit", "events", params],
     queryFn: () =>

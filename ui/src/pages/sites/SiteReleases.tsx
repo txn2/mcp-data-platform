@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSiteTypechecks, type TypecheckSummary } from "@/api/portal/hooks/siteTypecheck";
 import { day, orderedEnvironments, when } from "./siteFormat";
 import { TypecheckBadge } from "./SiteTypecheck";
-import { changeFrom, keptByLabel } from "./releaseFormat";
+import { branchSource, changeFrom, keptByLabel } from "./releaseFormat";
 
 const ALL = "_:all";
 const FIND_WAIT_MS = 300;
@@ -115,7 +115,7 @@ function ReleaseRow({ site, release: r, check, onNavigate }: { site: string; rel
         <span className="line-clamp-2 break-words text-sm" data-testid="release-note">
           {r.note || <span className="text-muted-foreground">No note</span>}
         </span>
-        <span className="break-all font-mono text-xs text-muted-foreground">{r.source}</span>
+        <ReleaseSource source={r.source} />
         {check && (
           <span className="pt-0.5">
             <TypecheckBadge summary={check} />
@@ -158,6 +158,19 @@ function ReleaseRow({ site, release: r, check, onNavigate }: { site: string; rel
       {cells}
     </a>
   );
+}
+
+/** ReleaseSource is where a release came from: a branch of the site, said in words, or what was published. */
+function ReleaseSource({ source }: { source: string }) {
+  const from = branchSource(source);
+  if (from) {
+    return (
+      <span className="break-words text-xs text-muted-foreground">
+        From branch {from.branch}, release {from.release}
+      </span>
+    );
+  }
+  return <span className="break-all font-mono text-xs text-muted-foreground">{source}</span>;
 }
 
 /** Changes is what a release changed from the one numbered before it. */

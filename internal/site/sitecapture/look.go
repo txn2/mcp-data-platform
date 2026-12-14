@@ -114,6 +114,20 @@ func (l Look) Check() error {
 	return nil
 }
 
+// CheckFullPage refuses a full page asked for with a part of it: each says how
+// much of the page the picture holds (#3066).
+func (l Look) CheckFullPage(fullPage bool) error {
+	switch {
+	case !fullPage:
+		return nil
+	case l.Clip != nil:
+		return refused("give full_page or clip, not both")
+	case l.ClipSelector != "":
+		return refused("give full_page or clip_selector, not both")
+	}
+	return nil
+}
+
 func (l Look) checkScheme() error {
 	switch l.ColorScheme {
 	case "", SchemeLight, SchemeDark:

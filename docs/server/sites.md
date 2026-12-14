@@ -581,20 +581,45 @@ manage_site command=capture site=city-news environment=dev path=/blog/launch/ si
 ```
 
 It returns the picture, the files that did not load, and whether the page is wider
-than the screen. `size` is `phone` (390 pixels) or `desktop` (the default),
-`full_page` draws down to 5,000 pixels, and `resource` files the picture in a folder
-the caller can write to. A path the site does not have draws its Not found page and
-says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
+than the screen. `size` is `phone` (390 by 844 pixels), `tablet` (820 by 1,180) or
+`desktop` (1,280 by 800, the default); a phone and a tablet are drawn as touch
+screens. `resource` files the picture in a folder the caller can write to. A path the
+site does not have draws its Not found page and says so. `path` keeps its query and fragment (#3005): `path=/app#/orders/42` loads
 `/app` and hands `#/orders/42` to the page's own script, so a single-page
 application's inner screens are captured. A fragment that names a part of the page
 (`path=/#pricing`) scrolls to it, and the picture is the screen a person sees there
 (#3034); `full_page` still starts at the top of the page. The fragment never reaches
 what serves the page.
 
+### Several pictures in one capture
+
+Each call counts as one capture, however many pictures it returns:
+
+- `sizes` (#3006), in place of `size`, draws the page once at each screen listed:
+  `sizes=["phone", "desktop"]` returns two pictures.
+- `full_page` draws the whole page, with the images below the fold loaded. A page
+  longer than 5,000 pixels comes as several pictures (#3066), each starting where the
+  one before it ends, and at most 20 in a call, so 100,000 pixels down at one size.
+  With `sizes` the 20 are shared equally between the sizes. A page longer than that is
+  `cut_off`, and a note says how far down the capture stopped. `full_page` is refused
+  with `clip` or `clip_selector`, which are each a part of the page.
+
+`pictures` then lists each picture in the order they are returned, with its `size`,
+the `y` it starts at, its `width` and `height`, and the page's own `page_width` and
+`page_height`. The fields beside it describe the first picture; `failed` and `notes`
+cover them all. With `resource`, each picture is filed, the second as `home-2.png` and
+so on, and `resources` lists them.
+
+### What a capture may do
+
 The page is drawn in the renderer that draws tiles, with no network of its own, as
 the person asking. Someone the environment does not open for is told the site does
 not exist. Its application endpoints run with writes refused: a GET or HEAD runs, its
-handler's attempt to change anything fails, and any other method answers 405. Ten
+handler's attempt to change anything fails, and any other method answers 405. When an
+endpoint failed because it was refused a write, its entry in `failed` says so in
+`reason`, naming the tool and method (`api_invoke_endpoint POST was refused: a page
+being captured writes nothing`); the page itself reads what a visitor reads, `the
+endpoint failed`, and no error text, argument or upstream answer is repeated. Ten
 captures a minute for one person (`sites.captures_per_minute`), drawn one at a time on each replica; an asset's
 capture (`manage_asset action=capture`, #2980) counts against the same ten and waits
 its turn on the same replica.
@@ -607,9 +632,33 @@ each capture has its own browser, with its own storage, at an address no other
 capture shares, and a page that registers a service worker is refused it, as a
 browser with service workers switched off refuses it.
 
+### Capturing an environment an application signs people in to
+
+An environment with `access: application` (#2878) shows its pages to the application's
+own accounts, so a capture of one is drawn as the account the person asking uses there
+(#3006). They confirm which account that is once for each application environment:
+
+1. Open `/_auth/app/capture` at the environment's address, from the link in the
+   portal's **Capture** or from a refused capture.
+2. Sign in to the application, then to the platform if the browser is not signed in to
+   the portal.
+3. Press **Confirm** on the page naming both accounts.
+
+A capture then needs that account to be signed in on the environment: while it is, the
+page, `/_viewer` and the endpoints whose `auth_mode` is `application` see the account,
+and each endpoint's audit row names it. Without a confirmed account, or once its
+sign-in has ended, the capture is refused with the address to sign in at. Email is
+never used to match the two accounts: the confirmation is kept for the platform user
+and the account's issuer and subject. A capture does not extend the sign-in, and no
+cookie or session reaches the renderer, the answer, the audit row or a log.
+
+**Capture** in the portal shows which account is used and stops using it. Only the
+person it belongs to sees it. A capture asked for with an API key is refused, unless
+the key is bound to a person who confirmed an account.
+
 ### Drawing it another way
 
-A capture takes, beside `path` and `size` (#3029):
+A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 
 | Argument | What it does |
 |---|---|
@@ -631,8 +680,8 @@ capture's time limit, naming the step and its selector. The text a `fill` step t
 is the caller's own: it is not stored, logged, kept in the call's audit row or
 repeated in an error. Steps run on a page the caller may already capture, with the
 same refusal of every write, so they reach nothing the capture did not.
-`manage_asset action=capture` takes the same arguments for an HTML asset, and the
-portal's Capture takes them as `POST .../capture` does.
+`manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
+asset, and the portal's Capture takes them as `POST .../capture` does.
 
 ## Response headers
 
@@ -1138,6 +1187,71 @@ are not audited individually; they are recorded under the HTTP route `site`
 
 A release is never rendered on the portal's origin.
 
+## Branches
+
+A branch is a separate site that starts from another site's files (#2893). Work on
+it for as long as it takes, a redesign or a campaign, while the original goes on
+being published to, then release it into the original. It is an ordinary site with
+its own name, addresses, environments, releases and access, and its page says which
+site and release it started from.
+
+| Step | Portal | `manage_site` |
+|---|---|---|
+| Start | **New branch** on the site's page | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
+| Compare | The branch's **Release** tab | `branch_check` |
+| Release | **Release into `<original>`** on the branch | `release_branch`, with `release` and `note` |
+| End without releasing | **Close branch** | `close_branch` |
+
+**Starting** needs manage access to the original, and whoever starts the branch owns
+it. Release 1 holds the files the original's `prod` or `dev` serves, its redirects and
+headers included, byte for byte. The original's grants, domains and application
+membership are not copied, and the branch serves the resource folders of the
+original that its owner can read; the others are named in `folders_left_out`.
+
+- Pages compiled or rendered for the original are copied as they are, so an address
+  written into them at build time (`import.meta.site`) stays the original's until the
+  branch publishes the page again.
+- A branch is not a part of the original's application. A page that calls
+  `/endpoints/` gets no answer on the branch until the branch's environment is added to
+  an application.
+- A branch cannot be branched.
+
+**The check** compares the branch's newest release with the original as it is now:
+what `prod` serves, or `dev` when nothing was promoted.
+
+- *Changes*: the files the original changed, added or removed since the branch
+  started, and for each whether the branch changed it too, left it as it was, or does not
+  have it. Releasing replaces these files with the branch's, so copy any change worth
+  keeping into the branch first. Work in the original's `dev` that is not promoted is
+  named and not compared.
+- *Missing pages*: the pages the original serves that the branch has no page or
+  redirect for, each with a redirect suggested. **Add redirects** publishes them
+  into the branch's `_redirects`, in its `dev`. **Leave it gone** marks a page that is meant to
+  go.
+
+Neither stops a release. Someone who manages the branch and cannot open the
+environment compared is refused the check, and is told whom to ask.
+
+**Releasing** needs manage access to both sites. One release of the branch (the
+one its `dev` serves unless another is named) becomes one new release of the
+original, with the same files and redirects. It replaces the original's files; nothing is
+merged. It lands in the original's `dev` and nowhere else, and goes on to people the
+way every release does, through the original's environments, approvals and
+[who may release](#environments-and-promotion). The original keeps its name, domains,
+grants, folders, traffic and application membership. Its release's note names the
+branch and the branch's release, and to undo it, roll the original back.
+
+A released or closed branch is read-only: every publish, patch, promote and
+rollback of it is refused, and it cannot be opened again. Its pages are still served and
+it can be shared or deleted. Of two people releasing at once, one succeeds and the other is
+told the branch was released.
+
+Deleting the original makes its open branches ordinary sites, and a branch that had
+ended takes releases again. While a branch is open, the cleanup keeps the release it
+started from (`kept_by` names the branch), so the check can always compare.
+
+Every start, release and close is audited as a `manage_site` call naming both sites.
+
 ## Releases kept
 
 Each environment keeps its last `keep_releases` distinct releases, the deployment's
@@ -1149,7 +1263,8 @@ administrator changes it, since a lower limit removes rollback history at the ne
 cleanup.
 
 A release stays while it is in any environment's window, an environment points at
-it, an application release pins it, or a pending approval request names it. The
+it, an application release pins it, a pending approval request names it, or an open
+[branch](#branches) started from it. The
 daily cleanup (one replica at a time, under an advisory lock) removes every other
 release's file rows and the objects no kept release names, compressed forms
 included. A removed release keeps its record, marked `pruned`, so the deployments
@@ -1183,8 +1298,8 @@ its releases cleaned up, and the run reports `orphans_unchecked` for it.
 
 `manage_site get` shows each environment's `keep_releases`,
 `keep_releases_default` and `releases_kept`; `releases` and the portal's release
-reads carry `pruned` and `kept_by` (the environments, `application <name>` and
-`approval` that keep each release).
+reads carry `pruned` and `kept_by` (the environments, `application <name>`,
+`branch <name>` and `approval` that keep each release).
 
 ## Media folders
 
@@ -1336,7 +1451,10 @@ is left out.
 
 | Command | What it does |
 |---|---|
-| `create` | A site with `dev` and `prod`, `prod` holding the main address |
+| `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty` |
+| `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
+| `release_branch` | Releases a branch into its original's `dev`: `release` (default the one the branch's `dev` serves) and `note`. The branch is read-only after |
+| `close_branch` | Ends a branch without releasing it. It is read-only after, and the original is not changed |
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
@@ -1346,7 +1464,7 @@ is left out.
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -1363,7 +1481,9 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?}`: the page drawn, with `image` as a `data:` URL |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?}`: the page drawn, with `image` as a `data:` URL, and `pictures`, each with its own `image`, when there are several |
+| `GET /api/v1/portal/sites/{site}/environments/{name}/capture-account` | The application account the caller's captures are drawn as (#3006): `{needed, confirmed, email, name, issuer, confirmed_at?, signed_in, address}`, `address` being where to sign in and confirm it |
+| `DELETE /api/v1/portal/sites/{site}/environments/{name}/capture-account` | Forgets the account the caller confirmed |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
 | `POST /api/v1/portal/sites/check-name` | `{name}`: what the typed name becomes, its addresses, `environment_name_room` and `refusal?` |
 | `GET /api/v1/portal/sites/{site}/file/content?path=&release=` | One file's bytes for the viewer |
@@ -1379,6 +1499,13 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/releases?find=` | The site's releases, newest first. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note, or a path of a file the release itself wrote, holds it, any case (at most 200 characters) (#2895) |
 | `GET /api/v1/portal/sites/{site}/releases/{number}` | One release with its files (none once removed) and `deployments`: every move naming it as `from_release` or `to_release`, newest first, in the environments the caller may open (#2895) |
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |
+| `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
+| `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
+| `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
+| `POST /api/v1/portal/sites/{site}/branch/redirects` | `{redirects: [{page, to}]}`, at most 500: publishes them into the branch's `dev` |
+| `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
+| `POST /api/v1/portal/sites/{site}/branch/release` | `{release?, note?}`: releases the branch into its original's `dev` |
+| `POST /api/v1/portal/sites/{site}/branch/close` | Ends the branch without releasing it |
 | `GET /api/v1/portal/sites/{site}/typechecks` | `{releases}`: the newest [type check](#type-checks) of each release by number, each `{status, errors}`; a release never checked is absent |
 | `GET /api/v1/portal/sites/{site}/releases/{number}/typecheck` | `{release, check}`: the release's newest check in full, `check` null when none has run. The type check routes answer the site's owner, the people they add and an administrator: a check's errors quote the release's source, which only they read |
 | `POST /api/v1/portal/sites/{site}/releases/{number}/typecheck` | `{environment?}`: queues the check again for someone who may publish to the site; `202` with `{release, check}`. Refused when the release's `_build.json` asks for none or the deployment runs no checks |
@@ -1495,6 +1622,20 @@ it. The site read (`GET /api/v1/portal/sites/{site}`) answers them as
 and each environment's `application` (`id`, `name`), under the same rule; the
 Sites list carries each environment's `application` too.
 
+### Branches of a site
+
+Someone who manages a site starts a [branch](#branches) with **New branch** on its
+page and finds its branches in the **Branches** tab: what each started from, its owner,
+and whether it is **Open**, **Released** (with the release it became) or **Closed**. A
+branch's page opens with what it is a branch of, **Close branch** and **Release into
+`<original>`**, and has a **Release** tab with *Changes on `<original>`* (**Compare**
+shows one file's change there) and *Missing pages* (**Add redirects**, **Leave it
+gone**). The release dialog picks the branch's release, says what happens in order and sums
+up both checks. Someone who manages only the branch sees whom to ask in place of the
+release button. A released or closed branch offers no publish, promote or edit. On the
+original, a release that came from a branch says so in Releases, on its page and in
+History, with a link to the branch.
+
 ### Releases
 
 The Releases tab lists each release as one row that opens its page from a
@@ -1553,6 +1694,11 @@ manage_site command=promote site=cool-site to=prod                             #
 
 `cool-site.<pages_domain>` and `cool-site--prod.<pages_domain>` still ask for a
 sign-in; only `cool-site.example.com` answers anyone.
+
+## Upgrading to v1.185.0 (migration 000311)
+
+Nothing to do. Migration 000311 adds the [branches](#branches) of a site and the pages
+each branch leaves without a redirect, both empty.
 
 ## Upgrading to #2895 (migration 000285)
 

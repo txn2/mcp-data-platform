@@ -118,6 +118,9 @@ type File struct {
 	ContentType string
 	Status      int
 	Header      map[string]string
+	// Reason, on a File that failed, is why: what a Shot lists beside its
+	// status (#3070). The page itself never reads it.
+	Reason string
 }
 
 // Page is one document to draw and everything it may load from its own
@@ -135,6 +138,10 @@ type Page struct {
 	// FullHeight, when set, is the most CSS pixels down a Shot captures of a
 	// page taller than its viewport.
 	FullHeight int
+	// PartHeight, when set with FullHeight, is the most CSS pixels one picture
+	// holds: a page longer than it is taken as several, each starting where
+	// the one before it ends (#3066).
+	PartHeight int
 	// Files answers a request for a path on the page's own origin, given the
 	// request's headers. A path it does not know is answered 404, which is
 	// what the document would see from a real server.

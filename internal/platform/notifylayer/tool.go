@@ -70,14 +70,15 @@ type notifyInput struct {
 
 	// Attachments name the assets and resources that travel with the
 	// message as files, as a list of strings or of objects.
-	Attachments []any `json:"attachments,omitempty" jsonschema:"optional files to attach, at most 5: each an asset id, an asset's portal URL, a resource id or mcp:resource: reference, or an object {asset_id or resource_id, name}"`
+	Attachments []any `json:"attachments,omitempty" jsonschema:"optional files to attach, at most 5: each an asset id, an asset's portal URL, a resource id or mcp:resource: reference, or an object {asset_id or resource_id, name, scan}. scan true has the platform's file scanner check the file, and a message with a file it does not find clean is not sent"`
 	// Key identifies a repeating alert, for send and publish.
 	Key string `json:"key,omitempty" jsonschema:"optional key naming this alert; a second send with the same key inside the channel's repeat window is counted and not posted, and the next post states how many were held back"`
 	// RepeatAfter lengthens the channel's repeat window for this key.
 	RepeatAfter string `json:"repeat_after,omitempty" jsonschema:"optional duration such as 6h that lengthens the channel's repeat window for this key; a value shorter than the channel's own is ignored"`
 
-	// Asset is the portal asset id for action=publish.
-	Asset string `json:"asset,omitempty" jsonschema:"the portal asset id to publish, for action=publish"`
+	// Asset is the portal asset id for action=publish or, in a script's run,
+	// the name of one of its own outputs.
+	Asset string `json:"asset,omitempty" jsonschema:"the portal asset id to publish, for action=publish; in a script, the name of one of its own outputs also works"`
 	// Message is an optional line published above the asset's content.
 	Message string `json:"message,omitempty" jsonschema:"an optional line to publish above the asset"`
 
@@ -409,7 +410,7 @@ func (h *Handle) enqueueSend(ctx context.Context, ch notification.Channel, c cal
 	settled := notification.SettleReplyTo(doc, ch)
 	result.ReplyTo, result.ReplyToFrom = settled.ReplyTo, settled.ReplyToFrom
 	if note := replyToNote(doc, settled, ch); note != "" {
-		result.Detail += "; " + note
+		result.Detail = fmt.Sprintf("%s; %s", result.Detail, note)
 	}
 	return toolkit.JSONResult(result), nil, nil
 }

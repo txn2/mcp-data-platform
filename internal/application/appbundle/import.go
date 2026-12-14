@@ -275,7 +275,7 @@ func (im *importer) review(ctx context.Context, bundle *Bundle) error {
 			return err
 		}
 		res := im.SaveGate.Check(ctx, scriptsave.Request{
-			Existing: im.scripts[s.Name], Name: s.Name, Source: source,
+			Existing: im.scripts[s.Name], Name: s.Name, Source: source, Params: s.Params,
 			Caller:        scriptsave.Caller{Email: im.actor.Email, Admin: im.actor.Admin, Roles: slices.Clone(im.actor.Roles)},
 			ChangeSummary: summary, Agreed: true, Carried: im.carried[s.Name],
 		})

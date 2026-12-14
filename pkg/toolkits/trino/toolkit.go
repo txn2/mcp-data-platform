@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connledger"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
+	"github.com/txn2/mcp-data-platform/internal/trinotool"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -548,12 +549,12 @@ func (t *Toolkit) Connection() string {
 // trino_list_connections is excluded.
 func (t *Toolkit) RegisterTools(s *mcp.Server) {
 	if t.trinoToolkit != nil {
-		t.trinoToolkit.Register(s,
-			trinotools.ToolQuery,
-			trinotools.ToolExecute,
-			trinotools.ToolBrowse,
-			trinotools.ToolDescribeTable,
-		)
+		trinotool.Register(s, t.trinoToolkit, trinotool.Presentation{
+			Titles:       toTrinoToolNames(t.config.Titles),
+			Descriptions: toTrinoToolNames(t.config.Descriptions),
+			Annotations:  toTrinoAnnotations(t.config.Annotations),
+		})
+		t.trinoToolkit.Register(s, trinotools.ToolBrowse, trinotools.ToolDescribeTable)
 	}
 	if t.exportDeps != nil {
 		t.registerExportTool(s)

@@ -121,27 +121,23 @@ var memberCards = map[string]func(*card, *Node){
 	"save_state": func(_ *card, n *Node) {
 		n.Role, n.Kind, n.Title, n.Subtitle = RoleOutput, KindSaveState, "Save state", "run.state of the next run"
 	},
-	"mint_token":   func(c *card, n *Node) { c.token(n, "Mint token") },
-	"verify_token": func(c *card, n *Node) { c.token(n, "Verify token") },
-	"decrypt": func(c *card, n *Node) {
-		form, full := c.value(c.arg("form", 0))
-		n.Role, n.Kind, n.Title, n.Subtitle, n.Computed = RoleReads, KindToken, "Decrypt", "form "+form, !full
-	},
-	"read_resource": func(c *card, n *Node) {
-		ref, full := c.value(c.arg("resource", 0))
-		n.Role, n.Kind, n.Title, n.Subtitle, n.Computed = RoleReads, KindTool, "Read resource", ref, !full
-	},
+	"mint_token":    readCard(KindToken, "Mint token", "secret", -1, "key "),
+	"verify_token":  readCard(KindToken, "Verify token", "secret", -1, "key "),
+	"decrypt":       readCard(KindToken, "Decrypt", "form", 0, "form "),
+	"read_resource": readCard(KindTool, "Read resource", "resource", 0, ""),
+	"scan":          readCard(KindTool, "Scan file", "resource", 0, ""),
 	"result": func(_ *card, n *Node) {
 		n.Role, n.Kind, n.Title, n.Subtitle = RoleOutput, KindResult, "Run result", "handed back to whoever ran it"
 	},
 }
 
-// token is platform.mint_token or platform.verify_token (#2175): what it does
-// with the key, and the stored secret the key is.
-func (c *card) token(n *Node, title string) {
-	n.Role, n.Kind, n.Title = RoleReads, KindToken, title
-	secret, full := c.value(c.kw["secret"])
-	n.Subtitle, n.Computed = "key "+secret, !full
+// readCard is the card of a member that reads one thing: the argument that
+// names it, at pos or -1 for a keyword alone, shown after prefix.
+func readCard(kind, title, arg string, pos int, prefix string) func(*card, *Node) {
+	return func(c *card, n *Node) {
+		ref, full := c.value(c.arg(arg, pos))
+		n.Role, n.Kind, n.Title, n.Subtitle, n.Computed = RoleReads, kind, title, prefix+ref, !full
+	}
 }
 
 // argConnection is the argument a member names its connection in.

@@ -27,7 +27,7 @@ var approvedLabelKeys = map[string]string{
 	"toolkit_kind":      "the toolkit kinds the platform ships",
 	"persona":           "the operator's persona definitions, plus unknown",
 	"status_category":   "the Status* constants in status.go",
-	"source":            "how a call arrived (mcp, admin, rest, script), or a webhook source the operator configured",
+	"source":            "how a call arrived (mcp, admin, rest, script), a webhook source the operator configured, or what asked for a file scan (script, form, notify)",
 	"connection":        "the operator's configured connections, plus unknown",
 	"http_status_class": "2xx, 3xx, 4xx, 5xx, other",
 	"stage":             "the webhook acknowledgement stages: buffer, mark, put (#2150)",

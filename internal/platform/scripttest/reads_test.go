@@ -201,4 +201,6 @@ def test_page_fails():
 	require.True(t, report.OK(), report.Tests[0].Failure)
 	assert.Equal(t, []string{`notification "weekly" to ops`}, report.Unread,
 		"the publish is named by its asset; the notify that failed sent nothing")
+	assert.Contains(t, report.Tests[0].Notes, `the published name "weekly" was not checked: this test writes no output of that name, `+
+		"and a run publishes only an output this script has written, or an asset's id")
 }

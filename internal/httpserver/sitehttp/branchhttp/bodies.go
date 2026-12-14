@@ -1,0 +1,36 @@
+package branchhttp
+
+import (
+	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
+)
+
+// List is a site's branches, newest first.
+type List struct {
+	Branches []site.BranchSummary `json:"branches"`
+}
+
+// StartBody is a new branch.
+type StartBody struct {
+	Name        string `json:"name" example:"marketing-2026"`
+	Description string `json:"description"`
+	From        string `json:"from" enums:"prod,dev,empty" example:"prod"`
+}
+
+// RedirectsBody is a redirect for each missing page.
+type RedirectsBody struct {
+	Redirects []sitebranch.PageRedirect `json:"redirects"`
+}
+
+// LeftGoneBody is a missing page and whether it is left without a redirect.
+type LeftGoneBody struct {
+	Page     string `json:"page" example:"/blog/2025-launch/"`
+	LeftGone bool   `json:"left_gone"`
+}
+
+// ReleaseBody is the branch's release to release, 0 for the one its dev
+// serves.
+type ReleaseBody struct {
+	Release int    `json:"release" example:"18"`
+	Note    string `json:"note"`
+}

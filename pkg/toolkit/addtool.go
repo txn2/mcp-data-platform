@@ -45,6 +45,15 @@ func AddTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, O
 		if encoded == nil {
 			return res, nil, nil
 		}
+		// mcp.AddTool drops the output of an error result. What a tool says
+		// of its own failure there is how a caller tells a statement of its
+		// own from an upstream that is down, so it stays in the result.
+		if res != nil && res.IsError {
+			if res.StructuredContent == nil && !isNilPointer(value) {
+				res.StructuredContent = encoded
+			}
+			return res, nil, nil
+		}
 		return res, encoded, nil
 	})
 }
@@ -56,15 +65,21 @@ func encodeOutput(value any) (json.RawMessage, error) {
 	if value == nil {
 		return nil, nil
 	}
-	v := reflect.ValueOf(value)
-	if v.Kind() == reflect.Pointer && v.IsNil() {
-		value = reflect.Zero(v.Type().Elem()).Interface()
+	if isNilPointer(value) {
+		value = reflect.Zero(reflect.TypeOf(value).Elem()).Interface()
 	}
 	b, err := wirejson.Marshal(value)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the caller names what failed to marshal
 	}
 	return b, nil
+}
+
+// isNilPointer reports a typed nil, which is how a handler whose output is a
+// pointer says it has none.
+func isNilPointer(value any) bool {
+	v := reflect.ValueOf(value)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // elem is t, or what t points to: mcp.AddTool derives a pointer output's

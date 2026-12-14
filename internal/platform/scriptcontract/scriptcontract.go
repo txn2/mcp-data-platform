@@ -75,9 +75,8 @@ WHAT IS AVAILABLE
                  retry=True, timeout_seconds=None)  Run read-only SQL. Returns
       {"columns": [...], "rows": [...], "row_count": n}; rows are dicts keyed by
       column name, in the SELECT's column order, so rows exported as they
-      came keep the query's columns where it put them. It is the read tool, so a statement that modifies state —
-      INSERT, UPDATE, DELETE, CREATE, DROP — is refused by it; send it
-      through platform.execute.
+      came keep the query's columns where it put them. A statement that
+      modifies state is refused; send it through platform.execute.
       Use :name placeholders and pass the values in params; the platform
       quotes them by type. Never build SQL by string concatenation.
       A table a register= made binds by its record: FROM :t with
@@ -115,9 +114,8 @@ WHAT IS AVAILABLE
                               register = {"connection": "scratch"})
         platform.execute("INSERT INTO lake.support.tickets SELECT * FROM :src",
                          connection = "scratch", params = {"src": out["table"]})
-      It is a trino_execute call: authorized, audited and listed among a
-      draft's writes as that call is, and a draft refuses it unless the draft
-      was run with allow_writes. timeout_seconds is platform.query's, and a
+      It is a trino_execute call: a draft refuses it unless run with
+      allow_writes. timeout_seconds is platform.query's, and a
       platform.call to trino_query or trino_execute is held to the same
       ceiling.
   platform.transaction, platform.batch, platform.query_iter,
@@ -210,15 +208,12 @@ WHAT IS AVAILABLE
       nobody will edit the presentation. Publish the document once and refresh
       only its data region with platform.publish_data when there is one
       stable-named asset at one URL whose layout a person may edit and whose
-      numbers alone move per run. Both directions cost something: composing
-      the whole document every run overwrites the current version wholesale,
-      so a layout edit made in the portal is destroyed by the next fire, and
-      publish_data against a document whose structure must vary leaves a data
-      region the markup cannot render.
+      numbers alone move per run. Composing the whole document every run
+      overwrites the current version, a layout edit made in the portal with
+      it, and publish_data against a
+      document whose structure must vary leaves data the markup cannot render.
       name is the output's identity across runs: the same name from the same
-      script is one portal asset, and every run adds a version of it, so a
-      dashboard keeps its identity instead of a new asset appearing every
-      morning.
+      script is one portal asset, and every run adds a version of it.
       destination says where the output goes. The default, "portal", is that
       versioned asset. "resources" writes the platform's managed-resource
       library instead, at the path given as key: a file with a stable id and
@@ -300,13 +295,8 @@ WHAT IS AVAILABLE
       platform.export(name, body, format="html") (or "jsx" or "markdown"),
       then let the schedule refresh only the numbers: the layout can be
       edited in the asset like any document, with no script change needed.
-      Zero rows is your decision, as with any export: publish the empty
-      structure or fail().
       In a draft run this writes nothing and reports the payload size it
       would splice.
-      The host never issues a statement twice: it cannot know the statement
-      is safe to repeat. A failure ends the run, or is handed back with
-      on_error="return" (see A FAILED CALL).
   platform.call(tool, args={}, on_error="raise", retry=True)  Call any
       platform tool by name and get its structured result. The helpers above
       are built on it; it reaches everything else the platform can do: writing a table with
@@ -400,17 +390,16 @@ WHAT IS AVAILABLE
       its checkpoint, and a failing automation's notice carries the
       checkpoint it got through.
   platform.remaining_ms()  The milliseconds this run has before its
-      deadline, the run_timeout it is halted at. The way to budget a long
-      run: stop and checkpoint before the deadline instead of adding up
-      duration_ms, which leaves out exports, registrations, retry waits and
-      the interpreter's own time.
+      deadline, the run_timeout it is halted at: stop and checkpoint before
+      it instead of adding up duration_ms, which leaves out exports,
+      registrations, retry waits and the interpreter's own time.
       Each value is recorded with the run, so a test replays it exactly, and
       testing.set_run(remaining_ms=) sets it in a test.
   platform.env(name, default=None)  The application variable name for the
       run's environment (its own value, else the default), else default.
       {{secret:<name>}} in it is filled only when sent through a connection
       the secret allows. platform.environment() names the environment
-      (None outside an application).
+      (None outside an application). A draft reads the first environment's.
   platform.sleep(seconds)  Wait, at most 60 seconds per call (a number,
       fractions allowed), to poll something slow with short calls. A wait
       past the run's deadline is refused before it starts, so check
@@ -419,8 +408,8 @@ WHAT IS AVAILABLE
       recorded.
   platform.result(value)  Hand one JSON value back to whoever ran the script:
       run_script, get_run and the portal's run route return it as "result".
-      Use it for a small answer -- the numbers a tile needs, the ids that
-      failed a check; anything larger is an output (platform.export). Set it
+      Use it for a small answer; anything larger is an output
+      (platform.export). Set it
       once; a second call, a value that cannot be JSON, or one over the cap
       (limits.run_result_bytes) fails the run. A value other than None that
       main() returns sets it too, unless already set (the log then says so).
@@ -463,7 +452,9 @@ WHAT IS AVAILABLE
           access="", expires_in="", target="", people=None)  Post a
       portal asset to a channel: the asset's name, its content (a CSV as a
       table of its first rows) and a link to it, with its preview image when
-      it has one. name is the name platform.export saved the asset under.
+      it has one. name is the name platform.export saved the asset under, in
+      this run or an earlier one (this script's own outputs only), or an
+      asset's id.
       message is a line printed above it; key, repeat_after and target are as
       for notify. access is who the link opens for: "signed_in" (the default)
       creates, or reuses, a link any signed-in user opens; "public" one anyone
@@ -498,16 +489,22 @@ WHAT IS AVAILABLE
       mcp:resource:<id>) read as the run, up to 8 MiB: .bytes, .sha256,
       .content_type, .size, .filename, .uri. The S3 tools refuse the
       platform's own buckets.
+  platform.scan(content) / platform.scan(resource="mcp:resource:<id>")  Checks
+      a file for malware: {"verdict": "clean", "infected" or "error",
+      "signature": "", "message": ""}. With no file scanner set, or no answer
+      from it, the verdict is "error": take only "clean" as clean.
   print(...)  Goes to the run log (capped; anything larger is an export).
   run.run_id, run.fire_time, run.params["name"], run.state, run.event  The
       frozen run record. run.state is the script's state as it stood when the
       run was created, {} for a script that has never saved any; read it with
       run.state.get("key", default). run.event: an event run's event, or None.
       A parameter is typed string, int, float, bool, date, enum or connection.
-      Declare a connection parameter for a connection the caller chooses rather
-      than a string: the surfaces that ask for one offer the connections this
-      script may reach, and a name outside them is refused where it was
-      entered instead of failing the run.
+      run.params holds every declared one: an omitted optional parameter is
+      its default, else 0 (int), 0.0 (float), False (bool), [] (list) or ""
+      (any other type).
+      Declare connection, not string, for a connection the caller chooses:
+      they are offered the ones this script may reach, and any other name is
+      refused where it is entered.
   json.encode / json.decode / json.indent / json.encode_indent  encode_indent
       is encode followed by indent, taking prefix= and indent= keywords.
   xml.decode(s)  Parses an XML or SOAP document into its root element. An
@@ -518,9 +515,8 @@ WHAT IS AVAILABLE
   xml.find(node, path) / xml.findall(node, path)  Child steps a/b/c, a
       descendant step //c, the wildcard *, [@name='value'] and a 1-based
       [n]. Names match on their local part, so an upstream's namespace
-      prefix does not matter. find returns None when nothing matches;
-      anything outside this path subset fails the run rather than matching
-      nothing.
+      prefix does not matter. find returns None when nothing matches; a path
+      outside this subset fails the run.
   xml.encode(tree)  Writes an element, or a dict of the same five fields,
       back to a document — for building a SOAP request body from data.
   date.of, date.parse, date.format, date.add_days, date.add_months,
@@ -549,8 +545,8 @@ WHAT IS AVAILABLE
       backreferences in a pattern and no lookaround ((?=, (?<=); rewrite a
       ported pattern that uses them. A pattern is compiled once per run.
   sum(iterable, start=0)  Adds numbers left to right. Starlark's own universe
-      has no sum, so the platform predeclares it; a non-number element is
-      refused by position rather than concatenated.
+      has no sum, so the platform predeclares it; a non-number is refused by
+      its position.
   The Starlark built-ins: len, range, sorted, min, max, enumerate, zip,
       str, int, float, dict, list, set, any, all, fail, and the string, list and
       dict methods (including "{}".format(x) and "%d" % x).
@@ -562,8 +558,7 @@ WHAT IS AVAILABLE
       {:*^9}, {:+.1%}, {name!r:>8}. A field with no spec is str() of the value.
   fail(msg, retryable=True)  fail as Starlark has it, plus retryable=: True
       records the failure as temporary (cause transient, retryable), for a
-      condition outside the script that the next run may not meet, such as a
-      feed that has not published yet.
+      condition outside the script, such as a feed not published yet.
 
 A FAILED CALL
   A tool that classifies its failure says so in its error: trino_query and
@@ -571,12 +566,10 @@ A FAILED CALL
   tool reports as temporary -- Trino or the database behind it unreachable,
   a timeout, a connection refused or reset, INSUFFICIENT_RESOURCES, a source
   that answered with a SQLSTATE 08 connection error -- is recorded with
-  cause upstream and retryable true: there is nothing in the script to fix,
-  and the next run is expected to pass. A failure of the statement itself
+  cause upstream and retryable true: the next run is expected to pass. A failure of the statement itself
   (USER_ERROR, a missing table, a constraint violation such as SQLSTATE
   23505) stays the script's. Either way the run's error says which class it
-  was, for example "Trino failed for a reason outside the script (EXTERNAL /
-  JDBC_ERROR, SQLSTATE 08001); expected to pass on its next run."
+  was.
   A read (platform.query, or platform.call of a tool that writes nothing)
   that Trino itself fails for a temporary reason is issued again by the host
   after 1s, 2s, then 4s, at most 3 times and never past the run's deadline,
@@ -641,8 +634,7 @@ WHAT IS NOT, AND WHAT TO WRITE INSTEAD
                       continue, def, del, elif, else, except, finally, for,
                       from, global, if, import, in, is, lambda, load, nonlocal,
                       not, or, pass, raise, return, try, while, with, yield.
-                      load is the one an ETL script reaches for: def load(...)
-                      does not parse. Name the step load_rows or write_rows.
+                      def load(...) does not parse: name the step load_rows.
 
 ENDPOINTS
   An endpoint is a script bound to an HTTP route, /endpoints/{name}/...,
@@ -785,7 +777,8 @@ THE LOOP
   parses and reports the capabilities, the tools platform.call names, the
   connections, and the destinations the script's OUTPUTS go to; run_draft
   executes it under your own identity with nothing persisted unless you pass
-  allow_writes. run_draft also runs unsaved source: send the name it will
+  allow_writes. A draft in an application runs in its first environment
+  (the answer's "environment"). run_draft also runs unsaved source: send the name it will
   have, the params it declares and the args to bind; it runs as that script
   with empty state, saving nothing. util fetch_url (POST /util/fetch) is a
   read.
@@ -880,7 +873,10 @@ TESTS, AND WHAT A SAVE RUNS
   params=, remaining_ms=) sets what run.state, run.params and
   platform.remaining_ms() read for the rest of the test, which is how a test
   reaches a branch that runs only when saved state is present, or only when
-  the run is out of time. A test naming no recording answers only what it declares, and
+  the run is out of time. params binds as a run's values do, against what the script
+  declares (send params with unsaved source); a required one left out stays
+  missing. A published name the test writes no output under is noted. A test naming no
+  recording answers only what it declares, and
   its exports are previewed. testing.outputs() is what the execution produced so
   far, written nowhere: exports (each with name, format, destination, key,
   scope, scope_id, columns, rows, row_count, body), publishes (name, data), notifies (each

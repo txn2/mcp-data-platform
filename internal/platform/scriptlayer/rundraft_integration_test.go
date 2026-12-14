@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/toolratelimit"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -149,7 +150,7 @@ func assembledServerWith(t *testing.T, destinations []script.Destination, inner 
 	const authorID = "user-jane@example.com"
 
 	store := newMemStore()
-	h := New(Config{Store: store, Destinations: destinations, Recordings: newMemRecordings()})
+	h := New(Config{Store: store, Destinations: destinations, Recordings: newMemRecordings(), Classifier: livewrite.Classifier(nil, nil)})
 	audit := &recordingAudit{}
 	queries := &recordingQueries{rows: []map[string]any{
 		{"region": "west", "total": float64(120)},

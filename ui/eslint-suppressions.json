@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/api/admin/hooks/system-audit.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/api/portal/client.ts": {
     "complexity": {
       "count": 1
@@ -97,17 +92,7 @@
       "count": 1
     }
   },
-  "src/pages/knowledge/ContextDocsTab.tsx": {
-    "complexity": {
-      "count": 3
-    }
-  },
   "src/pages/knowledge/KnowledgeHub.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/pages/knowledge/catalog/sections.tsx": {
     "complexity": {
       "count": 1
     }
@@ -155,11 +140,6 @@
   "src/pages/settings/PersonasPanel.tsx": {
     "complexity": {
       "count": 2
-    }
-  },
-  "src/pages/settings/UsersPanel.tsx": {
-    "complexity": {
-      "count": 1
     }
   },
   "src/pages/settings/catalogs/CatalogEditor.tsx": {

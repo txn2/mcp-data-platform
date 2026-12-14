@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, File, FileImage, Folder, Plus, Upload } from "lucide-react";
-import { DEV_ENVIRONMENT, useSites, type Site, type SiteFile } from "@/api/portal/hooks/sites";
+import { DEV_ENVIRONMENT, branchEnded, canChange, useSites, type Site, type SiteFile } from "@/api/portal/hooks/sites";
 import { useSiteFiles, type SitePublished } from "@/api/portal/hooks/siteFiles";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,7 +23,7 @@ type FilesDialog = { kind: "new" } | { kind: "upload" } | { kind: "delete"; path
 export function SiteFilesTab({ site, onNavigate }: { site: Site; onNavigate: (path: string) => void }) {
   const [dialog, setDialog] = useState<FilesDialog>(null);
   const release = site.environments.find((e) => e.name === DEV_ENVIRONMENT)?.release ?? 0;
-  if (release === 0) return <NothingYet site={site} manage={site.permissions.manage} dialog={dialog} setDialog={setDialog} onNavigate={onNavigate} />;
+  if (release === 0) return <NothingYet site={site} manage={canChange(site)} dialog={dialog} setDialog={setDialog} onNavigate={onNavigate} />;
   return <FilesBrowser site={site} devRelease={release} onNavigate={onNavigate} />;
 }
 
@@ -42,7 +42,7 @@ function useTree(site: Site, devRelease: number) {
 }
 
 function FilesBrowser({ site, devRelease, onNavigate }: { site: Site; devRelease: number; onNavigate: (path: string) => void }) {
-  const manage = site.permissions.manage;
+  const manage = canChange(site);
   const [folder, setFolder] = useState("");
   const [filter, setFilter] = useState("");
   const [dialog, setDialog] = useState<FilesDialog>(null);
@@ -68,7 +68,7 @@ function FilesBrowser({ site, devRelease, onNavigate }: { site: Site; devRelease
             onDelete={(path) => setDialog({ kind: "delete", path })}
             onReplace={() => setDialog({ kind: "upload" })}
           />
-          {!manage && <p className="text-xs text-muted-foreground">You can view this site. People who manage it can change its files.</p>}
+          {!manage && !branchEnded(site) && <p className="text-xs text-muted-foreground">You can view this site. People who manage it can change its files.</p>}
         </div>
       </SectionCard>
       <FilesDialogs
@@ -205,7 +205,8 @@ function HeaderActions({ site, manage, filter, onFilter, onAct }: { site: Site; 
 
 function About({ site, release, rendered, compiled, manage }: { site: Site; release: number; rendered: boolean; compiled: boolean; manage: boolean }) {
   let text = `dev serves release ${release}. Saving a change makes release ${release + 1}, and dev serves it at once. Other environments change only when you promote.`;
-  if (!manage) text = `dev serves release ${release}. dev is shared with you, so you can read its files. People who manage the site change them.`;
+  if (branchEnded(site)) text = `dev serves release ${release}. This branch was ${site.branch?.status}, so its files are read-only.`;
+  else if (!manage) text = `dev serves release ${release}. dev is shared with you, so you can read its files. People who manage the site change them.`;
   else if (compiled)
     text =
       "These are the source files. The TypeScript and JSX files are compiled into the JavaScript the site serves, and are never served themselves. A save compiles again only what read the file that changed.";

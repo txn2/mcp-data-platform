@@ -1,9 +1,12 @@
 package sitegw
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,6 +23,8 @@ type fakeIdentity struct {
 	served  []appidentity.Target
 	session map[string]*appidentity.Person
 	fail    error
+	// confirmed is each account confirmed for a person's captures.
+	confirmed []string
 }
 
 func (f *fakeIdentity) Serve(w http.ResponseWriter, r *http.Request, t appidentity.Target) {
@@ -167,4 +172,99 @@ func TestAppAccess_EndpointsAreTheEndpointsToAdmit(t *testing.T) {
 	assert.NotEqual(t, http.StatusFound, rec.Code, "an endpoint request is not sent to the application's sign-in")
 	assert.Empty(t, rec.Header().Get("Location"))
 	assert.Equal(t, http.StatusFound, h.get(appHost, "/grants").Code, "a page still is")
+}
+
+func (f *fakeIdentity) ServeCapture(w http.ResponseWriter, _ *http.Request, _ appidentity.Target, user appidentity.PlatformUser, p *appidentity.Person) {
+	f.confirmed = append(f.confirmed, user.ID+" is "+p.Subject)
+	user.Forget()
+	w.WriteHeader(http.StatusOK)
+}
+
+// captureHost puts partner's prod environment, opened to its application, on
+// an access harness.
+func captureHost() (*accessHarness, *fakeIdentity) {
+	ah := newAccessHarness()
+	id := &fakeIdentity{session: map[string]*appidentity.Person{"app_1/prod/dana": {Subject: "u-1", Email: "dana@partner.example"}}}
+	ah.gateway.deps.Identity = id
+	ah.store.own[site.EnvLabel("partner-web", "prod")] = &site.Route{
+		SiteID: testSiteID, Site: "partner-web", Environment: "prod", Release: ah.store.own["marketing"].Release, Private: true,
+		PartOf: "partner", PartOfID: "app_1", PartOfEnvironment: "prod", ApplicationAccess: true,
+	}
+	return ah, id
+}
+
+// TestCaptureAccount_IsConfirmedWithBothSignIns holds #3006: the page is
+// reached only by a browser signed in to the application and, by the portal's
+// handoff, to the platform; that platform sign-in opens nothing else on the
+// address and is forgotten once the account is confirmed.
+func TestCaptureAccount_IsConfirmedWithBothSignIns(t *testing.T) {
+	ah, id := captureHost()
+	dana := &http.Cookie{Name: "app-test", Value: "dana"} // #nosec G124 -- a request's cookie
+	send := func(method, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		return ah.send(method, appHost, target, cookies...)
+	}
+	first := send(http.MethodGet, appidentity.PathCapture)
+	assert.Equal(t, http.StatusFound, first.Code)
+	assert.Equal(t, appidentity.StartURL(appidentity.PathCapture), first.Header().Get(headerLoc))
+
+	rec := ah.send(http.MethodGet, appHost, appidentity.PathCapture, dana)
+	require.Equal(t, http.StatusFound, rec.Code)
+	loc, err := url.Parse(rec.Header().Get(headerLoc))
+	require.NoError(t, err)
+	assert.Equal(t, SiteHandoffPath, loc.Path)
+	state := rec.Result().Cookies()[0] //nolint:bodyclose // a recorder's result has no body to close
+	back := ah.runHandoff(t, loc)
+	assert.Equal(t, appHost, back.Host)
+
+	elsewhere := *back
+	q := elsewhere.Query()
+	q.Set(queryPath, "/orders")
+	elsewhere.RawQuery = q.Encode()
+	assert.Equal(t, appidentity.StartURL(elsewhere.RequestURI()), send(http.MethodGet, elsewhere.RequestURI(), state).Header().Get(headerLoc),
+		"a platform sign-in is taken here for the confirm page alone")
+
+	signedIn := ah.send(http.MethodGet, appHost, back.RequestURI(), state)
+	require.Equal(t, http.StatusFound, signedIn.Code, signedIn.Body.String())
+	assert.Equal(t, appidentity.PathCapture, signedIn.Header().Get(headerLoc))
+	var viewer *http.Cookie
+	for _, c := range signedIn.Result().Cookies() { //nolint:bodyclose // a recorder's result has no body to close
+		if c.Name == ah.access.cookieName(cookieSiteViewer) {
+			viewer = c
+		}
+	}
+	require.NotNil(t, viewer)
+	assert.Equal(t, http.StatusFound, send(http.MethodGet, "/", viewer).Code, "a platform sign-in does not open the environment")
+	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, appidentity.PathCapture, viewer).Code)
+	assert.Equal(t, http.StatusUnauthorized, send(http.MethodPost, appidentity.PathCapture, dana).Code)
+	assert.Empty(t, id.confirmed)
+
+	done := send(http.MethodPost, appidentity.PathCapture, viewer, dana)
+	assert.Equal(t, http.StatusOK, done.Code)
+	assert.Equal(t, []string{"u1 is u-1"}, id.confirmed)
+	set := done.Result().Cookies() //nolint:bodyclose // a recorder's result has no body to close
+	require.Len(t, set, 1)
+	assert.Negative(t, set[0].MaxAge, "the platform sign-in is forgotten")
+
+	id.fail = errors.New("down")
+	assert.Equal(t, http.StatusServiceUnavailable, send(http.MethodGet, appidentity.PathCapture, dana).Code)
+	ah.store.own[site.EnvLabel("partner-web", "prod")].ApplicationAccess = false
+	ah.gateway.Invalidate(appHost)
+	assert.Equal(t, http.StatusNotFound, send(http.MethodGet, appidentity.PathCapture, dana).Code, "no account to confirm where the platform signs people in")
+}
+
+// TestTile_ACaptureOfAnApplicationsEnvironmentNamesItsPerson: the page reads
+// the person the capture names, and only on the environment it names.
+func TestTile_ACaptureOfAnApplicationsEnvironmentNamesItsPerson(t *testing.T) {
+	h, _ := appHarness(t, true)
+	route := h.store.own[site.EnvLabel("partner-web", "prod")]
+	viewer := func(env string) *httptest.ResponseRecorder {
+		ctx := appidentity.WithCapture(context.Background(), "app_1", env, &appidentity.Person{Subject: "u-1", Email: "dana@partner.example"})
+		rec := httptest.NewRecorder()
+		h.gateway.Tile(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "http://tile.invalid"+pathViewer, http.NoBody), route, nil)
+		return rec
+	}
+	got := viewer("prod")
+	assert.Equal(t, http.StatusOK, got.Code)
+	assert.Contains(t, got.Body.String(), `"email":"dana@partner.example"`)
+	assert.Equal(t, http.StatusUnauthorized, viewer("dev").Code)
 }

@@ -19,6 +19,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexec"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -561,7 +562,7 @@ func execServerWithWorker(t *testing.T, workerOn bool, allowedConnections ...str
 		{"region": "east", "total": float64(80)},
 	}}
 
-	h := New(Config{Store: store, Runs: runs})
+	h := New(Config{Store: store, Runs: runs, Classifier: livewrite.Classifier(nil, nil)})
 	server := mcp.NewServer(&mcp.Implementation{Name: "script-exec-integration", Version: "v0"}, nil)
 	h.RegisterTool(server)
 

@@ -130,7 +130,8 @@ type Deployment struct {
 	To          int    `json:"to_release"`
 	Actor       string `json:"actor"`
 	// Detail is what a status change said: the offline message or the
-	// redirect target (#2631, #2632); a rename's old name (#2630).
+	// redirect target (#2631, #2632); a rename's old name (#2630); the branch
+	// and its release for a branch released into the site (#2893).
 	Detail string `json:"detail,omitempty"`
 	// DecidedBy is whose decision carried out a move an agent asked for
 	// (#2643), absent for a move a person made.
@@ -523,6 +524,15 @@ func (r *Release) WithoutFiles() *Release {
 	return &c
 }
 
+// TotalSize is the bytes a file set serves.
+func TotalSize(files []File) int64 {
+	var total int64
+	for _, f := range files {
+		total += f.Size
+	}
+	return total
+}
+
 // DiffFiles is what serving target in place of base changes, read from each
 // file's digest: the paths changed, added and removed, each sorted.
 func DiffFiles(base, target []File) (changed, added, removed []string) {
@@ -549,6 +559,45 @@ func DiffFiles(base, target []File) (changed, added, removed []string) {
 	slices.Sort(added)
 	slices.Sort(removed)
 	return changed, added, removed
+}
+
+// indexFile answers a directory, and the site's root.
+const indexFile = "index.html"
+
+// ResolvePath is the one of a release's files, by name, that a path names:
+// the file itself, a directory's index when the path ends in a slash, or
+// name.html. It allocates nothing for a name it only looks up.
+func ResolvePath[F any](files map[string]F, p string, dir bool) (F, bool) {
+	name := strings.TrimPrefix(p, slash)
+	if name == "" {
+		name = indexFile
+	}
+	if f, ok := files[name]; ok {
+		return f, true
+	}
+	if f, ok := files[name+slash+indexFile]; ok && dir {
+		return f, true
+	}
+	f, ok := files[name+".html"]
+	return f, ok
+}
+
+// MatchRedirect is the first rule p matches, and where it sends p.
+func MatchRedirect(rules []Redirect, p string) (target string, status int, ok bool) {
+	for _, rule := range rules {
+		prefix, splat := strings.CutSuffix(rule.From, "/*")
+		switch {
+		case !splat && (rule.From == p || strings.TrimSuffix(rule.From, slash) == p):
+			return rule.To, rule.Status, true
+		case splat && (p == prefix || strings.HasPrefix(p, prefix+slash)):
+			rest := strings.TrimPrefix(strings.TrimPrefix(p, prefix), slash)
+			if strings.ContainsAny(rest, "\\\r\n\t") {
+				continue // a browser reads a backslash in a target as a slash
+			}
+			return strings.ReplaceAll(rule.To, ":splat", rest), rule.Status, true
+		}
+	}
+	return "", 0, false
 }
 
 // MissingRedirects is the rules of a that b does not hold.

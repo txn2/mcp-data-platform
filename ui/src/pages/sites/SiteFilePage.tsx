@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { goBack } from "@/lib/goBack";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { DEV_ENVIRONMENT, useSite, useSiteReleases, useSites, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
+import { DEV_ENVIRONMENT, branchEnded, canChange, useSite, useSiteReleases, useSites, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
 import { useSaveSiteFile, useSiteFileText } from "@/api/portal/hooks/siteFiles";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -87,7 +87,7 @@ function useEditor(site: Site, path: string, start: Loaded) {
 }
 
 function Editor({ site, path, start, fresh = false, onBack, onNavigate }: { site: Site; path: string; start: Loaded; fresh?: boolean; onBack: () => void; onNavigate: (path: string) => void }) {
-  const manage = site.permissions.manage;
+  const manage = canChange(site);
   const releases = useSiteReleases(site.name).data?.releases;
   const ed = useEditor(site, path, start);
   const [leaving, setLeaving] = useState(false);
@@ -123,13 +123,13 @@ function Editor({ site, path, start, fresh = false, onBack, onNavigate }: { site
         onPromote={() => onNavigate(`/sites/${encodeURIComponent(site.name)}/environments`)}
       />
       <Failure text={ed.failure} />
-      <EditorBody manage={manage} path={path} ed={ed} />
+      <EditorBody manage={manage} ended={branchEnded(site)} path={path} ed={ed} />
       <EditorDialogs site={site} path={path} ed={ed} releases={releases} onLeave={() => setLeaving(true)} />
     </div>
   );
 }
 
-function EditorBody({ manage, path, ed }: { manage: boolean; path: string; ed: ReturnType<typeof useEditor> }) {
+function EditorBody({ manage, ended, path, ed }: { manage: boolean; ended: boolean; path: string; ed: ReturnType<typeof useEditor> }) {
   // A text kind the viewer draws (#2629) opens on View for someone who can
   // only read it, and on Source for someone who manages the site, whose View
   // draws the draft, unsaved edits included.
@@ -139,11 +139,11 @@ function EditorBody({ manage, path, ed }: { manage: boolean; path: string; ed: R
     return (
       <div className="space-y-2">
         <ViewSourceTabs view={view} onChange={setView} />
-        {view === "view" ? <DrawnView body={ed.draft} contentType={ed.loaded.contentType} path={path} /> : manage ? <SourceBody path={path} ed={ed} /> : <ReadOnly body={ed.draft} />}
+        {view === "view" ? <DrawnView body={ed.draft} contentType={ed.loaded.contentType} path={path} /> : manage ? <SourceBody path={path} ed={ed} /> : <ReadOnly body={ed.draft} ended={ended} />}
       </div>
     );
   }
-  if (!manage) return <ReadOnly body={ed.draft} />;
+  if (!manage) return <ReadOnly body={ed.draft} ended={ended} />;
   return <SourceBody path={path} ed={ed} />;
 }
 
@@ -256,10 +256,10 @@ function EditorActions({ dirty, fresh, onDelete, onDiscard, onSave }: { dirty: b
   );
 }
 
-function ReadOnly({ body }: { body: string }) {
+function ReadOnly({ body, ended }: { body: string; ended: boolean }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">You can view this file. People who manage the site can change it.</p>
+      <p className="text-xs text-muted-foreground">{ended ? "This branch was released or closed, so its files are read-only." : "You can view this file. People who manage the site can change it."}</p>
       <pre className="max-h-[70dvh] overflow-auto rounded border p-3 font-mono text-xs" data-testid="file-readonly">
         {body.split("\n").map((line, i) => (
           <div key={i} className="flex">
@@ -287,7 +287,7 @@ function NotText({ site, path, contentType, onBack }: { site: Site; path: string
         path={path}
         contentType={contentType}
         actions={
-          site.permissions.manage && (
+          canChange(site) && (
             <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>
               Replace
             </Button>

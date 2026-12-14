@@ -7,6 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { axisTick } from "./axes";
 import type { BreakdownEntry } from "@/api/admin/types";
 import { ChartSkeleton } from "./ChartSkeleton";
 import { formatDuration } from "@/lib/formatDuration";
@@ -65,14 +66,12 @@ export function BreakdownBarChart({
       <RechartsBarChart data={chartData} layout="vertical" margin={{ left: 0, right: 12 }}>
         <XAxis
           type="number"
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
         />
         <YAxis
           type="category"
           dataKey="label"
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           width={yAxisWidth}
         />
         <Tooltip
@@ -82,13 +81,13 @@ export function BreakdownBarChart({
             borderRadius: "0.375rem",
             fontSize: "0.75rem",
           }}
-          labelFormatter={(label: string) => {
+          labelFormatter={(label) => {
             // Show the full original dimension in the tooltip.
             const entry = chartData.find((d) => d.label === label);
             return entry?.dimension ?? label;
           }}
-          formatter={(value: number, name: string) => {
-            if (name === "avg_duration_ms") return [formatDuration(value), "Avg Duration"];
+          formatter={(value, name) => {
+            if (name === "avg_duration_ms") return [formatDuration(Number(value)), "Avg Duration"];
             return [value, "Count"];
           }}
         />

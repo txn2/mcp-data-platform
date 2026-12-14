@@ -57,6 +57,9 @@ type Config struct {
 	// Assets reads the asset publish turns into a document. nil leaves the
 	// publish action refusing, and list and send unaffected.
 	Assets AssetReader
+	// Outputs finds a script's own output by the name its run publishes it
+	// under (#3065). nil leaves a run publishing by id only.
+	Outputs ScriptOutputs
 	// Access decides whether the caller may read the asset they named. nil
 	// leaves the publish action refusing: a deployment that cannot check
 	// entitlement must not publish on the strength of an id.
@@ -64,6 +67,10 @@ type Config struct {
 	// Resources reads a managed resource a send attaches. nil leaves
 	// resources unattachable and assets unaffected.
 	Resources ResourceReader
+	// ScanAttachment has the file scanner check an attachment sent with scan
+	// true (#3032), returning why it may not be sent. nil is a deployment
+	// with no file scanner.
+	ScanAttachment func(ctx context.Context, att notification.Attachment) error
 	// PortalURL is the deployment's public base URL, used to build the link
 	// a published document carries. Empty omits the link.
 	PortalURL string

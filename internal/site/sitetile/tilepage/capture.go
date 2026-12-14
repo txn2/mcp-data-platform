@@ -16,8 +16,9 @@ type View struct {
 	Address       string
 	Width, Height int
 	Phone         bool
-	// FullHeight, when set, captures the page down to that many CSS pixels.
-	FullHeight int
+	// FullHeight, when set, captures the page down to that many CSS pixels,
+	// and PartHeight is the most of them one picture holds (#3066).
+	FullHeight, PartHeight int
 }
 
 // wholePage has a page about to be captured to its foot load the images a
@@ -27,13 +28,19 @@ const wholePage = `Promise.all(Array.prototype.map.call(document.images, functio
   return i.decode().catch(function(){});
 })).then(function(){ return ""; })`
 
+// WholePage is ready with the images below the fold loaded and waited on too,
+// for a page captured to its foot. A reason ready resolves to is kept.
+func WholePage(ready string) string {
+	return "(" + ready + ").then(function(why){ return why ? why : " + wholePage + "; })"
+}
+
 // Capture is a page of what route serves, drawn as viewer, nil being a visitor
 // who is not signed in. The page is answered as a tile's is; what does not
 // load is left for the renderer to report.
 func (r Release) Capture(ctx context.Context, route *site.Route, viewer *epform.Viewer, v View, platform Platform) headless.Page {
 	t := tile{ctx: ctx, server: r.Server, route: route, owner: viewer, platformHost: r.PlatformHost, platform: platform}
 	p := headless.Page{
-		Address: v.Address, Width: v.Width, Height: v.Height, Phone: v.Phone, FullHeight: v.FullHeight,
+		Address: v.Address, Width: v.Width, Height: v.Height, Phone: v.Phone, FullHeight: v.FullHeight, PartHeight: v.PartHeight,
 		Files: func(target string, h http.Header) (headless.File, bool) {
 			u, err := url.ParseRequestURI(target)
 			if err != nil {
@@ -44,7 +51,7 @@ func (r Release) Capture(ctx context.Context, route *site.Route, viewer *epform.
 		Substitute: t.substitute, Ready: ready, Quiet: quiet, QuietMax: quietMax,
 	}
 	if v.FullHeight > 0 {
-		p.Ready = "(" + ready + ").then(function(){ return " + wholePage + "; })"
+		p.Ready = WholePage(ready)
 	}
 	return p
 }

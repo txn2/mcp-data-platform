@@ -115,7 +115,8 @@ func TestMCPResultTypeMiddleware_EveryResultCarriesResultTypeForACurrentClient(t
 		rt, has := wireResultType(t, plain)
 		assert.True(t, has && rt == "complete", "SDK-stamped handler result (stamp=%v): %v", withStamp, rt)
 
-		// The platform-built paths are typed only with it.
+		// The platform-built paths are typed too, by the middleware or by
+		// the SDK, which from 1.9 stamps a receiving middleware's own result.
 		platformBuilt := map[string]any{}
 		bare, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: rtToolBareError})
 		require.NoError(t, err)
@@ -133,12 +134,8 @@ func TestMCPResultTypeMiddleware_EveryResultCarriesResultTypeForACurrentClient(t
 		platformBuilt["middleware-served resource"] = managed
 		for name, res := range platformBuilt {
 			rt, has := wireResultType(t, res)
-			if withStamp {
-				assert.True(t, has, "%s must carry resultType on the wire", name)
-				assert.Equal(t, "complete", rt, name)
-			} else {
-				assert.False(t, has, "negative control: %s is untyped without the middleware", name)
-			}
+			assert.True(t, has, "%s must carry resultType on the wire (stamp=%v)", name, withStamp)
+			assert.Equal(t, "complete", rt, name)
 		}
 
 		// And the SDK's own prompt and resource stamps are preserved, not

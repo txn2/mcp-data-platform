@@ -22,14 +22,17 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdecide"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptopts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -102,6 +105,11 @@ type Evaluator struct {
 	Shapes func(kind string) Shapes
 	// Limits are the platform run limits a handler's run starts from.
 	Limits scriptrun.PlatformLimits
+	// Classifier tells a handler's reads from its writes: every handler's run
+	// is read-only, and none runs without one (#3070).
+	Classifier *toolwrite.Classifier
+	// Scanner answers platform.scan (#3032).
+	Scanner *filescan.Scanner
 	// Watches queues a watch's runs; nil queues none.
 	Watches *WatchQueue
 	// Protect checks a covered caller's SQL against the columns transforms
@@ -118,11 +126,13 @@ type Evaluator struct {
 }
 
 // target is what one handler runs: its script, the approved version, who
-// approved it, and the version's compiled program.
+// approved it, the application environment it runs in, and the version's
+// compiled program.
 type target struct {
 	script  *script.Script
 	version *script.Version
 	runAs   approval.RunAs
+	env     scriptopts.Environment
 	program *scriptdialect.Program
 	readAt  time.Time
 }
@@ -188,10 +198,14 @@ func (e *Evaluator) readTarget(ctx context.Context, h callhandler.Handler) (targ
 	if err != nil || v == nil {
 		return target{}, fmt.Errorf("its approved version %d could not be read", runAs.Version)
 	}
-	if _, _, err := appenv.ForRun(ctx, e.Environments, &script.Run{ScriptID: sc.ID, Version: v.Version}); err != nil {
+	name, variables, err := appenv.ForRun(ctx, e.Environments, &script.Run{ScriptID: sc.ID, Version: v.Version})
+	if err != nil {
 		return target{}, fmt.Errorf("its approved version %d cannot run: %w", v.Version, err)
 	}
-	return target{script: sc, version: v, runAs: runAs, readAt: e.clock(), program: &scriptdialect.Program{}}, nil
+	return target{
+		script: sc, version: v, runAs: runAs, env: scriptopts.In(name, variables),
+		readAt: e.clock(), program: &scriptdialect.Program{},
+	}, nil
 }
 
 // run is one handler's run of entry with args: the value it returned and
@@ -234,17 +248,22 @@ func (e *Evaluator) invoke(ctx context.Context, h callhandler.Handler, call map[
 		return out, err
 	}
 	defer cleanup()
-	opts := scriptrun.RunLimits(e.Limits)
+	params, err := script.BindParams(t.version.Params, h.Args)
+	if err != nil {
+		return out, fmt.Errorf("its arguments do not fit the script's parameters: %w", err)
+	}
+	opts, err := scriptopts.Compose(scriptrun.RunLimits(e.Limits), scriptopts.Execution{
+		Source: t.version.Source, Name: t.script.Name, RunID: sessionID, FireTime: e.clock(),
+		Params: params, Caller: caller, Environment: t.env,
+		Writes: scriptrun.WritesRefused, Classifier: e.Classifier, Scanner: e.Scanner,
+	})
+	if err != nil {
+		return out, fmt.Errorf("building the handler's run: %w", err)
+	}
 	opts.Timeout = time.Duration(h.TimeoutMS) * time.Millisecond
-	opts.Source, opts.Name, opts.RunID = t.version.Source, t.script.Name, sessionID
-	opts.FireTime = e.clock().UTC()
-	opts.Caller, opts.Writes = caller, scriptrun.WritesRefused
 	opts.Call, opts.Counter = call, en.counter
 	var queued []map[string]any
 	opts.Notices = &queued
-	if opts.Params, err = script.BindParams(t.version.Params, h.Args); err != nil {
-		return out, fmt.Errorf("its arguments do not fit the script's parameters: %w", err)
-	}
 	opts.Handler = &scriptdialect.Handler{
 		Name: en.name, Args: en.args, Program: t.program,
 		Returned: func(v starlark.Value) error { out.value = v; return nil },

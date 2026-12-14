@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -375,4 +376,16 @@ func TestHoldsReportsAnAnswerWithoutUsingIt(t *testing.T) {
 	_, err := replay.CallTool(context.Background(), "manage_table", map[string]any{"action": "check"})
 	require.ErrorContains(t, err, "no scratch catalog")
 	assert.False(t, replay.Holds("manage_table", map[string]any{"action": "check"}), "the one answer is used")
+}
+
+// An integer past 2^53 a run was answered with is that integer when the
+// recording is read and when a replay hands the script its answer.
+func TestARecordingKeepsALargeInteger(t *testing.T) {
+	c, err := decodeCall([]byte(`{"kind":"tool","out":{"id":9007199254740993,"n":2}}`))
+	require.NoError(t, err)
+	assert.Equal(t, json.Number("9007199254740993"), c.Out["id"])
+	assert.InDelta(t, 2.0, c.Out["n"], 0)
+	assert.Equal(t, c.Out, cloneMap(c.Out))
+	_, err = decodeCall([]byte(`{"kind":`))
+	require.Error(t, err)
 }

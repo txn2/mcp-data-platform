@@ -19,6 +19,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver"
+	"github.com/txn2/mcp-data-platform/internal/testdb/pgmemory"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	auditpostgres "github.com/txn2/mcp-data-platform/pkg/audit/postgres"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -669,6 +670,7 @@ func StartPostgres(t *testing.T) string {
 	// docker-compose.e2e.yml.
 	pgContainer, err := postgres.Run(ctx,
 		"pgvector/pgvector:pg16",
+		pgmemory.Data(),
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("test"),
 		postgres.WithPassword("test"),

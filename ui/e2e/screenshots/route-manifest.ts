@@ -521,6 +521,7 @@ export const routes: ScreenshotRoute[] = [
     path: "/portal/admin/settings/maps",
     category: "admin",
   },
+  { slug: "admin-settings-file-scanner", path: "/portal/admin/settings/file-scanner", category: "admin" }, // #3032
   { slug: "admin-settings-embed-hosts", path: "/portal/admin/settings/embed-hosts", category: "admin" }, // #2069
   ...platformFeedbackRoutes,
   {

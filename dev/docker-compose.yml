@@ -265,6 +265,19 @@ services:
       - ./.tls/dovecot:/etc/dovecot/ssl:ro
       - ./dovecot:/etc/dovecot/conf.d:ro
 
+  # clamd: the file scanner the dev platform sends files to (#3032). The _base
+  # image has no virus database: it loads the one signature in dev/clamav/db,
+  # which matches the EICAR test file, so it starts in a second and downloads
+  # nothing.
+  clamd:
+    image: clamav/clamav-debian:1.5.5_base@sha256:e0fd14a48dc3188cf87fd366c444492257525066d4ab37b9b6a2d4365104be80
+    container_name: acme-dev-clamd
+    entrypoint: ["clamd", "--config-file=/etc/clamav-dev/clamd.conf"]
+    ports:
+      - "127.0.0.1:${DEV_CLAMD_PORT:-3310}:3310"
+    volumes:
+      - ./clamav:/etc/clamav-dev:ro
+
   # platform-lb: the two platform processes dev/start.sh runs, round-robined
   # behind one address with no session affinity, the way two pods behind a
   # service are (#1708). It also replaces origin 502 and 504 bodies the way the

@@ -101,6 +101,9 @@ export function useValidateScriptSource(scriptID: string) {
 export interface ScriptDryRun {
   run_id: string;
   status: string;
+  // environment is the application environment whose tables and variables the
+  // run read, absent for a script in no application (#3068).
+  environment?: string;
   error?: string;
   log?: string;
   log_truncated?: boolean;

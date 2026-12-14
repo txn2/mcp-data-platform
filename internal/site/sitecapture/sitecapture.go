@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,15 +35,24 @@ import (
 // The sizes a page is drawn at.
 const (
 	SizePhone   = "phone"
+	SizeTablet  = "tablet"
 	SizeDesktop = "desktop"
 )
 
+// SizeRefusal is the answer to a size there is none of.
+const SizeRefusal = "size is phone, tablet or desktop"
+
 const (
 	desktopWidth, desktopHeight = 1280, 800
+	tabletWidth, tabletHeight   = 820, 1180
 	phoneWidth, phoneHeight     = 390, 844
 
-	// maxHeight is how far down a full page is captured, in CSS pixels.
-	maxHeight = 5000
+	// PartHeight is the most of a full page one picture holds, in CSS
+	// pixels: a longer page is taken as several (#3066).
+	PartHeight = 5000
+	// MaxPictures is how many pictures one capture returns, whatever it
+	// draws: a full page's parts, at every size asked for.
+	MaxPictures = 20
 	// maxPath bounds the path asked for.
 	maxPath     = 2048
 	drawTimeout = 45 * time.Second
@@ -58,8 +68,12 @@ type Request struct {
 	Environment string
 	// Path is the page's path, query and fragment, "/" when empty.
 	Path string
-	// Size is SizePhone or SizeDesktop, desktop when empty.
-	Size     string
+	// Size is SizePhone, SizeTablet or SizeDesktop, desktop when empty.
+	Size string
+	// Sizes, in place of Size, draws the page once at each (#3006).
+	Sizes []string
+	// FullPage captures the page to its foot, in pictures of at most
+	// PartHeight, MaxPictures in all.
 	FullPage bool
 	// Look is how the page is drawn beyond its screen (#3029).
 	Look Look
@@ -90,6 +104,29 @@ type Result struct {
 	Failed []headless.FailedFile `json:"failed"`
 	// Notes says the above in words.
 	Notes []string `json:"notes"`
+	// Pictures is each picture, in the order the pictures themselves are
+	// returned: one per size asked for in sizes, and, of a full page longer
+	// than one picture holds, one per part. Absent for a capture that is one
+	// picture of one size, which the fields above describe; with several they
+	// describe the first, and failed and notes cover them all.
+	Pictures []Picture `json:"pictures,omitempty"`
+
+	Image       []byte `json:"-"`
+	ContentType string `json:"-"`
+}
+
+// Picture is one picture of a capture that returns several.
+type Picture struct {
+	Size string `json:"size" example:"phone"`
+	// Y is how far down the page the picture starts, in the page's CSS pixels.
+	Y int `json:"y" example:"5000"`
+	// Width and Height are the picture's, in pixels.
+	Width  int `json:"width" example:"390"`
+	Height int `json:"height" example:"5000"`
+	// PageWidth and PageHeight are the whole page's at this size.
+	PageWidth       int  `json:"page_width" example:"390"`
+	PageHeight      int  `json:"page_height" example:"14000"`
+	WiderThanScreen bool `json:"wider_than_screen"`
 
 	Image       []byte `json:"-"`
 	ContentType string `json:"-"`
@@ -125,6 +162,10 @@ type Service struct {
 	// with every other capture surface.
 	gate *capturegate.Gate
 
+	// People is who a person is signed in as on an environment opened to its
+	// application's people (#3006); nil refuses to capture one.
+	People AppPeople
+
 	mu     sync.Mutex
 	drawer drawer
 	pages  Pages
@@ -144,6 +185,8 @@ func Screen(size string) (v tilepage.View, name string, ok bool) {
 		return tilepage.View{Width: desktopWidth, Height: desktopHeight}, SizeDesktop, true
 	case SizePhone:
 		return tilepage.View{Width: phoneWidth, Height: phoneHeight, Phone: true}, SizePhone, true
+	case SizeTablet:
+		return tilepage.View{Width: tabletWidth, Height: tabletHeight, Phone: true}, SizeTablet, true
 	}
 	return v, "", false
 }
@@ -194,7 +237,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
-	view, size, err := viewOf(req)
+	views, err := viewsOf(req)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +246,9 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	}
 	route, err := s.route(ctx, as)
 	if err != nil {
+		return nil, err
+	}
+	if ctx, err = s.signedIn(ctx, &as, route); err != nil {
 		return nil, err
 	}
 	with, pages := s.bound()
@@ -214,17 +260,42 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 		return nil, err
 	}
 	defer done()
-	ctx, cancel := context.WithTimeout(scriptsession.WithNoWrites(ctx), drawTimeout)
-	defer cancel()
-	page := pages(ctx, route, as.viewer, view)
-	req.Look.Apply(&page)
-	shot, err := with.Shot(ctx, page)
-	if err != nil {
-		return nil, drawFailed(ctx, view.Address, err)
+	ctx = scriptsession.WithNoWrites(ctx)
+	out := &Result{Site: as.site.Name, Environment: as.env, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}}
+	d := drawing{with: with, pages: pages, viewer: as.viewer, route: route, look: req.Look}
+	for _, v := range views {
+		shot, err := d.at(ctx, v)
+		if err != nil {
+			return nil, err
+		}
+		out.read(shot, v, len(views) > 1)
 	}
-	out := &Result{Site: as.site.Name, Environment: as.env, Path: view.Address, Size: size}
-	out.read(shot, view)
+	if len(req.Sizes) == 0 && len(out.Pictures) == 1 {
+		out.Pictures = nil
+	}
 	return out, nil
+}
+
+// drawing is one capture's page: what draws it, and for whom.
+type drawing struct {
+	with   drawer
+	pages  Pages
+	viewer *epform.Viewer
+	route  *site.Route
+	look   Look
+}
+
+// at takes the page at one size.
+func (d drawing) at(ctx context.Context, v sized) (*headless.Shot, error) {
+	ctx, cancel := context.WithTimeout(ctx, drawTimeout)
+	defer cancel()
+	page := d.pages(ctx, d.route, d.viewer, v.View)
+	d.look.Apply(&page)
+	shot, err := d.with.Shot(ctx, page)
+	if err != nil {
+		return nil, drawFailed(ctx, v.Address, err)
+	}
+	return shot, nil
 }
 
 // seen is how a page is drawn for someone.
@@ -305,18 +376,58 @@ func online(r *site.Route) bool {
 	return r.Status.Status == "" || r.Status.Status == site.StatusOnline
 }
 
-// viewOf is how req's page is drawn, and the name of its size.
-func viewOf(req Request) (tilepage.View, string, error) {
-	v, size, ok := Screen(req.Size)
-	if !ok {
-		return v, "", refused("size is phone or desktop")
+// sized is how a page is drawn at one size, and the size's name.
+type sized struct {
+	tilepage.View
+	size string
+}
+
+// viewsOf is how req's page is drawn, once for each size asked for.
+func viewsOf(req Request) ([]sized, error) {
+	if err := req.Look.CheckFullPage(req.FullPage); err != nil {
+		return nil, err
 	}
-	if req.FullPage {
-		v.FullHeight = maxHeight
+	out, err := screensOf(req)
+	if err != nil {
+		return nil, err
 	}
-	var err error
-	v.Address, err = addressOf(req.Path)
-	return v, size, err
+	address, err := addressOf(req.Path)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Address = address
+		if req.FullPage {
+			// Every size's parts count against the one bound.
+			out[i].PartHeight, out[i].FullHeight = PartHeight, PartHeight*(MaxPictures/len(out))
+		}
+	}
+	return out, nil
+}
+
+// screensOf is each size req asks for, once: its one size, or its sizes.
+func screensOf(req Request) ([]sized, error) {
+	if len(req.Sizes) == 0 {
+		v, size, ok := Screen(req.Size)
+		if !ok {
+			return nil, refused(SizeRefusal)
+		}
+		return []sized{{View: v, size: size}}, nil
+	}
+	if req.Size != "" {
+		return nil, refused("give size or sizes, not both")
+	}
+	out := []sized{}
+	for _, name := range req.Sizes {
+		v, size, ok := Screen(name)
+		if !ok || name == "" {
+			return nil, refused("sizes lists one or more of phone, tablet and desktop")
+		}
+		if !slices.ContainsFunc(out, func(s sized) bool { return s.size == size }) {
+			out = append(out, sized{View: v, size: size})
+		}
+	}
+	return out, nil
 }
 
 // addressOf is the path, query and fragment a page is loaded at: never another
@@ -353,29 +464,90 @@ func drawFailed(ctx context.Context, address string, err error) error {
 	return refused("%s could not be drawn as a page.", address)
 }
 
-// read fills in the result from what was drawn.
-func (r *Result) read(shot *headless.Shot, v tilepage.View) {
-	r.Image, r.ContentType = shot.Image, shot.ContentType
-	r.Width, r.Height, r.PageWidth, r.PageHeight = shot.Width, shot.Height, shot.PageWidth, shot.PageHeight
-	r.Status, r.Failed, r.Notes = shot.Status, shot.Failed, []string{}
-	if r.Failed == nil {
-		r.Failed = []headless.FailedFile{}
+// read adds what was drawn at one size. The first size drawn fills in the
+// result's own fields; each size's pictures, the files that did not load and
+// the notes are added to it, a note naming its size when there are several.
+func (r *Result) read(shot *headless.Shot, v sized, several bool) {
+	pictures := picturesOf(shot, v)
+	if len(r.Pictures) == 0 {
+		first := pictures[0]
+		r.Image, r.ContentType, r.Width, r.Height = first.Image, first.ContentType, first.Width, first.Height
+		r.PageWidth, r.PageHeight, r.WiderThanScreen = first.PageWidth, first.PageHeight, first.WiderThanScreen
+		r.Status, r.NotFound = shot.Status, shot.Status == http.StatusNotFound
 	}
-	note := func(format string, args ...any) { r.Notes = append(r.Notes, fmt.Sprintf(format, args...)) }
-	if r.NotFound = shot.Status == http.StatusNotFound; r.NotFound {
+	r.Pictures = append(r.Pictures, pictures...)
+	for _, f := range shot.Failed {
+		if !slices.Contains(r.Failed, f) {
+			r.Failed = append(r.Failed, f)
+		}
+	}
+	drawn := DrawnHeight(shot)
+	r.CutOff = r.CutOff || (v.FullHeight > 0 && shot.PageHeight > drawn)
+	for _, n := range notesOf(shot, v, drawn) {
+		if several {
+			n = v.size + ": " + n
+		}
+		r.Notes = append(r.Notes, n)
+	}
+}
+
+// DrawnHeight is how far down the page the pictures of shot reach, in the
+// page's CSS pixels.
+func DrawnHeight(shot *headless.Shot) int {
+	if n := len(shot.Parts); n > 0 {
+		return shot.Parts[n-1].Y + shot.Parts[n-1].PageHeight
+	}
+	return shot.Height
+}
+
+// picturesOf is each picture of shot: its parts, or the one it is.
+func picturesOf(shot *headless.Shot, v sized) []Picture {
+	parts := shot.Parts
+	if len(parts) == 0 {
+		parts = []headless.Part{{Image: shot.Image, ContentType: shot.ContentType, Width: shot.Width, Height: shot.Height}}
+	}
+	out := make([]Picture, 0, len(parts))
+	for _, p := range parts {
+		out = append(out, Picture{
+			Size: v.size, Y: p.Y, Width: p.Width, Height: p.Height, PageWidth: shot.PageWidth, PageHeight: shot.PageHeight,
+			WiderThanScreen: shot.PageWidth > v.Width, Image: p.Image, ContentType: p.ContentType,
+		})
+	}
+	return out
+}
+
+// notesOf says what was found at one size in words.
+func notesOf(shot *headless.Shot, v sized, drawn int) []string {
+	var notes []string
+	note := func(format string, args ...any) { notes = append(notes, fmt.Sprintf(format, args...)) }
+	if shot.Status == http.StatusNotFound {
 		note("This site has no page at %s. This is its Not found page.", v.Address)
 	} else if shot.Status >= http.StatusBadRequest {
 		note("The page answered %d.", shot.Status)
 	}
-	if r.WiderThanScreen = shot.PageWidth > v.Width; r.WiderThanScreen {
-		note("The page is wider than the screen: it is %d px wide on a %d px %s.", shot.PageWidth, v.Width, r.Size)
+	if shot.PageWidth > v.Width {
+		note("The page is wider than the screen: it is %d px wide on a %d px %s.", shot.PageWidth, v.Width, v.size)
 	}
-	if n := len(r.Failed); n == 1 {
+	if n := len(shot.Failed); n == 1 {
 		note("1 file did not load.")
 	} else if n > 1 {
 		note("%d files did not load.", n)
 	}
-	if r.CutOff = v.FullHeight > 0 && shot.PageHeight > shot.Height; r.CutOff {
-		note("The picture is the first %d px of a page %d px long.", shot.Height, shot.PageHeight)
+	if v.FullHeight > 0 {
+		notes = append(notes, PartsNotes(len(shot.Parts), drawn, shot.PageHeight)...)
 	}
+	return notes
+}
+
+// PartsNotes says how many pictures a full page took and, for a page longer
+// than is captured, where it stopped.
+func PartsNotes(parts, drawn, pageHeight int) []string {
+	notes := []string{}
+	if parts > 1 {
+		notes = append(notes, fmt.Sprintf("The page is %d pictures, each starting where the one before it ends.", parts))
+	}
+	if pageHeight > drawn {
+		notes = append(notes, fmt.Sprintf("The capture stops %d px down a page %d px long.", drawn, pageHeight))
+	}
+	return notes
 }
