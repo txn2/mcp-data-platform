@@ -169,8 +169,10 @@ func TestIssue1938_TheBuiltInExamplesPassEveryRule(t *testing.T) {
 	}
 	for _, e := range examples {
 		name, _ := e.(map[string]any)["name"].(string)
-		source := c.call("manage_script", map[string]any{"command": "get", "name": name})["source"]
-		out := c.call("manage_script", map[string]any{"command": "validate", "source": source})
+		example := c.call("manage_script", map[string]any{"command": "get", "name": name})
+		source := example["source"]
+		// Its params too: a test's values are checked against them (#3067).
+		out := c.call("manage_script", map[string]any{"command": "validate", "source": source, "params": example["params"]})
 		refusal, _ := out["save_refusal"].(string)
 		if len(findings1944(out)) != 0 || out["formatted_source"] != source {
 			t.Errorf("%s: %v %s", name, out["findings"], refusal)
