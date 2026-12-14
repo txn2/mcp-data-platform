@@ -70,7 +70,7 @@
     "lucide-react": "^0.469.0",
     "maplibre-gl": "6.4.1",
     "mermaid": "^12.4.1",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.1",
     "pdfjs-dist": "^6.3.289",
     "pmtiles": "4.5.0",
     "prettier": "3.10.1",
