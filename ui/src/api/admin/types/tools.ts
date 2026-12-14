@@ -148,6 +148,8 @@ export interface PersonaDetail {
   external?: boolean;
   /** The persona's people may share what they own (#2241). */
   allow_sharing?: boolean;
+  /** The persona's people may send messages and reports to others by name (#3044). */
+  message_people?: boolean;
 }
 
 export interface PersonaListResponse {
@@ -179,6 +181,8 @@ export interface PersonaCreateRequest {
   external?: boolean;
   /** Absent is true, which allows sharing. */
   allow_sharing?: boolean;
+  /** Absent is false. */
+  message_people?: boolean;
 }
 
 /** One api-kind connection and every operation its catalog declares. */

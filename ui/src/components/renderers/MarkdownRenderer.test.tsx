@@ -232,6 +232,19 @@ describe("MarkdownRenderer entity chips", () => {
     expect(container.querySelector("span.not-prose")).toBeNull();
   });
 
+  it("never shows the id of an item the reader cannot open, or which is gone (#3048)", () => {
+    const refs = new Map<string, ResolvedRef>([
+      ["mcp:asset:secret", { urn: "mcp:asset:secret", type: "asset", label: "mcp:asset:secret", exists: true, accessible: false }],
+      ["mcp:knowledge_page:kp_gone", { urn: "mcp:knowledge_page:kp_gone", type: "knowledge_page", label: "kp_gone", exists: false, accessible: true }],
+    ]);
+    const { container } = render(
+      <MarkdownRenderer content={"mcp:asset:secret and mcp:knowledge_page:kp_gone, [kp_gone](mcp:knowledge_page:kp_gone), [old plan](mcp:knowledge_page:kp_gone), [**bold**](mcp:asset:secret)"} refs={refs} onNavigate={() => {}} />,
+    );
+    expect(container.textContent).toBe("an item you cannot open and an item you cannot open, an item you cannot open, old plan, bold");
+    expect(container.innerHTML).not.toMatch(/secret|kp_gone/);
+    expect(container.querySelector("a")).toBeNull();
+  });
+
   it("leaves ordinary links untouched", () => {
     const { container } = render(
       <MarkdownRenderer content="[home](https://example.com)" />,

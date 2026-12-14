@@ -2,6 +2,7 @@ import type { WebhookAttachmentRepair, WebhookIMAP, WebhookIMAPFolder, WebhookSo
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { relativeTime } from "@/components/provenance/parts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { MAIL_LIMITS } from "./imapForm";
 
 // MailboxSection is an imap source's mailbox (#2247): the server and login it
 // checks, whose mail it keeps, and each folder as its last check left it:
@@ -161,6 +162,8 @@ export interface FactProps {
   label: string;
   value: string;
   mono?: boolean;
+  /** What the setting does, under its value. */
+  help?: string;
 }
 
 /** mailboxFacts are the settings an administrator checks a source against. */
@@ -177,6 +180,7 @@ function mailboxFacts(source: WebhookSource, m: WebhookIMAP): FactProps[] {
       value: authRequired ? `Required, read from ${m.trusted_authserv_id ?? ""}` : "Not required",
     },
     { label: "Checked every", value: `${m.poll_seconds ?? 60} seconds` },
+    ...MAIL_LIMITS.map((l) => ({ label: l.label, value: String(m[l.key] ?? l.preset), mono: true, help: l.help })),
   ];
 }
 
@@ -200,11 +204,12 @@ function FolderRow({ folder }: { folder: WebhookIMAPFolder }) {
   );
 }
 
-export function Fact({ label, value, mono }: FactProps) {
+export function Fact({ label, value, mono, help }: FactProps) {
   return (
     <div>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className={mono ? "mt-0.5 font-mono break-all" : "mt-0.5"}>{value || "-"}</dd>
+      {help && <dd className="mt-0.5 text-muted-foreground">{help}</dd>}
     </div>
   );
 }

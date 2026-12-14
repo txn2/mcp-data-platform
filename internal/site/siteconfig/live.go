@@ -34,6 +34,12 @@ type Settings struct {
 	// IdentityPrivateCIDRs are the private ranges an application's identity
 	// provider may be on (#2878); nil keeps the file's value.
 	IdentityPrivateCIDRs []string `json:"identity_private_cidrs,omitempty" example:"10.20.0.0/16"`
+	// DNSInstructions is which DNS record a domain needs, in Markdown, shown
+	// to the people who manage a site and to their agents (#3045); at most
+	// 4,000 characters. Left out of a save keeps what is in force, and ""
+	// clears it: the file's value does not come back. Read back, it is absent
+	// when there is none.
+	DNSInstructions *string `json:"dns_instructions,omitempty" example:"For www.example.com, create a CNAME to edge.example.net."`
 }
 
 // Settings is the config's run-time values, every bound at its default when
@@ -49,11 +55,20 @@ func (c Config) Settings() Settings {
 		ReleasesKeep: &keep, ReleasesMode: l.Releases.SweepMode(),
 		TrafficEnabled: &traffic, TrafficMinuteHours: &minuteHours, TrafficHourDays: &hourDays,
 		IdentityPrivateCIDRs: append([]string{}, c.Identity.AllowPrivateCIDRs...),
+		DNSInstructions:      c.shownDNS(),
 	}
 }
 
 // day is how long hour rows' retention is counted in.
 const day = 24 * time.Hour
+
+// shownDNS is the DNS instructions in force, nil for none.
+func (c Config) shownDNS() *string {
+	if c.DNSInstructions == "" {
+		return nil
+	}
+	return &c.DNSInstructions
+}
 
 // With is the config with saved settings over it.
 func (c Config) With(s Settings) Config {
@@ -76,6 +91,9 @@ func (c Config) With(s Settings) Config {
 	}
 	if s.TrafficHourDays != nil && *s.TrafficHourDays > 0 {
 		c.Traffic.HourRetention = time.Duration(*s.TrafficHourDays) * day
+	}
+	if s.DNSInstructions != nil {
+		c.DNSInstructions = *s.DNSInstructions
 	}
 	if s.IdentityPrivateCIDRs != nil {
 		c.Identity.AllowPrivateCIDRs = append([]string{}, s.IdentityPrivateCIDRs...)

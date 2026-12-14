@@ -26,7 +26,14 @@ func TestIMAP_Defaults(t *testing.T) {
 	assert.Equal(t, 993, s.Config.IMAP.Port)
 	assert.Equal(t, DefaultIMAPPollSeconds, s.Config.IMAP.PollSeconds)
 	assert.True(t, s.Config.IMAP.AuthRequired())
+	assert.EqualValues(t, DefaultIMAPMaxTotalBytes, s.Config.IMAP.MaxTotalBytes)
 	require.NoError(t, Validate(s))
+
+	// A source from before the total limit that allowed a larger attachment
+	// goes on saving it (#3038).
+	big := imapSource()
+	big.Config.IMAP.MaxAttachmentBytes = 300 << 20
+	assert.EqualValues(t, 300<<20, big.WithDefaults().Config.IMAP.MaxTotalBytes)
 
 	st := imapSource()
 	st.Config.IMAP.TLS = IMAPStartTLS
@@ -46,6 +53,7 @@ func TestIMAP_Refusals(t *testing.T) {
 		"is not a port":                               func(s *Source) { s.Config.IMAP.Port = 70000 },
 		"poll_seconds must be between":                func(s *Source) { s.Config.IMAP.PollSeconds = 5 },
 		"must be positive":                            func(s *Source) { s.Config.IMAP.MaxMessageBytes = -1 },
+		"max_total_bytes must be positive":            func(s *Source) { s.Config.IMAP.MaxTotalBytes = -1 },
 		"holds no PEM certificate":                    func(s *Source) { s.Config.IMAP.TLSCABundlePEM = "nope" },
 		"folders is required":                         func(s *Source) { s.Config.IMAP.Folders = nil },
 		"allow_senders is required":                   func(s *Source) { s.Config.IMAP.AllowSenders = nil },

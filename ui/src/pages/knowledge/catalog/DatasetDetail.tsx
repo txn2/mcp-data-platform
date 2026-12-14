@@ -4,6 +4,7 @@ import { useDataset, type Column, type Dataset, type Hop } from "@/api/portal/ca
 import { KnowledgeBacklinks } from "@/components/knowledge/KnowledgeBacklinks";
 import { CollapsibleMarkdown } from "@/components/renderers/CollapsibleMarkdown";
 import { SectionCard } from "@/components/patterns/SectionCard";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { catalogHref, columnRef, parseRef } from "@/lib/entityRefs";
+import { canonRef } from "@/lib/refScheme";
 import { ContextDocuments } from "./ContextDocuments";
 import { DefinitionChips, DomainEditor, OwnersEditor, PropertiesEditor } from "./editors";
 import { BackToList, EntityDescription } from "./governance";
@@ -54,8 +56,57 @@ export function DatasetDetail({
 
 // connectionOf is the connection a dataset reference names, as "name (kind)".
 function connectionOf(ref: string): string {
-  const m = ref.match(/^mcp:dataset:\(([^,]+),([^,]+),/);
+  const m = canonRef(ref).match(/^mcp:dataset:\(([^,]+),([^,]+),/);
   return m ? `${m[2]} (${m[1]})` : "";
+}
+
+// RetiredLine says when a retired copy was retired and where its live entry
+// is. A reader who cannot reach the live entry is told only the first (#3039).
+function RetiredLine({ dataset: d, onNavigate }: { dataset: Dataset; onNavigate?: (path: string) => void }) {
+  const live = d.live_reference;
+  if (!d.removed_at) return null;
+  const href = live && catalogHref(live);
+  return (
+    <Alert variant="warning">
+      <AlertDescription className="block">
+        This copy was retired on {shortDate(d.removed_at)}.
+        {live && (
+          <>
+            {" The live entry is "}
+            {href && onNavigate ? (
+              <Button
+                variant="link"
+                className="h-auto whitespace-normal p-0 align-baseline"
+                onClick={() => onNavigate(href)}
+              >
+                {tableOnConnection(live)}
+              </Button>
+            ) : (
+              tableOnConnection(live)
+            )}
+            .
+          </>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+// tableOnConnection names a dataset reference as "path on connection".
+function tableOnConnection(ref: string): string {
+  const m = canonRef(ref).match(/^mcp:dataset:\([^,]+,([^,]+),(.+)\)$/);
+  return m ? `${m[2]} on ${m[1]}` : ref;
+}
+
+// shortDate is a day as "Dec 4", with the year when it is not this one.
+function shortDate(iso: string): string {
+  const at = new Date(iso);
+  const thisYear = at.getFullYear() === new Date().getFullYear();
+  return at.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: thisYear ? undefined : "numeric",
+  });
 }
 
 // sectionTitle is a section heading with its icon.
@@ -79,6 +130,7 @@ function DatasetBody({
   return (
     <div className="space-y-6">
       <DatasetHeader dataset={d} />
+      <RetiredLine dataset={d} onNavigate={onNavigate} />
 
       <EntityDescription
         reference={d.reference}

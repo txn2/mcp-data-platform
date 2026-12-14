@@ -120,6 +120,31 @@ func TestGetAndList(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestPage(t *testing.T) {
+	s, mock := newMock(t)
+	ctx := context.Background()
+	count := func(n int) {
+		mock.ExpectQuery(`SELECT count\(\*\) FROM applications`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(n))
+	}
+	count(30)
+	mock.ExpectQuery(`FROM applications ORDER BY name LIMIT \$1 OFFSET \$2`).WithArgs(10, 20).WillReturnRows(appRow(0))
+	mock.ExpectQuery("WHERE application_id = ANY").WillReturnRows(sqlmock.NewRows([]string{"application_id", "kind", "part_id", "added_by", "added_at", "release_mode"}))
+	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"application_id", "name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}))
+	apps, total, err := s.Page(ctx, 10, 20)
+	require.NoError(t, err)
+	assert.Equal(t, 30, total)
+	assert.Len(t, apps, 1)
+
+	mock.ExpectQuery(`SELECT count`).WillReturnError(errors.New("down"))
+	_, _, err = s.Page(ctx, 10, 0)
+	require.ErrorContains(t, err, "count applications")
+	count(1)
+	mock.ExpectQuery("FROM applications ORDER BY name").WillReturnError(errors.New("down"))
+	_, _, err = s.Page(ctx, 10, 0)
+	require.ErrorContains(t, err, "list applications")
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestUpdateAndDelete(t *testing.T) {
 	s, mock := newMock(t)
 	ctx := context.Background()

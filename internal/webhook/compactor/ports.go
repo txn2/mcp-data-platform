@@ -18,10 +18,14 @@ type WindowStore interface {
 	RecordLocation(ctx context.Context, h whstore.Window, resourceID, location string) error
 	RecordCompacted(ctx context.Context, h whstore.Window, c whstore.Compaction) error
 	RecordFailure(ctx context.Context, h whstore.Window, reason string, hold time.Duration) error
-	RawDeletable(ctx context.Context, source string, cutoff time.Time) ([]whstore.Window, error)
+	RawReleasable(ctx context.Context, source string, cutoff time.Time) ([]whstore.Window, error)
+	RawDeletable(ctx context.Context, source string, delay time.Duration) ([]whstore.Window, error)
 	RawRegistrable(ctx context.Context, source string, since time.Time) ([]whstore.Window, error)
 	Expirable(ctx context.Context, source string, cutoff time.Time) ([]whstore.Window, error)
+	ExpiryDeletable(ctx context.Context, source string, delay time.Duration) ([]whstore.Window, error)
 	CompactedDigest(ctx context.Context, h whstore.Window) (digest string, current bool, err error)
+	OweCompaction(ctx context.Context, h whstore.Window) error
+	MarkRawUnregistered(ctx context.Context, h whstore.Window) error
 	MarkRawDeleted(ctx context.Context, h whstore.Window) error
 	MarkUnregistered(ctx context.Context, h whstore.Window) error
 	MarkExpired(ctx context.Context, h whstore.Window) error

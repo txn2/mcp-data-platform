@@ -94,6 +94,9 @@ type personaDetail struct {
 	// AllowSharing lets the persona's people share what they own, with a
 	// person or to a channel (#2241). True unless the persona was denied it.
 	AllowSharing bool `json:"allow_sharing" example:"true"`
+	// MessagePeople lets the persona's people send messages and reports to
+	// other users by name, from the assistant or an automation (#3044).
+	MessagePeople bool `json:"message_people" example:"false"`
 }
 
 // MarshalJSON enforces the non-nil wire invariant for the required arrays.
@@ -157,6 +160,11 @@ type personaCreateRequest struct {
 	// collection or prompt with a person, and an asset to a notification
 	// channel; an administrator always can. Absent is true, which allows it.
 	AllowSharing *bool `json:"allow_sharing,omitempty" example:"true"`
+	// MessagePeople lets the persona's people send messages and reports to
+	// other users by name, from the assistant or an automation; an
+	// administrator always can, an external persona never can. Absent is
+	// false, which refuses it (#3044).
+	MessagePeople bool `json:"message_people,omitempty" example:"false"`
 }
 
 // personaListResponse wraps a list of personas.
@@ -650,11 +658,13 @@ func toPersonaDetail(p *persona.Persona, tools []string) personaDetail {
 		CappedByExternal: persona.Differs(p.StoredPortal(persona.PortalGrants(p, tools)), p.PortalPermissions(persona.PortalGrants(p, tools))),
 		External:         p.External,
 		// The stored choice, which External overrides without changing.
-		AllowSharing: p.AllowSharing == nil || *p.AllowSharing,
+		AllowSharing:  p.AllowSharing == nil || *p.AllowSharing,
+		MessagePeople: p.MessagePeople,
 	}
 }
 
-// buildPersonaFromRequest converts a create request into a persona.
+// buildPersonaFromRequest converts a create request into a persona. A rule
+// list left out is an empty one, never nil.
 func buildPersonaFromRequest(req personaCreateRequest) *persona.Persona {
 	if req.Portal != nil {
 		// external in a portal block is reported, never set: the persona's
@@ -663,36 +673,18 @@ func buildPersonaFromRequest(req personaCreateRequest) *persona.Persona {
 		block.External = false
 		req.Portal = &block
 	}
-	allow := req.AllowTools
-	if allow == nil {
-		allow = []string{}
-	}
-	deny := req.DenyTools
-	if deny == nil {
-		deny = []string{}
-	}
-
-	allowConn := req.AllowConnections
-	if allowConn == nil {
-		allowConn = []string{}
-	}
-	denyConn := req.DenyConnections
-	if denyConn == nil {
-		denyConn = []string{}
-	}
-
 	return &persona.Persona{
 		Name:        req.Name,
 		DisplayName: req.DisplayName,
 		Description: req.Description,
 		Roles:       req.Roles,
 		Tools: persona.ToolRules{
-			Allow: allow,
-			Deny:  deny,
+			Allow: append([]string{}, req.AllowTools...),
+			Deny:  append([]string{}, req.DenyTools...),
 		},
 		Connections: persona.ConnectionRules{
-			Allow: allowConn,
-			Deny:  denyConn,
+			Allow: append([]string{}, req.AllowConnections...),
+			Deny:  append([]string{}, req.DenyConnections...),
 		},
 		APIRoutes: personarules.Normalize(req.APIRoutes),
 		Context: persona.ContextOverrides{
@@ -706,6 +698,7 @@ func buildPersonaFromRequest(req personaCreateRequest) *persona.Persona {
 		Portal:         req.Portal,
 		External:       req.External,
 		AllowSharing:   req.AllowSharing,
+		MessagePeople:  req.MessagePeople,
 	}
 }
 

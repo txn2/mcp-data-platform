@@ -6,12 +6,12 @@ import { useAuthStore } from "@/stores/auth";
 import type { Site, SiteEnvironment } from "@/api/portal/hooks/sites";
 import { RemoveDialog, RenameDialog, EnvironmentMenu } from "./SiteEnvironmentMenu";
 import { RedirectDialog, StatusBadge, StatusBlock, TakeOfflineDialog, redirectedTo } from "./SiteStatus";
-import { ReplicasSection, SiteTrafficTab, count, ms, slowest } from "./SiteTraffic";
+import { SiteTrafficTab, count, ms } from "./SiteTraffic";
 import { SiteHistoryTab } from "./SiteHistory";
 import { serveSites } from "./siteTestServer";
 
 // #2631, #2632: an environment's status on its card and in its dialogs.
-// #2630: Rename and Remove. #2647: the Traffic view and the replicas.
+// #2630: Rename and Remove. #2647: the Traffic view.
 
 const at = "2026-11-14T12:00:00Z";
 
@@ -176,26 +176,12 @@ describe("the Traffic view (#2647)", () => {
     expect(screen.getByRole("cell", { name: "prod" })).toBeInTheDocument();
   });
 
-  it("names the slowest replica only when it stands out", () => {
-    expect(slowest([{ instance: "a", p95_ms: 40 }, { instance: "b", p95_ms: 45 }])).toBe("");
-    expect(slowest([{ instance: "a", p95_ms: 40 }, { instance: "b", p95_ms: 45 }, { instance: "c", p95_ms: 120 }])).toBe("c");
-    expect(slowest([{ instance: "a", p95_ms: 40 }])).toBe("");
-  });
-
   it("formats latency and counts in a reader's words", () => {
     expect(ms(0)).toBe("–");
     expect(ms(4.8)).toBe("4.8 ms");
     expect(ms(48)).toBe("48 ms");
     expect(ms(2500)).toBe("2.5 s");
     expect(count(1200)).toBe("1,200");
-  });
-
-  it("lists each replica for an administrator", async () => {
-    serveSites();
-    renderWithQuery(<ReplicasSection />);
-    const table = await screen.findByTestId("replicas");
-    expect(table).toHaveTextContent("platform-7d9f-a:8080");
-    expect(table).toHaveTextContent("platform-7d9f-b:8080");
   });
 });
 

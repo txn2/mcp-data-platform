@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -39,7 +41,8 @@ type Payload struct {
 	SenderAuth  string `json:"sender_auth"`
 	Size        int64  `json:"size"`
 	BodyFormat  string `json:"body_format"`
-	// BodySkipped says why the body was not read, empty when it was.
+	// BodySkipped says why the body was not read, or not all of it, empty when
+	// it all was.
 	BodySkipped string       `json:"body_skipped,omitempty"`
 	Attachments []Attachment `json:"attachments"`
 	External    External     `json:"external"`
@@ -89,12 +92,17 @@ type message struct {
 	env      imapmail.Envelope
 	headers  imapmail.Headers
 	judgment mailtrust.Judgment
-	// raw is the whole message, nil when it was over max_message_bytes.
+	// raw is the whole message, nil when it is over max_message_bytes and read
+	// by its parts.
 	raw []byte
+	// parts reads the message by its parts.
+	parts func(imapmail.PartLimits, imapmail.FileFunc) (imapmail.PartText, error)
+	// received is how many bytes of the message were read from the server.
+	received int64
 }
 
 // event turns a message into its event, saving its attachments first.
-func (m message) event(ctx context.Context, files Files, replica string) (whevent.Event, error) {
+func (m *message) event(ctx context.Context, files Files, replica string) (whevent.Event, error) {
 	arrived := m.env.Arrived.UTC()
 	if arrived.IsZero() {
 		arrived = m.headers.Date.UTC()
@@ -132,7 +140,7 @@ func (m message) event(ctx context.Context, files Files, replica string) (wheven
 // id is the event's id: the Message-ID, so the same message read twice (a
 // renumbered folder, a retried poll) is one event after compaction. A message
 // with none is named by where it is.
-func (m message) id() string {
+func (m *message) id() string {
 	if id := untrusted.Line(m.headers.MessageID); id != "" {
 		return id
 	}
@@ -140,13 +148,9 @@ func (m message) id() string {
 }
 
 // readBody fills the body and saves the attachments, or says why it did not.
-func (m message) readBody(ctx context.Context, files Files, p *Payload, arrived time.Time) error {
+func (m *message) readBody(ctx context.Context, files Files, p *Payload, arrived time.Time) error {
 	if m.raw == nil {
-		p.BodySkipped = fmt.Sprintf("the message is %d bytes, over the source's max_message_bytes", m.env.Size)
-		for _, a := range m.env.Attachments {
-			p.Attachments = append(p.Attachments, Attachment{Name: a.Name, ContentType: a.ContentType, Size: a.Size, Skipped: p.BodySkipped})
-		}
-		return nil
+		return m.readParts(ctx, files, p, arrived)
 	}
 	body, err := imapmail.ReadBody(m.raw)
 	if err != nil {
@@ -154,39 +158,108 @@ func (m message) readBody(ctx context.Context, files Files, p *Payload, arrived 
 		return nil //nolint:nilerr // an unreadable message is filed with the reason, not retried forever
 	}
 	p.BodyFormat, p.External.Body = body.Format, body.Text
-	names := newFileNames()
+	file := m.filer(ctx, files, p, arrived)
 	for _, a := range body.Attachments {
-		att, err := m.save(ctx, files, a, names.next(a.Name), arrived)
-		if err != nil {
+		var data []byte
+		skipped := imapmail.ErrPartTooLarge
+		if a.Size <= m.src.Config.IMAP.MaxAttachmentBytes {
+			_, data, skipped = imapmail.ReadAttachment(m.raw, a.Index)
+		}
+		if err := file(a, data, skipped); err != nil {
 			return err
 		}
-		p.Attachments = append(p.Attachments, att)
 	}
 	return nil
 }
 
-// save writes one attachment as a resource under the source's attachments
-// folder, in a folder of the message's own, as name: the attachment's own
-// name, made distinct within the message.
-func (m message) save(ctx context.Context, files Files, a imapmail.Attachment, name string, arrived time.Time) (Attachment, error) {
-	out := Attachment{Name: a.Name, ContentType: a.ContentType, Size: a.Size}
-	if a.Size > m.src.Config.IMAP.MaxAttachmentBytes {
-		out.Skipped = "over the source's max_attachment_bytes"
-		return out, nil
+// readParts reads a message over max_message_bytes by its parts (#3038): as
+// much of its text as the limit keeps, and each attachment that fits.
+func (m *message) readParts(ctx context.Context, files Files, p *Payload, arrived time.Time) error {
+	if !m.env.HasParts() {
+		p.BodySkipped = fmt.Sprintf("the message is %d bytes, over the source's max_message_bytes, and the server's list of its parts could not be read", m.env.Size)
+		return nil
 	}
-	_, data, err := imapmail.ReadAttachment(m.raw, a.Index)
+	lim := m.src.Config.IMAP
+	text, err := m.parts(imapmail.PartLimits{
+		Text: lim.MaxMessageBytes, Attachment: lim.MaxAttachmentBytes, Total: lim.MaxTotalBytes,
+	}, m.filer(ctx, files, p, arrived))
 	if err != nil {
-		out.Skipped = "the attachment could not be read: " + err.Error()
-		return out, nil //nolint:nilerr // an unreadable attachment is listed with the reason, the message still filed
+		return err
 	}
+	m.received = text.Received
+	p.BodyFormat, p.External.Body = text.Format, text.Text
+	switch {
+	case text.Stopped == nil:
+	case errors.Is(text.Stopped, imapmail.ErrPartTooLarge):
+		p.BodySkipped = fmt.Sprintf("the text is over the source's max_message_bytes; its first %d bytes are kept", lim.MaxMessageBytes)
+	default:
+		p.BodySkipped = reason(text.Stopped)
+	}
+	return nil
+}
+
+// reason is why part of a message was not read, naming the source's setting
+// where one is why. It repeats nothing the sender wrote.
+func reason(err error) string {
+	switch {
+	case errors.Is(err, imapmail.ErrPartTooLarge):
+		return "over the source's max_attachment_bytes"
+	case errors.Is(err, imapmail.ErrTotalReached):
+		return "the message reached the source's max_total_bytes"
+	case errors.Is(err, imapmail.ErrTooManyParts):
+		return "the message has more parts than are read of one"
+	}
+	return "it could not be read"
+}
+
+// filer lists each of a message's attachments in p, saving the ones that were
+// read as resources under the source's attachments folder, in a folder of the
+// message's own. An attachment is saved under its own name, made distinct
+// within the message over all of them, so one left out does not move the
+// others' addresses.
+func (m *message) filer(ctx context.Context, files Files, p *Payload, arrived time.Time) imapmail.FileFunc {
 	dt, _, _ := whlayout.PartitionValues(arrived)
 	folder := AttachmentsFolder(m.src.Name) + "/" + dt + "/" + MessageFolder(m.id())
-	out.URI, out.ResourceID, err = files.PutFile(ctx, m.src, File{Folder: folder, Name: name, ContentType: a.ContentType, Data: data})
-	if err != nil {
-		return out, fmt.Errorf("saving attachment %q: %w", a.Name, err)
+	names := newFileNames()
+	return func(a imapmail.Attachment, data []byte, skipped error) error {
+		out := Attachment{Name: a.Name, ContentType: a.ContentType, Size: a.Size}
+		name := names.next(a.Name)
+		if skipped != nil {
+			out.Skipped = reason(skipped)
+			p.Attachments = append(p.Attachments, out)
+			return nil
+		}
+		var err error
+		out.URI, out.ResourceID, err = files.PutFile(ctx, m.src, File{Folder: folder, Name: name, ContentType: a.ContentType, Data: data})
+		if err != nil {
+			return fmt.Errorf("saving attachment %d of message uid %d: %w", a.Index, m.env.UID, &unnamedError{err: err, name: name})
+		}
+		p.Attachments = append(p.Attachments, out)
+		return nil
 	}
-	return out, nil
 }
+
+// unnamedError is a failure to save an attachment, without the attachment's
+// name in its text: the poll's error is logged and shown on the source's page,
+// and the name is the sender's (#3038).
+type unnamedError struct {
+	err  error
+	name string
+}
+
+// minNameToHide is the shortest name taken out of an error: a shorter one says
+// nothing, and is part of other words.
+const minNameToHide = 4
+
+func (e *unnamedError) Error() string {
+	const instead = "(its name)"
+	if len(e.name) < minNameToHide {
+		return e.err.Error()
+	}
+	return strings.NewReplacer(e.name, instead, url.PathEscape(e.name), instead).Replace(e.err.Error())
+}
+
+func (e *unnamedError) Unwrap() error { return e.err }
 
 // AttachmentsFolder is the library folder every attachment a source saved
 // sits under, removed with the source.

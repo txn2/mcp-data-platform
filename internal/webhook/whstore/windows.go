@@ -63,7 +63,8 @@ func (s *Store) MarkSegment(ctx context.Context, source string, start time.Time,
 // ClaimOwed claims up to limit windows owed a compaction that ended at or
 // before endedBy, for lease. A window another replica holds is skipped until
 // its lease runs out, and a window that failed is held back until the backoff
-// recorded against it passes.
+// recorded against it passes. One whose expiry has begun is never claimed: its
+// compaction would register the partition retention took away.
 func (s *Store) ClaimOwed(ctx context.Context, endedBy time.Time, lease time.Duration, limit int) ([]Window, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`UPDATE webhook_windows h
@@ -73,6 +74,7 @@ func (s *Store) ClaimOwed(ctx context.Context, endedBy time.Time, lease time.Dur
 		        SELECT source, window_start FROM webhook_windows
 		         WHERE generation <> compacted_generation
 		           AND expired_at IS NULL
+		           AND unregistered_at IS NULL
 		           AND window_start + make_interval(secs => window_seconds) <= $1
 		           AND (claimed_until IS NULL OR claimed_until < NOW())
 		         ORDER BY window_start

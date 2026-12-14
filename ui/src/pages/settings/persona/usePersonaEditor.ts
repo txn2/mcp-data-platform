@@ -50,6 +50,7 @@ export function toPayload(draft: PersonaDraft): PersonaCreateRequest {
     // Sent every time: absent allows sharing, so a persona denied it has to
     // say so, and one allowed it says so to undo a denial.
     allow_sharing: draft.allowSharing,
+    message_people: draft.messagePeople || undefined,
   };
 }
 

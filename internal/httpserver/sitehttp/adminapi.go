@@ -73,7 +73,10 @@ func (a *adminAPI) domains(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, siteaddr.List(domains, sites, a.rt.Live.Get().PagesDomain))
+	cfg := a.rt.Live.Get()
+	out := siteaddr.List(domains, sites, cfg.PagesDomain)
+	out.DNSInstructions = cfg.DNSInstructions
+	writeJSON(w, http.StatusOK, out)
 }
 
 // AdminDomainBody maps a hostname to a site environment or an application.
@@ -177,7 +180,7 @@ func (a *adminAPI) settings(w http.ResponseWriter, r *http.Request) {
 // saveSettings handles PUT /api/v1/admin/settings/sites.
 //
 // @Summary      Save the sites settings
-// @Description  Applies on every replica without a restart. A pages domain holding the portal's own host, or under its session cookie's domain, is refused.
+// @Description  Applies on every replica without a restart. A pages domain holding the portal's own host, or under its session cookie's domain, is refused, and so are DNS instructions over 4,000 characters (#3045). A save that leaves dns_instructions out keeps what is saved, and an empty one clears it.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json

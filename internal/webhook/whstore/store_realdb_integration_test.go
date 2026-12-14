@@ -56,7 +56,7 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 	assert.Equal(t, int64(3), dirty[0].Generation)
 	assert.Equal(t, "res-1", dirty[0].ResourceID)
 
-	none, err := st.RawDeletable(ctx, "esp", time.Now().Add(time.Hour))
+	none, err := st.RawReleasable(ctx, "esp", time.Now().Add(time.Hour))
 	require.NoError(t, err)
 	assert.Empty(t, none, "a dirty window's raw segments are never released")
 	read, fresh, err := st.CompactedDigest(ctx, h)
@@ -91,11 +91,15 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 	assert.Equal(t, hour, *status.LastCompactedWindow)
 	assert.Empty(t, status.LastError)
 
-	raw, err := st.RawDeletable(ctx, "esp", time.Now().Add(time.Hour))
+	raw, err := st.RawReleasable(ctx, "esp", time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	require.Len(t, raw, 1)
+	require.NoError(t, st.MarkRawUnregistered(ctx, raw[0]))
+	raw, err = st.RawDeletable(ctx, "esp", 0)
 	require.NoError(t, err)
 	require.Len(t, raw, 1)
 	require.NoError(t, st.MarkRawDeleted(ctx, raw[0]))
-	raw, err = st.RawDeletable(ctx, "esp", time.Now().Add(time.Hour))
+	raw, err = st.RawDeletable(ctx, "esp", 0)
 	require.NoError(t, err)
 	assert.Empty(t, raw)
 
@@ -130,7 +134,7 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, byRes)
 
-	assert.ErrorIs(t, st.MarkExpired(ctx, Window{Source: "esp", Start: hour.Add(-10 * time.Hour)}), ErrNotFound)
+	assert.ErrorIs(t, st.MarkExpired(ctx, Window{Source: "esp", Start: hour.Add(-10 * time.Hour)}), ErrChanged)
 }
 
 // TestWebhookWindowLengthRealDB proves the claim reads each window's own
@@ -573,4 +577,140 @@ func TestLiveWindowsRealDB(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, live, 1, "an expired window serves no events")
 	assert.Equal(t, b, live[0].Start.UTC())
+}
+
+// TestRetentionStepsRealDB covers #3037 against a migrated database: each of
+// the two things retention takes away leaves the tables in one step and its
+// files in another, the second only once the delay has passed since the first,
+// and a segment landing in between voids the first.
+func TestRetentionStepsRealDB(t *testing.T) {
+	const delay = time.Hour
+	type step struct {
+		begin  func(*Store) ([]Window, error)
+		finish func(*Store) ([]Window, error)
+		first  func(*Store, Window) error
+		last   func(*Store, Window) error
+		column string
+	}
+	ctx := context.Background()
+	for name, s := range map[string]step{
+		"raw segments": {
+			begin:  func(st *Store) ([]Window, error) { return st.RawReleasable(ctx, "esp", time.Now().Add(time.Minute)) },
+			finish: func(st *Store) ([]Window, error) { return st.RawDeletable(ctx, "esp", delay) },
+			first:  func(st *Store, w Window) error { return st.MarkRawUnregistered(ctx, w) },
+			last:   func(st *Store, w Window) error { return st.MarkRawDeleted(ctx, w) },
+			column: "raw_unregistered_at",
+		},
+		"whole window": {
+			begin:  func(st *Store) ([]Window, error) { return st.Expirable(ctx, "esp", time.Now()) },
+			finish: func(st *Store) ([]Window, error) { return st.ExpiryDeletable(ctx, "esp", delay) },
+			first:  func(st *Store, w Window) error { return st.MarkUnregistered(ctx, w) },
+			last:   func(st *Store, w Window) error { return st.MarkExpired(ctx, w) },
+			column: "unregistered_at",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := testdb.New(t)
+			st := New(db)
+			_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
+			require.NoError(t, err)
+			start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+			require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+			compact := func() {
+				got, err := st.ClaimOwed(ctx, time.Now(), time.Minute, 5)
+				require.NoError(t, err)
+				require.Len(t, got, 1)
+				require.NoError(t, st.RecordCompacted(ctx, got[0], Compaction{Digest: "d", ResourceID: "r", Location: "l"}))
+			}
+			read := func(f func(*Store) ([]Window, error)) []Window {
+				got, err := f(st)
+				require.NoError(t, err)
+				return got
+			}
+			// age moves every time the window holds an hour and more into the
+			// past, which is what the delay passing looks like.
+			age := func() {
+				_, err := db.ExecContext(ctx, `UPDATE webhook_windows SET last_segment_at = last_segment_at - INTERVAL '61 minutes',
+					raw_unregistered_at = raw_unregistered_at - INTERVAL '61 minutes', unregistered_at = unregistered_at - INTERVAL '61 minutes'`)
+				require.NoError(t, err)
+			}
+			compact()
+
+			owed := read(s.begin)
+			require.Len(t, owed, 1)
+			assert.Empty(t, read(s.finish), "nothing is deleted before it is unregistered")
+			require.NoError(t, s.first(st, owed[0]))
+			assert.Empty(t, read(s.begin), "it is unregistered once")
+			assert.Empty(t, read(s.finish), "and nothing is deleted before the delay")
+			registrable, err := st.RawRegistrable(ctx, "esp", start)
+			require.NoError(t, err)
+			assert.Empty(t, registrable, "and the raw partition is not put back")
+
+			// An administrator's partition sync puts it back: start over.
+			age()
+			require.NoError(t, st.RestartReleases(ctx, "esp"))
+			assert.Empty(t, read(s.finish))
+			owed = read(s.begin)
+			require.Len(t, owed, 1)
+			require.NoError(t, s.first(st, owed[0]))
+
+			// So does a segment landing in the window.
+			age()
+			require.Len(t, read(s.finish), 1)
+			require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+			assert.Empty(t, read(s.finish), "the new segment's events are in no file that was read")
+			require.ErrorIs(t, s.last(st, owed[0]), ErrChanged, "nor is a window chosen before it landed finished")
+			claimed, err := st.ClaimOwed(ctx, time.Now(), time.Minute, 5)
+			require.NoError(t, err)
+			if s.column == "unregistered_at" {
+				assert.Empty(t, claimed, "a window being expired is not compacted")
+			} else {
+				require.Len(t, claimed, 1, "the window is owed a compaction")
+				require.NoError(t, st.RecordCompacted(ctx, claimed[0], Compaction{Digest: "d2", ResourceID: "r", Location: "l"}))
+			}
+
+			owed = read(s.begin)
+			require.Len(t, owed, 1)
+			require.NoError(t, s.first(st, owed[0]))
+			age()
+			owed = read(s.finish)
+			require.Len(t, owed, 1)
+			require.NoError(t, s.last(st, owed[0]))
+			assert.Empty(t, read(s.finish), "it is finished once")
+			assert.Empty(t, read(s.begin))
+		})
+	}
+}
+
+// TestExpiryWaitsForACompactionRealDB: a window a compaction holds is neither
+// chosen for expiry nor recorded as unregistered, since the compaction would
+// register its partition again; one owed a compaction its last read segments
+// cannot satisfy is made so by OweCompaction, once.
+func TestExpiryWaitsForACompactionRealDB(t *testing.T) {
+	db := testdb.New(t)
+	st := New(db)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
+	require.NoError(t, err)
+	start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+	before, err := st.Expirable(ctx, "esp", time.Now())
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+
+	claimed, err := st.ClaimOwed(ctx, time.Now(), time.Hour, 5)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+	held, err := st.Expirable(ctx, "esp", time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, held)
+	require.ErrorIs(t, st.MarkUnregistered(ctx, before[0]), ErrChanged)
+
+	require.NoError(t, st.RecordCompacted(ctx, claimed[0], Compaction{Digest: "d"}))
+	require.NoError(t, st.OweCompaction(ctx, claimed[0]))
+	require.ErrorIs(t, st.OweCompaction(ctx, claimed[0]), ErrChanged)
+	owed, err := st.ClaimOwed(ctx, time.Now(), time.Hour, 5)
+	require.NoError(t, err)
+	require.Len(t, owed, 1)
+	assert.Equal(t, claimed[0].Generation+1, owed[0].Generation)
 }

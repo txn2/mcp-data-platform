@@ -1,5 +1,5 @@
 // Package postshttp serves the posts a managed-script run made to notification
-// channels (#1723): the run page's list of what the run sent with
+// channels (#1723) and to people by name (#3044): the run page's list of what the run sent with
 // platform.notify and platform.publish, and what became of each.
 //
 // The posts are read from the notification queue by the run each post's
@@ -69,6 +69,7 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 
 // Post is one post as the run page shows it.
 type Post struct {
+	// Channel is empty on a message to people, who are in Recipients.
 	Channel  string    `json:"channel" example:"ops-alerts"`
 	Title    string    `json:"title" example:"Orders feed is 41 minutes behind"`
 	QueuedAt time.Time `json:"queued_at"`
@@ -94,6 +95,33 @@ type Post struct {
 	ReplyTo        string `json:"reply_to,omitempty" example:"dana.reyes@example.org"`
 	ReplyToFrom    string `json:"reply_to_from,omitempty" example:"sender"`
 	ReplyToRefused string `json:"reply_to_refused,omitempty" example:"held a line break"`
+	// Recipients are the people a message was sent to by name (#3044), and
+	// NotSent the ones it named and did not reach, with why. AssetID and
+	// AssetVersion are the asset it published. All are absent on a post to a
+	// channel.
+	Recipients   []Recipient `json:"recipients,omitempty"`
+	NotSent      []NotSent   `json:"not_sent,omitempty"`
+	AssetID      string      `json:"asset_id,omitempty" example:"ast_01"`
+	AssetVersion int         `json:"asset_version,omitempty" example:"12"`
+}
+
+// Recipient is one person a message reached. It is in their Inbox whatever
+// their email says.
+type Recipient struct {
+	Person string `json:"person" example:"dana@example.com"`
+	// Email is sent, queued, daily (waiting for the daily digest), failed,
+	// or off (they turned message email off).
+	Email string `json:"email" example:"sent" enums:"sent,queued,daily,failed,off"`
+	Error string `json:"error,omitempty" example:"the mail server refused the address"`
+	// Access is held when they could already open the published asset, and
+	// given when the run gave them view access.
+	Access string `json:"access,omitempty" example:"held" enums:"held,given"`
+}
+
+// NotSent is one person a message named and did not reach.
+type NotSent struct {
+	Person string `json:"person" example:"lee@example.com"`
+	Reason string `json:"reason" example:"they cannot open the asset"`
 }
 
 // postsResponse is the route's answer.
@@ -108,10 +136,16 @@ const (
 	statusQueued = "queued"
 )
 
+// A recipient's email beside the post statuses.
+const (
+	emailDaily = "daily"
+	emailOff   = "off"
+)
+
 // list handles GET /api/v1/portal/scripts/{id}/runs/{runID}/posts.
 //
-// @Summary      List what a script run posted to channels
-// @Description  Returns the posts a run made with platform.notify and platform.publish, oldest first: the channel, the title, when it was queued, and whether it was delivered. A post held back by its key's repeat window was never queued and is not listed. Readable by the script's owner, an administrator, and whoever requested the run.
+// @Summary      List what a script run posted to channels and people
+// @Description  Returns the posts a run made with platform.notify and platform.publish, oldest first: the channel, the title, when it was queued, and whether it was delivered. A message to people has no channel: recipients lists each person, their email and their access to the asset it published, and not_sent the people it named and did not reach. A post held back by its key's repeat window was never queued and is not listed. Readable by the script's owner, an administrator, and whoever requested the run.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id     path  string  true  "Script ID"
@@ -139,9 +173,48 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			Channel: p.Channel, Title: p.Title, QueuedAt: p.QueuedAt, Status: statusOf(p),
 			Deliveries: p.Deliveries, Sent: p.Sent, Failed: p.Failed, SentAt: p.LastSentAt, LastError: p.LastError, OptedOut: p.OptedOut,
 			ReplyTo: p.ReplyTo, ReplyToFrom: p.ReplyToFrom, ReplyToRefused: p.ReplyToRefused,
+			Recipients: recipientsOf(p), NotSent: notSentOf(p), AssetID: p.AssetID, AssetVersion: p.AssetVersion,
 		})
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)
+}
+
+// recipientsOf lists the people a message reached.
+func recipientsOf(p notification.RunPost) []Recipient {
+	out := make([]Recipient, 0, len(p.Recipients))
+	for _, r := range p.Recipients {
+		person := Recipient{Person: r.Recipient, Email: emailOf(r), Error: r.LastError}
+		if r.Payload.People != nil {
+			person.Access = r.Payload.People.Access
+		}
+		out = append(out, person)
+	}
+	return out
+}
+
+// notSentOf lists the people a message named and did not reach.
+func notSentOf(p notification.RunPost) []NotSent {
+	out := make([]NotSent, 0, len(p.NotSent))
+	for _, n := range p.NotSent {
+		out = append(out, NotSent{Person: n.Person, Reason: n.Reason})
+	}
+	return out
+}
+
+// emailOf reads what became of a person's email.
+func emailOf(r notification.Notification) string {
+	switch {
+	case r.Status == notification.StatusInbox:
+		return emailOff
+	case r.Status == notification.StatusSent:
+		return statusSent
+	case r.Status == notification.StatusFailed:
+		return statusFailed
+	case r.Digest:
+		return emailDaily
+	default:
+		return statusQueued
+	}
 }
 
 // statusOf reads a post's deliveries as one status.

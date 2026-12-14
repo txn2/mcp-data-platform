@@ -9,6 +9,7 @@
 package pagewalk
 
 import (
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -32,6 +33,18 @@ type PaginationInfo struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	NextURL    string `json:"next_url,omitempty"`
 	Source     string `json:"source,omitempty"`
+
+	// numeric is set when the response gave the cursor as a number, which is
+	// how it is sent back in a request body.
+	numeric bool
+}
+
+// cursor is NextCursor in the form the response gave it.
+func (p *PaginationInfo) cursor() any {
+	if p.numeric {
+		return json.Number(p.NextCursor)
+	}
+	return p.NextCursor
 }
 
 // Detect inspects a response's Link header and parsed JSON body for the
@@ -133,6 +146,7 @@ func paginationFromBody(body any) *PaginationInfo {
 			info.NextURL = val
 		} else {
 			info.NextCursor = val
+			_, info.numeric = raw.(float64)
 		}
 		return info
 	}

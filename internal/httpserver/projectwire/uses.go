@@ -310,12 +310,11 @@ func (i *items) dataset(ctx context.Context, actor project.Actor, ref string) (p
 	if err != nil || r.Kind != catalog.KindDataset || i.catalog == nil {
 		return project.Item{}, false
 	}
-	if !actor.Admin {
-		if _, ok := i.connection(ctx, actor, r.Connection); !ok {
-			return project.Item{}, false
-		}
+	reach := func(reference string) bool { return i.reachesTable(ctx, actor, reference) }
+	if !reach(ref) {
+		return project.Item{}, false
 	}
-	ds, err := i.catalog.GetDataset(ctx, r)
+	ds, _, err := i.catalog.Current(ctx, r, reach)
 	if err != nil || ds == nil {
 		return project.Item{}, false
 	}
@@ -327,6 +326,20 @@ func (i *items) dataset(ctx context.Context, actor project.Actor, ref string) (p
 		"connection": r.Connection, "connection_kind": r.ConnectionKind, factPath: r.PathString(),
 		factDescription: ds.Aspects.Description, "owners": owners, factUpdatedAt: ds.UpdatedAt,
 	}}, true
+}
+
+// reachesTable reports whether the reader's persona reaches the connection a
+// catalog reference is under. An administrator reaches them all.
+func (i *items) reachesTable(ctx context.Context, actor project.Actor, reference string) bool {
+	r, err := catalog.ParseRef(reference)
+	if err != nil {
+		return false
+	}
+	if actor.Admin {
+		return true
+	}
+	_, ok := i.connection(ctx, actor, r.Connection)
+	return ok
 }
 
 // webhookSources is every source as a linkable item, for an administrator;

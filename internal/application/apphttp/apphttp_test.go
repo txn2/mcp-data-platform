@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,6 +67,13 @@ func (s *store) List(context.Context) ([]application.Application, error) {
 		out = append(out, *a)
 	}
 	return out, nil
+}
+
+func (s *store) Page(ctx context.Context, limit, offset int) ([]application.Application, int, error) {
+	all, err := s.List(ctx)
+	slices.SortFunc(all, func(a, b application.Application) int { return strings.Compare(a.Name, b.Name) })
+	from := min(offset, len(all))
+	return all[from:min(from+limit, len(all))], len(all), err
 }
 
 func (s *store) Update(_ context.Context, a *application.Application) error {
@@ -220,6 +230,53 @@ func (sv *server) do(t *testing.T, method, path, body string) *httptest.Response
 	w := httptest.NewRecorder()
 	sv.mux.ServeHTTP(w, r)
 	return w
+}
+
+// The list is a page: in name order, with the total, no application's parts,
+// and a paging value it cannot read refused by name (#3043).
+func TestList_IsPaged(t *testing.T) {
+	sv := newServer()
+	sv.who = &application.Actor{Email: "jane@example.com"}
+	for i := range 30 {
+		require.Equal(t, http.StatusOK, sv.do(t, "POST", Prefix, fmt.Sprintf(`{"name":"shop-%02d"}`, i)).Code)
+	}
+	read := func(query string) (names []string, total int) {
+		w := sv.do(t, "GET", Prefix+query, "")
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var got struct {
+			Applications []map[string]any `json:"applications"`
+			Total        int              `json:"total"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		for _, a := range got.Applications {
+			assert.NotContains(t, a, "parts")
+			assert.Contains(t, a, "part_count")
+			names = append(names, fmt.Sprint(a["name"]))
+		}
+		return names, got.Total
+	}
+	all, total := read("")
+	assert.Len(t, all, 30)
+	assert.Equal(t, 30, total)
+	last, total := read("?limit=10&offset=20")
+	assert.Equal(t, all[20:], last)
+	assert.Equal(t, 30, total)
+	past, total := read("?offset=99")
+	assert.Empty(t, past)
+	assert.Equal(t, 30, total)
+	assert.Contains(t, sv.do(t, "GET", Prefix+"?offset=99", "").Body.String(), `"applications":[]`)
+
+	for query, name := range map[string]string{
+		"?limit=-1": "limit", "?limit=0": "limit", "?limit=ten": "limit", "?limit=": "limit", "?limit=1.5": "limit",
+		"?offset=-1": "offset", "?offset=two": "offset",
+	} {
+		w := sv.do(t, "GET", Prefix+query, "")
+		assert.Equal(t, http.StatusBadRequest, w.Code, query)
+		assert.Contains(t, w.Body.String(), name+" is", query)
+	}
+	limit, _, err := paging(url.Values{"limit": {"9999"}})
+	require.NoError(t, err)
+	assert.Equal(t, maxPage, limit)
 }
 
 func TestRoutes(t *testing.T) {

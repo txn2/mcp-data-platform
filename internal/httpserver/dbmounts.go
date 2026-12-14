@@ -37,6 +37,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formpublishwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/generalfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/insightpageshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/integrationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mentionhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
@@ -251,6 +252,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	})
 	mountMentionAPI(mux, p, wrap, isAdmin, reach)
 	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), deps.PersonaResolver, isAdmin) // #2337
+	insightpageshttp.Mount(mux, p, adminAuthIfEnabled(p))                                            // #3042
 	accessreqwire.Mount(mux, p, accessreqwire.Deps{
 		Wrap: wrap, IsAdmin: isAdmin, Notify: notify, AdminWrap: adminAuthIfEnabled(p), Author: adminEmail, Waiting: deps.Waiting,
 	})

@@ -17,7 +17,9 @@ type QueueStore interface {
 	// channel has been sent gate.MaxPerHour sends in the last hour, and
 	// Suppressed when gate.Key was sent inside gate.Window. A send that goes
 	// through after suppressed ones carries their count and start on its
-	// document.
+	// document. A gate naming a Sender is a message to people: it returns
+	// an error wrapping ErrChannelOverCap when the rows would take the sender
+	// past gate.MaxPerHour people in the last hour.
 	EnqueueChannel(ctx context.Context, rows []Notification, gate ChannelGate) (ChannelOutcome, error)
 	// ClaimImmediate claims the next due non-digest row deliverable under
 	// filter, returning ErrNoWork when none is due.

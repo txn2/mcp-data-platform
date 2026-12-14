@@ -8,7 +8,7 @@ import {
   ConfigToggle,
   PEMTextarea,
 } from "@/pages/settings/connections/fields";
-import type { IMAPForm } from "./imapForm";
+import { MAIL_LIMITS, type IMAPForm } from "./imapForm";
 import type { WebhookForm } from "./webhookForm";
 
 // MailboxGroup is an imap source's settings (#2247): the mail server, the
@@ -101,21 +101,19 @@ export function MailboxGroup({ form, creating, set }: { form: WebhookForm; creat
         )}
         <div className="grid gap-3 sm:grid-cols-3">
           <ConfigField label="Check every (seconds)" type="number" value={m.pollSeconds} onChange={setIMAP("pollSeconds")} placeholder="60" />
-          <ConfigField
-            label="Largest message (bytes)"
-            type="number"
-            value={m.maxMessageBytes}
-            onChange={setIMAP("maxMessageBytes")}
-            placeholder="10485760"
-            help="A larger message is filed with its headers and no body."
-          />
-          <ConfigField
-            label="Largest attachment (bytes)"
-            type="number"
-            value={m.maxAttachmentBytes}
-            onChange={setIMAP("maxAttachmentBytes")}
-            placeholder="26214400"
-          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {MAIL_LIMITS.map((l) => (
+            <ConfigField
+              key={l.field}
+              label={l.label}
+              type="number"
+              value={m[l.field]}
+              onChange={setIMAP(l.field)}
+              placeholder={String(l.preset)}
+              help={l.help}
+            />
+          ))}
         </div>
       </ConfigGroup>
     </>

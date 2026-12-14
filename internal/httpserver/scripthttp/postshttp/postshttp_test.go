@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -67,6 +68,45 @@ func TestList_EachPostWithWhatBecameOfIt(t *testing.T) {
 	}
 	if p := got.Posts[1]; p.ReplyTo != "web@example.com" || p.ReplyToFrom != "channel" || p.ReplyToRefused != "held a line break" {
 		t.Errorf("an email post's Reply-To read as %q from %q refused %q (#2903)", p.ReplyTo, p.ReplyToFrom, p.ReplyToRefused)
+	}
+}
+
+func withAccess(access string) notification.Payload {
+	return notification.Payload{People: &notification.PeopleMessage{Access: access}}
+}
+
+// A message to people lists each person with their email and access, and who
+// it did not reach (#3044).
+func TestList_AMessageListsItsPeople(t *testing.T) {
+	posts := &fakePosts{posts: []notification.RunPost{{
+		Title: "Weekly", Deliveries: 4, Sent: 1, Failed: 1, OptedOut: 1, AssetID: "a1", AssetVersion: 12,
+		Recipients: []notification.Notification{
+			{Recipient: "a@example.com", Status: notification.StatusSent, Digest: true, Payload: withAccess("held")},
+			{Recipient: "b@example.com", Status: notification.StatusPending, Digest: true, Payload: withAccess("given")},
+			{Recipient: "c@example.com", Status: notification.StatusInbox},
+			{Recipient: "d@example.com", Status: notification.StatusFailed, LastError: "refused"},
+			{Recipient: "e@example.com", Status: notification.StatusPending},
+		},
+		NotSent: []notification.PersonNotSent{{Person: "lee@example.com", Reason: "they cannot open the asset"}},
+	}}}
+	w := serve(New(Deps{Run: readable, Posts: posts}))
+	var got postsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	p := got.Posts[0]
+	want := []Recipient{
+		{Person: "a@example.com", Email: "sent", Access: "held"},
+		{Person: "b@example.com", Email: "daily", Access: "given"},
+		{Person: "c@example.com", Email: "off"},
+		{Person: "d@example.com", Email: "failed", Error: "refused"},
+		{Person: "e@example.com", Email: "queued"},
+	}
+	if !slices.Equal(p.Recipients, want) {
+		t.Errorf("recipients = %+v\nwant %+v", p.Recipients, want)
+	}
+	if len(p.NotSent) != 1 || p.NotSent[0].Person != "lee@example.com" || p.AssetID != "a1" || p.AssetVersion != 12 || p.Channel != "" {
+		t.Errorf("post = %+v", p)
 	}
 }
 

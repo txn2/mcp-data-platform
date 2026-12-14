@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ProjectItem, ProjectKind } from "@/api/portal/hooks/projects";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { compareNames } from "@/lib/sortByName";
+import { SectionHeader, SortHead, type SortState } from "./SectionTable";
 import { KIND_LABEL, formatDate } from "./projectFormat";
 
 // ItemSection is one kind of linked work on a project's Overview (#2892):
@@ -68,65 +69,6 @@ function library(it: ProjectItem): string {
   return fact(it, "scope_id") || scope;
 }
 
-/** SectionHeader is a section's title and count, with its kind's icon, the collapse control and its actions. */
-function SectionHeader({
-  id,
-  kind,
-  title,
-  count,
-  icon: Icon,
-  collapsed,
-  onToggle,
-  list,
-  onNavigate,
-  onLink,
-  linkLabel,
-}: {
-  id: string;
-  kind: ProjectKind;
-  title: string;
-  count: number;
-  icon?: LucideIcon;
-  collapsed: boolean;
-  onToggle?: () => void;
-  list?: { label: string; path: string };
-  onNavigate: (path: string) => void;
-  onLink?: () => void;
-  linkLabel: string;
-}) {
-  return (
-    <div className={`flex items-center gap-2 py-2 pr-4 ${onToggle ? "pl-2" : "pl-4"} ${collapsed ? "" : "border-b"}`}>
-      {onToggle && <SectionToggle title={title} body={`${id}-body`} collapsed={collapsed} onToggle={onToggle} />}
-      {Icon && <Icon className="size-[18px] shrink-0" aria-hidden data-testid={`section-icon-${kind}`} />}
-      <h2 id={id} className="text-[15px] font-semibold">
-        {title} <span className="text-xs font-normal text-muted-foreground">{count}</span>
-      </h2>
-      <span className="ml-auto flex items-center gap-1">
-        {list && (
-          <Button variant="ghost" size="sm" onClick={() => onNavigate(list.path)}>
-            See in {list.label}
-          </Button>
-        )}
-        {onLink && (
-          <Button variant="ghost" size="sm" onClick={onLink}>
-            {linkLabel}
-          </Button>
-        )}
-      </span>
-    </div>
-  );
-}
-
-/** SectionToggle opens and collapses a section (#3000). */
-function SectionToggle({ title, body, collapsed, onToggle }: { title: string; body: string; collapsed: boolean; onToggle: () => void }) {
-  const Chevron = collapsed ? ChevronRight : ChevronDown;
-  return (
-    <Button variant="ghost" size="sm" className="h-8 px-1.5" aria-expanded={!collapsed} aria-controls={body} aria-label={`${collapsed ? "Open" : "Collapse"} ${title}`} onClick={onToggle}>
-      <Chevron className="size-4" aria-hidden />
-    </Button>
-  );
-}
-
 /** inApp is an item's portal address as the shell navigates to it. */
 export function inApp(path: string | undefined): string {
   if (!path) return "";
@@ -184,19 +126,11 @@ export function ItemSection({
   onToggle?: () => void;
 }) {
   const columns = COLUMNS[kinds[0]!];
-  const [sort, setSort] = useState<{ col: number; asc: boolean }>({ col: -1, asc: true });
+  const [sort, setSort] = useState<SortState>({ col: -1, asc: true });
   const rows = useMemo(() => {
     const by = sort.col < 0 ? (it: ProjectItem) => it.name.toLowerCase() : columns[sort.col]!.sort;
     return sortItems(items, by, sort.asc);
   }, [items, sort, columns]);
-  const head = (label: string, col: number) => (
-    <TableHead key={label} aria-sort={sort.col === col ? (sort.asc ? "ascending" : "descending") : "none"}>
-      <button type="button" className="font-medium hover:underline" onClick={() => setSort({ col, asc: sort.col === col ? !sort.asc : true })}>
-        {label}
-        {sort.col === col ? (sort.asc ? " ↑" : " ↓") : ""}
-      </button>
-    </TableHead>
-  );
   const id = `section-${kinds[0]}`;
   return (
     <section aria-labelledby={id} className="overflow-hidden rounded-xl border bg-card">
@@ -206,8 +140,10 @@ export function ItemSection({
           <Table>
             <TableHeader>
               <TableRow>
-                {head("Name", -1)}
-                {columns.map((c, i) => head(c.label, i))}
+                <SortHead label="Name" col={-1} sort={sort} onSort={setSort} />
+                {columns.map((c, i) => (
+                  <SortHead key={c.label} label={c.label} col={i} sort={sort} onSort={setSort} />
+                ))}
                 {canUnlink && (
                   <TableHead>
                     <span className="sr-only">Actions</span>

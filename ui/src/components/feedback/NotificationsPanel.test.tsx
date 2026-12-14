@@ -68,6 +68,19 @@ describe("NotificationsPanel (#2906)", () => {
     expect(screen.queryByText(/Sent|Not delivered|Failed/)).not.toBeInTheDocument();
   });
 
+  it("names the automation a message came from, and opens its report (#3044)", () => {
+    const report = item({
+      id: 7, category: "message", kind: "message", subject: "Dana Reyes sent you Weekly store report", item_id: "a1",
+      automation: "weekly-report", excerpt: "Bookings are up 6%.", link: "/portal/assets/a1", unread: true,
+    });
+    show(history({ data: [report, item({ id: 8, category: "message", kind: "message", subject: "Dana Reyes sent you Hello" })] }));
+    expect(screen.getByText("from the automation weekly-report")).toBeInTheDocument();
+    expect(screen.getAllByText("Open report")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Open report"));
+    expect(markRead).toHaveBeenCalledWith([7]);
+    expect(navigate).toHaveBeenCalledWith("/assets/a1");
+  });
+
   it("states how long notifications are kept", () => {
     show(history({ retention_days: 90 }));
     expect(screen.getByText("Showing 1-1 of 1. Notifications are kept for 90 days.")).toBeInTheDocument();

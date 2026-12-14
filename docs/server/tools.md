@@ -165,7 +165,7 @@ Browse the Trino catalog hierarchy. Omit all parameters to list catalogs. Provid
 ### trino_describe_table
 
 Get detailed information about a table including columns, types, and statistics.
-The description the platform advertises for this tool (#2814) tells a caller to send `catalog`, `schema` and `table` as three separate arguments; it replaces the upstream description until txn2/mcp-trino#122 accepts a dotted name in `table`. Reading a table this way counts as reading its schema for the [schema gate](configuration.md#schema-gate-configuration).
+The description the platform advertises for this tool (#2814) tells a caller to send `catalog`, `schema` and `table` as three separate arguments; it replaces the upstream description until txn2/mcp-trino#122 accepts a dotted name in `table`. Reading a table this way counts as reading its schema for the [schema gate](configuration.md#schema-gate-configuration), on every connection to the same Trino. A table whose catalog entry on this connection was [retired](catalog.md#a-retired-copy-of-a-table) is described from its live entry on another connection to the same Trino, and `retired_copy` in the answer says so (#3039).
 
 **Parameters:**
 
@@ -746,7 +746,7 @@ The changes of one apply are written in **one transaction**: a change that canno
 | `changeset_id` | string | Conditional | Required for rollback |
 | `confirm` | bool | No | Required when `require_confirmation` is true (apply and rollback) |
 | `review_notes` | string | No | Notes for approve/reject actions |
-| `itemize` | bool | No | With `bulk_review`, also return the pending insights themselves (full `insight_text` body, `captured_by`, `sink_class`, `created_at`, `suggested_actions_count`, etc.; full `suggested_actions` omitted, `fetch` for it), paginated by `offset`/`limit`. The response is bounded (`page_size_capped`/`by_entity_truncated` flag any cut) so it stays under the output limit |
+| `itemize` | bool | No | With `bulk_review`, also return the pending insights themselves (full `insight_text` body, `captured_by`, `sink_class`, `created_at`, `suggested_actions_count`, etc.; full `suggested_actions` omitted, `fetch` for it), paginated by `offset`/`limit`. Each carries `candidate_pages`, the knowledge pages it could change, and the answer's `sections` holds the part of each page it would change, with the heading and version a `page` edit takes (#3042). The response is bounded (`page_size_capped`/`by_entity_truncated` flag any cut) so it stays under the output limit |
 | `limit` | int | No | Page size for itemized `bulk_review` (default 20, max 100) |
 | `offset` | int | No | Page start for itemized `bulk_review`; pass the previous `next_offset` to continue |
 
@@ -1085,9 +1085,9 @@ Operations:
 
 - `replace` (the default when `op` is omitted): `find` is matched literally and swapped for `replace`. An explicitly empty `replace` deletes the matched text.
 - `insert_before` / `insert_after`: `text` is placed relative to the `find` anchor, leaving the anchor in place.
-- `replace_section`: names a region with `section` or `selector` (see below) and replaces its whole span with `text`.
+- `replace_section`: names a region with `section` or `selector` (see below) and replaces its whole span with `text`. In Markdown, the heading after it stays a heading on its own line: a blank line is added between them when `text` does not end in one. An empty `text` deletes the section.
 - `replace_content`: names an element with `selector` and replaces its interior with `text`, leaving the element's own tags exactly as written — the data-island operation. Selector-only; a void or self-closing element is refused because it has no interior.
-- `move_section`: relocate a whole region `before` or `after` another heading, or with `position` set to `start` or `end`.
+- `move_section`: relocate a whole region `before` or `after` another heading, or with `position` set to `start` or `end`. In Markdown, a moved section is separated from its neighbors the same way.
 - `append` / `prepend`: `text` at the end or start of the body. No anchor needed.
 
 `section` and `selector` are also accepted on `replace`, `insert_before`, and `insert_after` to scope the anchor search to one region, which is how a repeated phrase becomes unambiguous without quoting a long anchor.

@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/applisting"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
@@ -333,7 +334,7 @@ func (t *Tool) handlers() map[string]handler {
 				return nil, err //nolint:wrapcheck // worded for the caller
 			}
 			apps, err := s.List(ctx)
-			apps = slices.DeleteFunc(apps, func(a appsvc.Listed) bool { return !linkfilter.Keep(ids, narrows, a.Name) })
+			apps = slices.DeleteFunc(apps, func(a applisting.Listed) bool { return !linkfilter.Keep(ids, narrows, a.Name) })
 			return listResult(apps, err)
 		},
 		CmdUpdate: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
@@ -393,11 +394,11 @@ func (t *Tool) run(ctx context.Context, actor application.Actor, in Input) (any,
 
 // listed is what list answers.
 type listed struct {
-	Applications []appsvc.Listed `json:"applications"`
-	Total        int             `json:"total"`
+	Applications []applisting.Listed `json:"applications"`
+	Total        int                 `json:"total"`
 }
 
-func listResult(apps []appsvc.Listed, err error) (any, error) {
+func listResult(apps []applisting.Listed, err error) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listing applications: %w", err)
 	}

@@ -66,6 +66,7 @@ func TestReceivingMiddlewareChain_CanonicalOrder(t *testing.T) {
 		mwResultCapture,
 		mwCallHandlers,
 		mwUnwrapJSON,
+		mwReread,
 	}
 
 	specs := p.receivingMiddlewareChain()

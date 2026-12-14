@@ -367,6 +367,23 @@ contractor:
 
 The portal's persona editor shows the setting as the **Sharing** checkbox in its Portal access section. `GET /api/v1/portal/me` reports it as `sharing`. It is read from the persona the caller resolves to, and administrators can always share. Connection scoping still applies to a persona that can share: it is offered only the channels on connections it reaches.
 
+## Message people
+
+Sending messages and reports to other people by name, from the assistant or an automation, is a persona permission (#3044). It is off until an administrator turns it on:
+
+```yaml
+analyst:
+  display_name: "Analyst"
+  roles: ["analyst"]
+  message_people: true
+```
+
+| Field | Type | Default | Effect |
+|-------|------|---------|--------|
+| `message_people` | bool | `false` | `true` lets the persona's people name others in `notify` (`people`), and their automations in `platform.notify` and `platform.publish`. The people named get it in their Inbox, and by email as they chose. Off, every such call is refused. |
+
+The portal's persona editor shows the setting as the **Message people** checkbox under **Sharing** in its Portal access section. Administrators can always message people, and an external persona never can, whatever is stored. An automation uses the persona it runs as. Attaching a file, or giving someone access to a published asset, also needs the sharing permission. One person's messages reach at most `notifications.people_per_hour` people an hour, 100 by default. See [Messages to people](../server/notifications.md#messages-to-people).
+
 ## External personas
 
 A persona marked `external: true` is for people outside the organization (#2290). An external person is an account in the organization's identity provider like any other, given a role there; the role resolves to an external persona, and the mark is what tells them apart from employees. A deployment can have many external personas, typically one per client organization, each with one or more people:

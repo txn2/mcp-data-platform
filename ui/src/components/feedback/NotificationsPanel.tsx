@@ -9,7 +9,7 @@ import {
 } from "@/api/portal/hooks";
 import { FilterChip } from "@/components/FilterChip";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { formatSince, portalPath, threadOfLink } from "@/components/inbox/waitingText";
 
 const PER_PAGE = 20;
@@ -249,11 +249,17 @@ function NotificationRow({ item, onOpen }: { item: NotificationItem; onOpen: () 
             {item.unread && <span className="mr-1.5 inline-block size-2 rounded-full bg-primary" aria-label="Unread" />}
             {item.subject}
           </span>
+          {item.automation && (
+            <span className="block text-xs text-muted-foreground">from the automation {item.automation}</span>
+          )}
           {detail && <span className="line-clamp-2 block text-sm text-muted-foreground">{detail}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1 text-xs text-muted-foreground">
           <Badge variant="muted">{categoryLabel(item.category)}</Badge>
           <span>{formatSince(item.received_at)}</span>
+          {item.category === "message" && item.item_id && (
+            <span className={buttonVariants({ variant: "outline", size: "xs" })}>Open report</span>
+          )}
         </span>
       </button>
     </li>

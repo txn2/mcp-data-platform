@@ -71,11 +71,17 @@ Includes the connection-to-operation traffic flow (Sankey), an inbound-vs-outbou
 
 ### Health
 
-The Health tab reports per-node platform health scraped from Prometheus.
+The Health tab reports per-node platform health scraped from Prometheus, and how each replica serves site traffic.
 
 ![Health](../images/screenshots/light/admin-admin-audit-health-light.webp#only-light)![Health](../images/screenshots/dark/admin-admin-audit-health-dark.webp#only-dark)
 
-Per-node uptime, CPU, resident memory, heap, and goroutine counts across the platform fleet, with any missing metric rendered as a dash.
+Per-node uptime, CPU, resident memory, heap, and goroutine counts across the platform fleet, with any missing metric rendered as a dash. With no metrics backend this part says **Node metrics unavailable**, and the rest of the tab still shows.
+
+#### Site traffic by replica
+
+One row for each replica that answered a request to a site, across every site, over the last hour, 24 hours, 7 days or 30 days (#3046): requests, 5xx answers, and p50, p95 and p99 latency. A replica whose p95 is at least twice the median of the others' is marked **Slowest**. MCP and API gateway calls are not counted.
+
+The platform records these figures itself, so they need no metrics backend (see [Traffic](../server/sites.md#traffic)). When site traffic is not being recorded the card says so and links to **Settings > Sites**; when it is recorded and no replica has answered a site request in the range, it says that instead. Only administrators can open the Dashboard, and the route behind the card refuses anyone else.
 
 ### Events
 

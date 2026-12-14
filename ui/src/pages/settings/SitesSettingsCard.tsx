@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import { Globe } from "lucide-react";
 import { useSaveSiteSettings, useSiteSettings, type SiteSettings } from "@/api/admin/hooks";
+import { SegmentedControl } from "@/components/patterns/SegmentedControl";
+import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { ConfigField } from "./connections/fields";
 import { keepValid, ReleasesFields } from "./SitesRetention";
 import { SettingsCard } from "./panels";
@@ -11,6 +14,8 @@ const GIB = 1 << 30;
 
 interface Draft {
   domain: string;
+  /** Which DNS record a domain needs, in Markdown (#3045). */
+  dns: string;
   files: string;
   fileMiB: string;
   releaseGiB: string;
@@ -29,6 +34,7 @@ interface Draft {
 function draftOf(s: SiteSettings): Draft {
   return {
     domain: s.pages_domain,
+    dns: s.dns_instructions ?? "",
     files: String(s.max_release_files),
     fileMiB: String(s.max_file_bytes / MIB),
     releaseGiB: String(s.max_release_bytes / GIB),
@@ -91,6 +97,7 @@ function toSettings(d: Draft, data: SiteSettings): SiteSettings {
   return {
     ...data,
     pages_domain: d.domain.trim(),
+    dns_instructions: d.dns,
     max_release_files: Number(d.files),
     max_file_bytes: Number(d.fileMiB) * MIB,
     max_release_bytes: Number(d.releaseGiB) * GIB,
@@ -107,6 +114,50 @@ function toSettings(d: Draft, data: SiteSettings): SiteSettings {
   };
 }
 
+type DNSView = "write" | "preview";
+
+// DNSField is the DNS instructions, written as Markdown and previewed as the
+// people who add a domain read them (#3045).
+function DNSField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [view, setView] = useState<DNSView>("write");
+  return (
+    <div className="space-y-1" data-testid="dns-instructions">
+      <div className="flex items-end justify-between gap-2">
+        <label htmlFor="dns-instructions" className="block text-xs font-medium">
+          DNS instructions
+        </label>
+        <SegmentedControl<DNSView>
+          label="DNS instructions view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "write", label: "Write", text: "Write" },
+            { value: "preview", label: "Preview", text: "Preview" },
+          ]}
+        />
+      </div>
+      {view === "write" ? (
+        <Textarea
+          id="dns-instructions"
+          rows={7}
+          className="font-mono"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <div className="min-h-40 rounded-md border px-3 py-2">
+          {value.trim() ? <MarkdownRenderer content={value} bare /> : <p className="text-sm italic text-muted-foreground">Nothing to preview</p>}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Shown to people who manage a site, and to their AI assistants, when they add a domain. Say which record to create for a subdomain
+        (www.example.com) and for a bare domain (example.com, where many DNS providers do not allow a CNAME), and who to contact. Do not put
+        secrets here.
+      </p>
+    </div>
+  );
+}
+
 function Fields({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(k: K) => (v: Draft[K]) => void }) {
   const domain = draft.domain.trim() || "pages.example.net";
   return (
@@ -118,6 +169,7 @@ function Fields({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(k: 
         mono
         help={`A site's own address is <site>.${domain} and application pages are at <application>.${domain}. A system administrator adds the DNS and ingress for them. Use a registrable domain of its own, not a sibling of the portal's hostname.`}
       />
+      <DNSField value={draft.dns} onChange={set("dns")} />
       <div className="grid gap-4 sm:grid-cols-2">
         <ConfigField label="Most files in a release" type="number" value={draft.files} onChange={set("files")} />
         <ConfigField label="Largest file (MiB)" type="number" value={draft.fileMiB} onChange={set("fileMiB")} />

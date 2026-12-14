@@ -142,3 +142,63 @@ func TestRendererIntegration_DarkMode_StepsAndAClipInTheFormatAsked_RealDB(t *te
 		t.Fatalf("a step that never appears: %v", err)
 	}
 }
+
+// anchored is a page whose #mid is a green block well below the first screen,
+// between a red one and a blue one, under a bar that stays at the top of the
+// screen; its button is far down too.
+const anchored = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"><style>
+html{scroll-behavior:smooth}body{margin:0}div{height:1500px}
+#bar{position:fixed;top:0;left:0;right:0;height:40px;background:rgb(0,0,0)}
+</style></head><body><div style="background:rgb(200,0,0)"></div><div id="mid" style="background:rgb(0,200,0)"></div>
+<div style="background:rgb(0,0,200)"><button id="go" style="margin-top:700px">Go</button></div><span id="bar"></span></body></html>`
+
+// TestRendererIntegration_AFragmentIsDrawnWhereItScrolls_RealDB holds #3034:
+// the picture of an address with a fragment is the screen a person sees after
+// the page scrolled to it, at desktop and phone size, and not a blank one.
+func TestRendererIntegration_AFragmentIsDrawnWhereItScrolls_RealDB(t *testing.T) {
+	r := New(startRenderer(t, nil, nil), nil)
+	files := func(string, http.Header) (File, bool) {
+		return File{Body: []byte(anchored), ContentType: "text/html"}, true
+	}
+	red, green := color.RGBA{R: 200}, color.RGBA{G: 200}
+	for name, c := range map[string]struct {
+		page Page
+		// want is the color under the bar, and bar whether the bar is there.
+		want color.RGBA
+		bar  bool
+	}{
+		"desktop":           {Page{Width: 1280, Height: 800}, green, true},
+		"phone":             {Page{Width: 390, Height: 844, Phone: true}, green, true},
+		"smaller":           {Page{Width: 1280, Height: 800, OutputWidth: 640}, green, true},
+		"after a step":      {Page{Width: 1280, Height: 800, Steps: []Step{{Action: StepClick, Selector: "#go"}}}, green, true},
+		"the whole page":    {Page{Width: 1280, Height: 800, FullHeight: 5000}, red, false},
+		"whole, on a phone": {Page{Width: 390, Height: 844, Phone: true, FullHeight: 5000}, red, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			p := c.page
+			p.Address, p.Files, p.Ready = "/#mid", files, settled
+			got, err := r.Shot(ctx, p)
+			if err != nil {
+				t.Fatalf("Shot: %v", err)
+			}
+			img := shotPNG(t, got.Image)
+			scale := float64(got.Width) / float64(p.Width)
+			below := image.Rect(0, int(50*scale), got.Width, int(700*scale))
+			if s := share(img, below, c.want, 12); s < 0.95 {
+				t.Errorf("%.1f%% of the screen under the bar is %v", 100*s, c.want)
+			}
+			if c.bar {
+				if s := share(img, image.Rect(0, 2, got.Width, int(38*scale)), color.RGBA{}, 12); s < 0.95 {
+					t.Errorf("%.1f%% of the bar that stays on screen is drawn", 100*s)
+				}
+			}
+			if p.FullHeight > 0 {
+				if s := share(img, image.Rect(0, 1550, got.Width, 2950), green, 12); s < 0.95 {
+					t.Errorf("%.1f%% of the second block is drawn in the whole page", 100*s)
+				}
+			}
+		})
+	}
+}

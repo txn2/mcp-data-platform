@@ -114,6 +114,7 @@ type ChannelActivity struct {
 // the queue: what it was titled, where it went, and what became of it. An
 // email channel's post is one row per recipient, gathered here into one post.
 type RunPost struct {
+	// Channel is empty on a post to people, whose rows are in Recipients.
 	Channel  string
 	Title    string
 	QueuedAt time.Time
@@ -135,6 +136,15 @@ type RunPost struct {
 	ReplyTo        string
 	ReplyToFrom    string
 	ReplyToRefused string
+	// Recipients are the rows of a message sent to people by name (#3044),
+	// one for each person, and NotSent the people it named and did not
+	// reach. Both are empty for a post to a channel.
+	Recipients []Notification
+	NotSent    []PersonNotSent
+	// AssetID and AssetVersion are the asset a post to people published.
+	// Empty for a message, and for a post to a channel.
+	AssetID      string
+	AssetVersion int
 }
 
 // InboxStore is the read state of a person's own notifications in the portal

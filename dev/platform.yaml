@@ -792,6 +792,10 @@ webhooks:
     poll: 2s
     grace: 5s
     retention_every: 30s
+    # Seconds rather than the 1h default: #1870 and #3037 wait for the files of
+    # a window retention cleared to go. #3037 runs a query shorter than this
+    # across the deletion.
+    delete_delay: 20s
 
 # The per-user tool-call limit, raised off 240 a minute: the #2111 criteria
 # write 1,500 files from a script, and every other criterion shares the dev

@@ -1165,3 +1165,26 @@ func TestPortal_EnvironmentAccess(t *testing.T) {
 	assert.Equal(t, sitesvc.StatusDone, env.Status)
 	assert.Nil(t, optionalText(""))
 }
+
+// #3045: a site's page and an added domain carry the DNS instructions for
+// someone who manages the site, and for nobody else; the Sites list never does.
+func TestPortal_DNSInstructions(t *testing.T) {
+	const text = "a CNAME to edge.example.net"
+	f := newFixture(t)
+	f.rt.Live.Set(siteconfig.Config{PagesDomain: pagesDomain, DNSInstructions: text})
+	const one = "/api/v1/portal/sites/" + siteName
+	for _, u := range []*portal.User{userOwner, userManager, userAdmin} {
+		rec := f.do(t, http.MethodGet, one, u, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Equal(t, text, decodeBody[SiteView](t, rec).DNSInstructions, u.Email)
+		assert.NotContains(t, f.do(t, http.MethodGet, "/api/v1/portal/sites", u, nil).Body.String(), text, "the list never carries it")
+	}
+	viewer := f.do(t, http.MethodGet, one, userViewer, nil)
+	require.Equal(t, http.StatusOK, viewer.Code, viewer.Body.String())
+	assert.NotContains(t, viewer.Body.String(), text)
+	assert.NotContains(t, viewer.Body.String(), "dns_instructions")
+
+	added := f.do(t, http.MethodPost, one+"/domains", userOwner, map[string]any{"hostname": "www.client.example", "environment": "stage"})
+	require.Equal(t, http.StatusCreated, added.Code, added.Body.String())
+	assert.Equal(t, text, decodeBody[map[string]any](t, added)["dns_instructions"])
+}

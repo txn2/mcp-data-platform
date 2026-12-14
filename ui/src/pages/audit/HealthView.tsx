@@ -14,6 +14,7 @@ import {
 } from "./health";
 import { TrendArea } from "@/components/charts/TrendArea";
 import { EmptyState } from "@/components/patterns/EmptyState";
+import { ReplicaTrafficCard } from "./ReplicaTrafficCard";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Server } from "lucide-react";
@@ -26,7 +27,7 @@ function bytesAxis(bytes: number): string {
   return mib >= 1024 ? `${(mib / 1024).toFixed(1)}G` : `${Math.round(mib)}M`;
 }
 
-// HealthView shows one full-width status band PER node (pod). Installs
+// NodeBands shows one full-width status band PER node (pod). Installs
 // typically run 1-3 nodes, so each node gets generous space rather than a
 // compact table: a status-colored rail + prominent identity on the left,
 // then the node's runtime metrics spread across the width as large stat
@@ -165,7 +166,20 @@ function NodeRow({
   );
 }
 
-export function HealthView() {
+// HealthView is the Dashboard's Health tab: the nodes' own metrics, read from
+// the metrics backend, and the site traffic each replica answered, which the
+// platform records itself (#3046). Each loads on its own, so neither hides
+// the other when it fails or has nothing to show.
+export function HealthView({ onNavigate }: { onNavigate?: (path: string) => void }) {
+  return (
+    <div className="space-y-4">
+      <NodeBands />
+      <ReplicaTrafficCard onNavigate={onNavigate} />
+    </div>
+  );
+}
+
+function NodeBands() {
   const uptime = useObservabilityQuery(NODE_QUERIES.uptime);
   const cpu = useObservabilityQuery(NODE_QUERIES.cpu);
   const rss = useObservabilityQuery(NODE_QUERIES.rss);

@@ -529,5 +529,10 @@ func (s *Service) SyncPartitions(ctx context.Context, name string) error {
 	if err := s.deps.Tables.SyncRaw(ctx, tg, src); err != nil {
 		return fmt.Errorf("syncing the raw partitions of %s: %w", name, err)
 	}
+	// The sync lists the files retention has still to delete, so their
+	// partitions are back and the release of each starts over (#3037).
+	if err := s.deps.Windows.RestartReleases(ctx, name); err != nil {
+		return fmt.Errorf("restarting the releases of %s: %w", name, err)
+	}
 	return nil
 }

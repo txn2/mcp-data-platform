@@ -20,7 +20,8 @@
 //
 // A read is trino_describe_table of the table, fetch of its mcp:dataset
 // reference, a DESCRIBE or SHOW COLUMNS statement, a successful SELECT * of it,
-// or either of the deliveries above. A statement that names no column of the
+// or either of the deliveries above. It counts on every connection to the same
+// engine (package trinoengine, #3040). A statement that names no column of the
 // one table it reads (SELECT * or SELECT count(*), with at most a LIMIT) is
 // never refused, since there is nothing in it to guess (#2810). Reads are kept in the search gate's shared store, under the same
 // discovery scope, for as long as a search is remembered.
@@ -63,8 +64,11 @@ var sqlTools = map[string]bool{toolQuery: true, toolExecute: true, toolExport: t
 // name resolves in on it.
 type Namespace struct {
 	Connection string
-	Catalog    string
-	Schema     string
+	// Engine names the engine the connection reaches, the same for every
+	// connection to it, "" when it is not known.
+	Engine  string
+	Catalog string
+	Schema  string
 }
 
 // Describer reads table schemas from the query engine.
@@ -286,6 +290,9 @@ func (g *Gate) recordRead(ctx context.Context, scope string, c call, res mcp.Res
 			return
 		}
 		if t, ok := datasetTable(c.str("reference")); ok {
+			if ns, known := g.cfg.Describer.Namespace(t.connection); known {
+				t.engine = ns.Engine
+			}
 			g.markRead(ctx, scope, t)
 		}
 	}
@@ -301,9 +308,16 @@ func succeeded(res mcp.Result, err error) bool {
 }
 
 // readKey is the store key for one scope's read of one table. The unit
-// separator keeps it apart from the scope's own search record.
+// separator keeps it apart from the scope's own search record. The table is
+// the engine's, so a read through one connection counts on every connection to
+// that engine (#3040); a connection whose engine is not known has only its own
+// reads.
 func readKey(scope string, t tableRef) string {
-	return scope + "\x1fschema\x1f" + t.connection + "\x1f" + t.fullName()
+	where := t.connection
+	if t.engine != "" {
+		where = "engine\x1f" + t.engine
+	}
+	return scope + "\x1fschema\x1f" + where + "\x1f" + t.fullName()
 }
 
 // maxReadKeyBytes bounds a read key. Table names come from the caller's

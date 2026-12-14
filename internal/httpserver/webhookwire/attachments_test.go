@@ -41,6 +41,34 @@ func TestPutFile_CreatesThenReplaces(t *testing.T) {
 	assert.Equal(t, []string{"new"}, w.replaced, "the same message read again is a new version, not a second file")
 }
 
+// TestPutFile_TheSameBytesWriteNothing: reading a message again saves no
+// second copy of an attachment, as a resource or as a version (#3038).
+func TestPutFile_TheSameBytesWriteNothing(t *testing.T) {
+	held := &resource.Resource{ID: "kept", URI: "mcp://persona/analyst/f/a.txt", S3Key: "k", SizeBytes: 4}
+	h, w := newWindowResources(fakeByURI{found: held})
+	w.rows["kept"] = held
+	var readErr error
+	h.content = func(_ context.Context, res *resource.Resource) ([]byte, error) {
+		assert.Equal(t, "k", res.S3Key)
+		return []byte("same"), readErr
+	}
+	put := func(data string) string {
+		uri, id, err := h.PutFile(ctx, inbox, whimap.File{Folder: "f", Name: "a.txt", ContentType: "text/plain", Data: []byte(data)})
+		require.NoError(t, err)
+		assert.Equal(t, "kept", id)
+		return uri
+	}
+	assert.Equal(t, held.URI, put("same"))
+	assert.Empty(t, w.revised)
+	put("diff")
+	assert.Len(t, w.revised, 1, "other bytes of the same length are a new version")
+	put("longer")
+	assert.Len(t, w.revised, 2)
+	readErr = errBoom
+	put("same")
+	assert.Len(t, w.revised, 3, "a stored file that cannot be read is written again")
+}
+
 func TestPutFile_Refusals(t *testing.T) {
 	h, w := newWindowResources(fakeByURI{err: errBoom})
 	_, _, err := h.PutFile(ctx, inbox, whimap.File{Folder: "f", Name: "a.txt", ContentType: "text/plain", Data: nil})

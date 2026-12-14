@@ -206,6 +206,81 @@ func TestAConnectionThatDoesNotAnswerHoldsUpNoOther(t *testing.T) {
 	assert.Empty(t, out[1].Error)
 }
 
+// heldTrino is a reader whose "slow" connection answers when its release is
+// closed.
+type heldTrino struct {
+	fakeTrino
+	release chan struct{}
+}
+
+func (h heldTrino) Catalogs(ctx context.Context, bound string) ([]string, error) {
+	if bound == "slow" {
+		<-h.release
+	}
+	return h.fakeTrino.Catalogs(ctx, bound)
+}
+
+// TestConnectionsToOneEngineMarkRemovedTogether: a table dropped from an
+// engine is not removed on one of its connections while another it has not
+// read yet still shows it live (#3039).
+func TestConnectionsToOneEngineMarkRemovedTogether(t *testing.T) {
+	src := trinoFixture()
+	src.conns = []Connection{
+		{Instance: "slow", Bound: "slow", Engine: "a"},
+		{Instance: "warehouse", Bound: "Warehouse", Engine: "a"},
+		{Instance: "other", Bound: "other", Engine: "b"},
+		{Instance: "alone", Bound: "alone"},
+		{Instance: "alone2", Bound: "alone2"},
+	}
+	h := heldTrino{fakeTrino: src, release: make(chan struct{})}
+	w, rec := &fakeWriter{}, &fakeRecorder{}
+	done := make(chan []Outcome)
+	go func() {
+		out, _ := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(h)).Scan(context.Background())
+		done <- out
+	}()
+
+	written := func() (put, recorded int) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		return len(w.put), len(rec.outcomes)
+	}
+	require.Eventually(t, func() bool {
+		put, recorded := written()
+		return put == 4 && recorded == 3
+	}, 5*time.Second, time.Millisecond, "the connections to other engines finish while one waits")
+	w.mu.Lock()
+	assert.NotContains(t, w.removed, "trino/warehouse", "read, and not marked until its engine's other connection is")
+	assert.Contains(t, w.removed, "trino/other")
+	w.mu.Unlock()
+
+	close(h.release)
+	require.Len(t, <-done, 5)
+	assert.Contains(t, w.removed, "trino/warehouse")
+	assert.Contains(t, w.removed, "trino/slow")
+	assert.Len(t, w.removed["trino/warehouse"], 4, "each keeps what it saw")
+	assert.Empty(t, w.removed["trino/slow"])
+	assert.Len(t, rec.outcomes, 5)
+}
+
+// TestAFailedConnectionMarksNothingAndItsPeerDoes: the group is finished
+// whatever one of its connections answered.
+func TestAFailedConnectionMarksNothingAndItsPeerDoes(t *testing.T) {
+	src := trinoFixture()
+	src.conns = []Connection{{Instance: "dead", Bound: "dead", Engine: "a"}, {Instance: "warehouse", Bound: "Warehouse", Engine: "a"}}
+	h := hangingTrino{fakeTrino: src, release: make(chan struct{})}
+	close(h.release)
+	w := &fakeWriter{}
+	out, err := New(w, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(h)).Scan(context.Background())
+	require.NoError(t, err)
+	assert.Contains(t, out[0].Error, "listing catalogs")
+	assert.Empty(t, out[1].Error)
+	assert.NotContains(t, w.removed, "trino/dead")
+	assert.Contains(t, w.removed, "trino/warehouse")
+}
+
 func TestUnreadErrorNamesEachPart(t *testing.T) {
 	err := &UnreadError{Parts: []Unread{{Path: "pg", Error: "down"}, {Path: "hive", Error: "denied"}}}
 	assert.Equal(t, "could not read pg: down; hive: denied", err.Error())

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -102,13 +103,17 @@ func (r *Reconciler) run() {
 // and skipped; the other kinds still converge, and the next tick
 // retries the failed kind. The failures are returned joined, so the
 // iteration is counted as one that failed.
+//
+// Every kind's gaps are read before any is enqueued, and the kinds with the
+// fewest are enqueued first: a kind with a long backlog (every recorded call,
+// when an embedder is first configured) uses what time the others leave.
 func (r *Reconciler) reconcileOnce(parent context.Context) error {
 	ctx, cancel := context.WithTimeout(parent, r.interval/2)
 	defer cancel()
 	parked := r.parkedUnits(ctx)
 	t := &sweepTally{deferredByKind: map[string]int{}}
-	for _, sink := range r.registry.Sinks() {
-		r.reconcileSink(ctx, sink, parked, t)
+	for _, g := range r.findGaps(ctx, t) {
+		r.enqueueGaps(ctx, g, parked, t)
 	}
 	if t.total > 0 {
 		slog.InfoContext(ctx, "indexjobs: reconciler enqueued gap jobs", "count", t.total)
@@ -130,33 +135,65 @@ type sweepTally struct {
 	errs            []error
 }
 
-// reconcileSink enqueues a reconciler job for each of one sink's gaps that is
-// not parked, recording what it did on t.
-func (r *Reconciler) reconcileSink(ctx context.Context, sink Sink, parked map[Key]struct{}, t *sweepTally) {
-	ids, err := sink.FindGaps(ctx)
-	if err != nil {
-		slog.WarnContext(ctx, "indexjobs: reconciler FindGaps failed",
-			logKeySourceKind, sink.Kind(), logKeyError, err)
-		t.errs = append(t.errs, fmt.Errorf("finding the gaps of kind %s: %w", sink.Kind(), err))
-		return
+// kindGaps is the source ids of one kind that need (re)indexing.
+type kindGaps struct {
+	kind string
+	ids  []string
+}
+
+// findGaps returns each kind's gaps, the kind with the fewest first. A kind
+// whose gaps cannot be read is recorded on t and left out.
+func (r *Reconciler) findGaps(ctx context.Context, t *sweepTally) []kindGaps {
+	sinks := r.registry.Sinks()
+	found := make([]kindGaps, 0, len(sinks))
+	for _, sink := range sinks {
+		ids, err := sink.FindGaps(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "indexjobs: reconciler FindGaps failed",
+				logKeySourceKind, sink.Kind(), logKeyError, err)
+			t.errs = append(t.errs, fmt.Errorf("finding the gaps of kind %s: %w", sink.Kind(), err))
+			continue
+		}
+		found = append(found, kindGaps{kind: sink.Kind(), ids: ids})
 	}
-	for _, id := range ids {
-		key := Key{SourceKind: sink.Kind(), SourceID: id}
+	slices.SortStableFunc(found, func(a, b kindGaps) int { return len(a.ids) - len(b.ids) })
+	return found
+}
+
+// enqueueGaps enqueues a reconciler job for each of one kind's gaps that is
+// not parked, recording what it did on t. It stops when the sweep's time is
+// up, and reports its failures once, however many gaps they left: the next
+// sweep finds them again.
+func (r *Reconciler) enqueueGaps(ctx context.Context, g kindGaps, parked map[Key]struct{}, t *sweepTally) {
+	var first error
+	left := 0
+	for i, id := range g.ids {
+		key := Key{SourceKind: g.kind, SourceID: id}
 		if _, ok := parked[key]; ok {
 			t.deferred++
 			t.deferredByKind[key.SourceKind]++
 			continue
 		}
 		created, err := r.store.Enqueue(ctx, key, TriggerReconciler)
-		if err != nil {
-			slog.WarnContext(ctx, "indexjobs: reconciler enqueue failed",
-				logKeySourceKind, sink.Kind(), logKeySourceID, id, logKeyError, err)
-			t.errs = append(t.errs, fmt.Errorf("enqueueing a gap of kind %s: %w", sink.Kind(), err))
+		if err == nil {
+			if created {
+				t.total++
+			}
 			continue
 		}
-		if created {
-			t.total++
+		if first == nil {
+			first = err
 		}
+		if ctx.Err() != nil {
+			left += len(g.ids) - i
+			break
+		}
+		left++
+	}
+	if first != nil {
+		slog.WarnContext(ctx, "indexjobs: reconciler left gaps for the next sweep",
+			logKeySourceKind, g.kind, "count", left, logKeyError, first)
+		t.errs = append(t.errs, fmt.Errorf("enqueueing the gaps of kind %s: %w", g.kind, first))
 	}
 }
 

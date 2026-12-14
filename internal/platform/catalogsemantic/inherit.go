@@ -28,8 +28,20 @@ const matchNameExact = "name_exact"
 // upstream dataset it does not reach lends nothing.
 type Reach func(ctx context.Context, reference string) bool
 
+// Copies reads a dataset, following a retired entry to the table's live one
+// among those reach allows. A catalogcopies.Finder is one.
+type Copies interface {
+	Current(ctx context.Context, ref catalog.Ref, reach func(reference string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error)
+}
+
 // Option configures a Provider.
 type Option func(*Provider)
+
+// WithCopies answers for a retired entry with the table's live one, where the
+// call reaches it (#3039).
+func WithCopies(copies Copies, reach Reach) Option {
+	return func(p *Provider) { p.copies, p.copyReach = copies, reach }
+}
 
 // WithInheritance turns lineage inheritance on. A nil reach lends from every
 // upstream dataset.
@@ -90,22 +102,25 @@ func (p *Provider) inherited(ctx context.Context, d *catalog.Dataset) map[string
 		if !p.reach(ctx, src.reference) {
 			continue
 		}
-		p.borrowFrom(ctx, src, need, out)
+		p.borrowFrom(ctx, d.Reference, src, need, out)
 	}
 	return out
 }
 
 // borrowFrom takes, from one upstream dataset, the curation of each column
-// that still needs what that dataset's same-named column has.
-func (p *Provider) borrowFrom(ctx context.Context, src upstream, need map[string]missing, out map[string]inheritedColumn) {
+// that still needs what that dataset's same-named column has. A retired
+// dataset stands for the table's live entry, and lends nothing when that entry
+// is out of the call's reach.
+func (p *Provider) borrowFrom(ctx context.Context, start string, src upstream, need map[string]missing, out map[string]inheritedColumn) {
 	ref, err := catalog.ParseRef(src.reference)
 	if err != nil {
 		return
 	}
-	up, err := p.store.GetDataset(ctx, ref)
-	if err != nil {
+	up, err := p.current(ctx, ref, src.reference)
+	if err != nil || up.withheld() || up.Reference == start {
 		return
 	}
+	src.reference = up.Reference
 	for _, uc := range up.Columns {
 		key := columnKey(uc.Name)
 		m, ok := need[key]

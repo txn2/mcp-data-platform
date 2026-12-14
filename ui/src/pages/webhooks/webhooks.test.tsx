@@ -578,6 +578,31 @@ describe("mailbox sources (#2247)", () => {
     expect(screen.queryByText("Rejected requests")).not.toBeInTheDocument();
   });
 
+  it("shows the limits on one message in the form's words, on the page and in the form", () => {
+    h.detail = { data: { source: mailbox, status: mockWebhookStatus[mailbox.name], imap: folders }, isLoading: false, error: null };
+    const limits: [string, string, RegExp][] = [
+      ["Largest message read whole (bytes)", "10485760", /read part by part: its text, then each attachment/],
+      ["Largest attachment (bytes)", "26214400", /listed with its name and size, and not saved/],
+      ["Most read from one message (bytes)", "104857600", /the attachments left are listed and not saved/],
+    ];
+    const page = render(<WebhookDetailPage name={mailbox.name} onBack={vi.fn()} onNavigate={vi.fn()} />);
+    for (const [label, value, help] of limits) {
+      const fact = screen.getByText(label).parentElement!;
+      expect(within(fact).getByText(value)).toBeInTheDocument();
+      expect(within(fact).getByText(help)).toBeInTheDocument();
+    }
+    page.unmount();
+
+    render(<WebhookEditor name={mailbox.name} onBack={vi.fn()} onSaved={vi.fn()} />);
+    for (const [label, value, help] of limits) {
+      expect(screen.getByLabelText(label)).toHaveValue(Number(value));
+      expect(screen.getByText(help)).toBeInTheDocument();
+    }
+    fireEvent.change(screen.getByLabelText("Most read from one message (bytes)"), { target: { value: "209715200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(h.update.mock.calls[0]![0].config.imap.max_total_bytes).toBe(209715200);
+  });
+
   it("says a folder no check has reached yet", () => {
     h.detail = {
       data: { source: mailbox, status: { ...mockWebhookStatus[mailbox.name]!, last_segment_at: null } },

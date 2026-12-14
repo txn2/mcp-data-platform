@@ -63,6 +63,7 @@ import { platformCatalogHandlers } from "./handlers/catalog";
 import { assetMarkHandlers, filterByMarks, lockedAssetHandlers } from "./handlers/assetMarks";
 import { publishedVersionHandlers } from "./handlers/publishedVersion";
 import {
+  candidatePagesFor,
   mockKnowledgePages,
   pageRefs,
   pagesReferencing,
@@ -1275,6 +1276,7 @@ const notificationPrefs = {
     review_queue: "off",
     verification: "immediate",
     channel: "immediate",
+    message: "immediate",
   } as Record<string, string>,
   // Server-computed from the stored SMTP settings; the mock SMTP section is
   // enabled with a host, so delivery is available here.
@@ -2128,6 +2130,12 @@ export const handlers = [
     });
   }),
 
+  http.get(`${ADMIN_BASE}/knowledge/insights/:id/candidate-pages`, ({ params }) => {
+    const insight = mockInsights.find((i) => i.id === params["id"]);
+    if (!insight) return new HttpResponse(null, { status: 404 });
+    return HttpResponse.json(candidatePagesFor(insight.insight_text));
+  }),
+
   http.get(`${ADMIN_BASE}/knowledge/insights/:id`, ({ params }) => {
     const insight = mockInsights.find((i) => i.id === params["id"]);
     if (!insight) return new HttpResponse(null, { status: 404 });
@@ -2239,6 +2247,7 @@ export const handlers = [
       service_account?: boolean;
       portal?: PortalAccess;
       allow_sharing?: boolean;
+      message_people?: boolean;
     };
 
     if (!body.name || !body.display_name) {
@@ -2267,6 +2276,7 @@ export const handlers = [
       service_account: body.service_account ?? false,
       portal: resolvePortal(body.portal),
       allow_sharing: body.allow_sharing ?? true,
+      message_people: body.message_people ?? false,
       tools: [] as string[],
     };
 
@@ -2297,6 +2307,7 @@ export const handlers = [
       service_account?: boolean;
       portal?: PortalAccess;
       allow_sharing?: boolean;
+      message_people?: boolean;
     };
 
     if (!body.display_name) {
@@ -2321,6 +2332,7 @@ export const handlers = [
     // reads it as the portal before the setting existed.
     existing.portal = resolvePortal(body.portal);
     existing.allow_sharing = body.allow_sharing ?? true;
+    existing.message_people = body.message_people ?? false;
 
     const idx = mockPersonas.findIndex((p) => p.name === name);
     if (idx !== -1) {

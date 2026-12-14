@@ -1,4 +1,4 @@
-import { FileText, MessageSquareText, FolderOpen, BookOpen, Plug, Database, Link2, Unlink, FileCode2 } from "lucide-react";
+import { FileText, MessageSquareText, FolderOpen, BookOpen, Plug, Database, Link2, Unlink, FileCode2, FileUp } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { parseRef, refHref, type ResolvedRef, type RefType } from "@/lib/entityRefs";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ const TYPE_ICONS: Record<RefType, LucideIcon> = {
   knowledge_page: BookOpen,
   connection: Plug,
   script: FileCode2,
+  resource: FileUp,
   catalog: Database,
   unknown: Link2,
 };
@@ -39,7 +40,11 @@ function chipFace(urn: string, hasNavigator: boolean, resolved?: ResolvedRef) {
     broken || !parsed || !hasNavigator
       ? null
       : refHref(parsed.type, parsed.id, parsed.urn);
-  return { ...chipIdentity(urn, parsed, resolved), broken, href };
+  // The address of an item known only by its id says nothing a reader can use,
+  // and a name already stands for it (#3048); a connection's or a table's says
+  // where it is.
+  const address = parsed?.id ? undefined : urn;
+  return { ...chipIdentity(urn, parsed, resolved), broken, href, address };
 }
 
 /**
@@ -66,7 +71,7 @@ export function EntityChip({
   resolved?: ResolvedRef;
   onNavigate?: (path: string) => void;
 }) {
-  const { type, label, broken, href } = chipFace(urn, onNavigate != null, resolved);
+  const { type, label, broken, href, address } = chipFace(urn, onNavigate != null, resolved);
   const Icon = broken ? Unlink : (TYPE_ICONS[type] ?? Link2);
 
   const inner = (
@@ -88,7 +93,7 @@ export function EntityChip({
       >
         <a
           href={href}
-          title={urn}
+          title={address}
           onClick={(e) => {
             e.preventDefault();
             onNavigate(href);
@@ -106,7 +111,7 @@ export function EntityChip({
   return (
     <Badge
       variant="muted"
-      title={broken ? `${urn} (no longer exists)` : urn}
+      title={broken ? "No longer exists" : address}
       className={`${CHIP} border-border ${broken ? "line-through" : "text-foreground"}`}
     >
       {inner}

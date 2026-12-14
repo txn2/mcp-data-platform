@@ -121,6 +121,8 @@ export interface Dataset {
   columns: Column[];
   aspects: Aspects;
   removed_at?: string;
+  /** The table's live entry, for a retired one, when the reader can reach it. */
+  live_reference?: string;
   created_at: string;
   updated_at: string;
   upstream: Hop[];

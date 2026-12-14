@@ -19,6 +19,8 @@ func looking(w, h int, step func(expr string) answer, rect any) func(call) answe
 			switch {
 			case expr == measure:
 				return ok(map[string]any{"result": map[string]any{"value": []int{w, h}}})
+			case expr == scrolled:
+				return ok(map[string]any{"result": map[string]any{"value": []int{0, 0}}})
 			case strings.Contains(expr, "r.left+scrollX"):
 				return ok(map[string]any{"result": map[string]any{"value": rect}})
 			case step != nil && strings.Contains(expr, "querySelector"):

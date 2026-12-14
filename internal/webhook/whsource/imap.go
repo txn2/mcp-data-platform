@@ -30,6 +30,7 @@ const (
 	DefaultIMAPPollSeconds        = 60
 	DefaultIMAPMaxMessageBytes    = 10 << 20
 	DefaultIMAPMaxAttachmentBytes = 25 << 20
+	DefaultIMAPMaxTotalBytes      = 100 << 20
 	defaultIMAPSPort              = 993
 	defaultIMAPPort               = 143
 )
@@ -61,10 +62,18 @@ type IMAP struct {
 	// Authentication-Results header carrying it is read.
 	TrustedAuthServID string `json:"trusted_authserv_id,omitempty"`
 	// TLSCABundlePEM are certificates to trust for a private CA.
-	TLSCABundlePEM     string `json:"tls_ca_bundle_pem,omitempty"`
-	PollSeconds        int    `json:"poll_seconds,omitempty"`
-	MaxMessageBytes    int64  `json:"max_message_bytes,omitempty"`
-	MaxAttachmentBytes int64  `json:"max_attachment_bytes,omitempty"`
+	TLSCABundlePEM string `json:"tls_ca_bundle_pem,omitempty"`
+	PollSeconds    int    `json:"poll_seconds,omitempty"`
+	// MaxMessageBytes is the largest message read whole, and the most text
+	// kept of one. A larger message is read by its parts: its text, then each
+	// attachment (#3038).
+	MaxMessageBytes int64 `json:"max_message_bytes,omitempty"`
+	// MaxAttachmentBytes is the largest attachment saved. A larger one is
+	// listed with its name and size.
+	MaxAttachmentBytes int64 `json:"max_attachment_bytes,omitempty"`
+	// MaxTotalBytes is the most read of one message that is read by its parts.
+	// The attachments that do not fit in it are listed and not saved.
+	MaxTotalBytes int64 `json:"max_total_bytes,omitempty"`
 }
 
 // IsIMAP reports whether the source polls a mailbox rather than being posted to.
@@ -91,6 +100,11 @@ func (m IMAP) withDefaults() IMAP {
 	}
 	if m.MaxAttachmentBytes == 0 {
 		m.MaxAttachmentBytes = DefaultIMAPMaxAttachmentBytes
+	}
+	if m.MaxTotalBytes == 0 {
+		// A source from before this limit may allow an attachment larger than
+		// its default; it goes on being saved.
+		m.MaxTotalBytes = max(DefaultIMAPMaxTotalBytes, m.MaxMessageBytes, m.MaxAttachmentBytes)
 	}
 	return m
 }
@@ -130,8 +144,8 @@ func validateIMAPLimits(m IMAP) error {
 	switch {
 	case m.PollSeconds < minIMAPPollSeconds || m.PollSeconds > maxIMAPPollSeconds:
 		return invalid("config.imap.poll_seconds must be between %d and %d", minIMAPPollSeconds, maxIMAPPollSeconds)
-	case m.MaxMessageBytes < 1 || m.MaxAttachmentBytes < 1:
-		return invalid("config.imap.max_message_bytes and max_attachment_bytes must be positive")
+	case m.MaxMessageBytes < 1 || m.MaxAttachmentBytes < 1 || m.MaxTotalBytes < 1:
+		return invalid("config.imap.max_message_bytes, max_attachment_bytes and max_total_bytes must be positive")
 	}
 	return nil
 }

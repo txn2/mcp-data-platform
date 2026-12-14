@@ -10,10 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whimap"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpgstate"
@@ -277,6 +279,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		errors.Is(err, whtable.ErrNoScratchTarget), errors.Is(err, whtable.ErrReadOnly):
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 	default:
+		slog.Error("webhooks: an admin request on a source failed", "error", logsan.SanitizeForLog(err.Error()))
 		httpjson.WriteError(w, http.StatusInternalServerError, "the webhook source could not be saved; see the server log")
 	}
 }

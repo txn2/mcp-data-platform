@@ -124,6 +124,42 @@ func (f *fakePages) Get(ctx context.Context, id string) (*knowledgepage.Page, er
 	return &knowledgepage.Page{ID: id, Title: "Brief", Body: "**Goal.**", CurrentVersion: 2, ProjectID: "prj_1"}, nil
 }
 
+// longPages is a project with n pages, answered as the store answers: at most
+// MaxHonoredLimit at a time, and a larger request as its default.
+type longPages struct {
+	knowledgepage.Store
+	n int
+}
+
+func (l longPages) List(_ context.Context, f knowledgepage.Filter) ([]knowledgepage.Page, int, error) {
+	limit := f.Limit
+	if limit <= 0 || limit > knowledgepage.MaxHonoredLimit {
+		limit = knowledgepage.DefaultSearchLimit
+	}
+	end := min(l.n, f.Offset+limit)
+	out := make([]knowledgepage.Page, 0, max(end-f.Offset, 0))
+	for i := f.Offset; i < end; i++ {
+		out = append(out, knowledgepage.Page{ID: "kp_" + strconv.Itoa(i), ProjectID: f.ProjectID})
+	}
+	return out, l.n, nil
+}
+
+// TestPageStore_ListsEveryPage: a project with more pages than the store
+// answers at once lists them all, each once (#3048).
+func TestPageStore_ListsEveryPage(t *testing.T) {
+	for _, n := range []int{0, 21, 100, 230} {
+		list, err := pageStore{store: longPages{n: n}}.List(context.Background(), "prj_1")
+		require.NoError(t, err)
+		require.NotNil(t, list)
+		ids := map[string]bool{}
+		for _, p := range list {
+			ids[p.ID] = true
+		}
+		assert.Len(t, list, n)
+		assert.Len(t, ids, n)
+	}
+}
+
 func TestPageStore(t *testing.T) {
 	f := &fakePages{}
 	s := pageStore{store: f}

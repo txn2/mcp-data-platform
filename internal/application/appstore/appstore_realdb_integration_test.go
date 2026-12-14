@@ -157,6 +157,27 @@ func TestRealDB_ReleaseHoldsPartsAtTheirPinnedVersions(t *testing.T) {
 	require.Len(t, apps, 1)
 	assert.Equal(t, "other", apps[0].Name)
 	assert.Equal(t, []application.Part{}, apps[0].Parts, "a listed application with no parts lists none")
+	// 600 applications: past the 500 a listing once stopped at without a word,
+	// which made a part of a later application read as free (#3043).
+	_, err = s.db.ExecContext(ctx, `INSERT INTO applications (id, name, owner_email, created_by)
+		SELECT 'app_many_' || n, 'zz-' || lpad(n::text, 4, '0'), $1, $1 FROM generate_series(1, 600) n`, owner)
+	require.NoError(t, err)
+	apps, err = s.List(ctx)
+	require.NoError(t, err)
+	assert.Len(t, apps, 601)
+	seen := map[string]bool{}
+	for offset := 0; offset < 601; offset += 250 {
+		page, total, pageErr := s.Page(ctx, 250, offset)
+		require.NoError(t, pageErr)
+		assert.Equal(t, 601, total)
+		for _, a := range page {
+			assert.False(t, seen[a.ID], "%s is on two pages", a.ID)
+			seen[a.ID] = true
+		}
+	}
+	assert.Len(t, seen, 601)
+	_, err = s.db.ExecContext(ctx, `DELETE FROM applications WHERE id LIKE 'app_many_%'`)
+	require.NoError(t, err)
 	other.Description, other.OwnerEmail = "moved", "joe@example.com"
 	require.NoError(t, s.Update(ctx, other))
 	byName, err := s.GetByName(ctx, "other")

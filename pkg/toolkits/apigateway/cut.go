@@ -7,6 +7,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/inlinefit"
 	"github.com/txn2/mcp-data-platform/internal/listcut"
 	"github.com/txn2/mcp-data-platform/internal/pagenext"
+	"github.com/txn2/mcp-data-platform/internal/pagewalk"
 )
 
 // fitToBudget holds a result to a model client's context budget and
@@ -39,11 +40,30 @@ func fitList(out *InvokeOutput, in InvokeInput, budget int, hasExport bool, plan
 		text, fits = inlinefit.RenderWithin(out, budget)
 		return fits
 	}
-	if _, ok := listcut.Fit(whole.Body, in.Query, plan, render); !ok {
+	request, paging := pagedBy(in, plan)
+	if out.SelectedBytes != nil && !out.selectedPerItem {
+		paging = nil
+	}
+	if _, ok := listcut.Fit(whole.Body, request, paging, render); !ok {
 		*out = whole
 		return nil, false
 	}
 	return text, true
+}
+
+// pagedBy is the parameters a plan advances, as the caller sent them: the
+// query, or the fields of the body (#3004). A body that is no JSON object has
+// none to advance, so there is no plan for it. A {{secret:<name>}} in either
+// is as written: the value is filled in on a copy, when the request is sent.
+func pagedBy(in InvokeInput, plan *pagenext.Plan) (map[string]any, *pagenext.Plan) {
+	if plan == nil || !plan.InBody {
+		return in.Query, plan
+	}
+	body, ok := pagewalk.BodyObject(in.Body)
+	if !ok && in.Body != nil {
+		return in.Query, nil
+	}
+	return body, plan
 }
 
 // fitInner cuts the list a list body's first item holds, when not even that
@@ -79,18 +99,26 @@ func applyCut(out *InvokeOutput, in InvokeInput, c listcut.Cut, budget int, hasE
 	out.Pagination = nil
 	out.BodyItems = &listcut.Count{Shown: c.Shown, Total: c.Total}
 	out.NextArguments = nil
-	if c.NextQuery != nil {
+	if c.Next != nil {
 		next := in
-		next.Query = c.NextQuery
+		if c.InBody {
+			next.Body = c.Next
+		} else {
+			next.Query = c.Next
+		}
 		out.NextArguments = &next
 	}
 	out.ExportArguments = nil
 	exportTool := ""
 	if hasExport {
-		out.ExportArguments = exportArguments(in)
+		out.ExportArguments = exportArguments(in, out)
 		exportTool = exportToolName
 	}
-	out.Hint = listcut.Hint(c, budget, ToolInvokeEndpoint, exportTool)
+	steer := c
+	if out.SelectedBytes != nil && !out.selectedPerItem {
+		steer.NoNext = selectedNoNext
+	}
+	out.Hint = listcut.Hint(steer, budget, ToolInvokeEndpoint, exportTool)
 }
 
 // fitPrefix cuts any other body to the longest prefix of its text that
@@ -100,7 +128,11 @@ func fitPrefix(out *InvokeOutput, in InvokeInput, budget int, hasExport bool) ([
 	setBody := func(s string) { out.Body = s }
 	if !out.BodyTruncated {
 		out.BodyTruncated = true
-		out.Hint = contextBudgetHint(budget, out.BodyBytes)
+		size := out.BodyBytes
+		if out.SelectedBytes != nil {
+			size = *out.SelectedBytes
+		}
+		out.Hint = contextBudgetHint(budget, size)
 	}
 	steerToExport(out, in, hasExport)
 	text := inlinefit.Fit(out, budget, body, setBody)
@@ -120,17 +152,23 @@ func contextBudgetHint(budget int, bodyBytes int64) string {
 
 // exportArguments is the api_export call that streams the same call into
 // an asset, in the form the caller used (operation_id or method+path); the
-// inline timeout is dropped because api_export has its own.
-func exportArguments(in InvokeInput) *InvokeInput {
+// inline timeout is dropped because api_export has its own. A select that was
+// not applied to out is dropped too: the body was past what select reads, or
+// the answer was not a success, and an export would meet the same.
+func exportArguments(in InvokeInput, out *InvokeOutput) *InvokeInput {
 	if in.OperationID != "" {
 		in.Method, in.Path = "", ""
 	}
 	in.TimeoutSeconds = 0
+	if out.SelectedBytes == nil {
+		in.Select = ""
+	}
 	return &in
 }
 
 // pagingPlan is how the operation a call invoked continues after a cut,
-// read from the query parameters its spec declares. nil when the
+// read from the query parameters its spec declares, or from the fields of its
+// JSON request body when it pages by those. nil when the
 // connection has no spec for it, or it declares no paging the gateway can
 // advance.
 func (t *Toolkit) pagingPlan(in InvokeInput, resolvedPath string) *pagenext.Plan {
@@ -146,17 +184,13 @@ func (t *Toolkit) pagingPlan(in InvokeInput, resolvedPath string) *pagenext.Plan
 		}
 		method, path = match.method, resolvedPath
 	}
-	params := declaredQueryParams(c.specs, strings.ToUpper(method), stripQueryAndFragment(path))
-	plan, ok := pagenext.Detect(params)
-	if !ok {
-		return nil
-	}
-	return &plan
+	return declaredPaging(c.specs, strings.ToUpper(method), stripQueryAndFragment(path))
 }
 
-// declaredQueryParams is the query parameters the operation at method and
-// path declares, its path item's included.
-func declaredQueryParams(specs map[string]*specState, method, path string) []pagenext.Param {
+// declaredPaging is the paging the operation at method and path declares: in
+// its query parameters, its path item's included, else in its JSON body. nil
+// when it declares neither.
+func declaredPaging(specs map[string]*specState, method, path string) *pagenext.Plan {
 	for _, st := range specs {
 		if st == nil || st.doc == nil || st.doc.Paths == nil {
 			continue
@@ -166,7 +200,14 @@ func declaredQueryParams(specs map[string]*specState, method, path string) []pag
 			continue
 		}
 		if op := operationForMethod(item, method); op != nil {
-			return pagenext.FromOpenAPI(item.Parameters, op.Parameters)
+			plan, ok := pagenext.Detect(pagenext.FromOpenAPI(item.Parameters, op.Parameters))
+			if !ok {
+				plan, ok = pagenext.DetectBody(pagenext.FromRequestBody(op.RequestBody))
+			}
+			if !ok {
+				return nil
+			}
+			return &plan
 		}
 	}
 	return nil

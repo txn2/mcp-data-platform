@@ -57,6 +57,11 @@ const (
 	issue1870Senders     = 50
 	issue1870LateNew     = 10
 	issue1870LateDupes   = 5
+
+	// issue1870RetentionWait bounds what retention takes: a pass unregisters a
+	// window, and one at least webhooks.compactor.delete_delay later deletes its
+	// files (#3037), each up to retention_every away.
+	issue1870RetentionWait = 4 * time.Minute
 )
 
 func TestIssue1870_WindowsCompactOnceAndRetentionFollows(t *testing.T) {
@@ -619,10 +624,10 @@ func issue1870RawRetention(t *testing.T, c *client, db *sql.DB, store *s3client.
 	}
 	burstPrefix := whlayout.RawPrefix(burst)
 	quietPrefix := whlayout.RawPrefix(quiet)
-	deadline := time.Now().Add(2 * time.Minute)
+	deadline := time.Now().Add(issue1870RetentionWait)
 	for len(issue1870Keys(t, store, burstPrefix)) > 0 {
 		if time.Now().After(deadline) {
-			t.Fatalf("the compacted windows' raw segments were not deleted within two minutes")
+			t.Fatalf("the compacted windows' raw segments were not deleted within %s", issue1870RetentionWait)
 		}
 		time.Sleep(2 * time.Second)
 	}
@@ -638,7 +643,7 @@ func issue1870RawRetention(t *testing.T, c *client, db *sql.DB, store *s3client.
 		t.Fatal(err)
 	}
 	issue1870WaitAllCompacted(t, db, quiet, 2*time.Minute)
-	deadline = time.Now().Add(2 * time.Minute)
+	deadline = time.Now().Add(issue1870RetentionWait)
 	for len(issue1870Keys(t, store, quietPrefix)) > 0 {
 		if time.Now().After(deadline) {
 			t.Fatalf("once compacted, the window's raw segments were not deleted")
@@ -680,7 +685,7 @@ func issue1870Expiry(t *testing.T, c *client, db *sql.DB, store *s3client.Client
 		t.Fatalf("shortening retention: %d %v", status, out)
 	}
 
-	deadline := time.Now().Add(2 * time.Minute)
+	deadline := time.Now().Add(issue1870RetentionWait)
 	for {
 		var expired sql.NullTime
 		if err := db.QueryRow(`SELECT expired_at FROM webhook_windows WHERE source = $1 AND window_start = $2`,
@@ -691,7 +696,7 @@ func issue1870Expiry(t *testing.T, c *client, db *sql.DB, store *s3client.Client
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the interrupted expiry was not finished within two minutes")
+			t.Fatalf("the interrupted expiry was not finished within %s", issue1870RetentionWait)
 		}
 		time.Sleep(2 * time.Second)
 	}

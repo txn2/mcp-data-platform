@@ -1,4 +1,4 @@
-import type { Application } from "@/api/portal/hooks/applications";
+import type { ApplicationSummary } from "@/api/portal/hooks/applications";
 import { Badge } from "@/components/ui/badge";
 
 // How an application stands in the list (#2950), from the counts of what its
@@ -9,7 +9,7 @@ type Note = { text: string; variant: "danger" | "warning" };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Each thing an application needs someone for, the worst first. */
-export function statusNotes(a: Application): Note[] {
+export function statusNotes(a: ApplicationSummary): Note[] {
   const c = a.counts;
   if (!c) return [];
   const out: Note[] = [];
@@ -23,17 +23,17 @@ export function statusNotes(a: Application): Note[] {
 }
 
 /** Whether an application's status could not be read. */
-function unknown(a: Application): boolean {
+function unknown(a: ApplicationSummary): boolean {
   return a.counts?.known === false;
 }
 
 /** Whether someone should look at an application: something to do, or a status that could not be read. */
-export function needsAttention(a: Application): boolean {
+export function needsAttention(a: ApplicationSummary): boolean {
   return unknown(a) || statusNotes(a).length > 0;
 }
 
 /** ApplicationStatus is an application's status as badges. */
-export function ApplicationStatus({ application: a }: { application: Application }) {
+export function ApplicationStatus({ application: a }: { application: ApplicationSummary }) {
   const notes = statusNotes(a);
   if (!a.counts) return null;
   if (notes.length === 0 && !unknown(a)) return <span className="text-sm text-muted-foreground">Nothing to do</span>;

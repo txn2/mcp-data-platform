@@ -188,6 +188,7 @@ func (m *memRegs) Delete(_ context.Context, id string) error {
 type fakeWindows struct {
 	ids      []string
 	err      map[string]error
+	restarts []string
 	overview whstore.Overview
 	spools   []whstore.SpoolState
 	source   string
@@ -206,6 +207,11 @@ func (f *fakeWindows) Overview(_ context.Context, source string, now time.Time, 
 
 func (f *fakeWindows) Status(context.Context, string, time.Time) (whstore.Status, error) {
 	return whstore.Status{Pending: 2}, f.err["status"]
+}
+
+func (f *fakeWindows) RestartReleases(_ context.Context, source string) error {
+	f.restarts = append(f.restarts, source)
+	return f.err["restart"]
 }
 
 func (f *fakeWindows) ResourceIDs(context.Context, string) ([]string, error) {
@@ -546,6 +552,11 @@ func TestSyncPartitions(t *testing.T) {
 
 	require.NoError(t, r.svc.SyncPartitions(ctx, "esp"))
 	assert.Equal(t, 1, r.tables.synced)
+	assert.Equal(t, []string{"esp"}, r.windows.restarts,
+		"the sync lists files retention has still to delete, so their release starts over (#3037)")
+	r.windows.err["restart"] = errors.New("down")
+	require.ErrorContains(t, r.svc.SyncPartitions(ctx, "esp"), "restarting the releases of esp")
+	delete(r.windows.err, "restart")
 
 	require.ErrorIs(t, r.svc.SyncPartitions(ctx, "nope"), ErrNotFound)
 

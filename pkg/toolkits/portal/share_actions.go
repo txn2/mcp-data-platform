@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/personfind"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -20,13 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
-	"github.com/txn2/mcp-data-platform/pkg/user"
 )
-
-// directoryCandidateLimit caps how many directory matches a recipient lookup
-// considers. A name that matches more people than this is ambiguous many times
-// over, and the error only has to prove that.
-const directoryCandidateLimit = 25
 
 // shareKind is the notification's word for what was shared.
 const shareKind = "asset"
@@ -307,114 +301,12 @@ func (t *Toolkit) resolveRecipient(ctx context.Context, recipient string) (strin
 			recipient)
 	}
 
-	match, err := t.lookupPeople(ctx, recipient)
-	if err != nil {
-		return "", err
-	}
-	switch len(match.people) {
-	case 0:
+	person, err := personfind.One(ctx, t.directory, recipient)
+	if errors.Is(err, personfind.ErrNobody) {
 		return "", fmt.Errorf(
 			"nobody in the directory matches %q; give the recipient's email address instead", recipient)
-	case 1:
-		return match.people[0].Email, nil
-	default:
-		return "", fmt.Errorf("more than one person matches %q (%d%s): %s; name one of them by email address",
-			recipient, len(match.people), match.moreLabel(), strings.Join(describePeople(match.people), ", "))
 	}
-}
-
-// peopleMatch is what a directory lookup found, and whether the directory had
-// more to say. A page that came back full may have been cut short, so the count
-// is reported as a floor rather than as the answer.
-type peopleMatch struct {
-	people    []user.User
-	truncated bool
-}
-
-func (m peopleMatch) moreLabel() string {
-	if m.truncated {
-		return " or more"
-	}
-	return ""
-}
-
-// lookupPeople resolves free text to directory entries.
-//
-// The store matches one substring at a time against email, first name and last
-// name, so a full name ("John Smith") matches no single column. When the whole
-// string finds nobody and it holds more than one word, the longest word is
-// queried instead and the results are narrowed to the entries every word
-// appears in — which is how a person is usually named out loud.
-func (t *Toolkit) lookupPeople(ctx context.Context, query string) (peopleMatch, error) {
-	people, total, err := t.directory.List(ctx, user.Filter{Query: query, Limit: directoryCandidateLimit})
-	if err != nil {
-		return peopleMatch{}, fmt.Errorf("looking up %q in the user directory: %w", query, err)
-	}
-	words := strings.Fields(query)
-	if len(people) > 0 || len(words) < 2 {
-		return peopleMatch{people: people, truncated: total > len(people)}, nil
-	}
-
-	people, total, err = t.directory.List(ctx, user.Filter{Query: longestWord(words), Limit: directoryCandidateLimit})
-	if err != nil {
-		return peopleMatch{}, fmt.Errorf("looking up %q in the user directory: %w", query, err)
-	}
-	// The narrowing runs over one page, so a page the directory cut short may
-	// hold matches this never sees.
-	return peopleMatch{people: matchingAllWords(people, words), truncated: total > len(people)}, nil
-}
-
-// longestWord returns the most selective word to query the directory with. The
-// longest is the best available guess: a query is a substring match, so a short
-// word ("de", "van") matches half the directory.
-func longestWord(words []string) string {
-	longest := words[0]
-	for _, w := range words[1:] {
-		if len(w) > len(longest) {
-			longest = w
-		}
-	}
-	return longest
-}
-
-// matchingAllWords keeps the people whose name or address contains every word
-// the caller typed, so "John Smith" resolves John Smith and not John Baker.
-func matchingAllWords(people []user.User, words []string) []user.User {
-	matched := make([]user.User, 0, len(people))
-	for _, p := range people {
-		haystack := strings.ToLower(strings.Join([]string{p.FirstName, p.LastName, p.Email}, " "))
-		if containsAll(haystack, words) {
-			matched = append(matched, p)
-		}
-	}
-	return matched
-}
-
-// containsAll reports whether haystack (already lower-cased) contains every
-// word.
-func containsAll(haystack string, words []string) bool {
-	for _, w := range words {
-		if !strings.Contains(haystack, strings.ToLower(w)) {
-			return false
-		}
-	}
-	return true
-}
-
-// describePeople renders ambiguous candidates for the error that refuses to
-// guess between them, sorted so the same ambiguity always reads the same way.
-func describePeople(people []user.User) []string {
-	described := make([]string, 0, len(people))
-	for _, p := range people {
-		name := strings.TrimSpace(p.FirstName + " " + p.LastName)
-		if name == "" {
-			described = append(described, p.Email)
-			continue
-		}
-		described = append(described, fmt.Sprintf("%s <%s>", name, p.Email))
-	}
-	sort.Strings(described)
-	return described
+	return person.Email, err //nolint:wrapcheck // the message is the caller's to act on
 }
 
 // announceShare tells the recipient of a person share and reports whether

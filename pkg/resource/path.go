@@ -60,6 +60,26 @@ func ValidatePath(p string) error {
 	return nil
 }
 
+// validateStoredPath checks the path of a folder to delete. A folder the
+// platform made for a longer name is deleted by it: a webhook source's name may
+// be 63 characters, and its files are under a folder of that name. Only the
+// length of one folder's name is let go; every other rule holds.
+func validateStoredPath(p string) error {
+	segments := strings.Split(p, pathSeparator)
+	for i, s := range segments {
+		if len(s) > MaxPathSegmentLen {
+			if strings.Trim(s[MaxPathSegmentLen:], folderNameChars) != "" {
+				return validateSegment(s, p)
+			}
+			segments[i] = s[:MaxPathSegmentLen]
+		}
+	}
+	return ValidatePath(strings.Join(segments, pathSeparator))
+}
+
+// folderNameChars are the characters a folder's name is written in.
+const folderNameChars = "abcdefghijklmnopqrstuvwxyz0123456789-"
+
 // validateSegment checks one folder name, naming the whole path in the message
 // so a refusal of a deep path says which path was refused as well as which
 // segment.

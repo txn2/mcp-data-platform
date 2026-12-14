@@ -14,7 +14,7 @@ import {
   type ProjectView,
 } from "@/api/portal/hooks/projects";
 import { ProjectOverview } from "./ProjectOverview";
-import { inPlaceTarget, readTrail, trailPath } from "./OpenedInPlace";
+import { inPlaceTarget, readTrail, trailPath } from "./inPlace";
 import { briefKey, sectionsKey } from "./overviewPrefs";
 
 // A project's Overview (#3000): what the work uses arrives in its own
@@ -80,6 +80,12 @@ const PAGES: Record<string, { title: string; body: string }> = {
   kp_rules: { title: "Pricing rules", body: "Weekends cost more." },
 };
 
+/** The names the server gives the brief's references. */
+const NAMES: Record<string, string> = {
+  "mcp:knowledge_page:kp_rules": "Pricing rules",
+  "mcp:script:s_sync": "nightly-sync",
+};
+
 const USES: ProjectUses = {
   unlinked: [
     {
@@ -99,11 +105,26 @@ function serve(uses: ProjectUses = USES, hold = false) {
   const gate = new Promise<void>((resolve) => (releaseUses = resolve));
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: string) => {
+    vi.fn(async (input: string, init?: RequestInit) => {
       const url = new URL(input, window.location.origin);
       if (url.pathname.endsWith("/projects/prj_web/uses")) {
         if (hold) await gate;
         return new Response(JSON.stringify(uses), { status: 200 });
+      }
+      if (url.pathname.endsWith("/knowledge-pages/refs/resolve")) {
+        const { urns } = JSON.parse(String(init?.body)) as { urns: string[] };
+        return new Response(
+          JSON.stringify({
+            refs: urns.map((urn) => ({
+              urn,
+              type: urn.split(":")[1],
+              label: NAMES[urn] ?? urn,
+              exists: true,
+              accessible: !!NAMES[urn],
+            })),
+          }),
+          { status: 200 },
+        );
       }
       const page = /\/knowledge-pages\/([^/]+)$/.exec(url.pathname);
       if (page && PAGES[page[1]!]) {
@@ -167,7 +188,11 @@ describe("ProjectOverview (#3000)", () => {
     expect(screen.getByRole("heading", { name: "Brief" })).toBeInTheDocument();
     await act(async () => releaseUses());
     expect(await screen.findByText("warehouse")).toBeInTheDocument();
-    expect(screen.getByText("Used by nightly-sync")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("row", { name: /warehouse/ })).getByRole("button", {
+        name: "nightly-sync",
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByText("2 more you cannot open")).toBeInTheDocument();
     expect(
       screen.queryByText("Working out what this project's work uses…"),
@@ -301,7 +326,7 @@ describe("ProjectOverview (#3000)", () => {
   it("returns home to the brief and opens a reference in place too", async () => {
     serve();
     renderWithQuery(<Shell onNavigate={vi.fn()} />);
-    fireEvent.click(screen.getByRole("link", { name: /kp_rules|Pricing/ }));
+    fireEvent.click(await screen.findByRole("link", { name: "Pricing rules" }));
     expect(
       await screen.findByRole("heading", { name: "Pricing rules" }),
     ).toBeInTheDocument();
@@ -315,14 +340,14 @@ describe("ProjectOverview (#3000)", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("opens a link to another site in a new tab and any other portal page as before", () => {
+  it("opens a link to another site in a new tab and any other portal page as before", async () => {
     serve();
     const onNavigate = vi.fn();
     renderWithQuery(<Shell onNavigate={onNavigate} />);
     const docs = screen.getByRole("link", { name: "checkout docs" });
     expect(docs).toHaveAttribute("target", "_blank");
     expect(docs).toHaveAttribute("rel", "noopener noreferrer");
-    fireEvent.click(screen.getByRole("link", { name: /s_sync/ }));
+    fireEvent.click(await screen.findByRole("link", { name: "nightly-sync" }));
     expect(onNavigate).toHaveBeenCalledWith("/automations/s_sync");
     expect(
       screen.queryByRole("region", { name: "Opened inside the project" }),
@@ -340,6 +365,10 @@ describe("in-place addresses", () => {
       kind: "asset",
       id: "a1",
     });
+    expect(inPlaceTarget("/portal/projects/prj_1/knowledge/kp_2")).toEqual({
+      kind: "knowledge_page",
+      id: "kp_2",
+    });
     expect(inPlaceTarget("/resources/r%5F1")).toEqual({
       kind: "resource",
       id: "r_1",
@@ -353,6 +382,8 @@ describe("in-place addresses", () => {
     expect(inPlaceTarget("/resources/lib/global")).toBeNull();
     expect(inPlaceTarget("/sites/acme-www")).toBeNull();
     expect(inPlaceTarget("/knowledge/pages/kp_1/edit")).toBeNull();
+    expect(inPlaceTarget("/projects/prj_1/knowledge/kp_1/edit")).toBeNull();
+    expect(inPlaceTarget("/projects/prj_1/team")).toBeNull();
   });
 
   it("writes and reads the trail on the project's address", () => {

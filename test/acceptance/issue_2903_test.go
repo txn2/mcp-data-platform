@@ -312,7 +312,7 @@ func TestIssue2903_HelpDocumentsItAndATestAssertsOnIt(t *testing.T) {
 	_, raw, err := c.callRaw("manage_script", map[string]any{"command": "help"})
 	// The help is a JSON document, so its quotes arrive escaped.
 	help := strings.ReplaceAll(raw, `\"`, `"`)
-	if err != nil || !strings.Contains(help, `reply_to="")`) || !strings.Contains(help, `testing.outputs().notifies[0]["reply_to"]`) {
+	if err != nil || !strings.Contains(help, `reply_to="", people=None)`) || !strings.Contains(help, `testing.outputs().notifies[0]["reply_to"]`) {
 		t.Errorf("manage_script help does not document reply_to (err %v)", err)
 	}
 

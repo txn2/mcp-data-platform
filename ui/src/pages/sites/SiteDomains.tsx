@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuthStore } from "@/stores/auth";
 import { envNameProblem } from "./envName";
 import { ConfirmPublic, MakeDomainPrivateDialog, MakeDomainPublicDialog } from "./SiteDomainAccess";
+import { DNSInstructions } from "./DNSInstructions";
 import { RoutingCell } from "./RoutingCell";
 import { DomainRoleChoice, RoleButtons, RoleCell, roleBody, type AddRole } from "./SiteDomainRole";
 import { AddressAccess, AddressLink } from "./SiteParts";
@@ -100,6 +101,7 @@ export function SiteDomainsTab({ site }: { site: Site }) {
         }
       >
         <div className="space-y-3">
+          <DNSInstructions text={site.dns_instructions} emptyNote />
           {site.domains.length === 0 ? (
             <div className="rounded border border-dashed p-6 text-center">
               <p className="font-medium">No domains</p>
@@ -351,6 +353,7 @@ export function AddDomainDialog({ site, onClose }: { site: Site; onClose: () => 
           )}
           <DomainRoleChoice site={site} environment={creating ? "" : environment} role={f.role} onRole={f.setRole} />
           <DomainAccessChoice site={site} hostname={host || "this domain"} environment={environment} isPublic={isPublic} onPublic={setPublic} gated={f.asks} />
+          <DNSInstructions text={site.dns_instructions} />
           <p className="text-xs text-muted-foreground">{DOMAIN_NOTE}</p>
         </div>
         <DialogFooter>

@@ -8,6 +8,7 @@ import (
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
 	"github.com/txn2/mcp-trino/pkg/multiserver"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/trinoengine"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	trinokit "github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
@@ -29,7 +30,7 @@ type TrinoDescriber struct {
 }
 
 // Namespace resolves a connection name, empty for the default connection, to
-// its name and default catalog and schema. A Trino connection's name is both
+// its name, its engine and its default catalog and schema. A Trino connection's name is both
 // the name a call binds and the instance name a catalog reference carries
 // (connid reads a connection lister's name as both), so a fetch of
 // mcp:dataset:(trino,<name>,...) and a statement on <name> meet on one key.
@@ -38,7 +39,7 @@ func (d TrinoDescriber) Namespace(connection string) (Namespace, bool) {
 	if !ok {
 		return Namespace{}, false
 	}
-	return Namespace{Connection: info.Name, Catalog: info.Catalog, Schema: info.Schema}, true
+	return Namespace{Connection: info.Name, Engine: trinoengine.Key(info), Catalog: info.Catalog, Schema: info.Schema}, true
 }
 
 // Describe returns a table's columns on a connection.

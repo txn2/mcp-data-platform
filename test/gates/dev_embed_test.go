@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // devEmbed runs scripts/dev-embed.sh in a root holding the embed files named,
@@ -17,8 +18,10 @@ func devEmbed(t *testing.T, present []string, makeFails bool) (out string, ok bo
 	script, err := os.ReadFile("../../scripts/dev-embed.sh")
 	require(t, err)
 	writeFile(t, root, "scripts/dev-embed.sh", string(script))
-	for _, rel := range present {
+	for i, rel := range present {
 		writeFile(t, root, rel, "built\n")
+		at := time.Now().Add(time.Duration(i-len(present)) * time.Minute) // written in the order named
+		require(t, os.Chtimes(filepath.Join(root, rel), at, at))
 	}
 	calls := filepath.Join(t.TempDir(), "make-calls")
 	fake := "#!/bin/sh\necho \"$@\" >> " + calls + "\necho npm output\n"
@@ -130,5 +133,28 @@ func TestDevEmbedBuildsOnceWhenBothReplicasAsk(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "build", "dev-embed.lock")); !os.IsNotExist(err) {
 		t.Errorf("the lock is left behind: %v", err)
+	}
+}
+
+// TestDevEmbedRebuildsAStalePortal: make dev (DEV_EMBED_FRESH=1) rebuilds an
+// embed older than the portal's sources, and air's rebuilds do not (#3049).
+func TestDevEmbedRebuildsAStalePortal(t *testing.T) {
+	const source = "ui/src/App.tsx"
+	for _, c := range []struct {
+		name, fresh string
+		files       []string
+		builds      bool
+	}{
+		{"make dev, sources newer", "1", []string{embedUI, embedViewer, source}, true},
+		{"make dev, embed newer", "1", []string{source, embedViewer, embedUI}, false},
+		{"air, sources newer", "", []string{embedUI, embedViewer, source}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("DEV_EMBED_FRESH", c.fresh)
+			out, ok, made := devEmbed(t, c.files, false)
+			if !ok || (made != "") != c.builds {
+				t.Errorf("ok=%v, make %q, want a build: %v\n%s", ok, made, c.builds, out)
+			}
+		})
 	}
 }

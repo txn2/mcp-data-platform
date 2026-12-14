@@ -78,6 +78,10 @@ const (
 	// site environment with no domain answer only to someone signed in
 	// (#2619).
 	CodeSitePublicWithoutDomain = "site_public_without_domain"
+	// CodeWebhookDeleteDelayShort: webhooks.compactor.delete_delay is shorter
+	// than the longest query the platform runs, so retention may delete a file
+	// a running query has still to open (#3037).
+	CodeWebhookDeleteDelayShort = "webhook_delete_delay_short"
 )
 
 // logKeyCode is the attribute every warning's log line carries its code under,

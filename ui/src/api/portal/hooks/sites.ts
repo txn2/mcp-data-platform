@@ -5,6 +5,7 @@ import { apiFetch, apiFetchRaw, ApiError } from "../client";
 import type { ApprovalRequest } from "./approvals";
 import type { ContentStatus, FolderBody, SiteMedia } from "./siteContent";
 import type { EnvironmentStatus, PartWarning } from "./siteOps";
+import type { SiteDomain } from "./siteDomainTypes";
 import type { Routing } from "./siteRouting";
 
 // Sites (#2559, #2604, #2617, #2619): agents and the people who manage a site
@@ -72,33 +73,6 @@ export interface SiteApplication {
   environments: string[];
 }
 
-export interface SiteDomain {
-  hostname: string;
-  site_id?: string;
-  site?: string;
-  environment?: string;
-  application?: string;
-  /** Answers anyone at this hostname (#2619); a domain is private unless set public. */
-  public: boolean;
-  /** The environment's canonical domain (#2687); the redirect domains send visitors here. */
-  primary?: boolean;
-  /** serve (the release is served here) or redirect (a permanent redirect to the primary). */
-  mode?: DomainMode;
-  /** The primary a redirect domain sends visitors to. */
-  redirects_to?: string;
-  created_by: string;
-  created_at: string;
-  routing?: Routing; // the routing script's status (#2659); absent when no script is chosen
-}
-
-export type DomainMode = "serve" | "redirect";
-
-/** What adding a domain or changing its access did: done, or waiting on Approvals. */
-export interface DomainResult extends SiteDomain {
-  status: "done" | "awaiting_approval";
-  approval?: ApprovalRequest;
-}
-
 /** Whether an environment answers anyone at one of its domains. */
 export function answersAnyone(env: Pick<SiteEnvironment, "public_domains">): boolean {
   return (env.public_domains ?? []).length > 0;
@@ -146,6 +120,8 @@ export interface Site {
   /** Why the environments have no pages address (#2611): a two-character name; absent otherwise. */
   address_note?: string;
   domains: SiteDomain[];
+  /** Which DNS record a domain needs, in Markdown (#3045): on the site's own page, for someone who manages it; absent when none is saved. */
+  dns_instructions?: string;
   pages_routing?: Record<string, Routing>; // each pages address's routing status by environment (#2659)
   permissions: SitePermissions;
   /** The media folders it serves, outside its releases (#2591); never null. */
@@ -500,19 +476,6 @@ export function useRollbackSite(site: string) {
   });
 }
 
-export interface DomainBody {
-  hostname: string;
-  environment: string;
-  /** Adds it public: the owner's or an administrator's, through Approvals where the environment requires approval. */
-  public?: boolean;
-  reason?: string;
-  /** Where an environment the domain creates goes (#2617). */
-  after?: string;
-  /** Adds it as its environment's primary, or set to redirect to the primary (#2687). */
-  primary?: boolean;
-  mode?: DomainMode;
-}
-
 export interface GrantBody {
   email?: string;
   persona?: string;
@@ -596,5 +559,6 @@ export function useSetMainEnvironment(site: string) {
     onSuccess: invalidate,
   });
 }
+export * from "./siteDomainTypes";
 export * from "./siteOps";
 export * from "./siteTeams";

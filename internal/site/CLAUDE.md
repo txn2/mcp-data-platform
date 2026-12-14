@@ -11,6 +11,7 @@ Static sites and browser pages on hostnames other than the platform's own (#2517
 ```yaml
 sites:
   pages_domain: pages.example.net   # <app>.<domain> and <site>.<domain>; the seed until Admin > Settings > Sites is saved
+  dns_instructions: ""              # which DNS record a domain needs, Markdown, at most 4,000 characters (#3045); shown only to people who manage a site and to administrators
   traffic:                          # each site's traffic and latency, recorded by the platform (#2647)
     enabled: true                   # default on
     minute_retention: 24h

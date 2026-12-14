@@ -78,6 +78,11 @@ type CompactorConfig struct {
 	RetryBackoff time.Duration `yaml:"retry_backoff"`
 	// RetentionEvery is how often retention runs.
 	RetentionEvery time.Duration `yaml:"retention_every"`
+	// DeleteDelay is how long a window's files are kept after retention takes
+	// it out of the table, so a query already planned against them finishes
+	// (#3037). 0 takes an hour. It is at least the longest time a query may
+	// run.
+	DeleteDelay time.Duration `yaml:"delete_delay"`
 	// ExpiredWindowRetentionDays is how long the record of an expired
 	// window is kept (#1904). 0 takes 90; a negative value keeps them for as
 	// long as their source exists.
@@ -122,13 +127,13 @@ func (c Config) CompactorEnabled() bool {
 const day = 24 * time.Hour
 
 // errNegative is a pacing value below zero.
-var errNegative = errors.New("webhooks: write_timeout, spool.max_bytes, spool.max_age, poll, grace, lease, batch, retry_backoff, retention_every and telemetry_retention_days cannot be negative")
+var errNegative = errors.New("webhooks: write_timeout, spool.max_bytes, spool.max_age, poll, grace, lease, batch, retry_backoff, retention_every, delete_delay and telemetry_retention_days cannot be negative")
 
 // Validate refuses a section that cannot pace anything.
 func (c Config) Validate() error {
 	for _, d := range []time.Duration{
 		c.Receiver.WriteTimeout, c.Receiver.Spool.MaxAge, c.Compactor.Poll, c.Compactor.Grace, c.Compactor.Lease,
-		c.Compactor.RetryBackoff, c.Compactor.RetentionEvery,
+		c.Compactor.RetryBackoff, c.Compactor.RetentionEvery, c.Compactor.DeleteDelay,
 	} {
 		if d < 0 {
 			return errNegative
@@ -146,6 +151,7 @@ func (c Config) Tuning() compactor.Tuning {
 		Poll: c.Compactor.Poll, Lease: c.Compactor.Lease, Batch: c.Compactor.Batch,
 		Grace: c.Compactor.Grace, RetryBackoff: c.Compactor.RetryBackoff,
 		RetentionEvery:     c.Compactor.RetentionEvery,
+		DeleteDelay:        c.Compactor.DeleteDelay,
 		ExpiredWindowsKept: time.Duration(c.Compactor.ExpiredWindowRetentionDays) * day,
 		TelemetryKept:      time.Duration(c.Compactor.TelemetryRetentionDays) * day,
 	}

@@ -42,7 +42,7 @@ import (
 // is always emailed and is not among them.
 var emailCategories2906 = []string{
 	"share", "comment", "mention", "approval", "alert", "script_run",
-	"connection_auth", "review_queue", "verification", "channel",
+	"connection_auth", "review_queue", "verification", "channel", "message",
 }
 
 // person2906 is a person signed in through Keycloak, with their portal
@@ -621,7 +621,7 @@ func TestIssue2906_UnsubscribingFromFeedbackLeavesTheRestAndTheInbox(t *testing.
 // Shares Off, and Daily gives Daily. The rows are written to a database of
 // their own, migrated to the revision before the change.
 func TestIssue2906_PreferencesSavedBeforeTheChangeReadBackPerCategory(t *testing.T) {
-	const inboxPrefsVersion = 288
+	const inboxPrefsVersion, messagePrefsVersion = 288, 309
 	dev := devDB(t)
 	name := fmt.Sprintf("acc_2906_prefs_%d", time.Now().UnixNano())
 	if _, err := dev.ExecContext(t.Context(), "CREATE DATABASE "+name); err != nil {
@@ -651,6 +651,10 @@ func TestIssue2906_PreferencesSavedBeforeTheChangeReadBackPerCategory(t *testing
 	}
 	if err := dbmigrate.Steps(db, 1); err != nil {
 		t.Fatalf("applying the change: %v", err)
+	}
+	// The revision that added the message category carries the choice to it (#3044).
+	if err := dbmigrate.Steps(db, messagePrefsVersion-inboxPrefsVersion); err != nil {
+		t.Fatalf("applying the message category: %v", err)
 	}
 
 	store := notifyprefs.NewPostgresStore(db)

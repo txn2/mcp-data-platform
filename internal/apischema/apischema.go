@@ -1,4 +1,7 @@
-package apigateway
+// Package apischema is the JSON Schema of the api gateway's tool inputs
+// (api_discover, api_invoke_endpoint and api_export), and the paginate block
+// the last two share.
+package apischema
 
 import (
 	"encoding/json"
@@ -18,10 +21,10 @@ import (
 // (middleware.SessionResolver, pkg/middleware/mcp_session_handle.go), so a
 // closed schema does not conflict with it.
 
-// discoverSchema is the JSON Schema for the api_discover tool input.
+// Discover is the JSON Schema for the api_discover tool input.
 //
 //nolint:gochecknoglobals // MCP tool schema must be a package-level var
-var discoverSchema = json.RawMessage(`{
+var Discover = json.RawMessage(`{
   "type": "object",
   "required": ["connection"],
   "additionalProperties": false,
@@ -64,7 +67,7 @@ const paginateSchemaProperty = `
       "type": "object",
       "required": ["items"],
       "additionalProperties": false,
-      "description": "Walk every page of a paginated collection inside this one call and merge the array that items names from each page. How the next page is reached is decided per page from the response: an RFC 5988 Link rel=\"next\" header, @odata.nextLink, or a URL-valued next field is followed (pinned to the connection's host and re-checked against the route policy on every page); a next_cursor / nextCursor / next_page_token / nextPageToken / next value is sent back as the query parameter cursor_param names; with neither signal, page_param is advanced by page_step from its value in query_params until a page has no items. The walk stops at the first page with no next signal or no items, at max_pages, or at the byte cap, and reports pages_fetched, items_merged, and stopped_by (end, max_pages, max_bytes). A 429 or 503 with Retry-After pauses the walk for that interval and retries the page; any other failed page fails the call, naming the page. Omit to fetch one page and have its pagination signal reported without being followed.",
+      "description": "Walk every page of a paginated collection inside this one call and merge the array that items names from each page. How the next page is reached is decided per page from the response: an RFC 5988 Link rel=\"next\" header, @odata.nextLink, or a URL-valued next field is followed (pinned to the connection's host and re-checked against the route policy on every page); a next_cursor / nextCursor / next_page_token / nextPageToken / next value is sent back as the parameter cursor_param names; with neither signal, page_param is advanced by page_step from its starting value until a page has no items. in says whether those parameters are in the query string or in the JSON request body. The walk stops at the first page with no next signal or no items, at max_pages, or at the byte cap, and reports pages_fetched, items_merged, and stopped_by (end, max_pages, max_bytes). A 429 or 503 with Retry-After pauses the walk for that interval and retries the page; any other failed page fails the call, naming the page. Omit to fetch one page and have its pagination signal reported without being followed.",
       "properties": {
         "items": {
           "type": "string",
@@ -72,16 +75,21 @@ const paginateSchemaProperty = `
         },
         "cursor_param": {
           "type": "string",
-          "description": "Query parameter a body cursor is sent back as (cursor, page_token, starting_after). Required when the API pages by cursor and page_param is not named."
+          "description": "Parameter a body cursor is sent back as (cursor, page_token, starting_after). Required when the API pages by cursor and page_param is not named."
         },
         "page_param": {
           "type": "string",
-          "description": "Query parameter advanced when a page carries no next signal (page, offset). Its starting value must be in query_params; the first page is requested exactly as given."
+          "description": "Parameter advanced when a page carries no next signal (page, offset). Its starting value must be in query_params, or in body with in \"body\"; the first page is requested exactly as given."
         },
         "page_step": {
           "type": "integer",
           "minimum": 1,
           "description": "What page_param is advanced by per page. Defaults to 1 (page numbers); set the page size for an offset parameter."
+        },
+        "in": {
+          "type": "string",
+          "enum": ["query", "body"],
+          "description": "Where cursor_param and page_param are: \"query\" (the default), or \"body\" for an operation that pages by a field of its JSON request body, such as a POST search (page_param \"offset\", or a dotted name for a nested field, \"page.offset\"). body must then be a JSON object, or a string of one."
         },
         "max_pages": {
           "type": "integer",
@@ -92,14 +100,22 @@ const paginateSchemaProperty = `
       }
     }`
 
-// apiExportInputSchema is the JSON Schema for the api_export tool
-// input. Mirrors invokeEndpointSchema for connection/method/path/
+// selectSchemaProperty is the `select` parameter the same two tools take
+// (#3014).
+const selectSchemaProperty = `
+    "select": {
+      "type": "string",
+      "description": "Optional JMESPath expression (jmespath.org), at most 4096 characters, applied on the server to the parsed response before anything is returned, cut or exported, so only the fields you name come back: \"entries[].{name: name, type: \\\".tag\\\", size: size}\". A name with characters other than letters, digits and _ is written in double quotes, text in single quotes ('open'), and a JSON value in backticks. With paginate it is applied to each page's whole body before the pages are merged, and must give a list. It applies to a 2xx JSON answer, or one read as an XML tree; any other body is an error, and an answer that is not a 2xx is returned as it is. An expression that does not parse is refused with nothing sent."
+    },`
+
+// Export is the JSON Schema for the api_export tool
+// input. Mirrors Invoke for connection/method/path/
 // query/headers/body and adds the portal-asset metadata fields
 // (name, description, tags, idempotency_key, create_public_link)
 // matched to trino_export's surface.
 //
 //nolint:gochecknoglobals // MCP tool schema must be a package-level var
-var apiExportInputSchema = json.RawMessage(`{
+var Export = json.RawMessage(`{
   "type": "object",
   "required": ["connection", "name"],
   "additionalProperties": false,
@@ -174,15 +190,15 @@ var apiExportInputSchema = json.RawMessage(`{
       "type": "boolean",
       "description": "When true, also create a public share link for the resulting asset. Returns share_url alongside the asset metadata."
     },
-    "resource": ` + toolkit.ResourceDestinationSchema + `,` + paginateSchemaProperty + `,` +
+    "resource": ` + toolkit.ResourceDestinationSchema + `,` + selectSchemaProperty + paginateSchemaProperty + `,` +
 	exporttrunc.WalkSchemaProperties + `
   }
 }`)
 
-// invokeEndpointSchema is the JSON Schema for the api_invoke_endpoint tool input.
+// Invoke is the JSON Schema for the api_invoke_endpoint tool input.
 //
 //nolint:gochecknoglobals // MCP tool schema must be a package-level var
-var invokeEndpointSchema = json.RawMessage(`{
+var Invoke = json.RawMessage(`{
   "type": "object",
   "required": ["connection"],
   "additionalProperties": false,
@@ -236,6 +252,6 @@ var invokeEndpointSchema = json.RawMessage(`{
       "minimum": 1,
       "maximum": 600,
       "description": "Optional per-call timeout override in seconds. Capped to 600 (10 minutes). Defaults to the connection's call_timeout."
-    },` + paginateSchemaProperty + `
+    },` + selectSchemaProperty + paginateSchemaProperty + `
   }
 }`)

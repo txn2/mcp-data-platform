@@ -273,6 +273,61 @@ func TestChannelActivity(t *testing.T) {
 	}
 }
 
+// The statement a run's messages to people are read by, and its columns.
+var (
+	sqlMessages = regexp.QuoteMeta(`SELECT recipient, status, digest, last_error, sent_at, created_at, payload`)
+	messageCols = []string{"recipient", "status", "digest", "last_error", "sent_at", "created_at", "payload"}
+)
+
+// A message to people is gated on its sender: the sender's lock, and a cap
+// counted in people, this message's included (#3044).
+func TestEnqueueChannel_AMessageIsGatedOnItsSender(t *testing.T) {
+	gate := notification.ChannelGate{Channel: "person:d@example.com:", Sender: "d@example.com", MaxPerHour: 5}
+	sqlPeople := regexp.QuoteMeta(`SELECT COUNT(*) FROM notifications`)
+	row := chanRow()
+	row.Channel = ""
+	rows := []notification.Notification{row, row}
+	for _, tc := range []struct {
+		reached int
+		refused bool
+	}{{3, false}, {4, true}} {
+		s, mock, done := newMockQueueStore(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(sqlLock).WithArgs("notification-person:d@example.com").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(sqlPeople).WithArgs("d@example.com").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(tc.reached))
+		if tc.refused {
+			mock.ExpectRollback()
+		} else {
+			mock.ExpectExec(sqlRow).WillReturnResult(sqlmock.NewResult(1, 1))
+			mock.ExpectExec(sqlRow).WillReturnResult(sqlmock.NewResult(1, 1))
+			mock.ExpectCommit()
+			mock.ExpectExec(sqlNotify).WillReturnResult(sqlmock.NewResult(0, 0))
+		}
+		_, err := s.EnqueueChannel(context.Background(), rows, gate)
+		if errors.Is(err, notification.ErrChannelOverCap) != tc.refused {
+			t.Errorf("%d already reached: err = %v, refused want %v", tc.reached, err, tc.refused)
+		}
+		if err := mock.ExpectationsWereMet(); err != nil {
+			t.Error(err)
+		}
+		done()
+	}
+}
+
+func TestEnqueueChannel_AnUncountableSenderIsNotWaved(t *testing.T) {
+	s, mock, done := newMockQueueStore(t)
+	defer done()
+	mock.ExpectBegin()
+	mock.ExpectExec(sqlLock).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT COUNT(*) FROM notifications`)).WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
+	_, err := s.EnqueueChannel(context.Background(), []notification.Notification{chanRow()},
+		notification.ChannelGate{Sender: "d@example.com", MaxPerHour: 5})
+	if err == nil || errors.Is(err, notification.ErrChannelOverCap) {
+		t.Errorf("err = %v, want the failed count", err)
+	}
+}
+
 func TestRunPosts(t *testing.T) {
 	s, mock, done := newMockQueueStore(t)
 	defer done()
@@ -282,6 +337,7 @@ func TestRunPosts(t *testing.T) {
 	mock.ExpectQuery(q).WithArgs("run_1").WillReturnRows(sqlmock.NewRows(cols).
 		AddRow("ops", now, "Feed stale", 1, 1, 0, now, "", 0, "", "", "").
 		AddRow("list", now, nil, 2, 0, 0, nil, "", 1, "web@example.com", "channel", "held a line break"))
+	mock.ExpectQuery(sqlMessages).WithArgs("run_1").WillReturnRows(sqlmock.NewRows(messageCols))
 	posts, err := s.RunPosts(context.Background(), "run_1")
 	if err != nil || len(posts) != 2 || posts[0].LastSentAt == nil || posts[1].Title != "" {
 		t.Fatalf("posts %+v err %v", posts, err)
@@ -299,5 +355,54 @@ func TestRunPosts(t *testing.T) {
 	mock.ExpectQuery(q).WillReturnRows(sqlmock.NewRows([]string{"channel"}).AddRow("x"))
 	if _, err := s.RunPosts(context.Background(), "r"); err == nil {
 		t.Error("a scan failure was not reported")
+	}
+}
+
+// A run's messages to people are one post each, with a recipient for every
+// row and the people it did not reach.
+func TestRunPosts_MessagesToPeople(t *testing.T) {
+	s, mock, done := newMockQueueStore(t)
+	defer done()
+	first := time.Date(2026, 12, 13, 6, 0, 0, 0, time.UTC)
+	q := regexp.QuoteMeta(`SELECT channel, created_at`)
+	cols := []string{"channel", "created_at", "title", "n", "sent", "failed", "sent_at", "err", "opted_out", "rt", "rt_from", "rt_refused"}
+	report := `{"item_id":"ast_1","item_title":"Weekly","people":{"access":"given","asset_version":12,"not_sent":[{"person":"lee@example.com","reason":"they cannot open the asset"}]}}`
+	mock.ExpectQuery(q).WillReturnRows(sqlmock.NewRows(cols).AddRow("ops", first.Add(time.Second), "Feed", 1, 1, 0, nil, "", 0, "", "", ""))
+	mock.ExpectQuery(sqlMessages).WithArgs("run_1").WillReturnRows(sqlmock.NewRows(messageCols).
+		AddRow("a@example.com", "sent", false, "", first.Add(time.Minute), first, report).
+		AddRow("b@example.com", "pending", true, "", nil, first, report).
+		AddRow("c@example.com", "inbox", false, "", nil, first, report).
+		AddRow("d@example.com", "failed", false, "HTTP 550", nil, first, report).
+		AddRow("a@example.com", "pending", false, "", nil, first.Add(time.Hour), `{"item_title":"Note"}`))
+	posts, err := s.RunPosts(context.Background(), "run_1")
+	if err != nil || len(posts) != 3 {
+		t.Fatalf("posts %+v err %v", posts, err)
+	}
+	p := posts[0]
+	if p.Channel != "" || len(p.Recipients) != 4 || p.Deliveries != 3 || p.Sent != 1 || p.Failed != 1 || p.OptedOut != 1 ||
+		p.LastError != "HTTP 550" || p.AssetID != "ast_1" || p.AssetVersion != 12 || p.LastSentAt == nil || len(p.NotSent) != 1 {
+		t.Errorf("the published report's post = %+v", p)
+	}
+	if r := p.Recipients[1]; r.Recipient != "b@example.com" || !r.Digest || r.Payload.People.Access != "given" {
+		t.Errorf("recipient = %+v", r)
+	}
+	if posts[1].Channel != "ops" || posts[2].Title != "Note" || len(posts[2].NotSent) != 0 {
+		t.Errorf("posts out of order: %+v", posts[1:])
+	}
+
+	for name, rows := range map[string]*sqlmock.Rows{
+		"scan":   sqlmock.NewRows([]string{"recipient"}).AddRow("x"),
+		"decode": sqlmock.NewRows(messageCols).AddRow("a@example.com", "sent", false, "", nil, first, "not json"),
+	} {
+		mock.ExpectQuery(q).WillReturnRows(sqlmock.NewRows(cols))
+		mock.ExpectQuery(sqlMessages).WillReturnRows(rows)
+		if _, err := s.RunPosts(context.Background(), "r"); err == nil {
+			t.Errorf("a %s failure was not reported", name)
+		}
+	}
+	mock.ExpectQuery(q).WillReturnRows(sqlmock.NewRows(cols))
+	mock.ExpectQuery(sqlMessages).WillReturnError(errors.New("boom"))
+	if _, err := s.RunPosts(context.Background(), "r"); err == nil {
+		t.Error("a failed read of the messages was not reported")
 	}
 }

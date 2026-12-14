@@ -50,7 +50,7 @@ func (t *Toolkit) handleRollback(ctx context.Context, input applyKnowledgeInput)
 	if err != nil {
 		return toolkit.ErrorResult("changeset not found: " + input.ChangesetID), nil, nil
 	}
-	if input.EntityURN != "" && cs.TargetURN != input.EntityURN && cs.TargetURN != t.changesetTarget(ctx, input.EntityURN) {
+	if input.EntityURN != "" && !t.isTarget(ctx, cs.TargetURN, input.EntityURN) {
 		return toolkit.ErrorResult("changeset " + input.ChangesetID + " does not belong to entity " + input.EntityURN), nil, nil
 	}
 	if !t.reaches(ctx, cs.TargetURN) {
@@ -139,6 +139,20 @@ func toChangesetSummary(cs *Changeset) changesetSummary {
 		Revertible:              revertible,
 		UnrevertibleChangeTypes: blockingTypes,
 	}
+}
+
+// isTarget reports whether a changeset recorded under target is about entity:
+// the same entity, or a retired copy of the table the changeset wrote.
+func (t *Toolkit) isTarget(ctx context.Context, target, entity string) bool {
+	if target == entity || target == t.changesetTarget(ctx, entity) {
+		return true
+	}
+	ref, err := t.curator.resolveTarget(ctx, entity)
+	if err != nil {
+		return false
+	}
+	live, _, err := t.follow(ctx, ref)
+	return err == nil && live.String() == target
 }
 
 // changesetTarget is the target a changeset about entity is recorded under:

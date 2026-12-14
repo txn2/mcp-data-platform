@@ -29,7 +29,7 @@ const (
 )
 
 // A mode outside this set never reaches the toolkit: `decode` is declared as an
-// enum on the tool's input schema (schemas.go) and the SDK refuses an unknown
+// enum on the tool's input schema (internal/apischema) and the SDK refuses an unknown
 // value against it, naming the four. There is deliberately no second check
 // here, and no REST shim path around it -- gatewayhttp's invokeRequest carries
 // a fixed subset of the input that does not include decode.
@@ -89,6 +89,7 @@ func newResponseDecoder(in InvokeInput, specs map[string]*specState) responseDec
 type decoded struct {
 	body any
 	json bool
+	xml  bool // body is an XML tree
 	note string
 	// fault is a soap:Fault's own message, empty when the response is not
 	// one. It becomes InvokeOutput.Error, which is what the audit record
@@ -182,7 +183,7 @@ func decodeXMLBody(body []byte) (decoded, *xmltree.Node) {
 	if err != nil {
 		return decoded{body: string(body), note: xmlDecodeNote(err)}, nil
 	}
-	return decoded{body: root.Value()}, root
+	return decoded{body: root.Value(), xml: true}, root
 }
 
 // xmlDecodeNote is the hint on a response that could not be read as XML. It

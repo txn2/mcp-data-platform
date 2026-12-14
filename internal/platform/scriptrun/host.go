@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfail"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlive"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptnotify"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptout"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptout/exportmeta"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptout/exportrecord"
@@ -974,21 +975,21 @@ func (h *hostState) noteTables(subject string, changes []string) {
 	}
 }
 
-// noteChannel prints what a post went to into the run log, so a scheduled
+// noteChannel prints who a post went to, a channel or people, into the run log, so a scheduled
 // run's history says where its message landed whether or not the script
 // printed the result it was handed (#1723). It follows noteTables, and for
 // the same reason: the run log is the run's history.
 func (h *hostState) noteChannel(payload, out map[string]any) {
-	channel, _ := payload["channel"].(string)
-	if channel == "" {
+	to := scriptnotify.To(payload)
+	if to == "" {
 		return
 	}
 	action, _ := payload["action"].(string)
 	if detail, ok := out["detail"].(string); ok {
-		h.log.Print("notify: " + action + " to " + channel + ": " + detail)
+		h.log.Print("notify: " + action + " to " + to + ": " + detail)
 		return
 	}
-	h.log.Print("notify: " + action + " to " + channel)
+	h.log.Print("notify: " + action + " to " + to)
 }
 
 // PublishRowCount reports the honest row count of a payload: the length of a

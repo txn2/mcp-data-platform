@@ -43,6 +43,7 @@ function emptyDraft(): PersonaDraft {
     portal: resolvePortal(),
     external: false,
     allowSharing: true,
+    messagePeople: false,
   };
 }
 
@@ -69,6 +70,7 @@ function detailToDraft(d: PersonaDetail): PersonaDraft {
     portal: resolvePortal(d.portal),
     external: d.external ?? false,
     allowSharing: d.allow_sharing ?? true,
+    messagePeople: d.message_people ?? false,
   };
 }
 

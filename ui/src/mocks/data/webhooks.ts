@@ -153,6 +153,7 @@ export const mockWebhookSources: WebhookSource[] = [
         poll_seconds: 60,
         max_message_bytes: 10485760,
         max_attachment_bytes: 26214400,
+        max_total_bytes: 104857600,
       },
       persona: "analyst",
       compact_every_minutes: 60,

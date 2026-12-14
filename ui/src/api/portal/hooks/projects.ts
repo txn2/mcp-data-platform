@@ -233,13 +233,14 @@ export function useProjectFields() {
   });
 }
 
-export function useProjectKnowledge(id: string) {
+export function useProjectKnowledge(id: string, enabled = true) {
   return useQuery({
     queryKey: [...key, id, "knowledge"],
     queryFn: () =>
       apiFetch<{ pages: ProjectPage[] }>(
         `/projects/${encodeURIComponent(id)}/knowledge`,
       ),
+    enabled,
   });
 }
 

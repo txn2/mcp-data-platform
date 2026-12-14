@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/script"
+	"github.com/txn2/mcp-data-platform/pkg/semantic"
 )
 
 // summaries answers source summaries from a table, as the store does
@@ -55,11 +56,19 @@ func (l handlerList) List(_ context.Context, f scripthandler.Filter) ([]scriptha
 
 type datasets map[string]*catalog.Dataset
 
-func (d datasets) GetDataset(_ context.Context, ref catalog.Ref) (*catalog.Dataset, error) {
-	if ds, ok := d[ref.String()]; ok {
-		return ds, nil
+// Current answers a retired entry with its live one where reach allows it, and
+// without its description where it does not, as catalogcopies does.
+func (d datasets) Current(_ context.Context, ref catalog.Ref, reach func(string) bool) (*catalog.Dataset, *semantic.RetiredCopy, error) {
+	ds, ok := d[ref.String()]
+	switch {
+	case !ok:
+		return nil, nil, errGone
+	case ds.RemovedAt == nil:
+		return ds, nil, nil
+	case reach(ordersRef):
+		return d[ordersRef], &semantic.RetiredCopy{LiveReference: ordersRef}, nil
 	}
-	return nil, errGone
+	return &catalog.Dataset{Name: ds.Name}, &semantic.RetiredCopy{Withheld: true}, nil
 }
 
 type tablesRead map[string][]string
@@ -187,4 +196,33 @@ func TestUses_FromWhatThePlatformRecords(t *testing.T) {
 	none, err := u.Uses(context.Background(), project.Actor{}, []project.Item{{Kind: project.KindSite, ID: "web"}})
 	require.NoError(t, err)
 	assert.Empty(t, none)
+}
+
+// TestItems_RetiredTable: a project's retired table shows its live entry's
+// description to a reader who reaches it, and no description to one who does
+// not (#3039).
+func TestItems_RetiredTable(t *testing.T) {
+	const retiredRef = "mcp:dataset:(trino,analytics,hive.sales.orders)"
+	it := sourcesResolver()
+	gone := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	it.catalog = datasets{
+		ordersRef:  {Name: "orders", Aspects: catalog.Aspects{Description: "Every order"}},
+		retiredRef: {Name: "orders", RemovedAt: &gone, Aspects: catalog.Aspects{Description: "Old words"}},
+	}
+	both := connLister{{Name: "warehouse", Kind: "trino"}, {Name: "analytics", Kind: "trino"}}
+	for name, tc := range map[string]struct {
+		conns connLister
+		want  string
+	}{
+		"reaches the live entry": {both, "Every order"},
+		"does not reach it":      {both[1:], ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			it.conns = tc.conns
+			got, ok := it.one(context.Background(), project.Actor{Email: "sam@example.com"}, project.KindDataset, retiredRef)
+			require.True(t, ok)
+			assert.Equal(t, tc.want, got.Facts["description"])
+			assert.Equal(t, "analytics", got.Facts["connection"])
+		})
+	}
 }

@@ -1,5 +1,6 @@
 import { useRunPosts, type RunPost } from "@/api/portal/hooks/channels";
 import { StatusBadge } from "@/components/cards/StatusBadge";
+import { RunMessage } from "./RunMessage";
 
 // STATUS_VARIANT tints a post's delivery: delivered, given up on, or waiting.
 const STATUS_VARIANT: Record<RunPost["status"], "success" | "error" | "neutral"> = {
@@ -8,14 +9,36 @@ const STATUS_VARIANT: Record<RunPost["status"], "success" | "error" | "neutral">
   queued: "neutral",
 };
 
-// ScriptRunPosts lists what a run posted to notification channels with
-// platform.notify and platform.publish (#1723), and whether each arrived. A
+// ScriptRunPosts lists what a run posted to notification channels, and sent to
+// people by name (#3044), with platform.notify and platform.publish (#1723),
+// and whether each arrived. A
 // run that posted nothing shows nothing: most runs post nothing, and a line
 // saying so under every run would be noise.
-export function ScriptRunPosts({ scriptId, runId }: { scriptId: string; runId: string }) {
+export function ScriptRunPosts({
+  scriptId,
+  runId,
+  onNavigate,
+}: {
+  scriptId: string;
+  runId: string;
+  onNavigate: (path: string) => void;
+}) {
   const { data } = useRunPosts(scriptId, runId);
-  const posts = data?.posts ?? [];
-  if (posts.length === 0) return null;
+  const all = data?.posts ?? [];
+  const posts = all.filter((p) => !p.recipients);
+  return (
+    <>
+      {all
+        .filter((p) => p.recipients)
+        .map((p) => (
+          <RunMessage key={p.queued_at} post={p} onNavigate={onNavigate} />
+        ))}
+      {posts.length > 0 && <ChannelPosts posts={posts} />}
+    </>
+  );
+}
+
+function ChannelPosts({ posts }: { posts: RunPost[] }) {
   return (
     <ul className="space-y-1 text-xs" data-testid="run-posts">
       {posts.map((p) => (

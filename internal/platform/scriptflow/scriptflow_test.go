@@ -311,6 +311,28 @@ platform.execute("DELETE FROM scratch.s.t", connection=run.params["c"])
 	assert.True(t, nodeByTitle(t, g, "Write {").Computed, "a computed connection is shown as computed")
 }
 
+// A message to people is drawn with who it is for (#3044).
+func TestDerive_AMessageToPeople(t *testing.T) {
+	g := deriveGraph(`
+platform.notify(people="dana@example.com", title="Loaded")
+platform.notify(people=["a@example.com", "Sam Lee"], title="List")
+platform.publish(people=["a@example.com", run.params["who"]], name="Weekly")
+platform.publish(people=run.params["team"], name="Team")
+`)
+	require.True(t, g.OK, "%+v", g.Findings)
+	assert.Equal(t, "Loaded", nodeByTitle(t, g, "Notify dana@example.com").Subtitle)
+	two := nodeByTitle(t, g, "Notify a@example.com, Sam Lee")
+	assert.Equal(t, "List", two.Subtitle)
+	assert.False(t, two.Computed)
+	byName := map[string]Node{}
+	for _, n := range g.Nodes {
+		byName[n.Subtitle] = n
+	}
+	assert.True(t, byName["Weekly"].Computed)
+	assert.Contains(t, byName["Weekly"].Title, "Send to a@example.com, ")
+	assert.True(t, byName["Team"].Computed)
+}
+
 func TestDerive_MemberCards(t *testing.T) {
 	g := deriveGraph(`
 rows = platform.query("SELECT 1", connection="trino")

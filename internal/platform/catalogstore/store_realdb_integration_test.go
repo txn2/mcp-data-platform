@@ -539,3 +539,29 @@ func TestStore_CheckedWrite_RealDB(t *testing.T) {
 	assert.Empty(t, got.Aspects.Description, "nothing in a refused write lands")
 	assert.Equal(t, []string{"pii"}, got.Aspects.Tags)
 }
+
+// A table's live copies are the entries its connections still see, and a
+// retired one sorts after them by path (#3039).
+func TestStore_LiveCopies_RealDB(t *testing.T) {
+	ctx := context.Background()
+	s := New(testdb.New(t))
+	put := func(connection string) catalog.Ref {
+		ref := catalog.DatasetRef("trino", connection, "hive", "sales", "orders")
+		_, err := s.PutDataset(ctx, catalog.DatasetInput{Ref: ref, Type: catalog.DatasetTable, Columns: []catalog.ColumnInput{{Name: "id"}}})
+		require.NoError(t, err)
+		return ref
+	}
+	retired, live, other := put("analytics"), put("warehouse"), put("lakehouse")
+	require.NoError(t, s.MarkDatasetRemoved(ctx, retired))
+
+	refs, err := s.LiveCopies(ctx, "trino", "hive.sales.orders", []string{"analytics", "warehouse"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{live.String()}, refs, "not the retired one, and not one on a connection not asked for")
+	refs, err = s.LiveCopies(ctx, "trino", "hive.sales.orders", []string{"analytics"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, refs)
+
+	refs, err = s.DatasetsByPath(ctx, "trino", "hive.sales.orders")
+	require.NoError(t, err)
+	assert.Equal(t, []string{other.String(), live.String(), retired.String()}, refs)
+}

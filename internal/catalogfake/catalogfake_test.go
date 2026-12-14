@@ -284,3 +284,21 @@ func TestDefinitionsListUsesAndDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, levels)
 }
+
+// A retired dataset is no live copy, and sorts after the live ones at its path.
+func TestLiveCopiesLeaveOutTheRetired(t *testing.T) {
+	ctx := context.Background()
+	f := New()
+	old := f.AddDataset("a", "c.s.t")
+	live := f.AddDataset("b", "c.s.t")
+	f.AddDataset("elsewhere", "c.s.t")
+	require.NoError(t, f.MarkDatasetRemoved(ctx, old))
+
+	got, err := f.LiveCopies(ctx, old.ConnectionKind, "c.s.t", []string{"a", "b"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{live.String()}, got)
+	all, err := f.DatasetsByPath(ctx, old.ConnectionKind, "c.s.t")
+	require.NoError(t, err)
+	require.Len(t, all, 3)
+	assert.Equal(t, old.String(), all[2])
+}

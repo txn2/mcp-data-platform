@@ -92,6 +92,13 @@ type Persona struct {
 	// action refuses. An administrator shares whatever the persona says.
 	AllowSharing *bool `json:"allow_sharing,omitempty" yaml:"allow_sharing,omitempty"`
 
+	// MessagePeople lets the people signed in under this persona send messages
+	// and reports to other users by name, from a session or an automation
+	// (#3044). Off unless set; read it through MessagingAllowed. An
+	// administrator may whatever the persona says, and an external persona
+	// never may.
+	MessagePeople bool `json:"message_people,omitempty" yaml:"message_people,omitempty"`
+
 	// Source indicates where this persona was loaded from at runtime.
 	// Values: "file" (YAML config), "database" (DB-managed), "both" (file
 	// with DB override). This is runtime metadata — not persisted.
@@ -313,4 +320,10 @@ func (p *Persona) SharingAllowed() bool {
 		return false
 	}
 	return p == nil || p.AllowSharing == nil || *p.AllowSharing
+}
+
+// MessagingAllowed reports whether the persona's people may message others by
+// name (#3044). No persona, and an external one, may not.
+func (p *Persona) MessagingAllowed() bool {
+	return p != nil && !p.External && p.MessagePeople
 }

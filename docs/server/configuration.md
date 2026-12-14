@@ -912,6 +912,7 @@ notifications:
   enabled: true             # default: on when a database is available
   digest_hour_utc: 13       # UTC hour daily digests are sent
   inbox_retention_days: 90  # how long a person's notifications stay in their Inbox
+  people_per_hour: 100      # how many people one person's messages may reach in an hour
 ```
 
 | Field | Type | Default | Description |
@@ -919,6 +920,7 @@ notifications:
 | `enabled` | bool | `true` | Enable email notifications. Set `false` to disable enqueue and delivery entirely. |
 | `digest_hour_utc` | int | `13` | UTC hour of day (0-23) at which daily-digest emails are scheduled. Out-of-range values fall back to the default. |
 | `inbox_retention_days` | int | `90` | How long a notification addressed to a person is kept in their Inbox, emailed or not (#2906). Unset or below one day is 90. A channel's posts keep the 30-day delivery retention. |
+| `people_per_hour` | int | `100` | How many people one person's messages to others by name may reach in an hour, their automations' messages included, counted across replicas (#3044). A message past it reaches nobody. Unset or below one is 100. |
 
 !!! note "Requires database"
     Email notifications require `database.dsn`. The SMTP connection itself
@@ -1273,7 +1275,7 @@ workflow:
 A hard gate on the SQL tools (`trino_query`, `trino_execute`, `trino_export`) that refuses a statement against a table whose columns the agent has not read. A search hit names a table and describes it but does not list its columns, so an agent that goes from a search hit straight to SQL writes the column names it expects. A wrong guess fails; a guess that happens to name a real column (filtering on `id` when the record id is `p_id`) returns rows that look right and are wrong, and nothing reports it.
 
 - The first statement against an unread table is refused with a `SCHEMA_REQUIRED` error before it runs. The refusal lists every such table's columns and types, with the column comments and the catalog's column descriptions and glossary terms, so the agent can correct the statement without another call. Delivering the schema counts as reading it: the same statement sent again runs. The refusal's hint says how to avoid it next time: read a table's columns before the first SQL on it, with `trino_describe_table` or by fetching its `mcp:dataset` reference (#2810).
-- A table's schema has been read after `trino_describe_table` of the table, `fetch` of its `mcp:dataset` reference, a `DESCRIBE` or `SHOW COLUMNS` statement, a successful `SELECT *` of it, or a refusal or failure that delivered its columns.
+- A table's schema has been read after `trino_describe_table` of the table, `fetch` of its `mcp:dataset` reference, a `DESCRIBE` or `SHOW COLUMNS` statement, a successful `SELECT *` of it, or a refusal or failure that delivered its columns. A read counts on every connection to the same Trino, told by the connections' configured host and port, so a table described through one connection is not refused on another (#3040). A table of the same name on a different Trino is a different table and is read on its own.
 - A statement that names no column of the one table it reads runs without the table having been read (#2810): `SELECT *` or `SELECT count(*)` from one table, with at most an alias and `OFFSET`, `LIMIT` or `FETCH FIRST|NEXT n ROWS ONLY` after it. A successful `SELECT *` counts as the read, since its result names every column; `count(*)` names none and does not, so the next statement on the table that names a column is refused as before. Either shape with a `WHERE`, a join, a grouping, an ordering or a second table is an ordinary statement.
 - A statement other than those two shapes that fails because Trino has no catalog of the name it used (`Catalog '<x>' not found` or `does not exist`), where `<x>` is the name of a connection whose catalog is called something else, comes back with a sentence naming the catalog that connection reads and telling the agent to put the catalog in the SQL and the connection in the `connection` argument (#2812).
 - A statement that fails because a column or a type is wrong (Trino's `COLUMN_NOT_FOUND`, `TYPE_MISMATCH`, `AMBIGUOUS_NAME`, `MISSING_COLUMN_NAME`, `INVALID_COLUMN_REFERENCE` or `FUNCTION_NOT_FOUND`) comes back with the columns of each table it names. A timeout, an access denial or an outage comes back unchanged. This holds with `require_schema: false` too.
@@ -1471,6 +1473,7 @@ personas:
 | `<name>.service_account` | bool | `false` | The persona an automated caller signs in under. Never set together with `external` (#1980, #2257) |
 | `<name>.hide_automations` | bool | `false` | Replaced by `portal.automations`; still read as `portal.automations: false` when the block does not set `automations` (#2109, #2225) |
 | `<name>.allow_sharing` | bool | `true` | `false` withholds sharing from this persona: no Share action in the portal, and every share-creating route and tool action refuses. Administrators can always share (#2241) |
+| `<name>.message_people` | bool | `false` | `true` lets this persona's people send messages and reports to others by name, with `notify` or an automation (#3044). Administrators always can; an external persona never can |
 
 !!! warning "No persona means no access"
     A caller whose roles match no persona has **no access at all**: tool calls resolve to the built-in deny-all persona and are refused, the portal answers `403` with a branded page, and the managed-resources API refuses the request. There is no fallback persona, so every user who should reach anything needs a role one of your personas lists.
@@ -1960,6 +1963,7 @@ webhooks:
     batch: 4
     retry_backoff: 1m
     retention_every: 10m
+    delete_delay: 1h
     expired_window_retention_days: 90
     telemetry_retention_days: 14
 ```
@@ -1979,6 +1983,7 @@ webhooks:
 | `compactor.batch` | int | `4` | Windows one pass claims. |
 | `compactor.retry_backoff` | duration | `1m` | How long a failed window is held back, times its attempts, at most an hour. |
 | `compactor.retention_every` | duration | `10m` | How often retention runs. |
+| `compactor.delete_delay` | duration | `1h` | How long a window's files are kept after retention takes it out of the table, so a query already running finishes (#3037). Keep it at least as long as the longest query allowed: a value under the platform's own limits is logged at startup as `webhook_delete_delay_short`. `0` uses the default. See [Queries that are running](webhooks.md#queries-that-are-running). |
 | `compactor.rollup_check_every`, `compactor.rollup_delete_delay` | duration | none | Not read (#2140). They paced the v1.146.1 merge of the open window, which is gone; a configuration that sets them still starts and logs `deprecated_key`. See [Inbound Webhooks](webhooks.md#reading-the-open-window). |
 | `compactor.expired_window_retention_days` | int | `90` | How long the record of an expired window is kept once its partition, file and raw segments are gone. `0` uses the default; a negative value keeps them for as long as their source exists. |
 | `compactor.telemetry_retention_days` | int | `14` | How long the Webhooks page's history is kept (#2150): request counts by outcome and HTTP status, acknowledgement latency, each receiver's minutes and the compaction runs, per minute for 48 hours and per hour after. `0` uses the default. |

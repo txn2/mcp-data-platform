@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -331,6 +332,65 @@ func TestProjects_Knowledge(t *testing.T) {
 	_, err = svc.ReadPage(ctx, priya, p.ID, "kp_other")
 	assert.ErrorContains(t, err, "has no page")
 }
+
+// TestProjects_APageIsPlacedUnderTheProjectsOwn: a parent in another project
+// and one that does not exist are refused in the same words (#3048).
+func TestProjects_APageIsPlacedUnderTheProjectsOwn(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := fixture()
+	mine, _ := svc.Create(ctx, priya, CreateInput{Name: "Mine"})
+	other, _ := svc.Create(ctx, sam, CreateInput{Name: "Other"})
+	theirs, err := svc.AddPage(ctx, sam, other.ID, PageInput{Title: "Private plan"})
+	require.NoError(t, err)
+
+	said := map[string]bool{}
+	for _, parent := range []string{theirs, "kp_none"} {
+		_, err := svc.AddPage(ctx, priya, mine.ID, PageInput{Title: "Under", ParentPageID: parent})
+		var no *RefusedError
+		require.ErrorAs(t, err, &no)
+		assert.NotContains(t, err.Error(), parent)
+		said[err.Error()] = true
+	}
+	assert.Len(t, said, 1, "one answer for both")
+
+	pages, err := svc.Knowledge(ctx, priya, mine.ID)
+	require.NoError(t, err)
+	assert.Len(t, pages, 1, "only the brief")
+}
+
+// TestProjects_AddPageRefusals: what stops a page being added, each said.
+func TestProjects_AddPageRefusals(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := fixture()
+	p, _ := svc.Create(ctx, priya, CreateInput{Name: "P"})
+
+	_, err := svc.AddPage(ctx, sam, p.ID, PageInput{Title: "Plan"})
+	require.ErrorIs(t, err, ErrNotFound, "a project the caller is not on is not there")
+	_, err = svc.AddPage(ctx, priya, p.ID, PageInput{Title: "  "})
+	require.ErrorContains(t, err, "a page has a title")
+
+	store := svc.Pages
+	svc.Pages = failingPages{store}
+	_, err = svc.AddPage(ctx, priya, p.ID, PageInput{Title: "Plan"})
+	require.ErrorIs(t, err, errPages)
+	_, err = svc.AddPage(ctx, priya, p.ID, PageInput{Title: "Plan", ParentPageID: "kp_1"})
+	require.ErrorIs(t, err, errPages, "a parent that cannot be checked is not assumed")
+
+	svc.Pages = nil
+	_, err = svc.AddPage(ctx, priya, p.ID, PageInput{Title: "Plan"})
+	require.ErrorContains(t, err, "keeps no knowledge pages")
+}
+
+var errPages = errors.New("the page store is down")
+
+// failingPages is a page store that answers nothing.
+type failingPages struct{ Pages }
+
+func (failingPages) Create(context.Context, string, PageInput, string) (string, error) {
+	return "", errPages
+}
+
+func (failingPages) List(context.Context, string) ([]Page, error) { return nil, errPages }
 
 func TestReach(t *testing.T) {
 	ctx := context.Background()

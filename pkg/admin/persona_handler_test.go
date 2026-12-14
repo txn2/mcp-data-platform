@@ -1418,7 +1418,7 @@ func TestPersonaRefusesAnExternalAdministrator(t *testing.T) {
 func TestPersonaDetailKeepsTheStoredPortal(t *testing.T) {
 	off := false
 	p := &persona.Persona{
-		Name: "vendors", External: true, AllowSharing: nil,
+		Name: "vendors", External: true, AllowSharing: nil, MessagePeople: true,
 		Portal: &persona.PortalAccess{Knowledge: persona.PortalWrite, Feedback: &off},
 	}
 	d := toPersonaDetail(p, nil)
@@ -1427,6 +1427,7 @@ func TestPersonaDetailKeepsTheStoredPortal(t *testing.T) {
 	assert.Contains(t, d.CappedByExternal, "knowledge")
 	assert.NotContains(t, d.CappedByExternal, "feedback")
 	assert.True(t, d.AllowSharing, "the stored choice; External overrides it without changing it")
+	assert.True(t, d.MessagePeople, "the stored choice, kept the same way")
 
 	raw, err := json.Marshal(toPersonaDetail(&persona.Persona{Name: "staff"}, nil))
 	require.NoError(t, err)

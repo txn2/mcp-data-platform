@@ -1,10 +1,12 @@
 package webhookapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -356,4 +358,17 @@ func TestGet_PostgresSourceCarriesItsListener(t *testing.T) {
 	svc.listErr = errors.New("db down")
 	rec = do(mux, http.MethodGet, "/api/v1/admin/webhooks/sources/orders-outbox", "")
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+}
+
+// The answer to an unexpected failure says to read the server log, so the log
+// holds the cause, on one line whatever the cause repeats.
+func TestUnexpectedFailureIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	mux := newMux(&fakeService{err: errors.New("deleting the source's folders\nforged"), sources: map[string]whsource.Source{"esp": stored}})
+	require.Equal(t, http.StatusInternalServerError, do(mux, http.MethodDelete, base+"/esp", "").Code)
+	assert.Contains(t, buf.String(), "deleting the source's folders")
+	assert.Equal(t, 1, strings.Count(buf.String(), "\n"))
 }

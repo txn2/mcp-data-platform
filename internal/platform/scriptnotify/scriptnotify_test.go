@@ -78,7 +78,7 @@ func TestSend_Refusals(t *testing.T) {
 		`notify(channel="ops", title="t", attachments=[len])`: "attachments must be strings and dicts",
 		`notify(channel="ops", title="t", data=len)`:          "data must be JSON-shaped",
 		`notify(channel="ops", title="t", repeat_after=3600)`: "repeat_after",
-		`notify(channel="ops")`:                               "missing argument for title",
+		`notify(channel="ops")`:                               "title is empty",
 	}
 	for src, want := range cases {
 		if _, err := call(t, src); err == nil || !strings.Contains(err.Error(), want) {
@@ -99,7 +99,7 @@ func TestPublish(t *testing.T) {
 	for src, msg := range map[string]string{
 		`publish(channel="", name="x")`:   "channel is empty",
 		`publish(channel="ops", name="")`: "name is empty",
-		`publish(channel="ops")`:          "missing argument for name",
+		`publish(channel="ops")`:          "name is empty",
 	} {
 		if _, err := call(t, src); err == nil || !strings.Contains(err.Error(), msg) {
 			t.Errorf("%s: err = %v", src, err)

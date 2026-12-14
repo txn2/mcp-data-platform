@@ -428,9 +428,9 @@ func (s *Store) alertWindows(ctx context.Context, get func(string) *SourceReadin
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT source,
 		        MIN(window_start + make_interval(secs => window_seconds))
-		            FILTER (WHERE generation <> compacted_generation AND expired_at IS NULL),
-		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND expired_at IS NULL AND last_error <> ''),
-		        COALESCE(MAX(last_error) FILTER (WHERE generation <> compacted_generation AND expired_at IS NULL), ''),
+		            FILTER (WHERE generation <> compacted_generation AND expired_at IS NULL AND unregistered_at IS NULL),
+		        COUNT(*) FILTER (WHERE generation <> compacted_generation AND expired_at IS NULL AND unregistered_at IS NULL AND last_error <> ''),
+		        COALESCE(MAX(last_error) FILTER (WHERE generation <> compacted_generation AND expired_at IS NULL AND unregistered_at IS NULL), ''),
 		        MAX(last_segment_at)
 		   FROM webhook_windows GROUP BY source`)
 	if err != nil {

@@ -194,6 +194,14 @@ def main():
     print(asset["pages_fetched"], asset["stopped_by"])
 ```
 
+An API that pages by a field of its request body, as a POST search does, is
+walked the same way with `"in": "body"` in the block.
+
+`"select"` keeps a script from holding what it does not read: a JMESPath
+expression such as `"data[].{id: id, name: name}"`, applied on the server to
+the response, or to each page of a walk. See [Selecting fields from a
+response](../server/api-gateway.md#selecting-fields-from-a-response).
+
 See [Walking a paginated
 operation](../server/api-gateway.md#walking-a-paginated-operation) for how the
 next page is found and where the walk stops.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -69,6 +70,13 @@ func (m *memStore) List(context.Context) ([]application.Application, error) {
 		out = append(out, *a)
 	}
 	return out, nil
+}
+
+func (m *memStore) Page(ctx context.Context, limit, offset int) ([]application.Application, int, error) {
+	all, err := m.List(ctx)
+	slices.SortFunc(all, func(a, b application.Application) int { return strings.Compare(a.Name, b.Name) })
+	from := min(offset, len(all))
+	return all[from:min(from+limit, len(all))], len(all), err
 }
 
 func (m *memStore) Update(_ context.Context, a *application.Application) error {

@@ -8664,6 +8664,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/knowledge/insights/{id}/candidate-pages": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns up to three knowledge pages the insight is closest to, best first, each with its version, its size and the key of the section the insight would change, and those sections with their heading and text (#3042). Only pages the caller can read are listed. Both lists are empty when no page looks related or no embedding provider is configured.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Knowledge"
+                ],
+                "summary": "List the pages an insight could change",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Insight ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/insightpageshttp.Answer"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/knowledge/insights/{id}/status": {
             "put": {
                 "security": [
@@ -14518,7 +14567,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Applies on every replica without a restart. A pages domain holding the portal's own host, or under its session cookie's domain, is refused.",
+                "description": "Applies on every replica without a restart. A pages domain holding the portal's own host, or under its session cookie's domain, is refused, and so are DNS instructions over 4,000 characters (#3045). A save that leaves dns_instructions out keeps what is saved, and an empty one clears it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16610,7 +16659,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in ` + "`" + `status` + "`" + ` inside the body — a 404 from the upstream arrives as HTTP 200 with ` + "`" + `\"status\": 404` + "`" + `. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (` + "`" + `tools.result_budget` + "`" + `); the only size limit it meets is the connection's ` + "`" + `max_response_bytes` + "`" + `, and a response past it fails with 413 rather than arriving cut.\n\nA ` + "`" + `connection` + "`" + ` key in the body is ignored; the connection is taken from the URL. ` + "`" + `operation_id` + "`" + `, ` + "`" + `path_params` + "`" + `, ` + "`" + `spec` + "`" + ` and ` + "`" + `decode` + "`" + ` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
+                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in ` + "`" + `status` + "`" + ` inside the body — a 404 from the upstream arrives as HTTP 200 with ` + "`" + `\"status\": 404` + "`" + `. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (` + "`" + `tools.result_budget` + "`" + `); the only size limit it meets is the connection's ` + "`" + `max_response_bytes` + "`" + `, and a response past it fails with 413 rather than arriving cut.\n\n` + "`" + `select` + "`" + ` is a JMESPath expression applied to the parsed body of a 2xx answer: ` + "`" + `body` + "`" + ` is then what it gives, ` + "`" + `body_bytes` + "`" + ` the size read and ` + "`" + `selected_bytes` + "`" + ` the size kept. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.\n\nA ` + "`" + `connection` + "`" + ` key in the body is ignored; the connection is taken from the URL. ` + "`" + `operation_id` + "`" + `, ` + "`" + `path_params` + "`" + `, ` + "`" + `spec` + "`" + ` and ` + "`" + `decode` + "`" + ` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16647,7 +16696,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Request failed validation, or paginate was set on a raw route",
+                        "description": "Request failed validation, or select could not be applied",
                         "schema": {
                             "$ref": "#/definitions/gatewayhttp.errorEnvelope"
                         }
@@ -16719,7 +16768,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Same call as /invoke, but the upstream body is streamed straight to the client instead of being buffered into a JSON envelope (issue #535). Use it for large or binary bodies.\n\nUnlike /invoke, this route puts the UPSTREAM's status code on the HTTP status line, because the response is committed the moment the first byte is streamed. The platform-level codes below apply only to a call that fails before any byte is sent.\n\nForwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served ` + "`" + `private` + "`" + `.\n\n` + "`" + `paginate` + "`" + ` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream.",
+                "description": "Same call as /invoke, but the upstream body is streamed straight to the client instead of being buffered into a JSON envelope (issue #535). Use it for large or binary bodies.\n\nUnlike /invoke, this route puts the UPSTREAM's status code on the HTTP status line, because the response is committed the moment the first byte is streamed. The platform-level codes below apply only to a call that fails before any byte is sent.\n\nForwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served ` + "`" + `private` + "`" + `.\n\n` + "`" + `paginate` + "`" + ` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. ` + "`" + `select` + "`" + ` is refused too: the body is not read here.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16756,7 +16805,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Request failed validation, or paginate was set",
+                        "description": "Request failed validation, or paginate or select was set",
                         "schema": {
                             "$ref": "#/definitions/gatewayhttp.errorEnvelope"
                         }
@@ -17444,7 +17493,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every application on the deployment, by name, without parts, each with counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.",
+                "description": "The applications on the deployment, by name, a page at a time. total is how many there are in all; ask again with offset advanced by the number returned until offset reaches it. Each carries part_count, how many parts it has, and not the parts themselves, which GET /portal/applications/{app} returns, and counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.",
                 "produces": [
                     "application/json"
                 ],
@@ -17452,11 +17501,35 @@ const docTemplate = `{
                     "Applications"
                 ],
                 "summary": "List applications",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 100,
+                        "description": "How many applications to return, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "How many applications to skip, by name",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/apphttp.listResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "limit or offset is not a whole number, or is negative",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "401": {
@@ -24430,7 +24503,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a dataset with its columns and every aspect of their curation, the lineage edges within three hops either way whose far end the caller's persona reaches, and the names of the glossary terms and domain its curation refers to. A dataset on a connection the persona does not reach is not found.",
+                "description": "Returns a dataset with its columns and every aspect of their curation, the lineage edges within three hops either way whose far end the caller's persona reaches, and the names of the glossary terms and domain its curation refers to. A dataset its connection no longer sees carries removed_at and, when another connection to the same engine that the persona reaches still sees the table, live_reference. A dataset on a connection the persona does not reach is not found.",
                 "produces": [
                     "application/json"
                 ],
@@ -29154,7 +29227,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, account)",
+                        "description": "Filter by category (share, comment, mention, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -33881,14 +33954,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the posts a run made with platform.notify and platform.publish, oldest first: the channel, the title, when it was queued, and whether it was delivered. A post held back by its key's repeat window was never queued and is not listed. Readable by the script's owner, an administrator, and whoever requested the run.",
+                "description": "Returns the posts a run made with platform.notify and platform.publish, oldest first: the channel, the title, when it was queued, and whether it was delivered. A message to people has no channel: recipients lists each person, their email and their access to the asset it published, and not_sent the people it named and did not reach. A post held back by its key's repeat window was never queued and is not listed. Readable by the script's owner, an administrator, and whoever requested the run.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Scripts"
                 ],
-                "summary": "List what a script run posted to channels",
+                "summary": "List what a script run posted to channels and people",
                 "parameters": [
                     {
                         "type": "string",
@@ -44398,6 +44471,11 @@ const docTemplate = `{
                     "type": "boolean",
                     "example": false
                 },
+                "message_people": {
+                    "description": "MessagePeople lets the persona's people send messages and reports to\nother users by name, from the assistant or an automation; an\nadministrator always can, an external persona never can. Absent is\nfalse, which refuses it (#3044).",
+                    "type": "boolean",
+                    "example": false
+                },
                 "name": {
                     "type": "string",
                     "example": "viewer"
@@ -44530,6 +44608,11 @@ const docTemplate = `{
                 },
                 "external": {
                     "description": "External marks the persona for people outside the organization, whose\naccounts the platform creates (#2092).",
+                    "type": "boolean",
+                    "example": false
+                },
+                "message_people": {
+                    "description": "MessagePeople lets the persona's people send messages and reports to\nother users by name, from the assistant or an automation (#3044).",
                     "type": "boolean",
                     "example": false
                 },
@@ -45641,6 +45724,10 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {}
                 },
+                "select": {
+                    "description": "Select is a JMESPath expression applied to the parsed body of a 2xx\nanswer, or to each page of a walk, before the result is fitted (#3014).",
+                    "type": "string"
+                },
                 "spec": {
                     "type": "string"
                 },
@@ -45725,6 +45812,10 @@ const docTemplate = `{
                     "description": "RetryAfterSeconds is how long the upstream asked to be left alone, when\nit said; zero when it did not.",
                     "type": "integer"
                 },
+                "selected_bytes": {
+                    "description": "SelectedBytes is the size of what select left of the body, as compact\nJSON. Absent when select was not sent or not applied: an answer that is\nnot a 2xx, and one the read cap cut, are returned as they are.",
+                    "type": "integer"
+                },
                 "status": {
                     "type": "integer"
                 },
@@ -45753,8 +45844,16 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "cursor_param": {
-                    "description": "CursorParam is the query parameter a body cursor (next_cursor,\nnextPageToken, ...) is sent back as. A cursor signal on a page that\nnames no CursorParam and no PageParam fails the walk.",
+                    "description": "CursorParam is the parameter a body cursor (next_cursor,\nnextPageToken, ...) is sent back as. A cursor signal on a page that\nnames no CursorParam and no PageParam fails the walk.",
                     "type": "string"
+                },
+                "in": {
+                    "description": "In is where CursorParam and PageParam are: \"query\" (the default), or\n\"body\" for an operation that pages by a field of its JSON request body\n(#3004), where a dotted name reaches a nested field.",
+                    "type": "string",
+                    "enum": [
+                        "query",
+                        "body"
+                    ]
                 },
                 "items": {
                     "description": "Items is the key of the array merged across pages (\"data\", \"items\",\n\"results\", \"value\"), a dotted path to a nested one (\"result.items\"),\nor \"$\" when the page body is the array. Required: guessing the key\nis how a merged result silently becomes a list of envelopes.",
@@ -45765,7 +45864,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "page_param": {
-                    "description": "PageParam is the query parameter advanced when a page carries no\nnext signal (?page=N, ?offset=N). Its starting value must be present\nin query_params; the first page is requested exactly as given.",
+                    "description": "PageParam is the parameter advanced when a page carries no next signal\n(?page=N, ?offset=N). Its starting value must be present where In says;\nthe first page is requested exactly as given.",
                     "type": "string"
                 },
                 "page_step": {
@@ -48155,11 +48254,13 @@ const docTemplate = `{
                 "applications": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/appsvc.Listed"
+                        "$ref": "#/definitions/applisting.Listed"
                     }
                 },
                 "total": {
-                    "type": "integer"
+                    "description": "Total is how many applications there are in all.",
+                    "type": "integer",
+                    "example": 30
                 }
             }
         },
@@ -48712,6 +48813,116 @@ const docTemplate = `{
                 }
             }
         },
+        "applisting.Counts": {
+            "type": "object",
+            "properties": {
+                "blocking": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "known": {
+                    "description": "Known is false when the status, or where a schema's migrations stand,\ncould not be read in time: a zero then says nothing.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "migrations": {
+                    "description": "Migrations is each environment's pending migrations, in promotion order;\nempty for an application holding no schema.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/applisting.PendingMigrations"
+                    }
+                },
+                "problems": {
+                    "description": "Problems are the status's problems, and Blocking the findings that\nwould refuse a release.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "unreleased": {
+                    "description": "Unreleased is the parts with a version newer than the release's.",
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
+        "applisting.Listed": {
+            "type": "object",
+            "properties": {
+                "connection": {
+                    "type": "string",
+                    "example": "orders"
+                },
+                "contract_version": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "counts": {
+                    "$ref": "#/definitions/applisting.Counts"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "current_release": {
+                    "description": "CurrentRelease is the number of the release in force, 0 before the first.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "description": {
+                    "type": "string",
+                    "example": "The storefront, its API and its orders"
+                },
+                "environments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/application.Environment"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "example": "app_01J9..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "shop"
+                },
+                "owner_email": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "part_count": {
+                    "description": "PartCount is how many parts it has, its schema included.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "schema": {
+                    "type": "string",
+                    "example": "shop"
+                },
+                "schema_adopted_version": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "applisting.PendingMigrations": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "pending": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "appprepare.Counts": {
             "type": "object",
             "properties": {
@@ -49219,37 +49430,6 @@ const docTemplate = `{
                 }
             }
         },
-        "appsvc.Counts": {
-            "type": "object",
-            "properties": {
-                "blocking": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "known": {
-                    "description": "Known is false when the status, or where a schema's migrations stand,\ncould not be read in time: a zero then says nothing.",
-                    "type": "boolean",
-                    "example": true
-                },
-                "migrations": {
-                    "description": "Migrations is each environment's pending migrations, in promotion order;\nempty for an application holding no schema.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/appsvc.PendingMigrations"
-                    }
-                },
-                "problems": {
-                    "description": "Problems are the status's problems, and Blocking the findings that\nwould refuse a release.",
-                    "type": "integer",
-                    "example": 1
-                },
-                "unreleased": {
-                    "description": "Unreleased is the parts with a version newer than the release's.",
-                    "type": "integer",
-                    "example": 2
-                }
-            }
-        },
         "appsvc.EnvironmentSchema": {
             "type": "object",
             "properties": {
@@ -49279,77 +49459,6 @@ const docTemplate = `{
                     "description": "Shared names another environment running in the same schema, as every\nenvironment did before #2709; empty when the schema is its own.",
                     "type": "string",
                     "example": "prod"
-                }
-            }
-        },
-        "appsvc.Listed": {
-            "type": "object",
-            "properties": {
-                "connection": {
-                    "description": "Connection and Schema are the application database schema whose\nmigrations a release applies. Empty for an application with none.",
-                    "type": "string",
-                    "example": "orders"
-                },
-                "contract_version": {
-                    "description": "ContractVersion is the contract its front ends call (#2679), raised by\nhand when a release breaks it; 0 declares none, and every front end is\ncompatible.",
-                    "type": "integer",
-                    "example": 3
-                },
-                "counts": {
-                    "$ref": "#/definitions/appsvc.Counts"
-                },
-                "created_at": {
-                    "type": "string"
-                },
-                "created_by": {
-                    "type": "string",
-                    "example": "jane@example.com"
-                },
-                "current_release": {
-                    "description": "CurrentRelease is the number of the release in force, 0 before the\nfirst.",
-                    "type": "integer",
-                    "example": 3
-                },
-                "description": {
-                    "type": "string",
-                    "example": "The storefront, its API and its orders"
-                },
-                "environments": {
-                    "description": "Environments are where the application runs, in promotion order: a\nrelease lands in the first, a promote copies an environment's release\nto the next, and the last is what /endpoints/\u003cname\u003e and every handler\nnaming no environment run (#2696).",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.Environment"
-                    }
-                },
-                "id": {
-                    "type": "string",
-                    "example": "app_01J9..."
-                },
-                "name": {
-                    "type": "string",
-                    "example": "shop"
-                },
-                "owner_email": {
-                    "type": "string",
-                    "example": "jane@example.com"
-                },
-                "parts": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/application.Part"
-                    }
-                },
-                "schema": {
-                    "type": "string",
-                    "example": "shop"
-                },
-                "schema_adopted_version": {
-                    "description": "SchemaAdoptedVersion is the migration version the schema had applied\nwhen it was added to the application (#2539): migrations no release\napplied, which a rollback never reverts.",
-                    "type": "integer",
-                    "example": 0
-                },
-                "updated_at": {
-                    "type": "string"
                 }
             }
         },
@@ -49429,19 +49538,6 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
-                }
-            }
-        },
-        "appsvc.PendingMigrations": {
-            "type": "object",
-            "properties": {
-                "environment": {
-                    "type": "string",
-                    "example": "prod"
-                },
-                "pending": {
-                    "type": "integer",
-                    "example": 1
                 }
             }
         },
@@ -52050,6 +52146,10 @@ const docTemplate = `{
                     }
                 },
                 "id": {
+                    "type": "string"
+                },
+                "live_reference": {
+                    "description": "LiveReference is the table's live entry when this one is retired and\nthe caller's persona reaches the connection that still sees it.",
                     "type": "string"
                 },
                 "name": {
@@ -54931,6 +55031,10 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {}
                 },
+                "select": {
+                    "description": "Select is a JMESPath expression applied to the parsed body of a 2xx\nanswer, or to each page of a walk (#3014): body is then what it gives,\nand selected_bytes its size.",
+                    "type": "string"
+                },
                 "timeout_seconds": {
                     "type": "integer"
                 }
@@ -55773,6 +55877,23 @@ const docTemplate = `{
                 }
             }
         },
+        "insightpageshttp.Answer": {
+            "type": "object",
+            "properties": {
+                "candidate_pages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/knowledge.CandidatePage"
+                    }
+                },
+                "sections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/knowledge.PageSection"
+                    }
+                }
+            }
+        },
         "integration.Binding": {
             "type": "object",
             "properties": {
@@ -55978,6 +56099,41 @@ const docTemplate = `{
                 }
             }
         },
+        "knowledge.CandidatePage": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "kp_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                },
+                "score": {
+                    "type": "number",
+                    "example": 0.81
+                },
+                "section": {
+                    "description": "Section is the key of the part of the page closest to the insight, in\nthe answer's sections; absent when no part relates to it.",
+                    "type": "string",
+                    "example": "s1"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 4180
+                },
+                "slug": {
+                    "type": "string",
+                    "example": "refund-policy"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Refund policy"
+                },
+                "version": {
+                    "description": "Version is the page's current version, what page.base_version takes.",
+                    "type": "integer",
+                    "example": 7
+                }
+            }
+        },
         "knowledge.Changeset": {
             "type": "object",
             "properties": {
@@ -56088,6 +56244,37 @@ const docTemplate = `{
                 },
                 "total_pending": {
                     "type": "integer"
+                }
+            }
+        },
+        "knowledge.PageSection": {
+            "type": "object",
+            "properties": {
+                "heading": {
+                    "description": "Heading is what a patch's replace_section takes as section; \"\" for the\ntext above the page's first heading, which has none.",
+                    "type": "string",
+                    "example": "## Refund period"
+                },
+                "key": {
+                    "type": "string",
+                    "example": "s1"
+                },
+                "page_id": {
+                    "type": "string",
+                    "example": "kp_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "example": 49
+                },
+                "text": {
+                    "description": "Text is all that replace_section would replace, unless Truncated.",
+                    "type": "string",
+                    "example": "## Refund period\n\nRefunds are accepted for 14 days."
+                },
+                "truncated": {
+                    "description": "Truncated reports that Text stops before the section ends: the page is\nfetched before the section is replaced.",
+                    "type": "boolean"
                 }
             }
         },
@@ -57284,6 +57471,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "actor": {
+                    "type": "string"
+                },
+                "automation": {
+                    "description": "Automation names the automation that sent a message for Actor (#3044).",
                     "type": "string"
                 },
                 "category": {
@@ -58742,6 +58933,9 @@ const docTemplate = `{
                 "external": {
                     "type": "boolean"
                 },
+                "message_people": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string",
                     "example": "analyst"
@@ -58887,6 +59081,13 @@ const docTemplate = `{
                 },
                 "is_admin": {
                     "type": "boolean"
+                },
+                "message_people": {
+                    "type": "boolean"
+                },
+                "people_per_hour": {
+                    "description": "PeoplePerHour is how many people one person's messages may reach in an\nhour, whatever their persona (notifications.people_per_hour).",
+                    "type": "integer"
                 },
                 "portal": {
                     "$ref": "#/definitions/personaaccess.PortalSummary"
@@ -62319,10 +62520,32 @@ const docTemplate = `{
                 }
             }
         },
+        "postshttp.NotSent": {
+            "type": "object",
+            "properties": {
+                "person": {
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "they cannot open the asset"
+                }
+            }
+        },
         "postshttp.Post": {
             "type": "object",
             "properties": {
+                "asset_id": {
+                    "type": "string",
+                    "example": "ast_01"
+                },
+                "asset_version": {
+                    "type": "integer",
+                    "example": 12
+                },
                 "channel": {
+                    "description": "Channel is empty on a message to people, who are in Recipients.",
                     "type": "string",
                     "example": "ops-alerts"
                 },
@@ -62339,6 +62562,12 @@ const docTemplate = `{
                     "type": "string",
                     "example": "upstream answered HTTP 403"
                 },
+                "not_sent": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/postshttp.NotSent"
+                    }
+                },
                 "opted_out": {
                     "description": "OptedOut is how many of an email channel's recipients were not sent\nthe post because they turned email notifications off (#2743); the run\npage states it beside the deliveries.",
                     "type": "integer",
@@ -62346,6 +62575,13 @@ const docTemplate = `{
                 },
                 "queued_at": {
                     "type": "string"
+                },
+                "recipients": {
+                    "description": "Recipients are the people a message was sent to by name (#3044), and\nNotSent the ones it named and did not reach, with why. AssetID and\nAssetVersion are the asset it published. All are absent on a post to a\nchannel.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/postshttp.Recipient"
+                    }
                 },
                 "reply_to": {
                     "description": "ReplyTo is the Reply-To an email channel's post carried, and\nReplyToFrom whose it was: \"sender\" (the script's reply_to) or\n\"channel\" (the channel's default). ReplyToRefused is why the script's\nreply_to was not used, completing \"reply_to ...\", such as \"held a line\nbreak\"; it never holds the value (#2903).",
@@ -62375,6 +62611,40 @@ const docTemplate = `{
                 "title": {
                     "type": "string",
                     "example": "Orders feed is 41 minutes behind"
+                }
+            }
+        },
+        "postshttp.Recipient": {
+            "type": "object",
+            "properties": {
+                "access": {
+                    "description": "Access is held when they could already open the published asset, and\ngiven when the run gave them view access.",
+                    "type": "string",
+                    "enum": [
+                        "held",
+                        "given"
+                    ],
+                    "example": "held"
+                },
+                "email": {
+                    "description": "Email is sent, queued, daily (waiting for the daily digest), failed,\nor off (they turned message email off).",
+                    "type": "string",
+                    "enum": [
+                        "sent",
+                        "queued",
+                        "daily",
+                        "failed",
+                        "off"
+                    ],
+                    "example": "sent"
+                },
+                "error": {
+                    "type": "string",
+                    "example": "the mail server refused the address"
+                },
+                "person": {
+                    "type": "string",
+                    "example": "dana@example.com"
                 }
             }
         },
@@ -69091,6 +69361,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/siteaddr.DeploymentAddress"
                     }
+                },
+                "dns_instructions": {
+                    "description": "DNSInstructions is which DNS record a domain needs, in Markdown, as\nsaved under Admin \u003e Settings \u003e Sites (#3045); absent when none is.",
+                    "type": "string"
                 }
             }
         },
@@ -69248,6 +69522,11 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 2000
                 },
+                "dns_instructions": {
+                    "description": "DNSInstructions is which DNS record a domain needs, in Markdown, shown\nto the people who manage a site and to their agents (#3045); at most\n4,000 characters. Left out of a save keeps what is in force, and \"\"\nclears it: the file's value does not come back. Read back, it is absent\nwhen there is none.",
+                    "type": "string",
+                    "example": "For www.example.com, create a CNAME to edge.example.net."
+                },
                 "identity_private_cidrs": {
                     "description": "IdentityPrivateCIDRs are the private ranges an application's identity\nprovider may be on (#2878); nil keeps the file's value.",
                     "type": "array",
@@ -69322,6 +69601,11 @@ const docTemplate = `{
                 },
                 "decided_by": {
                     "type": "string"
+                },
+                "dns_instructions": {
+                    "description": "DNSInstructions is which DNS record the domain needs, in Markdown, as\nthe deployment's administrator wrote it (#3045). Only adding a domain\nanswers it, and it is absent when none is saved.",
+                    "type": "string",
+                    "example": "For www.example.com, create a CNAME to edge.example.net."
                 },
                 "environment": {
                     "type": "string",
@@ -70275,6 +70559,11 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 2000
                 },
+                "dns_instructions": {
+                    "description": "DNSInstructions is which DNS record a domain needs, in Markdown, shown\nto the people who manage a site and to their agents (#3045); at most\n4,000 characters. Left out of a save keeps what is in force, and \"\"\nclears it: the file's value does not come back. Read back, it is absent\nwhen there is none.",
+                    "type": "string",
+                    "example": "For www.example.com, create a CNAME to edge.example.net."
+                },
                 "identity_private_cidrs": {
                     "description": "IdentityPrivateCIDRs are the private ranges an application's identity\nprovider may be on (#2878); nil keeps the file's value.",
                     "type": "array",
@@ -70396,6 +70685,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "dns_instructions": {
+                    "description": "DNSInstructions is which DNS record a domain of this site needs, in\nMarkdown (#3045): only for someone who manages the site, on the site's\nown page and never the Sites list. Absent when none is saved.",
                     "type": "string"
                 },
                 "domains": {
@@ -70894,6 +71187,11 @@ const docTemplate = `{
                 },
                 "created_by": {
                     "type": "string"
+                },
+                "dns_instructions": {
+                    "description": "DNSInstructions is which DNS record the domain needs, in Markdown, as\nthe deployment's administrator wrote it (#3045). Only adding a domain\nanswers it, and it is absent when none is saved.",
+                    "type": "string",
+                    "example": "For www.example.com, create a CNAME to edge.example.net."
                 },
                 "environment": {
                     "type": "string",
@@ -74506,9 +74804,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "max_attachment_bytes": {
+                    "description": "MaxAttachmentBytes is the largest attachment saved. A larger one is\nlisted with its name and size.",
                     "type": "integer"
                 },
                 "max_message_bytes": {
+                    "description": "MaxMessageBytes is the largest message read whole, and the most text\nkept of one. A larger message is read by its parts: its text, then each\nattachment (#3038).",
+                    "type": "integer"
+                },
+                "max_total_bytes": {
+                    "description": "MaxTotalBytes is the most read of one message that is read by its parts.\nThe attachments that do not fit in it are listed and not saved.",
                     "type": "integer"
                 },
                 "poll_seconds": {

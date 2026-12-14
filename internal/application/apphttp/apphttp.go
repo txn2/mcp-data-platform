@@ -11,13 +11,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
+	"github.com/txn2/mcp-data-platform/internal/application/applisting"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
@@ -224,10 +227,51 @@ func (h *handler) record(r *http.Request, actor application.Actor, command strin
 	}
 }
 
-// list answers every application.
+// Paging of the list: how many applications a page holds when the request
+// does not say, and the most it may ask for.
+const (
+	defaultPage = 100
+	maxPage     = 500
+)
+
+// errPaging is a paging parameter the list cannot read, named.
+func errPaging(name, value string, least int) error {
+	return fmt.Errorf("query parameter %s is %q: it must be a whole number, %d or more", name, value, least)
+}
+
+// wholeParam is a whole-number query parameter, def when the request does not
+// carry it. One that is not a whole number of at least least is refused by
+// name, so a page never silently starts somewhere the caller did not ask.
+func wholeParam(q url.Values, name string, def, least int) (int, error) {
+	if !q.Has(name) {
+		return def, nil
+	}
+	v := q.Get(name)
+	n, err := strconv.Atoi(v)
+	if err != nil || n < least {
+		return 0, errPaging(name, v, least)
+	}
+	return n, nil
+}
+
+// paging is the page a list request asks for.
+func paging(q url.Values) (limit, offset int, err error) {
+	if limit, err = wholeParam(q, "limit", defaultPage, 1); err != nil {
+		return 0, 0, err
+	}
+	if offset, err = wholeParam(q, "offset", 0, 0); err != nil {
+		return 0, 0, err
+	}
+	return min(limit, maxPage), offset, nil
+}
+
+// list answers one page of the applications.
 //
 // @Summary      List applications
-// @Description  Every application on the deployment, by name, without parts, each with counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.
+// @Description  The applications on the deployment, by name, a page at a time. total is how many there are in all; ask again with offset advanced by the number returned until offset reaches it. Each carries part_count, how many parts it has, and not the parts themselves, which GET /portal/applications/{app} returns, and counts of what its status reports: problems, findings that would refuse a release, parts with unreleased changes and pending migrations per environment. counts.known is false when they could not be read in time. Readable by everyone signed in.
+// @Param        limit   query  integer  false  "How many applications to return, at most 500"  default(100)  minimum(1)
+// @Param        offset  query  integer  false  "How many applications to skip, by name"        default(0)    minimum(0)
+// @Failure      400  {object}  httpjson.ProblemDetail  "limit or offset is not a whole number, or is negative"
 // @Success      200  {object}  listResponse
 // @Tags         Applications
 // @Produce      json
@@ -244,8 +288,13 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.actor(w, r); !ok {
 		return
 	}
-	apps, err := h.cfg.Service.List(r.Context())
-	h.answer(w, listResponse{Applications: apps, Total: len(apps)}, err)
+	limit, offset, err := paging(r.URL.Query())
+	if err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	apps, total, err := h.cfg.Service.Page(r.Context(), limit, offset)
+	h.answer(w, listResponse{Applications: apps, Total: total}, err)
 }
 
 // create makes an application owned by the caller.
@@ -303,10 +352,11 @@ func (h *handler) databases(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, databasesResponse{Connections: choices})
 }
 
-// listResponse is every application.
+// listResponse is one page of the applications.
 type listResponse struct {
-	Applications []appsvc.Listed `json:"applications"`
-	Total        int             `json:"total"`
+	Applications []applisting.Listed `json:"applications"`
+	// Total is how many applications there are in all.
+	Total int `json:"total" example:"30"`
 }
 
 // createRequest, updateRequest, partRequest, releaseRequest and

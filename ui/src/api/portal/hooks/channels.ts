@@ -112,6 +112,22 @@ export interface RunPost {
   reply_to?: string;
   reply_to_from?: "sender" | "channel";
   reply_to_refused?: string;
+  // recipients are the people a message was sent to by name, channel empty
+  // (#3044); not_sent the ones it named and did not reach; asset_id and
+  // asset_version the asset it published.
+  recipients?: RunPostRecipient[];
+  not_sent?: { person: string; reason: string }[];
+  asset_id?: string;
+  asset_version?: number;
+}
+
+// RunPostRecipient is one person a message reached. It is in their Inbox
+// whatever their email says.
+export interface RunPostRecipient {
+  person: string;
+  email: "sent" | "queued" | "daily" | "failed" | "off";
+  error?: string;
+  access?: "held" | "given";
 }
 
 // useRunPosts reads the posts one run made.

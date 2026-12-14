@@ -1154,6 +1154,14 @@ definitions:
           people directory (#2092). Absent is false.
         example: false
         type: boolean
+      message_people:
+        description: |-
+          MessagePeople lets the persona's people send messages and reports to
+          other users by name, from the assistant or an automation; an
+          administrator always can, an external persona never can. Absent is
+          false, which refuses it (#3044).
+        example: false
+        type: boolean
       name:
         example: viewer
         type: string
@@ -1261,6 +1269,12 @@ definitions:
         description: |-
           External marks the persona for people outside the organization, whose
           accounts the platform creates (#2092).
+        example: false
+        type: boolean
+      message_people:
+        description: |-
+          MessagePeople lets the persona's people send messages and reports to
+          other users by name, from the assistant or an automation (#3044).
         example: false
         type: boolean
       name:
@@ -2063,6 +2077,11 @@ definitions:
       query_params:
         additionalProperties: {}
         type: object
+      select:
+        description: |-
+          Select is a JMESPath expression applied to the parsed body of a 2xx
+          answer, or to each page of a walk, before the result is fitted (#3014).
+        type: string
       spec:
         type: string
       timeout_seconds:
@@ -2153,6 +2172,12 @@ definitions:
           RetryAfterSeconds is how long the upstream asked to be left alone, when
           it said; zero when it did not.
         type: integer
+      selected_bytes:
+        description: |-
+          SelectedBytes is the size of what select left of the body, as compact
+          JSON. Absent when select was not sent or not applied: an answer that is
+          not a 2xx, and one the read cap cut, are returned as they are.
+        type: integer
       status:
         type: integer
       stopped_by:
@@ -2176,9 +2201,18 @@ definitions:
     properties:
       cursor_param:
         description: |-
-          CursorParam is the query parameter a body cursor (next_cursor,
+          CursorParam is the parameter a body cursor (next_cursor,
           nextPageToken, ...) is sent back as. A cursor signal on a page that
           names no CursorParam and no PageParam fails the walk.
+        type: string
+      in:
+        description: |-
+          In is where CursorParam and PageParam are: "query" (the default), or
+          "body" for an operation that pages by a field of its JSON request body
+          (#3004), where a dotted name reaches a nested field.
+        enum:
+        - query
+        - body
         type: string
       items:
         description: |-
@@ -2195,9 +2229,9 @@ definitions:
         type: integer
       page_param:
         description: |-
-          PageParam is the query parameter advanced when a page carries no
-          next signal (?page=N, ?offset=N). Its starting value must be present
-          in query_params; the first page is requested exactly as given.
+          PageParam is the parameter advanced when a page carries no next signal
+          (?page=N, ?offset=N). Its starting value must be present where In says;
+          the first page is requested exactly as given.
         type: string
       page_step:
         description: |-
@@ -3932,9 +3966,11 @@ definitions:
     properties:
       applications:
         items:
-          $ref: '#/definitions/appsvc.Listed'
+          $ref: '#/definitions/applisting.Listed'
         type: array
       total:
+        description: Total is how many applications there are in all.
+        example: 30
         type: integer
     type: object
   apphttp.partModeRequest:
@@ -4385,6 +4421,93 @@ definitions:
         example: https://pay.example.com
         type: string
     type: object
+  applisting.Counts:
+    properties:
+      blocking:
+        example: 0
+        type: integer
+      known:
+        description: |-
+          Known is false when the status, or where a schema's migrations stand,
+          could not be read in time: a zero then says nothing.
+        example: true
+        type: boolean
+      migrations:
+        description: |-
+          Migrations is each environment's pending migrations, in promotion order;
+          empty for an application holding no schema.
+        items:
+          $ref: '#/definitions/applisting.PendingMigrations'
+        type: array
+      problems:
+        description: |-
+          Problems are the status's problems, and Blocking the findings that
+          would refuse a release.
+        example: 1
+        type: integer
+      unreleased:
+        description: Unreleased is the parts with a version newer than the release's.
+        example: 2
+        type: integer
+    type: object
+  applisting.Listed:
+    properties:
+      connection:
+        example: orders
+        type: string
+      contract_version:
+        example: 3
+        type: integer
+      counts:
+        $ref: '#/definitions/applisting.Counts'
+      created_at:
+        type: string
+      created_by:
+        example: jane@example.com
+        type: string
+      current_release:
+        description: CurrentRelease is the number of the release in force, 0 before
+          the first.
+        example: 3
+        type: integer
+      description:
+        example: The storefront, its API and its orders
+        type: string
+      environments:
+        items:
+          $ref: '#/definitions/application.Environment'
+        type: array
+      id:
+        example: app_01J9...
+        type: string
+      name:
+        example: shop
+        type: string
+      owner_email:
+        example: jane@example.com
+        type: string
+      part_count:
+        description: PartCount is how many parts it has, its schema included.
+        example: 4
+        type: integer
+      schema:
+        example: shop
+        type: string
+      schema_adopted_version:
+        example: 0
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  applisting.PendingMigrations:
+    properties:
+      environment:
+        example: prod
+        type: string
+      pending:
+        example: 1
+        type: integer
+    type: object
   appprepare.Counts:
     properties:
       libraries:
@@ -4778,35 +4901,6 @@ definitions:
           type: integer
         type: object
     type: object
-  appsvc.Counts:
-    properties:
-      blocking:
-        example: 0
-        type: integer
-      known:
-        description: |-
-          Known is false when the status, or where a schema's migrations stand,
-          could not be read in time: a zero then says nothing.
-        example: true
-        type: boolean
-      migrations:
-        description: |-
-          Migrations is each environment's pending migrations, in promotion order;
-          empty for an application holding no schema.
-        items:
-          $ref: '#/definitions/appsvc.PendingMigrations'
-        type: array
-      problems:
-        description: |-
-          Problems are the status's problems, and Blocking the findings that
-          would refuse a release.
-        example: 1
-        type: integer
-      unreleased:
-        description: Unreleased is the parts with a version newer than the release's.
-        example: 2
-        type: integer
-    type: object
   appsvc.EnvironmentSchema:
     properties:
       environment:
@@ -4832,72 +4926,6 @@ definitions:
           Shared names another environment running in the same schema, as every
           environment did before #2709; empty when the schema is its own.
         example: prod
-        type: string
-    type: object
-  appsvc.Listed:
-    properties:
-      connection:
-        description: |-
-          Connection and Schema are the application database schema whose
-          migrations a release applies. Empty for an application with none.
-        example: orders
-        type: string
-      contract_version:
-        description: |-
-          ContractVersion is the contract its front ends call (#2679), raised by
-          hand when a release breaks it; 0 declares none, and every front end is
-          compatible.
-        example: 3
-        type: integer
-      counts:
-        $ref: '#/definitions/appsvc.Counts'
-      created_at:
-        type: string
-      created_by:
-        example: jane@example.com
-        type: string
-      current_release:
-        description: |-
-          CurrentRelease is the number of the release in force, 0 before the
-          first.
-        example: 3
-        type: integer
-      description:
-        example: The storefront, its API and its orders
-        type: string
-      environments:
-        description: |-
-          Environments are where the application runs, in promotion order: a
-          release lands in the first, a promote copies an environment's release
-          to the next, and the last is what /endpoints/<name> and every handler
-          naming no environment run (#2696).
-        items:
-          $ref: '#/definitions/application.Environment'
-        type: array
-      id:
-        example: app_01J9...
-        type: string
-      name:
-        example: shop
-        type: string
-      owner_email:
-        example: jane@example.com
-        type: string
-      parts:
-        items:
-          $ref: '#/definitions/application.Part'
-        type: array
-      schema:
-        example: shop
-        type: string
-      schema_adopted_version:
-        description: |-
-          SchemaAdoptedVersion is the migration version the schema had applied
-          when it was added to the application (#2539): migrations no release
-          applied, which a rollback never reverts.
-        example: 0
-        type: integer
-      updated_at:
         type: string
     type: object
   appsvc.PartSchedule:
@@ -4961,15 +4989,6 @@ definitions:
         type: string
       updated_at:
         type: string
-    type: object
-  appsvc.PendingMigrations:
-    properties:
-      environment:
-        example: prod
-        type: string
-      pending:
-        example: 1
-        type: integer
     type: object
   appsvc.Promoted:
     properties:
@@ -7062,6 +7081,11 @@ definitions:
           $ref: '#/definitions/catalog.Hop'
         type: array
       id:
+        type: string
+      live_reference:
+        description: |-
+          LiveReference is the table's live entry when this one is retired and
+          the caller's persona reaches the connection that still sees it.
         type: string
       name:
         type: string
@@ -9318,6 +9342,12 @@ definitions:
       query_params:
         additionalProperties: {}
         type: object
+      select:
+        description: |-
+          Select is a JMESPath expression applied to the parsed body of a 2xx
+          answer, or to each page of a walk (#3014): body is then what it gives,
+          and selected_bytes its size.
+        type: string
       timeout_seconds:
         type: integer
     type: object
@@ -9997,6 +10027,17 @@ definitions:
         example: mcp:dataset:(trino,warehouse,iceberg.retail.daily_sales)
         type: string
     type: object
+  insightpageshttp.Answer:
+    properties:
+      candidate_pages:
+        items:
+          $ref: '#/definitions/knowledge.CandidatePage'
+        type: array
+      sections:
+        items:
+          $ref: '#/definitions/knowledge.PageSection'
+        type: array
+    type: object
   integration.Binding:
     properties:
       created_at:
@@ -10142,6 +10183,35 @@ definitions:
           $ref: '#/definitions/integration.Overview'
         type: array
     type: object
+  knowledge.CandidatePage:
+    properties:
+      id:
+        example: kp_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+      score:
+        example: 0.81
+        type: number
+      section:
+        description: |-
+          Section is the key of the part of the page closest to the insight, in
+          the answer's sections; absent when no part relates to it.
+        example: s1
+        type: string
+      size_bytes:
+        example: 4180
+        type: integer
+      slug:
+        example: refund-policy
+        type: string
+      title:
+        example: Refund policy
+        type: string
+      version:
+        description: Version is the page's current version, what page.base_version
+          takes.
+        example: 7
+        type: integer
+    type: object
   knowledge.Changeset:
     properties:
       applied_by:
@@ -10224,6 +10294,36 @@ definitions:
         type: integer
       total_pending:
         type: integer
+    type: object
+  knowledge.PageSection:
+    properties:
+      heading:
+        description: |-
+          Heading is what a patch's replace_section takes as section; "" for the
+          text above the page's first heading, which has none.
+        example: '## Refund period'
+        type: string
+      key:
+        example: s1
+        type: string
+      page_id:
+        example: kp_01HK7R8Z8M0Y6A5G1R6FQ2VQNK
+        type: string
+      size_bytes:
+        example: 49
+        type: integer
+      text:
+        description: Text is all that replace_section would replace, unless Truncated.
+        example: |-
+          ## Refund period
+
+          Refunds are accepted for 14 days.
+        type: string
+      truncated:
+        description: |-
+          Truncated reports that Text stops before the section ends: the page is
+          fetched before the section is replaced.
+        type: boolean
     type: object
   knowledge.RelatedColumn:
     properties:
@@ -11119,6 +11219,10 @@ definitions:
   notifyhttp.HistoryItem:
     properties:
       actor:
+        type: string
+      automation:
+        description: Automation names the automation that sent a message for Actor
+          (#3044).
         type: string
       category:
         type: string
@@ -12196,6 +12300,8 @@ definitions:
         type: string
       external:
         type: boolean
+      message_people:
+        type: boolean
       name:
         example: analyst
         type: string
@@ -12299,6 +12405,13 @@ definitions:
         $ref: '#/definitions/personaaccess.ConnSummary'
       is_admin:
         type: boolean
+      message_people:
+        type: boolean
+      people_per_hour:
+        description: |-
+          PeoplePerHour is how many people one person's messages may reach in an
+          hour, whatever their persona (notifications.people_per_hour).
+        type: integer
       portal:
         $ref: '#/definitions/personaaccess.PortalSummary'
       references:
@@ -15078,9 +15191,25 @@ definitions:
         example: shop
         type: string
     type: object
+  postshttp.NotSent:
+    properties:
+      person:
+        example: lee@example.com
+        type: string
+      reason:
+        example: they cannot open the asset
+        type: string
+    type: object
   postshttp.Post:
     properties:
+      asset_id:
+        example: ast_01
+        type: string
+      asset_version:
+        example: 12
+        type: integer
       channel:
+        description: Channel is empty on a message to people, who are in Recipients.
         example: ops-alerts
         type: string
       deliveries:
@@ -15095,6 +15224,10 @@ definitions:
       last_error:
         example: upstream answered HTTP 403
         type: string
+      not_sent:
+        items:
+          $ref: '#/definitions/postshttp.NotSent'
+        type: array
       opted_out:
         description: |-
           OptedOut is how many of an email channel's recipients were not sent
@@ -15104,6 +15237,15 @@ definitions:
         type: integer
       queued_at:
         type: string
+      recipients:
+        description: |-
+          Recipients are the people a message was sent to by name (#3044), and
+          NotSent the ones it named and did not reach, with why. AssetID and
+          AssetVersion are the asset it published. All are absent on a post to a
+          channel.
+        items:
+          $ref: '#/definitions/postshttp.Recipient'
+        type: array
       reply_to:
         description: |-
           ReplyTo is the Reply-To an email channel's post carried, and
@@ -15132,6 +15274,36 @@ definitions:
         type: string
       title:
         example: Orders feed is 41 minutes behind
+        type: string
+    type: object
+  postshttp.Recipient:
+    properties:
+      access:
+        description: |-
+          Access is held when they could already open the published asset, and
+          given when the run gave them view access.
+        enum:
+        - held
+        - given
+        example: held
+        type: string
+      email:
+        description: |-
+          Email is sent, queued, daily (waiting for the daily digest), failed,
+          or off (they turned message email off).
+        enum:
+        - sent
+        - queued
+        - daily
+        - failed
+        - "off"
+        example: sent
+        type: string
+      error:
+        example: the mail server refused the address
+        type: string
+      person:
+        example: dana@example.com
         type: string
     type: object
   postshttp.postsResponse:
@@ -20725,6 +20897,11 @@ definitions:
         items:
           $ref: '#/definitions/siteaddr.DeploymentAddress'
         type: array
+      dns_instructions:
+        description: |-
+          DNSInstructions is which DNS record a domain needs, in Markdown, as
+          saved under Admin > Settings > Sites (#3045); absent when none is.
+        type: string
     type: object
   siteaddr.DeploymentAddress:
     properties:
@@ -20849,6 +21026,15 @@ definitions:
       crawl_max_pages:
         example: 2000
         type: integer
+      dns_instructions:
+        description: |-
+          DNSInstructions is which DNS record a domain needs, in Markdown, shown
+          to the people who manage a site and to their agents (#3045); at most
+          4,000 characters. Left out of a save keeps what is in force, and ""
+          clears it: the file's value does not come back. Read back, it is absent
+          when there is none.
+        example: For www.example.com, create a CNAME to edge.example.net.
+        type: string
       identity_private_cidrs:
         description: |-
           IdentityPrivateCIDRs are the private ranges an application's identity
@@ -20915,6 +21101,13 @@ definitions:
       created_by:
         type: string
       decided_by:
+        type: string
+      dns_instructions:
+        description: |-
+          DNSInstructions is which DNS record the domain needs, in Markdown, as
+          the deployment's administrator wrote it (#3045). Only adding a domain
+          answers it, and it is absent when none is saved.
+        example: For www.example.com, create a CNAME to edge.example.net.
         type: string
       environment:
         example: prod
@@ -21685,6 +21878,15 @@ definitions:
       crawl_max_pages:
         example: 2000
         type: integer
+      dns_instructions:
+        description: |-
+          DNSInstructions is which DNS record a domain needs, in Markdown, shown
+          to the people who manage a site and to their agents (#3045); at most
+          4,000 characters. Left out of a save keeps what is in force, and ""
+          clears it: the file's value does not come back. Read back, it is absent
+          when there is none.
+        example: For www.example.com, create a CNAME to edge.example.net.
+        type: string
       identity_private_cidrs:
         description: |-
           IdentityPrivateCIDRs are the private ranges an application's identity
@@ -21797,6 +21999,12 @@ definitions:
       created_by:
         type: string
       description:
+        type: string
+      dns_instructions:
+        description: |-
+          DNSInstructions is which DNS record a domain of this site needs, in
+          Markdown (#3045): only for someone who manages the site, on the site's
+          own page and never the Sites list. Absent when none is saved.
         type: string
       domains:
         items:
@@ -22184,6 +22392,13 @@ definitions:
       created_at:
         type: string
       created_by:
+        type: string
+      dns_instructions:
+        description: |-
+          DNSInstructions is which DNS record the domain needs, in Markdown, as
+          the deployment's administrator wrote it (#3045). Only adding a domain
+          answers it, and it is absent when none is saved.
+        example: For www.example.com, create a CNAME to edge.example.net.
         type: string
       environment:
         example: prod
@@ -25052,8 +25267,20 @@ definitions:
       host:
         type: string
       max_attachment_bytes:
+        description: |-
+          MaxAttachmentBytes is the largest attachment saved. A larger one is
+          listed with its name and size.
         type: integer
       max_message_bytes:
+        description: |-
+          MaxMessageBytes is the largest message read whole, and the most text
+          kept of one. A larger message is read by its parts: its text, then each
+          attachment (#3038).
+        type: integer
+      max_total_bytes:
+        description: |-
+          MaxTotalBytes is the most read of one message that is read by its parts.
+          The attachments that do not fit in it are listed and not saved.
         type: integer
       poll_seconds:
         type: integer
@@ -31216,6 +31443,40 @@ paths:
       summary: Update insight
       tags:
       - Knowledge
+  /admin/knowledge/insights/{id}/candidate-pages:
+    get:
+      description: Returns up to three knowledge pages the insight is closest to,
+        best first, each with its version, its size and the key of the section the
+        insight would change, and those sections with their heading and text (#3042).
+        Only pages the caller can read are listed. Both lists are empty when no page
+        looks related or no embedding provider is configured.
+      parameters:
+      - description: Insight ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/insightpageshttp.Answer'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the pages an insight could change
+      tags:
+      - Knowledge
   /admin/knowledge/insights/{id}/status:
     put:
       consumes:
@@ -35160,7 +35421,9 @@ paths:
       consumes:
       - application/json
       description: Applies on every replica without a restart. A pages domain holding
-        the portal's own host, or under its session cookie's domain, is refused.
+        the portal's own host, or under its session cookie's domain, is refused, and
+        so are DNS instructions over 4,000 characters (#3045). A save that leaves
+        dns_instructions out keeps what is saved, and an empty one clears it.
       parameters:
       - description: The settings
         in: body
@@ -36576,6 +36839,8 @@ paths:
 
         The body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.
 
+        `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.
+
         A `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.
 
         Browse connections and copy a ready-made call at /portal/apis.
@@ -36600,7 +36865,7 @@ paths:
           schema:
             $ref: '#/definitions/apigateway.InvokeOutput'
         "400":
-          description: Request failed validation, or paginate was set on a raw route
+          description: Request failed validation, or select could not be applied
           schema:
             $ref: '#/definitions/gatewayhttp.errorEnvelope'
         "401":
@@ -36657,7 +36922,7 @@ paths:
 
         Forwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served `private`.
 
-        `paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream.
+        `paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select` is refused too: the body is not read here.
       parameters:
       - description: Name of the configured upstream connection
         in: path
@@ -36679,7 +36944,7 @@ paths:
           schema:
             type: file
         "400":
-          description: Request failed validation, or paginate was set
+          description: Request failed validation, or paginate or select was set
           schema:
             $ref: '#/definitions/gatewayhttp.errorEnvelope'
         "401":
@@ -37128,11 +37393,27 @@ paths:
       - Applications
   /portal/applications:
     get:
-      description: 'Every application on the deployment, by name, without parts, each
-        with counts of what its status reports: problems, findings that would refuse
-        a release, parts with unreleased changes and pending migrations per environment.
-        counts.known is false when they could not be read in time. Readable by everyone
-        signed in.'
+      description: 'The applications on the deployment, by name, a page at a time.
+        total is how many there are in all; ask again with offset advanced by the
+        number returned until offset reaches it. Each carries part_count, how many
+        parts it has, and not the parts themselves, which GET /portal/applications/{app}
+        returns, and counts of what its status reports: problems, findings that would
+        refuse a release, parts with unreleased changes and pending migrations per
+        environment. counts.known is false when they could not be read in time. Readable
+        by everyone signed in.'
+      parameters:
+      - default: 100
+        description: How many applications to return, at most 500
+        in: query
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: How many applications to skip, by name
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
       produces:
       - application/json
       responses:
@@ -37140,6 +37421,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/apphttp.listResponse'
+        "400":
+          description: limit or offset is not a whole number, or is negative
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
         "401":
           description: Unauthorized
           schema:
@@ -41896,7 +42181,10 @@ paths:
       description: Returns a dataset with its columns and every aspect of their curation,
         the lineage edges within three hops either way whose far end the caller's
         persona reaches, and the names of the glossary terms and domain its curation
-        refers to. A dataset on a connection the persona does not reach is not found.
+        refers to. A dataset its connection no longer sees carries removed_at and,
+        when another connection to the same engine that the persona reaches still
+        sees the table, live_reference. A dataset on a connection the persona does
+        not reach is not found.
       parameters:
       - description: Dataset reference (mcp:dataset:(kind,connection,path))
         in: query
@@ -45031,7 +45319,8 @@ paths:
         (90 by default).'
       parameters:
       - description: Filter by category (share, comment, mention, approval, alert,
-          script_run, connection_auth, review_queue, verification, channel, account)
+          script_run, connection_auth, review_queue, verification, channel, message,
+          account)
         in: query
         name: category
         type: string
@@ -48116,9 +48405,11 @@ paths:
     get:
       description: 'Returns the posts a run made with platform.notify and platform.publish,
         oldest first: the channel, the title, when it was queued, and whether it was
-        delivered. A post held back by its key''s repeat window was never queued and
-        is not listed. Readable by the script''s owner, an administrator, and whoever
-        requested the run.'
+        delivered. A message to people has no channel: recipients lists each person,
+        their email and their access to the asset it published, and not_sent the people
+        it named and did not reach. A post held back by its key''s repeat window was
+        never queued and is not listed. Readable by the script''s owner, an administrator,
+        and whoever requested the run.'
       parameters:
       - description: Script ID
         in: path
@@ -48152,7 +48443,7 @@ paths:
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
-      summary: List what a script run posted to channels
+      summary: List what a script run posted to channels and people
       tags:
       - Scripts
   /portal/scripts/{id}/source:

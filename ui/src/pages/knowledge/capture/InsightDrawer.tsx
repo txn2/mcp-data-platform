@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatUser } from "@/lib/formatUser";
+import { CandidatePages } from "./CandidatePages";
 import { LabeledBlock, MetaField, MetaGrid } from "./fields";
 import { confidenceVariant, formatCategory } from "./helpers";
 import { InsightLifecycle, InsightTables } from "./insightSections";
@@ -19,10 +20,12 @@ export function InsightDrawer({
   insight,
   onClose,
   userLabels,
+  onNavigate,
 }: {
   insight: Insight;
   onClose: () => void;
   userLabels: Record<string, string>;
+  onNavigate?: (path: string) => void;
 }) {
   const [reviewNotes, setReviewNotes] = useState(insight.review_notes ?? "");
   const updateStatus = useUpdateInsightStatus();
@@ -84,6 +87,10 @@ export function InsightDrawer({
         </div>
       </LabeledBlock>
 
+      {isUndecided(insight) && (
+        <CandidatePages insightId={insight.id} onNavigate={onNavigate} />
+      )}
+
       <ObservedEntities observed={insight.observed_entities} />
 
       {insight.entity_urns.length > 0 && (
@@ -102,6 +109,12 @@ export function InsightDrawer({
       <InsightLifecycle insight={insight} userLabels={userLabels} />
     </DrawerShell>
   );
+}
+
+// isUndecided reports whether the insight's knowledge is still to be written:
+// the pages it could change are of use until it is applied or turned down.
+function isUndecided(insight: Insight): boolean {
+  return insight.status === "pending" || insight.status === "approved";
 }
 
 // DrawerFooter is what a reviewer can do with the insight in its status: a

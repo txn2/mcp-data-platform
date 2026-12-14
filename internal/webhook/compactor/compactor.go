@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,6 +33,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whlayout"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whtable"
 )
 
 // Results a compaction is counted under.
@@ -48,6 +50,12 @@ const (
 	DefaultGrace          = 2 * time.Minute
 	DefaultRetryBackoff   = time.Minute
 	DefaultRetentionEvery = 10 * time.Minute
+	// DefaultDeleteDelay is how long a window's files are kept after its
+	// partition is unregistered (#3037). It covers the longest query the
+	// platform runs, ten minutes for an export unless configured, and the
+	// ten minutes the scratch catalog's documented metastore cache may go on
+	// listing the partition to another coordinator.
+	DefaultDeleteDelay = time.Hour
 	// DefaultExpiredWindowsKept is how long the record of an expired window
 	// is kept once its partition, file and segments are gone (#1904).
 	DefaultExpiredWindowsKept = 90 * 24 * time.Hour
@@ -70,6 +78,9 @@ type Tuning struct {
 	Grace          time.Duration
 	RetryBackoff   time.Duration
 	RetentionEvery time.Duration
+	// DeleteDelay is how long a window's files are kept after its partition is
+	// unregistered, so a query already planned against them finishes.
+	DeleteDelay time.Duration
 	// ExpiredWindowsKept is how long an expired window's record is kept. A
 	// negative value keeps them for as long as their source exists.
 	ExpiredWindowsKept time.Duration
@@ -79,31 +90,26 @@ type Tuning struct {
 }
 
 func (t Tuning) withDefaults() Tuning {
-	if t.Poll <= 0 {
-		t.Poll = DefaultPoll
-	}
-	if t.Lease <= 0 {
-		t.Lease = DefaultLease
-	}
-	if t.Batch <= 0 {
-		t.Batch = DefaultBatch
-	}
-	if t.Grace <= 0 {
-		t.Grace = DefaultGrace
-	}
-	if t.RetryBackoff <= 0 {
-		t.RetryBackoff = DefaultRetryBackoff
-	}
-	if t.RetentionEvery <= 0 {
-		t.RetentionEvery = DefaultRetentionEvery
-	}
+	t.Poll = positive(t.Poll, DefaultPoll)
+	t.Lease = positive(t.Lease, DefaultLease)
+	t.Batch = positive(t.Batch, DefaultBatch)
+	t.Grace = positive(t.Grace, DefaultGrace)
+	t.RetryBackoff = positive(t.RetryBackoff, DefaultRetryBackoff)
+	t.RetentionEvery = positive(t.RetentionEvery, DefaultRetentionEvery)
+	t.DeleteDelay = positive(t.DeleteDelay, DefaultDeleteDelay)
+	t.TelemetryKept = positive(t.TelemetryKept, DefaultTelemetryKept)
 	if t.ExpiredWindowsKept == 0 {
 		t.ExpiredWindowsKept = DefaultExpiredWindowsKept
 	}
-	if t.TelemetryKept <= 0 {
-		t.TelemetryKept = DefaultTelemetryKept
-	}
 	return t
+}
+
+// positive is v, or def when v is not above zero.
+func positive[T int | time.Duration](v, def T) T {
+	if v > 0 {
+		return v
+	}
+	return def
 }
 
 // Deps are what the worker acts through.
@@ -255,38 +261,70 @@ func (w *Worker) compact(ctx context.Context, src whsource.Source, h whstore.Win
 	}
 	keys := eventKeys(listed)
 	began := w.deps.Now()
-	events, inputBytes, err := w.gather(ctx, h, keys)
+	held, err := w.gather(ctx, h, keys)
 	if err != nil {
 		return err
 	}
+	events := held.events
 	kept, dropped := dedup(events)
-	data, err := encodeWindow(kept)
-	if err != nil {
-		return err
-	}
-	stored, err := w.deps.Resources.Put(ctx, src, h.Start, h.ResourceID, data)
-	if err != nil {
-		return fmt.Errorf("writing the window's resource: %w", err)
-	}
-	location := w.deps.Tables.S3Location(dirOf(stored.Key))
-	if err := w.deps.Windows.RecordLocation(ctx, h, stored.ResourceID, location); err != nil {
-		return fmt.Errorf("recording the window's resource: %w", err)
-	}
-	if err := w.deps.Tables.RegisterWindow(ctx, tg, src, h.Start, location); err != nil {
-		return fmt.Errorf("registering the window's partition: %w", err)
+	file := windowFile{resourceID: h.ResourceID, location: h.Location, bytes: held.previousBytes}
+	if !unchanged(h, held, kept) {
+		if file, err = w.place(ctx, tg, src, h, kept); err != nil {
+			return err
+		}
 	}
 	if err := w.deps.Windows.RecordCompacted(ctx, h, whstore.Compaction{
 		Segments: len(keys), Events: int64(len(kept)), Duplicates: dropped,
-		Digest: digest(keys), ResourceID: stored.ResourceID, Location: location, Bytes: int64(len(data)),
+		Digest: digest(keys), ResourceID: file.resourceID, Location: file.location, Bytes: file.bytes,
 	}); err != nil {
 		return fmt.Errorf("recording the compaction: %w", err)
 	}
 	w.metric(ctx, src.Name, ResultCompacted, dropped)
 	w.recordRun(ctx, whstore.CompactionRun{
 		Source: src.Name, WindowStart: h.Start, Segments: len(keys), Events: int64(len(kept)),
-		InputBytes: inputBytes, DecodedBytes: heldBytes(events), OutputBytes: int64(len(data)),
+		InputBytes: held.rawBytes, DecodedBytes: heldBytes(events), OutputBytes: file.bytes,
 	}, h.Start.Add(h.Length), began)
 	return nil
+}
+
+// windowFile is where a compaction left a window's Parquet file.
+type windowFile struct {
+	resourceID, location string
+	bytes                int64
+}
+
+// place writes kept as the window's Parquet file and points its partition
+// there.
+func (w *Worker) place(ctx context.Context, tg whtable.Target, src whsource.Source, h whstore.Window, kept []whevent.Stored) (windowFile, error) {
+	data, err := encodeWindow(kept)
+	if err != nil {
+		return windowFile{}, err
+	}
+	stored, err := w.deps.Resources.Put(ctx, src, h.Start, h.ResourceID, data)
+	if err != nil {
+		return windowFile{}, fmt.Errorf("writing the window's resource: %w", err)
+	}
+	f := windowFile{resourceID: stored.ResourceID, location: w.deps.Tables.S3Location(dirOf(stored.Key)), bytes: int64(len(data))}
+	if err := w.deps.Windows.RecordLocation(ctx, h, f.resourceID, f.location); err != nil {
+		return windowFile{}, fmt.Errorf("recording the window's resource: %w", err)
+	}
+	if err := w.deps.Tables.RegisterWindow(ctx, tg, src, h.Start, f.location); err != nil {
+		return windowFile{}, fmt.Errorf("registering the window's partition: %w", err)
+	}
+	return f, nil
+}
+
+// unchanged reports whether the window's file already holds exactly kept, so
+// the compaction has nothing to write and the partition stays where it is
+// (#3037). Pointing a partition elsewhere removes it and adds it again, and a
+// query planned in between would read the window's raw side, which after raw
+// retention holds nothing. It is so only on the first attempt since a
+// compaction was recorded: an attempt that failed may have written the file and
+// not registered it.
+func unchanged(h whstore.Window, held heldEvents, kept []whevent.Stored) bool {
+	return h.Attempts == 1 && held.previous != nil && slices.EqualFunc(held.previous, kept, func(a, b whevent.Stored) bool {
+		return a.EventID == b.EventID && a.ReceivedAt.Equal(b.ReceivedAt) && a.LandedAt.Equal(b.LandedAt)
+	})
 }
 
 // WindowEvents returns a window's events as its compaction keeps them, or
@@ -297,11 +335,11 @@ func (w *Worker) WindowEvents(ctx context.Context, _ whsource.Source, h whstore.
 	if err != nil {
 		return nil, fmt.Errorf("listing the window's segments: %w", err)
 	}
-	events, _, err := w.gather(ctx, h, eventKeys(listed))
+	held, err := w.gather(ctx, h, eventKeys(listed))
 	if err != nil {
 		return nil, err
 	}
-	kept, _ := dedup(events)
+	kept, _ := dedup(held.events)
 	return kept, nil
 }
 
@@ -339,47 +377,61 @@ func heldBytes(events []whevent.Stored) int64 {
 	return n
 }
 
+// heldEvents is everything a window holds.
+type heldEvents struct {
+	// events are its previous file's and then each raw segment's.
+	events []whevent.Stored
+	// previous is its previous file's alone, nil when it has none, and
+	// previousBytes the file's size.
+	previous      []whevent.Stored
+	previousBytes int64
+	// rawBytes is the size of the segments read.
+	rawBytes int64
+}
+
 // gather reads the window's previous Parquet file, when it has one, and every
-// raw segment, and the bytes of the segments read.
-func (w *Worker) gather(ctx context.Context, h whstore.Window, keys []string) ([]whevent.Stored, int64, error) {
-	events, err := w.previous(ctx, h)
+// raw segment.
+func (w *Worker) gather(ctx context.Context, h whstore.Window, keys []string) (heldEvents, error) {
+	previous, size, err := w.previous(ctx, h)
 	if err != nil {
-		return nil, 0, err
+		return heldEvents{}, err
 	}
-	var read int64
+	held := heldEvents{events: slices.Clone(previous), previous: previous, previousBytes: size}
 	for _, key := range keys {
 		data, err := w.deps.Objects.GetObject(ctx, w.deps.Bucket, key)
 		if err != nil {
-			return nil, 0, fmt.Errorf("reading segment %s: %w", key, err)
+			return heldEvents{}, fmt.Errorf("reading segment %s: %w", key, err)
 		}
-		read += int64(len(data))
+		held.rawBytes += int64(len(data))
 		seg, err := whevent.DecodeSegment(data)
 		if err != nil {
-			return nil, 0, fmt.Errorf("segment %s: %w", key, err)
+			return heldEvents{}, fmt.Errorf("segment %s: %w", key, err)
 		}
-		events = append(events, seg...)
+		held.events = append(held.events, seg...)
 	}
-	return events, read, nil
+	return held, nil
 }
 
 // previous reads the events of the window's last compaction, which is what
-// keeps the events of segments retention has since deleted.
-func (w *Worker) previous(ctx context.Context, h whstore.Window) ([]whevent.Stored, error) {
+// keeps the events of segments retention has since deleted, and the size of its
+// file.
+func (w *Worker) previous(ctx context.Context, h whstore.Window) (events []whevent.Stored, size int64, err error) {
 	if h.ResourceID == "" {
-		return nil, nil
+		return nil, 0, nil
 	}
 	key, ok, err := w.deps.Resources.Key(ctx, h.ResourceID)
 	if err != nil {
-		return nil, fmt.Errorf("finding the window's previous file: %w", err)
+		return nil, 0, fmt.Errorf("finding the window's previous file: %w", err)
 	}
 	if !ok {
-		return nil, nil
+		return nil, 0, nil
 	}
 	data, err := w.deps.Objects.GetObject(ctx, w.deps.Bucket, key)
 	if err != nil {
-		return nil, fmt.Errorf("reading the window's previous file: %w", err)
+		return nil, 0, fmt.Errorf("reading the window's previous file: %w", err)
 	}
-	return decodeWindow(data)
+	events, err = decodeWindow(data)
+	return events, int64(len(data)), err
 }
 
 // dedup keeps one event per event id, the earliest received (then the earliest

@@ -36,6 +36,11 @@ func TestTuningAndValidate(t *testing.T) {
 	c.Compactor.ExpiredWindowRetentionDays = -1
 	assert.Negative(t, c.Tuning().ExpiredWindowsKept, "a negative value keeps them")
 
+	assert.Zero(t, tn.DeleteDelay, "unset takes the compactor's hour (#3037)")
+	c.Compactor.DeleteDelay = 2 * time.Hour
+	assert.Equal(t, 2*time.Hour, c.Tuning().DeleteDelay)
+	assert.ErrorContains(t, Config{Compactor: CompactorConfig{DeleteDelay: -1}}.Validate(), "delete_delay")
+
 	c.Receiver.WriteTimeout = 3 * time.Second
 	assert.Equal(t, 3*time.Second, c.WriteTimeout())
 

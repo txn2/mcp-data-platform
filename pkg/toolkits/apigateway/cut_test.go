@@ -1,6 +1,7 @@
 package apigateway
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -11,6 +12,9 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/internal/pagewalk"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 // listPayload is a JSON list response of n rows, each large enough that a
@@ -70,6 +74,14 @@ paths:
         - {name: cursor, in: query, schema: {type: string}}
         - {name: limit, in: query, schema: {type: integer}}
       responses: {"200": {description: ok}}
+  /search:
+    post:
+      operationId: search
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {offset: {type: integer}, limit: {type: integer, default: 50}, token: {type: string}}}
+      responses: {"200": {description: ok}}
   /plain:
     get:
       operationId: listPlain
@@ -96,6 +108,13 @@ func cutUpstream(t *testing.T, total int) *httptest.Server {
 			start = (intParam(r, "page", 1) - 1) * size
 		case "/cursor":
 			start, size = intParam(r, "cursor", 0), intParam(r, "limit", 50)
+		case "/search":
+			var req struct{ Offset, Limit int }
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			start, size = req.Offset, cmp.Or(req.Limit, 50)
 		default:
 			start, size = 0, total
 		}
@@ -155,11 +174,66 @@ func TestFitResult_NextArgumentsReadTheWholeList(t *testing.T) {
 				return in
 			},
 		},
+		{
+			"offset in the body by operation_id",
+			InvokeInput{Connection: "crm", OperationID: "search", Body: map[string]any{"limit": 100}},
+			stepBody,
+		},
+		{
+			"offset in a body sent as a string",
+			InvokeInput{Connection: "crm", Method: "POST", Path: "/search", Body: `{"limit": 100, "offset": 0}`},
+			stepBody,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seen := readAll(t, tk, tc.first, budget, tc.step)
 			assertUnion(t, seen, total)
 		})
+	}
+}
+
+// stepBody is the caller's own step past a search page that was not cut.
+func stepBody(in InvokeInput, n int) InvokeInput {
+	body, _ := pagewalk.BodyObject(in.Body)
+	in.Body = withQuery(body, "offset", queryInt(body, "offset")+n)
+	return in
+}
+
+// The body next_arguments carry is the caller's own with the offset moved:
+// a {{secret:<name>}} in it stays a placeholder, and a body that is no JSON
+// object names no next request (#3004).
+func TestFitResult_TheBodyItReadsOnWith(t *testing.T) {
+	srv := cutUpstream(t, 120)
+	defer srv.Close()
+	tk := cutToolkit(t, srv.URL)
+	res := func() *mcp.CallToolResult {
+		return &mcp.CallToolResult{StructuredContent: InvokeOutput{Status: 200, Body: decodeJSON(t, listPayload(120))}}
+	}
+	fit := func(body string) InvokeOutput {
+		r := res()
+		if !tk.FitResult(ToolInvokeEndpoint, json.RawMessage(`{"connection":"crm","method":"POST","path":"/search","body":`+body+`}`), r, 3000) {
+			t.Fatal("the result was not cut")
+		}
+		var out InvokeOutput
+		if !toolkit.DecodeStructured(r.StructuredContent, &out) {
+			t.Fatal("the cut result does not decode")
+		}
+		return out
+	}
+	for _, body := range []string{`{"token":"{{secret:crm}}","offset":10}`, `"{\"token\":\"{{secret:crm}}\",\"offset\":10}"`} {
+		out := fit(body)
+		if out.NextArguments == nil {
+			t.Fatalf("%s: no next request", body)
+		}
+		next, _ := out.NextArguments.Body.(map[string]any)
+		if next["token"] != "{{secret:crm}}" || queryInt(next, "offset") != 10+out.BodyItems.Shown {
+			t.Errorf("%s: next body = %v; want the placeholder, and offset %d", body, next, 10+out.BodyItems.Shown)
+		}
+	}
+	for _, body := range []string{`"offset=10"`, `[1]`, `{"offset":"first"}`} {
+		if out := fit(body); out.NextArguments != nil || !out.BodyTruncated {
+			t.Errorf("%s: next = %+v; want a cut with no next request", body, out.NextArguments)
+		}
 	}
 }
 

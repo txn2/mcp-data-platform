@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Boxes } from "lucide-react";
-import { useApplications, type Application } from "@/api/portal/hooks/applications";
+import { useApplications, type ApplicationSummary } from "@/api/portal/hooks/applications";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import {
@@ -40,8 +40,8 @@ import { formatWhen } from "./applicationFormat";
 //
 // The search (#2874) narrows the list as it is typed, ignoring case, on name,
 // description and owner, and is kept in the address (?q=) so a filtered list
-// survives a reload and can be linked. The list arrives whole, so it is
-// filtered here. Needs attention (?show=attention, #2950) keeps the applications
+// survives a reload and can be linked. Every page of the list is read (#3043),
+// so it is filtered here. Needs attention (?show=attention, #2950) keeps the applications
 // whose status has something to do, or could not be read. On a narrow screen each application is one row: name, two
 // lines of description, then owner, release and status.
 
@@ -75,7 +75,7 @@ function keepShow(show: Show) {
 }
 
 /** matches reports whether an application's name, description or owner holds q, ignoring case. */
-export function matches(a: Application, q: string): boolean {
+export function matches(a: ApplicationSummary, q: string): boolean {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
   return [a.name, a.description, a.owner_email].some((field) => (field ?? "").toLowerCase().includes(needle));
@@ -232,8 +232,8 @@ function NotListed({ error }: { error: Error | null }) {
 }
 
 interface ListedProps {
-  all: Application[];
-  attention: Application[];
+  all: ApplicationSummary[];
+  attention: ApplicationSummary[];
   show: Show;
   query: string;
   onAll: () => void;
@@ -272,7 +272,7 @@ function ApplicationList({
   grouped,
   onNavigate,
 }: {
-  applications: Application[];
+  applications: ApplicationSummary[];
   /** The list shows only the applications that need attention. */
   attention: boolean;
   query: string;
@@ -325,7 +325,7 @@ function ApplicationList({
 }
 
 /** releaseText is an application's current release in words. */
-function releaseText(a: Application): string {
+function releaseText(a: ApplicationSummary): string {
   return a.current_release > 0 ? `Release ${a.current_release}` : "Not released";
 }
 
@@ -337,7 +337,7 @@ function ApplicationRows({
   onNavigate,
   offerAdd,
 }: {
-  applications: Application[];
+  applications: ApplicationSummary[];
   onOpen: (app: string) => void;
   projects: ProjectListing;
   onNavigate: (path: string) => void;
@@ -379,7 +379,7 @@ function ApplicationTable({
   onNavigate,
   offerAdd,
 }: {
-  applications: Application[];
+  applications: ApplicationSummary[];
   onOpen: (app: string) => void;
   projects: ProjectListing;
   onNavigate: (path: string) => void;

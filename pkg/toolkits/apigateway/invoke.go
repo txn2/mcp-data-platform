@@ -20,6 +20,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/internal/apiresponse"
+	"github.com/txn2/mcp-data-platform/internal/bodyselect"
 	"github.com/txn2/mcp-data-platform/internal/formdata"
 	"github.com/txn2/mcp-data-platform/internal/inlinefit"
 	"github.com/txn2/mcp-data-platform/internal/listcut"
@@ -105,6 +106,9 @@ type InvokeInput struct {
 	// gateway follows the response's pagination signal itself and returns
 	// the merged array. Absent, the signal is reported and not followed.
 	Paginate *PaginateInput `json:"paginate,omitempty"`
+	// Select is a JMESPath expression applied to the parsed body of a 2xx
+	// answer, or to each page of a walk, before the result is fitted (#3014).
+	Select string `json:"select,omitempty"`
 }
 
 // InvokeOutput is the structured result returned to the model and to
@@ -151,6 +155,14 @@ type InvokeOutput struct {
 	// the rendered result, which the platform's context budget bounds and
 	// which a cut body may make smaller than this (issues #1606, #1878).
 	BodyBytes int64 `json:"body_bytes"`
+	// SelectedBytes is the size of what select left of the body, as compact
+	// JSON. Absent when select was not sent or not applied: an answer that is
+	// not a 2xx, and one the read cap cut, are returned as they are.
+	SelectedBytes *int64 `json:"selected_bytes,omitempty"`
+	// selectedPerItem is set when the selection holds one value for each item
+	// of the list the body carries, so a call that reads on from a cut body
+	// reads the items after it. It reaches FitResult on the result's _meta.
+	selectedPerItem bool
 	// Advice says whether the upstream's answer is worth asking for again
 	// and after how long (#1859): set on a 429, and on a 503 to a GET or
 	// HEAD. A managed script's host waits and retries on it.
@@ -225,6 +237,8 @@ type invocation struct {
 	// carrying a prefix is how a feed stops without anyone noticing
 	// (#1878).
 	refuseOverCap bool
+	// selector is the call's select, compiled; nil when it sent none.
+	selector *bodyselect.Selector
 }
 
 // catalogView is the parsed OpenAPI catalog a request is built against:
@@ -260,6 +274,7 @@ func invoke(ctx context.Context, inv invocation, in InvokeInput) (InvokeOutput, 
 	req = req.WithContext(callCtx)
 
 	out, err := executeRequest(execParams{
+		selector:      inv.selector,
 		client:        inv.client,
 		req:           req,
 		maxBytes:      readLimit(inv.cfg.MaxResponseBytes),
@@ -307,7 +322,7 @@ func steerToExport(out *InvokeOutput, in InvokeInput, hasExport bool) {
 	if !out.BodyTruncated {
 		return
 	}
-	out.ExportArguments = exportArguments(in)
+	out.ExportArguments = exportArguments(in, out)
 }
 
 // readCapHint is the steer on a body cut by the connection's read cap,
@@ -353,7 +368,8 @@ func invokeWalk(ctx context.Context, inv invocation, authorize func(InvokeInput)
 	// cap is that ceiling.
 	limit := readLimit(cmp.Or(inv.contextBudget, inv.cfg.MaxResponseBytes))
 	merge := &pagewalk.InlineMerge{Limit: limit - inlinefit.Reserve(limit), Rendered: inlinefit.ItemsSize}
-	walk, err := newPageWalk(inv, in, authorize, merge.Add)
+	var read int64 // the bytes of the pages select was applied to
+	walk, err := newPageWalk(inv, in, authorize, merge.Add, &read)
 	if err != nil {
 		return InvokeOutput{}, err
 	}
@@ -361,14 +377,18 @@ func invokeWalk(ctx context.Context, inv invocation, authorize func(InvokeInput)
 	if err := walk.Run(callCtx); err != nil {
 		return InvokeOutput{}, err //nolint:wrapcheck // the walk names the failed page; the caller renders it as the tool error
 	}
+	size := merge.Size()
 	out := InvokeOutput{
 		Status:     walk.Last.Status,
 		Headers:    selectResponseHeaders(walk.Last.Header),
 		Body:       merge.Merged(),
-		BodyBytes:  merge.Size(),
+		BodyBytes:  size,
 		Pagination: walk.Resume,
 		DurationMs: time.Since(start).Milliseconds(),
 		WalkStats:  &walk.Stats,
+	}
+	if inv.selector != nil {
+		out.BodyBytes, out.SelectedBytes = read, &size
 	}
 	if walk.Stats.StoppedBy == pagewalk.StoppedByMaxBytes {
 		out.BodyTruncated = true
@@ -986,13 +1006,16 @@ type execParams struct {
 	// google is set for a connection that authenticates as a Google service
 	// account, whose refused calls carry the step Google wants (#2061).
 	google bool
+	// selector is the call's select; nil when it sent none.
+	selector *bodyselect.Selector
 }
 
 // executeRequest performs the upstream call and buffers the response.
 // The returned error is non-nil only for a pre-buffer refusal the caller
 // renders as a structured tool error: a *budgetError (in-flight memory
 // budget exhausted -> 429) or a *nonInlineableBodyError (binary response
-// body refused before buffering -> 415). Every other outcome (transport
+// body refused before buffering -> 415), and for a select the body does not
+// take. Every other outcome (transport
 // failure, timeout, read error, upstream 4xx/5xx) is carried in the
 // InvokeOutput with a nil error, preserving the existing gateway
 // semantics.
@@ -1103,8 +1126,13 @@ func executeRequest(p execParams) (InvokeOutput, error) {
 		// response is a symptom of the cut. The steer to api_export is
 		// the one that resolves both.
 		out.Hint = readCapHint(readCap, resp.ContentLength)
+		if p.selector != nil {
+			out.Hint += selectNotApplied
+		}
+		return out, nil
 	}
-	return out, nil
+	err = p.applySelect(&out, dec, body)
+	return out, err
 }
 
 // isInlineableContentType and selectResponseHeaders are the gateway's

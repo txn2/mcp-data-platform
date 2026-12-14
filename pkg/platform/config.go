@@ -1451,6 +1451,11 @@ type NotificationsConfig struct {
 	// kept in their Inbox, whatever was emailed (#2906). Unset or below one
 	// day is 90 (notifydelivery.InboxRetention).
 	InboxRetentionDays *int `yaml:"inbox_retention_days"`
+
+	// PeoplePerHour is how many people one person's messages to others by
+	// name, and their automations' messages, may reach in an hour (#3044).
+	// Unset or below one is 100.
+	PeoplePerHour int `yaml:"people_per_hour"`
 }
 
 // DefaultDigestHourUTC is the digest send hour applied when unset.

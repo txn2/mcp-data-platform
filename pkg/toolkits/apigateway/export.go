@@ -16,6 +16,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/apischema"
+	"github.com/txn2/mcp-data-platform/internal/bodyselect"
 	"github.com/txn2/mcp-data-platform/internal/calltransform"
 	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/exportstream"
@@ -253,6 +255,9 @@ type exportInput struct {
 	// Paginate, when set, makes the export a page walk (issue #1535): the
 	// merged array is streamed into the one asset as pages arrive.
 	Paginate *PaginateInput `json:"paginate,omitempty"`
+	// Select, when set, is the JMESPath expression whose result is written in
+	// place of the response, or of each page's items (#3014).
+	Select string `json:"select,omitempty"`
 	// Resource, when set, lands the response in the managed resource at that
 	// path instead of in a new portal asset (#1663).
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
@@ -313,11 +318,12 @@ func (t *Toolkit) registerExportTool(s *mcp.Server) {
 			"Use this when api_invoke_endpoint reports body_truncated, when you expect a response too large to be useful through the model, or when you want to hand off the data to trino_query / s3_object / a portal share. " +
 			"Address the operation either by operation_id (with any path template values in path_params) or by method+path directly, exactly like api_invoke_endpoint; supply one form, not both. " +
 			"Pass `paginate` to walk every page of a paginated collection in this one call: the merged array is streamed into the asset as pages arrive, and the result reports pages_fetched, items_merged, and stopped_by. " +
+			"Pass `select`, a JMESPath expression, to write only the fields you need, as JSON. " +
 			"Pass `resource` to land the response in a MANAGED RESOURCE at a path instead of a new asset: the same path next time is the NEXT VERSION of that one file, keeping its id, its mcp:// URI, the assets that reference it and the tables registered over it. That is the destination for a recurring pull of one source. " +
 			toolkit.ResourceLandingResultSentence + " " +
 			"NAMING: keep `name` short and portable, ASCII letters / digits / spaces / hyphens / dots only. " +
 			"The name doubles as the download filename.",
-		InputSchema: apiExportInputSchema,
+		InputSchema: apischema.Export,
 		// An export lands a new asset, or the next version of a managed
 		// resource with the earlier versions kept, so it only adds.
 		Annotations: toolkit.WriteAnnotations(false),
@@ -391,12 +397,7 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 	// Honor the same route policy that api_invoke_endpoint does so
 	// a persona scoped to GET /v1/users cannot export from
 	// DELETE /v1/users/{id}.
-	if _, mErr := validateMethod(in.Method); mErr != nil {
-		return toolkit.ErrorResult(mErr.Error()), nil, nil
-	}
-	if denial := checkRoutePolicy(ctx, policy, InvokeInput{
-		Connection: in.Connection, Method: in.Method, Path: in.Path,
-	}, routeTemplateFor(policy, c, in.Method, in.Path)); denial != nil {
+	if denial := exportDenial(ctx, policy, c, in); denial != nil {
 		return denial, nil, nil
 	}
 
@@ -404,14 +405,20 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 		return toolkit.JSONResult(existing), existing, nil
 	}
 
+	selector, selErr := compileSelect(ctx, exportInvokeInput(in))
+	if selErr != nil {
+		return toolkit.ErrorResult(selErr.Error()), nil, nil
+	}
+
 	args := runExportArgs{
-		deps: deps, cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs,
+		selector: selector,
+		deps:     deps, cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs,
 		webdavRoutes: c.webdavRoutes(), uc: uc, in: in,
 	}
+	t.mu.RLock()
+	args.budget = t.memBudget
+	t.mu.RUnlock()
 	if in.Paginate != nil {
-		t.mu.RLock()
-		args.budget = t.memBudget
-		t.mu.RUnlock()
 		args.authorizeOn = func(ctx context.Context) func(InvokeInput) error { return pageAuthorizer(ctx, policy, c) }
 	}
 	if exportasync.Wanted(runner, in.Async, in.Paginate != nil, mcpcontext.ResultBudget(ctx) > 0) {
@@ -419,6 +426,17 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 	}
 	res, out := t.exportNow(ctx, args)
 	return res, out, nil
+}
+
+// exportDenial is the refusal of a method the gateway does not send or a route
+// the persona may not call, or nil.
+func exportDenial(ctx context.Context, policy RoutePolicy, c *conn, in exportInput) *mcp.CallToolResult {
+	if _, err := validateMethod(in.Method); err != nil {
+		return toolkit.ErrorResult(err.Error())
+	}
+	return checkRoutePolicy(ctx, policy, InvokeInput{
+		Connection: in.Connection, Method: in.Method, Path: in.Path,
+	}, routeTemplateFor(policy, c, in.Method, in.Path))
 }
 
 // exportNow runs one export to its end and answers with it.
@@ -516,14 +534,46 @@ type runExportArgs struct {
 	webdavRoutes []webdavRoute
 	uc           *ExportUserContext
 	in           exportInput
-	// budget and authorize are the page walk's: the in-flight memory
-	// budget each page is read against, and the route policy check run
-	// on every page's address (nil when no policy is installed).
-	budget    *MemBudget
+	// selector is the call's select; nil when it sent none.
+	selector *bodyselect.Selector
+	// budget is the in-flight memory budget a body read whole is read
+	// against: each page of a walk, and a response select is applied to.
+	budget *MemBudget
+	// authorize is the page walk's route policy check, run on every page's
+	// address (nil when no policy is installed).
 	authorize func(InvokeInput) error
 	// authorizeOn builds authorize over the context the walk runs on, which
 	// for a background export (#2212) is not the request's.
 	authorizeOn func(ctx context.Context) func(InvokeInput) error
+}
+
+// exportedAnswer is what an export writes of a response.
+type exportedAnswer struct {
+	body io.Reader
+	// declaredType is what the upstream called it, contentType what it is.
+	declaredType, contentType string
+}
+
+// exportedBody is a response as the export writes it: what select gives for
+// it, its type as its bytes say, and what a transform leaves of it.
+func (a runExportArgs) exportedBody(ctx context.Context, resp *http.Response) (exportedAnswer, error) {
+	declaredType, answer, err := a.selected(ctx, resp)
+	if err != nil {
+		return exportedAnswer{}, err
+	}
+	// An upstream that omits Content-Type, or answers a JSON endpoint with
+	// text/plain, would otherwise produce an asset the viewer can only show as
+	// raw text. Detection reads a bounded prefix and hands back a reader that
+	// replays it, so the body still streams to storage unbuffered.
+	contentType, body, err := contenttype.DetectStream(declaredType, answer)
+	if err != nil {
+		return exportedAnswer{}, fmt.Errorf("reading upstream response: %s", scrubTransportError(ctx, err))
+	}
+	// A transform covering the caller changes the body before any is written (#2634).
+	if body, err = calltransform.Export(ctx, "api_export", body, a.deps.Config.MaxBytes); err != nil {
+		return exportedAnswer{}, err //nolint:wrapcheck // names api_export and the transform
+	}
+	return exportedAnswer{body: body, declaredType: declaredType, contentType: contentType}, nil
 }
 
 // runExport executes the upstream call, uploads the response to
@@ -571,31 +621,21 @@ func (*Toolkit) runExport(ctx context.Context, a runExportArgs) (*exportOutput, 
 		return unchangedResource(in, resp), nil
 	}
 
-	declaredType := resp.Header.Get("Content-Type")
-
-	// An upstream that omits Content-Type, or answers a JSON endpoint with
-	// text/plain, would otherwise produce an asset the viewer can only show as
-	// raw text. Detection reads a bounded prefix and hands back a reader that
-	// replays it, so the body still streams to storage unbuffered.
-	contentType, body, err := contenttype.DetectStream(declaredType, resp.Body)
+	ans, err := a.exportedBody(ctx, resp)
 	if err != nil {
-		return nil, fmt.Errorf("reading upstream response: %s", scrubTransportError(ctx, err))
-	}
-	// A transform covering the caller changes the body before any is written (#2634).
-	if body, err = calltransform.Export(ctx, "api_export", body, deps.Config.MaxBytes); err != nil {
-		return nil, err //nolint:wrapcheck // names api_export and the transform
+		return nil, err
 	}
 
 	if in.Resource != nil {
-		return landExport(ctx, deps, in, upstreamAnswer{body: body, contentType: contentType, status: resp.StatusCode})
+		return landExport(ctx, deps, in, upstreamAnswer{body: ans.body, contentType: ans.contentType, status: resp.StatusCode})
 	}
 
 	// Stream the upstream body straight to S3 (no full-body buffer). Bound
 	// the read by the export timeout via resp.Body, which is tied to
 	// exportCtx.
 	obj, err := persistExportAsset(ctx, persistExportArgs{
-		deps: deps, uc: uc, in: in, body: body, maxBytes: deps.Config.MaxBytes,
-		contentType: contentType, declaredType: declaredType, status: resp.StatusCode,
+		deps: deps, uc: uc, in: in, body: ans.body, maxBytes: deps.Config.MaxBytes,
+		contentType: ans.contentType, declaredType: ans.declaredType, status: resp.StatusCode,
 	})
 	if err != nil {
 		return nil, err
@@ -610,7 +650,7 @@ func (*Toolkit) runExport(ctx context.Context, a runExportArgs) (*exportOutput, 
 		AssetVersion: obj.version,
 		PortalURL:    buildExportPortalURL(deps.BaseURL, assetID),
 		ShareURL:     shareURL,
-		ContentType:  contentType,
+		ContentType:  ans.contentType,
 		Status:       resp.StatusCode,
 		SizeBytes:    size,
 		Message:      fmt.Sprintf("Exported %d bytes from %s %s.", size, method, in.Path),
@@ -849,10 +889,10 @@ func (*Toolkit) runExportWalk(ctx context.Context, a runExportArgs) (*exportOutp
 	exportCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	inv := invocation{cfg: a.cfg, auth: a.auth, client: a.client, specs: a.specs, webdavRoutes: a.webdavRoutes, budget: a.budget}
+	inv := invocation{cfg: a.cfg, auth: a.auth, client: a.client, specs: a.specs, webdavRoutes: a.webdavRoutes, budget: a.budget, selector: a.selector}
 	pr, pw := io.Pipe()
 	arr := exportstream.NewJSONArrayWriter(pw)
-	walk, err := newPageWalk(inv, exportInvokeInput(in), a.authorize, calltransform.Pages(ctx, "api_export", arr.Write))
+	walk, err := newPageWalk(inv, exportInvokeInput(in), a.authorize, calltransform.Pages(ctx, "api_export", arr.Write), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -984,6 +1024,7 @@ func exportInvokeInput(in exportInput) InvokeInput {
 		Body:           in.Body,
 		TimeoutSeconds: in.TimeoutSeconds,
 		Paginate:       in.Paginate,
+		Select:         in.Select,
 	}
 }
 
@@ -1063,7 +1104,7 @@ func replacedDeclaration(declared, stored string) string {
 // buildExportProvenance records the api_export call so portal
 // viewers can render where the asset came from.
 func buildExportProvenance(uc *ExportUserContext, in exportInput, status int, declaredType string) ExportProvenance {
-	return ExportProvenance{
+	prov := ExportProvenance{
 		UserID:              uc.UserID,
 		SessionID:           uc.SessionID,
 		DeclaredContentType: declaredType,
@@ -1082,6 +1123,10 @@ func buildExportProvenance(uc *ExportUserContext, in exportInput, status int, de
 			},
 		},
 	}
+	if in.Select != "" {
+		prov.ToolCalls[0].Parameters["select"] = in.Select
+	}
+	return prov
 }
 
 // maybeCreateExportShare creates a public share link when the

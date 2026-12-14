@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
+	"github.com/txn2/mcp-data-platform/pkg/semantic"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -54,12 +55,9 @@ func (t *Toolkit) applyToCatalog(ctx context.Context, input applyKnowledgeInput)
 	if !needsCatalog(input.Changes) {
 		return t.applyPromptsOnly(ctx, input)
 	}
-	ref, err := t.curator.resolveTarget(ctx, input.EntityURN)
+	ref, retired, err := t.applyTarget(ctx, input.EntityURN)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
-	}
-	if !t.reaches(ctx, ref.String()) {
-		return toolkit.ErrorResult(unreachable(ref.String())), nil, nil
 	}
 	appliedBy := authorFromContext(ctx)
 	prev, err := t.curator.metadata(ctx, ref)
@@ -75,7 +73,52 @@ func (t *Toolkit) applyToCatalog(ctx context.Context, input applyKnowledgeInput)
 		return toolkit.ErrorResult(err.Error() + " (the catalog changes were written; roll them back with the changeset below if needed)"), nil, nil
 	}
 	written.created = append(written.created, prompts...)
-	return t.recordCatalogChangeset(ctx, input, appliedCuration{ref: ref, prev: prev, by: appliedBy, written: written})
+	return t.recordCatalogChangeset(ctx, input, appliedCuration{ref: ref, retired: retired, prev: prev, by: appliedBy, written: written})
+}
+
+// applyTarget is the entity an apply to entityURN writes: the one it names or,
+// when that entry is retired, the table's live one (#3039). It refuses an
+// entity the caller's persona does not reach, and a retired entry whose live
+// one is out of that reach, since curation written there is never read.
+func (t *Toolkit) applyTarget(ctx context.Context, entityURN string) (catalog.Ref, *semantic.RetiredCopy, error) {
+	ref, err := t.curator.resolveTarget(ctx, entityURN)
+	if err != nil {
+		return catalog.Ref{}, nil, err
+	}
+	if !t.reaches(ctx, ref.String()) {
+		return catalog.Ref{}, nil, errors.New(unreachable(ref.String()))
+	}
+	target, retired, err := t.follow(ctx, ref)
+	if err != nil {
+		return catalog.Ref{}, nil, err
+	}
+	if retired != nil && retired.Withheld {
+		return catalog.Ref{}, nil, errors.New(retired.Note + " Nothing was written: changes to it would not be read.")
+	}
+	return target, retired, nil
+}
+
+// follow is the entry that answers for a dataset or column: its own or, when
+// that is retired, the table's live one where the caller reaches it. An entity
+// the catalog does not hold is returned as given, for its reader to report.
+func (t *Toolkit) follow(ctx context.Context, ref catalog.Ref) (catalog.Ref, *semantic.RetiredCopy, error) {
+	if t.copies == nil || (ref.Kind != catalog.KindDataset && ref.Kind != catalog.KindColumn) {
+		return ref, nil, nil
+	}
+	d, retired, err := t.copies.Current(ctx, ref, func(reference string) bool { return t.reaches(ctx, reference) })
+	if errors.Is(err, catalog.ErrNotFound) {
+		return ref, nil, nil
+	}
+	if err != nil {
+		return ref, nil, fmt.Errorf("reading %s: %w", ref, err)
+	}
+	if retired == nil || retired.LiveReference == "" {
+		return ref, retired, nil
+	}
+	if ref.Kind == catalog.KindColumn {
+		return catalog.ColumnRef(d.Ref, ref.Column), retired, nil
+	}
+	return d.Ref, retired, nil
 }
 
 // catalogApplyRefusal is why an apply cannot be written, or "".
@@ -93,9 +136,11 @@ func (t *Toolkit) catalogApplyRefusal(input applyKnowledgeInput) string {
 }
 
 // appliedCuration is what an apply wrote: the entity, its curation before,
-// who wrote it and the catalog changes.
+// who wrote it and the catalog changes. retired is set when the entity asked
+// for was a retired entry.
 type appliedCuration struct {
 	ref     catalog.Ref
+	retired *semantic.RetiredCopy
 	prev    *EntityMetadata
 	by      string
 	written curationResult
@@ -185,7 +230,12 @@ func (t *Toolkit) recordCatalogChangeset(ctx context.Context, input applyKnowled
 				"insight_id", insID, "changeset_id", csID, "error", err)
 		}
 	}
-	return toolkit.JSONResultTyped(t.applyResult(ctx, cs, ref, input, written))
+	result := t.applyResult(ctx, cs, ref, input, written)
+	if applied.retired != nil {
+		result["retired_copy"] = applied.retired
+		result[fieldMessage] = fmt.Sprint(result[fieldMessage], " ", retiredApplyNote(applied.retired, cs.TargetURN))
+	}
+	return toolkit.JSONResultTyped(result)
 }
 
 // applyResult is the apply response: the changeset, what changed and the
@@ -213,6 +263,14 @@ func (t *Toolkit) applyResult(ctx context.Context, cs Changeset, ref catalog.Ref
 		result["created_ids"] = written.created
 	}
 	return result
+}
+
+// retiredApplyNote says which entry an apply to a retired one wrote.
+func retiredApplyNote(r *semantic.RetiredCopy, written string) string {
+	if r.LiveReference == "" {
+		return r.Note
+	}
+	return "The entry named, " + r.Reference + ", is retired, so the changes were written to the table's live entry, " + written + "."
 }
 
 // hasPromptChange reports whether an apply created a prompt, which a rollback

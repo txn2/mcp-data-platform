@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regcatalog"
+	"github.com/txn2/mcp-data-platform/internal/platform/trinoengine"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -140,9 +141,16 @@ func liveConnections(reg *registry.Registry, kind string) []catalogscan.Connecti
 // trinoReader reads Trino through each trino toolkit's clients.
 type trinoReader struct{ reg *registry.Registry }
 
-// Connections are the live Trino connections.
+// Connections are the live Trino connections. Those to one engine carry the
+// first of their names as its Engine.
 func (r trinoReader) Connections() []catalogscan.Connection {
-	return liveConnections(r.reg, catalogscan.KindTrino)
+	out := liveConnections(r.reg, catalogscan.KindTrino)
+	for i, c := range out {
+		if peers := trinoengine.Peers(r.reg, c.Instance); len(peers) > 0 {
+			out[i].Engine = peers[0]
+		}
+	}
+	return out
 }
 
 // client finds the client that serves a bound connection name.
@@ -380,7 +388,10 @@ func RegistrationStore(p Platform, inner tableregister.Store) tableregister.Stor
 	if p == nil || p.DB() == nil {
 		return inner
 	}
-	return regcatalog.New(inner, catalogstore.New(p.DB()), trinoInstance(p.ToolkitRegistry()))
+	reg := p.ToolkitRegistry()
+	return regcatalog.New(inner, catalogstore.New(p.DB()), trinoInstance(reg), func(connection string) []string {
+		return trinoengine.Peers(reg, connection)
+	})
 }
 
 // trinoInstance maps the name a call binds a Trino connection by to its

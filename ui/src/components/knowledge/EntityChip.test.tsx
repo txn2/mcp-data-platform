@@ -70,6 +70,18 @@ describe("EntityChip", () => {
     expect(onNavigate).toHaveBeenCalledWith(`/automations/${id}`);
   });
 
+  it("opens a resource by name, and shows its id nowhere a reader looks (#3048)", () => {
+    const onNavigate = vi.fn();
+    const { container } = render(
+      <EntityChip urn="mcp:resource:res_1" resolved={resolved({ urn: "mcp:resource:res_1", type: "resource", label: "brand-guide.pdf" })} onNavigate={onNavigate} />,
+    );
+    const a = container.querySelector("a")!;
+    expect(a).toHaveTextContent("brand-guide.pdf");
+    expect(a).not.toHaveAttribute("title");
+    fireEvent.click(a);
+    expect(onNavigate).toHaveBeenCalledWith("/resources/res_1");
+  });
+
   it("renders a destination-less type as a neutral, non-link chip (connection)", () => {
     const onNavigate = vi.fn();
     const { container } = render(

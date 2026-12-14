@@ -335,10 +335,9 @@ WHAT IS AVAILABLE
       Prefer the helpers where they apply; SQL goes through platform.query
       and platform.execute, which bind values, and a platform.call to
       trino_query or trino_execute with SQL built from values is refused on
-      save. They are not a restriction
-      you are working around: platform.query pushes the row cap down into the
-      query and FAILS a truncated result, which a raw trino_query call hands
-      you to notice yourself, and platform.export keeps one asset per output
+      save. platform.query pushes the row cap down into the
+      query and FAILS a truncated result, which a raw trino_query call
+      leaves you to notice, and platform.export keeps one asset per output
       name, a new version each run. A trino_export, api_export or
       graphql_export called here with a name does the same: the first run
       creates the script's asset for that name and every later run writes its
@@ -363,35 +362,29 @@ WHAT IS AVAILABLE
       platform.call("trino_execute", {"connection": "warehouse",
                                       "sql": "INSERT INTO t VALUES (1)"}).
       Name the tool with a string literal, and write the args dict out in
-      the call. validate reads both, which is how a reader learns what a
-      script reaches without reading the Starlark: a computed tool name is
-      reported as a gap in the tool list, and a computed args dict as a gap
-      in the connection list.
+      the call: validate reads both, and reports a computed one as a gap in
+      the tools or the connections the script reaches.
       No run may call run_script; manage_script run_draft or a command that
       changes a script; manage_site but to read or publish; or
       manage_application and manage_approval but to read. A save refuses it.
       To start another script, write a row to an outbox table that a webhook
       source reads, and give it a webhook handler.
   platform.save_state(state)  Replace the script's state: one JSON object the
-      platform keeps for the script and hands the next run as run.state. Keys
-      mean whatever you say they mean; a watermark is
-      {"synced_through": "2026-08-28T06:00:00Z"}, a cursor is a cursor, a
-      set of ids already handled is a list. It is a dict of JSON values
-      bounded at 64 KiB, because state is a cursor or a summary, not a
-      dataset: a script that wants to keep a table keeps a resource.
+      platform keeps for the script and hands the next run as run.state. It is a
+      dict of JSON values bounded at 64 KiB, such as
+      {"synced_through": "2026-08-28T06:00:00Z"}: a cursor or a summary. A
+      script that wants to keep a table keeps a resource.
       The write happens when the run SUCCEEDS, in the same write that marks it
       so, and only if nothing else wrote state after this run read it. A
       failed run leaves the state where it was, so a watermark never moves
-      past work that did not happen. Calling it twice stages the last value;
-      the run's write is one write. If another run of the same script wrote
-      in between, this run fails at its write naming that run; its outputs
-      stand, since they were computed from the state it read.
+      past work that did not happen. The last of several calls counts. If
+      another run of the same script wrote in between, this run fails at its
+      write naming that run; its outputs stand.
       An incremental job reads run.state.get("synced_through"), pulls from
       it, exports, and saves the new mark. After downtime the next fire reads
       where the last successful run stopped and needs no backfill.
       In a draft run this writes nothing and reports the state a platform run
-      would have saved; a draft that FAILED reports it as state_discarded,
-      because a platform run that fails discards it.
+      would have saved; a draft that FAILED reports it as state_discarded.
   platform.checkpoint(state)  Record progress that is kept however the run
       ends. Same object, 64 KiB limit and revision check as save_state, but
       the platform commits the last checkpoint when the run FAILS or is
@@ -423,7 +416,7 @@ WHAT IS AVAILABLE
       past the run's deadline is refused before it starts, so check
       platform.remaining_ms() first and bound the loop by range().
       A test and a replay do not wait: the call returns at once and is not
-      recorded, so a test of a polling script runs in no time.
+      recorded.
   platform.result(value)  Hand one JSON value back to whoever ran the script:
       run_script, get_run and the portal's run route return it as "result".
       Use it for a small answer -- the numbers a tile needs, the ids that
@@ -434,49 +427,56 @@ WHAT IS AVAILABLE
   platform.progress(message, done=None, total=None)  Report how far the run
       has got, e.g. platform.progress("entities", done=120, total=500). The
       latest report is shown on the running run within a few seconds, beside
-      the log printed so far; call it as often as you like, since only the
-      latest is written, every few seconds.
+      the log printed so far; call it as often as you like.
   platform.notify(channel, title, body="", link=<this run's page>, data=None,
           key="", repeat_after="", attachments=None, target="",
-          reply_to="")  Post to a notification channel an administrator
+          reply_to="", people=None)  Post to a notification channel an administrator
       configured: Slack, Mattermost, an incoming webhook or an email list.
       platform.call("notify", {"action": "list"}) lists the channels this
       script reaches: a chat or webhook channel when the run's persona reaches
       its api connection, an email channel always. body is markdown; a webhook
       receives it as text. link defaults to this run's page; link=None sends
       none. data is a dict or list (at most 64 KiB) a json-format webhook
-      delivers verbatim beside the message; other channels ignore it. key names a
-      repeating alert: a repeat inside the channel's repeat window is counted
-      and not posted, and the next post says how many were held back.
-      repeat_after (e.g. "6h") lengthens that window for this key, never
-      shortens it. attachments is up to 5 asset ids, resource references or
-      dicts naming asset_id or resource_id: files in email, Slack and
-      Mattermost, links in a webhook. A channel refuses posts past its hourly
-      cap. target is, for Slack or Mattermost, one of the chat channels its
-      bot is in (the list action's targets); left out, the channel's own.
+      delivers verbatim; other channels ignore it. key names a repeating
+      alert: a repeat inside the channel's repeat window is counted and not
+      posted, and the next post says how many were held back. repeat_after
+      (e.g. "6h") lengthens that window for this key. attachments is up to 5
+      asset ids, resource references or dicts naming asset_id or resource_id:
+      files in email, Slack and Mattermost, links in a webhook. A channel
+      refuses posts past its hourly cap. target is, for Slack or Mattermost,
+      one of the chat channels its bot is in (the list action's targets).
       reply_to is, for an email channel, where a Reply goes, such as
       reply_to=values["email"]: one plain address with no name, else it is not
       used, the message is still sent with the channel's own Reply-To and the
-      result's detail says why. From stays the platform's address; other
-      channels ignore reply_to. A test reads it as
+      result's detail says why. A test reads it as
       testing.outputs().notifies[0]["reply_to"]. Delivery is queued: the call
       returns when the message is accepted, not when it appears.
+      people sends to people in place of a channel: one email address or name,
+      or a list of at most 50, such as ["dana@example.com", "Sam Lee"]. An
+      entry that is not one person of the user directory fails the call, and
+      nobody is told. Each gets it in their Inbox, and by email as they chose,
+      from the script's owner, whose persona needs Message people; the owner
+      may be one of them. No link is added unless link is given; data, target
+      and reply_to are for channels. The result's recipients lists who was
+      told. A call past the owner's people_per_hour (the list action) fails.
   platform.publish(channel, name, message="", key="", repeat_after="",
-          access="", expires_in="", target="")  Post a
+          access="", expires_in="", target="", people=None)  Post a
       portal asset to a channel: the asset's name, its content (a CSV as a
       table of its first rows) and a link to it, with its preview image when
-      it has one. name is the name platform.export saved the asset under, so a
-      script that builds a report and posts it says the name twice rather than
-      carrying an id between the two calls. message is a line printed above
-      it; key, repeat_after and target are as for notify. access is who the
-      link opens for: "signed_in" (the default) creates, or reuses, a link any
-      signed-in user opens; "public" one anyone opens until expires_in (e.g.
-      "168h", required); "existing" links the asset page, which opens only for
-      people who already have access. signed_in and public need the script's
-      owner to own the asset and their persona to allow sharing.
+      it has one. name is the name platform.export saved the asset under.
+      message is a line printed above it; key, repeat_after and target are as
+      for notify. access is who the link opens for: "signed_in" (the default)
+      creates, or reuses, a link any signed-in user opens; "public" one anyone
+      opens until expires_in (e.g. "168h", required); "existing" links the
+      asset page, which opens only for people who already have access.
+      signed_in and public need the script's owner to own the asset and their
+      persona to allow sharing.
+      people is as for notify. access is then "share" (the default), which
+      gives view access to each person without it when the owner could share
+      the asset, or "existing", which gives none. Someone who still cannot
+      open it is told nothing and is in the result's not_sent with the reason.
       In a draft run both are refused unless the draft was started with
-      allow_writes, like every other call that persists: a message in
-      somebody else's chat client is not something a dry run may leave behind.
+      allow_writes, like every other call that persists.
   platform.mint_token(claims, ttl, secret, endpoints=None, single_use=False)
       Mint a signed token and return it as a string: claims is a dict carried
       in it, ttl the seconds it lives (at most 30 days), and secret the name

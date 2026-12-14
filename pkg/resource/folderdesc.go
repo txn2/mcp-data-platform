@@ -27,7 +27,7 @@ func DescribeFolder(ctx context.Context, deps Deps, claims *Claims, f NewFolder,
 	if !ok {
 		return ErrFoldersUnsupported
 	}
-	if err := validateFolderTarget(f.Library, f.Path); err != nil {
+	if err := validateFolderTarget(f.Library, f.Path, ValidatePath); err != nil {
 		return err
 	}
 	description = strings.TrimSpace(description)
@@ -50,7 +50,7 @@ func folderDescription(ctx context.Context, deps Deps, claims *Claims, f NewFold
 	if !ok {
 		return "", ErrFoldersUnsupported
 	}
-	if err := validateFolderTarget(f.Library, f.Path); err != nil {
+	if err := validateFolderTarget(f.Library, f.Path, ValidatePath); err != nil {
 		return "", err
 	}
 	if !CanSeeLibrary(*claims, f.Library) {

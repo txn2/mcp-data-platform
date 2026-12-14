@@ -15,8 +15,12 @@ import (
 // cannot collide with another subsystem's lock on a hash of the same name.
 const channelLockPrefix = "notification-channel:"
 
+// personLockPrefix namespaces the lock a message to people takes, on its
+// sender: one at a time across replicas, so the hourly cap is exact (#3044).
+const personLockPrefix = "notification-person:"
+
 // EnqueueChannel writes one channel send's rows in one transaction behind the
-// channel's gate.
+// channel's gate, or one message's to people behind its sender's.
 //
 // The transaction takes a per-channel advisory lock first. That is what makes
 // the cap and the key exact across replicas: the count of the last hour's
@@ -37,7 +41,7 @@ func (s *PostgresStore) EnqueueChannel(ctx context.Context, rows []notification.
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockUnderCap(ctx, tx, gate); err != nil {
+	if err := lockUnderCap(ctx, tx, gate, len(rows)); err != nil {
 		return notification.ChannelOutcome{}, err
 	}
 	rows, deliver, err := keyed(ctx, tx, gate, rows)
@@ -78,14 +82,41 @@ func keyed(ctx context.Context, tx *sql.Tx, gate notification.ChannelGate, rows 
 	return withSuppression(rows, decision), true, nil
 }
 
-// lockUnderCap takes the channel's lock, then refuses the send when the
-// channel has been sent its hourly cap.
-func lockUnderCap(ctx context.Context, tx *sql.Tx, gate notification.ChannelGate) error {
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		channelLockPrefix+gate.Channel); err != nil {
+// lockUnderCap takes the lock of the send's gate, then refuses the send when
+// the gate's hourly cap is met: the channel's, in sends, or the sender's, in
+// people, of which this send is to people many.
+func lockUnderCap(ctx context.Context, tx *sql.Tx, gate notification.ChannelGate, people int) error {
+	lock := channelLockPrefix + gate.Channel
+	if gate.Sender != "" {
+		lock = personLockPrefix + gate.Sender
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lock); err != nil {
 		return fmt.Errorf("locking channel %s: %w", gate.Channel, err)
 	}
+	if gate.Sender != "" {
+		return senderUnderCap(ctx, tx, gate, people)
+	}
 	return underCap(ctx, tx, gate)
+}
+
+// senderUnderCap refuses a message to people that would take its sender past
+// the people their messages may reach in an hour: the rows already written,
+// and the people this one would add.
+func senderUnderCap(ctx context.Context, tx *sql.Tx, gate notification.ChannelGate, people int) error {
+	if gate.MaxPerHour <= 0 {
+		return nil
+	}
+	var reached int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM notifications
+		  WHERE channel IS NULL AND payload->>'kind' = 'message'
+		    AND payload->>'actor' = $1 AND created_at > NOW() - INTERVAL '1 hour'`, gate.Sender).Scan(&reached); err != nil {
+		return fmt.Errorf("counting a sender's messages: %w", err)
+	}
+	if reached+people > gate.MaxPerHour {
+		return notification.ErrChannelOverCap
+	}
+	return nil
 }
 
 // underCap refuses the send when the channel has been sent its hourly cap.
@@ -270,49 +301,6 @@ func (s *PostgresStore) ChannelActivity(ctx context.Context, channel string) (no
 	}
 	if errAt.Valid {
 		out.LastError, out.LastErrorAt = lastErr.String, &errAt.Time
-	}
-	return out, nil
-}
-
-// RunPosts reads the posts one managed-script run made, oldest first. A post
-// is identified by the run recorded on its document and the instant it was
-// queued: the rows of one send share the transaction's NOW().
-func (s *PostgresStore) RunPosts(ctx context.Context, runID string) ([]notification.RunPost, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT channel, created_at, MIN(payload->'document'->>'title'), COUNT(*) FILTER (WHERE status <> 'inbox'),
-		        COUNT(*) FILTER (WHERE status = 'sent'), COUNT(*) FILTER (WHERE status = 'failed'),
-		        MAX(sent_at), COALESCE(MAX(NULLIF(last_error, '')), ''),
-		        COALESCE(MAX((payload->>'opted_out')::int), 0),
-		        COALESCE(MIN(payload->'document'->>'reply_to'), ''),
-		        COALESCE(MIN(payload->'document'->>'reply_to_from'), ''),
-		        COALESCE(MIN(payload->'document'->>'reply_to_refused'), '')
-		   FROM notifications
-		  WHERE channel IS NOT NULL AND payload->'document'->'source'->>'run_id' = $1
-		  GROUP BY channel, created_at
-		  ORDER BY created_at, channel`, runID)
-	if err != nil {
-		return nil, fmt.Errorf("reading run %s's posts: %w", runID, err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := []notification.RunPost{}
-	for rows.Next() {
-		var (
-			p      notification.RunPost
-			title  sql.NullString
-			sentAt sql.NullTime
-		)
-		if err := rows.Scan(&p.Channel, &p.QueuedAt, &title, &p.Deliveries, &p.Sent, &p.Failed, &sentAt, &p.LastError, &p.OptedOut,
-			&p.ReplyTo, &p.ReplyToFrom, &p.ReplyToRefused); err != nil {
-			return nil, fmt.Errorf("scanning a run post: %w", err)
-		}
-		p.Title = title.String
-		if sentAt.Valid {
-			p.LastSentAt = &sentAt.Time
-		}
-		out = append(out, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating run posts: %w", err)
 	}
 	return out, nil
 }

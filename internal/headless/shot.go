@@ -74,20 +74,33 @@ func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 // anything that runs past the right edge.
 const measure = `(function(){var d=document.documentElement,b=document.body||d;return [Math.max(d.scrollWidth,b.scrollWidth),Math.max(d.scrollHeight,b.scrollHeight)];})()`
 
-// shoot measures the page and takes its picture.
-func (rs *render) shoot(ctx context.Context, session string, out *Shot) ([]byte, error) {
+// scrolled is what a page reports of how far it is scrolled: the place in the
+// page of the top left corner of what its screen shows.
+const scrolled = `(function(){var v=window.visualViewport;return v?[v.pageLeft,v.pageTop]:[scrollX,scrollY];})()`
+
+// pair evaluates expr in the page as two numbers.
+func (rs *render) pair(ctx context.Context, session, expr, what string) (x, y float64, err error) {
 	var res struct {
 		Result struct {
 			Value []float64 `json:"value"`
 		} `json:"result"`
 	}
-	if err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: measure, keyReturnByValue: true}, &res); err != nil {
+	if err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: expr, keyReturnByValue: true}, &res); err != nil {
+		return 0, 0, err
+	}
+	if len(res.Result.Value) != 2 { //nolint:mnd // the two numbers asked for
+		return 0, 0, errors.New("headless: the page did not report " + what)
+	}
+	return res.Result.Value[0], res.Result.Value[1], nil
+}
+
+// shoot measures the page and takes its picture.
+func (rs *render) shoot(ctx context.Context, session string, out *Shot) ([]byte, error) {
+	width, height, err := rs.pair(ctx, session, measure, "its size")
+	if err != nil {
 		return nil, err
 	}
-	if len(res.Result.Value) != 2 { //nolint:mnd // a width and a height
-		return nil, errors.New("headless: the page did not report its size")
-	}
-	out.PageWidth, out.PageHeight = int(res.Result.Value[0]), int(res.Result.Value[1])
+	out.PageWidth, out.PageHeight = int(width), int(height)
 	out.Width, out.Height = rs.page.Width, rs.page.Height
 	if rs.page.FullHeight > out.Height {
 		out.Height = max(out.Height, min(out.PageHeight, rs.page.FullHeight))
@@ -121,9 +134,10 @@ type frame struct {
 	beyond bool
 }
 
-// framing is the part of the page the picture is of: the page's first screen
-// (or as much of it as FullHeight asks), an element or a region (#3029), at
-// the scale OutputWidth asks for. out's Width and Height become the picture's.
+// framing is the part of the page the picture is of: the screen as the page
+// shows it, or from the page's top as much as FullHeight asks, or an element or
+// a region (#3029), at the scale OutputWidth asks for. out's Width and Height
+// become the picture's.
 func (rs *render) framing(ctx context.Context, session string, out *Shot) (frame, error) {
 	f := frame{clip: Rect{Width: float64(out.Width), Height: float64(out.Height)}, scale: 1, beyond: out.Height > rs.page.Height}
 	switch {
@@ -135,6 +149,19 @@ func (rs *render) framing(ctx context.Context, session string, out *Shot) (frame
 		f.clip, f.beyond = r, true
 	case rs.page.Clip != nil:
 		f.clip, f.beyond = *rs.page.Clip, true
+	default:
+		// An address's fragment scrolls the page (#3034), and what a screen
+		// shows is then not the page's top. A picture of the whole page is
+		// still taken from there, which a scrolled page's screen is beyond.
+		x, y, err := rs.pair(ctx, session, scrolled, "how far it is scrolled")
+		if err != nil {
+			return frame{}, err
+		}
+		if rs.page.FullHeight > rs.page.Height {
+			f.beyond = f.beyond || x > 0 || y > 0
+		} else {
+			f.clip.X, f.clip.Y = max(x, 0), max(y, 0)
+		}
 	}
 	if rs.page.OutputWidth > 0 && f.clip.Width > 0 {
 		f.scale = float64(rs.page.OutputWidth) / f.clip.Width

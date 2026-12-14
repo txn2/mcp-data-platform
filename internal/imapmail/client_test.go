@@ -155,7 +155,7 @@ func TestSession_ReadsWithoutChangingTheMailbox(t *testing.T) {
 	assert.Contains(t, string(raw), "Please find invoice 4411 attached.")
 
 	_, err = s.Whole(all[0], 10)
-	assert.ErrorContains(t, err, "over the connection's max_message_bytes")
+	assert.ErrorContains(t, err, "over max_message_bytes")
 	_, err = s.Whole(9999, 0)
 	assert.ErrorIs(t, err, ErrNoSuchMessage)
 

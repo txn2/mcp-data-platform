@@ -114,9 +114,13 @@ type Report struct {
 	Scratch               []ScratchItem `json:"scratch"`
 	Portal                PortalSummary `json:"portal"`
 	Sharing               bool          `json:"sharing"`
-	ResourceScopes        []string      `json:"resource_scopes"`
-	References            References    `json:"references"`
-	Unscoped              Unscoped      `json:"unscoped"`
+	MessagePeople         bool          `json:"message_people"`
+	// PeoplePerHour is how many people one person's messages may reach in an
+	// hour, whatever their persona (notifications.people_per_hour).
+	PeoplePerHour  int        `json:"people_per_hour"`
+	ResourceScopes []string   `json:"resource_scopes"`
+	References     References `json:"references"`
+	Unscoped       Unscoped   `json:"unscoped"`
 }
 
 // Assignment is who gets the persona and who reaches its folder.
@@ -309,6 +313,7 @@ func Evaluate(s Subject, inv Inventory) Report {
 			Stored: stored, Effective: effective, CappedByExternal: nonNil(persona.Differs(stored, effective)),
 		},
 		Sharing:        s.Admin || p.SharingAllowed(),
+		MessagePeople:  s.Admin || p.MessagingAllowed(),
 		ResourceScopes: resourceScopes(p.Name, effective.Resources, p.External, s.Admin),
 	}
 	r.Scratch = evaluateScratch(f, p, effective, tools, inv)

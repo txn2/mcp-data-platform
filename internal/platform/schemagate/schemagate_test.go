@@ -30,11 +30,18 @@ type fakeDescriber struct {
 	calls  int
 }
 
+// fakeEngines are the connections beside testConn and the engine of each.
+var fakeEngines = map[string]string{"reporting": "engine-a", "lakehouse": "engine-b", "unplaced": ""}
+
 func (*fakeDescriber) Namespace(connection string) (Namespace, bool) {
-	if connection != "" && connection != testConn {
+	if connection == "" || connection == testConn {
+		return Namespace{Connection: testConn, Engine: "engine-a", Catalog: "hive", Schema: "sales"}, true
+	}
+	engine, ok := fakeEngines[connection]
+	if !ok {
 		return Namespace{}, false
 	}
-	return Namespace{Connection: testConn, Catalog: "hive", Schema: "sales"}, true
+	return Namespace{Connection: connection, Engine: engine, Catalog: "hive", Schema: "sales"}, true
 }
 
 func (f *fakeDescriber) Describe(_ context.Context, _, catalog, schema, table string) ([]Column, error) {
@@ -447,4 +454,38 @@ func TestCatalogNamedByItsConnectionIsExplained(t *testing.T) {
 	res = h.call(toolQuery, map[string]any{"sql": "SELECT p_id FROM orders"})
 	assert.False(t, res.IsError)
 	h.gate.catalogHint(nil)
+}
+
+func TestAReadCountsOnEveryConnectionToTheEngine(t *testing.T) {
+	stmt := func(connection string) map[string]any {
+		return map[string]any{"sql": "SELECT p_id FROM hive.sales.orders", "connection": connection}
+	}
+	reads := map[string]struct {
+		tool string
+		args map[string]any
+	}{
+		"describe": {toolDescribe, map[string]any{"table": "orders", "connection": testConn}},
+		"fetch":    {toolFetch, map[string]any{"reference": "mcp:dataset:(trino,warehouse,hive.sales.orders)"}},
+	}
+	for name, r := range reads {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, true)
+			h.reply = func(string) mcp.Result {
+				return &mcp.CallToolResult{StructuredContent: map[string]any{"found": true}}
+			}
+			h.call(r.tool, r.args)
+			assert.False(t, h.call(toolQuery, stmt("reporting")).IsError, "the same engine's table is read")
+			refused := h.call(toolQuery, stmt("lakehouse"))
+			assert.True(t, refused.IsError, "another engine's table of that name is not")
+			assert.Contains(t, text(refused), "connection lakehouse")
+			assert.True(t, h.call(toolQuery, stmt("unplaced")).IsError, "nor one on an engine that is not known")
+		})
+	}
+}
+
+func TestAReadOnAConnectionWithNoKnownEngineIsItsOwn(t *testing.T) {
+	h := newHarness(t, true)
+	h.call(toolDescribe, map[string]any{"table": "orders", "connection": "unplaced"})
+	assert.False(t, h.call(toolQuery, map[string]any{"sql": "SELECT p_id FROM orders", "connection": "unplaced"}).IsError)
+	assert.True(t, h.call(toolQuery, map[string]any{"sql": "SELECT p_id FROM orders"}).IsError)
 }

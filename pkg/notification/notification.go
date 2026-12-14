@@ -80,6 +80,10 @@ const (
 	// rather than to a channel (#2909): storage, webhook, application
 	// database, API change and platform feedback alerts.
 	CategoryAlert = "alert"
+	// CategoryMessage covers a message or a report another person, or their
+	// automation, sent the recipient by name (#3044). The settings page calls
+	// it Messages.
+	CategoryMessage = "message"
 	// CategoryAccount covers a change an administrator made to how the
 	// recipient signs in (#2883): an address added to their account. It is
 	// always emailed, so a change the person did not make reaches them, and
@@ -156,6 +160,12 @@ const (
 	// application database condition, an API change report, a platform
 	// feedback post. Like KindChannel, its payload carries a Document.
 	KindAlert = "alert"
+	// KindMessage marks a message, or a published asset, one person sent
+	// another by name, from a session or an automation (#3044). Like
+	// KindChannel its payload carries a Document, and the row names no
+	// Channel: it is addressed to a person. Actor is the sender and People
+	// what the send recorded beside the document.
+	KindMessage = "message"
 	// KindAccessRequest marks a request for access to an item its owner is
 	// asked to answer (#2090). Actor is the requester, Message their note.
 	KindAccessRequest = "access_request"
@@ -356,8 +366,11 @@ type Payload struct {
 	// Connection carries the revocation a KindConnectionAuth alert reports and
 	// is nil for every other kind.
 	Connection *ConnectionAuth `json:"connection,omitempty"`
-	// Document carries what a KindChannel row delivers and is nil for every
-	// other kind. It holds the message rather than a reference to one
+	// People is what a KindMessage row records beside its document, and is
+	// nil for every other kind (#3044).
+	People *PeopleMessage `json:"people,omitempty"`
+	// Document carries what a KindChannel, KindAlert or KindMessage row
+	// delivers and is nil for every other kind. It holds the message rather than a reference to one
 	// because a channel document has no platform record behind it to re-read
 	// at send time: the sender composed it, and what was composed is what
 	// must arrive.

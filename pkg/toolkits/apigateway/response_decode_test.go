@@ -12,6 +12,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/apischema"
 )
 
 const ratesXML = `<GetRatesResponse xmlns="urn:acme:rates"><Rate currency="EUR">0.92</Rate></GetRatesResponse>`
@@ -179,7 +181,7 @@ func TestDecodeSchemaEnumMatchesTheConstants(t *testing.T) {
 			} `json:"decode"`
 		} `json:"properties"`
 	}
-	require.NoError(t, json.Unmarshal(invokeEndpointSchema, &schema))
+	require.NoError(t, json.Unmarshal(apischema.Invoke, &schema))
 	assert.Equal(t, []string{DecodeAuto, DecodeJSON, DecodeXML, DecodeText}, schema.Properties.Decode.Enum)
 }
 

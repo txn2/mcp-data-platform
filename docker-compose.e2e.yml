@@ -75,7 +75,7 @@ services:
     # until the caller's deadline. See dev/docker-compose.yml.
     command: >
       server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -dir=/data
-      -volume.max=50 -master.volumeSizeLimitMB=128
+      -volume.max=50 -volume.minFreeSpace=1GiB -master.volumeSizeLimitMB=128
     ports:
       - "9000:8333"   # S3 API (mapped to 9000 for compatibility with existing config)
       - "9333:9333"   # Master

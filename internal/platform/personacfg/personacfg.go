@@ -65,6 +65,9 @@ type PersonaDef struct {
 	// AllowSharing lets the persona's people share what they own (#2241).
 	// Absent allows it.
 	AllowSharing *bool `yaml:"allow_sharing,omitempty"`
+	// MessagePeople lets the persona's people message others by name
+	// (#3044). Absent is off.
+	MessagePeople bool `yaml:"message_people,omitempty"`
 	// External marks the persona for people outside the organization, whose
 	// accounts the platform creates (#2092).
 	External bool `yaml:"external,omitempty"`
@@ -136,6 +139,7 @@ func (d PersonaDef) ToPersona(name, source string) *persona.Persona {
 		Portal:         d.portal(),
 		External:       d.External,
 		AllowSharing:   d.AllowSharing,
+		MessagePeople:  d.MessagePeople,
 		Source:         source,
 	}
 }

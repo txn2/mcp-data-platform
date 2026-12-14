@@ -32,25 +32,31 @@ type Cut struct {
 	Shown int
 	// Total is the number of items in the list.
 	Total int
-	// NextQuery is the query of the request that reads on, or nil when the
-	// operation declares no paging that can be advanced.
-	NextQuery map[string]any
-	// Style is how NextQuery continues; empty when NextQuery is nil.
+	// Next is the parameters of the request that reads on, or nil when the
+	// operation declares no paging that can be advanced: its query, or its
+	// body when InBody is set.
+	Next   map[string]any
+	InBody bool
+	// Style is how Next continues; empty when Next is nil.
 	Style pagenext.Style
+	// NoNext is why there is no Next, as a sentence, when it is not that the
+	// operation declares no paging.
+	NoNext string
 }
 
 // Fit cuts the list in body to the most items for which fits reports the
 // rendered result within the budget. fits receives each candidate cut and
 // renders it; the last call is made with the cut returned. It reports false
-// when body carries no list or not even one item fits. query is the request
-// the body answered, and plan, when not nil, how that request pages.
-func Fit(body any, query map[string]any, plan *pagenext.Plan, fits func(Cut) bool) (Cut, bool) {
+// when body carries no list or not even one item fits. request is the
+// parameters of the request the body answered -- its query, or its body for a
+// plan in the body -- and plan, when not nil, how that request pages.
+func Fit(body any, request map[string]any, plan *pagenext.Plan, fits func(Cut) bool) (Cut, bool) {
 	items, found := FindItems(body)
 	if !found {
 		return Cut{}, false
 	}
 	if plan != nil {
-		if _, _, err := plan.Cut(query, items.Total, 1); err != nil {
+		if _, _, err := plan.Cut(request, items.Total, 1); err != nil {
 			// A paging value sent as something other than a number cannot be
 			// advanced; the cut still stands without a next request.
 			plan = nil
@@ -59,8 +65,8 @@ func Fit(body any, query map[string]any, plan *pagenext.Plan, fits func(Cut) boo
 	at := func(n int) Cut {
 		c := Cut{Total: items.Total}
 		if plan != nil {
-			if keep, next, err := plan.Cut(query, items.Total, n); err == nil {
-				n, c.NextQuery, c.Style = keep, next, plan.Style
+			if keep, next, err := plan.Cut(request, items.Total, n); err == nil {
+				n, c.Next, c.InBody, c.Style = keep, next, plan.InBody, plan.Style
 			}
 		}
 		c.Shown, c.Body = n, Keep(body, items.Path, n)
@@ -81,12 +87,14 @@ func Hint(c Cut, budget int, readTool, exportTool string) string {
 	hint := fmt.Sprintf("the response holds %d items and the first %d are shown: the list is cut at an item boundary "+
 		"to fit this client's context budget on a tool result (%d, tools.result_budget).", c.Total, c.Shown, budget)
 	switch {
-	case c.NextQuery != nil && c.Style == pagenext.StyleCursor:
+	case c.Next != nil && c.Style == pagenext.StyleCursor:
 		hint += fmt.Sprintf(" Call %s with next_arguments: it asks for this page again %d items at a time, "+
 			"so its items are the ones shown here, and the pagination it carries continues after them.", readTool, c.Shown)
-	case c.NextQuery != nil:
+	case c.Next != nil:
 		hint += fmt.Sprintf(" Call %s with next_arguments to read the items after these; "+
 			"repeat until a response is not cut and has no next page.", readTool)
+	case c.NoNext != "":
+		hint += " " + c.NoNext
 	default:
 		hint += " This operation declares no paging parameters that can be advanced, so the items after these cannot be read inline."
 	}

@@ -237,9 +237,9 @@ func (t *Tables) RegisterRawWindow(ctx context.Context, tg Target, src whsource.
 	return classify(tg, fmt.Errorf("registering raw window %s of webhook source %s: %w", windowName(start), src.Name, err))
 }
 
-// UnregisterRawWindow removes a window's raw partition, once retention has
-// deleted its segments, so the raw table stops listing a directory that holds
-// nothing (#2133). A window with no raw partition is already unregistered.
+// UnregisterRawWindow removes a window's raw partition, before retention
+// deletes its segments (#3037), so no query planned after it opens them and the
+// raw table does not list a directory that holds nothing (#2133). A window with no raw partition is already unregistered.
 func (t *Tables) UnregisterRawWindow(ctx context.Context, tg Target, src whsource.Source, start time.Time) error {
 	stmt := partitionCall(tg, "unregister_partition", src.RawTableName(), start, "")
 	err := t.exec.Exec(ctx, tg.Connection, stmt)

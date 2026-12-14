@@ -10,13 +10,16 @@
 // Authorization is the channel's connection, not a new dimension. A channel
 // the caller's persona cannot reach the connection of is not listed and
 // cannot be sent to, which is the same rule a tool call against that
-// connection already obeys.
+// connection already obeys. A message to people by name (#3044) names no
+// channel, and is the sender's persona's setting, off until an administrator
+// turns it on.
 package notifylayer
 
 import (
 	"context"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/connscope"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -73,6 +76,21 @@ type Config struct {
 	// SharingAllowed reports whether a persona lets its people share (#2241).
 	// nil allows every persona.
 	SharingAllowed func(persona string) bool
+	// Directory is the people a message may name (#3044). nil refuses every
+	// message to people.
+	Directory Directory
+	// MessagingAllowed reports whether a persona lets its people message
+	// others by name. nil allows administrators only.
+	MessagingAllowed func(persona string) bool
+	// CanOpen reports whether a person could open an asset if they signed in
+	// now. nil leaves publish unable to name people.
+	CanOpen func(ctx context.Context, email, assetID string) bool
+	// Grants gives the people a publish names access to the asset. nil
+	// leaves publish reaching only those who already have it.
+	Grants assetshare.Grants
+	// PeoplePerHour is how many people one person's messages may reach in an
+	// hour (notifications.people_per_hour). Zero is the default.
+	PeoplePerHour int
 }
 
 // Handle is the registered tool.

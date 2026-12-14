@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -24,6 +25,10 @@ import (
 type Connection struct {
 	Instance string
 	Bound    string
+	// Engine is the same for every connection that reaches one engine, and
+	// empty for a connection that shares none. A table has an entry on each of
+	// them, so what none of them shows is marked removed together.
+	Engine string
 }
 
 // Outcome is what one connection's scan did.
@@ -62,77 +67,121 @@ func New(store Writer, settings SettingsReader, outcomes Recorder, sources ...So
 // not the whole scan.
 const scanConcurrency = 4
 
-// job is one connection of one source.
+// job is one connection of one source, and what reading it found.
 type job struct {
 	src Source
 	c   Connection
+
+	outcome Outcome
+	err     error
+	keep    []string
+	unread  []string
+}
+
+// group is the connections that share an engine and how many of them have not
+// been read yet.
+type group struct {
+	jobs    []*job
+	waiting atomic.Int64
 }
 
 // Scan scans every connection of every source and returns what each did, in
 // source and connection order. Connections are read concurrently, and one
 // connection failing does not stop the others.
+//
+// The connections to one engine mark what they no longer see once all of them
+// have been read. Marked as each was read, a table dropped from the engine was
+// removed on one connection and still live on another, and its live entry
+// answers for a removed one (package catalogcopies, #3039).
 func (s *Scanner) Scan(ctx context.Context) ([]Outcome, error) {
 	set, err := s.settings.Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading catalog settings: %w", err)
 	}
-	jobs := make([]job, 0)
-	for _, src := range s.sources {
-		for _, c := range src.Connections() {
-			jobs = append(jobs, job{src: src, c: c})
-		}
-	}
-	out := make([]Outcome, len(jobs))
+	jobs, groups := s.jobs()
 	var g errgroup.Group
 	g.SetLimit(scanConcurrency)
 	for i, j := range jobs {
 		g.Go(func() error {
-			o := s.scanConnection(ctx, j.src, j.c, set.ExclusionsFor(j.src.Kind(), j.c.Instance))
-			if err := s.outcomes.RecordOutcome(ctx, o); err != nil {
-				slog.WarnContext(ctx, "catalog scan: recording outcome failed", "connection", logsan.SanitizeForLog(j.c.Instance), "error", logsan.SanitizeForLog(err.Error()))
+			s.read(ctx, j, set.ExclusionsFor(j.src.Kind(), j.c.Instance))
+			if groups[i].waiting.Add(-1) == 0 {
+				s.finish(ctx, groups[i].jobs)
 			}
-			out[i] = o
 			return nil
 		})
 	}
 	_ = g.Wait() // every job returns nil; failures are on each outcome
+	out := make([]Outcome, len(jobs))
+	for i, j := range jobs {
+		out[i] = j.outcome
+	}
 	return out, nil
 }
 
-// scanConnection writes what one connection sees and marks the rest removed.
-func (s *Scanner) scanConnection(ctx context.Context, src Source, c Connection, skip Exclusions) Outcome {
-	o := Outcome{ConnectionKind: src.Kind(), Connection: c.Instance, StartedAt: s.now(), Unread: make([]Unread, 0)}
-	keep := make([]string, 0)
-	err := src.Datasets(ctx, c, skip, func(in catalog.DatasetInput) error {
+// jobs lists every connection of every source, and beside each the group it
+// is finished with.
+func (s *Scanner) jobs() ([]*job, []*group) {
+	jobs, groups := make([]*job, 0), make([]*group, 0)
+	engines := map[[2]string]*group{}
+	for _, src := range s.sources {
+		for _, c := range src.Connections() {
+			j, key := &job{src: src, c: c}, [2]string{src.Kind(), c.Engine}
+			g := engines[key]
+			if g == nil || c.Engine == "" {
+				g = &group{}
+				engines[key] = g
+			}
+			g.jobs = append(g.jobs, j)
+			g.waiting.Add(1)
+			jobs, groups = append(jobs, j), append(groups, g)
+		}
+	}
+	return jobs, groups
+}
+
+// read writes what one connection sees.
+func (s *Scanner) read(ctx context.Context, j *job, skip Exclusions) {
+	j.outcome = Outcome{ConnectionKind: j.src.Kind(), Connection: j.c.Instance, StartedAt: s.now(), Unread: make([]Unread, 0)}
+	j.keep, j.unread = make([]string, 0), make([]string, 0)
+	j.err = j.src.Datasets(ctx, j.c, skip, func(in catalog.DatasetInput) error {
 		if _, err := s.store.PutDataset(ctx, in); err != nil {
 			return fmt.Errorf("writing %s: %w", in.Ref, err)
 		}
-		keep = append(keep, in.Ref.String())
-		o.Datasets++
+		j.keep = append(j.keep, in.Ref.String())
+		j.outcome.Datasets++
 		return nil
 	})
-	unread := make([]string, 0)
-	var partial *UnreadError
-	if errors.As(err, &partial) {
-		o.Unread = partial.Parts
+	if partial, ok := errors.AsType[*UnreadError](j.err); ok {
+		j.outcome.Unread = partial.Parts
 		for _, p := range partial.Parts {
-			unread = append(unread, p.Path)
+			j.unread = append(j.unread, p.Path)
 		}
-		slog.WarnContext(ctx, "catalog scan could not read part of a connection", "kind", src.Kind(),
-			"connection", logsan.SanitizeForLog(c.Instance), "error", logsan.SanitizeForLog(partial.Error()))
-		err = nil
+		slog.WarnContext(ctx, "catalog scan could not read part of a connection", "kind", j.src.Kind(),
+			"connection", logsan.SanitizeForLog(j.c.Instance), "error", logsan.SanitizeForLog(partial.Error()))
+		j.err = nil
 	}
-	if err == nil {
-		o.Removed, err = s.store.MarkRemoved(ctx, catalog.Removal{
-			ConnectionKind: src.Kind(), Connection: c.Instance, Types: src.Types(), Keep: keep, Unread: unread,
-		})
+}
+
+// finish marks what each connection of a group no longer sees, then records
+// their outcomes, so a recorded scan is one whose whole engine is up to date.
+func (s *Scanner) finish(ctx context.Context, jobs []*job) {
+	for _, j := range jobs {
+		if j.err == nil {
+			j.outcome.Removed, j.err = s.store.MarkRemoved(ctx, catalog.Removal{
+				ConnectionKind: j.src.Kind(), Connection: j.c.Instance, Types: j.src.Types(), Keep: j.keep, Unread: j.unread,
+			})
+		}
+		if j.err != nil {
+			j.outcome.Error = j.err.Error()
+			slog.WarnContext(ctx, "catalog scan failed", "kind", j.src.Kind(), "connection", logsan.SanitizeForLog(j.c.Instance), "error", logsan.SanitizeForLog(j.outcome.Error))
+		}
+		j.outcome.FinishedAt = s.now()
 	}
-	if err != nil {
-		o.Error = err.Error()
-		slog.WarnContext(ctx, "catalog scan failed", "kind", src.Kind(), "connection", logsan.SanitizeForLog(c.Instance), "error", logsan.SanitizeForLog(o.Error))
+	for _, j := range jobs {
+		if err := s.outcomes.RecordOutcome(ctx, j.outcome); err != nil {
+			slog.WarnContext(ctx, "catalog scan: recording outcome failed", "connection", logsan.SanitizeForLog(j.c.Instance), "error", logsan.SanitizeForLog(err.Error()))
+		}
 	}
-	o.FinishedAt = s.now()
-	return o
 }
 
 // Exclusions are the dataset paths an operator excluded on one connection,

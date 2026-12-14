@@ -196,12 +196,29 @@ func (s *Store) parts(ctx context.Context, id string) ([]application.Part, error
 	return out, nil
 }
 
-// maxList bounds a listing.
-const maxList = 500
-
-// List reads every application by name, with its parts.
+// List reads every application by name, with its parts. It is not bounded: a
+// part held by an application left out of it would read as free (#3043).
 func (s *Store) List(ctx context.Context) ([]application.Application, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM applications ORDER BY name LIMIT $1`, maxList)
+	return s.read(ctx, `SELECT `+columns+` FROM applications ORDER BY name`)
+}
+
+// Page reads limit applications by name, from the offset-th on, with their
+// parts, and how many there are in all. Names are unique, so the order is one
+// order and consecutive pages neither repeat nor skip an application.
+func (s *Store) Page(ctx context.Context, limit, offset int) (apps []application.Application, total int, err error) {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM applications`).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count applications: %w", err)
+	}
+	apps, err = s.read(ctx, `SELECT `+columns+` FROM applications ORDER BY name LIMIT $1 OFFSET $2`, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	return apps, total, nil
+}
+
+// read is the applications query selects, with their parts and environments.
+func (s *Store) read(ctx context.Context, query string, args ...any) ([]application.Application, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list applications: %w", err)
 	}

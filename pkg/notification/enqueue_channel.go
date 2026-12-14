@@ -70,6 +70,11 @@ type ChannelGate struct {
 	Key string
 	// Window is the repeat window the key is measured against.
 	Window time.Duration
+	// Sender is set on a message to people (#3044): the address whose sends
+	// are counted. MaxPerHour then bounds the people this sender's messages
+	// reach in an hour, this one's included, and a send past it is refused
+	// with ErrChannelOverCap. Channel only scopes the key.
+	Sender string
 }
 
 // ChannelOutcome is what the gate decided.

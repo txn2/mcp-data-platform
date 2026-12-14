@@ -264,6 +264,7 @@ func (s *Sanitizer) SanitizeTableContext(tc *TableContext) *TableContext {
 		ActiveIncidents:      tc.ActiveIncidents,
 		Incidents:            s.sanitizeIncidents(tc.Incidents),
 		DataContract:         tc.DataContract, // Contract status is system-generated, pass through
+		RetiredCopy:          tc.RetiredCopy,  // References, a date and the platform's own sentence
 	}
 }
 

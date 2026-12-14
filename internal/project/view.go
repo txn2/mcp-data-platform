@@ -575,10 +575,30 @@ func (s *Service) AddPage(ctx context.Context, actor Actor, id string, in PageIn
 	if s.Pages == nil {
 		return "", refused("this deployment keeps no knowledge pages")
 	}
+	if err := s.parentInProject(ctx, id, in.ParentPageID); err != nil {
+		return "", err
+	}
 	pid, err := s.Pages.Create(ctx, id, in, actor.Email)
 	if err != nil {
 		return "", err //nolint:wrapcheck // the page store says what failed
 	}
 	s.record(ctx, actor, "add_page", id, map[string]any{"page": pid, "title": title})
 	return pid, nil
+}
+
+// parentInProject refuses a parent that is not one of the project's own
+// pages (#3048), in the same words whether it is another project's page or
+// no page at all, so the answer tells nobody which.
+func (s *Service) parentInProject(ctx context.Context, id, parent string) error {
+	if parent == "" {
+		return nil
+	}
+	pages, err := s.Pages.List(ctx, id)
+	if err != nil {
+		return err //nolint:wrapcheck // the page store says what failed
+	}
+	if !slices.ContainsFunc(pages, func(p Page) bool { return p.ID == parent }) {
+		return refused("a page is placed under one of the project's own pages")
+	}
+	return nil
 }

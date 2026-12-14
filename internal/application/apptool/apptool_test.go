@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -57,6 +58,13 @@ func (s *store) List(context.Context) ([]application.Application, error) {
 		out = append(out, *a)
 	}
 	return out, nil
+}
+
+func (s *store) Page(ctx context.Context, limit, offset int) ([]application.Application, int, error) {
+	all, err := s.List(ctx)
+	slices.SortFunc(all, func(a, b application.Application) int { return strings.Compare(a.Name, b.Name) })
+	from := min(offset, len(all))
+	return all[from:min(from+limit, len(all))], len(all), err
 }
 
 func (s *store) Update(_ context.Context, a *application.Application) error {

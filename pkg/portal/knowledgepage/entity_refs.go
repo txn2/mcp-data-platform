@@ -224,7 +224,7 @@ func (s *postgresStore) ListEntityRefs(ctx context.Context, pageID string) ([]En
 // Returns ErrRefTargetNotFound (wrapped with the ref identity) on the first miss.
 func (s *postgresStore) ValidateRefTargets(ctx context.Context, refs []EntityRef) error { //nolint:revive // interface impl
 	for i := range refs {
-		ok, err := s.refTargetExists(ctx, refs[i])
+		ok, err := s.attachable(ctx, refs[i])
 		if err != nil {
 			return err
 		}
@@ -243,7 +243,7 @@ func (s *postgresStore) ValidateRefTargets(ctx context.Context, refs []EntityRef
 func (s *postgresStore) FilterExistingRefTargets(ctx context.Context, refs []EntityRef) ([]EntityRef, error) { //nolint:revive // interface impl
 	kept := make([]EntityRef, 0, len(refs))
 	for i := range refs {
-		ok, err := s.refTargetExists(ctx, refs[i])
+		ok, err := s.attachable(ctx, refs[i])
 		if err != nil {
 			return nil, err
 		}
@@ -325,6 +325,10 @@ func catalogEntityArgs(reference string) []any {
 // idempotent and race-safe (a concurrent duplicate is a no-op, not an error) and
 // re-running a failed promotion is safe.
 func (s *postgresStore) AddEntityRefs(ctx context.Context, pageID string, refs []EntityRef) error { //nolint:revive // interface impl
+	refs, err := liveCitations(ctx, s.db, refs)
+	if err != nil {
+		return err
+	}
 	seen := make(map[string]struct{}, len(refs))
 	for _, ref := range refs {
 		if _, dup := seen[ref.identity()]; dup { // collapse duplicates within the batch
@@ -378,6 +382,10 @@ func (s *postgresStore) ReplaceEntityRefsBySource(ctx context.Context, pageID, s
 // non-empty) and inserts refs, in one transaction. The inserted rows are stamped
 // with source when provided.
 func (s *postgresStore) replaceRefs(ctx context.Context, pageID, source string, refs []EntityRef) error {
+	refs, err := liveCitations(ctx, s.db, refs) // before the transaction, which holds a connection
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)

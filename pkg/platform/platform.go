@@ -39,6 +39,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/branding"
 	"github.com/txn2/mcp-data-platform/internal/platform/browserauth"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcopies"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogsemantic"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/completionlayer"
@@ -1604,6 +1605,8 @@ func (p *Platform) initKnowledge() error {
 	}
 	p.knowledge = handle
 	handle.Toolkit().SetCatalogReach(catalogReach(p))
+	handle.Toolkit().SetCatalogCopies(catalogFinder(p))
+	catalogFinder(p).CitePages(catalogReach(p))
 
 	// Wire prompt creator for add_prompt change type through the prompt layer's
 	// adapter. Toolkit registration stays a Platform/registry concern, so this is
@@ -1678,6 +1681,7 @@ func (p *Platform) initSearch() error {
 		CallCatalog:        callSearcher(p.audit.Calls()),
 		Sessions:           sessionview.ReaderFor(p.db),
 		Catalog:            catalogstore.StoreFor(p.db),
+		CatalogCopies:      catalogcopies.FollowerFor(p.db, toolkitsOf(p)),
 		VerifiableInsights: p.config.Knowledge.IsVerifiableInsightsEnabled(),
 		QueryProvider:      p.queryProvider,
 		PersonasForRoles:   iam.PersonasForRoles(p.personaRegistry),
@@ -2647,9 +2651,9 @@ func (p *Platform) createSemanticProvider() (semantic.Provider, error) {
 	if p.db == nil || p.config.Semantic.Provider == providerNoop {
 		return semantic.NewNoopProvider(), nil
 	}
-	var opts []catalogsemantic.Option
+	reach := catalogReach(p)
+	opts := []catalogsemantic.Option{catalogsemantic.WithCopies(catalogFinder(p), catalogsemantic.Reach(reach))}
 	if p.config.Enrichment.IsLineageInheritanceEnabled() {
-		reach := catalogReach(p)
 		opts = append(opts, catalogsemantic.WithInheritance(catalogsemantic.Reach(reach)))
 	}
 	return catalogsemantic.New(catalogstore.New(p.db), func(bound string) (string, bool) {
@@ -2838,6 +2842,7 @@ func (p *Platform) Start(ctx context.Context) error {
 		Collections:   p.portalStore.CollectionStore(),
 		PortalURL:     p.config.Portal.PublicBaseURL,
 		DigestHourUTC: p.config.Notifications.DigestHour(), Resources: p.resources.Store(), Toolkits: p.toolkitRegistry,
+		Users: p.UserStore(), People: p.users.People(), AdminPersona: p.config.Admin.Persona, PeoplePerHour: p.config.Notifications.PeoplePerHour,
 	})
 
 	// Register platform-level prompts from config

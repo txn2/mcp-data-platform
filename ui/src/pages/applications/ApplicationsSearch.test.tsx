@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithQuery, serveApplications, signIn } from "@/test/applicationHarness";
 import { ApplicationsPage, matches } from "./ApplicationsPage";
-import type { Application } from "@/api/portal/hooks/applications";
+import type { ApplicationSummary } from "@/api/portal/hooks/applications";
 
 // The Applications list's search (#2874): it narrows as it is typed, ignoring
 // case, on name, description and owner, keeps the search in the address, says
@@ -114,7 +114,7 @@ describe("ApplicationsPage search", () => {
 });
 
 describe("matches", () => {
-  const a = { name: "billing-portal", description: "Invoices", owner_email: "Dana@Example.com" } as Application;
+  const a = { name: "billing-portal", description: "Invoices", owner_email: "Dana@Example.com" } as ApplicationSummary;
   it.each([
     ["", true],
     ["BILLING", true],

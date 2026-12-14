@@ -205,9 +205,12 @@ export const applicationHandlers = [
     });
   }),
 
-  http.get(BASE, () => {
-    const applications = Object.values(details).map((d) => ({ ...d.application, counts: countsOf(d.application.name) }));
-    return HttpResponse.json({ applications, total: applications.length });
+  http.get(BASE, ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const limit = Number(q.get("limit") ?? "100");
+    const offset = Number(q.get("offset") ?? "0");
+    const all = Object.values(details).map(({ application: { parts, ...a } }) => ({ ...a, part_count: parts.length, counts: countsOf(a.name) }));
+    return HttpResponse.json({ applications: all.slice(offset, offset + limit), total: all.length });
   }),
 
   http.post(BASE, async ({ request }) => {

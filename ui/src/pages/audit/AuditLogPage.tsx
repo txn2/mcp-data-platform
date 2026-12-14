@@ -60,7 +60,7 @@ export function AuditLogPage({ initialTab, onNavigate }: { initialTab?: string; 
         <APIGatewayView />
       </TabsContent>
       <TabsContent value="health">
-        <HealthView />
+        <HealthView onNavigate={onNavigate} />
       </TabsContent>
       <TabsContent value="indexing">
         <IndexingPage />

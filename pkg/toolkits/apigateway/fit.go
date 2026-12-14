@@ -31,6 +31,7 @@ func (t *Toolkit) FitResult(tool string, args json.RawMessage, res *mcp.CallTool
 	if len(args) > 0 && json.Unmarshal(args, &in) != nil {
 		return false
 	}
+	out.selectedPerItem, _ = res.Meta[metaSelectedPerItem].(bool)
 	t.mu.RLock()
 	hasExport := t.exportDeps != nil
 	t.mu.RUnlock()

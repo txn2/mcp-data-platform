@@ -93,7 +93,7 @@ function seed() {
     pages: [
       page("kp_prj_web_brief", "Brief", "**Goal.** Customers book a session in three taps, on any phone, by March 1.\n\n**Where we are.** Sitemap waiting on sign-off.\n\n**Decisions.** Booking runs on our own application."),
       page("kp_web_decisions", "Decisions", "- Logo option C\n- Booking on our own application", "dana@example.com"),
-      page("kp_web_launch", "Launch checklist", "1. DNS\n2. Redirects\n3. Analytics"),
+      { ...page("kp_web_launch", "Launch checklist", "1. DNS\n2. Redirects\n3. Analytics"), parent_page_id: "kp_web_decisions" },
     ],
   });
   store.set("prj_report", {
@@ -150,7 +150,7 @@ function view(s: Stored): ProjectView {
 // own route (#3000): one named, one counted.
 function usesOf(s: Stored): ProjectUses {
   return s.summary.id === "prj_web"
-    ? { unlinked: [{ kind: "connection", id: "analytics-db", name: "analytics-db", facts: {}, used_by: [{ kind: "site", id: "acme-www", name: "acme-www" }] }], hidden: 1 }
+    ? { unlinked: [{ kind: "connection", id: "analytics-db", name: "analytics-db", facts: { kind: "trino" }, used_by: [{ kind: "site", id: "northwind-www", name: "northwind-www" }] }], hidden: 1 }
     : { unlinked: [], hidden: 0 };
 }
 
@@ -276,9 +276,9 @@ export const projectHandlers = [
   http.post(`${PORTAL}/projects/:id/knowledge`, async ({ params, request }) => {
     const s = get(params.id);
     if (!s) return notFound(String(params.id));
-    const body = (await request.json()) as { title: string; body: string };
+    const body = (await request.json()) as { title: string; body: string; parent_page_id?: string };
     const id = `kp_${Math.random().toString(36).slice(2, 8)}`;
-    s.pages.push(page(id, body.title, body.body));
+    s.pages.push({ ...page(id, body.title, body.body), ...(body.parent_page_id ? { parent_page_id: body.parent_page_id } : {}) });
     return HttpResponse.json({ id }, { status: 201 });
   }),
   http.get(`${PORTAL}/projects/:id/knowledge/:page`, ({ params }) => {

@@ -2,65 +2,121 @@ package whstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
 
-// RawDeletable returns the windows of source whose raw segments may be deleted:
-// compacted at the generation they now hold, so every segment's events are in
-// the Parquet file, and whose last segment was written at or before cutoff.
-// A window owed a compaction is never returned, which is what keeps retention
-// from deleting an event that has not been compacted.
-func (s *Store) RawDeletable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
+// Retention takes a window's files away in two steps (#3037): its partition is
+// unregistered and the time recorded, and its files are deleted by a pass that
+// runs at least a delay later, so a query planned against the partition has
+// finished. Each time is the database's, so replicas whose clocks differ agree
+// on it, and one recorded before the window's last segment is void: the segment
+// may have had the partition registered again, so the step starts over.
+
+// windowColumns are the columns scanWindows reads.
+const windowColumns = `source, window_start, window_seconds, generation, resource_id, location, attempts`
+
+// RawReleasable returns the windows of source whose raw partition may be
+// unregistered: compacted at the generation they now hold, so every segment's
+// events are in the Parquet file, whose last segment was written at or before
+// cutoff, and not released since. A window owed a compaction is never
+// returned, which is what keeps retention from deleting an event that has not
+// been compacted.
+func (s *Store) RawReleasable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
 	return s.windows(ctx,
-		`SELECT source, window_start, window_seconds, generation, resource_id, location, attempts
+		`SELECT `+windowColumns+`
 		   FROM webhook_windows
 		  WHERE source = $1
 		    AND expired_at IS NULL
+		    AND unregistered_at IS NULL
 		    AND compacted_at IS NOT NULL
 		    AND generation = compacted_generation
 		    AND last_segment_at <= $2
 		    AND (raw_deleted_at IS NULL OR raw_deleted_at < last_segment_at)
+		    AND (raw_unregistered_at IS NULL OR raw_unregistered_at < last_segment_at)
 		  ORDER BY window_start`,
 		source, cutoff.UTC())
 }
 
-// RawRegistrable returns the windows of source that hold raw segments, not
-// expired, whose last segment was written at or after since: the windows a
-// retention pass makes sure the raw table lists (#2133). A window whose
-// segments were deleted is included again once a segment lands in it after
-// the deletion.
-func (s *Store) RawRegistrable(ctx context.Context, source string, since time.Time) ([]Window, error) {
+// RawDeletable returns the windows of source whose raw partition was
+// unregistered at least delay ago, whose segments are still to be deleted and
+// which nothing has landed in since.
+func (s *Store) RawDeletable(ctx context.Context, source string, delay time.Duration) ([]Window, error) {
 	return s.windows(ctx,
-		`SELECT source, window_start, window_seconds, generation, resource_id, location, attempts
+		`SELECT `+windowColumns+`
 		   FROM webhook_windows
 		  WHERE source = $1
 		    AND expired_at IS NULL
+		    AND unregistered_at IS NULL
+		    AND generation = compacted_generation
+		    AND raw_unregistered_at >= last_segment_at
+		    AND raw_unregistered_at <= NOW() - make_interval(secs => $2)
+		    AND (raw_deleted_at IS NULL OR raw_deleted_at < raw_unregistered_at)
+		  ORDER BY window_start`,
+		source, delay.Seconds())
+}
+
+// RawRegistrable returns the windows of source that hold raw segments, not
+// expired or being expired, whose last segment was written at or after since:
+// the windows a retention pass makes sure the raw table lists (#2133). A window
+// whose segments were released is included again once a segment lands in it
+// after the release.
+func (s *Store) RawRegistrable(ctx context.Context, source string, since time.Time) ([]Window, error) {
+	return s.windows(ctx,
+		`SELECT `+windowColumns+`
+		   FROM webhook_windows
+		  WHERE source = $1
+		    AND expired_at IS NULL
+		    AND unregistered_at IS NULL
 		    AND last_segment_at >= $2
 		    AND (raw_deleted_at IS NULL OR raw_deleted_at < last_segment_at)
+		    AND (raw_unregistered_at IS NULL OR raw_unregistered_at < last_segment_at)
 		  ORDER BY window_start`,
 		source, since.UTC())
 }
 
 // Expirable returns the windows of source that ended at or before cutoff and
-// are not yet expired, and the expired ones a segment has landed in since,
-// whose raw objects have to be deleted again so the view does not serve them.
+// whose partitions are still to be unregistered, and the ones whose expiry has
+// begun and has to begin again: a segment landed since, or RestartReleases was
+// called, so the raw partition may be back and has to go before the view serves
+// it. An expiry that has begun is finished whatever the cutoff is now. A window
+// a compaction holds is left until the claim ends, since that compaction would
+// register its partition again.
 func (s *Store) Expirable(ctx context.Context, source string, cutoff time.Time) ([]Window, error) {
 	return s.windows(ctx,
-		`SELECT source, window_start, window_seconds, generation, resource_id, location, attempts
+		`SELECT `+windowColumns+`
 		   FROM webhook_windows
 		  WHERE source = $1
-		    AND window_start + make_interval(secs => window_seconds) <= $2
+		    AND (window_start + make_interval(secs => window_seconds) <= $2 OR (unregistered_at IS NOT NULL AND expired_at IS NULL))
 		    AND (expired_at IS NULL OR last_segment_at > expired_at)
+		    AND (unregistered_at IS NULL OR unregistered_at < last_segment_at)
+		    AND (claimed_until IS NULL OR claimed_until < NOW())
 		  ORDER BY window_start`,
 		source, cutoff.UTC())
+}
+
+// ExpiryDeletable returns the windows of source whose partitions were
+// unregistered at least delay ago and whose files are still to be deleted. It
+// does not ask again whether the window is past retention: one the table has
+// stopped serving is finished, even when the setting was raised since.
+func (s *Store) ExpiryDeletable(ctx context.Context, source string, delay time.Duration) ([]Window, error) {
+	return s.windows(ctx,
+		`SELECT `+windowColumns+`
+		   FROM webhook_windows
+		  WHERE source = $1
+		    AND unregistered_at >= last_segment_at
+		    AND unregistered_at <= NOW() - make_interval(secs => $2)
+		    AND (expired_at IS NULL OR expired_at < unregistered_at)
+		  ORDER BY window_start`,
+		source, delay.Seconds())
 }
 
 // Live returns every window of source not yet expired, oldest first: the
 // windows whose events the source's table serves (#2836).
 func (s *Store) Live(ctx context.Context, source string) ([]Window, error) {
 	return s.windows(ctx,
-		`SELECT source, window_start, window_seconds, generation, resource_id, location, attempts
+		`SELECT `+windowColumns+`
 		   FROM webhook_windows
 		  WHERE source = $1 AND expired_at IS NULL
 		  ORDER BY window_start`,
@@ -99,44 +155,82 @@ func (s *Store) CompactedDigest(ctx context.Context, w Window) (digest string, c
 	return digest, current, nil
 }
 
-// MarkRawDeleted records that a window's raw segments were deleted.
+// ErrChanged is a retention step refused because the window changed after it was
+// chosen: a segment landed in it, a compaction claimed it, or it is gone. The
+// next pass reads it again.
+var ErrChanged = errors.New("the webhook window changed while retention was at work on it")
+
+// MarkRawUnregistered records that a window's raw partition was removed from
+// the raw table. Its segments are deleted once the delay has passed.
+func (s *Store) MarkRawUnregistered(ctx context.Context, w Window) error {
+	return s.stamp(ctx, `UPDATE webhook_windows SET raw_unregistered_at = NOW()`+unchangedWindow, w)
+}
+
+// MarkRawDeleted records that a window's raw segments were deleted. The raw
+// tally is zeroed with them.
 func (s *Store) MarkRawDeleted(ctx context.Context, w Window) error {
-	return s.stamp(ctx, "raw_deleted_at", w)
+	return s.stamp(ctx, `UPDATE webhook_windows SET raw_deleted_at = NOW(), raw_bytes = 0, raw_segments = 0`+unchangedWindow, w)
 }
 
-// MarkUnregistered records that a window's compacted partition was removed from
-// the table. It is written before the window's objects are deleted, so a pass
-// that stops between the two finds the partition already gone and deletes
-// what is left.
+// MarkUnregistered records that a window's partitions were removed from both
+// tables, which begins its expiry: from here on it is not compacted or
+// registered again, and its files are deleted once the delay has passed. It is
+// refused while a compaction holds the window.
 func (s *Store) MarkUnregistered(ctx context.Context, w Window) error {
-	return s.stamp(ctx, "unregistered_at", w)
+	return s.stamp(ctx, `UPDATE webhook_windows SET unregistered_at = NOW()`+unchangedWindow+` AND (claimed_until IS NULL OR claimed_until < NOW())`, w)
 }
 
-// MarkExpired records that a window is gone: its partition, its resource and
+// MarkExpired records that a window is gone: its partitions, its resource and
 // its raw segments.
 func (s *Store) MarkExpired(ctx context.Context, w Window) error {
-	return s.stamp(ctx, "expired_at", w)
+	return s.stamp(ctx, `UPDATE webhook_windows SET expired_at = NOW(), resource_id = '', location = ''`+unchangedWindow, w)
 }
 
-// stamp sets one retention column of a window to now.
-func (s *Store) stamp(ctx context.Context, column string, w Window) error {
-	var q string
-	switch column {
-	case "raw_deleted_at":
-		// The raw tally is zeroed with the segments. A segment written
-		// after the listing that released them is not deleted and is not
-		// counted again until the next one lands.
-		q = `UPDATE webhook_windows SET raw_deleted_at = NOW(), raw_bytes = 0, raw_segments = 0 WHERE source = $1 AND window_start = $2`
-	case "unregistered_at":
-		q = `UPDATE webhook_windows SET unregistered_at = NOW() WHERE source = $1 AND window_start = $2`
-	default:
-		q = `UPDATE webhook_windows SET expired_at = NOW(), resource_id = '', location = '' WHERE source = $1 AND window_start = $2`
-	}
-	res, err := s.db.ExecContext(ctx, q, w.Source, w.Start.UTC())
+// OweCompaction makes a compacted window owed another compaction: its raw
+// segments are not the ones its last one read, though no segment was recorded
+// since. That is what a pass stopped part-way through deleting them leaves. The
+// compaction reads what is there, and the release starts from that.
+func (s *Store) OweCompaction(ctx context.Context, w Window) error {
+	return s.stamp(ctx, `UPDATE webhook_windows SET generation = generation + 1`+unchangedWindow+` AND generation = compacted_generation`, w)
+}
+
+// RestartReleases voids the recorded unregistering of every window of source
+// whose files are not deleted yet, so the next pass does it again and the delay
+// is counted from there. It is for a write that puts the partitions back by
+// listing the files, as a full partition sync does.
+func (s *Store) RestartReleases(ctx context.Context, source string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE webhook_windows
+		    SET raw_unregistered_at = CASE WHEN raw_unregistered_at IS NULL THEN NULL ELSE '-infinity'::timestamptz END,
+		        unregistered_at = CASE WHEN unregistered_at IS NULL THEN NULL ELSE '-infinity'::timestamptz END
+		  WHERE source = $1
+		    AND (unregistered_at > COALESCE(expired_at, '-infinity'::timestamptz)
+		         OR (expired_at IS NULL AND raw_unregistered_at > COALESCE(raw_deleted_at, '-infinity'::timestamptz)))`,
+		source)
 	if err != nil {
-		return fmt.Errorf("recording webhook retention (%s): %w", column, err)
+		return fmt.Errorf("restarting webhook releases: %w", err)
 	}
-	return oneRow(res)
+	return nil
+}
+
+// unchangedWindow picks a window, provided no segment was recorded against it
+// since it was read.
+const unchangedWindow = ` WHERE source = $1 AND window_start = $2 AND generation = $3`
+
+// stamp runs one retention write of w, q ending in unchangedWindow and what
+// else has to hold. A window it does not find changed since it was read.
+func (s *Store) stamp(ctx context.Context, q string, w Window) error {
+	res, err := s.db.ExecContext(ctx, q, w.Source, w.Start.UTC(), w.Generation)
+	if err != nil {
+		return fmt.Errorf("recording webhook retention: %w", err)
+	}
+	if err := oneRow(res); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return ErrChanged
+		}
+		return err
+	}
+	return nil
 }
 
 // windows runs a query returning window rows.

@@ -3,7 +3,7 @@ import type { ApplicationDiagram, ApplicationFinding } from "./applicationDiagra
 import type { ApplicationEndpoint } from "./applicationEndpoints";
 import type { ApplicationEnvironmentSchema, ApplicationPrepareCounts } from "./applicationEnvironments";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sortNames } from "@/lib/sortByName";
+import { attachmentName, type ApplicationBundle } from "./applicationBundle";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
 
 // Applications (#2411): one record naming what a system built on the platform
@@ -72,6 +72,14 @@ export interface Application {
   counts?: ApplicationCounts;
 }
 
+/**
+ * An application in the list (#3043): its record and how many parts it has.
+ * The parts themselves are on the application's own page.
+ */
+export interface ApplicationSummary extends Omit<Application, "parts"> {
+  part_count: number;
+}
+
 /** How many of each thing an application's status reports; a zero says nothing when known is false. */
 export interface ApplicationCounts {
   known: boolean;
@@ -138,8 +146,9 @@ export interface ApplicationRelease {
   pins: ApplicationPin[];
 }
 
+/** One page of the applications; total counts them all. */
 export interface ApplicationList {
-  applications: Application[];
+  applications: ApplicationSummary[];
   total: number;
 }
 
@@ -263,22 +272,6 @@ export interface ApplicationCreateInput {
   environments?: string[];
 }
 
-/** The names a bundle refers to that may differ on the importing deployment. */
-export interface ApplicationBundleNames {
-  connections?: string[];
-  secrets?: string[];
-  sources?: string[];
-  bot_checks?: string[];
-}
-
-/** The part of an exported bundle the import dialog reads. */
-export interface ApplicationBundle {
-  application?: { name?: string; description?: string };
-  release?: number;
-  names?: ApplicationBundleNames;
-  [key: string]: unknown;
-}
-
 export interface ApplicationImportResult {
   application: string;
   created: boolean;
@@ -296,10 +289,32 @@ export function appPath(app: string): string {
   return `${BASE}/${encodeURIComponent(app)}`;
 }
 
+/** How many applications one request of the list asks for. */
+const PAGE = 100;
+
+function applicationsPage(offset: number): Promise<ApplicationList> {
+  return apiFetch<ApplicationList>(`${BASE}?${new URLSearchParams({ limit: String(PAGE), offset: String(offset) })}`);
+}
+
+/**
+ * fetchApplications reads every application (#3043). The route answers a page
+ * at a time, and the portal's list, its search and its filters cover them all.
+ * One created or deleted between two pages can shift a name onto both, so an
+ * application is kept once.
+ */
+export async function fetchApplications(): Promise<ApplicationList> {
+  const first = await applicationsPage(0);
+  const offsets: number[] = [];
+  for (let at = PAGE; at < first.total; at += PAGE) offsets.push(at);
+  const rest = await Promise.all(offsets.map(applicationsPage));
+  const byId = new Map([first, ...rest].flatMap((p) => p.applications).map((a) => [a.id, a] as const));
+  return { applications: [...byId.values()], total: byId.size };
+}
+
 export function useApplications() {
   return useQuery({
     queryKey: applicationsKey,
-    queryFn: () => apiFetch<ApplicationList>(BASE),
+    queryFn: fetchApplications,
   });
 }
 
@@ -551,22 +566,4 @@ export async function downloadApplicationExport(app: string, release?: number): 
   a.click();
   URL.revokeObjectURL(url);
 }
-
-/** attachmentName reads the filename a Content-Disposition header names. */
-export function attachmentName(header: string | null): string | undefined {
-  if (!header) return undefined;
-  const match = header.match(/filename="?([^";]+)"?/i);
-  return match?.[1];
-}
-
-/** bundleNames lists every name a bundle refers to, sorted and once. */
-export function bundleNames(bundle: ApplicationBundle): string[] {
-  const n = bundle.names ?? {};
-  const all = [
-    ...(n.connections ?? []),
-    ...(n.secrets ?? []),
-    ...(n.sources ?? []),
-    ...(n.bot_checks ?? []),
-  ];
-  return sortNames(new Set(all));
-}
+export * from "./applicationBundle";

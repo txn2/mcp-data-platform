@@ -19,8 +19,16 @@ export interface DeploymentAddress {
   created_at: string;
 }
 
+export interface DeploymentAddresses {
+  addresses: DeploymentAddress[];
+  /** Which DNS record a domain needs, in Markdown (#3045); absent when none is saved. */
+  dns_instructions?: string;
+}
+
 export interface SiteSettings {
   pages_domain: string;
+  /** Which DNS record a domain needs, in Markdown, at most 4,000 characters (#3045); "" clears it. */
+  dns_instructions?: string;
   max_release_files: number;
   max_file_bytes: number;
   max_release_bytes: number;
@@ -74,7 +82,7 @@ const SETTINGS = ["admin", "sites", "settings"] as const;
 export function useDeploymentAddresses() {
   return useQuery({
     queryKey: ADDRESSES,
-    queryFn: () => apiFetch<{ addresses: DeploymentAddress[] }>("/sites/domains"),
+    queryFn: () => apiFetch<DeploymentAddresses>("/sites/domains"),
   });
 }
 
@@ -111,6 +119,8 @@ export function useSaveSiteSettings() {
     mutationFn: (b: SiteSettings) => apiFetch<SiteSettings>("/settings/sites", { method: "PUT", body: JSON.stringify(b) }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["admin", "sites", "retention"] });
+      void qc.invalidateQueries({ queryKey: ADDRESSES });
+      void qc.invalidateQueries({ queryKey: ["sites"] });
       return qc.invalidateQueries({ queryKey: SETTINGS });
     },
   });

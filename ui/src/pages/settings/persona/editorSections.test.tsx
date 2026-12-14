@@ -41,6 +41,7 @@ function draft(over: Partial<PersonaDraft> = {}): PersonaDraft {
     portal: resolvePortal(),
     external: false,
     allowSharing: true,
+    messagePeople: false,
     ...over,
   };
 }
@@ -58,6 +59,8 @@ function report(over: Partial<EffectiveAccess> = {}): EffectiveAccess {
     scratch: [],
     portal: { stored: {}, effective: {}, capped_by_external: [] },
     sharing: true,
+    message_people: false,
+    people_per_hour: 100,
     resource_scopes: ["user", "persona:analyst", "global"],
     references: { secrets: { named: [], unrestricted: 0 }, script_grants: 0, script_versions: 0, prompts: 0, shares: 0, webhook_sources: [], endpoints: [], api_keys: 0, people: [] },
     unscoped: { any_caller_endpoints: 0, anyone_endpoints: 0 },
@@ -200,6 +203,35 @@ describe("portal access", () => {
     expect(onUpdate.mock.calls[0]?.[0].portal.history).toBe(true);
     expect(screen.getByLabelText("External files")).toBeTruthy();
     expect(screen.getByText(/View lists and opens them; Manage also renames/)).toBeTruthy();
+  });
+});
+
+describe("message people (#3044)", () => {
+  const box = () => screen.getByRole("checkbox", { name: /Message people/ });
+
+  it("is off until an administrator turns it on, and says the hourly cap", () => {
+    const onUpdate = vi.fn();
+    render(<PortalAccessSection draft={draft()} onUpdate={onUpdate} report={report({ people_per_hour: 40 })} isReadOnly={false} />);
+    expect(box()).not.toBeChecked();
+    expect(
+      screen.getByText(
+        "Send messages and reports to other users by name, from the assistant or an automation. Up to 40 people an hour.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(box());
+    expect(onUpdate).toHaveBeenCalledWith({ messagePeople: true });
+  });
+
+  it("is held off by External, and always on for an administrator", () => {
+    const external = draft({ external: true, messagePeople: true });
+    const { unmount } = render(<PortalAccessSection draft={external} onUpdate={vi.fn()} report={report()} isReadOnly={false} />);
+    expect(box()).not.toBeChecked();
+    expect(box()).toBeDisabled();
+    expect(box().closest("label")?.textContent).toContain("Set by External: Off. Saved choice: On.");
+    unmount();
+    render(<PortalAccessSection draft={draft()} onUpdate={vi.fn()} report={report({ is_admin: true })} isReadOnly={false} />);
+    expect(box()).toBeChecked();
+    expect(box()).toBeDisabled();
   });
 });
 

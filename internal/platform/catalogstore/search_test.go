@@ -98,3 +98,13 @@ func TestSearchDatasets(t *testing.T) {
 	require.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestLiveCopies(t *testing.T) {
+	s, mock := newMock(t)
+	mock.ExpectQuery("removed_at IS NULL").WithArgs("trino", "c.s.t", `{"a","b"}`).
+		WillReturnRows(sqlmock.NewRows([]string{"reference"}).AddRow("mcp:dataset:(trino,b,c.s.t)"))
+	refs, err := s.LiveCopies(context.Background(), "trino", "c.s.t", []string{"a", "b"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mcp:dataset:(trino,b,c.s.t)"}, refs)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

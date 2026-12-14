@@ -20,7 +20,7 @@ type CompactionState struct {
 
 // compactionStateQuery counts the windows owed a compaction by where they
 // stand. A window is owed one when its generation moved past the one last
-// compacted and it has not expired.
+// compacted and its expiry has not begun.
 const compactionStateQuery = `SELECT
 	COUNT(*) FILTER (WHERE window_start + make_interval(secs => window_seconds) <= NOW()
 		AND (claimed_until IS NULL OR claimed_until < NOW())),
@@ -30,7 +30,7 @@ const compactionStateQuery = `SELECT
 	COALESCE(EXTRACT(EPOCH FROM NOW() - MIN(window_start + make_interval(secs => window_seconds))
 		FILTER (WHERE window_start + make_interval(secs => window_seconds) <= NOW())), 0)::DOUBLE PRECISION
 	FROM webhook_windows
-	WHERE generation <> compacted_generation AND expired_at IS NULL`
+	WHERE generation <> compacted_generation AND expired_at IS NULL AND unregistered_at IS NULL`
 
 // CompactionState reads the compactor's backlog.
 func (s *Store) CompactionState(ctx context.Context) (CompactionState, error) {

@@ -44,6 +44,9 @@ type DeploymentAddress struct {
 // AddressList is every site address and domain on the deployment.
 type AddressList struct {
 	Addresses []DeploymentAddress `json:"addresses"`
+	// DNSInstructions is which DNS record a domain needs, in Markdown, as
+	// saved under Admin > Settings > Sites (#3045); absent when none is.
+	DNSInstructions string `json:"dns_instructions,omitempty"`
 }
 
 // List is every domain and, with a pages domain, every site's addresses on

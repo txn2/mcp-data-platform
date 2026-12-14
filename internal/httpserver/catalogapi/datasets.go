@@ -2,6 +2,7 @@ package catalogapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -149,12 +150,15 @@ type DatasetView struct {
 	// to its display name.
 	Names    map[string]string `json:"names"`
 	Writable bool              `json:"writable"`
+	// LiveReference is the table's live entry when this one is retired and
+	// the caller's persona reaches the connection that still sees it.
+	LiveReference string `json:"live_reference,omitempty"`
 }
 
 // getDataset handles GET /api/v1/portal/catalog/dataset.
 //
 // @Summary      Get a catalog dataset
-// @Description  Returns a dataset with its columns and every aspect of their curation, the lineage edges within three hops either way whose far end the caller's persona reaches, and the names of the glossary terms and domain its curation refers to. A dataset on a connection the persona does not reach is not found.
+// @Description  Returns a dataset with its columns and every aspect of their curation, the lineage edges within three hops either way whose far end the caller's persona reaches, and the names of the glossary terms and domain its curation refers to. A dataset its connection no longer sees carries removed_at and, when another connection to the same engine that the persona reaches still sees the table, live_reference. A dataset on a connection the persona does not reach is not found.
 // @Tags         Data Catalog
 // @Produce      json
 // @Param        ref  query  string  true  "Dataset reference (mcp:dataset:(kind,connection,path))"
@@ -191,7 +195,24 @@ func (h *Handler) getDataset(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err, "lineage")
 		return
 	}
+	if view.LiveReference, err = h.liveReference(ctx, c, d); err != nil {
+		writeStoreError(w, err, "dataset")
+		return
+	}
 	httpjson.WriteJSON(w, http.StatusOK, view)
+}
+
+// liveReference is the live entry of a retired dataset's table, "" when the
+// dataset is not retired or there is none the caller reaches.
+func (h *Handler) liveReference(ctx context.Context, c *caller, d *catalog.Dataset) (string, error) {
+	if d.RemovedAt == nil || h.deps.Copies == nil {
+		return "", nil
+	}
+	live, _, err := h.deps.Copies.Live(ctx, d.Ref, c.reaches)
+	if err != nil {
+		return "", fmt.Errorf("reading the live entry: %w", err)
+	}
+	return live, nil
 }
 
 // lineage walks one direction from a dataset, keeping the edges whose two

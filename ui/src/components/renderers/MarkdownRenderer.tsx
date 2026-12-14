@@ -1,10 +1,10 @@
-import { lazy, Suspense, useCallback, useContext, useState } from "react";
+import { Children, lazy, Suspense, useCallback, useContext, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import { EntityChip } from "@/components/knowledge/EntityChip";
 import { AssetLinkContext, assetLinkId, externalLinkProps, portalAssetHref } from "@/lib/assetLinks";
-import { isRefUrn, REF_TOKEN_SOURCE, trimRefToken, type ResolvedRef } from "@/lib/entityRefs";
+import { isRefUrn, namedRef, REF_TOKEN_SOURCE, trimRefToken, unopenedText, type ResolvedRef } from "@/lib/entityRefs";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MdNode = { type?: string; value?: string; url?: string; children?: any[] };
@@ -93,6 +93,20 @@ function UndrawnDiagram({ source }: { source: string }) {
   );
 }
 
+/** writtenText is the plain text of a link's children, "" when they hold markup. */
+function writtenText(children: ReactNode): string | null {
+  const parts = Children.toArray(children);
+  return parts.every((c) => typeof c === "string" || typeof c === "number") ? parts.join("") : null;
+}
+
+/** Unopened stands for a reference whose item the reader cannot open, or which is gone. */
+function Unopened({ urn, children }: { urn: string; children?: ReactNode }) {
+  const written = writtenText(children);
+  if (written === null) return <>{children}</>;
+  const text = unopenedText(urn, written);
+  return text === written ? <>{children}</> : <span className="text-muted-foreground">{text}</span>;
+}
+
 export function MarkdownRenderer({
   content,
   bare,
@@ -138,10 +152,11 @@ export function MarkdownRenderer({
         }
         if (isRefUrn(href)) {
           const resolved = refs?.get(href as string);
-          // A reference the viewer cannot access is shown as the author's link
-          // text, never a confusing id chip.
-          if (resolved && !resolved.accessible) {
-            return <>{children}</>;
+          // An item the reader cannot open, or one that is gone, is shown as the
+          // author's link text, or in words where the text is the reference
+          // itself: never by its id (#3048).
+          if (resolved && !namedRef(href as string, resolved)) {
+            return <Unopened urn={href as string}>{children}</Unopened>;
           }
           return <EntityChip urn={href as string} resolved={resolved} onNavigate={onNavigate} />;
         }

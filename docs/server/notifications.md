@@ -18,7 +18,7 @@ request.
 Everything addressed to a person reaches their **Inbox** in the portal,
 whatever they chose for email (#2906). Email preferences are per kind
 (Shares, Feedback, Mentions, Approvals, Alerts, Automations, Connections,
-Knowledge review, Verification, Channels): each one is emailed at once, in a
+Knowledge review, Verification, Channels, Messages): each one is emailed at once, in a
 daily digest, or not at all, and Account email is always sent. Turning a kind's
 email off stops the email and nothing else: the notification is still written,
 listed in the Inbox's Notifications tab and counted as unread.
@@ -756,8 +756,8 @@ excerpt of the upstream's answer.
 
 | Surface | How |
 | --- | --- |
-| A person in a session | the `notify` tool: `action=list`, then `action=send` (with optional `target`, `data`, `attachments`, `key`, `repeat_after` and `reply_to`) or `action=publish` (with optional `target`, `access`, `expires_in`, `key` and `repeat_after`) |
-| A managed script | `platform.notify(channel, title, body="", link=<the run's page>, data=None, key="", repeat_after="", attachments=None, target="", reply_to="")` and `platform.publish(channel, name, message="", key="", repeat_after="", access="", expires_in="", target="")` |
+| A person in a session | the `notify` tool: `action=list`, then `action=send` (to a `channel`, with optional `target`, `data`, `attachments`, `key`, `repeat_after` and `reply_to`, or to [`people`](#messages-to-people)) or `action=publish` (with optional `target`, `access`, `expires_in`, `key` and `repeat_after`) |
+| A managed script | `platform.notify(channel, title, body="", link=<the run's page>, data=None, key="", repeat_after="", attachments=None, target="", reply_to="", people=None)` and `platform.publish(channel, name, message="", key="", repeat_after="", access="", expires_in="", target="", people=None)` |
 | A person in the portal | **Share** on an asset they own, under **Share to a Channel**: the channel, who can open the posted link, and an optional message |
 | An administrator | **Send test** on the channel's editor, which delivers immediately and reports what the upstream said |
 | The platform | the [review-queue](#review-queue-alerts), [connection revocation](#connection-revocation-alerts) and [scheduled run failure](#scheduled-run-failures) alerts, to the channels each names |
@@ -778,6 +778,62 @@ that produced it unless the script names its own link; `link=None` or
 people with no account here. The `notify` tool sends no link unless one is
 given. The run's page lists every post the run made, with whether it was
 delivered and how many recipients opted out.
+
+### Messages to people
+
+`notify` and a script's `platform.notify` and `platform.publish` also take
+`people` in place of `channel` (#3044): one address or name, a list of up to 50
+of them, or a string holding a JSON list. The message goes to each person's
+Inbox, and by email as they chose for **Messages**.
+
+```python
+platform.publish(people=["dana@example.com", "Sam Lee"], name="Weekly store report", key="weekly")
+```
+
+**Who may send.** The persona's [Message people](../personas/overview.md#message-people)
+setting, off until an administrator turns it on; administrators always may, and
+an external persona never may. `action=list` answers `message_people` and
+`people_per_hour` for the session asking.
+
+**Who it is from.** Always a person: the one signed in, or the one an
+automation acts for. The message shows their name and, for an automation, its
+name, and a reply to the email goes to them. A session signed in as nobody,
+such as an API key with no mailbox, sends none.
+
+**Who it can reach.** People in the platform's user directory, found by any
+address they sign in with or by name. An entry that matches nobody, matches
+several people, or is a person set to No access refuses the whole message, and
+nobody is told. The sender may name themselves: an automation that sends its
+owner their report reaches them. A name is looked up among at most 100 matches; when the directory holds more, the message is refused and asks for the address, because another person of that name may be among those not read.
+
+| Parameter | With `people` |
+| --- | --- |
+| `title`, `body`, `link`, `attachments` | as for a channel. A script's message carries no link unless it names one, since the run's page is not the recipients' to open. Attachments need the persona's sharing permission, and travel with the email; the Inbox does not show them |
+| `key`, `repeat_after` | as for a channel, with a window of at least the default, held for this person and this automation |
+| `access` | `action=publish` only: `share` (the default) or `existing`, below |
+| `target`, `data`, `reply_to`, `expires_in` | refused: they apply to a channel |
+
+**Publishing an asset** sends its title, its excerpt and the link to its page
+to the people who can open it. `access=share` first gives view access to each
+person without it, when the caller could share the asset with them (its owner
+or an administrator, whose persona allows sharing); `existing` gives none. A
+person who already has access keeps exactly the access they had. Anyone who
+still cannot open the asset is told nothing of it, and the answer's `not_sent`
+names them with the reason. A publish that reaches nobody, because it was held
+back by its key, was over the cap or failed, takes back the access it gave. An
+automation that publishes with `access=share` on a schedule gives access again
+on its next run to a person whose share was revoked; publish with
+`access=existing` to leave access to its owner.
+
+**How many.** One person's messages, and all of their automations' messages
+together, reach at most `notifications.people_per_hour` people an hour (100 by
+default), counted across replicas. A message that would pass it reaches nobody.
+
+The answer lists `recipients`, each with the person, how they are emailed
+(`immediate`, `daily` or `off`) and, for an asset, whether their access was
+`held` or `given`. A run's page shows the same for every message the run sent,
+with what became of each email and who it was not sent to. A message that
+reached nobody is in the run's log alone.
 
 ### A bot's chat channels
 
@@ -856,7 +912,7 @@ as them:
 | `GET /api/v1/portal/channels` | the channels the person can share to, with each bot's chat channels under `targets`; 403 for a persona without sharing |
 | `POST /api/v1/portal/assets/{id}/channel-shares` | share an asset to a channel: `{"channel": "...", "target": "...", "access_mode": "authenticated" or "public", "expires_in": "168h", "message": "..."}`; creates the link share and posts its URL; 403 for a persona without sharing |
 | `POST /api/v1/portal/channels/{name}/send` | post a message (`{"title": "...", "body": "...", "link": "..."}`) |
-| `GET /api/v1/portal/scripts/{id}/runs/{runID}/posts` | the posts one run made, each with its channel, title and status (`sent`, `failed`, `queued`), and for an email post its `reply_to`, `reply_to_from` (`sender` or `channel`) and `reply_to_refused`; readable by the script's owner, an administrator and whoever requested the run |
+| `GET /api/v1/portal/scripts/{id}/runs/{runID}/posts` | the posts one run made, each with its channel, title and status (`sent`, `failed`, `queued`), and for an email post its `reply_to`, `reply_to_from` (`sender` or `channel`) and `reply_to_refused`. A message to people has no channel: `recipients` lists each person with their `email` (`sent`, `queued`, `daily`, `failed`, `off`), its `error` and their `access` (`held`, `given`), `not_sent` who it did not reach and why, and `asset_id` and `asset_version` what it published; readable by the script's owner, an administrator and whoever requested the run |
 
 A refusal from the tool answers 400 in the tool's own words, and its per-session
 rate limit answers 429.
@@ -920,6 +976,7 @@ default), **Daily digest** (one email per day) or **Off**.
 | Knowledge review | `review_queue` | The knowledge review queue went unworked. |
 | Verification | `verification` | The Verified badge on an asset you verified or own expires within a week. |
 | Channels | `channel` | Posts to an email channel you are on. |
+| Messages | `message` | Someone, or their automation, sends you a message or a report by name (#3044). |
 
 **Account** has no choice: an administrator changing how you sign in, such as
 adding an address, is always emailed, so a change you did not make reaches you.
@@ -928,6 +985,8 @@ agrees. A person with no stored preferences is emailed every kind at once.
 What a person chose before per-kind preferences existed carried over when the
 platform upgraded: delivery mode Off became Off for every kind, a switched-off
 category Off for its kind, and Daily became Daily for every kind that was on.
+When Messages was added, a person whose other kinds were all Off, or all Daily
+digest, got the same choice for it.
 
 ![Settings: email by kind](../images/screenshots/light/user-settings-light.webp#only-light)![Settings: email by kind](../images/screenshots/dark/user-settings-dark.webp#only-dark)
 
@@ -1159,11 +1218,14 @@ notifications:
   enabled: false            # opt out of email notifications entirely
   digest_hour_utc: 13       # UTC hour (0-23) daily digests are sent (default: 13)
   inbox_retention_days: 90  # how long a person's notifications are kept in their Inbox (default: 90)
+  people_per_hour: 100      # how many people one person's messages may reach in an hour (default: 100)
 ```
 
 `inbox_retention_days` unset, or below one day, is 90. It bounds every row
 addressed to a person, emailed or not; a channel's posts keep the 30-day
-delivery retention below.
+delivery retention below. `people_per_hour` unset, or below one, is 100; it
+bounds [messages to people](#messages-to-people), an automation's counted with
+those of the person it acts for.
 
 ## Delivery semantics
 

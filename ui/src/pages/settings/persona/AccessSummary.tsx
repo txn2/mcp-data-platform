@@ -129,6 +129,9 @@ function SummaryBody({ draft, report }: { draft: PersonaDraft; report: Effective
           <FolderLines report={report} />
         </Row>
         <Row label="Sharing">{report.sharing ? "Can share what they own." : "Cannot share."}</Row>
+        <Row label="Message people">
+          {report.message_people ? "Can message other people by name." : "Cannot message other people by name."}
+        </Row>
         <Row label="Memory">
           {report.tools.items.some((t) => t.name === "memory_manage" && t.callable)
             ? "Shared with everyone of this persona through memory_manage."
@@ -258,7 +261,7 @@ function ExternalPanel() {
       <p className="font-medium">External takes away</p>
       <p className="mt-0.5">
         Every AI tool, API keys, the people directory, knowledge pages, the catalog, the API browser, scratch tables,
-        search, prompts, automations, memory, sharing, External files, signed-in endpoints, and every folder but
+        search, prompts, automations, memory, sharing, messaging people, External files, signed-in endpoints, and every folder but
         their own.
       </p>
       <p className="mt-2 font-medium">You still decide</p>

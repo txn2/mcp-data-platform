@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { compareNames } from "@/lib/sortByName";
 import { inApp, matchesItem } from "./ItemSection";
+import { SortHead, type SortState } from "./SectionTable";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KIND_LABEL, formatDate } from "./projectFormat";
 
@@ -29,7 +30,7 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
   const subs = view.sub_projects ?? [];
   const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [sort, setSort] = useState<{ col: number; asc: boolean }>({ col: -1, asc: true });
+  const [sort, setSort] = useState<SortState>({ col: -1, asc: true });
   const projects = useProjects("active").data?.projects ?? [];
   const fields = listFields(subs);
   const archivedCount = subs.filter((s) => s.status === "archived").length;
@@ -56,14 +57,6 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
       return dir * (c || compareNames(a.name, b.name));
     });
   if (subs.length === 0) return <NoSubProjects view={view} onNavigate={onNavigate} />;
-  const head = (label: string, col: number) => (
-    <TableHead key={label} aria-sort={sort.col === col ? (sort.asc ? "ascending" : "descending") : "none"}>
-      <button type="button" className="font-medium hover:underline" onClick={() => setSort({ col, asc: sort.col === col ? !sort.asc : true })}>
-        {label}
-        {sort.col === col ? (sort.asc ? " ↑" : " ↓") : ""}
-      </button>
-    </TableHead>
-  );
   return (
     <section aria-labelledby="sub-projects" className="overflow-hidden rounded-xl border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
@@ -85,8 +78,10 @@ export function SubProjectsTable({ view, onNavigate }: { view: ProjectView; onNa
       <Table>
         <TableHeader>
           <TableRow>
-            {head("Name", -1)}
-            {columns.map((c, i) => head(c.label, i))}
+            <SortHead label="Name" col={-1} sort={sort} onSort={setSort} />
+            {columns.map((c, i) => (
+              <SortHead key={c.label} label={c.label} col={i} sort={sort} onSort={setSort} />
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
