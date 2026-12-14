@@ -81,6 +81,48 @@ func (decision Decision) Refusal() string {
 		decision.Call)
 }
 
+// RefusedError is a call a write barrier stopped. Its text is the author's
+// (Decision.Refusal) and may repeat what the script wrote, such as a method or
+// an action no rule knows; Named is what may be shown to somebody else.
+type RefusedError struct {
+	// Tool is the tool the script called, as it named it.
+	Tool string
+	// Method is the HTTP method an api_invoke_endpoint call would have sent,
+	// empty for another tool and for a call whose method could not be read.
+	Method string
+
+	decision Decision
+}
+
+// Refused is the error of a call to tool the barrier stopped on this decision.
+func (decision Decision) Refused(tool string) *RefusedError {
+	e := &RefusedError{Tool: strings.TrimSpace(tool), decision: decision}
+	if method, ok := strings.CutPrefix(decision.Call, ToolInvokeEndpoint+" "); ok && httpMethods[method] {
+		e.Method = method
+	}
+	return e
+}
+
+// Error is the refusal as the script's author reads it.
+func (e *RefusedError) Error() string { return e.decision.Refusal() }
+
+// Named is the refused call in the platform's own words: the tool, and the
+// method of an api call. It holds nothing a script can put a value in, so a
+// tool no rule names, whose name is the script's text, is not repeated.
+func (e *RefusedError) Named() string {
+	switch {
+	case !Classified(e.Tool):
+		return "a tool the platform cannot classify"
+	case e.Method != "":
+		return e.Tool + " " + e.Method
+	}
+	return e.Tool
+}
+
+// httpMethods are the methods a refusal names: HTTP's and WebDAV's.
+var httpMethods = set("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE",
+	"PROPFIND", "PROPPATCH", "REPORT", "MKCOL", "MKCALENDAR", "MOVE", "COPY", "LOCK", "UNLOCK")
+
 // MethodResolver reports the HTTP method an api_invoke_endpoint operation_id is
 // invoked with. The api gateway holds the parsed specs that answer it, so the
 // composition root supplies this; a caller with none leaves the operation_id
@@ -352,7 +394,9 @@ var actionTools = map[string]actionRule{
 	// managed resource (#2949).
 	"manage_site": {arg: "command", reads: set(
 		"get", "list", "releases", "deployments", "domains", "imports", "build_report", "symbolicate",
-	), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback",
+		// A branch compared with its original (#2893).
+		"branch_check",
+	), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch",
 		"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture")},
 	// manage_approval (#2437, #2494): submit files a request and decide
 	// decides one; list and get read.

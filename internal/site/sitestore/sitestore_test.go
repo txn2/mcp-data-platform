@@ -26,7 +26,7 @@ var (
 )
 
 var (
-	siteCols    = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at"}
+	siteCols    = []string{"id", "name", "description", "owner_email", "main_environment", "created_by", "created_at", "updated_at", "branch"}
 	envCols     = []string{"name", "release_number", "requires_approval", "internal_view", "updated_by", "updated_at", "keep_releases", "status", "status_message", "back_at", "redirect_to", "redirect_keep_path", "status_changed_by", "status_changed_at", "shared_cache_seconds", "folders_changed_at", "media", "who_may_release", "kept", "public_domains", "tile_failure", "application_id", "application_name", "access", "content_failures", "content_rendered_at", "records", "pages", "has_content"}
 	releaseCols = []string{"id", "site_id", "number", "source", "note", "file_count", "total_bytes", "manifest_sha256", "redirects", "created_by", "created_at", "base_number", "manifest_parent", "manifest_depth", "rendered", "pruned_at", "headers", "contract", "private_maps", "changes_added", "changes_changed", "changes_removed", "bytes_change"}
 	fileCols    = []string{"path", "sha256", "content_type", "size", "gzip_size", "brotli_size", "stored_in"}
@@ -49,7 +49,7 @@ func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {
 func q(s string) string { return regexp.QuoteMeta(s) }
 
 func siteRows(name string) *sqlmock.Rows {
-	return sqlmock.NewRows(siteCols).AddRow("site_1", name, "words", "jane@example.com", "dev", "jane@example.com", rowTime, rowTime)
+	return sqlmock.NewRows(siteCols).AddRow("site_1", name, "words", "jane@example.com", "dev", "jane@example.com", rowTime, rowTime, nil)
 }
 
 func releaseRow(n int, redirects string) []driver.Value {
@@ -205,8 +205,8 @@ func TestList(t *testing.T) {
 
 	mock.ExpectQuery(q("FROM sites ORDER BY name")).WillReturnRows(
 		sqlmock.NewRows(siteCols).
-			AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime).
-			AddRow("site_2", "b", "", "o", false, "o", rowTime, rowTime))
+			AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime, nil).
+			AddRow("site_2", "b", "", "o", false, "o", rowTime, rowTime, nil))
 	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_1", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", "", "", "platform", "[]", nil, 0, 0, false))
 	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_2", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols))
 	got, err := s.List(ctx)
@@ -229,7 +229,7 @@ func TestList(t *testing.T) {
 	require.ErrorContains(t, err, "read site")
 
 	mock.ExpectQuery(q("FROM sites ORDER BY name")).WillReturnRows(
-		sqlmock.NewRows(siteCols).AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime).RowError(0, errDown))
+		sqlmock.NewRows(siteCols).AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime, nil).RowError(0, errDown))
 	_, err = s.List(ctx)
 	require.ErrorContains(t, err, "list sites")
 
@@ -400,6 +400,7 @@ func TestRecordRelease(t *testing.T) {
 	lock := func(mock sqlmock.Sqlmock) {
 		mock.ExpectBegin()
 		mock.ExpectQuery(q("SELECT 1 FROM sites WHERE id = $1 FOR UPDATE")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 	}
 	t.Run("writes the release and its files under the site's lock", func(t *testing.T) {
 		s, mock := newMock(t)
@@ -501,9 +502,10 @@ func TestRecordRelease(t *testing.T) {
 		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WithArgs("srel_1").
 			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(1, 4, 0, int64(-20)))
 		mock.ExpectQuery(q("FOR SHARE")).WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 		mock.ExpectQuery(q("FOR UPDATE OF e")).WillReturnRows(sqlmock.NewRows([]string{"n", "pruned"}).AddRow(6, false))
 		mock.ExpectExec(q("UPDATE site_environments")).WithArgs("site_1", "default", 7, "a@b", "", "", []byte("[]")).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "default", "publish", 6, 7, "a@b", "").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "default", "publish", 6, 7, "a@b", "", "").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		r := newRelease()
 		r.Number = 0
@@ -526,6 +528,7 @@ func TestRecordRelease(t *testing.T) {
 		mock.ExpectQuery(q("FROM site_release_changes(r.id)")).WithArgs("srel_1").
 			WillReturnRows(sqlmock.NewRows([]string{"a", "c", "r", "b"}).AddRow(1, 4, 0, int64(-20)))
 		mock.ExpectQuery(q("FOR SHARE")).WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 		mock.ExpectQuery(q("FOR UPDATE OF e")).WillReturnRows(sqlmock.NewRows([]string{"n", "pruned"}).AddRow(9, false))
 		mock.ExpectRollback()
 		r := newRelease()
@@ -647,6 +650,7 @@ func TestPoint(t *testing.T) {
 	shared := func(mock sqlmock.Sqlmock) {
 		mock.ExpectBegin()
 		mock.ExpectQuery(q("SELECT 1 FROM sites WHERE id = $1 FOR SHARE")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 	}
 	currentPruned := func(mock sqlmock.Sqlmock, v any, pruned bool) {
 		shared(mock)
@@ -659,7 +663,7 @@ func TestPoint(t *testing.T) {
 		s, mock := newMock(t)
 		current(mock, int64(1))
 		mock.ExpectExec(q("UPDATE site_environments SET release_number")).WithArgs("site_1", "prod", 2, "a@example.com", "", "", []byte("[]")).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.ActionPromote, 1, 2, "a@example.com", "").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(q("INSERT INTO site_deployments")).WithArgs("site_1", "prod", site.ActionPromote, 1, 2, "a@example.com", "", "").WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 		require.NoError(t, s.Point(ctx, p))
 	})

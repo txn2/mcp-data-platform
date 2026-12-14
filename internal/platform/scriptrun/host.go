@@ -25,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptout/exportrecord"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpace"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptscan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstmt"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttx"
@@ -118,7 +119,7 @@ var Capabilities = []string{
 	CapabilityQuery, CapabilityExecute, CapabilityExport, CapabilityPublishData, CapabilityCall, CapabilitySaveState,
 	CapabilityCheckpoint, CapabilityRemainingMS, scriptenv.CapabilityEnv, scriptenv.CapabilityEnvironment, scriptpace.SleepCapability, CapabilityNotify, CapabilityPublish, scriptlive.CapabilityProgress, scriptlive.CapabilityResult,
 	scripttoken.CapabilityMint, scripttoken.CapabilityVerify, scripttoken.CapabilityDecrypt, scripttx.CapabilityTransaction, scripttx.CapabilityBatch,
-	scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn, scripttx.CapabilityCopyOut, scripttx.CapabilityMaintain, scriptres.CapabilityRead,
+	scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn, scripttx.CapabilityCopyOut, scripttx.CapabilityMaintain, scriptres.CapabilityRead, scriptscan.Capability,
 	scriptdecide.CapabilityAllow, scriptdecide.CapabilityDeny, scriptdecide.CapabilityRequireApproval, scriptdecide.CapabilityCount,
 }
 
@@ -607,7 +608,7 @@ func (h *hostState) admitCall(b *starlark.Builtin, tool string, args map[string]
 		return decision, nil
 	}
 	h.refused = &WriteRecord{Tool: tool, Call: decision.Call}
-	return decision, fmt.Errorf("in %s: %s", b.Name(), decision.Refusal())
+	return decision, fmt.Errorf("in %s: %w", b.Name(), decision.Refused(tool))
 }
 
 // declare classifies one call, falling back to what the tool says about itself

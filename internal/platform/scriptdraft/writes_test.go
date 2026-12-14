@@ -4,12 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
-	sqlmock "github.com/DATA-DOG/go-sqlmock"
-
-	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -47,7 +44,7 @@ func writingServer(t *testing.T, calls *[]string) *mcp.Server {
 // landing pipeline is exercised without landing.
 func TestRun_RefusesAWriteByDefault(t *testing.T) {
 	var calls []string
-	outcome, err := New(writingServer(t, &calls), nil).Run(context.Background(), Request{
+	outcome, err := New(writingServer(t, &calls), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source:   `platform.call("manage_resource", {"action": "create", "filename": "daily.csv"})`,
 		Name:     "ingest",
 		Identity: jane,
@@ -65,7 +62,7 @@ func TestRun_RefusesAWriteByDefault(t *testing.T) {
 // asking owns what it writes, and the outcome says what that was.
 func TestRun_AllowWritesLetsThePipelineLandAndReportsIt(t *testing.T) {
 	var calls []string
-	outcome, err := New(writingServer(t, &calls), nil).Run(context.Background(), Request{
+	outcome, err := New(writingServer(t, &calls), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: `
 platform.call("manage_resource", {"action": "create", "filename": "daily.csv"})
 platform.call("manage_table", {"action": "list"})
@@ -87,7 +84,7 @@ platform.call("manage_table", {"action": "register", "name": "daily"})
 // both go through.
 func TestRun_ReadsAreNotRefused(t *testing.T) {
 	var calls []string
-	outcome, err := New(writingServer(t, &calls), nil).Run(context.Background(), Request{
+	outcome, err := New(writingServer(t, &calls), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: `
 platform.call("manage_table", {"action": "list"})
 platform.call("vendor__list_contacts", {})
@@ -123,54 +120,10 @@ func (*methodToolkit) SetQueryProvider(query.Provider)       {}
 func (*methodToolkit) Close() error                          { return nil }
 func (*methodToolkit) Connection() string                    { return "crm" }
 
-// plainToolkit implements the registry contract and NOT the lookup, so the
-// resolver must skip it rather than stopping at it.
-type plainToolkit struct{}
-
-func (*plainToolkit) Kind() string                          { return "trino" }
-func (*plainToolkit) Name() string                          { return "other" }
-func (*plainToolkit) RegisterTools(*mcp.Server)             {}
-func (*plainToolkit) Tools() []string                       { return nil }
-func (*plainToolkit) SetSemanticProvider(semantic.Provider) {}
-func (*plainToolkit) SetQueryProvider(query.Provider)       {}
-func (*plainToolkit) Close() error                          { return nil }
-func (*plainToolkit) Connection() string                    { return "other" }
-
-func TestClassifierOver_ResolvesAnOperationIDThroughTheLiveToolkits(t *testing.T) {
-	reg := registry.NewRegistry()
-	gateway := &methodToolkit{method: "GET", ok: true}
-	require.NoError(t, reg.Register(gateway))
-
-	classifier := ClassifierOver(reg)
-	got := classifier.Classify("api_invoke_endpoint", map[string]any{
-		"connection": "crm", "operation_id": "listContacts",
-	})
-
-	assert.False(t, got.Writes, "a resolved GET reads")
-	assert.Equal(t, []string{"listContacts"}, gateway.asked)
-}
-
-// TestClassifierOver_WithoutAGatewayClassifiesFromTheTableAlone is the shape of
-// a deployment with no api connections: nothing resolves, and the operation-id
-// form stays a write.
-func TestClassifierOver_WithoutAGatewayClassifiesFromTheTableAlone(t *testing.T) {
-	reg := registry.NewRegistry()
-	require.NoError(t, reg.Register(&plainToolkit{}), "a deployment has toolkits; none of them answers this")
-
-	got := ClassifierOver(reg).Classify("api_invoke_endpoint", map[string]any{
-		"connection": "crm", "operation_id": "listContacts",
-	})
-	assert.True(t, got.Writes)
-	assert.False(t, got.Declared)
-
-	assert.False(t, ClassifierOver(nil).Classify("search", nil).Writes,
-		"and a nil registry still classifies everything the table names")
-}
-
-// TestWithToolkits_ReachesTheBarrier is the wiring both composition roots use:
-// the toolkits they hand over are what the draft's barrier classifies with, so
+// TestNew_TheClassifierReachesTheBarrier is the wiring both composition roots
+// use: the toolkits they hand over are what the draft's barrier classifies with, so
 // a read addressed by operation id goes through instead of being refused.
-func TestWithToolkits_ReachesTheBarrier(t *testing.T) {
+func TestNew_TheClassifierReachesTheBarrier(t *testing.T) {
 	reg := registry.NewRegistry()
 	gateway := &methodToolkit{method: "GET", ok: true}
 	require.NoError(t, reg.Register(gateway))
@@ -183,7 +136,7 @@ func TestWithToolkits_ReachesTheBarrier(t *testing.T) {
 			return &mcp.CallToolResult{}, map[string]any{"status": 200}, nil
 		})
 
-	outcome, err := New(server, nil).WithToolkits(reg).Run(context.Background(), Request{
+	outcome, err := New(server, nil, livewrite.Classifier(reg, nil)).Run(context.Background(), Request{
 		Source:   `platform.call("api_invoke_endpoint", {"connection": "crm", "operation_id": "listContacts"})`,
 		Name:     "pull",
 		Identity: jane,
@@ -193,60 +146,6 @@ func TestWithToolkits_ReachesTheBarrier(t *testing.T) {
 	require.False(t, outcome.Failed(), outcome.Err)
 	assert.Equal(t, []string{"api_invoke_endpoint"}, calls)
 	assert.Equal(t, []string{"listContacts"}, gateway.asked)
-}
-
-// TestWithToolkits_OnANilRunnerIsSafe mirrors the other nil-receiver guards:
-// the composition root chains it onto a Runner it did not check.
-func TestWithToolkits_OnANilRunnerIsSafe(t *testing.T) {
-	var r *Runner
-	assert.Nil(t, r.WithToolkits(registry.NewRegistry()))
-}
-
-// operationToolkit is a gateway that also resolves requests.
-type operationToolkit struct{ methodToolkit }
-
-func (*operationToolkit) ResolveOperationID(context.Context, string, string, string) string {
-	return "searchReports"
-}
-
-func (*operationToolkit) ResolveOperationRequest(_ context.Context, _, id, _ string, params map[string]string) (method, path string, ok bool) {
-	return "POST", "/reports/" + params["kind"] + "search", id == "searchReports"
-}
-
-// The #2921 rule: a marked POST reads, addressed either way; another writes.
-func TestAMarkedOperationReads(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	reg := registry.NewRegistry()
-	require.NoError(t, reg.Register(&operationToolkit{methodToolkit{method: "POST", ok: true}}))
-	r := New(nil, nil).WithToolkits(reg).WithReadOperations(&apireadop.Store{DB: db}, reg)
-	for _, c := range []struct {
-		args   map[string]any
-		writes bool
-		asked  bool
-	}{
-		{map[string]any{"method": "POST", "path": "/reports/search"}, false, true},
-		{map[string]any{"operation_id": "searchReports"}, false, true},
-		{map[string]any{"operation_id": "searchReports", "path_params": map[string]any{"kind": "re"}}, true, true},
-		{map[string]any{"operation_id": "searchReports", "path_params": map[string]any{"kind": 1}}, true, false},
-		{map[string]any{"operation_id": "searchReports", "method": "POST", "path": "/reports/search"}, true, false},
-		{map[string]any{"operation_id": "deleteReport"}, true, false},
-		{map[string]any{"method": "POST", "path": "/reports"}, true, true},
-		{map[string]any{"method": "POST"}, true, false},
-	} {
-		c.args["connection"] = "crm"
-		if c.asked {
-			mock.ExpectQuery("FROM api_read_operations").WithArgs("crm").WillReturnRows(
-				sqlmock.NewRows([]string{"method", "path", "added_by", "added_at"}).AddRow("POST", "/reports/search", "sam", time.Now()))
-		}
-		assert.Equal(t, c.writes, r.classifier.Classify("api_invoke_endpoint", c.args).Writes, c.args)
-	}
-	require.NoError(t, mock.ExpectationsWereMet())
-
-	none := New(nil, nil).WithReadOperations(nil, reg)
-	assert.Nil(t, none.classifier.OnlyReads)
-	assert.Nil(t, apiToolkit(registry.NewRegistry()))
 }
 
 // appdbNamed is an application database nothing is ever run on.
@@ -265,10 +164,23 @@ func TestRun_TheSessionOfARehearsalPersistsNothing(t *testing.T) {
 	t.Cleanup(func() { scriptsession.InstallAppDB(scriptsession.AppDB{}) })
 	var calls []string
 	for _, allow := range []bool{false, true} {
-		_, err := New(writingServer(t, &calls), nil).Run(context.Background(), Request{
+		_, err := New(writingServer(t, &calls), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 			Source: `platform.transaction("shop", lambda tx: tx.query("SELECT 1"))`, Name: "x", Identity: jane, AllowWrites: allow,
 		})
 		require.NoError(t, err)
 	}
 	assert.Equal(t, []bool{true, false}, rehearsal)
+}
+
+// A Runner given no classifier refuses every draft rather than judge its calls
+// with nothing (#3070).
+func TestRun_RefusesWithoutAClassifier(t *testing.T) {
+	var calls []string
+	for _, allow := range []bool{false, true} {
+		_, err := New(writingServer(t, &calls), nil, nil).Run(context.Background(), Request{
+			Source: `platform.call("manage_table", {"action": "list"})`, Name: "x", Identity: jane, AllowWrites: allow,
+		})
+		require.ErrorContains(t, err, "no classifier")
+	}
+	assert.Empty(t, calls)
 }

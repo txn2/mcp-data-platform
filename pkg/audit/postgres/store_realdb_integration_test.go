@@ -243,3 +243,48 @@ func TestBreakdown_RealDB_FailuresByCategorySourceAndPersonaAreExact(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, 10054, o.TotalCalls)
 }
+
+// TestConnectionIndex_RealDB holds #3069's index: migration 000312 declares it
+// on the table alone, EnsureConnectionIndex completes it over the partitions
+// the table already has (a stopped build's leftover included), a partition
+// made later has its own, and the filter reads exactly one connection.
+func TestConnectionIndex_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	store := New(db, Config{RetentionDays: 90})
+	ctx := context.Background()
+
+	for conn, n := range map[string]int{"a": 3, "a-2": 2, "": 1} {
+		for range n {
+			require.NoError(t, store.Log(ctx, *audit.NewEvent("realdb_connection").WithToolkit("trino", "t").WithConnection(conn).WithResult(true, "", 1)))
+		}
+	}
+	valid := func() (ok bool) {
+		require.NoError(t, db.QueryRowContext(ctx, connectionIndexValid).Scan(&ok))
+		return ok
+	}
+	require.False(t, valid(), "the migration builds no partition's index")
+	before, err := store.Distinct(ctx, colConnection, nil, nil)
+	require.NoError(t, err)
+	assert.Contains(t, before, "a-2", "recent connections are listed before the index is built")
+
+	_, err = db.ExecContext(ctx, `CREATE INDEX audit_logs_default_connection_timestamp_idx ON audit_logs_default (connection)`)
+	require.NoError(t, err)
+	require.NoError(t, store.EnsureConnectionIndex(ctx))
+	require.True(t, valid())
+	require.NoError(t, store.EnsureConnectionIndex(ctx), "a second round finds nothing to build")
+	require.NoError(t, store.EnsureMonthlyPartitions(ctx, 2))
+	require.True(t, valid(), "a new partition is made with its index")
+	left, err := store.partitionNames(ctx, connectionlessPartitions)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+
+	got, err := store.Query(ctx, audit.QueryFilter{ToolName: "realdb_connection", Connection: "a"})
+	require.NoError(t, err)
+	assert.Len(t, got, 3)
+	count, err := store.CountUpTo(ctx, audit.QueryFilter{ToolName: "realdb_connection", Connection: "a"}, 100)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count)
+	names, err := store.Distinct(ctx, colConnection, nil, nil)
+	require.NoError(t, err)
+	assert.Subset(t, names, []string{"a", "a-2"})
+}

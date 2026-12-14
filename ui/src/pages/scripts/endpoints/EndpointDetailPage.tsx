@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { axisTick, seriesOrder } from "@/components/charts/axes";
 import { adminEndpointsKey, useAdminEndpoint } from "@/api/admin/hooks";
 import type {
   BotCheckProvider,
@@ -283,24 +284,23 @@ export function RequestChart({
         <XAxis
           dataKey="start"
           tickFormatter={fmt}
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           minTickGap={40}
         />
         <YAxis
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           width={44}
           allowDecimals={false}
         />
         <Tooltip
+          itemSorter={seriesOrder}
           contentStyle={{
             backgroundColor: "hsl(var(--card))",
             border: "1px solid hsl(var(--border))",
             borderRadius: "0.375rem",
             fontSize: "0.75rem",
           }}
-          labelFormatter={(v: string) => fmt(v)}
+          labelFormatter={(v) => fmt(String(v))}
         />
         {SERIES.map((s) => (
           <Bar

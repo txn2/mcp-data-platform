@@ -33,6 +33,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprefusal"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epstore"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
@@ -44,6 +45,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -109,6 +111,12 @@ type Deps struct {
 	Destinations []script.Destination
 	// Sources reads the managed-resource text a version loads.
 	Sources *scriptsrc.Reader
+	// Classifier tells a request's reads from its writes where it may write
+	// nothing (eprun.Runner.Classifier).
+	Classifier *toolwrite.Classifier
+	// FileScan is the configuration file's file scanner (#3032), in force
+	// until an administrator saves another.
+	FileScan filescan.Config
 	// Key signs proof-of-work challenges (botcheck.Key); nil leaves the
 	// deployment unable to issue one.
 	Key []byte
@@ -143,6 +151,7 @@ func Build(deps Deps) *Endpoints {
 		Bindings: bindings, Scripts: scripts, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics,
 		Subjects: deps.Subjects, Access: deps.Access, Limits: deps.Limits, Destinations: deps.Destinations,
 		Libraries: libraries(scripts, deps.Sources), Tokens: tokens, FormKey: epform.Key(deps.Key),
+		Classifier: deps.Classifier, Scanner: filescan.New(deps.DB, deps.FileScan),
 		// An application endpoint runs in an environment and reads its
 		// variables (#2696).
 		Environments: appstore.New(deps.DB),
@@ -197,6 +206,15 @@ func (e *Endpoints) TokenIssuer() *scripttoken.Issuer {
 		return nil
 	}
 	return e.Tokens
+}
+
+// FileScanner is the deployment's file scanner (#3032), nil on nil Endpoints,
+// which answers as a deployment with none set.
+func (e *Endpoints) FileScanner() *filescan.Scanner {
+	if e == nil || e.Runner == nil {
+		return nil
+	}
+	return e.Runner.Scanner
 }
 
 // libraries is where a version's loads are read from: the library versions,

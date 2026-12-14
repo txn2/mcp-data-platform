@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/toolanswer"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -35,7 +36,13 @@ const ingest = `def main():
 
 func runDeclared(t *testing.T, source string) *Report {
 	t.Helper()
-	report, err := Run(context.Background(), Request{Source: source, Name: "ingest", Contracts: contracts})
+	return runDeclaring(t, source, nil)
+}
+
+// runDeclaring is runDeclared for a script that declares params.
+func runDeclaring(t *testing.T, source string, params []script.Param) *Report {
+	t.Helper()
+	report, err := Run(context.Background(), Request{Source: source, Name: "ingest", Contracts: contracts, Params: params})
 	require.NoError(t, err)
 	return report
 }
@@ -217,7 +224,7 @@ const stateful = `def main():
 
 func TestSetRunReachesABranchThatNeedsSavedState(t *testing.T) {
 	rows := `{"columns": ["n"], "rows": [{"n": 2}, {"n": 3}], "stats": {"row_count": 2}}`
-	report := runDeclared(t, stateful+`
+	report := runDeclaring(t, stateful+`
 def test_first():
     testing.answer("trino_query", {"sql": "select n from counts"}, `+rows+`)
     main()
@@ -234,7 +241,7 @@ def test_since():
     assert.eq(out.calls[1].args, {"change": 4})
     assert.eq(out.state, {"last": 5})
     assert.eq(run.params, {"region": "east"})
-`)
+`, []script.Param{{Name: "region", Type: script.ParamTypeString, Required: true, Description: "The region."}})
 	for _, r := range report.Tests {
 		assert.True(t, r.Passed, r.Name+": "+r.Failure)
 	}
@@ -251,4 +258,37 @@ def test_blind():
 	got := report.Tests[0]
 	assert.False(t, got.Passed)
 	assert.Contains(t, got.Failure, "test_blind still passes when the query results it replays or declares change")
+}
+
+// A test says what platform.scan finds (#3032), and no scanner is asked; an
+// answer no scan gives fails the test.
+func TestAScanIsAnsweredByTheTest(t *testing.T) {
+	report := runDeclared(t, `def main():
+    """Refuse a file that is not clean."""
+    found = platform.scan("the file")
+    platform.result(found["signature"] if found["verdict"] != "clean" else "taken")
+
+def test_infected():
+    testing.answer("platform.scan", {}, {"verdict": "infected", "signature": "Bad.File"})
+    main()
+    assert.eq(testing.outputs().result, "Bad.File")
+
+def test_clean():
+    testing.answer("platform.scan", {"size": 8}, {"verdict": "clean"})
+    main()
+    assert.eq(testing.outputs().result, "taken")
+
+def test_not_a_verdict():
+    testing.answer("platform.scan", {}, {"verdict": "fine"})
+    main()
+`)
+	require.Len(t, report.Tests, 3)
+	for _, res := range report.Tests {
+		if res.Name == "test_not_a_verdict" {
+			assert.False(t, res.Passed)
+			assert.Contains(t, res.Failure, "has no verdict of clean, infected, error")
+			continue
+		}
+		assert.True(t, res.Passed, "%s: %s", res.Name, res.Failure)
+	}
 }

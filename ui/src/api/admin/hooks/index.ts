@@ -28,6 +28,7 @@ export * from "./endpoints";
 export * from "./handlers";
 export * from "./accessRequests";
 export * from "./embedHosts";
+export * from "./fileScanner";
 export * from "./appdb";
 export * from "./readOperations";
 export * from "./sites";

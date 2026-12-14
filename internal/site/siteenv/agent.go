@@ -226,6 +226,9 @@ func (o Ops) managed(ctx context.Context, actor sitesvc.Actor, ref string) *site
 // Whatever the service would refuse (the wrong environment, nothing to move,
 // no permission) it refuses in its own words, before anyone is asked.
 func (o Ops) Promote(ctx context.Context, actor sitesvc.Actor, req sitesvc.PromoteRequest) (*sitesvc.Promoted, error) {
+	if err := o.takesReleases(ctx, req.Site); err != nil {
+		return nil, err
+	}
 	if actor.Agent {
 		decided, err := o.promoteDecision(ctx, actor, req)
 		if err != nil {
@@ -269,6 +272,9 @@ func promotion(st *site.Site, req sitesvc.PromoteRequest) (target, prev *site.En
 
 // Rollback is the service's rollback, an agent's waiting on a person.
 func (o Ops) Rollback(ctx context.Context, actor sitesvc.Actor, ref, environment string, to int) (*sitesvc.Promoted, error) {
+	if err := o.takesReleases(ctx, ref); err != nil {
+		return nil, err
+	}
 	if actor.Agent {
 		decided, err := o.rollbackDecision(ctx, actor, ref, environment, to)
 		if err != nil {

@@ -194,6 +194,7 @@ func TestRecordRelease_ChecksThePublishsHold(t *testing.T) {
 		s, mock := newMock(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery(q("SELECT 1 FROM sites WHERE id = $1 FOR UPDATE")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		mock.ExpectQuery(q("FROM site_branches b")).WithArgs("site_1").WillReturnError(sql.ErrNoRows)
 		mock.ExpectQuery(q("SELECT COALESCE(MAX(number), 0) + 1")).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(2))
 		mock.ExpectQuery(q("INSERT INTO site_releases")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(rowTime))
 		return s, mock, WithHold(ctx, &Hold{db: s.db, id: "shold_1"})

@@ -31,6 +31,8 @@ type Teams interface {
 // Caller is the person a request is from and how their writes are audited.
 type Caller struct {
 	Actor sitesvc.Actor
+	// CanCreate is true when their persona may create a site.
+	CanCreate bool
 	// Record audits one write as the manage_site call it stands for.
 	Record func(ctx context.Context, command string, params map[string]any, err error)
 }

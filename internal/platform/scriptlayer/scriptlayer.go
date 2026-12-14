@@ -23,7 +23,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/apireadop"
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -47,6 +47,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/runrefusal"
 	"github.com/txn2/mcp-data-platform/internal/toolanswer"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -70,11 +72,15 @@ type Config struct {
 	// draft run resolves platform.export names against exactly as a platform
 	// run does.
 	Destinations []script.Destination
-	// Toolkits is the live toolkit registry a draft's write barrier reads the
-	// api gateway's operation ids and an MCP gateway's proxied-tool
-	// declarations through (#1664). Nil leaves the barrier classifying from
-	// its declared table alone, which refuses both of those forms.
-	Toolkits scriptdraft.ToolkitLister
+	// Toolkits is the live toolkit registry a save checks declared answers,
+	// passthrough connections and handlers against.
+	Toolkits livewrite.ToolkitLister
+	// Classifier is what a draft's write barrier decides with
+	// (livewrite.Classifier); no draft runs without one.
+	Classifier *toolwrite.Classifier
+	// Environments resolves the application environment a draft runs in
+	// (#3068); nil runs every draft in none.
+	Environments appenv.DraftResolver
 	// DraftExports builds the writer a draft run with allow_writes persists
 	// its exports through (#1822). Nil leaves every draft export a preview.
 	DraftExports scriptdraft.Exports
@@ -122,7 +128,6 @@ type Handle struct {
 	pending    scriptpending.Store
 	changes    scriptpending.Changes
 	names      scriptfind.Names
-	readOps    *apireadop.Store // api operations a draft may make (#2921)
 	longDrafts *scriptbgdraft.Launcher
 	// versions is the same store narrowed to its version contract, held
 	// separately because run_script must load the code the execution gate
@@ -143,9 +148,13 @@ type Handle struct {
 	// destinations is the configured bucket destination set draft runs resolve
 	// export names against.
 	destinations []script.Destination
-	// toolkits is the live toolkit registry a draft's write barrier reads the
-	// connection-dependent half of its classification through.
-	toolkits scriptdraft.ToolkitLister
+	// toolkits is the live toolkit registry validate asks whether a table
+	// could be registered.
+	toolkits livewrite.ToolkitLister
+	// classifier and environments are a draft's write barrier and where it
+	// runs (Config).
+	classifier   *toolwrite.Classifier
+	environments appenv.DraftResolver
 	// draftExports builds the writer a draft allowed to write exports through.
 	draftExports scriptdraft.Exports
 	// runLimits are a platform run's ceilings, reported by the help.
@@ -199,7 +208,8 @@ func New(cfg Config) *Handle {
 	h := &Handle{
 		store: cfg.Store, runs: cfg.Runs,
 		destinations: cfg.Destinations,
-		toolkits:     cfg.Toolkits, draftExports: cfg.DraftExports,
+		toolkits:     cfg.Toolkits,
+		classifier:   cfg.Classifier, environments: cfg.Environments, draftExports: cfg.DraftExports,
 		runLimits: cfg.RunLimits.WithDefaults(),
 	}
 	if h.store == nil && cfg.DB != nil {
@@ -212,7 +222,7 @@ func New(cfg Config) *Handle {
 	}
 	h.sources, h.pending = cfg.Sources, cfg.Pending
 	h.longDrafts = scriptbgdraft.NewLauncher(scriptbgdraft.NewStore(cfg.DB), cfg.DraftLimit)
-	h.names, h.changes, h.readOps = cfg.Names, cfg.Changes, &apireadop.Store{DB: cfg.DB}
+	h.names, h.changes = cfg.Names, cfg.Changes
 	if cfg.DB != nil {
 		kept := scriptpending.NewPostgres(cfg.DB)
 		if h.pending == nil {

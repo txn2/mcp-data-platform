@@ -43,6 +43,10 @@ type shelf struct {
 	refuse, fail error
 	dest         toolkit.ResourceDestination
 	body         string
+	// names is each file's name; failAt refuses the one at that place,
+	// counted from 1.
+	names  []string
+	failAt int
 }
 
 func (s *shelf) CheckResourceDestination(context.Context, toolkit.ResourceDestination) error {
@@ -52,6 +56,10 @@ func (s *shelf) CheckResourceDestination(context.Context, toolkit.ResourceDestin
 func (s *shelf) LandResource(_ context.Context, dest toolkit.ResourceDestination, r io.Reader, _ string) (*toolkit.ResourceLanding, error) {
 	raw, err := io.ReadAll(r)
 	s.dest, s.body = dest, string(raw)
+	s.names = append(s.names, dest.Filename)
+	if s.failAt == len(s.names) {
+		return nil, errors.New("disk full")
+	}
 	return &toolkit.ResourceLanding{Reference: "mcp:resource:r1"}, errors.Join(err, s.fail) //nolint:wrapcheck // a fake
 }
 
@@ -121,6 +129,34 @@ func TestCapture(t *testing.T) {
 	assert.Equal(t, drawn, cam.drawn, "a picture that cannot be filed is never drawn")
 	in.Site, in.Resource = "nosuch", nil
 	assert.Contains(t, refusal(t, f, admin(), in), "no such site")
+}
+
+// TestCapture_SeveralPictures holds #3006's sizes through the tool: each
+// picture is answered in order, and each is filed under a name of its own.
+func TestCapture_SeveralPictures(t *testing.T) {
+	capturegate.Shared().SetPerMinute(math.MaxInt)
+	t.Cleanup(func() { capturegate.Shared().SetPerMinute(0) })
+	f := newFixture()
+	createSite(t, f)
+	cam := &camera{contentType: "image/png"}
+	f.tool.Captures = sitecapture.New(f.tool.Service, cam)
+	f.tool.Captures.Bind(cam, func(context.Context, *site.Route, *epform.Viewer, tilepage.View) headless.Page {
+		return headless.Page{}
+	})
+	file := &shelf{}
+	f.tool.Lander = file
+	in := Input{Command: CmdCapture, Site: siteName, Path: "/", Sizes: []string{sitecapture.SizePhone, sitecapture.SizeDesktop}, Resource: &toolkit.ResourceDestination{Path: "pictures", Filename: "home.png"}}
+	res, _, err := f.tool.Handle(admin(), in)
+	require.NoError(t, err)
+	require.Len(t, res.Content, 3, "what was found, then a picture of each size")
+	assert.Equal(t, []string{"home.png", "home-2.png"}, file.names)
+	assert.Equal(t, "Capture of "+siteName+"/ (2)", file.dest.DisplayName)
+	said, ok := res.Content[0].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.Contains(t, said.Text, `"resources"`)
+
+	file.names, file.failAt = nil, 2
+	assert.Contains(t, refusal(t, f, admin(), in), "1 of its 2 pictures were filed: disk full")
 }
 
 func TestPictureName_TakesTheFormatsExtension(t *testing.T) {

@@ -31,14 +31,17 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcollect"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptopts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
@@ -108,6 +111,9 @@ type Runner struct {
 	// Tokens answers platform.mint_token and platform.verify_token, bound to
 	// the endpoint a request reached (#2175); nil refuses them.
 	Tokens *scripttoken.Issuer
+	// Scanner is the deployment's file scanner (#3032): it answers
+	// platform.scan and checks a form's file fields that ask for it.
+	Scanner *filescan.Scanner
 	// FormKey signs a form's token (epform.Key, #2176); nil answers every
 	// request to a form 503.
 	FormKey []byte
@@ -117,6 +123,10 @@ type Runner struct {
 	// SlotWait is how long a request past MaxConcurrent waits for a slot;
 	// zero is the package's SlotWait.
 	SlotWait time.Duration
+	// Classifier tells a request's reads from its writes where the request
+	// may write nothing: the page a capture draws (#2949, #3070). Such a
+	// request fails without one.
+	Classifier *toolwrite.Classifier
 	// Environments resolves an application endpoint's environment, the
 	// version it runs there and its variables (#2696); nil serves every
 	// endpoint outside any environment.
@@ -456,9 +466,9 @@ func (r *Runner) run(ctx context.Context, t *Target, req Request, sessionID stri
 	if err != nil {
 		return errorResponse(http.StatusBadRequest, "the request could not be read"), err
 	}
-	call, refusal := r.invocationFor(ctx, t, req, reqValue)
+	call, refusal, err := r.invocationFor(ctx, t, req, reqValue)
 	if refusal != nil {
-		return *refusal, nil
+		return *refusal, err
 	}
 	call.caller = req.Caller
 	resp, err := r.invoke(ctx, t, sessionID, call)
@@ -479,23 +489,15 @@ func (r *Runner) invoke(ctx context.Context, t *Target, sessionID string, call *
 		return errorResponse(http.StatusInternalServerError, "the endpoint could not start"), err
 	}
 	defer cleanup()
-	opts := scriptrun.RunLimits(r.Limits)
-	unit := r.unit
-	if unit == 0 {
-		unit = time.Second
+	opts, err := r.options(ctx, t, sessionID, caller)
+	if err != nil {
+		return errorResponse(http.StatusInternalServerError, "the endpoint could not start"), err
 	}
-	opts.Timeout = time.Duration(t.Binding.TimeoutSeconds) * unit
-	opts.MaxMemoryBytes = t.Binding.MaxMemoryBytes
-	opts.Source, opts.Name, opts.RunID = t.Version.Source, t.Script.Name, sessionID
-	opts.ClampStatementTimeout = t.Version.PredatesStatementCap
-	opts.FireTime = time.Now().UTC()
-	opts.Caller, opts.Destinations, opts.Exporter = caller, r.Destinations, refuseExports{}
-	opts.Environment, opts.Variables = t.Environment, t.variables
 	var watch *secretWatch
+	// A request that may write nothing is refused a token too: verifying one
+	// spends its single use.
 	if scriptsession.NoWrites(ctx) {
-		// The page a capture draws (#2949): a call that writes is refused, and
-		// so is a token, whose single use verifying it spends.
-		opts.Writes = scriptrun.WritesRefused
+		opts.Tokens = nil
 	} else if tokens := r.Tokens.Bind(scripttoken.Binding{Endpoint: t.Binding.Name}, t.Version.AuthorRoles); tokens != nil {
 		watch = &secretWatch{Caller: tokens}
 		opts.Tokens = watch
@@ -510,12 +512,50 @@ func (r *Runner) invoke(ctx context.Context, t *Target, sessionID string, call *
 		Name: call.name, Args: call.args, Program: t.program,
 		Returned: func(v starlark.Value) error { returned = v; return nil },
 	}
-	if _, err := scriptrun.Run(ctx, opts); err != nil {
+	if _, err = scriptrun.Run(ctx, opts); err != nil {
+		noteRefused(ctx, err)
 		return failedRun(err), err
 	}
 	resp, err := call.respond(returned)
 	resp.Secret = resp.Secret || watch.used()
 	return resp, err
+}
+
+// options is what t's version runs with for one request: the endpoint's own
+// time limit and memory budget, in the environment the request resolved. The
+// page a capture draws (#2949) may write nothing.
+func (r *Runner) options(ctx context.Context, t *Target, sessionID string, caller scriptrun.Caller) (scriptrun.Options, error) {
+	writes := scriptrun.WritesMade
+	if scriptsession.NoWrites(ctx) {
+		writes = scriptrun.WritesRefused
+	}
+	opts, err := scriptopts.Compose(scriptrun.RunLimits(r.Limits), scriptopts.Execution{
+		Source: t.Version.Source, Name: t.Script.Name, RunID: sessionID, FireTime: time.Now(),
+		Caller: caller, Destinations: r.Destinations,
+		Environment: scriptopts.In(t.Environment, t.variables),
+		Writes:      writes, Classifier: r.Classifier, Scanner: r.Scanner,
+	})
+	if err != nil {
+		return opts, fmt.Errorf("building the request's run: %w", err)
+	}
+	unit := r.unit
+	if unit == 0 {
+		unit = time.Second
+	}
+	opts.Timeout = time.Duration(t.Binding.TimeoutSeconds) * unit
+	opts.MaxMemoryBytes = t.Binding.MaxMemoryBytes
+	opts.ClampStatementTimeout = t.Version.PredatesStatementCap
+	opts.Exporter = refuseExports{}
+	return opts, nil
+}
+
+// noteRefused leaves the call a run that writes nothing was refused, named in
+// the platform's own words, for whoever asked for the capture it answers
+// (#3070); the response says only that the endpoint failed.
+func noteRefused(ctx context.Context, err error) {
+	if refused, ok := errors.AsType[*toolwrite.RefusedError](err); ok {
+		scriptsession.NoteRefusal(ctx, refused.Named())
+	}
 }
 
 // secretWatch records whether a run called a member that hands it a secret,

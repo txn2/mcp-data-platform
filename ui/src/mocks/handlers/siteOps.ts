@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import type { Site } from "@/api/portal/hooks/sites";
-import type { CaptureBody } from "@/api/portal/hooks/siteContent";
+import type { CaptureAccount, CaptureBody, CaptureSize } from "@/api/portal/hooks/siteContent";
 
 // The mocks of the newer Sites routes (#2636, #2647, #2629, #2630): the name
 // check, a site's traffic and each replica's, a site file's bytes, and
@@ -40,6 +40,29 @@ function totals(requests: number, p95: number) {
 }
 
 const CAPTURED = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+const NO_ACCOUNT: CaptureAccount = { needed: false, confirmed: false, email: "", name: "", issuer: "", signed_in: false, address: "" };
+let captureAccount = NO_ACCOUNT;
+
+/** setCaptureAccount is the application account the caller's captures are drawn as (#3006); none needed until a test sets one. */
+export function setCaptureAccount(a?: Partial<CaptureAccount>) {
+  captureAccount = { ...NO_ACCOUNT, ...a };
+}
+
+const SCREEN: Record<CaptureSize, [number, number]> = { phone: [390, 844], tablet: [820, 1180], desktop: [1280, 800] };
+
+/** capturePictures is each picture of a capture that returns several: one per size, and three of a whole page at /long. */
+function capturePictures(b: CaptureBody, pageWidth: number) {
+  const sizes = b.sizes ?? [b.size ?? "desktop"];
+  const heights = b.full_page && b.path.startsWith("/long") ? [5000, 5000, 4000] : undefined;
+  if (!b.sizes && !heights) return undefined;
+  return sizes.flatMap((size) =>
+    (heights ?? [SCREEN[size][1]]).map((height, i) => ({
+      size, y: i * 5000, width: SCREEN[size][0], height, page_width: Math.max(pageWidth, SCREEN[size][0]), page_height: heights ? 14000 : 2160,
+      wider_than_screen: pageWidth > SCREEN[size][0], image: CAPTURED,
+    })),
+  );
+}
 
 // captureRefusal is the server's refusal of a capture's options (#3029), in
 // its words: a step whose element never appears (".never"), and a
@@ -97,16 +120,25 @@ export function siteOpsHandlers(find: (name: string) => Site | undefined, names:
       if (b.path.startsWith("/busy")) return HttpResponse.json({ detail: "You have captured 10 pages in the last minute. Try again in 40 seconds." }, { status: 422 });
       const refused = captureRefusal(b);
       if (refused) return HttpResponse.json({ detail: refused }, { status: 422 });
-      const phone = b.size === "phone";
+      if (captureAccount.needed && !captureAccount.signed_in) {
+        return HttpResponse.json({ detail: `${params.name} signs people in through its application, so it is captured as your account there, and you have not confirmed one. Sign in and confirm it in a browser at ${captureAccount.address} and capture again.` }, { status: 422 });
+      }
+      const size = b.sizes?.[0] ?? b.size ?? "desktop";
+      const phone = size === "phone";
       const missing = b.path.startsWith("/blog/lunch");
       const failed = missing ? [] : [{ url: "/media/team.jpg", status: 404 }];
       // #3029: a cropped or scaled picture reports its own pixels; .hero is 400 by 150.
-      const [width, height] = b.output_width ? [b.output_width, Math.round(b.output_width * 0.375)] : b.clip_selector ? [400, 150] : [phone ? 390 : 1280, phone ? 844 : 800];
+      const [width, height] = b.output_width ? [b.output_width, Math.round(b.output_width * 0.375)] : b.clip_selector ? [400, 150] : SCREEN[size];
       return HttpResponse.json({
-        site: params.site, environment: params.name, path: b.path, size: b.size, width, height,
-        page_width: phone && !missing ? 612 : phone ? 390 : 1280, page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
+        site: params.site, environment: params.name, path: b.path, size, width, height, pictures: capturePictures(b, phone && !missing ? 612 : 0),
+        page_width: phone && !missing ? 612 : SCREEN[size][0], page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
         not_found: missing, failed, notes: [], image: b.format && b.format !== "png" ? CAPTURED.replace("image/png", `image/${b.format}`) : CAPTURED,
       });
+    }),
+    http.get(`${base}/:site/environments/:name/capture-account`, () => HttpResponse.json(captureAccount)),
+    http.delete(`${base}/:site/environments/:name/capture-account`, () => {
+      setCaptureAccount({ needed: true, address: captureAccount.address });
+      return new HttpResponse(null, { status: 204 });
     }),
     http.delete(`${base}/:site/environments/:name`, ({ params }) => {
       const s = find(params.site as string);

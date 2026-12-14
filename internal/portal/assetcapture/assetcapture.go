@@ -2,8 +2,8 @@
 // agent that saved it to look at what a person will see.
 //
 // The page is the document the asset's content route served the caller,
-// drawn in the renderer a tile is drawn in at a phone's or a desktop's
-// width. It reaches the platform only through the routes a reader's browser
+// drawn in the renderer a tile is drawn in at a phone's, a tablet's or a
+// desktop's width. It reaches the platform only through the routes a reader's browser
 // reaches without a session: its declared references (each authorized by the
 // token the content route wrote into its address, the asset's own grant),
 // the served slide and map runtimes and the basemaps. No endpoint, form or
@@ -30,6 +30,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
 )
 
 const (
@@ -54,8 +55,12 @@ func refused(format string, args ...any) error {
 type Request struct {
 	// Document is the HTML the asset's content route served the caller.
 	Document []byte
-	// Size is phone or desktop, desktop when empty.
+	// Size is phone, tablet or desktop, desktop when empty.
 	Size string
+	// FullPage draws the page to its foot, in as many pictures as it takes,
+	// at most sitecapture.MaxPictures (#3066). It is refused with a slide or a
+	// clip, which are each a part of the asset.
+	FullPage bool
 	// Slide is the deck's slide to draw, counted from 1; 0 is the first.
 	Slide int
 	// All draws each slide of a deck, at most MaxSlides.
@@ -73,6 +78,10 @@ type Request struct {
 type Picture struct {
 	// Slide is the slide drawn, counted from 1; 0 for a page that is no deck.
 	Slide int `json:"slide,omitempty" example:"3"`
+	// Y is how far down the page the picture starts, in the page's CSS
+	// pixels: above 0 for a full page's pictures after the first, whose
+	// failed and notes are the first's.
+	Y int `json:"y,omitempty" example:"5000"`
 	// Width and Height are the picture's, in CSS pixels.
 	Width  int `json:"width" example:"390"`
 	Height int `json:"height" example:"844"`
@@ -96,6 +105,8 @@ type Result struct {
 	// Slides is how many slides the deck has; 0 for a page that is no deck.
 	Slides   int       `json:"slides"`
 	Pictures []Picture `json:"pictures"`
+	// CutOff is true for a full page longer than is captured.
+	CutOff bool `json:"cut_off,omitempty"`
 	// Notes says what was not drawn.
 	Notes []string `json:"notes"`
 }
@@ -146,13 +157,10 @@ func (s *Service) bound() (drawer, Files) {
 func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
 	view, size, ok := sitecapture.Screen(req.Size)
 	if !ok {
-		return nil, refused("size is phone or desktop")
+		return nil, refused("%s", sitecapture.SizeRefusal)
 	}
-	if req.Slide < 0 {
-		return nil, refused("slide is a slide's number, counted from 1, or all")
-	}
-	if err := req.Look.Check(); err != nil {
-		return nil, err //nolint:wrapcheck // the look's refusal is the caller's to read
+	if err := req.check(); err != nil {
+		return nil, err
 	}
 	with, files := s.bound()
 	if with == nil || files == nil {
@@ -165,6 +173,20 @@ func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
 	defer done()
 	j := job{with: with, files: files, req: req, sc: screen{width: view.Width, height: view.Height, phone: view.Phone}}
 	return j.run(ctx, size)
+}
+
+// check refuses what one capture cannot draw.
+func (r Request) check() error {
+	if r.Slide < 0 {
+		return refused("slide is a slide's number, counted from 1, or all")
+	}
+	if r.FullPage && (r.Slide != 0 || r.All) {
+		return refused("give full_page or slide, not both")
+	}
+	if err := r.Look.CheckFullPage(r.FullPage); err != nil {
+		return err //nolint:wrapcheck // the look's refusal is the caller's to read
+	}
+	return r.Look.Check() //nolint:wrapcheck // the look's refusal is the caller's to read
 }
 
 // job is one capture: the renderer, the files the page reaches, the request
@@ -186,8 +208,14 @@ func (j job) run(ctx context.Context, size string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Result{Size: size, Slides: slides, Pictures: []Picture{pic}, Notes: []string{}}
+	out := &Result{Size: size, Slides: slides, Pictures: []Picture{pic.Picture}, Notes: []string{}}
 	switch {
+	case slides > 0 && j.req.FullPage:
+		out.Notes = append(out.Notes, `This asset is a slide deck, so its first slide was drawn. Draw every slide with slide "all".`)
+		return out, nil
+	case j.req.FullPage:
+		out.parts(pic)
+		return out, nil
 	case slides == 0:
 		out.Pictures[0].Slide = 0
 		if j.req.Slide > 1 || j.req.All {
@@ -209,12 +237,32 @@ func (j job) rest(ctx context.Context, out *Result) error {
 		if err != nil {
 			return err
 		}
-		out.Pictures = append(out.Pictures, pic)
+		out.Pictures = append(out.Pictures, pic.Picture)
 	}
 	if out.Slides > MaxSlides {
 		out.Notes = append(out.Notes, fmt.Sprintf("The deck has %d slides; the first %d were drawn. Draw a later one with slide set to its number.", out.Slides, MaxSlides))
 	}
 	return nil
+}
+
+// parts adds a full page's pictures after its first, and says how many there
+// are and where they stop.
+func (r *Result) parts(first drawn) {
+	for _, p := range first.shot.Parts[min(1, len(first.shot.Parts)):] {
+		r.Pictures = append(r.Pictures, Picture{
+			Y: p.Y, Width: p.Width, Height: p.Height, PageWidth: first.PageWidth, PageHeight: first.PageHeight,
+			WiderThanScreen: first.WiderThanScreen, Failed: []headless.FailedFile{}, Notes: []string{}, Image: p.Image, ContentType: p.ContentType,
+		})
+	}
+	reach := sitecapture.DrawnHeight(first.shot)
+	r.CutOff = first.PageHeight > reach
+	r.Notes = append(r.Notes, sitecapture.PartsNotes(len(r.Pictures), reach, first.PageHeight)...)
+}
+
+// drawn is a picture and everything the renderer said of its page.
+type drawn struct {
+	Picture
+	shot *headless.Shot
 }
 
 // screen is the viewport a capture is drawn at.
@@ -225,7 +273,7 @@ type screen struct {
 
 // draw draws one screen of the document, a deck at slide n, and reports how
 // many slides the deck has (0 for a page that is no deck).
-func (j job) draw(ctx context.Context, n int) (Picture, int, error) {
+func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, drawTimeout)
 	defer cancel()
 	var mu sync.Mutex
@@ -252,10 +300,14 @@ func (j job) draw(ctx context.Context, n int) (Picture, int, error) {
 		Phone:      j.sc.phone,
 		Scale:      1,
 	}
+	if j.req.FullPage {
+		page.Ready = tilepage.WholePage(Ready)
+		page.PartHeight, page.FullHeight = sitecapture.PartHeight, sitecapture.PartHeight*sitecapture.MaxPictures
+	}
 	j.req.Look.Apply(&page)
 	shot, err := j.with.Shot(ctx, page)
 	if err != nil {
-		return Picture{}, 0, drawFailed(ctx, err)
+		return drawn{}, 0, drawFailed(ctx, err)
 	}
 	mu.Lock()
 	count := slides
@@ -264,7 +316,7 @@ func (j job) draw(ctx context.Context, n int) (Picture, int, error) {
 	if count > 0 {
 		pic.Slide = n
 	}
-	return pic, count, nil
+	return drawn{Picture: pic, shot: shot}, count, nil
 }
 
 // picture is what was drawn, with the references that never loaded.

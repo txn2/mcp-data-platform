@@ -47,6 +47,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/txn2/mcp-data-platform/internal/testdb/pgmemory"
 	"github.com/txn2/mcp-data-platform/pkg/database/migrate"
 )
 
@@ -151,6 +152,7 @@ func fromOwnContainer(t *testing.T) (*sql.DB, string) {
 	// fail with `port "5432/tcp" not found`.
 	container, err := tcpostgres.Run(ctx,
 		"pgvector/pgvector:pg16",
+		pgmemory.Data(),
 		tcpostgres.WithDatabase("testdb"),
 		tcpostgres.WithUsername("test"),
 		tcpostgres.WithPassword("test"),

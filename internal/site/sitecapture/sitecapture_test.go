@@ -112,7 +112,7 @@ func TestCapture_IsDrawnAsThePersonAskingWithWritesRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, f.viewers[1], "someone who sees only what anyone does is nobody on the page")
 	assert.False(t, f.routes[1].Private)
-	assert.Equal(t, tilepage.View{Address: "/a%20b/?q=1#x", Width: 390, Height: 844, Phone: true, FullHeight: maxHeight}, f.views[1])
+	assert.Equal(t, tilepage.View{Address: "/a%20b/?q=1#x", Width: 390, Height: 844, Phone: true, FullHeight: PartHeight * MaxPictures, PartHeight: PartHeight}, f.views[1])
 
 	f.opens = true
 	_, err = s.Capture(as("sub-pat"), pat, Request{Site: "news"})
@@ -167,7 +167,12 @@ func TestCapture_Refusals(t *testing.T) {
 		req  Request
 		want string
 	}{
-		{req: Request{Size: "tablet"}, want: "size is phone or desktop"},
+		{req: Request{Size: "watch"}, want: "size is phone, tablet or desktop"},
+		{req: Request{Size: SizePhone, Sizes: []string{SizeTablet}}, want: "give size or sizes, not both"},
+		{req: Request{Sizes: []string{SizePhone, "watch"}}, want: "sizes lists one or more of phone, tablet and desktop"},
+		{req: Request{Sizes: []string{""}}, want: "sizes lists one or more of phone, tablet and desktop"},
+		{req: Request{FullPage: true, Look: Look{Clip: &headless.Rect{Width: 1, Height: 1}}}, want: "give full_page or clip, not both"},
+		{req: Request{FullPage: true, Look: Look{ClipSelector: ".hero"}}, want: "give full_page or clip_selector, not both"},
 		{req: Request{Path: "//other.example/"}, want: "path is a path"},
 		{req: Request{Path: "https://other.example/"}, want: "path is a path"},
 		{req: Request{Path: "about"}, want: "path is a path"},
@@ -237,14 +242,18 @@ func TestCapture_OneAtATime(t *testing.T) {
 
 func TestCapture_ReportsThePage(t *testing.T) {
 	f, s := newFakes()
-	f.shot = headless.Shot{Image: []byte("png"), ContentType: "image/png", Width: 390, Height: maxHeight, PageWidth: 612, PageHeight: 9000, Status: http.StatusNotFound, Failed: []headless.FailedFile{{URL: "/a"}, {URL: "/b"}}}
+	f.shot = headless.Shot{
+		Image: []byte("png"), ContentType: "image/png", Width: 390, Height: PartHeight, PageWidth: 612, PageHeight: 120_000, Status: http.StatusNotFound,
+		Failed: []headless.FailedFile{{URL: "/a"}, {URL: "/b"}}, Parts: partsTo(MaxPictures * PartHeight),
+	}
 	got, err := s.Capture(as("x"), pat, Request{Path: "/gone", Size: SizePhone, FullPage: true})
 	require.NoError(t, err)
 	assert.True(t, got.NotFound && got.WiderThanScreen && got.CutOff)
 	assert.Equal(t, []string{
 		"This site has no page at /gone. This is its Not found page.", "The page is wider than the screen: it is 612 px wide on a 390 px phone.",
-		"2 files did not load.", "The picture is the first 5000 px of a page 9000 px long.",
+		"2 files did not load.", "The page is 20 pictures, each starting where the one before it ends.", "The capture stops 100000 px down a page 120000 px long.",
 	}, got.Notes)
+	assert.Len(t, got.Pictures, MaxPictures)
 
 	f.shot = headless.Shot{Status: http.StatusInternalServerError, PageHeight: 9000, Failed: []headless.FailedFile{{URL: "/a"}}}
 	got, err = s.Capture(as("x"), pat, Request{})
@@ -256,4 +265,76 @@ func TestCapture_ReportsThePage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, got.Notes)
 	assert.NotNil(t, got.Failed, "an empty list is [], never null")
+}
+
+// partsTo is a page's pictures down to height.
+func partsTo(height int) []headless.Part {
+	out := make([]headless.Part, 0, height/PartHeight+1)
+	for y := 0; y < height; y += PartHeight {
+		h := min(PartHeight, height-y)
+		out = append(out, headless.Part{Image: fmt.Appendf(nil, "at %d", y), ContentType: "image/png", Y: y, PageHeight: h, Width: 390, Height: h})
+	}
+	return out
+}
+
+// TestCapture_AFullPageIsItsPicturesInOrder holds #3066 on a site page: the
+// pictures cover it with no gap, a page one picture holds answers as it did,
+// and the call is one capture.
+func TestCapture_AFullPageIsItsPicturesInOrder(t *testing.T) {
+	f, s := newFakes()
+	f.shot = headless.Shot{Status: http.StatusOK, PageWidth: 390, PageHeight: 14_000, Parts: partsTo(14_000)}
+	got, err := s.Capture(as("x"), pat, Request{Size: SizePhone, FullPage: true})
+	require.NoError(t, err)
+	require.Len(t, got.Pictures, 3)
+	next := 0
+	for _, p := range got.Pictures {
+		assert.Equal(t, next, p.Y)
+		assert.Equal(t, fmt.Sprintf("at %d", p.Y), string(p.Image))
+		next = p.Y + p.Height
+	}
+	assert.Equal(t, 14_000, next)
+	assert.False(t, got.CutOff)
+	assert.Equal(t, []string{"The page is 3 pictures, each starting where the one before it ends."}, got.Notes)
+	assert.Equal(t, "at 0", string(got.Image))
+
+	f.shot = headless.Shot{Status: http.StatusOK, PageWidth: 390, PageHeight: 3000, Parts: partsTo(3000)}
+	got, err = s.Capture(as("x"), pat, Request{Size: SizePhone, FullPage: true})
+	require.NoError(t, err)
+	assert.Nil(t, got.Pictures)
+	assert.Equal(t, []int{390, 3000}, []int{got.Width, got.Height})
+	assert.Equal(t, []string{}, got.Notes)
+}
+
+// TestCapture_EachSizeIsAPicture holds #3006's sizes: one drawing each, in the
+// order given, a repeated one once, counted as one capture, with a full page's
+// bound shared between them.
+func TestCapture_EachSizeIsAPicture(t *testing.T) {
+	f, s := newFakes()
+	f.shot = headless.Shot{Status: http.StatusOK, Width: 390, Height: 844, PageWidth: 1000, PageHeight: 844, Failed: []headless.FailedFile{{URL: "/a"}}}
+	got, err := s.Capture(as("x"), pat, Request{Sizes: []string{SizePhone, SizeTablet, SizeDesktop, SizePhone}})
+	require.NoError(t, err)
+	assert.Equal(t, []tilepage.View{
+		{Address: "/", Width: 390, Height: 844, Phone: true}, {Address: "/", Width: 820, Height: 1180, Phone: true}, {Address: "/", Width: 1280, Height: 800},
+	}, f.views)
+	require.Len(t, got.Pictures, 3)
+	assert.Equal(t, []string{SizePhone, SizeTablet, SizeDesktop}, []string{got.Pictures[0].Size, got.Pictures[1].Size, got.Pictures[2].Size})
+	assert.Equal(t, []bool{true, true, false}, []bool{got.Pictures[0].WiderThanScreen, got.Pictures[1].WiderThanScreen, got.Pictures[2].WiderThanScreen})
+	assert.Equal(t, SizePhone, got.Size)
+	assert.Len(t, got.Failed, 1, "a file missing at every size is listed once")
+	assert.Contains(t, got.Notes, "tablet: The page is wider than the screen: it is 1000 px wide on a 820 px tablet.")
+
+	one, err := s.Capture(as("x"), pat, Request{Sizes: []string{SizeTablet}})
+	require.NoError(t, err)
+	assert.Len(t, one.Pictures, 1, "sizes always answers its list")
+
+	_, err = s.Capture(as("x"), pat, Request{Sizes: []string{SizePhone, SizeTablet, SizeDesktop}, FullPage: true})
+	require.NoError(t, err)
+	assert.Equal(t, 6*PartHeight, f.views[len(f.views)-1].FullHeight)
+
+	for range capturegate.PerMinute - 3 {
+		_, err = s.Capture(as("x"), pat, Request{})
+		require.NoError(t, err, "each call counted once, however many pictures it returned")
+	}
+	_, err = s.Capture(as("x"), pat, Request{})
+	require.Error(t, err)
 }

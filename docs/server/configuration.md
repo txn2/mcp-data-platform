@@ -1938,6 +1938,25 @@ Asking for work costs the same in a library of any size (#2084). Each asset, res
 
 Animations are stopped for the picture. Every page is loaded with `prefers-reduced-motion: reduce` and its animation timeline stopped, in every frame; just before the capture an animation that ends is shown ended and one that never ends is removed. A document with an infinite CSS animation -- which, painted in software, never lets the renderer go idle -- draws in the time any other does.
 
+## File Scanning
+
+The ClamAV server that `platform.scan`, a form's `scan` file fields and a message's `scan` attachments send files to (#3032). These are the settings until an administrator saves others under **Admin > Settings > File scanner**; see [File Scanning](file-scanning.md).
+
+```yaml
+file_scan:
+  address: "clamd:3310"
+  timeout: 15s
+  max_bytes: 26214400
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `address` | string | empty | The `host:port` `clamd` listens on. Empty scans nothing: `platform.scan` answers `error`, and forms and messages take files unscanned. |
+| `timeout` | duration | `15s` | How long one scan may take, connecting included, from `1s` to `60s`. A file with no answer by then is not clean. |
+| `max_bytes` | int | `26214400` (25 MiB) | The largest file sent to the scanner, at most 100 MiB and no more than `clamd`'s `StreamMaxLength`. A larger file is not clean. |
+
+A value outside these bounds stops the platform at start.
+
 ## Inbound Webhooks
 
 Webhook sources are administrator-managed records (Admin > Webhooks, or

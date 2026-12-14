@@ -124,8 +124,10 @@ func TestRealDB_AFailingScheduleMailsOnceAndOnceMoreWhenItRecovers(t *testing.T)
 		if status == script.RunStatusSucceeded {
 			exec.out.result.Error = ""
 		}
-		run := &script.Run{ID: "dpx_" + string(rune('1'+i)), ScriptID: sc.ID, VersionID: v.ID, Version: v.Version,
-			Trigger: script.TriggerSchedule, ScheduleID: "sched_1"}
+		run := &script.Run{
+			ID: "dpx_" + string(rune('1'+i)), ScriptID: sc.ID, VersionID: v.ID, Version: v.Version,
+			Trigger: script.TriggerSchedule, ScheduleID: "sched_1",
+		}
 		require.NoError(t, runs.Enqueue(ctx, run))
 		drainAll(w)
 	}

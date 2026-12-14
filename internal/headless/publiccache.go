@@ -91,7 +91,7 @@ func (c *publicCache) get(p pausedRequest) (reply, bool) {
 	if e.reflected {
 		headers["Access-Control-Allow-Origin"] = headerValue(p.Request.Headers, "Origin")
 	}
-	return reply{http.StatusOK, headers, e.body}, true
+	return reply{status: http.StatusOK, headers: headers, body: e.body}, true
 }
 
 // put keeps a reply when it may be reused.

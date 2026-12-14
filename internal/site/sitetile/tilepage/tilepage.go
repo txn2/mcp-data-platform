@@ -40,6 +40,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/inproc"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
@@ -196,7 +197,8 @@ type tile struct {
 // serve is the release's answer to the path and query of u.
 func (t tile) serve(u *url.URL, h http.Header) headless.File {
 	target := &url.URL{Scheme: "http", Host: "tile.invalid", Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}
-	req := httptest.NewRequestWithContext(t.ctx, http.MethodGet, target.String(), http.NoBody)
+	ctx, refusal := scriptsession.WithRefusal(t.ctx)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, target.String(), http.NoBody)
 	for k, v := range h {
 		if strings.EqualFold(k, "Range") || strings.EqualFold(k, "Accept") {
 			req.Header[k] = v
@@ -210,7 +212,13 @@ func (t tile) serve(u *url.URL, h http.Header) headless.File {
 	if rec.Over() {
 		return headless.File{Status: http.StatusRequestEntityTooLarge}
 	}
-	return headless.RouteFile(rec.Code(), rec.Header(), rec.Body.Bytes())
+	f := headless.RouteFile(rec.Code(), rec.Header(), rec.Body.Bytes())
+	if f.Status >= http.StatusBadRequest {
+		// Why an endpoint failed is for whoever asked for the capture, beside
+		// the picture (#3070); the page reads only what a visitor reads.
+		f.Reason = refusal.Reason()
+	}
+	return f
 }
 
 // substitute answers a request on another hostname that is not a public

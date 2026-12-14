@@ -32,7 +32,13 @@ type captured2980 struct {
 func capture2980(t *testing.T, c *client, args map[string]any) (captured2980, string) {
 	t.Helper()
 	args["action"] = "capture"
-	res, text, err := c.callRaw("manage_asset", args)
+	return captureWith2980(t, c, "manage_asset", args)
+}
+
+// captureWith2980 is a tool's capture with every picture it returns.
+func captureWith2980(t *testing.T, c *client, tool string, args map[string]any) (captured2980, string) {
+	t.Helper()
+	res, text, err := c.callRaw(tool, args)
 	if err != nil {
 		t.Fatalf("capture: %v", err)
 	}
@@ -135,7 +141,7 @@ func TestIssue2980_APhoneCaptureListsWhatDidNotLoad(t *testing.T) {
 			t.Errorf("size %q: the file that did not load is not listed: %s", size, failed)
 		}
 	}
-	if _, refusal := capture2980(t, c, map[string]any{"asset_id": id, "size": "tablet"}); !strings.Contains(refusal, "phone") || !strings.Contains(refusal, "desktop") || !strings.Contains(refusal, "tablet") {
+	if _, refusal := capture2980(t, c, map[string]any{"asset_id": id, "size": "watch"}); !strings.Contains(refusal, "phone") || !strings.Contains(refusal, "desktop") || !strings.Contains(refusal, "tablet") {
 		t.Errorf("an unknown size was not refused: %q", refusal)
 	}
 }

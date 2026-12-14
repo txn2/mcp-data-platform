@@ -17,8 +17,8 @@ import (
 // the site's row lock, the lock RecordRelease takes, so no release is written
 // while the sweep decides. A release is kept while it is in any environment's
 // window (its last N distinct releases), an environment points at it, an
-// application release pins it, or a pending approval request names it; every
-// other release is pruned. A pruned release keeps its row, marked by
+// application release pins it, a pending approval request names it, or an open
+// branch started from it (#2893); every other release is pruned. A pruned release keeps its row, marked by
 // pruned_at, so the deployments and approval requests naming it stay as
 // history (both reach it through ON DELETE CASCADE foreign keys); its file
 // rows are deleted, and the objects no kept release names are returned for
@@ -189,7 +189,8 @@ func releaseLinks(ctx context.Context, q querier, siteID string) ([]releaseLink,
 
 // keptNumbers is every release number the site must keep: each environment's
 // window and the release it serves, each release an application release pins,
-// and each release a pending approval request names.
+// each release a pending approval request names, and each release an open
+// branch is compared with.
 func (s *Store) keptNumbers(ctx context.Context, q querier, siteID string) (map[int]bool, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT w.to_release FROM site_environments e, LATERAL (`+windowOf+`) w WHERE e.site_id = $1
@@ -197,7 +198,8 @@ func (s *Store) keptNumbers(ctx context.Context, q querier, siteID string) (map[
 		UNION SELECT p.version FROM application_release_pins p JOIN sites st ON st.id = $1
 		       WHERE p.kind = 'site' AND split_part(p.part_id, '/', 1) = st.name
 		UNION SELECT r.number FROM approval_requests a JOIN site_releases r ON r.id = a.site_release_id
-		       WHERE r.site_id = $1 AND a.status = 'pending'`, siteID, s.keepDefault())
+		       WHERE r.site_id = $1 AND a.status = 'pending'
+		UNION SELECT start_release FROM site_branches WHERE original_id = $1 AND status = 'open'`, siteID, s.keepDefault())
 	if err != nil {
 		return nil, fmt.Errorf("read the releases to keep: %w", err)
 	}
@@ -557,7 +559,8 @@ func (s *Store) Sweeps(ctx context.Context, limit int) ([]Sweep, error) {
 
 // KeptBy is, for each release number the site keeps, what keeps it: the
 // environments whose window holds it, each application release pinning it
-// ("application <name>"), and a pending approval request ("approval"). A
+// ("application <name>"), a pending approval request ("approval"), and each
+// open branch that started from it ("branch <name>"). A
 // release with no entry is pruned at the next sweep, or was pruned.
 func (s *Store) KeptBy(ctx context.Context, siteID string) (map[int][]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
@@ -569,6 +572,8 @@ func (s *Store) KeptBy(ctx context.Context, siteID string) (map[int][]string, er
 			         WHERE p.kind = 'site' AND split_part(p.part_id, '/', 1) = st.name
 			UNION ALL SELECT r.number, 'approval' FROM approval_requests ar JOIN site_releases r ON r.id = ar.site_release_id
 			         WHERE r.site_id = $1 AND ar.status = 'pending'
+			UNION ALL SELECT b.start_release, 'branch ' || bs.name FROM site_branches b JOIN sites bs ON bs.id = b.site_id
+			         WHERE b.original_id = $1 AND b.status = 'open' AND b.start_release > 0
 		) k ORDER BY n, why`, siteID, s.keepDefault())
 	if err != nil {
 		return nil, fmt.Errorf("read what keeps each release: %w", err)

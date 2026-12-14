@@ -10,7 +10,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
+
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 )
 
 // connectExportServer registers trino_export on a real mcp.Server and returns
@@ -73,7 +76,7 @@ func TestExportRegistration_StructuredResultCarriesOutput(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, res.IsError, "tool error: %s", firstTextBlock(res))
 
-	structured, ok := res.StructuredContent.(map[string]any)
+	structured, ok := jsonnum.Plain(res.StructuredContent).(map[string]any)
 	require.True(t, ok, "structured result = %T; want the export's own object", res.StructuredContent)
 	assert.NotEmpty(t, structured["asset_id"])
 	assert.NotEmpty(t, structured["portal_url"])
@@ -120,7 +123,7 @@ func TestExportRegistration_IdempotentReplayIsStructured(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.False(t, res.IsError, "tool error: %s", firstTextBlock(res))
-	structured, ok := res.StructuredContent.(map[string]any)
+	structured, ok := jsonnum.Plain(res.StructuredContent).(map[string]any)
 	require.True(t, ok, "structured result = %T", res.StructuredContent)
 	assert.Equal(t, "asset-existing", structured["asset_id"])
 	assert.EqualValues(t, 316, structured["size_bytes"])

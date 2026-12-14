@@ -1,5 +1,5 @@
-import { useMutation } from "@tanstack/react-query";
-import { apiFetch } from "../client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, apiFetch, apiFetchRaw } from "../client";
 import type { Site, SiteEnvironment } from "./sites";
 
 // What a site serves besides its releases: the Resources folders behind its
@@ -71,7 +71,7 @@ export function folderChanges(rendering: string | undefined): FolderChange[] {
   });
 }
 
-export type CaptureSize = "phone" | "desktop";
+export type CaptureSize = "phone" | "tablet" | "desktop";
 
 /** One thing done on the page before its picture (#3029). */
 export type CaptureStep = { click: string } | { wait_for: string } | { fill: string; value: string };
@@ -80,7 +80,9 @@ export type CaptureFormat = "png" | "jpeg" | "webp";
 
 export interface CaptureBody {
   path: string;
-  size: CaptureSize;
+  size?: CaptureSize;
+  /** In place of size: one picture of each (#3006). */
+  sizes?: CaptureSize[];
   full_page: boolean;
   /** Drawn with prefers-color-scheme: dark; light when absent (#3029). */
   color_scheme?: "light" | "dark";
@@ -97,6 +99,19 @@ export interface CaptureBody {
   steps?: CaptureStep[];
 }
 
+/** One picture of a capture that returns several (#3006, #3066). */
+export interface CapturePicture {
+  size: CaptureSize;
+  /** How far down the page the picture starts, in the page's pixels. */
+  y: number;
+  width: number;
+  height: number;
+  page_width: number;
+  page_height: number;
+  wider_than_screen: boolean;
+  image: string;
+}
+
 /** A page drawn as the person asking, and what was found drawing it. */
 export interface SiteCapture {
   path: string;
@@ -111,13 +126,53 @@ export interface SiteCapture {
   not_found: boolean;
   failed: { url: string; status?: number; reason?: string }[];
   notes: string[];
-  /** The picture, as a data URL. */
+  /** The picture, as a data URL; the first of several. */
   image: string;
+  /** Each picture, when there are several. */
+  pictures?: CapturePicture[];
 }
 
 export function useCaptureSite(site: string, environment: string) {
   return useMutation({
     mutationFn: (b: CaptureBody) =>
       apiFetch<SiteCapture>(`/sites/${encodeURIComponent(site)}/environments/${encodeURIComponent(environment)}/capture`, { method: "POST", body: JSON.stringify(b) }),
+  });
+}
+
+/** The application account this person's captures of an environment are drawn as (#3006). */
+export interface CaptureAccount {
+  /** The environment signs people in through its application; the rest says nothing otherwise. */
+  needed: boolean;
+  confirmed: boolean;
+  email: string;
+  name: string;
+  issuer: string;
+  confirmed_at?: string;
+  signed_in: boolean;
+  /** Where to sign in and confirm the account. */
+  address: string;
+}
+
+const accountPath = (site: string, environment: string) => `/sites/${encodeURIComponent(site)}/environments/${encodeURIComponent(environment)}/capture-account`;
+const accountKey = (site: string, environment: string) => ["site-capture-account", site, environment];
+
+/** Read again whenever the window is returned to: an account is confirmed in another tab. */
+export function useCaptureAccount(site: string, environment: string) {
+  return useQuery({
+    queryKey: accountKey(site, environment),
+    queryFn: () => apiFetch<CaptureAccount>(accountPath(site, environment)),
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
+  });
+}
+
+export function useRemoveCaptureAccount(site: string, environment: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await apiFetchRaw(accountPath(site, environment), { method: "DELETE" });
+      if (!res.ok) throw new ApiError(res.status, "The account could not be removed");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKey(site, environment) }),
   });
 }

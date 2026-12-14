@@ -242,18 +242,22 @@ func TestIssue2257_AnExternalAdministratorInTheStoreAdministersNothing(t *testin
 	}
 	announce()
 
+	// Each replica re-reads the persona when the announcement reaches it, so
+	// the wait ends once four reads running are refused: a few land on both.
 	deadline := time.Now().Add(20 * time.Second)
-	for {
+	for refused := 0; refused < 4; {
 		status, _ := holder.rest(http.MethodGet, "/api/v1/admin/personas", http.NoBody)
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			break
+			refused++
+			continue
 		}
+		refused = 0
 		if time.Now().After(deadline) {
 			t.Fatalf("a key resolving to the external administrator persona still reads the admin API (%d)", status)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	// Every replica answers the same: a few reads land on both.
+	// From here every replica answers the same.
 	for range 4 {
 		if status, _ := holder.rest(http.MethodGet, "/api/v1/admin/system/info", http.NoBody); status != http.StatusUnauthorized && status != http.StatusForbidden {
 			t.Errorf("the admin API answered the key %d", status)

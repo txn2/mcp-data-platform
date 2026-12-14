@@ -56,6 +56,7 @@ import { viewHandlers } from "./handlers/views";
 import { bulkHandlers } from "./handlers/bulk";
 import { webhookHandlers } from "./handlers/webhooks";
 import { endpointHandlers } from "./handlers/endpoints";
+import { fileScannerHandlers } from "./handlers/fileScanner";
 import { storageHandlers } from "./handlers/storage";
 import { tableReconcileHandlers } from "./handlers/tableReconcile";
 import { catalogScanHandlers } from "./handlers/catalogScan";
@@ -1710,6 +1711,9 @@ export const handlers = [
     const toolkit_kinds = [
       ...new Set(mockAuditEvents.map((e) => e.toolkit_kind).filter(Boolean)),
     ].sort();
+    const connections = [
+      ...new Set(mockAuditEvents.map((e) => e.connection).filter(Boolean)),
+    ].sort();
     const sources = [
       ...new Set(mockAuditEvents.map((e) => e.source).filter(Boolean)),
     ].sort();
@@ -1721,7 +1725,7 @@ export const handlers = [
     for (const e of mockAuditEvents) {
       if (e.user_email) user_labels[e.user_id] ??= e.user_email;
     }
-    return HttpResponse.json({ users, tools, toolkit_kinds, sources, user_labels });
+    return HttpResponse.json({ users, tools, toolkit_kinds, connections, sources, user_labels });
   }),
 
   http.get(`${ADMIN_BASE}/audit/events`, ({ request }) => {
@@ -1731,6 +1735,7 @@ export const handlers = [
     const userId = url.searchParams.get("user_id");
     const toolName = url.searchParams.get("tool_name");
     const toolkitKind = url.searchParams.get("toolkit_kind");
+    const connection = url.searchParams.get("connection");
     const sourceParam = url.searchParams.get("source");
     const success = url.searchParams.get("success");
     const search = url.searchParams.get("search")?.toLowerCase();
@@ -1741,6 +1746,7 @@ export const handlers = [
     if (userId) filtered = filtered.filter((e) => e.user_id === userId);
     if (toolName) filtered = filtered.filter((e) => e.tool_name === toolName);
     if (toolkitKind) filtered = filtered.filter((e) => e.toolkit_kind === toolkitKind);
+    if (connection) filtered = filtered.filter((e) => e.connection === connection);
     if (sourceParam) filtered = filtered.filter((e) => e.source === sourceParam);
     if (success !== null && success !== undefined && success !== "")
       filtered = filtered.filter((e) => String(e.success) === success);
@@ -3366,6 +3372,7 @@ export const handlers = [
     const body = (await request.json()) as { hosts: string[] };
     return HttpResponse.json({ hosts: body.hosts.map((h) => (h.startsWith("https://") ? h : `https://${h}`)), configured: mockEmbedHosts });
   }),
+  ...fileScannerHandlers,
   // Who an alert's recipients tell now (#2909), resolved as the server does.
   http.post(`${ADMIN_BASE}/settings/alert-recipients/resolve`, async ({ request }) => {
     const to = applyRouting({ people: [], personas: [], channels: [] }, await request.json());

@@ -5,7 +5,10 @@
 package savegatewire
 
 import (
+	"database/sql"
+
 	"github.com/txn2/mcp-data-platform/internal/apireadop"
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/handlerhttp"
@@ -17,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/toolanswer"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -73,15 +77,25 @@ func CallTester(p *platform.Platform) handlerhttp.Tester {
 	return nil
 }
 
+// draftEnvironments resolves the application environment a draft runs in over
+// db, nil without one.
+func draftEnvironments(db *sql.DB) appenv.DraftResolver {
+	if db == nil {
+		return nil
+	}
+	return appstore.New(db)
+}
+
 // Drafts is the runner a draft started on the portal executes on: the script
 // editor's dry run and a form's preview (#2494). It reads the libraries and
 // files gate reads and keeps a draft's recording in gate's store, over the
 // assembled MCP server, so a draft's platform calls cross the middleware chain
 // an agent's calls cross.
 func Drafts(p *platform.Platform, gate *scriptsave.Gate) *scriptdraft.Runner {
-	return scriptdraft.New(p.MCPServer(), p.Config().Scripts.ScriptDestinations()).
-		WithToolkits(p.ToolkitRegistry()).WithReadOperations(&apireadop.Store{DB: p.DB()}, p.ToolkitRegistry()).WithExports(p.ScriptDraftExports()).
+	reads := livewrite.Classifier(p.ToolkitRegistry(), &apireadop.Store{DB: p.DB()})
+	return scriptdraft.New(p.MCPServer(), p.Config().Scripts.ScriptDestinations(), reads).
+		WithEnvironments(draftEnvironments(p.DB())).WithExports(p.ScriptDraftExports()).
 		WithMemoryBudget(p.Config().Scripts.Worker.ProcessRunMemoryBudget()).WithStatementCeiling(p.Config().Scripts.SQL.MaxTimeout()).
 		WithRecordings(gate.Recordings).WithLibraries(gate.Libraries).WithResources(gate.Resources).
-		WithTokens(p.Endpoints().TokenIssuer())
+		WithTokens(p.Endpoints().TokenIssuer()).WithScanner(p.Endpoints().FileScanner())
 }

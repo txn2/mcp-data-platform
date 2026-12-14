@@ -115,11 +115,11 @@ func TestPublicCache_KeepsOnlyWhatMayBeReused(t *testing.T) {
 	c := newPublicCache()
 	now := time.Unix(0, 0)
 	c.now = func() time.Time { return now }
-	ok := reply{http.StatusOK, map[string]string{}, []byte("x")}
+	ok := reply{status: http.StatusOK, headers: map[string]string{}, body: []byte("x")}
 
 	c.put(get("https://a/no-store", nil), ok, "no-store")
 	c.put(get("https://a/private", nil), ok, "private, max-age=60")
-	c.put(get("https://a/missing", nil), reply{http.StatusNotFound, nil, nil}, "")
+	c.put(get("https://a/missing", nil), reply{status: http.StatusNotFound}, "")
 	c.put(get("https://a/range", map[string]string{"Range": "bytes=0-1"}), ok, "")
 	for _, u := range []string{"https://a/no-store", "https://a/private", "https://a/missing"} {
 		if _, hit := c.get(get(u, nil)); hit {

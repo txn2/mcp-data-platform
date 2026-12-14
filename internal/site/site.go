@@ -59,6 +59,8 @@ const (
 	ActionApplication = "application"
 	// ActionRename records an environment renamed (#2630).
 	ActionRename = "rename"
+	// ActionBranch records a branch released into dev (#2893).
+	ActionBranch = "branch"
 )
 
 // reservedHyphens is refused in a name: a DNS label with hyphens there is read
@@ -117,7 +119,10 @@ type Site struct {
 	Environments    []Environment `json:"environments"`
 	// Media is the resource folders the site serves at URL prefixes (#2591),
 	// filled by a read of one site.
-	Media     []Mount   `json:"media"`
+	Media []Mount `json:"media"`
+	// Branch is what the site is a branch of (#2893), absent on a site that
+	// is no branch, and on one whose original was deleted.
+	Branch    *Branch   `json:"branch,omitempty"`
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -308,6 +313,9 @@ type Pointer struct {
 	// (#2643): DecidedByElicitation, DecidedByApproval or
 	// DecidedByEnvironment; "" for a move a person made.
 	DecidedBy string
+	// Detail is what the move's history says of it: the branch and its
+	// release for ActionBranch (#2893), "" for every other move.
+	Detail string
 	// Render is the release rendered with the environment's content, the zero
 	// value when it has none.
 	Render Rendering
@@ -623,3 +631,78 @@ const (
 	AccessPlatform    = "platform"
 	AccessApplication = "application"
 )
+
+// What a branch starts from (#2893): the files its original serves in prod or
+// in dev, or none.
+const (
+	FromProd  = EnvProd
+	FromDev   = EnvDev
+	FromEmpty = "empty"
+)
+
+// The states of a branch.
+const (
+	BranchOpen     = "open"
+	BranchReleased = "released"
+	BranchClosed   = "closed"
+)
+
+// Branch is what a site is a branch of (#2893): the original it started from,
+// the original's release it is compared with, and how it ended.
+type Branch struct {
+	OriginalID string `json:"original_id" example:"site_01J9"`
+	Original   string `json:"original" example:"marketing"`
+	// StartedFrom is whose files it started with: the original's prod or dev,
+	// or empty.
+	StartedFrom string `json:"started_from" enums:"prod,dev,empty" example:"prod"`
+	// StartRelease is the original's release it started from, or for an empty
+	// branch the one the original's prod served then; 0 for none.
+	StartRelease int    `json:"start_release" example:"82"`
+	Status       string `json:"status" enums:"open,released,closed" example:"open"`
+	// Released is the release of the branch that was released, and
+	// OriginalRelease the release of the original it became.
+	Released        int        `json:"released,omitempty" example:"18"`
+	OriginalRelease int        `json:"original_release,omitempty" example:"87"`
+	CreatedBy       string     `json:"created_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+	EndedBy         string     `json:"ended_by,omitempty"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
+}
+
+// Open reports whether a branch still takes releases.
+func (b *Branch) Open() bool { return b != nil && b.Status == BranchOpen }
+
+// ReadOnly is why a site takes no release, nil for one that takes them: a site
+// that is no branch, and an open branch.
+func (b *Branch) ReadOnly() error {
+	if b == nil || b.Status == BranchOpen {
+		return nil
+	}
+	return &BranchEndedError{Branch: *b}
+}
+
+// BranchEndedError refuses a change of a branch that was released or closed.
+type BranchEndedError struct{ Branch Branch }
+
+func (e *BranchEndedError) Error() string {
+	on := ""
+	if e.Branch.EndedAt != nil {
+		on = " on " + e.Branch.EndedAt.UTC().Format("January 2, 2006")
+	}
+	if e.Branch.Status == BranchReleased {
+		return fmt.Sprintf("this branch was released into %s%s, so it is read-only: make the change in %s, or start another branch of it",
+			e.Branch.Original, on, e.Branch.Original)
+	}
+	return fmt.Sprintf("this branch of %s was closed%s, so it is read-only: start another branch of %s", e.Branch.Original, on, e.Branch.Original)
+}
+
+// BranchSummary is one branch as its original lists it.
+type BranchSummary struct {
+	Branch
+	Name        string `json:"name" example:"marketing-2026"`
+	Description string `json:"description"`
+	OwnerEmail  string `json:"owner_email" example:"jane@example.com"`
+	// Releases is how many releases the branch has published since the copy
+	// it started with.
+	Releases int `json:"releases" example:"4"`
+}

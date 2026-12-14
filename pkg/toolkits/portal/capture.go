@@ -65,6 +65,8 @@ func (s *slideArg) UnmarshalJSON(b []byte) error {
 type captureArgs struct {
 	Size  string    `json:"size,omitempty"`
 	Slide *slideArg `json:"slide,omitempty"`
+	// FullPage captures the page to its foot (#3066).
+	FullPage bool `json:"full_page,omitempty"`
 	// Look is how capture draws the page beyond its screen (#3029).
 	sitecapture.Look
 	// Resource is where export files its file (#3001); the caller's own
@@ -96,7 +98,7 @@ func (t *Toolkit) handleCapture(ctx context.Context, input manageAssetInput) (*m
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	req := assetcapture.Request{
-		Document: doc, Size: input.Size, Look: input.Look,
+		Document: doc, Size: input.Size, FullPage: input.FullPage, Look: input.Look,
 		Undeclared: t.undeclaredRefs(ctx, asset.ID, string(doc), nil),
 		Who:        sitecapture.Who(ctx, caller.Email),
 	}

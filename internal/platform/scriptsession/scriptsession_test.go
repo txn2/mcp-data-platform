@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
+
 	"github.com/txn2/mcp-data-platform/internal/scriptcallsite"
 )
 
@@ -271,7 +273,7 @@ func TestSessionCaller_KeepsAClassifiedEnvelope(t *testing.T) {
 	type classified struct {
 		Error map[string]any `json:"error"`
 	}
-	mcp.AddTool(server, &mcp.Tool{Name: "trino_query"},
+	toolkit.AddTool(server, &mcp.Tool{Name: "trino_query"},
 		func(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, classified, error) {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "Query failed: EXTERNAL: The connection attempt failed."}}},
 				classified{Error: map[string]any{
@@ -301,4 +303,27 @@ func TestNewRefusal(t *testing.T) {
 	assert.Equal(t, 2*time.Second, r.RetryAfter)
 	assert.Equal(t, "text", r.Error())
 	assert.False(t, NewRefusal("t", map[string]any{"code": "x"}).Retryable, "absent retryable is false")
+}
+
+// An integer past 2^53 in a tool's answer is that integer in the session
+// caller's map, structured or read from the text block, and every other number
+// is the float64 a script's bindings read.
+func TestSessionCaller_KeepsALargeInteger(t *testing.T) {
+	const body = `{"id":9007199254740993,"n":2}`
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
+	for name, res := range map[string]*mcp.CallToolResult{
+		"structured": {StructuredContent: json.RawMessage(body)},
+		"text":       {Content: []mcp.Content{&mcp.TextContent{Text: body}}},
+	} {
+		server.AddTool(&mcp.Tool{Name: name, InputSchema: json.RawMessage(`{"type":"object"}`)},
+			func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) { return res, nil })
+	}
+	caller, cleanup, err := Connect(t.Context(), server, "test")
+	require.NoError(t, err)
+	defer cleanup()
+	for _, name := range []string{"structured", "text"} {
+		out, err := caller.CallTool(t.Context(), name, nil)
+		require.NoError(t, err, name)
+		assert.Equal(t, map[string]any{"id": json.Number("9007199254740993"), "n": float64(2)}, out, name)
+	}
 }

@@ -158,11 +158,11 @@ test-realdb:
 	for img in $(REALDB_APPDB_IMAGES); do \
 		name=$(REALDB_APPDB_CONTAINER)-$${img%%=*}; \
 		docker rm -fv $$name >/dev/null 2>&1 || true; \
-		DOCKER_DEFAULT_PLATFORM= docker run -d --name $$name -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres \
+		DOCKER_DEFAULT_PLATFORM= docker run -d --name $$name $$($(PG_IN_MEMORY) $${img#*=}) -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres \
 			-p 127.0.0.1::5432 $${img#*=} -c fsync=off -c full_page_writes=off -c synchronous_commit=off \
 			-c shared_preload_libraries=pg_stat_statements >/dev/null; \
 	done; \
-	docker run -d --name $(REALDB_PG_CONTAINER) \
+	docker run -d --name $(REALDB_PG_CONTAINER) $$($(PG_IN_MEMORY) $(REALDB_PG_IMAGE)) \
 		-e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres \
 		-p 127.0.0.1::5432 $(REALDB_PG_IMAGE) \
 		-c max_connections=$(REALDB_MAX_CONNECTIONS) -c fsync=off -c full_page_writes=off \
@@ -234,6 +234,12 @@ smoke:
 # be predictable, only free.
 REALDB_PG_CONTAINER := mcpdp-realdb-pg
 REALDB_PG_IMAGE     := pgvector/pgvector:pg16
+# PG_IN_MEMORY prints the docker run option that keeps a throwaway Postgres's
+# data in memory, given its image: the gates' databases never reach the
+# machine's Docker disk, and a run that is killed before its cleanup leaves no
+# volume behind. A CI runner, discarded with its disk and with less memory,
+# keeps the volume.
+PG_IN_MEMORY        := sh scripts/pg-in-memory.sh
 REALDB_TEMPLATE     := testdb_template
 # REALDB_APPDB_IMAGES are the servers an application database (the appdb kind)
 # is tested against, one per supported major, as major=image. PostgreSQL 17 is
@@ -306,7 +312,7 @@ migrate-check:
 	for img in $(MIGRATE_PG_IMAGES); do \
 		echo "  === $$img ==="; \
 		docker rm -fv $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true; \
-		docker run -d --name $(MIGRATE_PG_CONTAINER) \
+		docker run -d --name $(MIGRATE_PG_CONTAINER) $$($(PG_IN_MEMORY) $$img) \
 			-e POSTGRES_USER=migrate -e POSTGRES_PASSWORD=migrate -e POSTGRES_DB=migrate_check \
 			-p 127.0.0.1::5432 $$img >/dev/null; \
 		pg_port=$$(docker port $(MIGRATE_PG_CONTAINER) 5432/tcp | head -1 | sed 's/.*://'); \

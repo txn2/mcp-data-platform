@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { axisTick, seriesOrder } from "@/components/charts/axes";
 import { useSiteTraffic, type Site, type TrafficRange, type TrafficTotals } from "@/api/portal/hooks/sites";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
@@ -105,10 +106,10 @@ function TrafficBody({ data, range, envs }: { data: NonNullable<ReturnType<typeo
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
-              <XAxis dataKey="at" tickFormatter={(v: string) => tick(v, range)} className="text-xs" minTickGap={40} />
-              <YAxis className="text-xs" width={40} allowDecimals={false} />
-              <Tooltip contentStyle={tooltipStyle} labelFormatter={(v: string) => new Date(v).toLocaleString()} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <XAxis tick={axisTick} dataKey="at" tickFormatter={(v: string) => tick(v, range)} minTickGap={40} />
+              <YAxis tick={axisTick} width={40} allowDecimals={false} />
+              <Tooltip itemSorter={seriesOrder} contentStyle={tooltipStyle} labelFormatter={(v) => new Date(String(v)).toLocaleString()} />
+              <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} />
               {(Object.keys(CLASS_COLORS) as (keyof typeof CLASS_COLORS)[]).map((k) => (
                 <Bar key={k} dataKey={k} stackId="r" fill={CLASS_COLORS[k]} isAnimationActive={false} />
               ))}
@@ -119,10 +120,10 @@ function TrafficBody({ data, range, envs }: { data: NonNullable<ReturnType<typeo
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
-              <XAxis dataKey="at" tickFormatter={(v: string) => tick(v, range)} className="text-xs" minTickGap={40} />
-              <YAxis className="text-xs" width={64} tickFormatter={(v: number) => ms(v)} />
-              <Tooltip contentStyle={tooltipStyle} labelFormatter={(v: string) => new Date(v).toLocaleString()} formatter={(v: number, name: string) => [ms(v), name.replace("_ms", "")]} />
-              <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v: string) => v.replace("_ms", "")} />
+              <XAxis tick={axisTick} dataKey="at" tickFormatter={(v: string) => tick(v, range)} minTickGap={40} />
+              <YAxis tick={axisTick} width={64} tickFormatter={(v: number) => ms(v)} />
+              <Tooltip itemSorter={seriesOrder} contentStyle={tooltipStyle} labelFormatter={(v) => new Date(String(v)).toLocaleString()} formatter={(v, name) => [ms(Number(v)), String(name).replace("_ms", "")]} />
+              <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} formatter={(v: string) => v.replace("_ms", "")} />
               {(Object.keys(LATENCY_COLORS) as (keyof typeof LATENCY_COLORS)[]).map((k) => (
                 <Line key={k} dataKey={k} stroke={LATENCY_COLORS[k]} dot={false} strokeWidth={2} isAnimationActive={false} />
               ))}

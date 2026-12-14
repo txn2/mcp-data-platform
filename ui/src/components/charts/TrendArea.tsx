@@ -7,6 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { axisTick } from "./axes";
 import type { TrendPoint } from "@/pages/audit/health";
 
 // TrendArea is a compact single-series area chart for a metric over time
@@ -54,14 +55,12 @@ export function TrendArea({ data, color, height = 130, format }: TrendAreaProps)
         <XAxis
           dataKey="t"
           tickFormatter={fmtTime}
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           minTickGap={48}
         />
         <YAxis
           tickFormatter={format}
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           width={52}
           domain={[0, "auto"]}
         />
@@ -72,8 +71,8 @@ export function TrendArea({ data, color, height = 130, format }: TrendAreaProps)
             borderRadius: "0.375rem",
             fontSize: "0.75rem",
           }}
-          labelFormatter={(t: number) => fmtTime(t)}
-          formatter={(v: number) => [format(v), ""]}
+          labelFormatter={(t) => fmtTime(Number(t))}
+          formatter={(v) => [format(Number(v)), ""]}
         />
         <Area
           type="monotone"

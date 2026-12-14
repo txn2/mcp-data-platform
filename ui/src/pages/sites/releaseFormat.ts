@@ -7,7 +7,14 @@ import { formatBytes } from "./siteFormat";
 export function keptByLabel(reason: string): string {
   if (reason === "approval") return "Approval";
   if (reason.startsWith("application ")) return `Application ${reason.slice("application ".length)}`;
+  if (reason.startsWith("branch ")) return `Branch ${reason.slice("branch ".length)}`;
   return reason;
+}
+
+/** branchSource is the branch and release a release came from (#2893), from its source "branch redesign release 18"; undefined for every other. */
+export function branchSource(source: string): { branch: string; release: number } | undefined {
+  const m = /^branch (\S+) release (\d+)$/.exec(source);
+  return m ? { branch: m[1]!, release: Number(m[2]) } : undefined;
 }
 
 /** changeFrom names what a release's changes count against. */

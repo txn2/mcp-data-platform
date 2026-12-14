@@ -3,6 +3,7 @@ package appenv
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -93,4 +94,56 @@ func TestForRun(t *testing.T) {
 	assert.Empty(t, name, "a script no application holds runs in none")
 	_, _, err = ForRun(ctx, resolver{err: ErrNoEnvironment}, run)
 	require.ErrorIs(t, err, ErrNoEnvironment)
+}
+
+// drafts answers each script and each application its first environment.
+type drafts struct {
+	script, app *Script
+	err         error
+	asked       []string
+}
+
+func (d *drafts) ForScript(_ context.Context, id, env string) (*Script, error) {
+	d.asked = append(d.asked, "script "+id+env)
+	return d.script, d.err
+}
+
+func (d *drafts) ForApplication(_ context.Context, id, env string) (*Script, error) {
+	d.asked = append(d.asked, "application "+id+env)
+	return d.app, d.err
+}
+
+// A draft runs in the first environment of the application it names, or of the
+// one holding its script, and in none outside an application (#3068).
+func TestForDraft(t *testing.T) {
+	ctx := context.Background()
+	dev := func(v string) *Script {
+		return &Script{OK: true, Environment: "dev", Variables: map[string]string{"A": v}}
+	}
+	for _, tc := range []struct {
+		name, script, app string
+		r                 *drafts
+		env, value, asked string
+	}{
+		{"a part", "s1", "", &drafts{script: dev("part")}, "dev", "part", "script s1" + First},
+		{"a script naming an application", "s1", "app_1", &drafts{app: dev("named")}, "dev", "named", "application app_1" + First},
+		{"an unsaved script naming one", "", "app_1", &drafts{app: dev("named")}, "dev", "named", "application app_1" + First},
+		{"a script in none", "s1", "", &drafts{script: &Script{}}, "", "", "script s1" + First},
+		{"an unsaved script in none", "", "", &drafts{}, "", "", ""},
+		{"an application with no environments", "", "app_1", &drafts{err: ErrNoEnvironment}, "", "", "application app_1" + First},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, vars, err := ForDraft(ctx, tc.r, tc.script, tc.app)
+			require.NoError(t, err)
+			assert.Equal(t, tc.env, name)
+			assert.Equal(t, tc.value, vars["A"])
+			assert.Equal(t, tc.asked, strings.Join(tc.r.asked, ","))
+		})
+	}
+	name, vars, err := ForDraft(ctx, nil, "s1", "")
+	require.NoError(t, err)
+	assert.Empty(t, name)
+	assert.Nil(t, vars)
+	_, _, err = ForDraft(ctx, &drafts{err: errors.New("down")}, "s1", "")
+	require.ErrorIs(t, err, ErrRead, "a draft never runs without variables it could not read")
 }

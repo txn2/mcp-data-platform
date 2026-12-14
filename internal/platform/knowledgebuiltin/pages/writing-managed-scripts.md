@@ -260,6 +260,13 @@ so it reaches your library, the global one and your personas' and nothing else.
 Never read the resource bucket with `s3_object`: every S3 tool refuses the
 platform's own buckets.
 
+`platform.scan(content)`, or `platform.scan(resource=ref)` for a stored file, asks
+the deployment's virus scanner about a file and answers `{"verdict", "signature",
+"message"}`. The verdict is `clean`, `infected` or `error`, and `error` covers a
+scanner that is down or not set, so take a file only when the verdict is `clean`.
+A form's file field scans with `"scan": True`, and a message's attachment with
+`"scan": true` on its object.
+
 A run acts on what you own. It authenticates as `script:<name>` — which is what
 its own exported assets belong to — and carries your address, so a script can
 refresh or patch a dashboard you own the same way you would. An asset merely

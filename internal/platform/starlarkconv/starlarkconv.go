@@ -10,11 +10,14 @@
 package starlarkconv
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
 
 	"go.starlark.net/starlark"
+
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 )
 
 // maxConvertDepth bounds recursion through a converted value. Tool results are
@@ -71,9 +74,25 @@ func convertScalarToStarlark(v any) (starlark.Value, error) {
 			return starlark.MakeInt64(int64(t)), nil
 		}
 		return starlark.Float(t), nil
+	case json.Number:
+		return numberToStarlark(t)
 	default:
 		return nil, fmt.Errorf("unsupported value of type %T", v)
 	}
+}
+
+// numberToStarlark converts a number kept as it was written: an integer past
+// what a float64 holds exactly (jsonnum.Plain) is that integer in the script,
+// and anything else is read as a float64 would be.
+func numberToStarlark(n json.Number) (starlark.Value, error) {
+	if i, ok := jsonnum.Integer(n); ok {
+		return starlark.MakeBigInt(i), nil
+	}
+	f, err := n.Float64()
+	if err != nil {
+		return nil, fmt.Errorf("the number %.40s is outside the range a script can hold", n.String())
+	}
+	return convertScalarToStarlark(f)
 }
 
 // convertList converts a JSON array.

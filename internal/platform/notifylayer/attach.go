@@ -30,6 +30,7 @@ type attachmentInput struct {
 	AssetID    string `json:"asset_id,omitempty"`
 	ResourceID string `json:"resource_id,omitempty"`
 	Name       string `json:"name,omitempty"`
+	Scan       bool   `json:"scan,omitempty"`
 }
 
 // parseAttachments reads the attachments parameter in either of its JSON
@@ -56,13 +57,9 @@ func parseAttachments(raw []any) ([]attachmentInput, error) {
 			id := assetID(ref)
 			out = append(out, attachmentInput{AssetID: id, ResourceID: id})
 		case map[string]any:
-			in := attachmentInput{
-				AssetID:    assetID(stringField(v, "asset_id")),
-				ResourceID: strings.TrimPrefix(stringField(v, "resource_id"), resourceURIPrefix),
-				Name:       stringField(v, "name"),
-			}
-			if (in.AssetID == "") == (in.ResourceID == "") {
-				return nil, fmt.Errorf("attachment %d must name exactly one of asset_id and resource_id", i+1)
+			in, err := objectAttachment(v)
+			if err != nil {
+				return nil, fmt.Errorf("attachment %d %w", i+1, err)
 			}
 			out = append(out, in)
 		default:
@@ -73,6 +70,26 @@ func parseAttachments(raw []any) ([]attachmentInput, error) {
 		return nil, fmt.Errorf("a notification carries at most %d attachments, not %d", notification.MaxAttachments, len(out))
 	}
 	return out, nil
+}
+
+// objectAttachment reads an attachment in its object form.
+func objectAttachment(v map[string]any) (attachmentInput, error) {
+	in := attachmentInput{
+		AssetID:    assetID(stringField(v, "asset_id")),
+		ResourceID: strings.TrimPrefix(stringField(v, "resource_id"), resourceURIPrefix),
+		Name:       stringField(v, "name"),
+	}
+	if (in.AssetID == "") == (in.ResourceID == "") {
+		return in, errors.New("must name exactly one of asset_id and resource_id")
+	}
+	if scan, given := v["scan"]; given && scan != nil {
+		on, ok := scan.(bool)
+		if !ok {
+			return in, errors.New("has a scan that is neither true nor false")
+		}
+		in.Scan = on
+	}
+	return in, nil
 }
 
 // stringField reads a string member of a decoded JSON object, trimmed.
@@ -91,10 +108,15 @@ func stringField(m map[string]any, key string) string {
 // reported as not found, for the reason a channel they cannot reach is.
 func (h *Handle) resolveAttachments(ctx context.Context, in []attachmentInput, c caller) ([]notification.Attachment, error) {
 	out := make([]notification.Attachment, 0, len(in))
-	for _, ref := range in {
+	for i, ref := range in {
 		att, err := h.resolveAttachment(ctx, ref, c)
 		if err != nil {
 			return nil, err
+		}
+		if att.Scan = ref.Scan; att.Scan && h.cfg.ScanAttachment != nil {
+			if err := h.cfg.ScanAttachment(ctx, att); err != nil {
+				return nil, fmt.Errorf("attachment %d was not accepted, and nothing was sent: %w", i+1, err)
+			}
 		}
 		out = append(out, att)
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"path"
 	"strings"
 
@@ -20,8 +21,28 @@ const CmdCapture = "capture"
 // captured is a captured page, answered with its picture beside it.
 type captured struct {
 	*sitecapture.Result
-	// Resource is where the picture was filed.
+	// Resource is where the picture was filed, the first of several.
 	Resource *toolkit.ResourceLanding `json:"resource,omitempty"`
+	// Resources is where each picture was filed, when there are several.
+	Resources []*toolkit.ResourceLanding `json:"resources,omitempty"`
+}
+
+// picture is one picture of a capture, as it is answered and filed.
+type picture struct {
+	image       []byte
+	contentType string
+}
+
+// images is every picture of got, in order.
+func images(got *sitecapture.Result) []picture {
+	if len(got.Pictures) == 0 {
+		return []picture{{got.Image, got.ContentType}}
+	}
+	out := make([]picture, 0, len(got.Pictures))
+	for _, p := range got.Pictures {
+		out = append(out, picture{p.Image, p.ContentType})
+	}
+	return out
 }
 
 // capture draws the page in names and files its picture where in says to.
@@ -40,7 +61,7 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 		return nil, err
 	}
 	got, err := t.Captures.Capture(ctx, actor, sitecapture.Request{
-		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, FullPage: in.FullPage, Look: in.Look,
+		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
@@ -49,12 +70,40 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 	if dest == nil {
 		return out, nil
 	}
-	dest.Filename = pictureName(dest.Filename, got.ContentType)
-	out.Resource, err = t.Lander.LandResource(ctx, *dest, bytes.NewReader(got.Image), got.ContentType)
+	filed, err := t.file(ctx, *dest, images(got))
 	if err != nil {
-		return nil, &sitesvc.RefusedError{Msg: "the page was captured and not filed: " + err.Error()}
+		return nil, err
+	}
+	out.Resource = filed[0]
+	if len(filed) > 1 {
+		out.Resources = filed
 	}
 	return out, nil
+}
+
+// file files each picture at dest, the ones after the first under its name
+// with -2, -3 and so on before the extension.
+func (t *Tool) file(ctx context.Context, dest toolkit.ResourceDestination, pictures []picture) ([]*toolkit.ResourceLanding, error) {
+	name, title := dest.Filename, dest.DisplayName
+	filed := make([]*toolkit.ResourceLanding, 0, len(pictures))
+	for i, p := range pictures {
+		dest.Filename = pictureName(name, p.contentType)
+		if i > 0 {
+			ext := path.Ext(dest.Filename)
+			dest.Filename = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(dest.Filename, ext), i+1, ext)
+			dest.DisplayName = fmt.Sprintf("%s (%d)", title, i+1)
+		}
+		landed, err := t.Lander.LandResource(ctx, dest, bytes.NewReader(p.image), p.contentType)
+		if err != nil {
+			msg := "the page was captured and not filed: "
+			if i > 0 {
+				msg = fmt.Sprintf("the page was captured, and %d of its %d pictures were filed: ", i, len(pictures))
+			}
+			return nil, &sitesvc.RefusedError{Msg: msg + err.Error()}
+		}
+		filed = append(filed, landed)
+	}
+	return filed, nil
 }
 
 // pictureName is a picture's file name with the extension of the format it
@@ -89,21 +138,29 @@ func (t *Tool) checkDestination(ctx context.Context, dest *toolkit.ResourceDesti
 	return nil
 }
 
-// captureResult is a captured page's answer: what was found, then the picture.
+// captureResult is a captured page's answer: what was found, then each
+// picture.
 func captureResult(c captured, body any) *mcp.CallToolResult {
 	res, _, _ := jsonResult(body)
-	res.Content = append(res.Content, &mcp.ImageContent{Data: c.Image, MIMEType: c.ContentType})
+	for _, p := range images(c.Result) {
+		res.Content = append(res.Content, &mcp.ImageContent{Data: p.image, MIMEType: p.contentType})
+	}
 	return res
 }
 
 // captureSchema adds capture's arguments to the tool's.
 func captureSchema(props map[string]any) {
 	props["path"] = map[string]any{keyType: typString, keyDesc: "capture: the page's path, with its query and fragment if it has them (\"/blog/launch/\", or \"/app#/orders/42\" for a screen a page routes by its fragment; default \"/\")."}
+	sizes := []string{sitecapture.SizePhone, sitecapture.SizeTablet, sitecapture.SizeDesktop}
 	props["size"] = map[string]any{
-		keyType: typString, keyEnum: []string{sitecapture.SizePhone, sitecapture.SizeDesktop},
-		keyDesc: "capture: the screen, phone (390 px wide) or desktop (1280 px, the default).",
+		keyType: typString, keyEnum: sizes,
+		keyDesc: "capture: the screen, phone (390 px wide), tablet (820 px) or desktop (1280 px, the default).",
 	}
-	props["full_page"] = map[string]any{keyType: typBool, keyDesc: "capture: the whole page, down to 5000 px, in place of the first screen."}
+	props["sizes"] = map[string]any{
+		keyType: "array", "minItems": 1, "maxItems": len(sizes), "items": map[string]any{keyType: typString, keyEnum: sizes},
+		keyDesc: "capture, in place of size: several screens in one call, one picture of each ([\"phone\", \"desktop\"]).",
+	}
+	props["full_page"] = map[string]any{keyType: typBool, keyDesc: fmt.Sprintf("capture: the whole page in place of its first screen. A page longer than %d px comes as several pictures, at most %d in all, each with the y it starts at. Not with clip or clip_selector.", sitecapture.PartHeight, sitecapture.MaxPictures)}
 	sitecapture.LookSchema(props, "capture: ")
 	var resource map[string]any
 	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module

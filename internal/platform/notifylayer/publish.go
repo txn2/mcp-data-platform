@@ -2,6 +2,7 @@ package notifylayer
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -101,23 +102,25 @@ func reportShare(result *sendResult, link postLink) {
 }
 
 // readableAsset resolves the asset a publish names and refuses one the caller
-// cannot read.
+// cannot read. Inside a script's run it is the script's own output of that
+// name first, and an id otherwise (#3065); the same read check holds for both.
 //
 // An asset the caller cannot read is reported as not found, for the reason a
 // channel they cannot reach is: distinguishing "exists but is not yours" from
 // "does not exist" turns an id field into a way to enumerate other people's
 // work.
-func (h *Handle) readableAsset(ctx context.Context, id string, c caller) (*portaldomain.Asset, error) {
-	id = assetID(id)
+func (h *Handle) readableAsset(ctx context.Context, named string, c caller) (*portaldomain.Asset, error) {
+	id := assetID(named)
 	if id == "" {
 		return nil, errors.New("asset is required for action=publish")
 	}
-	asset, err := h.cfg.Assets.Get(ctx, id)
-	if err != nil || asset == nil || asset.DeletedAt != nil {
-		return nil, fmt.Errorf("no asset %q is available to this session", id)
+	own, hint, err := h.namedOutput(ctx, strings.TrimSpace(named))
+	if err != nil {
+		return nil, err
 	}
-	if !h.cfg.Access.CanRead(ctx, asset, c.userID, c.email) {
-		return nil, fmt.Errorf("no asset %q is available to this session", id)
+	asset, err := h.cfg.Assets.Get(ctx, cmp.Or(own, id))
+	if err != nil || asset == nil || asset.DeletedAt != nil || !h.cfg.Access.CanRead(ctx, asset, c.userID, c.email) {
+		return nil, fmt.Errorf("no asset %q is available to this session%s", cmp.Or(own, id), hint)
 	}
 	return asset, nil
 }

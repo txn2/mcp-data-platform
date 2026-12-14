@@ -40,11 +40,26 @@ type Shot struct {
 	Width, Height int
 	// PageWidth and PageHeight are the whole page's.
 	PageWidth, PageHeight int
+	// Parts is each picture of a page asked for in parts (Page.PartHeight),
+	// in order down the page: the first is the Shot's own picture, its Width
+	// and Height with it. Nil for a page asked for as one picture.
+	Parts []Part
 	// Status is what the page itself answered.
 	Status int
 	// Failed is each file the page asked for and did not get, at most
 	// maxFailed of them, never nil.
 	Failed []FailedFile
+}
+
+// Part is one picture of a page drawn as several.
+type Part struct {
+	Image       []byte
+	ContentType string
+	// Y is how far down the page the picture starts, and PageHeight how much
+	// of the page it holds, in the page's CSS pixels; Width and Height are the
+	// picture's own.
+	Y, PageHeight int
+	Width, Height int
 }
 
 // FailedFile is a file a page asked for and did not get: a path on the page's
@@ -112,18 +127,57 @@ func (rs *render) shoot(ctx context.Context, session string, out *Shot) ([]byte,
 			return nil, err
 		}
 	}
-	frame, err := rs.framing(ctx, session, out)
+	f, err := rs.framing(ctx, session, out)
 	if err != nil {
 		return nil, err
 	}
-	format := rs.page.format()
-	out.ContentType = "image/" + format
-	img, err := rs.picture(ctx, session, frame, format)
-	if err != nil || format != formatPNG || len(img) <= maxPNG {
-		return img, err
+	if rs.page.inParts() {
+		return rs.shootParts(ctx, session, f, out)
 	}
-	out.ContentType = "image/" + formatJPEG
-	return rs.picture(ctx, session, frame, formatJPEG)
+	img, contentType, err := rs.bounded(ctx, session, f)
+	out.ContentType = contentType
+	return img, err
+}
+
+// inParts reports whether a page is taken as several pictures when it is
+// longer than one holds: a clip is one picture whatever its size.
+func (p Page) inParts() bool {
+	return p.PartHeight > 0 && p.FullHeight > 0 && p.Clip == nil && p.ClipSelector == ""
+}
+
+// shootParts takes f in parts of at most PartHeight, each starting where the
+// one before it ends, so together they hold f with no gap.
+func (rs *render) shootParts(ctx context.Context, session string, f frame, out *Shot) ([]byte, error) {
+	whole := int(math.Round(f.clip.Height))
+	for y := 0; y < whole; y += rs.page.PartHeight {
+		part := f
+		part.clip.Y, part.clip.Height = float64(y), float64(min(rs.page.PartHeight, whole-y))
+		part.beyond = f.beyond || y > 0
+		img, contentType, err := rs.bounded(ctx, session, part)
+		if err != nil {
+			return nil, err
+		}
+		w, h := part.size()
+		out.Parts = append(out.Parts, Part{Image: img, ContentType: contentType, Y: y, PageHeight: int(part.clip.Height), Width: w, Height: h})
+	}
+	if len(out.Parts) == 0 {
+		return nil, errors.New("headless: the page has no height to draw")
+	}
+	first := out.Parts[0]
+	out.ContentType, out.Width, out.Height = first.ContentType, first.Width, first.Height
+	return first.Image, nil
+}
+
+// bounded is f's picture in the page's format, and its content type. A PNG
+// larger than a reader's client accepts is taken again as a JPEG.
+func (rs *render) bounded(ctx context.Context, session string, f frame) (img []byte, contentType string, err error) {
+	format := rs.page.format()
+	img, err = rs.picture(ctx, session, f, format)
+	if err != nil || format != formatPNG || len(img) <= maxPNG {
+		return img, "image/" + format, err
+	}
+	img, err = rs.picture(ctx, session, f, formatJPEG)
+	return img, "image/" + formatJPEG, err
 }
 
 // frame is the part of a page a picture is taken of, in CSS pixels, and the
@@ -132,6 +186,11 @@ type frame struct {
 	clip   Rect
 	scale  float64
 	beyond bool
+}
+
+// size is the picture's width and height in pixels.
+func (f frame) size() (width, height int) {
+	return int(math.Round(f.clip.Width * f.scale)), int(math.Round(f.clip.Height * f.scale))
 }
 
 // framing is the part of the page the picture is of: the screen as the page
@@ -167,7 +226,7 @@ func (rs *render) framing(ctx context.Context, session string, out *Shot) (frame
 		f.scale = float64(rs.page.OutputWidth) / f.clip.Width
 		f.beyond = true
 	}
-	out.Width, out.Height = int(math.Round(f.clip.Width*f.scale)), int(math.Round(f.clip.Height*f.scale))
+	out.Width, out.Height = f.size()
 	return f, nil
 }
 

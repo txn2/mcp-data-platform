@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/collectionsweepwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/siteportalwire"
 
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessreqwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/applicationwire"
@@ -124,6 +125,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	brandName := portalBrandName(p)
 	embeds := embedwire.New(p.DB(), p.Config().Portal.Embeds)
 	embedwire.Mount(mux, embeds, p.DB(), adminAuthIfEnabled(p), adminEmail)
+	filescan.RegisterSettings(mux, adminAuthIfEnabled(p), filescan.New(p.DB(), p.Config().FileScan), adminEmail)
 
 	deps := portal.Deps{
 		AssetStore:                  p.PortalAssetStore(),

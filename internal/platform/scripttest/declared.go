@@ -9,11 +9,14 @@ import (
 
 	"go.starlark.net/starlark"
 
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptnotify"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
 	"github.com/txn2/mcp-data-platform/internal/runrefusal"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 // Contracts holds a declared answer to what its tool always answers
@@ -42,6 +45,9 @@ type declared struct {
 	// unchecked is the tools an answer was declared for that declare no
 	// answer contract, in the order first declared.
 	unchecked []string
+	// published is the asset of every publish a declared answer answered
+	// (#3065): nothing looked for it, as the recorded one's was.
+	published []string
 }
 
 type declaredAnswer struct {
@@ -65,6 +71,9 @@ func (d *declared) Answer(tool string, args map[string]any) (scriptrec.Answered,
 			continue
 		}
 		a.left--
+		if name, _ := args["asset"].(string); a.fail == nil && tool == scriptnotify.Tool && args["action"] == scriptnotify.ActionPublish {
+			d.published = append(d.published, name)
+		}
 		return scriptrec.Answered{Out: a.out, Fail: a.fail}, true
 	}
 	return scriptrec.Answered{}, false
@@ -83,15 +92,15 @@ func within(want, got map[string]any) bool {
 	return true
 }
 
-// jsonMap is m as JSON decodes it, so a Starlark int and a recorded float64
-// compare equal.
+// jsonMap is m as a recording decodes it, so a Starlark int and a recorded
+// number compare equal, an integer past 2^53 included.
 func jsonMap(m map[string]any) map[string]any {
 	data, err := json.Marshal(m)
 	if err != nil {
 		return m
 	}
-	var out map[string]any
-	if err := json.Unmarshal(data, &out); err != nil {
+	out, err := jsonnum.Unmarshal(data)
+	if err != nil {
 		return m
 	}
 	return out
@@ -257,8 +266,9 @@ func (d *declared) hold(tool string, args, out map[string]any) error {
 // setRunBuiltin is testing.set_run(params=None, state=None, remaining_ms=None,
 // call=None): what run.params, run.state and run.call read for the rest of the
 // test, in place of the recording's, and what platform.remaining_ms() returns
-// (#2004). call is the tool call a watch's run is handed (#2635).
-func setRunBuiltin(in *scriptrun.TestInputs) *starlark.Builtin {
+// (#2004). call is the tool call a watch's run is handed (#2635). params binds
+// against defs, the script's declared parameters, as a run's values do (#3067).
+func setRunBuiltin(in *scriptrun.TestInputs, defs []script.Param) *starlark.Builtin {
 	return starlark.NewBuiltin("testing.set_run", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var params, state, call *starlark.Dict
 		remaining := starlark.Value(starlark.None)
@@ -266,35 +276,81 @@ func setRunBuiltin(in *scriptrun.TestInputs) *starlark.Builtin {
 			return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
 		}
 		if remaining != starlark.None {
-			n, ok := remaining.(starlark.Int)
-			ms, exact := n.Int64()
-			if !ok || !exact || ms < 0 {
-				return nil, fmt.Errorf("in %s: remaining_ms is a whole number of milliseconds, 0 or more", b.Name())
+			ms, err := milliseconds(remaining)
+			if err != nil {
+				return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 			}
 			in.RemainingMS = &ms
 			if params == nil && state == nil && call == nil {
 				return starlark.None, nil
 			}
 		}
-		var err error
-		if params != nil {
-			if in.Params, err = dictArg(params); err != nil {
-				return nil, fmt.Errorf("in %s: params: %w", b.Name(), err)
-			}
-		}
-		if state != nil {
-			if in.State, err = dictArg(state); err != nil {
-				return nil, fmt.Errorf("in %s: state: %w", b.Name(), err)
-			}
-		}
-		if call != nil {
-			if in.Call, err = dictArg(call); err != nil {
-				return nil, fmt.Errorf("in %s: call: %w", b.Name(), err)
-			}
+		if err := setInputs(in, defs, params, state, call); err != nil {
+			return nil, fmt.Errorf("in %s: %w", b.Name(), err)
 		}
 		in.Set = true
 		return starlark.None, nil
 	})
+}
+
+// milliseconds is the remaining_ms a test set.
+func milliseconds(v starlark.Value) (int64, error) {
+	n, ok := v.(starlark.Int)
+	ms, exact := n.Int64()
+	if !ok || !exact || ms < 0 {
+		return 0, errors.New("remaining_ms is a whole number of milliseconds, 0 or more")
+	}
+	return ms, nil
+}
+
+// setInputs sets what a test gave of params, state and call; a nil one stays
+// the recording's.
+func setInputs(in *scriptrun.TestInputs, defs []script.Param, params, state, call *starlark.Dict) (err error) {
+	if params != nil {
+		if in.Params, err = boundParams(defs, params); err != nil {
+			return fmt.Errorf("params: %w", err)
+		}
+	}
+	if state != nil {
+		if in.State, err = dictArg(state); err != nil {
+			return fmt.Errorf("state: %w", err)
+		}
+	}
+	if call != nil {
+		if in.Call, err = dictArg(call); err != nil {
+			return fmt.Errorf("call: %w", err)
+		}
+	}
+	return nil
+}
+
+// boundParams is values as a run given them reads run.params: each coerced to
+// its declared type, defaults applied, an omitted optional parameter its typed
+// empty value, and a name the script does not declare refused. A required
+// parameter the test leaves out, and one a run takes from its caller, stays
+// missing, so a test sets only what its branch reads and reading it fails
+// naming it.
+func boundParams(defs []script.Param, values *starlark.Dict) (map[string]any, error) {
+	given, err := dictArg(values)
+	if err != nil {
+		return nil, err
+	}
+	held := make([]script.Param, 0, len(defs))
+	for _, p := range defs {
+		if given[p.Name] != nil || (p.Bind == "" && (!p.Required || p.Default != nil)) {
+			held = append(held, p)
+		}
+	}
+	bound, err := script.BindParams(held, given)
+	if errors.Is(err, script.ErrUnknownParam) {
+		// Bound against every declared parameter, so the refusal lists them all.
+		bound, err = script.BindParams(defs, given)
+	}
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the message a run gives, which names the parameter
+	}
+	// As the run's row keeps them, so a number reads the same in both.
+	return jsonMap(bound), nil
 }
 
 // dictArg is a Starlark dict as JSON decodes it.

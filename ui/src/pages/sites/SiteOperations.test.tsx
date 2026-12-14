@@ -190,7 +190,7 @@ describe("the History tab", () => {
   // fields no answer carries, and showed no release on any row.
   it("shows the releases each move went between", async () => {
     serveSites();
-    renderWithQuery(<SiteHistoryTab site={site()} />);
+    renderWithQuery(<SiteHistoryTab site={site()} onNavigate={() => {}} />);
     expect(await screen.findByRole("cell", { name: "11 to 12" })).toBeInTheDocument();
     expect(screen.getAllByRole("cell", { name: "5" }).length).toBeGreaterThan(0);
   });

@@ -15,6 +15,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/filescan"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyattach"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifypost"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyprefs"
@@ -57,6 +59,12 @@ type Deps struct {
 	// Resources reads a managed resource a send attaches. nil leaves
 	// resources unattachable.
 	Resources resource.Store
+	// ResourceBlobs and ResourceBucket hold the managed resources' content,
+	// which an attachment sent with scan true is read from (#3032).
+	ResourceBlobs  notifyattach.Objects
+	ResourceBucket string
+	// FileScan is the file_scan: section.
+	FileScan filescan.Config
 	// PortalURL is the deployment's public address, for the link a published
 	// document carries.
 	PortalURL string
@@ -99,8 +107,10 @@ func Wire(deps Deps) {
 			deps.DigestHourUTC),
 		Scope:          connscope.New(connscope.Deps{Registry: deps.Personas}),
 		Assets:         assetReaderOf(deps),
+		Outputs:        notifylayer.NewScriptOutputs(deps.DB),
 		Access:         assetAccessOf(deps),
 		Resources:      resourcesOf(deps.Resources),
+		ScanAttachment: scanOf(deps),
 		PortalURL:      deps.PortalURL,
 		Targets:        targetsOf(deps.Toolkits),
 		Shares:         sharesOf(deps.Shares),
@@ -212,4 +222,15 @@ func resourcesOf(store resource.Store) notifylayer.ResourceReader {
 		return nil
 	}
 	return store
+}
+
+// scanOf checks an attachment with the deployment's file scanner, reading it
+// as the delivery worker will (#3032).
+func scanOf(deps Deps) func(context.Context, notification.Attachment) error {
+	l := &notifyattach.Loader{
+		Assets: deps.Assets, AssetObjects: deps.Blobs,
+		Resources: deps.Resources, ResourceObjs: deps.ResourceBlobs, ResourceBucket: deps.ResourceBucket,
+		Scanner: filescan.New(deps.DB, deps.FileScan),
+	}
+	return l.Check
 }

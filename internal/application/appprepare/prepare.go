@@ -195,7 +195,7 @@ func rewrite(names []string) func(string) string {
 // as the source was.
 func (p *Preparer) check(ctx context.Context, f *File, sc *script.Script, caller scriptsave.Caller, names []string) scriptsave.Result {
 	res := p.Gate.Check(ctx, scriptsave.Request{
-		Existing: sc, Name: sc.Name, Source: f.After, Caller: caller, RecordingText: rewrite(names),
+		Existing: sc, Name: sc.Name, Source: f.After, Params: sc.Params, Caller: caller, RecordingText: rewrite(names),
 		ChangeSummary: "prepared for environments of their own: the schema qualifier removed from its SQL (#2709)",
 	})
 	f.Replayed, f.Differences, f.Refusal = res.Replayed, res.Differences, res.Refusal

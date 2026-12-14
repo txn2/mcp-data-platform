@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -58,13 +59,51 @@ type Loader struct {
 	Resources      Resources
 	ResourceObjs   Objects
 	ResourceBucket string
+	// Scanner checks an attachment that asks for it (#3032); nil is a
+	// deployment with no file scanner set.
+	Scanner *filescan.Scanner
 }
 
-// Load reads one attachment's content.
+// Load reads one attachment's content. One that asks to be scanned is returned
+// only when the scanner admits it, and is a *filescan.RefusedError otherwise.
 func (l *Loader) Load(ctx context.Context, att notification.Attachment) (notification.File, error) {
 	if l == nil {
 		return notification.File{}, ErrUnavailable
 	}
+	f, err := l.fetch(ctx, att)
+	if !att.Scan {
+		return f, err
+	}
+	switch {
+	case err == nil:
+		err = l.Scanner.Admit(ctx, filescan.SourceNotify, f.Data)
+	case errors.Is(err, ErrTooLarge):
+		if refusal := l.Scanner.AdmitUnread(ctx, filescan.Oversize); refusal != nil {
+			err = refusal
+		}
+	}
+	if err != nil {
+		return notification.File{}, err
+	}
+	return f, nil
+}
+
+// Check is the scan a sender is answered with before anything is queued: nil,
+// or the *filescan.RefusedError of a file that may not be sent. One that cannot be
+// read is refused too, since nobody can say it is clean.
+func (l *Loader) Check(ctx context.Context, att notification.Attachment) error {
+	_, err := l.Load(ctx, att)
+	if _, refused := errors.AsType[*filescan.RefusedError](err); refused {
+		return err
+	}
+	if errors.Is(err, ErrUnavailable) {
+		return l.Scanner.AdmitUnread(ctx, filescan.Unreadable) //nolint:wrapcheck // the refusal is the answer
+	}
+	return nil
+}
+
+// fetch reads one attachment's content from the store it is in.
+func (l *Loader) fetch(ctx context.Context, att notification.Attachment) (notification.File, error) {
 	switch {
 	case att.AssetID != "" && att.Preview:
 		return l.loadPreview(ctx, att)

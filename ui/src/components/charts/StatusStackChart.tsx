@@ -6,6 +6,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { axisTick, seriesOrder } from "./axes";
 import type { StatusStackBucket } from "@/pages/audit/promql";
 import { ChartSkeleton } from "./ChartSkeleton";
 
@@ -58,25 +59,24 @@ export function StatusStackChart({ data, isLoading, height = 220 }: StatusStackC
         <XAxis
           dataKey="bucket"
           tickFormatter={fmtTime}
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           minTickGap={40}
         />
         <YAxis
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           width={36}
           allowDecimals={false}
         />
         <Tooltip
+          itemSorter={seriesOrder}
           contentStyle={{
             backgroundColor: "hsl(var(--card))",
             border: "1px solid hsl(var(--border))",
             borderRadius: "0.375rem",
             fontSize: "0.75rem",
           }}
-          labelFormatter={(v: string) => fmtTime(v)}
-          formatter={(value: number, name: string) => [value.toFixed(2) + "/s", name]}
+          labelFormatter={(v) => fmtTime(String(v))}
+          formatter={(value, name) => [Number(value).toFixed(2) + "/s", name]}
         />
         {(["2xx", "4xx", "5xx"] as const).map((k) => (
           <Area

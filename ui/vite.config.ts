@@ -239,6 +239,10 @@ function mapFiles(): Map<string, string> {
  * the package itself. Recharts and lucide-react ship ES modules and import
  * react by name. The file names served are the contract with
  * internal/standalone's specifier map.
+ *
+ * An asset imports recharts 2, which the viewer's map names, whatever release
+ * the portal's own charts use: recharts-2 in package.json is that release, so
+ * a saved asset draws the same in the viewer and in its download.
  */
 const JSX_VENDOR_PREFIX = "/portal/vendor/jsx/";
 const JSX_VENDOR_REACT_ALL = "platform-react-all";
@@ -301,7 +305,7 @@ function jsxVendorFiles(): Map<string, string> {
     files.set(file, out);
   }
   const reactNames = JSX_REACT_FAMILY.map(([, specifier]) => specifier);
-  files.set("recharts.mjs", build("recharts.mjs", `export * from "recharts";`, reactNames));
+  files.set("recharts.mjs", build("recharts.mjs", `export * from "recharts-2";`, reactNames));
   // Named one by one rather than `export *`: lucide-react also exports every
   // icon as one `icons` object, which would keep them all in any build that
   // imports one. That object is not served.
@@ -323,7 +327,7 @@ function jsxVendorFiles(): Map<string, string> {
   files.set("lucide-react.mjs", lucide);
   const mod = (p: string) => path.resolve(__dirname, "node_modules", p);
   files.set("LICENSE-react.txt", mod("react/LICENSE"));
-  files.set("LICENSE-recharts.txt", mod("recharts/LICENSE"));
+  files.set("LICENSE-recharts.txt", mod("recharts-2/LICENSE"));
   files.set("LICENSE-lucide-react.txt", mod("lucide-react/LICENSE"));
   return files;
 }

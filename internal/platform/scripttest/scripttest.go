@@ -45,6 +45,9 @@ type Loader func(ctx context.Context, runID string) (*scriptrec.Recording, error
 type Request struct {
 	Source string
 	Name   string
+	// Params is what the source's script declares, which the values
+	// testing.set_run sets bind against as a run's do (#3067).
+	Params []script.Param
 	// Destinations is the deployment's bucket destinations, which an export a
 	// test reaches resolves against as a run's would.
 	Destinations []script.Destination
@@ -198,6 +201,10 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 		res.Notes = append(res.Notes, "the answer declared for "+tool+" was not checked against the tool: "+
 			tool+" declares no answer contract")
 	}
+	for _, name := range out.unknownPublished(rec) {
+		res.Notes = append(res.Notes, fmt.Sprintf("the published name %q was not checked: this test writes no output of that name, "+
+			"and a run publishes only an output this script has written, or an asset's id", name))
+	}
 	switch {
 	case err != nil:
 		res.Failure, res.Line = describeFailure(err, req.Name)
@@ -257,13 +264,14 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 	opts := scriptrun.Options{
 		Source: req.Source, Name: req.Name,
 		RunID: h.RunID, FireTime: h.FireTime, Params: h.Params, State: h.State, Event: h.Event, RunURL: h.RunURL,
+		Environment: h.Environment, Variables: h.Variables,
 		Caller: databaseCaller{Replay: replay, dbs: dbs}, Exporter: replay.Exporter(), Destinations: req.Destinations,
 		Live: live, MaxSteps: scriptrun.RunMaxSteps, Timeout: scriptrun.DraftTimeout,
 		MaxRows: h.MaxRows, MaxMemoryBytes: req.MaxMemoryBytes, Libraries: req.Libraries,
 		Test: &scriptrun.TestHooks{
 			Entry:       entry,
 			HoldsAnswer: replay.Holds,
-			Env:         starlark.StringDict{scriptrun.TestingName: testingModule(recording, out, inputs, dbs), scriptrun.AssertName: assertModule(&out.asserts, &out.failures)},
+			Env:         starlark.StringDict{scriptrun.TestingName: testingModule(recording, out, setRunBuiltin(inputs, req.Params), dbs), scriptrun.AssertName: assertModule(&out.asserts, &out.failures)},
 			Observe:     out.observe,
 			Cover:       cover,
 			Inputs:      inputs,
@@ -276,7 +284,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 }
 
 // testingModule is the testing module one test is handed.
-func testingModule(recording string, out *produced, inputs *scriptrun.TestInputs, dbs *scriptsession.TestDatabases) *starlarkstruct.Module {
+func testingModule(recording string, out *produced, setRun *starlark.Builtin, dbs *scriptsession.TestDatabases) *starlarkstruct.Module {
 	return &starlarkstruct.Module{Name: "testing", Members: starlark.StringDict{
 		"replay": starlark.NewBuiltin("testing.replay", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 			var id string
@@ -296,7 +304,7 @@ func testingModule(recording string, out *produced, inputs *scriptrun.TestInputs
 		}),
 		"answer":   starlark.NewBuiltin("testing.answer", out.declared.answerBuiltin),
 		"answers":  starlark.NewBuiltin("testing.answers", out.declared.answersBuiltin),
-		"set_run":  setRunBuiltin(inputs),
+		"set_run":  setRun,
 		"database": databaseBuiltin(dbs),
 		"steps":    starlark.NewBuiltin("testing.steps", out.steps.builtin),
 	}}

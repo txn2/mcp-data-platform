@@ -2801,7 +2801,7 @@ func (p *Platform) Start(ctx context.Context) error {
 		Assets: p.portalStore.AssetStore(), Versions: p.portalStore.VersionStore(),
 		S3: p.portalStore.ScriptS3Client(), Bucket: p.config.Portal.S3Bucket,
 		Prefix: p.config.Portal.S3Prefix, FollowTables: p.portalStore.FollowAssetTables,
-		Lander: p.portalStore.ResourceLanding(), Sources: p.portalStore.ResourceSources(), Audit: p.audit.Logger(), Sites: p.config.Sites, CookieDomain: p.config.Auth.BrowserSession.Domain,
+		Lander: p.portalStore.ResourceLanding(), Sources: p.portalStore.ResourceSources(), Audit: p.audit.Logger(), Sites: p.config.Sites, FileScan: p.config.FileScan, CookieDomain: p.config.Auth.BrowserSession.Domain,
 		ReservedURLs: []string{p.config.OAuth.Issuer, p.config.Auth.OIDC.Issuer},
 		Authority: iam.Authority(p.authorizer, func(name string) bool {
 			return p.personaRegistry.IsAdminName(name, p.config.Admin.Persona)
@@ -2836,12 +2836,10 @@ func (p *Platform) Start(ctx context.Context) error {
 	// The notify tool: the one route a session, a script and the portal all
 	// reach an operator's channels through (#1723).
 	notifywiring.Wire(notifywiring.Deps{
-		DB: p.db, Server: p.mcpServer, Enabled: p.config.Notifications.IsEnabled(),
-		Personas: p.personaRegistry, Assets: p.portalStore.AssetStore(),
-		Blobs: p.portalStore.S3Client(), Shares: p.portalStore.ShareStore(),
-		Collections:   p.portalStore.CollectionStore(),
-		PortalURL:     p.config.Portal.PublicBaseURL,
-		DigestHourUTC: p.config.Notifications.DigestHour(), Resources: p.resources.Store(), Toolkits: p.toolkitRegistry,
+		DB: p.db, Server: p.mcpServer, Enabled: p.config.Notifications.IsEnabled(), Personas: p.personaRegistry,
+		Assets: p.portalStore.AssetStore(), Blobs: p.portalStore.S3Client(), Shares: p.portalStore.ShareStore(), Collections: p.portalStore.CollectionStore(),
+		PortalURL: p.config.Portal.PublicBaseURL, DigestHourUTC: p.config.Notifications.DigestHour(), Resources: p.resources.Store(), Toolkits: p.toolkitRegistry,
+		ResourceBlobs: p.resources.S3Client(), ResourceBucket: p.config.Resources.Managed.S3Bucket, FileScan: p.config.FileScan,
 		Users: p.UserStore(), People: p.users.People(), AdminPersona: p.config.Admin.Persona, PeoplePerHour: p.config.Notifications.PeoplePerHour,
 	})
 

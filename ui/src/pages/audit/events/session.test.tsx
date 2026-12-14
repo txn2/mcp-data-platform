@@ -47,6 +47,7 @@ const NO_FILTERS: EventFilterState = {
   userId: "",
   toolName: "",
   toolkitKind: "",
+  connection: "",
   source: "",
   success: "",
 };

@@ -471,3 +471,31 @@ func TestClassify_UtilFetchIsARead(t *testing.T) {
 		assert.True(t, c.Classify(ToolInvokeEndpoint, args).Writes, "%v", args)
 	}
 }
+
+// A refusal names its tool and method for somebody other than the script's
+// author, and nothing the script could have put a value in (#3070).
+func TestRefused_NamesTheToolAndMethodOnly(t *testing.T) {
+	c := Classifier{ResolveMethod: func(_, _, id string) (string, bool) { return "POST", id == "createItem" }}
+	for _, tc := range []struct {
+		tool   string
+		args   map[string]any
+		method string
+		named  string
+	}{
+		{ToolInvokeEndpoint, map[string]any{"operation_id": "createItem"}, "POST", "api_invoke_endpoint POST"},
+		{ToolInvokeEndpoint, map[string]any{"method": "delete", "path": "/items/s3cr3t"}, "DELETE", "api_invoke_endpoint DELETE"},
+		{ToolInvokeEndpoint, map[string]any{"method": "s3cr3t", "path": "/x"}, "", "api_invoke_endpoint"},
+		{ToolInvokeEndpoint, map[string]any{"operation_id": "s3cr3t"}, "", "api_invoke_endpoint"},
+		{"manage_asset", map[string]any{"action": "s3cr3t"}, "", "manage_asset"},
+		{"save_asset", nil, "", "save_asset"},
+		{"s3cr3t", nil, "", "a tool the platform cannot classify"},
+	} {
+		d := c.Classify(tc.tool, tc.args)
+		require.True(t, d.Writes, tc.tool)
+		e := d.Refused(tc.tool)
+		assert.Equal(t, tc.method, e.Method)
+		assert.Equal(t, tc.named, e.Named())
+		assert.NotContains(t, e.Named(), "s3cr3t")
+		assert.Equal(t, d.Refusal(), e.Error(), "the author reads the whole refusal")
+	}
+}

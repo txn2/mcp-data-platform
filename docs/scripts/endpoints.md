@@ -637,6 +637,7 @@ resource:
 | `max_files` | How many files the field takes, 1 (the default) to 20 |
 | `max_bytes` | The most each file may hold, 10 MiB unless it says otherwise, and at most `resources.managed.max_upload_bytes`; a spec naming more is not shown (500) |
 | `accept` | The content types it takes, such as `image/png` or the family `image/*`; none takes any type. A file's type is judged from its bytes, never from its name or the type the browser sends |
+| `scan` | `True` has each file checked by the deployment's [file scanner](../server/file-scanning.md) before `form_submit` runs (#3032). An infected file, or one the scanner gives no verdict on, is the field's 422 error, nothing is saved, and the refusal is in the form's history. With no scanner set, files are taken unscanned |
 
 A submission with files is `multipart/form-data`, and the whole of it is held
 to the binding's `max_body_bytes` (at most 10 MiB): raise it for a form that

@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { axisTick, seriesOrder } from "@/components/charts/axes";
 import type { WebhookHistory as History, WebhookStatusOverview } from "@/api/admin/types";
 import { ChartSkeleton } from "@/components/charts/ChartSkeleton";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -63,7 +64,6 @@ const tooltipStyle = {
   borderRadius: "0.375rem",
   fontSize: "0.75rem",
 };
-const tick = { fill: "hsl(var(--muted-foreground))" };
 
 function color(i: number): string {
   return PALETTE[i % PALETTE.length] ?? "hsl(215, 16%, 57%)";
@@ -121,8 +121,7 @@ function TimeAxis({ step }: { step: number }) {
     <XAxis
       dataKey="at"
       tickFormatter={(v: string) => bucketLabel(v, step)}
-      className="text-xs"
-      tick={tick}
+      tick={axisTick}
       minTickGap={40}
     />
   );
@@ -138,9 +137,9 @@ function StatusChart({ data, source }: { data: WebhookStatusOverview; source: st
         <ResponsiveContainer width="100%" height={HEIGHT}>
           <BarChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
             {TimeAxis({ step: data.bucket_seconds })}
-            <YAxis className="text-xs" tick={tick} width={44} allowDecimals={false} />
-            <Tooltip contentStyle={tooltipStyle} labelFormatter={(v: string) => bucketLabel(v, data.bucket_seconds)} />
-            <Legend wrapperStyle={{ fontSize: "0.75rem" }} />
+            <YAxis tick={axisTick} width={44} allowDecimals={false} />
+            <Tooltip itemSorter={seriesOrder} contentStyle={tooltipStyle} labelFormatter={(v) => bucketLabel(String(v), data.bucket_seconds)} />
+            <Legend itemSorter={null} wrapperStyle={{ fontSize: "0.75rem" }} />
             {statuses.map((s, i) => (
               <Bar key={s} dataKey={s} stackId="status" fill={STATUS_COLORS[s] ?? color(i)} isAnimationActive={false} />
             ))}
@@ -158,9 +157,9 @@ function SeriesLines({ rows, columns, step, unit }: { rows: Row[]; columns: stri
       <LineChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
         {TimeAxis({ step })}
-        <YAxis className="text-xs" tick={tick} width={52} unit={unit} />
-        <Tooltip contentStyle={tooltipStyle} labelFormatter={(v: string) => bucketLabel(v, step)} />
-        <Legend wrapperStyle={{ fontSize: "0.75rem" }} />
+        <YAxis tick={axisTick} width={52} unit={unit} />
+        <Tooltip itemSorter={seriesOrder} contentStyle={tooltipStyle} labelFormatter={(v) => bucketLabel(String(v), step)} />
+        <Legend itemSorter={null} wrapperStyle={{ fontSize: "0.75rem" }} />
         {columns.map((c, i) => (
           <Line
             key={c}
@@ -234,9 +233,9 @@ function AckChart({ data, source }: { data: WebhookStatusOverview; source: strin
             <LineChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
               {TimeAxis({ step: data.bucket_seconds })}
-              <YAxis className="text-xs" tick={tick} width={56} unit="ms" />
-              <Tooltip content={<AckTooltip step={data.bucket_seconds} edges={edges} />} />
-              <Legend wrapperStyle={{ fontSize: "0.75rem" }} />
+              <YAxis tick={axisTick} width={56} unit="ms" />
+              <Tooltip itemSorter={seriesOrder} content={<AckTooltip step={data.bucket_seconds} edges={edges} />} />
+              <Legend itemSorter={null} wrapperStyle={{ fontSize: "0.75rem" }} />
               <Line dataKey="max" stroke={color(5)} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               <Line dataKey="p99" stroke={color(4)} dot={false} isAnimationActive={false} />
               <Line dataKey="p50" stroke={color(0)} dot={false} isAnimationActive={false} />
@@ -308,16 +307,16 @@ function CompactionChart({ data, source }: { data: WebhookStatusOverview; source
                 type="number"
                 domain={["dataMin", "dataMax"]}
                 tickFormatter={(v: number) => bucketLabel(new Date(v).toISOString(), data.bucket_seconds)}
-                className="text-xs"
-                tick={tick}
+                tick={axisTick}
               />
-              <YAxis dataKey="lag" className="text-xs" tick={tick} width={52} unit="s" />
+              <YAxis dataKey="lag" tick={axisTick} width={52} unit="s" />
               <Tooltip
+                itemSorter={seriesOrder}
                 contentStyle={tooltipStyle}
                 labelFormatter={() => ""}
-                formatter={(v: number, name: string) => [name === "t" ? new Date(v).toLocaleString() : `${v}`, name]}
+                formatter={(v, name) => [name === "t" ? new Date(Number(v)).toLocaleString() : `${v}`, name]}
               />
-              <Legend wrapperStyle={{ fontSize: "0.75rem" }} />
+              <Legend itemSorter={null} wrapperStyle={{ fontSize: "0.75rem" }} />
               <Scatter name="lag (s)" data={points} dataKey="lag" fill={color(0)} isAnimationActive={false} />
               <Scatter name="duration (s)" data={points.map((p) => ({ ...p, lag: p.duration }))} dataKey="lag" fill={color(2)} isAnimationActive={false} />
             </ScatterChart>

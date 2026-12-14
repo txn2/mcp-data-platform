@@ -1,6 +1,7 @@
 package starlarkconv
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -130,4 +131,21 @@ func TestDictOrNone(t *testing.T) {
 	d := DictOrNone(map[string]any{"b": "x", "a": 1, "bad": struct{}{}})
 	assert.Equal(t, `{"a": 1, "b": "x", "bad": None}`, d.String())
 	assert.Equal(t, 0, DictOrNone(nil).Len())
+}
+
+// A tool's number arrives as the MCP SDK decodes it (json.Number from 1.9): an
+// integer past 2^53 is that integer in the script, not the float nearest it.
+func TestToStarlark_ReadsAJSONNumber(t *testing.T) {
+	for in, want := range map[json.Number]string{
+		"9007199254740993": "9007199254740993", "12345678901234567890": "12345678901234567890",
+		"42": "42", "1e2": "100", "1.5": "1.5",
+	} {
+		got, err := ToStarlark(in)
+		if err != nil || got.String() != want {
+			t.Errorf("ToStarlark(%s) = %v, %v; want %s", in, got, err, want)
+		}
+	}
+	if _, err := ToStarlark(json.Number("1e999")); err == nil {
+		t.Error("a number outside a float64's range converted")
+	}
 }

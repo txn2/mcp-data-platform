@@ -137,7 +137,7 @@ func (h *Handler) portalValidateSource(w http.ResponseWriter, r *http.Request, u
 	// The gate as a save of this source would apply it (#1913): the lint, the
 	// tests, and what the new version does differently (#1939, #1942).
 	gated := h.gate().Check(r.Context(), scriptsave.Request{
-		Existing: sc, Name: sc.Name, Source: source,
+		Existing: sc, Name: sc.Name, Source: source, Params: sc.Params,
 		Caller: saveCaller(user),
 	})
 	report := scriptlint.Merge(scriptlint.WithDestinationCheck(scriptrun.Validate(source), h.deps.Destinations), gated.Lint)

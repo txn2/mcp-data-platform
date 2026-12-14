@@ -5,6 +5,7 @@ import { apiFetch, apiFetchRaw, ApiError } from "../client";
 import type { ApprovalRequest } from "./approvals";
 import type { ContentStatus, FolderBody, SiteMedia } from "./siteContent";
 import type { EnvironmentStatus, PartWarning } from "./siteOps";
+import type { SiteBranch } from "./siteBranches";
 import type { SiteDomain } from "./siteDomainTypes";
 import type { Routing } from "./siteRouting";
 
@@ -132,6 +133,8 @@ export interface Site {
   traffic?: { requests_24h: number; p95_ms: number };
   /** The applications that use it (#2735), [] when none does or the reader may not open applications. */
   applications?: SiteApplication[];
+  /** What it is a branch of (#2893); absent for a site that is none. */
+  branch?: SiteBranch;
 }
 
 export interface SiteLimits {
@@ -293,8 +296,8 @@ export function useSites() {
   return useQuery({ queryKey: [...keys.all, "list"], queryFn: () => apiFetch<SiteList>(root) });
 }
 
-export function useSite(site: string) {
-  return useQuery({ queryKey: [...keys.site(site), "detail"], queryFn: () => apiFetch<Site>(one(site)) });
+export function useSite(site: string, enabled = true) {
+  return useQuery({ queryKey: [...keys.site(site), "detail"], enabled, queryFn: () => apiFetch<Site>(one(site)) });
 }
 
 /** A site's releases, newest first; find keeps those whose note or a file the release wrote holds it (#2895). */
@@ -562,3 +565,4 @@ export function useSetMainEnvironment(site: string) {
 export * from "./siteDomainTypes";
 export * from "./siteOps";
 export * from "./siteTeams";
+export * from "./siteBranches";

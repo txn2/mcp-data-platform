@@ -37,6 +37,7 @@ func TestDomainInstruments_Exposed(t *testing.T) {
 	m.RecordArchiveRefusal(ctx, "max_ratio")
 	_, op := m.StartOp(ctx, "search.query")
 	op.End(ctx, nil)
+	m.RecordFileScan(ctx, "form", "infected")
 	_, op = m.StartOp(ctx, "table.register")
 	op.End(ctx, errors.New("refused"))
 	_, op = m.StartOp(ctx, "knowledge.apply")
@@ -61,6 +62,7 @@ func TestDomainInstruments_Exposed(t *testing.T) {
 		`archive_members_extracted_total 3`,
 		`archive_extracted_bytes_total 4096`,
 		`archive_refusals_total{reason="max_ratio"} 1`,
+		`file_scans_total{result="infected",source="form"} 1`,
 		`domain_operations_total{operation="search.query",result="ok"} 1`,
 		`domain_operations_total{operation="table.register",result="error"} 1`,
 		`domain_operations_total{operation="knowledge.apply",result="error"} 1`,

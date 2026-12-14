@@ -240,3 +240,58 @@ func TestShot_AFragmentIsLoadedButNeverAsked(t *testing.T) {
 	address, _ := find(t, calls, "Page.navigate", "page1").Params["url"].(string)
 	assert.True(t, strings.HasSuffix(address, originSuffix+"/app?tab=2#/orders/42"), address)
 }
+
+// TestShot_ALongPageIsTakenInParts holds #3066: each picture starts where the
+// one before it ends, the last holds what is left, they stop at FullHeight,
+// and a page that fits one picture is one.
+func TestShot_ALongPageIsTakenInParts(t *testing.T) {
+	for name, c := range map[string]struct {
+		page, output int
+		clip         *Rect
+		want         []Part
+	}{
+		"three":        {page: 12_000, want: []Part{{Y: 0, PageHeight: 5000, Width: 390, Height: 5000}, {Y: 5000, PageHeight: 5000, Width: 390, Height: 5000}, {Y: 10_000, PageHeight: 2000, Width: 390, Height: 2000}}},
+		"at the bound": {page: 40_000, want: []Part{{Y: 0, PageHeight: 5000, Width: 390, Height: 5000}, {Y: 5000, PageHeight: 5000, Width: 390, Height: 5000}, {Y: 10_000, PageHeight: 5000, Width: 390, Height: 5000}}},
+		"one":          {page: 3000, want: []Part{{PageHeight: 3000, Width: 390, Height: 3000}}},
+		"scaled":       {page: 6000, output: 195, want: []Part{{PageHeight: 5000, Width: 195, Height: 2500}, {Y: 5000, PageHeight: 1000, Width: 195, Height: 500}}},
+		"a clip":       {page: 12_000, clip: &Rect{Width: 10, Height: 9000}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fb := newFakeBrowser(t, sized(390, c.page, func(call) answer { return ok(map[string]any{"data": shot}) }))
+			got, err := New(fb.endpoint(), nil).Shot(context.Background(), Page{Address: "/", Ready: "x", Width: 390, Height: 844, FullHeight: 15_000, PartHeight: 5000, OutputWidth: c.output, Clip: c.clip})
+			require.NoError(t, err)
+			require.Len(t, got.Parts, len(c.want))
+			for i, p := range got.Parts {
+				assert.NotEmpty(t, p.Image)
+				assert.Equal(t, "image/png", p.ContentType)
+				p.Image, p.ContentType = nil, ""
+				assert.Equal(t, c.want[i], p)
+			}
+			if len(c.want) > 0 {
+				assert.Equal(t, []int{c.want[0].Width, c.want[0].Height}, []int{got.Width, got.Height})
+				assert.NotEmpty(t, got.Image)
+			}
+		})
+	}
+	failing := newFakeBrowser(t, sized(390, 9000, func(call) answer { return ok(map[string]any{"data": ""}) }))
+	_, err := New(failing.endpoint(), nil).Shot(context.Background(), Page{Ready: "x", Width: 390, Height: 844, FullHeight: 15_000, PartHeight: 5000})
+	require.ErrorContains(t, err, "empty picture")
+}
+
+// TestDrawn_AFailedFileCarriesItsReason holds #3070: a file that failed for a
+// reason the page is not told is listed with it, and one that arrived is not
+// listed whatever it carries.
+func TestDrawn_AFailedFileCarriesItsReason(t *testing.T) {
+	d := &drawn{asks: map[pausedAt]ask{}, seen: map[string]bool{}, failed: []FailedFile{}}
+	ask := func(id, path string) {
+		p := pausedRequest{RequestID: id, ResourceType: "Fetch", FrameID: "f"}
+		p.Request.URL = "https://own" + path
+		d.asked("s", p, "own")
+	}
+	ask("1", "/endpoints/a")
+	ask("2", "/endpoints/b")
+	d.answered("s", "1", http.StatusInternalServerError, ownReply(File{Status: http.StatusInternalServerError, Reason: "why"}).reason)
+	d.answered("s", "2", http.StatusOK, "")
+	_, failed := d.report()
+	assert.Equal(t, []FailedFile{{URL: "/endpoints/a", Status: http.StatusInternalServerError, Reason: "why"}}, failed)
+}

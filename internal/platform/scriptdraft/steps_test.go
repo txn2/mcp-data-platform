@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,7 +15,7 @@ import (
 
 // A draft reports the functions that spent its steps, most first (#3010).
 func TestRun_ReportsStepsByFunction(t *testing.T) {
-	outcome, err := New(server(t), nil).Run(context.Background(), Request{
+	outcome, err := New(server(t), nil, livewrite.Classifier(nil, nil)).Run(context.Background(), Request{
 		Source: `def slow(n):
     total = 0
     for i in range(n):

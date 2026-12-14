@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptguard"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
+	"github.com/txn2/mcp-data-platform/internal/trinotool"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
@@ -53,8 +54,7 @@ func trinoFailure(errorType, errorName, sqlState, message string) error {
 func trinoServer(t *testing.T, err error) Caller {
 	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{Name: "trino", Version: "v0"}, nil)
-	trinotools.NewToolkit(failingTrino{err}, trinotools.DefaultConfig()).
-		Register(server, trinotools.ToolQuery, trinotools.ToolExecute)
+	trinotool.Register(server, trinotools.NewToolkit(failingTrino{err}, trinotools.DefaultConfig()), trinotool.Presentation{})
 	server.AddReceivingMiddleware(middleware.MCPErrorContractMiddleware())
 	server.AddReceivingMiddleware(middleware.MCPToolCallMiddleware(limitedAuthn{middleware.AuthTypeOIDC}, limitedAuthz{}, limitedLookup{},
 		middleware.ToolCallConfig{Transport: "stdio", AdminPersona: "admin"}))

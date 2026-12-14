@@ -28,7 +28,7 @@ func SQLSamples() map[string]string {
 		ID: "e-1", IDs: []string{"e-1", "e-2"},
 		StartTime: &start, EndTime: &end,
 		UserID: "u-1", SessionID: "s-1", ToolName: "trino_query",
-		ToolkitKind: "trino", Source: "mcp", EventKind: "mcp_tool_call",
+		ToolkitKind: "trino", Connection: "warehouse", Source: "mcp", EventKind: "mcp_tool_call",
 		Search: "orders", Success: &success,
 		SortBy: "tool_name", SortOrder: audit.SortAsc,
 		Limit: 50, Offset: 100,
@@ -63,7 +63,7 @@ func SQLSamples() map[string]string {
 	add("buildCountUpToQuery", func() (string, []any, error) { return buildCountUpToQuery(full, 10_001) })
 	// With no time range, each dropdown and the user labels are loose index
 	// scans (#2272), one per column the dropdowns read.
-	for _, col := range []string{colUserID, colToolName, colToolkitKind, colSource, colEventKind} {
+	for _, col := range []string{colUserID, colToolName, colToolkitKind, colSource, colEventKind, colConnection} {
 		add("buildDistinctQuery/loose/"+col, func() (string, []any, error) { return buildDistinctQuery(col, nil, nil) })
 	}
 	add("buildDistinctPairsQuery/loose", func() (string, []any, error) {

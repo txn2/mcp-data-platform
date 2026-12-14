@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 )
@@ -87,6 +88,8 @@ func changeFirstRow(rows []any) []any {
 		switch v := v.(type) {
 		case float64:
 			row[k] = v + 1
+		case json.Number:
+			row[k] = float64(0)
 		case string:
 			row[k] = v + "~"
 		case bool:
@@ -99,15 +102,13 @@ func changeFirstRow(rows []any) []any {
 // cloneOut and cloneRows copy a recorded answer so an alteration never reaches
 // the recording the test itself replays.
 func cloneOut(m map[string]any) map[string]any {
-	var out map[string]any
 	data, _ := json.Marshal(m)
-	_ = json.Unmarshal(data, &out)
+	out, _ := jsonnum.Unmarshal(data)
 	return out
 }
 
 func cloneRows(rows []any) []any {
-	var out []any
-	data, _ := json.Marshal(rows)
-	_ = json.Unmarshal(data, &out)
+	const held = "rows"
+	out, _ := cloneOut(map[string]any{held: rows})[held].([]any)
 	return out
 }

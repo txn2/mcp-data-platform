@@ -155,6 +155,7 @@ nav:
       - Applications: server/applications.md
       - Projects: server/projects.md
       - Sites and Pages: server/sites.md
+      - File Scanning: server/file-scanning.md
       - Operating Modes: server/operating-modes.md
       - Session Externalization: server/session-externalization.md
       - Data Retention: server/data-retention.md

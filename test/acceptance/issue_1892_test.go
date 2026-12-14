@@ -47,7 +47,10 @@ func connectBare(t *testing.T, key string) *mcp.ClientSession {
 	t.Cleanup(cancel)
 	httpClient := &http.Client{Transport: authRoundTripper{key: key, base: http.DefaultTransport}}
 	mc := mcp.NewClient(&mcp.Implementation{Name: "acceptance-1892", Version: "1.0.0"}, nil)
-	session, err := mc.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: baseURL(), HTTPClient: httpClient}, nil)
+	// A revision with sessions: on 2026-07-28 the client keeps no session id,
+	// and a criterion looks the session's spans up by it.
+	session, err := mc.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: baseURL(), HTTPClient: httpClient},
+		&mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
 	if err != nil {
 		t.Fatalf("no platform answers at %s (%v); `make dev` starts one", baseURL(), err)
 	}
@@ -219,7 +222,7 @@ func awaitAuditRow(t *testing.T, admin *client, tool, userID, sessionID string) 
 	t.Helper()
 	deadline := time.Now().Add(spanWait)
 	for {
-		for _, row := range admin.list("/api/v1/admin/audit/events?tool_name=" + tool + "&user_id=" + userID + "&success=false&limit=50") {
+		for _, row := range admin.list("/api/v1/admin/audit/events?tool_name=" + tool + "&user_id=" + userID + "&success=false&per_page=50") {
 			ev, _ := row.(map[string]any)
 			if ev["session_id"] == sessionID {
 				return ev

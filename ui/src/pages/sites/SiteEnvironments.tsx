@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ArrowRight, CircleHelp, Lock, TriangleAlert } from "lucide-react";
 import {
+  branchEnded,
+  canChange,
   DEV_ENVIRONMENT,
   PROD_ENVIRONMENT,
   answersAnyone,
@@ -51,7 +53,7 @@ function writeHidden(hidden: boolean) {
 export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNavigate: (path: string) => void }) {
   const [dialog, setDialog] = useState<EnvDialog>(null);
   const [hidden, setHidden] = useState(readHidden);
-  const canEdit = site.permissions.manage;
+  const canEdit = canChange(site);
   const access = useSiteAccess(site.name, canEdit).data;
   const envs = orderedEnvironments(site.environments);
   const hide = (h: boolean) => {
@@ -93,6 +95,7 @@ export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNaviga
 }
 
 function Guide({ site, canEdit, hidden, onHide }: { site: Site; canEdit: boolean; hidden: boolean; onHide: (h: boolean) => void }) {
+  if (branchEnded(site)) return null;
   if (!canEdit) {
     return <p className="text-sm text-muted-foreground">These are the environments of {site.name} shared with you. Open one at its address; you sign in with your platform account.</p>;
   }

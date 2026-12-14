@@ -11,6 +11,7 @@ import { BotChecksSettingsCard } from "./BotChecksSettingsCard";
 import { AccessRequestsSettingsCard } from "./AccessRequestsSettingsCard";
 import { AppDBAlertCard } from "./AppDBAlertCard";
 import { EmbedHostsSettingsCard } from "./EmbedHostsSettingsCard";
+import { FileScannerSettingsCard } from "./FileScannerSettingsCard";
 import { StorageSettingsCard } from "./StorageSettingsCard";
 import { WebhookAlertCard } from "./WebhookAlertCard";
 import { IntegrationsCard } from "./IntegrationsCard";
@@ -62,4 +63,5 @@ export const OTHER_SECTION_CARDS: Record<Exclude<SettingsSectionId, "email">, (i
   "access-requests": (ro) => <AccessRequestsSettingsCard isReadOnly={ro} />,
   integrations: (ro) => <IntegrationsCard isReadOnly={ro} />,
   references: () => <ReferencesCard />,
+  "file-scanner": (ro) => <FileScannerSettingsCard isReadOnly={ro} />,
 };

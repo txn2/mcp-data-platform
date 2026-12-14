@@ -19,6 +19,7 @@ export * from "./botCheck";
 export * from "./endpoints";
 export * from "./accessRequests";
 export * from "./embedHosts";
+export * from "./fileScanner";
 export * from "./generalFeedback";
 export * from "./integrations";
 export * from "./people";

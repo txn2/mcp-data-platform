@@ -20,6 +20,7 @@ const FILTERS: AuditFiltersResponse = {
   },
   tools: [],
   toolkit_kinds: [],
+  connections: [],
   sources: [],
 };
 
@@ -29,6 +30,7 @@ const NO_FILTERS: EventFilterState = {
   userId: "",
   toolName: "",
   toolkitKind: "",
+  connection: "",
   source: "",
   success: "",
 };

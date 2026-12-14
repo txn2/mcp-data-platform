@@ -130,9 +130,9 @@ func (rs *render) refuseWrite(ctx context.Context, session, requestID string, u 
 		return
 	}
 	rs.fulfill(ctx, nil, session, requestID, reply{
-		http.StatusMethodNotAllowed,
-		map[string]string{"Content-Type": "text/plain; charset=utf-8", "Allow": "GET, HEAD"},
-		[]byte("a page being drawn reads and changes nothing"),
+		status:  http.StatusMethodNotAllowed,
+		headers: map[string]string{"Content-Type": "text/plain; charset=utf-8", "Allow": "GET, HEAD"},
+		body:    []byte("a page being drawn reads and changes nothing"),
 	})
 }
 
@@ -141,7 +141,7 @@ func (rs *render) refuseWrite(ctx context.Context, session, requestID string, u 
 func (rs *render) serveOwn(ctx context.Context, b *budget, at pausedAt, path string, header http.Header) {
 	session, requestID := at.session, at.requestID
 	if rs.page.Address == "" && (path == "/" || path == "") {
-		rs.fulfill(ctx, b, session, requestID, reply{http.StatusOK, map[string]string{"Content-Type": "text/html; charset=utf-8"}, rs.page.Document})
+		rs.fulfill(ctx, b, session, requestID, reply{status: http.StatusOK, headers: map[string]string{"Content-Type": "text/html; charset=utf-8"}, body: rs.page.Document})
 		return
 	}
 	if rs.page.Files != nil {
@@ -153,7 +153,7 @@ func (rs *render) serveOwn(ctx context.Context, b *budget, at pausedAt, path str
 			return
 		}
 	}
-	rs.fulfill(ctx, b, session, requestID, reply{http.StatusNotFound, map[string]string{"Content-Type": "text/plain; charset=utf-8"}, []byte("not found")})
+	rs.fulfill(ctx, b, session, requestID, reply{status: http.StatusNotFound, headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"}, body: []byte("not found")})
 }
 
 // pausedAt names one paused request: the session it was paused in and its id.
@@ -199,7 +199,7 @@ func ownReply(f File) reply {
 	headers := make(map[string]string, len(f.Header))
 	maps.Copy(headers, f.Header)
 	headers["Content-Type"] = f.ContentType
-	return reply{status, headers, f.Body}
+	return reply{status: status, headers: headers, body: f.Body, reason: f.Reason}
 }
 
 // servePublic fetches a public resource through the guarded client and hands
@@ -240,7 +240,7 @@ func (rs *render) servePublic(ctx context.Context, b *budget, session string, p 
 	if transient(res.StatusCode) {
 		rs.noteMissing(p, "its server answered "+strconv.Itoa(res.StatusCode))
 	}
-	r := reply{res.StatusCode, publicHeaders(res.Header), body}
+	r := reply{status: res.StatusCode, headers: publicHeaders(res.Header), body: body}
 	rs.r.cache.put(p, r, res.Header.Get("Cache-Control"))
 	rs.fulfill(ctx, b, session, p.RequestID, r)
 }
@@ -336,6 +336,8 @@ type reply struct {
 	status  int
 	headers map[string]string
 	body    []byte
+	// reason is why the file failed, for the Shot's own list of them.
+	reason string
 }
 
 // fulfill sends r as the answer to a paused request, within b: what b holds
@@ -344,7 +346,7 @@ type reply struct {
 // it and two encodings around it held a file four times over.
 func (rs *render) fulfill(ctx context.Context, b *budget, session, requestID string, r reply) {
 	b.fit(len(r.body))
-	rs.drawn.answered(session, requestID, r.status, "")
+	rs.drawn.answered(session, requestID, r.status, r.reason)
 	entries := make([]header, 0, len(r.headers))
 	for k, v := range r.headers {
 		entries = append(entries, header{Name: k, Value: v})

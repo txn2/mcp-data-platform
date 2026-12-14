@@ -538,6 +538,40 @@ by TypeScript 7 in the platform:
 PostCSS, Sass, Vue and Svelte single-file components need a JavaScript
 toolchain and are not compiled; write the CSS, or import CSS files from an entry.
 
+### Branches
+
+When a person wants to rework a site without touching it, a redesign or a campaign
+that takes weeks, start a branch. It is a separate site with the original's files, its
+own addresses and its own releases, and the original goes on being published to. For a
+change you finish in one sitting, publish to the site's own `dev` instead.
+
+```
+manage_site command=create name=marketing-2026 branch_of=marketing from=prod
+manage_site command=publish site=marketing-2026 base=1 files=[...]
+manage_site command=branch_check site=marketing-2026
+manage_site command=release_branch site=marketing-2026 note="The 2026 redesign"
+```
+
+- `branch_of` is the original, which the person must manage. `from` is `prod` (the
+  default: what people see), `dev` or `empty`. Release 1 holds the same files. Grants,
+  domains and application membership are not copied, so a page calling `/endpoints/` gets
+  no answer on the branch until its environment is added to an application.
+- **Run `branch_check` before you release.** `changes` are the files the original
+  changed since the branch started. A release replaces them with the branch's and merges
+  nothing, so for each one whose `here` is `changed`, `unchanged` or `missing`, copy the
+  change into the branch or ask the person whether to drop it. `missing_pages` are pages
+  people can open now that the branch has no page or redirect for: publish the suggested
+  redirects in the branch's `_redirects`, keeping the rules it has, or ask which pages are
+  meant to go.
+- `release_branch` makes one release of the original with the branch's files and
+  redirects. It lands in the original's `dev` and nowhere else, so give the person that
+  address; they promote it as any release. It needs manage access to both sites. To undo it,
+  roll the original back.
+- `close_branch` ends a branch without releasing it. A released or closed branch is
+  read-only for good: make later changes in the original, or start another branch.
+- A branch cannot be branched, and deleting the original makes its branches
+  ordinary sites.
+
 ### A site's guide
 
 `AGENTS.md` at a site's root is the site's guide for whoever works on it next: how it
@@ -625,7 +659,8 @@ own, set with `set_environment keep_releases=N` (`0` keeps every release,
 `"default"` returns to the default). Only the owner or an administrator changes it,
 since lowering it removes rollback history. A daily cleanup removes every release no
 environment keeps, and the files only those releases held; a release an application
-release pins, or one a pending approval names, always stays. A removed release keeps
+release pins, one a pending approval names, or one an open branch started from always
+stays. A removed release keeps
 its record, marked `pruned`, and can no longer be served, compared, promoted or
 rolled back to. `get` shows each environment's `keep_releases` and how many
 releases it keeps now (`releases_kept`). A publish and the cleanup never work on one

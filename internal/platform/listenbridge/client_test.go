@@ -204,13 +204,23 @@ func TestBridge_AListeningClientIsToldOfEachChangeOnce(t *testing.T) {
 	receive(t, l.prompts, "the sentinel")
 	assert.Empty(t, l.tools, "the broadcaster's copies of the tool change are not written")
 	assert.Empty(t, l.resources)
+}
 
-	// The client kept the Mcp-Session-Id it was given on server/discover, and
-	// its listen is known by it: a notice addressed to the session reaches it,
-	// and one addressed to another session does not.
-	require.NotEmpty(t, l.cs.ID())
+// A listen opened with an Mcp-Session-Id is known by it: a notice addressed to
+// the session reaches it, and one addressed to another session does not. A
+// client on 2026-07-28 keeps no session id of its own, so one that has a
+// session names it itself.
+func TestBridge_AListenWithASessionIsAddressedByIt(t *testing.T) {
+	s := newStack(t)
+	require.NoError(t, s.store.Create(context.Background(), &session.Session{
+		ID: "named", CreatedAt: time.Now(), LastActiveAt: time.Now(), ExpiresAt: time.Now().Add(clientTestTTL),
+		State: map[string]any{"tools_build": build},
+	}))
+	l := s.connect(t, "2026-07-28", http.Header{"Mcp-Session-Id": {"named"}})
+	s.awaitAck(t)
+
 	s.publish(t, session.Event{Method: methodToolsChanged, SessionID: "another"})
-	s.publish(t, session.Event{Method: methodToolsChanged, SessionID: l.cs.ID()})
+	s.publish(t, session.Event{Method: methodToolsChanged, SessionID: "named"})
 	receive(t, l.tools, "the notice addressed to its session")
 	s.publish(t, session.Event{Method: methodPromptsChanged})
 	receive(t, l.prompts, "the sentinel")

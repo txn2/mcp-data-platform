@@ -57,6 +57,7 @@ const PRINCIPAL_FACET = {
   },
   tools: [],
   toolkit_kinds: [],
+  connections: [],
   sources: [],
 };
 

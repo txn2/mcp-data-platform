@@ -389,8 +389,12 @@ func (s *Service) newSession(ctx context.Context, t Target, p *Provider, person 
 
 // Session is who is signed in on r for the application environment,
 // ErrNoSession for nobody. A session of another environment, ended, expired
-// or idle past its bound is nobody.
+// or idle past its bound is nobody. A page being captured (#3006) is answered
+// with the person its capture names, and reads no cookie.
 func (s *Service) Session(r *http.Request, appID, env string) (*Person, error) {
+	if p := Captured(r.Context(), appID, env); p != nil {
+		return p, nil
+	}
 	c, err := r.Cookie(s.cookieName(cookieSession))
 	if err != nil || c.Value == "" {
 		return nil, ErrNoSession
@@ -407,7 +411,7 @@ func (s *Service) Session(r *http.Request, appID, env string) (*Person, error) {
 	if now.Sub(se.LastSeenAt) > touchInterval {
 		_ = s.Store.touch(r.Context(), hash, now)
 	}
-	return &Person{Issuer: se.Issuer, Subject: se.Subject, Email: se.Email, EmailVerified: se.EmailVerified, Name: se.Name, Claims: se.Claims}, nil
+	return se.person(), nil
 }
 
 // Bearer is who a bearer access token on r names, for an endpoint admitting

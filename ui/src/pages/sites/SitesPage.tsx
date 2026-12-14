@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Globe } from "lucide-react";
 import { SITES_PAGE, useSitePage } from "@/api/portal/hooks/siteList";
-import { useCreateSite, useSiteNameCheck, type SiteList, type SiteNameCheck } from "@/api/portal/hooks/sites";
+import { useCreateSite, type SiteList, type SiteNameCheck } from "@/api/portal/hooks/sites";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,6 +23,7 @@ import {
 } from "@/components/projects/ProjectListing";
 import { RowProjects } from "@/components/projects/RowProjects";
 import { SiteTable } from "./SiteList";
+import { useTypedNameCheck } from "./siteNameCheck";
 import { bareAddress, errorText } from "./siteFormat";
 
 // SitesPage lists the sites (#2559, #2604, #2612, #2658): who owns each, its
@@ -271,16 +272,6 @@ function PreviewsOff({ admin, onNavigate }: { admin: boolean; onNavigate: (path:
   );
 }
 
-/** value after it has stopped changing for ms. */
-function useSettled(value: string, ms: number): string {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const t = window.setTimeout(() => setSettled(value), ms);
-    return () => window.clearTimeout(t);
-  }, [value, ms]);
-  return settled;
-}
-
 // NewSiteDialog takes the name a person types and shows the address the server
 // makes of it (#2636): the rule for a site's name lives on the server alone,
 // which answers with the name, both addresses and why it is refused.
@@ -329,13 +320,6 @@ function NewSiteDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
       </DialogContent>
     </Dialog>
   );
-}
-
-/** The server's answer for the text typed, once it has settled; none while it is checked. */
-function useTypedNameCheck(typed: string): SiteNameCheck | undefined {
-  const settled = useSettled(typed, 250);
-  const check = useSiteNameCheck(settled);
-  return typed !== "" && settled === typed ? check.data : undefined;
 }
 
 function NameField({ name, onChange, typed, answer }: { name: string; onChange: (v: string) => void; typed: string; answer?: SiteNameCheck }) {

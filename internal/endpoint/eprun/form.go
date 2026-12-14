@@ -42,31 +42,35 @@ type invocation struct {
 // is not a form; on a form, form_spec(req) on a GET or HEAD and form_submit(
 // req, values) on anything else, once the submission passed the spec its
 // token carries. A submission refused before the script runs is answered
-// with the response returned in place of an invocation.
-func (r *Runner) invocationFor(ctx context.Context, t *Target, req Request, reqValue starlark.Value) (*invocation, *Response) {
+// with the response returned in place of an invocation, and an error when the
+// form's history keeps the refusal.
+func (r *Runner) invocationFor(ctx context.Context, t *Target, req Request, reqValue starlark.Value) (*invocation, *Response, error) {
 	if !t.Form {
-		return &invocation{name: scriptdialect.HandlerName, args: starlark.Tuple{reqValue}, respond: handlerResponse}, nil
+		return &invocation{name: scriptdialect.HandlerName, args: starlark.Tuple{reqValue}, respond: handlerResponse}, nil, nil
 	}
 	if req.Method == http.MethodGet || req.Method == http.MethodHead {
-		return &invocation{name: epform.SpecName, args: starlark.Tuple{reqValue}, respond: r.specResponse(t)}, nil
+		return &invocation{name: epform.SpecName, args: starlark.Tuple{reqValue}, respond: r.specResponse(t)}, nil, nil
 	}
 	ok, refusal := r.checkSubmission(t, req)
 	if refusal != nil {
-		return nil, refusal
+		return nil, refusal, nil
+	}
+	if refusal, found := r.scanFiles(ctx, ok); refusal != nil {
+		return nil, refusal, found
 	}
 	sub := submission{target: t, req: req, spec: ok.spec, values: ok.values}
 	if refusal := r.prepareFiles(ctx, &sub, ok.uploads); refusal != nil {
-		return nil, refusal
+		return nil, refusal, nil
 	}
 	sv, err := starlarkconv.ToStarlark(ok.values)
 	if err != nil {
 		resp := errorResponse(http.StatusBadRequest, "the submission could not be read")
-		return nil, &resp
+		return nil, &resp, nil //nolint:nilerr // the submitter is answered; the form's history keeps refused files only
 	}
 	return &invocation{
 		name: epform.SubmitName, args: starlark.Tuple{reqValue, sv}, respond: r.submitResponse(ctx, sub),
 		sensitive: sensitiveValues(ok.spec.Sensitive(), ok.values),
-	}, nil
+	}, nil, nil
 }
 
 // sensitiveValues records each sensitive field's submitted value under the

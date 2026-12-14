@@ -106,6 +106,9 @@ type Response struct {
 	RunID  string `json:"run_id" example:"run_a1b2c3d4"`
 	Status string `json:"status" example:"succeeded"`
 	Error  string `json:"error,omitempty"`
+	// Environment is the application environment the draft ran in, absent
+	// outside an application (#3068).
+	Environment string `json:"environment,omitempty" example:"dev"`
 	// Log is what the run printed, bounded when it was captured.
 	Log          string                `json:"log,omitempty"`
 	LogTruncated bool                  `json:"log_truncated,omitempty"`
@@ -145,7 +148,7 @@ type Response struct {
 // Of renders one executed draft.
 func Of(outcome *scriptdraft.Outcome) Response {
 	out := Response{
-		RunID: outcome.RunID, Status: script.RunStatusSucceeded,
+		RunID: outcome.RunID, Status: script.RunStatusSucceeded, Environment: outcome.Environment,
 		Outputs: Outputs(outcome),
 		Writes:  []scriptrun.WriteRecord{},
 		Message: outcome.Persisted("dry run"),

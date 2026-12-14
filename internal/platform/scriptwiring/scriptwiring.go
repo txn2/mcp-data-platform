@@ -16,6 +16,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/apireadop"
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
@@ -24,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval/apprtool"
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
+	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
@@ -46,6 +48,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -75,12 +79,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 	// Endpoints (#2170): a bound script answers HTTP requests, inline, under
 	// the same limits and the same identity a run has. Built first because
 	// its token issuer (#2175) answers runs and drafts as well.
-	endpoints := epwire.Build(epwire.Deps{
-		DB: deps.DB, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics, Subjects: deps.Subjects, Access: deps.Access,
-		Limits: runLimits(deps.Worker, deps.SQL), Destinations: deps.Destinations, Sources: deps.Sources,
-		Key: deps.BotCheckKey, Encryptor: deps.Encryptor, BaseURL: deps.PortalURL,
-		Authority: scripttoken.Authority(deps.Authority),
-	})
+	endpoints := epwire.Build(endpointDeps(deps))
 	scripts := scriptexec.New(scriptexec.Config{
 		DB:           deps.DB,
 		Environments: environments(deps.DB),
@@ -120,6 +119,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 		Recordings:            recordings,
 		Lineage:               scriptLineage(deps),
 		Tokens:                endpoints.TokenIssuer(),
+		Scanner:               endpoints.FileScanner(),
 		Limits:                runLimits(deps.Worker, deps.SQL),
 		Admission:             admission(deps.Worker),
 		MaxReclaims:           deps.Worker.MaxReclaims,
@@ -142,10 +142,12 @@ func Wire(deps Deps) *scriptexec.Handle {
 		// The ceilings a platform run executes under, which the help reports
 		// beside the draft limits (#1843).
 		RunLimits: runLimits(deps.Worker, deps.SQL),
-		// The live toolkits, so a draft's write barrier reads what an
-		// api_invoke_endpoint call sends and what a proxied tool's upstream
-		// declares, rather than refusing both (#1664).
-		Toolkits: deps.Toolkits,
+		Toolkits:  deps.Toolkits,
+		// What a draft's write barrier reads an api_invoke_endpoint call
+		// with, rather than refusing it (#1664), and the application
+		// environment a draft runs in (#3068).
+		Classifier:   classifier(deps),
+		Environments: draftEnvironments(deps.DB),
 		// A draft allowed to write persists its exports through the writer a
 		// platform run uses, over the same stores (#1822).
 		DraftExports: draftExports(scripts),
@@ -194,6 +196,27 @@ func Wire(deps Deps) *scriptexec.Handle {
 	return scripts
 }
 
+// endpointDeps is what endpoints are assembled from.
+func endpointDeps(deps Deps) epwire.Deps {
+	return epwire.Deps{
+		DB: deps.DB, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics, Subjects: deps.Subjects, Access: deps.Access,
+		Limits: runLimits(deps.Worker, deps.SQL), Destinations: deps.Destinations, Sources: deps.Sources,
+		Key: deps.BotCheckKey, Encryptor: deps.Encryptor, BaseURL: deps.PortalURL,
+		Authority: scripttoken.Authority(deps.Authority), Classifier: classifier(deps), FileScan: deps.FileScan,
+	}
+}
+
+// classifier tells reads from writes for every execution that refuses writes:
+// a draft, the endpoints of a page a capture draws, and the tool-call handlers
+// (#3070). It reads the live toolkits and the operations an administrator
+// marked as only reading.
+func classifier(deps Deps) *toolwrite.Classifier {
+	if deps.Toolkits == nil {
+		return livewrite.Classifier(nil, nil)
+	}
+	return livewrite.Classifier(deps.Toolkits, &apireadop.Store{DB: deps.DB})
+}
+
 // wireSites assembles static sites and pages (#2517, #2518) and registers
 // manage_site; a nil runtime is a deployment with no sites.
 func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error) {
@@ -223,6 +246,9 @@ func wireSites(deps Deps, endpoints *epwire.Endpoints) (*sitewire.Runtime, error
 			}
 			return p.Issuer, p.ClientID, true
 		}
+		// A capture of such an environment is drawn as the account the person
+		// asking confirmed there (#3006).
+		rt.Captures.People = id
 	}
 	if rt != nil && deps.BindSiteContent != nil {
 		deps.BindSiteContent(&sitetool.Content{Service: rt.Service, ToolAllowed: func(name string) bool {
@@ -333,6 +359,8 @@ type Deps struct {
 	Assets   portal.AssetStore
 	Versions portal.VersionStore
 	S3       portal.S3Client
+	// FileScan is the file_scan: section (#3032).
+	FileScan filescan.Config
 	// Sites is the sites: section, and CookieDomain the browser session
 	// cookie's Domain (#2517, #2518).
 	Sites        siteconfig.Config
@@ -421,6 +449,15 @@ func scriptLineage(deps Deps) *sqllineage.Scripts {
 		return nil
 	}
 	return sqllineage.NewScripts(catalogstore.New(deps.DB), sqllineage.TrinoResolver(deps.Toolkits))
+}
+
+// draftEnvironments resolves the application environment a draft runs in over
+// db (#3068), nil without one.
+func draftEnvironments(db *sql.DB) appenv.DraftResolver {
+	if db == nil {
+		return nil
+	}
+	return appstore.New(db)
 }
 
 // environments resolves a run's application environment over db (#2696),

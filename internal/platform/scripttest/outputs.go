@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/google/uuid"
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
+	"github.com/txn2/mcp-data-platform/internal/platform/tooloutput"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -76,6 +79,48 @@ func (p *produced) export(req scriptrun.ExportRequest) {
 		}
 	}
 	p.exports = append(p.exports, req)
+}
+
+// unknownPublished is every name the execution published that nothing looked
+// for: its answer was declared, and it is neither an output the execution or
+// the recorded run wrote nor an asset's id or address (#3065).
+func (p *produced) unknownPublished(rec *scriptrec.Recording) []string {
+	known := p.knownNames(rec)
+	var unknown []string
+	for _, name := range p.declared.published {
+		if _, err := uuid.Parse(name); err == nil || known[name] || strings.Contains(name, "/") {
+			continue
+		}
+		known[name] = true
+		unknown = append(unknown, name)
+	}
+	return unknown
+}
+
+// knownNames is every output the execution or the recorded run wrote, and
+// every asset the recorded run published.
+func (p *produced) knownNames(rec *scriptrec.Recording) map[string]bool {
+	known := map[string]bool{}
+	for _, e := range p.exports {
+		if e.Destination.IsPortal() {
+			known[e.Name] = true
+		}
+	}
+	for _, d := range p.publishes {
+		known[d.Name] = true
+	}
+	for _, m := range p.replay.Made() {
+		if out, ok := tooloutput.Of(m.Tool, m.Args, m.Out); ok {
+			known[out.Name] = true
+		}
+	}
+	for _, c := range rec.Calls {
+		known[c.OutputName()] = true
+		if name, _ := c.Args["asset"].(string); c.Tool == toolNotify && c.Error == "" {
+			known[name] = true // the recorded run published it
+		}
+	}
+	return known
 }
 
 // nothing reports whether the execution produced no output at all: nothing

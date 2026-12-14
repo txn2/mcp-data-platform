@@ -27,11 +27,12 @@ type memStore struct {
 	pending   map[string]pending
 	sessions  map[string]*Session
 	ended     map[string]bool
+	accounts  map[string]CaptureAccount
 	fail      error
 }
 
 func newMemStore() *memStore {
-	return &memStore{providers: map[string]Provider{}, pending: map[string]pending{}, sessions: map[string]*Session{}, ended: map[string]bool{}}
+	return &memStore{accounts: map[string]CaptureAccount{}, providers: map[string]Provider{}, pending: map[string]pending{}, sessions: map[string]*Session{}, ended: map[string]bool{}}
 }
 
 func key(app, env string) string { return app + "/" + env }
@@ -278,4 +279,48 @@ func (f *fakeProvider) setClaims(c jwt.MapClaims) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.claims = c
+}
+
+func (m *memStore) confirmCaptureAccount(_ context.Context, a *CaptureAccount) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail != nil {
+		return m.fail
+	}
+	m.accounts[a.UserID+"/"+key(a.ApplicationID, a.Environment)] = *a
+	return nil
+}
+
+func (m *memStore) captureAccount(_ context.Context, userID, appID, env string) (*CaptureAccount, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail != nil {
+		return nil, m.fail
+	}
+	a, ok := m.accounts[userID+"/"+key(appID, env)]
+	if !ok {
+		return nil, ErrNotConfirmed
+	}
+	return &a, nil
+}
+
+func (m *memStore) removeCaptureAccount(_ context.Context, userID, appID, env string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := userID + "/" + key(appID, env)
+	_, ok := m.accounts[k]
+	delete(m.accounts, k)
+	return ok, m.fail
+}
+
+func (m *memStore) sessionOf(_ context.Context, a *CaptureAccount, now time.Time) (*Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for h, s := range m.sessions {
+		if s.ApplicationID == a.ApplicationID && s.Environment == a.Environment && s.Issuer == a.Issuer && s.Subject == a.Subject && !m.ended[h] && now.Before(s.EndsAt()) {
+			cp := *s
+			return &cp, nil
+		}
+	}
+	return nil, ErrNoSession
 }

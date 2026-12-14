@@ -135,8 +135,12 @@ var manageAssetSchema = withPatchProperties(manageAssetSchemaBase, withFileEdits
 // withCapture adds capture's arguments (#2980).
 func withCapture(props map[string]any) {
 	props["size"] = map[string]any{
-		schemaType: schemaString, "enum": []string{sitecapture.SizePhone, sitecapture.SizeDesktop},
-		schemaDescription: "capture: the screen, phone (390 px wide) or desktop (1280 px, the default).",
+		schemaType: schemaString, "enum": []string{sitecapture.SizePhone, sitecapture.SizeTablet, sitecapture.SizeDesktop},
+		schemaDescription: "capture: the screen, phone (390 px wide), tablet (820 px) or desktop (1280 px, the default).",
+	}
+	props["full_page"] = map[string]any{
+		schemaType:        "boolean",
+		schemaDescription: fmt.Sprintf("capture: the whole page in place of its first screen. A page longer than %d px comes as several pictures, at most %d, each with the y it starts at. Not with slide, clip or clip_selector.", sitecapture.PartHeight, sitecapture.MaxPictures),
 	}
 	props["slide"] = map[string]any{
 		"oneOf": []any{

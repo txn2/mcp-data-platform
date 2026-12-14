@@ -96,16 +96,20 @@ func (s *Store) Create(ctx context.Context, st *site.Site) error {
 	})
 }
 
-const siteColumns = `id, name, description, owner_email, COALESCE(main_environment, ''), created_by, created_at, updated_at`
+const siteColumns = `id, name, description, owner_email, COALESCE(main_environment, ''), created_by, created_at, updated_at, ` + branchColumn
 
 func scanSite(row interface{ Scan(...any) error }) (*site.Site, error) {
 	st := &site.Site{Environments: []site.Environment{}, Media: []site.Mount{}}
-	err := row.Scan(&st.ID, &st.Name, &st.Description, &st.OwnerEmail, &st.MainEnvironment, &st.CreatedBy, &st.CreatedAt, &st.UpdatedAt)
+	var branch []byte
+	err := row.Scan(&st.ID, &st.Name, &st.Description, &st.OwnerEmail, &st.MainEnvironment, &st.CreatedBy, &st.CreatedAt, &st.UpdatedAt, &branch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, site.ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read site: %w", err)
+	}
+	if st.Branch, err = decodeBranch(branch); err != nil {
+		return nil, err
 	}
 	return st, nil
 }
@@ -381,6 +385,11 @@ func (s *Store) SetMainEnvironment(ctx context.Context, siteID, env string) erro
 // site's row lock so two publishes get two numbers. A move points the
 // environment at the release in the same transaction.
 func (s *Store) RecordRelease(ctx context.Context, r *site.Release, move *site.Pointer) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error { return recordOn(ctx, tx, r, move) })
+}
+
+// recordOn is RecordRelease in a transaction the caller holds.
+func recordOn(ctx context.Context, tx *sql.Tx, r *site.Release, move *site.Pointer) error {
 	redirects, err := json.Marshal(r.Redirects)
 	if err != nil {
 		return fmt.Errorf("encode redirects: %w", err)
@@ -392,25 +401,23 @@ func (s *Store) RecordRelease(ctx context.Context, r *site.Release, move *site.P
 	if err != nil {
 		return fmt.Errorf("encode headers: %w", err)
 	}
-	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if err := writeRelease(ctx, tx, r, redirects, headers); err != nil {
-			return err
-		}
-		if err := checkHold(ctx, tx); err != nil {
-			return err
-		}
-		if err := insertFiles(ctx, tx, r); err != nil {
-			return err
-		}
-		if err := recordChanges(ctx, tx, r); err != nil {
-			return err
-		}
-		if move == nil {
-			return nil
-		}
-		move.To = r.Number
-		return point(ctx, tx, *move)
-	})
+	if err := writeRelease(ctx, tx, r, redirects, headers); err != nil {
+		return err
+	}
+	if err := checkHold(ctx, tx); err != nil {
+		return err
+	}
+	if err := insertFiles(ctx, tx, r); err != nil {
+		return err
+	}
+	if err := recordChanges(ctx, tx, r); err != nil {
+		return err
+	}
+	if move == nil {
+		return nil
+	}
+	move.To = r.Number
+	return point(ctx, tx, *move)
 }
 
 // writeRelease numbers a release under the site's row lock and inserts it.
@@ -420,6 +427,9 @@ func writeRelease(ctx context.Context, tx *sql.Tx, r *site.Release, redirects, h
 			return site.ErrNotFound
 		}
 		return fmt.Errorf("lock site: %w", err)
+	}
+	if err := takesReleases(ctx, tx, r.SiteID); err != nil {
+		return err
 	}
 	expected := r.Number
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) + 1 FROM site_releases WHERE site_id = $1`, r.SiteID).Scan(&r.Number); err != nil {
@@ -675,7 +685,9 @@ func scanFiles(rows *sql.Rows) ([]site.File, error) {
 // transaction under a compare-and-set on the release the move was decided
 // against.
 func (s *Store) Point(ctx context.Context, p site.Pointer) error {
-	return s.withTx(ctx, func(tx *sql.Tx) error { return point(ctx, tx, p) })
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		return point(ctx, tx, p)
+	})
 }
 
 // point moves an environment to a release. The site's row is locked shared
@@ -688,6 +700,9 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 			return site.ErrNotFound
 		}
 		return fmt.Errorf("lock site: %w", err)
+	}
+	if err := takesReleases(ctx, tx, p.SiteID); err != nil {
+		return err
 	}
 	var current sql.NullInt64
 	var pruned bool
@@ -720,8 +735,8 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 		return fmt.Errorf("move environment: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, decided_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`, p.SiteID, p.Environment, p.Action, p.After, p.To, p.Actor, p.DecidedBy); err != nil {
+		INSERT INTO site_deployments (site_id, environment, action, from_release, to_release, actor, decided_by, detail)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, p.SiteID, p.Environment, p.Action, p.After, p.To, p.Actor, p.DecidedBy, p.Detail); err != nil {
 		return fmt.Errorf("record deployment: %w", err)
 	}
 	return nil

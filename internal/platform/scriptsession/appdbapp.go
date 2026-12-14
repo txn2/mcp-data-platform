@@ -37,9 +37,9 @@ func WithScript(ctx context.Context, scriptID string) context.Context {
 	return context.WithValue(ctx, scriptKey{}, scriptID)
 }
 
-// scriptOf is the script a session runs: the one WithScript named, else the
+// ScriptOf is the script a session runs: the one WithScript named, else the
 // script a run or an endpoint request is produced by. "" for none.
-func scriptOf(ctx context.Context) string {
+func ScriptOf(ctx context.Context) string {
 	if id, ok := ctx.Value(scriptKey{}).(string); ok && id != "" {
 		return id
 	}
@@ -111,7 +111,7 @@ func (c *appdbCaller) runAs(connection string) string {
 			app = known.app
 		}
 	} else if c.db.Applications.RunAs != nil {
-		if id := scriptOf(c.ctx); id != "" {
+		if id := ScriptOf(c.ctx); id != "" {
 			app = c.db.Applications.RunAs(c.ctx, id, connection)
 		}
 	}

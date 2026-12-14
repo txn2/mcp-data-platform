@@ -156,14 +156,18 @@ type QueryFilter struct {
 	SessionID   string
 	ToolName    string
 	ToolkitKind string
-	Source      string
-	EventKind   string
-	Search      string
-	Success     *bool
-	SortBy      string
-	SortOrder   SortOrder
-	Limit       int
-	Offset      int
+	// Connection is the exact name of the connection an event used.
+	Connection string
+	Source     string
+	EventKind  string
+	// Search matches part of the user id, tool name, toolkit kind,
+	// connection, persona, error message or purpose, ignoring case.
+	Search    string
+	Success   *bool
+	SortBy    string
+	SortOrder SortOrder
+	Limit     int
+	Offset    int
 }
 
 // Config configures audit logging.

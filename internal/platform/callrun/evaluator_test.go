@@ -3,6 +3,7 @@ package callrun
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -99,10 +101,20 @@ func (w *world) RecordFailure(_ context.Context, f callhandler.Failure) error {
 
 func (w *world) Enabled(context.Context) ([]callhandler.Handler, error) { return w.handlers, nil }
 
+// reads classifies as the platform does, with one catalog operation that reads
+// and one that writes, addressed by operation id.
+func reads() *toolwrite.Classifier {
+	methods := map[string]string{"getSubscriber": "GET", "addSubscriber": "POST"}
+	return &toolwrite.Classifier{ResolveMethod: func(_, _, id string) (string, bool) {
+		m, ok := methods[id]
+		return m, ok
+	}}
+}
+
 // evaluator is an evaluator over w with a real MCP server to run scripts in.
 func (w *world) evaluator(t *testing.T) *Evaluator {
 	t.Helper()
-	e := &Evaluator{Index: &callhandler.Index{Reader: w}, Store: w, Scripts: w, Approvals: w, Limits: scriptrun.PlatformLimits{}}
+	e := &Evaluator{Index: &callhandler.Index{Reader: w}, Store: w, Scripts: w, Approvals: w, Limits: scriptrun.PlatformLimits{}, Classifier: reads()}
 	e.SetServer(mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil))
 	e.Start()
 	require.NoError(t, e.Index.Load(context.Background()))
@@ -335,4 +347,61 @@ func TestCallMapAndMergeApprovers(t *testing.T) {
 	assert.Equal(t, "nothing", typeName(nil))
 	assert.True(t, strings.HasPrefix(heldMessage(sample(), Verdict{Asks: []approval.HandlerAsk{{Script: "s", Summary: "waits."}}, Approvers: []string{"ops"}}),
 		"billing-api addSubscribers is held by s: waits."))
+}
+
+// A policy that looks something up by operation id decides the call, in the
+// environment its application runs in; one that would write, or that names an
+// operation nothing resolves, is refused before it is sent (#3070).
+func TestDecide_APolicyReadsByOperationID(t *testing.T) {
+	const src = `def decide(call):
+    got = platform.call("api_invoke_endpoint", {"connection": "billing-api", "operation_id": "%s"})
+    return platform.deny("%%s on %%s: %%s" %% (platform.environment(), platform.env("LIST"), got["body"]["state"]))
+`
+	ctx := context.Background()
+	for _, tc := range []struct{ operation, want string }{
+		{"getSubscriber", "prod on 7: lapsed"},
+		{"addSubscriber", ""},
+		{"unknownOperation", ""},
+	} {
+		w := newWorld()
+		w.add("a", callhandler.KindPolicy, fmt.Sprintf(src, tc.operation), nil)
+		e := w.evaluator(t)
+		e.Environments = inProd{}
+		sent := 0
+		server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+		mcp.AddTool(server, &mcp.Tool{Name: "api_invoke_endpoint"},
+			func(context.Context, *mcp.CallToolRequest, map[string]any) (*mcp.CallToolResult, any, error) {
+				sent++
+				return &mcp.CallToolResult{}, map[string]any{"status": 200, "body": map[string]any{"state": "lapsed"}}, nil
+			})
+		e.SetServer(server)
+		v := e.Decide(ctx, sample(), "call_1", false)
+		if tc.want != "" {
+			assert.Equal(t, VerdictDenied, v.Outcome, tc.operation)
+			assert.Equal(t, tc.want, v.Reason)
+			assert.Equal(t, 1, sent)
+			continue
+		}
+		assert.NotEqual(t, VerdictRuns, v.Outcome, "%s: a policy that fails never lets the call through", tc.operation)
+		assert.Zero(t, sent, "%s is refused before it is sent", tc.operation)
+		require.Len(t, w.failures, 1)
+		assert.Contains(t, w.failures[0].Error, "api_invoke_endpoint")
+	}
+}
+
+// inProd is a script whose application runs it in prod.
+type inProd struct{}
+
+func (inProd) ForScript(context.Context, string, string) (*appenv.Script, error) {
+	return &appenv.Script{OK: true, Environment: "prod", Last: true, Variables: map[string]string{"LIST": "7"}}, nil
+}
+
+// An evaluator given no classifier runs no handler (#3070).
+func TestInvoke_RefusesWithoutAClassifier(t *testing.T) {
+	w := newWorld()
+	h := w.add("a", callhandler.KindPolicy, allowSrc, nil)
+	e := w.evaluator(t)
+	e.Classifier = nil
+	_, err := e.invoke(context.Background(), h, nil, entry{name: callhandler.DecideName})
+	require.ErrorContains(t, err, "no classifier")
 }

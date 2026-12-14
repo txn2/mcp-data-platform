@@ -1,4 +1,5 @@
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { axisTick, seriesOrder } from "@/components/charts/axes";
 import { ChartSkeleton } from "@/components/charts/ChartSkeleton";
 import { bucketLabel } from "./historySeries";
 import { outcomeLabel, type VolumeBucket } from "./webhookOverview";
@@ -54,20 +55,20 @@ export function VolumeChart({
         <XAxis
           dataKey="at"
           tickFormatter={fmtTime}
-          className="text-xs"
-          tick={{ fill: "hsl(var(--muted-foreground))" }}
+          tick={axisTick}
           minTickGap={40}
         />
-        <YAxis className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} width={44} allowDecimals={false} />
+        <YAxis tick={axisTick} width={44} allowDecimals={false} />
         <Tooltip
+          itemSorter={seriesOrder}
           contentStyle={{
             backgroundColor: "hsl(var(--card))",
             border: "1px solid hsl(var(--border))",
             borderRadius: "0.375rem",
             fontSize: "0.75rem",
           }}
-          labelFormatter={(v: string) => fmtTime(v)}
-          formatter={(value: number, name: string) => [value.toLocaleString(), outcomeLabel(name)]}
+          labelFormatter={(v) => fmtTime(String(v))}
+          formatter={(value, name) => [Number(value).toLocaleString(), outcomeLabel(String(name))]}
         />
         {outcomes.map((o) => (
           <Bar key={o} dataKey={o} stackId="outcome" fill={COLORS[o] ?? OTHER} isAnimationActive={false} />

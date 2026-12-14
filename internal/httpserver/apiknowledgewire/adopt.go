@@ -27,7 +27,7 @@ func (f *Feature) importGate(ctx context.Context, catalog string, a apiknowledge
 		ctx = scriptlib.WithNamespaced(ctx, ns)
 	}
 	res := f.gate.Check(ctx, scriptsave.Request{
-		Name: catalog + "/" + a.Name, Source: a.Source, Carried: carried,
+		Name: catalog + "/" + a.Name, Source: a.Source, Params: a.Params, Carried: carried,
 		Caller: scriptsave.Caller{Email: knowledgepage.VendorAuthor(catalog)},
 	})
 	return res.Refusal
@@ -46,7 +46,7 @@ func (f *Feature) adopt(ctx context.Context, a vendortemplates.Adoption) (*scrip
 		return nil, refusal, err
 	}
 	caller := f.caller(a.Caller)
-	res := f.gate.Check(ctx, scriptsave.Request{Name: a.Name, Source: a.Template.Source, Caller: caller, Carried: recs.data})
+	res := f.gate.Check(ctx, scriptsave.Request{Name: a.Name, Source: a.Template.Source, Params: a.Template.Params, Caller: caller, Carried: recs.data})
 	if res.Refused() {
 		return nil, res.Refusal, nil
 	}

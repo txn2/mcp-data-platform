@@ -836,7 +836,7 @@ the gates hold the example to every rule a save applies.
 | `testing.answer(tool, args, answer)` | the answer a call gets, declared by the test: a call to `tool` whose arguments include every key and value in `args` is answered with `answer`, or with `error="..."` fails instead |
 | `testing.answer(tool, args, answer, times=n)` | the same answer for `n` matching calls (1 to 1000), so a flow that makes nine alike declares it once (#2116) |
 | `testing.answers(tool, args, [a1, a2, ...])` | successive matching calls answered in order, one each: how a test polls a job until its third answer says done |
-| `testing.set_run(state=, params=)` | what `run.state` and `run.params` read for the rest of the test, in place of the recording's |
+| `testing.set_run(state=, params=)` | what `run.state` and `run.params` read for the rest of the test, in place of the recording's. `params` binds as a run's values do |
 | `testing.steps()` | the interpreter steps the test has spent so far, the coverage instrumentation's own left out (#3010): `assert.lt(testing.steps(), 50000)` fails a test whose function's cost grows past its bound |
 | `testing.outputs()` | what the execution produced so far, written nowhere (an appended output as one output, page by page as it is written): `exports` (each with `name`, `format`, `destination`, `key`, `columns`, `rows`, `row_count`, `body`), `publishes`, `notifies` (each notify call's arguments), `calls` (every tool call, with `declared` true when a declared answer answered it), `state`, `result`, `log` |
 
@@ -930,6 +930,17 @@ asserts on what would have been written.
   held to reading it.
 - `testing.set_run(state = {"last": 5})` before `main()` reaches the branch a
   run with saved state takes; the calls that branch makes are declared.
+- `testing.set_run(params = {"store": "north"})` binds against the parameters
+  the script declares, as a run given the same values does (#3067): defaults
+  applied, each value checked against its type, and an optional parameter left
+  out reading as its type's empty value (`0`, `0.0`, `False`, `[]`, else `""`).
+  A name the script does not declare fails the test with the message a run
+  gives. A required parameter left out stays missing, so a test sets only what
+  its branch reads. A test of source that is not saved yet sends its `params`.
+- A `platform.publish` answered by a declared answer, for a name the test wrote
+  no output under, passes with a line in the test's `notes` saying the name was
+  not checked: a run publishes only an output the script has written, or an
+  asset's id.
 
 `manage_script command=test` runs the tests of the source sent, or of the saved
 script, and reports each test's result, the failing assertion and its line, and
@@ -1199,6 +1210,13 @@ summed over every test, the tests themselves left out, and each test's own
 `steps`. Only a draft and a test count steps per function; a platform run does
 not, so it runs no slower for it. A call a built-in makes over and over, such
 as a `key=` function `sorted` calls for each element, counts as one call.
+
+**A draft in an application.** A draft of an application's script, or of one
+given `application`, runs its SQL in the application's first environment, and
+`platform.environment()` and `platform.env(...)` read that environment's name
+and variables, as a run there does (#3068). The answer names it as
+`environment`. A value holding `{{secret:<name>}}` is handed over as written.
+A draft outside any application reads `None` and the fallback.
 
 **A script that is not saved yet.** `manage_script command=run_draft` also
 runs source sent under a name the caller has no script by, as the script it

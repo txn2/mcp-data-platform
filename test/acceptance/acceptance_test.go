@@ -468,11 +468,17 @@ func firstText(res *mcp.CallToolResult) string {
 // number reads a JSON number out of a result.
 func number(t *testing.T, out map[string]any, key string) float64 {
 	t.Helper()
-	v, ok := out[key].(float64)
+	// A result's structured content arrives as the SDK decodes it, its text
+	// block as encoding/json does.
+	v := out[key]
+	if n, ok := v.(json.Number); ok {
+		v, _ = n.Float64()
+	}
+	f, ok := v.(float64)
 	if !ok {
 		t.Fatalf("%s: not a number in %v", key, out)
 	}
-	return v
+	return f
 }
 
 // searchToolNames asks search which of the platform's tools fit an intent and

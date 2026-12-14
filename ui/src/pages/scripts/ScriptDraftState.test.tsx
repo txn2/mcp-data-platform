@@ -40,3 +40,17 @@ describe("DryRunReport state", () => {
     expect(screen.queryByText(/discard/)).not.toBeInTheDocument();
   });
 });
+
+// A dry run names the application environment it read, and nothing for a
+// script in no application (#3068).
+describe("DryRunReport environment", () => {
+  it("names the environment only when there is one", () => {
+    const { rerender } = render(
+      <DryRunReport result={dryRun({ status: "succeeded", environment: "dev" })} />,
+    );
+    expect(screen.getByText("Environment")).toBeInTheDocument();
+    expect(screen.getByText("dev")).toBeInTheDocument();
+    rerender(<DryRunReport result={dryRun({ status: "succeeded" })} />);
+    expect(screen.queryByText("Environment")).not.toBeInTheDocument();
+  });
+});

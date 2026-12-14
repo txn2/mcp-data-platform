@@ -1,4 +1,7 @@
-package scriptdraft
+// Package livewrite builds the classifier that judges whether a tool call
+// writes from the deployment's live toolkits, for every execution that refuses
+// or reports writes (#1664, #2921, #3070).
+package livewrite
 
 import (
 	"context"
@@ -26,34 +29,41 @@ type apiMethodLookup interface {
 	MethodForOperation(connection, spec, operationID string) (method string, ok bool)
 }
 
-// ClassifierOver builds the classifier a draft's write barrier decides with,
-// over the deployment's live toolkits (#1664).
-//
-// It exists here, rather than at each composition root, because both surfaces
-// that reach a draft need it and exactly one of them may decide what it is: the
-// manage_script tool an agent calls and the editor its owner works in.
+// Classifier builds the classifier every execution that refuses or reports
+// writes decides with (#1664, #3070), over the deployment's live toolkits and
+// the api operations an administrator marked as only reading (#2921). It is
+// never nil.
 //
 // A deployment with no api gateway resolves nothing through it, and a call
 // addressed by operation id is then classified as a write like anything else
-// the table cannot read.
-func ClassifierOver(toolkits ToolkitLister) toolwrite.Classifier {
+// the table cannot read. marks with no database marks nothing.
+func Classifier(toolkits ToolkitLister, marks *apireadop.Store) *toolwrite.Classifier {
+	c := &toolwrite.Classifier{}
 	if toolkits == nil {
-		return toolwrite.Classifier{}
+		return c
 	}
-	return toolwrite.Classifier{
-		ResolveMethod: func(connection, spec, operationID string) (string, bool) {
-			for _, tk := range toolkits.All() {
-				lookup, ok := tk.(apiMethodLookup)
-				if !ok {
-					continue
-				}
-				if method, resolved := lookup.MethodForOperation(connection, spec, operationID); resolved {
-					return method, true
-				}
-			}
-			return "", false
-		},
+	c.ResolveMethod = func(connection, spec, operationID string) (string, bool) {
+		return methodOf(toolkits, connection, spec, operationID)
 	}
+	if marks != nil && marks.DB != nil {
+		c.OnlyReads = func(args map[string]any) bool { return markedRead(toolkits, marks, args) }
+	}
+	return c
+}
+
+// methodOf is the method an operation id sends on the first gateway that
+// knows it.
+func methodOf(toolkits ToolkitLister, connection, spec, operationID string) (string, bool) {
+	for _, tk := range toolkits.All() {
+		lookup, ok := tk.(apiMethodLookup)
+		if !ok {
+			continue
+		}
+		if method, resolved := lookup.MethodForOperation(connection, spec, operationID); resolved {
+			return method, true
+		}
+	}
+	return "", false
 }
 
 // apiOperations is the half of the api gateway toolkit that resolves what an
@@ -63,26 +73,20 @@ type apiOperations interface {
 	ResolveOperationRequest(ctx context.Context, connection, operationID, spec string, pathParams map[string]string) (method, path string, ok bool)
 }
 
-// WithReadOperations returns the Runner whose drafts make the api operations
-// an administrator marked as only reading (#2921). It follows WithToolkits.
-func (r *Runner) WithReadOperations(marks *apireadop.Store, toolkits ToolkitLister) *Runner {
-	if r == nil || marks == nil || marks.DB == nil || toolkits == nil {
-		return r
+// markedRead reports whether a call is an operation an administrator marked
+// as only reading.
+func markedRead(toolkits ToolkitLister, marks *apireadop.Store, args map[string]any) bool {
+	ctx := context.Background()
+	ops := apiToolkit(toolkits)
+	method, path, ok := requestOf(ctx, ops, args)
+	if !ok {
+		return false
 	}
-	r.classifier.OnlyReads = func(args map[string]any) bool {
-		ctx := context.Background()
-		ops := apiToolkit(toolkits)
-		method, path, ok := requestOf(ctx, ops, args)
-		if !ok {
-			return false
-		}
-		var name apireadop.Namer
-		if ops != nil {
-			name = ops.ResolveOperationID
-		}
-		return marks.Reads(ctx, name, text(args["connection"]), method, path)
+	var name apireadop.Namer
+	if ops != nil {
+		name = ops.ResolveOperationID
 	}
-	return r
+	return marks.Reads(ctx, name, text(args["connection"]), method, path)
 }
 
 // apiToolkit is the live api gateway toolkit, nil with none.
