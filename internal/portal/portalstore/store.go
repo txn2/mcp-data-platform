@@ -1601,7 +1601,42 @@ func applyMarkFilter(qb sq.SelectBuilder, filter portaldomain.AssetFilter) sq.Se
 	if filter.Verified {
 		qb = qb.Where(verifiedPredicate)
 	}
+	if filter.StarredBy != "" {
+		qb = qb.Where(sq.Expr(starredPredicate, filter.StarredBy))
+	}
 	return qb
+}
+
+// starredPredicate matches an asset the person with the bound library key
+// starred (#3073).
+const starredPredicate = "EXISTS (SELECT 1 FROM portal_favorites fav WHERE fav.target_type = 'asset'" +
+	" AND fav.target_id = portal_assets.id AND fav.user_id = ?)"
+
+// StarredAmong returns the ids among ids the person with this library key
+// starred (#3073): one read of the favorites' primary key for a page.
+func (s *postgresAssetStore) StarredAmong(ctx context.Context, starredBy string, ids []string) ([]string, error) { //nolint:revive // interface impl
+	out := []string{}
+	if starredBy == "" || len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT target_id FROM portal_favorites WHERE user_id = $1 AND target_type = 'asset' AND target_id = ANY($2)`,
+		starredBy, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("reading stars: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("reading stars: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading stars: %w", err)
+	}
+	return out, nil
 }
 
 // verifiedPredicate matches an asset carrying an unexpired verification.

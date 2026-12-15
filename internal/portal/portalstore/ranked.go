@@ -49,7 +49,7 @@ func (s *postgresAssetStore) SearchReach(ctx context.Context, q portaldomain.Ran
 	}
 	filter := portaldomain.AssetFilter{
 		Reach: q.Reach, ContentType: q.ContentType, Tags: q.Tags, Owners: q.Owners,
-		Status: q.Status, Verified: q.Verified, Narrow: q.Narrow,
+		Status: q.Status, Verified: q.Verified, StarredBy: q.StarredBy, Narrow: q.Narrow,
 	}
 	return s.rank(ctx, filter, rankQuery{text: q.QueryText, emb: q.Embedding, limit: q.Limit, offset: q.Offset})
 }

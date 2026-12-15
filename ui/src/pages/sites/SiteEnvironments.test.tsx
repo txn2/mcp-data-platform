@@ -10,7 +10,7 @@ import { listTileEnvironment, SiteTile, tilePlaceholder } from "./SiteTile";
 import type { SiteEnvironment } from "@/api/portal/hooks/sites";
 
 // The Environments and Access tabs of #2604, #2617 and #2619: dev is the
-// working copy, the environments are in the site's stored order with dev first
+// place where changes are made, the environments are in the site's stored order with dev first
 // and prod last, every address on the pages domain asks for a sign-in and only
 // a domain made public answers anyone, sharing names environments, a promotion
 // takes the release of the environment before, and publishing lands in dev.
@@ -53,7 +53,7 @@ describe("Site environments (#2604)", () => {
 
     expect(screen.getAllByTestId(/^env-(dev|stage|prod)$/).map((e) => e.dataset.testid)).toEqual(["env-dev", "env-stage", "env-prod"]);
     const dev = await screen.findByTestId("env-dev");
-    expect(dev).toHaveTextContent("Working copy");
+    expect(dev).toHaveTextContent("Where changes are made and checked before they are promoted");
     expect(dev).toHaveTextContent("Private");
     expect(dev).toHaveTextContent("marketing--dev.pages.example.net");
     expect(screen.getByTestId("fixed-dev")).toHaveTextContent("Always first");

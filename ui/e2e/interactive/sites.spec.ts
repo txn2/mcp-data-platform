@@ -75,7 +75,7 @@ test.describe("Sites", () => {
     await expect(dialog.getByText("careers.pages.example.net")).toBeVisible();
     await dialog.getByRole("button", { name: "Create site" }).click();
     await expect(page).toHaveURL(/\/sites\/careers/);
-    await expect(page.getByTestId("env-dev")).toContainText("Working copy");
+    await expect(page.getByTestId("env-dev")).toContainText("Where changes are made and checked before they are promoted");
     await expect(page.getByTestId("env-prod")).toContainText("Main address");
   });
 
@@ -89,7 +89,7 @@ test.describe("Sites", () => {
   test("every environment says who can open it, in the stored order, with Share on each", async ({ page }) => {
     await page.goto("/portal/sites/marketing");
     await expect(page.getByText("How this site works")).toBeVisible();
-    await expect(page.getByTestId("env-dev")).toContainText("Working copy");
+    await expect(page.getByTestId("env-dev")).toContainText("Where changes are made and checked before they are promoted");
     await expect(page.getByTestId("env-dev")).toContainText("Always first");
     await expect(page.getByTestId("env-prod")).toContainText("Anyone at example.com, with no sign-in.");
     await expect(page.getByTestId("env-prod")).toContainText("Always last");

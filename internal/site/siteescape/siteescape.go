@@ -6,10 +6,13 @@
 // in a script. What has to be escaped there differs, and is known only once
 // the page is whole. So a record's strings are marked as they are loaded: each
 // character that could end what it sits in is replaced by one private-use
-// character standing for it. Filters and comparisons see ordinary text, and to
-// an HTML parser a mark is never syntax, so the finished page has exactly the
-// structure its template gave it. Page then writes each mark out as that
-// character escaped for where it landed.
+// character standing for it. To an HTML parser a mark is never syntax, so the
+// finished page has exactly the structure its template gave it. Page then
+// writes each mark out as that character escaped for where it landed.
+//
+// A template's filters and comparisons name the characters themselves, so the
+// renderer matches through match.go, where a mark equals the character it
+// stands for (#3080); the text they return keeps its marks.
 package siteescape
 
 import (

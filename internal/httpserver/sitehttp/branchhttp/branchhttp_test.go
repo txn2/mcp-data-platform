@@ -41,6 +41,14 @@ func (f *fake) Check(context.Context, sitesvc.Actor, string) (*sitebranch.Check,
 	return &sitebranch.Check{Branch: "marketing-2026", Changes: []sitebranch.Change{}, Missing: []sitebranch.MissingPage{}}, f.err
 }
 
+func (f *fake) Copy(_ context.Context, _ sitesvc.Actor, req sitebranch.CopyRequest) (*sitebranch.Copied, error) {
+	f.asked = append(f.asked, req)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &sitebranch.Copied{Branch: req.Branch, Original: "acme-www", OriginalRelease: 86, Release: 5, Copied: []string{"pricing.html"}, Removed: []string{}}, nil
+}
+
 func (f *fake) AddRedirects(_ context.Context, _ sitesvc.Actor, _ string, in []sitebranch.PageRedirect) (*sitesvc.Published, error) {
 	f.asked = append(f.asked, in)
 	return &sitesvc.Published{Env: site.EnvDev}, f.err
@@ -124,6 +132,7 @@ func TestWrites(t *testing.T) {
 	var made map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &made))
 	assert.Equal(t, "marketing-2026", made["name"])
+	assert.Equal(t, http.StatusOK, s.do(http.MethodPost, "/branch/copy", `{"paths":["pricing.html"],"replace":true}`).Code)
 	assert.Equal(t, http.StatusOK, s.do(http.MethodPost, "/branch/redirects", `{"redirects":[{"page":"/team/","to":"/about/"}]}`).Code)
 	assert.Equal(t, http.StatusNoContent, s.do(http.MethodPut, "/branch/left-gone", `{"page":"/x/","left_gone":true}`).Code)
 	assert.Equal(t, http.StatusOK, s.do(http.MethodPost, "/branch/release", `{"release":18,"note":"n"}`).Code)
@@ -131,6 +140,7 @@ func TestWrites(t *testing.T) {
 
 	assert.Equal(t, []any{
 		sitebranch.StartRequest{Original: "marketing-home", Name: "marketing-2026", Description: "d", From: "prod"},
+		sitebranch.CopyRequest{Branch: "marketing-home", Paths: []string{"pricing.html"}, Replace: true},
 		[]sitebranch.PageRedirect{{Page: "/team/", To: "/about/"}},
 		LeftGoneBody{Page: "/x/", LeftGone: true},
 		sitebranch.ReleaseRequest{Branch: "marketing-home", Release: 18, Note: "n"},
@@ -139,6 +149,10 @@ func TestWrites(t *testing.T) {
 		{"command": "create", "ok": true, "params": map[string]any{
 			"name": "marketing-2026", "branch_of": "marketing-home", "from": "prod",
 			"result": map[string]any{"site": "marketing-2026", "branch_of": "marketing-home", "start_release": 82},
+		}},
+		{"command": "branch_copy", "ok": true, "params": map[string]any{
+			"site": "marketing-home", "paths": 1, "all_unchanged": false, "replace": true,
+			"result": map[string]any{"site": "marketing-home", "branch_of": "acme-www", "original_release": 86, "release": 5, "copied": 1, "removed": 0},
 		}},
 		{"command": "publish", "ok": true, "params": map[string]any{"site": "marketing-home", "redirects": 1}},
 		{"command": "update", "ok": true, "params": map[string]any{"site": "marketing-home", "page": "/x/", "left_gone": true}},
@@ -156,6 +170,7 @@ var all = []struct{ method, path, body string }{
 	{http.MethodGet, "/branches", ""},
 	{http.MethodPost, "/branches", `{}`},
 	{http.MethodGet, "/branch/check", ""},
+	{http.MethodPost, "/branch/copy", `{}`},
 	{http.MethodPost, "/branch/redirects", `{}`},
 	{http.MethodPut, "/branch/left-gone", `{}`},
 	{http.MethodPost, "/branch/release", `{}`},
@@ -168,7 +183,7 @@ func TestFailures(t *testing.T) {
 	for _, c := range all {
 		assert.Equal(t, http.StatusTeapot, s.do(c.method, c.path, c.body).Code, c.path)
 	}
-	assert.Len(t, s.audited, 5)
+	assert.Len(t, s.audited, 6)
 	for _, row := range s.audited {
 		assert.Equal(t, false, row["ok"], "a refused write is audited too")
 	}

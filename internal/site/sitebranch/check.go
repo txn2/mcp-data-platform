@@ -186,19 +186,20 @@ func (s *Service) changes(ctx context.Context, st, orig *site.Site, manage bool,
 
 // holds is how a branch holds a file the original changed, from the file's
 // digests when the branch started, on the original now, and on the branch;
-// "" is no such file.
+// "" is no such file. A file the branch changed, added or removed since it
+// started is changed here too, which a copy replaces only when asked (#3083).
 func holds(was, is, mine string) string {
 	switch {
 	case mine == is:
 		return HereSame
+	case mine != was:
+		return HereChanged
 	case mine == "":
 		return HereMissing
 	case is == "":
 		return HereStill
-	case mine == was:
-		return HereUnchanged
 	}
-	return HereChanged
+	return HereUnchanged
 }
 
 func digests(files []site.File) map[string]string {

@@ -183,7 +183,7 @@ func TestPage_OtherHostnames(t *testing.T) {
 	} {
 		u, err := url.Parse(tc.url)
 		require.NoError(t, err)
-		f, ok := p.Substitute(u, false)
+		f, ok := p.Substitute(u, false, nil)
 		require.Equal(t, tc.claim, ok, tc.url)
 		if !ok {
 			continue
@@ -199,7 +199,7 @@ func TestPage_OtherHostnames(t *testing.T) {
 	}
 	assert.Contains(t, g.asked, "s1:/data.json?v=2", "the query reaches the gateway")
 	own, _ := url.Parse("http://t-x.render.invalid/app.js")
-	_, ok := p.Substitute(own, true)
+	_, ok := p.Substitute(own, true, nil)
 	assert.False(t, ok, "the page's own origin is Files'")
 }
 
@@ -232,7 +232,7 @@ func TestPage_NoPlatformRoutes(t *testing.T) {
 	p, err := Release{Store: releases{}, Server: newGateway(), PlatformHost: "platform.example.com"}.Page(context.Background(), "s1", "dev", 1, nil)
 	require.NoError(t, err)
 	u, _ := url.Parse("https://platform.example.com/portal/vendor/lib.css")
-	f, ok := p.Substitute(u, false)
+	f, ok := p.Substitute(u, false, nil)
 	require.True(t, ok)
 	assert.Equal(t, http.StatusNotFound, f.Status)
 }
@@ -324,7 +324,7 @@ func TestCapture_IsThePageAsTheViewerSeesIt(t *testing.T) {
 	viewer := &epform.Viewer{Email: "pat@example.com"}
 	route := &site.Route{SiteID: "s1"}
 	rel := Release{Server: g, PlatformHost: "platform.example.com"}
-	p := rel.Capture(context.Background(), route, viewer, View{Address: "/?q=1", Width: 390, Height: 844, Phone: true}, platformRoutes)
+	p := rel.Capture(context.Background(), route, viewer, View{Address: "/?q=1", Width: 390, Height: 844, Phone: true}, CaptureRoutes{Public: platformRoutes})
 	assert.Equal(t, "/?q=1", p.Address)
 	assert.True(t, p.Phone)
 	assert.False(t, p.RequireSubresources, "what does not load is reported, not retried")
@@ -336,7 +336,7 @@ func TestCapture_IsThePageAsTheViewerSeesIt(t *testing.T) {
 	_, ok = p.Files("%zz", nil)
 	assert.False(t, ok)
 	assert.NotContains(t, p.Ready, "lazy")
-	whole := rel.Capture(context.Background(), route, nil, View{Address: "/", FullHeight: 5000}, platformRoutes)
+	whole := rel.Capture(context.Background(), route, nil, View{Address: "/", FullHeight: 5000}, CaptureRoutes{Public: platformRoutes})
 	assert.Contains(t, whole.Ready, "lazy")
 	assert.Equal(t, 5000, whole.FullHeight)
 }
@@ -350,7 +350,7 @@ func TestCapture_SaysWhyAnEndpointFailed(t *testing.T) {
 	g.paths["/endpoints/orders"] = answer{status: http.StatusInternalServerError, ctype: "application/json", body: "the endpoint failed", refused: "api_invoke_endpoint POST"}
 	g.paths["/endpoints/caught"] = answer{status: http.StatusOK, ctype: "application/json", body: "{}", refused: "api_invoke_endpoint POST"}
 	ctx := scriptsession.WithNoWrites(context.Background())
-	p := (Release{Server: g}).Capture(ctx, &site.Route{SiteID: "s1"}, nil, View{Address: "/"}, platformRoutes)
+	p := (Release{Server: g}).Capture(ctx, &site.Route{SiteID: "s1"}, nil, View{Address: "/"}, CaptureRoutes{Public: platformRoutes})
 	for path, reason := range map[string]string{
 		"/endpoints/orders": "api_invoke_endpoint POST was refused: a page being captured writes nothing",
 		"/endpoints/caught": "",

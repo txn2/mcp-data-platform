@@ -207,5 +207,8 @@ An answer is good for one request, in the environment it was issued for.
 | An internal tool or dashboard | A private site and an application |
 | Photos that load fast | mcp:knowledge_page:platform-fast-sites |
 
-Before you finish any site, read mcp:knowledge_page:platform-fast-sites. The
+Before you finish any site, read mcp:knowledge_page:platform-fast-sites. Before
+the person promotes it to a public domain, work through
+mcp:knowledge_page:platform-site-launch-checklist: icons, share tags, sitemap,
+accessibility, consent and what they still have to supply. The
 reference for everything a site can do is mcp:knowledge_page:platform-pages-and-sites.

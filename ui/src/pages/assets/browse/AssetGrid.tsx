@@ -46,7 +46,7 @@ export function AssetGrid({
   return (
     // Two narrow cards to a row on a phone (#2723), one row of three on a wide screen.
     <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
-      {items.map(({ asset, share }) => (
+      {items.map(({ asset, share, starred }) => (
         <div key={asset.id} className="relative">
           {compact ? (
             <CompactAssetCard asset={asset} share={share} isDark={isDark} dateKey={dateKey} onNavigate={onNavigate} selected={selection?.has(asset.id)} />
@@ -54,6 +54,7 @@ export function AssetGrid({
             <AssetCard
               asset={asset}
               share={share}
+              starred={starred}
               summary={shareSummaries?.[asset.id]}
               threadCount={threadCounts?.[asset.id]}
               isDark={isDark}
@@ -79,6 +80,7 @@ export function AssetGrid({
 function AssetCard({
   asset,
   share,
+  starred,
   summary,
   threadCount,
   isDark,
@@ -88,6 +90,7 @@ function AssetCard({
 }: {
   asset: DisplayAsset["asset"];
   share?: DisplayAsset["share"];
+  starred?: boolean;
   summary?: ShareSummary;
   threadCount?: number;
   isDark: boolean;
@@ -113,7 +116,7 @@ function AssetCard({
               className="absolute top-2 right-2 rounded-full bg-background/80 px-1.5 py-0.5"
             />
           )}
-          <StarButton kind="asset" id={asset.id} variant="icon" className="absolute right-2 bottom-2" />
+          <StarButton kind="asset" id={asset.id} variant="icon" starred={starred} className="absolute right-2 bottom-2" />
         </>
       }
     >

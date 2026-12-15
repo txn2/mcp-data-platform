@@ -7,6 +7,7 @@ const eventKindNames: Record<string, string> = {
   script_run: "Scheduled and requested script runs",
   resource_read: "Managed resources read",
   resource_move: "Managed resources moved",
+  resource_delete: "Managed resources deleted",
   prompt_serve: "Prompts served",
   endpoint_request: "Endpoint requests",
   apigateway_invoke: "API gateway calls",

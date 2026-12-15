@@ -34,7 +34,7 @@ func insensitive(ctx context.Context, req Request, name string, rec *scriptrec.R
 			return ""
 		}
 		out, _, err := execute(ctx, req, execution{
-			entry: name, recording: rec.RunID, rec: changed, replay: scriptrec.NewReplay(changed).Lenient(), alter: alter,
+			entry: name, recording: rec.RunID, rec: changed, replay: testReplay(changed).Lenient(), alter: alter,
 		})
 		if err != nil || out.asserts == 0 {
 			return ""

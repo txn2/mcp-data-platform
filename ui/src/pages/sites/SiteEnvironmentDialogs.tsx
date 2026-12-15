@@ -312,7 +312,7 @@ export function EnvironmentSettingsDialog({ site, env, onClose }: { site: Site; 
           {working ? (
             <>
               <SettingNote title="Who may release" text="Anyone who manages this site, agents and scripts included: publishing and editing land in dev directly." />
-              <SettingNote title="Domains" text="dev can't have a domain. It is the working copy, not an address people rely on." />
+              <SettingNote title="Domains" text="dev can't have a domain: it is where changes are made, not an address people rely on." />
             </>
           ) : (
             <ReleaseSettings env={env} who={who} onWho={setWho} approvals={approvals} onApprovals={setApprovals} admin={admin} />
@@ -511,7 +511,7 @@ export function MainAddressDialog({ site, onClose }: { site: Site; onClose: () =
           <fieldset className="space-y-2">
             <legend className="sr-only">Serve the main address from</legend>
             {envs.map((e) =>
-              option(e.name, e.name, e.name === DEV_ENVIRONMENT ? "The working copy. Fits a site whose main address is for the people building it." : "Changes only by Promote and Roll back."),
+              option(e.name, e.name, e.name === DEV_ENVIRONMENT ? "Where changes are made. Fits a site whose main address is for the people building it." : "Changes only by Promote and Roll back."),
             )}
             {option("", "None", "Every environment answers at its own address or domain only.")}
           </fieldset>

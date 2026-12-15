@@ -60,6 +60,12 @@ const (
 	// used to have -- is asked of the resource, not of the administrator.
 	EventTypeResourceMove EventType = "resource_move"
 
+	// EventTypeResourceDelete categorizes a managed resource deleted through
+	// manage_resource or a script (issue #3081): one event per file, whether
+	// the call named one file or several, carrying resource_id, the display
+	// name, and the scope, scope id and URI the file had.
+	EventTypeResourceDelete EventType = "resource_delete"
+
 	// EventTypeScriptRun categorizes one execution of an approved managed
 	// script: the lifecycle event the run worker writes when a run finishes,
 	// carrying script, script_id, version, run_id, owner, trigger, and

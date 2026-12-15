@@ -84,3 +84,14 @@ describe("recordOpen", () => {
     await expect(recordOpen("asset", "missing")).resolves.toBeUndefined();
   });
 });
+
+describe("StarButton: a star the listing reports (#3073)", () => {
+  it("takes the listing's state over the favorites list, and shows a click at once", async () => {
+    favorites = [];
+    renderWith(<StarButton kind="asset" id="a9" variant="icon" starred />);
+    const btn = screen.getByRole("button", { name: "Remove from favorites" });
+    fireEvent.click(btn);
+    expect(screen.getByRole("button", { name: "Add to favorites" })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/favorites/asset/a9"))).toBe(true));
+  });
+});

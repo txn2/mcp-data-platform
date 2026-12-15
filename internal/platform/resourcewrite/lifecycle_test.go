@@ -2,6 +2,7 @@ package resourcewrite_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"testing"
 
@@ -196,9 +197,11 @@ func TestDeleteRemovesTheRecordTheContentAndTheVersionBlobs(t *testing.T) {
 	require.NotEqual(t, created.S3Key, revised.S3Key, "a revision keys the new blob on its own directory")
 
 	var unregistered []string
+	deletes := &deleteLog{}
 	f.writer = resourcewrite.New(resourcewrite.Deps{
 		Store: f.store, Blobs: f.blobs, Bucket: testBucket, URIScheme: testScheme,
 		Unregistered: func(uri string) { unregistered = append(unregistered, uri) },
+		Deletes:      deletes,
 	})
 
 	deleted, err := f.writer.Delete(t.Context(), created.ID, analyst())
@@ -210,6 +213,16 @@ func TestDeleteRemovesTheRecordTheContentAndTheVersionBlobs(t *testing.T) {
 	assert.Empty(t, f.blobs.objects, "neither the head object nor the superseded one is left behind")
 	assert.Equal(t, []string{created.URI}, unregistered,
 		"a client that has already listed must stop being offered a file that is gone")
+	require.Len(t, deletes.events, 1, "each file deleted is audited on its own (#3081)")
+	assert.Equal(t, created.ID, deletes.events[0].ID)
+	assert.Equal(t, created.URI, deletes.events[0].URI)
+}
+
+// deleteLog records the deletes audited.
+type deleteLog struct{ events []*resource.Resource }
+
+func (d *deleteLog) RecordDelete(_ context.Context, res *resource.Resource, _ resource.Claims) {
+	d.events = append(d.events, res)
 }
 
 func TestDeleteRefusesACallerWhoMayNotChangeTheFile(t *testing.T) {

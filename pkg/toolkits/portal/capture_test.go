@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetcapture"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -46,12 +47,12 @@ func captureToolkit(t *testing.T, contentType string, stub *portalStub) (*Toolki
 	tk := New(Config{Name: "test", S3Bucket: "b", AssetStore: assets})
 	tk.SetSelfHandler(stub)
 	d := &captureDrawer{}
-	assetcapture.Default().Bind(d, func(string, http.Header) (headless.File, bool) { return headless.File{}, false })
+	assetcapture.Default().Bind(d, func(string, http.Header) (headless.File, bool) { return headless.File{}, false }, tilepage.CaptureRoutes{})
 	// The limit is the replica's, so it would count the captures of every test
 	// and every repeat of one.
 	capturegate.Shared().SetPerMinute(1 << 20)
 	t.Cleanup(func() {
-		assetcapture.Default().Bind(nil, nil)
+		assetcapture.Default().Bind(nil, nil, tilepage.CaptureRoutes{})
 		capturegate.Shared().SetPerMinute(0)
 	})
 	return tk, d

@@ -68,16 +68,19 @@ func newEngine(m *meter, store render.TemplateStore) (*engine, error) {
 // results nothing can read back as an integer.
 func (e *engine) addFilters() {
 	replace := func(s, old, n string) (string, error) {
-		if err := e.meter.produced(int64(strings.Count(s, old)+1)*int64(max(len(n), 1)) + int64(len(s))); err != nil {
+		found := strings.Count(siteescape.Compared(s), siteescape.Compared(old))
+		if err := e.meter.produced(int64(found+1)*int64(max(len(n), 1)) + int64(len(s))); err != nil {
 			return "", err
 		}
-		return strings.ReplaceAll(s, old, n), nil
+		return siteescape.Replace(s, old, n, -1), nil
 	}
 	e.cfg.AddFilter("replace", replace)
 	e.cfg.AddFilter("date", dateFilter)
 	join := filtersJoin(e.meter)
 	e.cfg.AddFilter("join", join)
 	e.addArithmetic()
+	e.addComparisons()
+	e.addMatching()
 }
 
 func filtersJoin(m *meter) func([]any, func(string) string) (string, error) {
@@ -309,7 +312,7 @@ func (m meterWriter) Write(p []byte) (int, error) {
 // parse compiles a template and fits it with the meter: the static half of the
 // checks, which is what cannot wait until a template runs.
 func (e *engine) parse(file, source string) (render.Node, error) {
-	root, perr := e.cfg.Compile(liquidblank.KeywordsFirst(source), parser.SourceLoc{Pathname: file, LineNo: 1})
+	root, perr := e.cfg.Compile(liquidblank.Conditions(source), parser.SourceLoc{Pathname: file, LineNo: 1})
 	if perr != nil {
 		return nil, perr
 	}

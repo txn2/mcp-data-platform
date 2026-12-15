@@ -67,6 +67,7 @@ export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNaviga
       <ContentAlerts site={site} onNavigate={onNavigate} />
       <AddressNote site={site} />
       <Guide site={site} canEdit={canEdit} hidden={hidden} onHide={hide} />
+      {canEdit && <EditHere site={site} onPublish={() => setDialog({ kind: "publish" })} onNavigate={onNavigate} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Environments</h3>
         {canEdit && <HeaderActions site={site} onAct={setDialog} />}
@@ -91,6 +92,31 @@ export function SiteEnvironmentsTab({ site, onNavigate }: { site: Site; onNaviga
       </div>
       <EnvironmentDialogs site={site} dialog={dialog} onClose={() => setDialog(null)} onNavigate={onNavigate} />
     </>
+  );
+}
+
+/** EDIT_HERE is where a site is changed, said once on its page (#3082). */
+const EDIT_HERE = "You change this site here: ask an agent to edit dev, or edit its files in Files. Nothing needs to be downloaded first.";
+
+// EditHere says where a site is changed; a site with no release yet gets a
+// card that starts it either way.
+function EditHere({ site, onPublish, onNavigate }: { site: Site; onPublish: () => void; onNavigate: (path: string) => void }) {
+  const dev = site.environments.find((e) => e.name === DEV_ENVIRONMENT);
+  if (dev && dev.release > 0) return <p className="text-sm text-muted-foreground">{EDIT_HERE}</p>;
+  return (
+    <SectionCard title="No release yet">
+      <div className="space-y-3" data-testid="no-release">
+        <p className="text-sm text-muted-foreground">{EDIT_HERE} Publish makes the first release from files you already have elsewhere.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => onNavigate(`/sites/${encodeURIComponent(site.name)}/files`)}>
+            Edit in Files
+          </Button>
+          <Button size="sm" variant="outline" onClick={onPublish}>
+            Publish
+          </Button>
+        </div>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -131,7 +157,7 @@ function HeaderActions({ site, onAct }: { site: Site; onAct: (d: EnvDialog) => v
 const STEPS: [string, string][] = [
   [
     "Publish makes a release in dev",
-    "Publish turns files into a new release and serves it in dev. It's the only way a release is made. Editing files and agents change dev too, and nothing else. dev is the working copy: only the people who manage this site can open it, unless you share it.",
+    "Publish turns files into a new release and serves it in dev. It's the only way a release is made. Editing files and agents change dev too, and nothing else. dev is where changes are made: only the people who manage this site can open it, unless you share it.",
   ],
   [
     "Promote moves a release, unchanged",
@@ -280,7 +306,7 @@ function EnvironmentCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-base font-semibold">{env.name}</p>
-          <p className="text-xs text-muted-foreground">{working ? "Working copy" : "Changes by Promote and Roll back"}</p>
+          <p className="text-xs text-muted-foreground">{working ? "Where changes are made and checked before they are promoted" : "Changes by Promote and Roll back"}</p>
           <UsedBy env={env} onNavigate={onNavigate} />
         </div>
         <div className="flex flex-wrap justify-end gap-2">

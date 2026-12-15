@@ -241,7 +241,7 @@ function EnvironmentPick({ site, envs, chosen, onToggle }: { site: Site; envs: s
                 {addr && <span className="break-all font-mono text-xs text-muted-foreground">{bareAddress(addr)}</span>}
               </span>
               <span className="block text-xs text-muted-foreground">
-                {name === DEV_ENVIRONMENT ? "Working copy. Usually only the people who manage the site open it." : "What people use. Changes by Promote and Roll back."}
+                {name === DEV_ENVIRONMENT ? "Where changes are made. Usually only the people who manage the site open it." : "What people use. Changes by Promote and Roll back."}
               </span>
             </span>
           </label>

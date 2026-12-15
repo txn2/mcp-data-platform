@@ -21,30 +21,48 @@ const (
 	CapabilityEnvironment = "platform.environment"
 )
 
-// Env is platform.env(name, default=None) over vars.
-func Env(vars map[string]string) *starlark.Builtin {
+// Override is what a test set of platform.env and platform.environment with
+// testing.set_run (#3077): Variables replaces the run's whole set and
+// Environment names another, each once it is not nil.
+type Override struct {
+	Variables   map[string]string
+	Environment *string
+}
+
+// Env is platform.env(name, default=None) over vars, or over what set holds
+// once a test sets it, read at each call.
+func Env(vars map[string]string, set *Override) *starlark.Builtin {
 	return starlark.NewBuiltin(CapabilityEnv, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var name string
 		var fallback starlark.Value = starlark.None
 		if err := starlark.UnpackArgs(b.Name(), args, kwargs, "name", &name, "default?", &fallback); err != nil {
 			return nil, err //nolint:wrapcheck // starlark's error names the builtin
 		}
-		if v, ok := vars[name]; ok {
+		read := vars
+		if set != nil && set.Variables != nil {
+			read = set.Variables
+		}
+		if v, ok := read[name]; ok {
 			return starlark.String(v), nil
 		}
 		return fallback, nil
 	})
 }
 
-// Environment is platform.environment() naming environment.
-func Environment(environment string) *starlark.Builtin {
+// Environment is platform.environment() naming environment, or what set
+// names once a test sets it, read at each call.
+func Environment(environment string, set *Override) *starlark.Builtin {
 	return starlark.NewBuiltin(CapabilityEnvironment, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		if err := starlark.UnpackArgs(b.Name(), args, kwargs); err != nil {
 			return nil, err //nolint:wrapcheck // starlark's error names the builtin
 		}
-		if environment == "" {
+		named := environment
+		if set != nil && set.Environment != nil {
+			named = *set.Environment
+		}
+		if named == "" {
 			return starlark.None, nil
 		}
-		return starlark.String(environment), nil
+		return starlark.String(named), nil
 	})
 }

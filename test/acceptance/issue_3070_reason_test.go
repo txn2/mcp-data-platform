@@ -65,14 +65,17 @@ def handle(req):
 	if p := got.at(600, 400); p.G < 150 || p.R > 40 {
 		t.Errorf("the page read more than that the endpoint failed: %v", got.out)
 	}
+	// The page asks for id, path and fail one after another, and a failed
+	// entry lists its address with the query's values blanked (#3075), so the
+	// entries are read in the order the page asked.
 	reasons := map[string]string{}
 	failed, _ := got.out["failed"].([]any)
-	for _, f := range failed {
+	for i, f := range failed {
 		entry, _ := f.(map[string]any)
-		url, _ := entry["url"].(string)
 		reason, _ := entry["reason"].(string)
-		_, how, _ := strings.Cut(url, "how=")
-		reasons[how] = reason
+		if i < 3 {
+			reasons[[]string{"id", "path", "fail"}[i]] = reason
+		}
 	}
 	for _, how := range []string{"id", "path"} {
 		if r := reasons[how]; !strings.Contains(r, "api_invoke_endpoint POST was refused") {

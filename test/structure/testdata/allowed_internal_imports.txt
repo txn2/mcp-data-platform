@@ -539,6 +539,7 @@ internal/filescan -> internal/opsobs
 internal/filescan -> internal/platform/settingsjson
 internal/formdata -> internal/pagewalk
 internal/headless -> internal/egressguard
+internal/headless -> internal/headless/axe
 internal/headless -> internal/outbound
 internal/httpjson -> internal/wirejson
 internal/httpobs -> internal/logsan
@@ -1920,6 +1921,7 @@ internal/platform/provenancesweep -> internal/portal/portalversions
 internal/platform/reflexivecapture -> pkg/memory
 internal/platform/reflexivecapture -> pkg/middleware
 internal/platform/reflexivecapture -> pkg/toolkits/memory
+internal/platform/resourceaudit -> internal/logsan
 internal/platform/resourceaudit -> pkg/audit
 internal/platform/resourceaudit -> pkg/middleware
 internal/platform/resourceaudit -> pkg/resource
@@ -2385,6 +2387,7 @@ internal/platform/scripttest -> internal/platform/scriptsession
 internal/platform/scripttest -> internal/platform/starlarkconv
 internal/platform/scripttest -> internal/platform/tooloutput
 internal/platform/scripttest -> internal/runrefusal
+internal/platform/scripttest -> internal/toolwrite
 internal/platform/scripttest -> pkg/script
 internal/platform/scripttx -> internal/platform/scriptfail
 internal/platform/scripttx -> internal/platform/scriptout
@@ -2633,9 +2636,9 @@ internal/portal/assetbulk -> internal/httpjson
 internal/portal/assetbulk -> internal/portal/access
 internal/portal/assetbulk -> internal/portal/portaldomain
 internal/portal/assetcapture -> internal/capturegate
-internal/portal/assetcapture -> internal/endpoint/epformcard
 internal/portal/assetcapture -> internal/headless
 internal/portal/assetcapture -> internal/logsan
+internal/portal/assetcapture -> internal/platform/scriptsession
 internal/portal/assetcapture -> internal/site/sitecapture
 internal/portal/assetcapture -> internal/site/sitesvc
 internal/portal/assetcapture -> internal/site/sitetile/tilepage
@@ -2784,8 +2787,12 @@ internal/portal/producerapi -> pkg/resource
 internal/portal/publicviewer -> internal/portal/embedhosts
 internal/portal/reachapi -> internal/httpjson
 internal/portal/reachapi -> internal/portal/access
+internal/portal/reachapi -> internal/portal/library
 internal/portal/reachapi -> internal/portal/portaldomain
 internal/portal/reachstore -> internal/portal/portaldomain
+internal/portal/resourcebatch -> internal/portal/assetbulk
+internal/portal/resourcebatch -> pkg/resource
+internal/portal/resourcebatch -> pkg/toolkit
 internal/portal/resourceshare -> internal/httpjson
 internal/portal/resourceshare -> internal/logsan
 internal/portal/resourceshare -> internal/portal/access
@@ -2852,6 +2859,7 @@ internal/scriptre -> internal/platform/scriptguard
 internal/scripttoken -> internal/jsonwalk
 internal/scripttoken -> internal/platform/starlarkconv
 internal/scriptxml -> internal/xmltree
+internal/secretscan -> internal/secretref
 internal/secretstore -> internal/personaname
 internal/secretstore -> internal/secretref
 internal/secretstore -> internal/totp
@@ -3846,6 +3854,7 @@ pkg/toolkits/portal -> internal/portal/assetverify
 pkg/toolkits/portal -> internal/portal/contentrefs
 pkg/toolkits/portal -> internal/portal/library
 pkg/toolkits/portal -> internal/portal/portaldomain
+pkg/toolkits/portal -> internal/portal/resourcebatch
 pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
 pkg/toolkits/portal -> internal/project/linkfilter

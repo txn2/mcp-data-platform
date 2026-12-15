@@ -40,7 +40,7 @@ function asset(id: string, extra: Partial<Asset> = {}): Asset {
 describe("Assets on a phone (#2723)", () => {
   it("is rows with the name, type, status and one line of who, when and size; no table and no tags", () => {
     const onNavigate = vi.fn();
-    render(
+    renderWithQuery(
       <AssetTable
         items={[{ asset: asset("a1", { status: { value: "draft" } } as Partial<Asset>) }, { asset: asset("a2") }]}
         sort={DEFAULT_ASSET_SORT}
@@ -61,7 +61,7 @@ describe("Assets on a phone (#2723)", () => {
   it("selects a tapped row instead of opening it while anything is selected", () => {
     const onNavigate = vi.fn();
     const onToggle = vi.fn();
-    render(
+    renderWithQuery(
       <AssetTable
         items={[{ asset: asset("a1") }, { asset: asset("a2") }]}
         sort={DEFAULT_ASSET_SORT}

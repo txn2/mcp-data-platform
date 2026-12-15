@@ -72,6 +72,7 @@ func TestHandle_Branches(t *testing.T) {
 	for _, in := range []Input{
 		{Command: CmdCreate, Name: branch, BranchOf: siteName},
 		{Command: CmdBranchCheck, Site: siteName},
+		{Command: CmdBranchCopy, Site: siteName, AllUnchanged: true},
 		{Command: CmdReleaseBranch, Site: siteName},
 		{Command: CmdCloseBranch, Site: siteName},
 	} {
@@ -92,9 +93,17 @@ func TestHandle_Branches(t *testing.T) {
 	checked := call(t, f, admin(), Input{Command: CmdBranchCheck, Site: branch})
 	assert.Equal(t, []any{}, checked["changes"])
 	assert.Equal(t, []any{}, checked["missing_pages"])
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdBranchCopy, Site: branch, AllUnchanged: true}), "nothing to copy")
+
+	// The original changes after the branch started: branch_copy brings it
+	// over as one release of the branch (#3083).
+	call(t, f, admin(), Input{Command: CmdPublish, Site: siteName, Base: 1, Files: files("pricing.html")})
+	res = handled(t, f, Input{Command: CmdBranchCopy, Site: branch, Paths: []string{"pricing.html"}})
+	assert.Equal(t, map[string]any{"site": branch, "branch_of": siteName, "original_release": 2, "release": 2, "copied": 1, "removed": 0},
+		res.Meta[observability.MetaAuditResult], "the audit row names both sites")
 
 	res = handled(t, f, Input{Command: CmdReleaseBranch, Site: branch, Note: "Redesign"})
-	assert.Equal(t, map[string]any{"site": branch, "release": 1, "branch_of": siteName, "original_release": 2}, res.Meta[observability.MetaAuditResult])
+	assert.Equal(t, map[string]any{"site": branch, "release": 2, "branch_of": siteName, "original_release": 3}, res.Meta[observability.MetaAuditResult])
 	assert.Contains(t, text(t, res), "a person promotes it")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdCloseBranch, Site: branch}), "read-only")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdPublish, Site: branch, Files: files(indexName)}), "read-only")

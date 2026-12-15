@@ -44,7 +44,7 @@ func TestEmbeddedPage(t *testing.T) {
 // of an embedded page, and declines anything else.
 func TestRenderedCard(t *testing.T) {
 	u, _ := url.Parse("https://platform.example.com/forms/signup?form_embed=abc")
-	f, ok := RenderedCard(u, false)
+	f, ok := RenderedCard(u, false, nil)
 	if !ok || f.ContentType != "text/html; charset=utf-8" {
 		t.Fatalf("RenderedCard = %+v, %v", f, ok)
 	}
@@ -58,7 +58,7 @@ func TestRenderedCard(t *testing.T) {
 		t.Error("the card reads not found")
 	}
 	other, _ := url.Parse("https://platform.example.com/portal/refs/x")
-	if _, ok := RenderedCard(other, true); ok {
+	if _, ok := RenderedCard(other, true, nil); ok {
 		t.Error("a reference was substituted")
 	}
 }

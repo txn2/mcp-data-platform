@@ -34,3 +34,12 @@ type ReleaseBody struct {
 	Release int    `json:"release" example:"18"`
 	Note    string `json:"note"`
 }
+
+// CopyBody is the files to copy from the original into the branch: paths, or
+// every file the branch did not change.
+type CopyBody struct {
+	Paths        []string `json:"paths" example:"pricing.html"`
+	AllUnchanged bool     `json:"all_unchanged"`
+	// Replace copies over a file the branch changed too.
+	Replace bool `json:"replace"`
+}

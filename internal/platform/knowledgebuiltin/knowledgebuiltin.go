@@ -85,6 +85,7 @@ const (
 	slugCMS           = "platform-building-a-cms"
 	slugFastSites     = "platform-fast-sites"
 	slugFromSource    = "platform-sites-from-source"
+	slugLaunch        = "platform-site-launch-checklist"
 	slugPublicApps    = "platform-public-applications"
 	slugAppEnvs       = "platform-application-environments"
 	// The PostgreSQL design pages (#2448).
@@ -181,21 +182,21 @@ var pageMetas = []pageMeta{
 		slug:    slugWebsite,
 		summary: "Build or make a website, web page, blog, news section, landing page, event site or online tool: start here. Two rules (what can be a file is never an endpoint; content never releases), the five kinds of site from one static page to a blog staff post to, a CMS and an application, the smallest working example of each, when to move to the next, and what to build for what people ask for.",
 		tags:    []string{tagSites, tagPages, "website", "blog", "content"},
-		related: []string{slugCMS, slugFastSites, slugSites, slugPublicApps, slugFromSource},
+		related: []string{slugCMS, slugFastSites, slugLaunch, slugSites, slugPublicApps, slugFromSource},
 	},
 	{
 		file:    "building-a-cms.md",
 		slug:    slugCMS,
 		summary: "Build a CMS, or replace WordPress, Drupal or another content management system: a complete editor for staff with drafts, preview, scheduling, history and photos, whose Publish button writes a file the site renders with no release; its folders, templates, tables, script, tests and editor page, what replaces each WordPress feature, and how to move a WordPress site over.",
 		tags:    []string{tagSites, "cms", "wordpress", "content", tagApplications},
-		related: []string{slugWebsite, slugFastSites, slugApps, slugFromSource},
+		related: []string{slugWebsite, slugFastSites, slugLaunch, slugApps, slugFromSource},
 	},
 	{
 		file:    "fast-sites.md",
 		slug:    slugFastSites,
 		summary: "Make a site load fast, or speed up a slow website: a page complete as served, responsive images made in every size once with an image service (picture, srcset, sizes, AVIF and WebP), fonts, scripts and bundle size, data files, browser and CDN caching, and how to check how fast a site loads.",
 		tags:    []string{tagSites, "performance", "images", "caching"},
-		related: []string{slugWebsite, slugCMS, slugSites},
+		related: []string{slugWebsite, slugCMS, slugLaunch, slugSites},
 	},
 	{
 		file:    "pages-and-sites.md",
@@ -203,6 +204,13 @@ var pageMetas = []pageMeta{
 		summary: "The reference for what the platform serves on hostnames of its own: response_mode page with its content policy and nonce, an application's own origin and how a viewer signs in to it, environments, releases, promote and rollback, content folders, layouts, source builds, hostnames, TLS and crawl.",
 		tags:    []string{tagPages, tagSites, tagApplications, tagEndpoints, "hosting"},
 		related: []string{slugWebsite, slugCMS, slugApps, slugWriting, slugFromSource, slugPublicApps},
+	},
+	{
+		file:    "site-launch-checklist.md",
+		slug:    slugLaunch,
+		summary: "Before a site goes public, the launch checklist: favicon, touch icon, web manifest and theme color; titles, descriptions, Open Graph and card tags, canonical, sitemap.xml, robots.txt and structured data (JSON-LD); accessibility (WCAG 2.2 AA, keyboard, contrast, labels, headings) checked with a capture; cookie consent and a privacy page; forms tested; one canonical host, a 404 page and headers. What to do unasked and what the person supplies.",
+		tags:    []string{tagSites, "launch", "seo", "accessibility", "privacy"},
+		related: []string{slugWebsite, slugFastSites, slugCMS, slugSites},
 	},
 	{
 		file:    "sites-from-source.md",

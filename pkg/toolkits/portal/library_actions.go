@@ -64,6 +64,17 @@ func libraryCaller(ctx context.Context) (userKey string, reach *portaldomain.Rea
 	return library.UserKey(pc.UserID, pc.UserEmail), reach, nil
 }
 
+// starredFilter is the library key list and search narrow by when the call
+// sends starred: true (#3073), "" when it does not. Stars are a person's own,
+// so a caller who is not a person is refused rather than given an empty list.
+func starredFilter(ctx context.Context, input manageAssetInput) (string, *mcp.CallToolResult) {
+	if !input.Starred {
+		return "", nil
+	}
+	key, _, denial := libraryCaller(ctx)
+	return key, denial
+}
+
 func (t *Toolkit) handleListRecents(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
 	return t.listItems(ctx, input, t.library.store.Recents)
 }

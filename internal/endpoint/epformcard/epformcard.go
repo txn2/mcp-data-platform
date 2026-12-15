@@ -4,6 +4,7 @@ package epformcard
 
 import (
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -42,7 +43,7 @@ func EmbeddedPage(u *url.URL, own bool) (string, bool) {
 
 // RenderedCard is what a renderer draws in place of an embedded form page,
 // for headless.Page.Substitute: the card when u is one, and false otherwise.
-func RenderedCard(u *url.URL, own bool) (headless.File, bool) {
+func RenderedCard(u *url.URL, own bool, _ http.Header) (headless.File, bool) {
 	name, ok := EmbeddedPage(u, own)
 	if !ok {
 		return headless.File{}, false

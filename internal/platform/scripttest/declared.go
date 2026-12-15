@@ -264,26 +264,27 @@ func (d *declared) hold(tool string, args, out map[string]any) error {
 }
 
 // setRunBuiltin is testing.set_run(params=None, state=None, remaining_ms=None,
-// call=None): what run.params, run.state and run.call read for the rest of the
-// test, in place of the recording's, and what platform.remaining_ms() returns
-// (#2004). call is the tool call a watch's run is handed (#2635). params binds
-// against defs, the script's declared parameters, as a run's values do (#3067).
+// call=None, variables=None, environment=None): what run.params, run.state and
+// run.call read for the rest of the test, in place of the recording's, what
+// platform.remaining_ms() returns (#2004), and what platform.env and
+// platform.environment read (#3077). call is the tool call a watch's run is
+// handed (#2635). params binds against defs, the script's declared
+// parameters, as a run's values do (#3067).
 func setRunBuiltin(in *scriptrun.TestInputs, defs []script.Param) *starlark.Builtin {
 	return starlark.NewBuiltin("testing.set_run", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-		var params, state, call *starlark.Dict
+		var params, state, call, variables *starlark.Dict
 		remaining := starlark.Value(starlark.None)
-		if err := starlark.UnpackArgs(b.Name(), args, kwargs, "params?", &params, "state?", &state, "remaining_ms?", &remaining, "call?", &call); err != nil {
+		environment := starlark.Value(starlark.None)
+		if err := starlark.UnpackArgs(b.Name(), args, kwargs, "params?", &params, "state?", &state, "remaining_ms?", &remaining,
+			"call?", &call, "variables?", &variables, "environment?", &environment); err != nil {
 			return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
 		}
-		if remaining != starlark.None {
-			ms, err := milliseconds(remaining)
-			if err != nil {
-				return nil, fmt.Errorf("in %s: %w", b.Name(), err)
-			}
-			in.RemainingMS = &ms
-			if params == nil && state == nil && call == nil {
-				return starlark.None, nil
-			}
+		set, err := setRunSettings(in, remaining, variables, environment)
+		if err != nil {
+			return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+		}
+		if set && params == nil && state == nil && call == nil {
+			return starlark.None, nil
 		}
 		if err := setInputs(in, defs, params, state, call); err != nil {
 			return nil, fmt.Errorf("in %s: %w", b.Name(), err)
@@ -291,6 +292,53 @@ func setRunBuiltin(in *scriptrun.TestInputs, defs []script.Param) *starlark.Buil
 		in.Set = true
 		return starlark.None, nil
 	})
+}
+
+// setRunSettings sets what a test gave of remaining_ms, variables and
+// environment, reporting whether it gave any.
+func setRunSettings(in *scriptrun.TestInputs, remaining starlark.Value, variables *starlark.Dict, environment starlark.Value) (bool, error) {
+	set := false
+	if remaining != starlark.None {
+		ms, err := milliseconds(remaining)
+		if err != nil {
+			return false, err
+		}
+		in.RemainingMS, set = &ms, true
+	}
+	if variables != nil {
+		vars, err := variableValues(variables)
+		if err != nil {
+			return false, err
+		}
+		in.Variables, set = vars, true
+	}
+	if environment != starlark.None {
+		name, ok := starlark.AsString(environment)
+		if !ok {
+			return false, fmt.Errorf("environment is the environment's name, as \"prod\", not %s", environment.Type())
+		}
+		in.Environment, set = &name, true
+	}
+	return set, nil
+}
+
+// variableValues is the variables a test set: names to text, as an
+// application's variables are, the whole set replacing the run's.
+func variableValues(d *starlark.Dict) (map[string]string, error) {
+	out := make(map[string]string, d.Len())
+	for _, item := range d.Items() {
+		name, ok := starlark.AsString(item[0])
+		if !ok {
+			return nil, fmt.Errorf("variables: a variable's name is a string, not %s", item[0].Type())
+		}
+		value, ok := starlark.AsString(item[1])
+		if !ok {
+			return nil, fmt.Errorf("variables: %s is %s, not a string; a variable's value is text, as an application's variables are",
+				name, item[1].Type())
+		}
+		out[name] = value
+	}
+	return out, nil
 }
 
 // milliseconds is the remaining_ms a test set.

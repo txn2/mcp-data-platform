@@ -89,14 +89,32 @@ func BindCaptures(p *platform.Platform, routes http.Handler) {
 		return
 	}
 	public := thumbworker.PublicFiles(routes)
-	assetcapture.Default().Bind(renderer, assetcapture.Files(public))
+	// What a captured page reaches at the platform's address beyond the
+	// public routes: a form's page and an endpoint read, writes refused
+	// (#3074). A tile and a PDF reach neither.
+	reach := tilepage.CaptureRoutes{Routes: routes, Public: public, Host: platformHost(p)}
+	assetcapture.Default().Bind(renderer, assetcapture.Files(public), reach)
 	rel, ok := siteRelease(p)
 	if !ok {
 		return
 	}
 	p.Endpoints().Sites.Captures.Bind(renderer, func(ctx context.Context, route *site.Route, viewer *epform.Viewer, v tilepage.View) headless.Page {
-		return rel.Capture(ctx, route, viewer, v, public)
+		return rel.Capture(ctx, route, viewer, v, reach)
 	})
+}
+
+// platformHost is the hostname of the platform's public address, "" for none.
+func platformHost(p *platform.Platform) string {
+	return hostOf(p.Config().Portal.PublicBaseURL)
+}
+
+// hostOf is the hostname of an address, "" for one that does not parse.
+func hostOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 // siteRelease is where a drawn page of a site is read and served from, false
@@ -123,11 +141,7 @@ func siteRelease(p *platform.Platform) (tilepage.Release, bool) {
 		Store: rt.Store, Objects: objects, Bucket: p.Config().Portal.S3Bucket, Config: cfg, Live: rt.Live, Media: rt.Media,
 		Pages: sitepages.ForTiles(p), NoDiskCache: true,
 	})
-	host := ""
-	if u, err := url.Parse(p.Config().Portal.PublicBaseURL); err == nil {
-		host = u.Hostname()
-	}
-	return tilepage.Release{Store: rt.Store, Server: gw, PlatformHost: host, Owner: sitepages.TileOwner(p)}, true
+	return tilepage.Release{Store: rt.Store, Server: gw, PlatformHost: platformHost(p), Owner: sitepages.TileOwner(p)}, true
 }
 
 // ScriptTiles is the reader a script's tile is served from (#1909): the tile

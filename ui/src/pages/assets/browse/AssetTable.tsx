@@ -12,6 +12,7 @@ import { SharePermissionBadge } from "@/components/SharePermissionBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { StarButton } from "@/components/library/StarButton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBytes } from "@/lib/format";
 import { markdownToPlainText } from "@/lib/markdownText";
@@ -78,6 +79,9 @@ export function AssetTable({
                 />
               </TableHead>
             )}
+            <TableHead className="w-10 px-1">
+              <span className="sr-only">Starred</span>
+            </TableHead>
             <SortableHead
               label="Name"
               sortKey="name"
@@ -111,13 +115,16 @@ export function AssetTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {items.map(({ asset, share }) => (
+          {items.map(({ asset, share, starred }) => (
             <TableRow
               key={asset.id}
               onClick={() => onNavigate(`/assets/${asset.id}`)}
               {...selectedRow(selection, asset.id)}
             >
               <SelectCell selection={selection} asset={asset} />
+              <TableCell className="px-1" onClick={(e) => e.stopPropagation()}>
+                <StarButton kind="asset" id={asset.id} variant="icon" starred={starred} className="size-8 border-0 bg-transparent shadow-none" />
+              </TableCell>
               <NameCell asset={asset} share={share} threadCount={threadCounts?.[asset.id]} />
               <TableCell>
                 <ContentTypeBadge contentType={asset.content_type} />

@@ -302,3 +302,14 @@ func TestNewRendererTakesTheAllowedPrivatePrefixes(t *testing.T) {
 		t.Fatal("a prefix that does not parse was accepted")
 	}
 }
+
+// The platform's own host is what a capture lets a page reach in process; an
+// address that does not parse names no host (#3074).
+func TestHostOf_NamesThePlatformsHost(t *testing.T) {
+	if got := hostOf("https://portal.example.com:8443/base"); got != "portal.example.com" {
+		t.Fatalf("hostOf = %q", got)
+	}
+	if got := hostOf("://bad"); got != "" {
+		t.Fatalf("hostOf of an unparsable address = %q", got)
+	}
+}

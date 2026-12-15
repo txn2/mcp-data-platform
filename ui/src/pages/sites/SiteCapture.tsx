@@ -12,10 +12,24 @@ import { useAuthStore } from "@/stores/auth";
 import { CaptureAccount } from "./SiteCaptureAccount";
 import { Failure } from "./SiteParts";
 import { LookFields, OPENING_LOOK, SCHEMES, lookBody, type Look } from "./SiteCaptureLook";
+import {
+  AccessibilityCard,
+  LoadedFiles,
+  OPENING_REPORTS,
+  OPENING_SCREEN,
+  ReportFields,
+  WidthFields,
+  reportsBody,
+  screenBody,
+  screenError,
+  scrolledLine,
+  type Reports,
+  type ScreenSize,
+} from "./SiteCaptureReport";
 import { errorText } from "./siteFormat";
 
-/** The screens a page is captured at: one, or all three in one capture. */
-type Screens = CaptureSize | "all";
+/** The screens a page is captured at: one, all three in one capture, or a width typed (#3075). */
+type Screens = CaptureSize | "all" | "width";
 
 const SCREENS: Record<CaptureSize, { name: string; width: number }> = {
   phone: { name: "phone", width: 390 },
@@ -28,15 +42,23 @@ const SIZES: { value: Screens; label: string; text: string }[] = [
   { value: "tablet", label: "Tablet, 820 px", text: "Tablet, 820 px" },
   { value: "desktop", label: "Desktop, 1280 px", text: "Desktop, 1280 px" },
   { value: "all", label: "All three", text: "All three" },
+  { value: "width", label: "Width", text: "Width" },
 ];
 
 /** A capture's screens as its route takes them. */
-function screensBody(screens: Screens): Pick<CaptureBody, "size" | "sizes"> {
+function screensBody(screens: Screens, size: ScreenSize): Pick<CaptureBody, "size" | "sizes" | "width" | "height"> {
+  if (screens === "width") return screenBody(size);
   return screens === "all" ? { sizes: ["phone", "tablet", "desktop"] } : { size: screens };
 }
 
+/** A screen as a finding names it: a size's, or a typed width's. */
+function screenOf(size: string): { name: string; width: number } {
+  return SCREENS[size as CaptureSize] ?? { name: "screen", width: Number.parseInt(size, 10) };
+}
+
 /** Every picture of a capture: the list it returns, or the one it is. */
-function picturesOf(shot: SiteCapture): CapturePicture[] {
+function picturesOf(shot: SiteCapture | null): CapturePicture[] {
+  if (!shot) return [];
   return shot.pictures ?? [{ ...shot, y: 0, page_height: 0 }];
 }
 
@@ -83,12 +105,19 @@ export function CaptureDialog({ site, env, onClose }: { site: Site; env: SiteEnv
   const [screens, setScreens] = useState<Screens>("phone");
   const [full, setFull] = useState(false);
   const [look, setLook] = useState<Look>(OPENING_LOOK);
+  const [size, setSize] = useState<ScreenSize>(OPENING_SCREEN);
+  const [reports, setReports] = useState<Reports>(OPENING_REPORTS);
   // A picture of one element or area is a part of the page, never all of it.
   const whole = look.subject === "page";
-  const submit = () => capture.mutate({ path: path.trim() || "/", ...screensBody(screens), full_page: full && whole, ...lookBody(look) });
+  const refused = screens === "width" ? screenError(size) : "";
+  const submit = () => {
+    if (refused) return;
+    capture.mutate({ path: path.trim() || "/", ...screensBody(screens, size), full_page: full && whole, ...lookBody(look), ...reportsBody(reports) });
+  };
+  const beside = picturesOf(capture.data ?? null).some((p) => p.accessibility);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[620px]">
+      <DialogContent className={`max-h-[90dvh] overflow-y-auto ${beside ? "sm:max-w-[1120px]" : "sm:max-w-[620px]"}`}>
         <DialogHeader>
           <DialogTitle>Capture a page of {env.name}</DialogTitle>
           <DialogDescription>{site.name}</DialogDescription>
@@ -105,16 +134,25 @@ export function CaptureDialog({ site, env, onClose }: { site: Site; env: SiteEnv
             <Label htmlFor="capture-path">Path</Label>
             <Input id="capture-path" className="font-mono" value={path} onChange={(e) => setPath(e.target.value)} />
           </div>
+          <SegmentedControl label="Screen" value={screens} onChange={setScreens} options={SIZES} className="flex-wrap shrink" />
+          {screens === "width" && <WidthFields size={size} onChange={setSize} />}
           <div className="flex flex-wrap items-center gap-3">
-            <SegmentedControl label="Screen" value={screens} onChange={setScreens} options={SIZES} className="flex-wrap shrink" />
             <SegmentedControl label="Colors" value={look.scheme} onChange={(scheme) => setLook({ ...look, scheme })} options={SCHEMES} />
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={full && whole} disabled={!whole} onChange={(e) => setFull(e.target.checked)} />
               Full page
             </label>
           </div>
-          <LookFields look={look} onChange={setLook} />
-          <Button type="submit" disabled={capture.isPending}>
+          <details open className="border-t pt-3">
+            <summary className="cursor-pointer text-sm">Steps and picture</summary>
+            <div className="mt-3 space-y-3">
+              <LookFields look={look} onChange={setLook} />
+            </div>
+          </details>
+          <div className="border-t pt-3">
+            <ReportFields reports={reports} onChange={setReports} />
+          </div>
+          <Button type="submit" disabled={capture.isPending || Boolean(refused)}>
             {capture.isPending ? "Capturing…" : "Capture"}
           </Button>
         </form>
@@ -136,7 +174,12 @@ function Outcome({ site, env, capture }: { site: string; env: string; capture: R
   if (capture.error) return <Failure text={errorText(capture.error, "The page could not be captured")} testId="capture-refused" />;
   if (!capture.data) return null;
   const sent = capture.variables;
-  return <Captured site={site} env={env} shot={capture.data} sized={Boolean(sent?.clip || sent?.clip_selector || sent?.output_width)} />;
+  return <Captured site={site} env={env} shot={capture.data} sized={sizedBy(sent)} kept={Boolean(sent?.keep_scroll)} />;
+}
+
+/** sizedBy reports whether a capture asked for a picture of its own size: a part of the page, a width, or an output width. */
+function sizedBy(sent: CaptureBody | undefined): boolean {
+  return Boolean(sent?.clip || sent?.clip_selector || sent?.output_width || sent?.width);
 }
 
 /** What a capture under way is doing: its steps, then drawing the page. */
@@ -147,14 +190,21 @@ function pendingLine(sent: CaptureBody | undefined): string {
   return `Running ${n === 1 ? "1 step" : `${n} steps`} on ${path}, then drawing it as you.`;
 }
 
-function Captured({ site, env, shot, sized }: { site: string; env: string; shot: SiteCapture; sized: boolean }) {
+// Captured is what was drawn: what was found, each picture with the files
+// its page loaded, and what the accessibility rules found beside them (below
+// them on a narrow screen).
+function Captured({ site, env, shot, sized, kept }: { site: string; env: string; shot: SiteCapture; sized: boolean; kept: boolean }) {
+  const pictures = picturesOf(shot);
   return (
-    <div className="min-w-0 space-y-3" data-testid="captured">
-      <Findings shot={shot} />
-      {picturesOf(shot).map((p, i, all) => {
-        const part = all.slice(0, i + 1).filter((o) => o.size === p.size).length;
-        return <Picture key={`${p.size}-${p.y}`} site={site} env={env} path={shot.path} shot={p} part={part} sized={sized} several={all.length > 1} />;
-      })}
+    <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]" data-testid="captured">
+      <div className="min-w-0 space-y-3">
+        <Findings shot={shot} />
+        {pictures.map((p, i, all) => {
+          const part = all.slice(0, i + 1).filter((o) => o.size === p.size).length;
+          return <Picture key={`${p.size}-${p.y}`} site={site} env={env} path={shot.path} shot={p} part={part} sized={sized} kept={kept} several={all.length > 1} />;
+        })}
+      </div>
+      <AccessibilityCard pictures={pictures} />
     </div>
   );
 }
@@ -168,7 +218,7 @@ interface PictureProps {
   part: number;
 }
 
-function Picture({ sized, several, ...p }: PictureProps & { sized: boolean; several: boolean }) {
+function Picture({ sized, several, kept, ...p }: PictureProps & { sized: boolean; several: boolean; kept: boolean }) {
   const { shot, env, path, part } = p;
   const name = `${path} of ${env}`;
   const place = `${shot.size}${shot.y > 0 ? `, from ${shot.y} px down` : ""}`;
@@ -177,9 +227,10 @@ function Picture({ sized, several, ...p }: PictureProps & { sized: boolean; seve
       <img src={shot.image} alt={several ? `${name}, ${place}` : name} className="max-h-[60dvh] max-w-full rounded-md border object-contain" />
       <p className="text-xs text-muted-foreground" data-testid="picture-line">
         {several ? `${place} · ` : ""}
-        {pictureLine(shot, sized || several)}
+        {[pictureLine(shot, sized || several), kept && shot.y === 0 ? scrolledLine(shot.scroll_y) : ""].filter(Boolean).join(" · ")}
       </p>
       <CaptureActions {...p} />
+      {shot.loaded && shot.y === 0 && <LoadedFiles loaded={shot.loaded} />}
     </div>
   );
 }
@@ -207,7 +258,7 @@ function Findings({ shot }: { shot: SiteCapture }) {
           <AlertDescription>
             {wide.map((p) => (
               <p key={p.size}>
-                It is {p.page_width} px wide on a {SCREENS[p.size].width} px {SCREENS[p.size].name}.
+                It is {p.page_width} px wide on a {screenOf(p.size).width} px {screenOf(p.size).name}.
               </p>
             ))}
           </AlertDescription>
@@ -220,7 +271,7 @@ function Findings({ shot }: { shot: SiteCapture }) {
             <ul className="space-y-0.5">
               {shot.failed.map((f) => (
                 <li key={f.url} className="break-all">
-                  <span className="font-mono">{f.url}</span> {f.status ? f.status : f.reason}
+                  <span className="font-mono">{f.url}</span> {f.reason ? f.reason.charAt(0).toUpperCase() + f.reason.slice(1) : f.status}
                 </li>
               ))}
             </ul>

@@ -104,6 +104,16 @@ type Result struct {
 	Failed []headless.FailedFile `json:"failed"`
 	// Notes says the above in words.
 	Notes []string `json:"notes"`
+	// ScrollX and ScrollY are where the page's steps left it scrolled, in
+	// CSS pixels (#3075): where it is drawn with keep_scroll, and where it
+	// was before being put back without.
+	ScrollX int `json:"scroll_x" example:"0"`
+	ScrollY int `json:"scroll_y" example:"2310"`
+	// Loaded is every file the page loaded, with loaded (#3075).
+	Loaded *headless.Loaded `json:"loaded,omitempty"`
+	// Accessibility is what the accessibility rules found, with
+	// accessibility (#3076).
+	Accessibility *headless.Accessibility `json:"accessibility,omitempty"`
 	// Pictures is each picture, in the order the pictures themselves are
 	// returned: one per size asked for in sizes, and, of a full page longer
 	// than one picture holds, one per part. Absent for a capture that is one
@@ -127,6 +137,11 @@ type Picture struct {
 	PageWidth       int  `json:"page_width" example:"390"`
 	PageHeight      int  `json:"page_height" example:"14000"`
 	WiderThanScreen bool `json:"wider_than_screen"`
+	// ScrollY, Loaded and Accessibility are the page's at this size, on its
+	// first picture (#3075, #3076).
+	ScrollY       int                     `json:"scroll_y,omitempty" example:"2310"`
+	Loaded        *headless.Loaded        `json:"loaded,omitempty"`
+	Accessibility *headless.Accessibility `json:"accessibility,omitempty"`
 
 	Image       []byte `json:"-"`
 	ContentType string `json:"-"`
@@ -174,6 +189,38 @@ type Service struct {
 // New returns a service with no renderer.
 func New(sites siteReader, routes routeReader) *Service {
 	return &Service{sites: sites, routes: routes, gate: capturegate.Shared()}
+}
+
+// envOrigin is the origin people reach the environment at, "" for an
+// environment with no address: what a browser there sends as the Origin of
+// the page's calls to the platform (#3074).
+func (s *Service) envOrigin(ctx context.Context, st *site.Site, env string) string {
+	at, ok := s.sites.(addresser)
+	if !ok {
+		return ""
+	}
+	u, err := url.Parse(at.Address(ctx, st, env))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// ScreenOf is the viewport a capture is drawn at: width and height when width
+// is set (#3075), otherwise size's. Its name is the size's, or "1100px".
+// The look is checked first, so a width here is within its bounds.
+func ScreenOf(size string, width, height int) (v tilepage.View, name string, err error) {
+	if width == 0 {
+		v, name, ok := Screen(size)
+		if !ok {
+			return v, "", refused(SizeRefusal)
+		}
+		return v, name, nil
+	}
+	if height == 0 {
+		height = desktopHeight
+	}
+	return tilepage.View{Width: width, Height: height, Phone: width <= tabletWidth}, fmt.Sprintf("%dpx", width), nil
 }
 
 // Screen is the viewport a size is drawn at, and the size's name; false for
@@ -237,13 +284,14 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
+	if err := req.Look.Check(); err != nil {
+		return nil, err
+	}
 	views, err := viewsOf(req)
 	if err != nil {
 		return nil, err
 	}
-	if err := req.Look.Check(); err != nil {
-		return nil, err
-	}
+	origin := s.envOrigin(ctx, as.site, as.env)
 	route, err := s.route(ctx, as)
 	if err != nil {
 		return nil, err
@@ -264,6 +312,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	out := &Result{Site: as.site.Name, Environment: as.env, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}}
 	d := drawing{with: with, pages: pages, viewer: as.viewer, route: route, look: req.Look}
 	for _, v := range views {
+		v.Origin = origin
 		shot, err := d.at(ctx, v)
 		if err != nil {
 			return nil, err
@@ -407,10 +456,13 @@ func viewsOf(req Request) ([]sized, error) {
 
 // screensOf is each size req asks for, once: its one size, or its sizes.
 func screensOf(req Request) ([]sized, error) {
+	if err := req.Look.CheckSize(req.Size, req.Sizes); err != nil {
+		return nil, err
+	}
 	if len(req.Sizes) == 0 {
-		v, size, ok := Screen(req.Size)
-		if !ok {
-			return nil, refused(SizeRefusal)
+		v, size, err := ScreenOf(req.Size, req.Look.Width, req.Look.Height)
+		if err != nil {
+			return nil, err
 		}
 		return []sized{{View: v, size: size}}, nil
 	}
@@ -469,18 +521,16 @@ func drawFailed(ctx context.Context, address string, err error) error {
 // the notes are added to it, a note naming its size when there are several.
 func (r *Result) read(shot *headless.Shot, v sized, several bool) {
 	pictures := picturesOf(shot, v)
+	pictures[0].ScrollY, pictures[0].Loaded, pictures[0].Accessibility = shot.ScrollY, shot.Loaded, shot.Accessibility
 	if len(r.Pictures) == 0 {
 		first := pictures[0]
 		r.Image, r.ContentType, r.Width, r.Height = first.Image, first.ContentType, first.Width, first.Height
 		r.PageWidth, r.PageHeight, r.WiderThanScreen = first.PageWidth, first.PageHeight, first.WiderThanScreen
 		r.Status, r.NotFound = shot.Status, shot.Status == http.StatusNotFound
+		r.ScrollX, r.ScrollY, r.Loaded, r.Accessibility = shot.ScrollX, shot.ScrollY, shot.Loaded, shot.Accessibility
 	}
 	r.Pictures = append(r.Pictures, pictures...)
-	for _, f := range shot.Failed {
-		if !slices.Contains(r.Failed, f) {
-			r.Failed = append(r.Failed, f)
-		}
-	}
+	r.Failed = mergeFailed(r.Failed, shot.Failed)
 	drawn := DrawnHeight(shot)
 	r.CutOff = r.CutOff || (v.FullHeight > 0 && shot.PageHeight > drawn)
 	for _, n := range notesOf(shot, v, drawn) {
@@ -536,7 +586,25 @@ func notesOf(shot *headless.Shot, v sized, drawn int) []string {
 	if v.FullHeight > 0 {
 		notes = append(notes, PartsNotes(len(shot.Parts), drawn, shot.PageHeight)...)
 	}
-	return notes
+	return append(notes, ReportNotes(shot)...)
+}
+
+// ReportNotes says what the accessibility rules found, in words (#3076).
+func ReportNotes(shot *headless.Shot) []string {
+	a := shot.Accessibility
+	switch {
+	case a == nil:
+		return nil
+	case a.Error != "":
+		return []string{"Accessibility: " + a.Error}
+	case a.Total == 0:
+		return []string{"Accessibility: the rules found no problem."}
+	case a.Total > len(a.Problems):
+		return []string{listedProblems(a)}
+	case a.Total == 1:
+		return []string{"Accessibility: 1 problem."}
+	}
+	return []string{fmt.Sprintf("Accessibility: %d problems.", a.Total)}
 }
 
 // PartsNotes says how many pictures a full page took and, for a page longer
@@ -550,4 +618,29 @@ func PartsNotes(parts, drawn, pageHeight int) []string {
 		notes = append(notes, fmt.Sprintf("The capture stops %d px down a page %d px long.", drawn, pageHeight))
 	}
 	return notes
+}
+
+// mergeFailed adds a size's failed files to those of the sizes before it. Each
+// size draws the same page, so an entry another size listed is listed once;
+// entries alike within one size are other requests (their query values are
+// blanked, #3075) and each is kept: an entry appears as often as the size that
+// listed it most.
+func mergeFailed(have, add []headless.FailedFile) []headless.FailedFile {
+	counted := map[headless.FailedFile]int{}
+	for _, f := range have {
+		counted[f]++
+	}
+	for _, f := range add {
+		if counted[f] > 0 {
+			counted[f]--
+			continue
+		}
+		have = append(have, f)
+	}
+	return have
+}
+
+// listedProblems is the note for a check that found more problems than it lists.
+func listedProblems(a *headless.Accessibility) string {
+	return fmt.Sprintf("Accessibility: %d problems, the first %d listed.", a.Total, len(a.Problems))
 }

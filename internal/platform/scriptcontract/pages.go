@@ -48,6 +48,12 @@ var KnowledgePages = []KnowledgePage{
 		Summary:   "A site that loads fast: pages complete as served, images in every size made once, fonts, scripts and caching.",
 	},
 	{
+		Slug:      "platform-site-launch-checklist",
+		Reference: knowledgePageRefPrefix + "platform-site-launch-checklist",
+		Summary: "Before a site goes public: icons and manifest, share tags, canonical, sitemap and structured data, " +
+			"accessibility checked with a capture, consent and privacy, forms and serving.",
+	},
+	{
 		Slug:      "platform-pages-and-sites",
 		Reference: knowledgePageRefPrefix + "platform-pages-and-sites",
 		Summary: "A script answering a browser: response_mode page and its nonce, an application's own " +

@@ -34,6 +34,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
+	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -191,12 +192,15 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 		// (#2113), so a test of an older run reads that run's text.
 		req.Libraries = scriptres.Replaying(req.Libraries, rec.Files)
 	}
-	out, result, err := execute(ctx, req, execution{entry: name, recording: recording, rec: rec, cover: seen.cover, reads: seen.reads, profile: seen.profile})
+	out, result, err := execute(ctx, req, execution{
+		entry: name, recording: recording, rec: rec, replay: testReplay(rec), cover: seen.cover, reads: seen.reads, profile: seen.profile,
+	})
 	out.register(seen.reads)
 	if result != nil {
 		res.Log = result.Log
 		res.Steps = out.steps.of(result.Steps)
 	}
+	res.Notes = append(res.Notes, repeatedNotes(out.replay.Repeated())...)
 	for _, tool := range out.declared.unchecked {
 		res.Notes = append(res.Notes, "the answer declared for "+tool+" was not checked against the tool: "+
 			tool+" declares no answer contract")
@@ -226,6 +230,46 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 		res.Passed = res.Failure == ""
 	}
 	return res
+}
+
+// testReplay is the replay a test runs against: it answers a call that only
+// reads with its last recorded answer once its answers are used up (#3078),
+// which the replay a save runs against earlier runs does not.
+func testReplay(rec *scriptrec.Recording) *scriptrec.Replay {
+	return scriptrec.NewReplay(rec).RepeatingReads(onlyReads)
+}
+
+// onlyReads reports whether a call is one the platform classifies as a read
+// (internal/toolwrite).
+func onlyReads(tool string, args map[string]any) bool {
+	decision := toolwrite.Classifier{}.Classify(tool, args)
+	return decision.Declared && !decision.Writes
+}
+
+// repeatedNotes says which reads a test's replay answered again, so a script
+// that began making a call per element is still noticed.
+func repeatedNotes(repeated []scriptrec.Repeated) []string {
+	notes := make([]string, 0, len(repeated))
+	for _, r := range repeated {
+		answers := "1 answer"
+		if r.Held != 1 {
+			answers = fmt.Sprintf("%d answers", r.Held)
+		}
+		notes = append(notes, fmt.Sprintf("%s was answered again with its last recorded answer, %s; the recording holds %s for it",
+			r.Call, times(r.Times), answers))
+	}
+	return notes
+}
+
+// times is n as a count of times: "once", "twice", "3 times".
+func times(n int) string {
+	switch n {
+	case 1:
+		return "once"
+	case 2:
+		return "twice"
+	}
+	return fmt.Sprintf("%d times", n)
 }
 
 // execution is one run of a source against a recording: the test entry
@@ -264,7 +308,7 @@ func execute(ctx context.Context, req Request, e execution) (*produced, *scriptr
 	opts := scriptrun.Options{
 		Source: req.Source, Name: req.Name,
 		RunID: h.RunID, FireTime: h.FireTime, Params: h.Params, State: h.State, Event: h.Event, RunURL: h.RunURL,
-		Environment: h.Environment, Variables: h.Variables,
+		Environment: h.Environment, Variables: h.Variables, EnvSet: &inputs.Override,
 		Caller: databaseCaller{Replay: replay, dbs: dbs}, Exporter: replay.Exporter(), Destinations: req.Destinations,
 		Live: live, MaxSteps: scriptrun.RunMaxSteps, Timeout: scriptrun.DraftTimeout,
 		MaxRows: h.MaxRows, MaxMemoryBytes: req.MaxMemoryBytes, Libraries: req.Libraries,

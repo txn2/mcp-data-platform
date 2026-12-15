@@ -37,7 +37,7 @@ one environment along.
 
 ## Agents work in dev, people use what was promoted
 
-`dev` is a site's working copy. Every publish, patch and in-place edit lands
+`dev` is where a site is changed. Every publish, patch and in-place edit lands
 there and nowhere else, whether a person or an agent makes it, and nothing
 anyone relies on is served from it. You change `dev`, review it at its address,
 and **promote** the exact release to an environment people use, such as `stage`
@@ -624,6 +624,17 @@ captures a minute for one person (`sites.captures_per_minute`), drawn one at a t
 capture (`manage_asset action=capture`, #2980) counts against the same ten and waits
 its turn on the same replica.
 
+A page at the platform's own address loads what a visitor's browser loads there
+(#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
+(`/endpoints/...`) are answered in process, with every write refused as above, and
+as no one: no cookie, API key or viewer token of the person capturing is sent, and an
+authenticated endpoint answers as it answers someone not signed in. The request carries
+the Origin a browser at the environment's address sends (`null` for an asset), so an
+endpoint's `allowed_origins` decide as they do for a visitor. Any other platform path
+(the portal, its API, sign-in) is not loaded, and its entry in `failed` says why in
+`reason`. A tile or a PDF still draws an embedded form as a card and runs none of its
+script.
+
 The page runs in a secure context (#3028): it is loaded at an `https` address that
 is answered in-process, as every other request it makes is, so `crypto.subtle`,
 `navigator.clipboard` and the other features a browser gives only a secure page are
@@ -668,6 +679,10 @@ A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 | `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
 | `format` | `png` (the default), `jpeg` or `webp` |
 | `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
+| `width`, `height` | A screen of any size, in place of `size` (#3075): `width` from 320 to 2,560 CSS pixels, `height` from 480 to 2,000 (a desktop's 800 when left out). A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
+| `keep_scroll` | `true` draws the screen where the steps left the page, after a click on a link to a section near its foot; by default the picture is the screen the page was at before the steps. `scroll_x` and `scroll_y` always say where the steps left it |
+| `loaded` | `true` lists the files the page loaded, each once with its status, at most 200 with a `total`, and the file each picture on the screen chose from its `srcset` (`images`, at most 50). Query values are left out and a reference's or signed address's token is shown as `…`, so no token reaches the answer, the audit row or a log |
+| `accessibility` | `true` runs the accessibility rules (axe-core 4.14.1, MPL-2.0) on the page as drawn, after the steps and the picture, at each size. Each problem gives its `rule`, `impact`, `help`, the number of `elements` and at most three CSS `selectors`; at most 100 problems, the most serious first, with `total` and `by_impact`. The rules run apart from the page's own scripts, so a Content-Security-Policy does not stop them, and no field's value is included. When they cannot run, `error` says so and the picture is still returned |
 | `steps` | At most ten things done on the page, in order, before the picture: `{"click": "#open-menu"}`, `{"wait_for": ".menu"}` (waits up to ten seconds for the element to be shown: laid out with a size and not hidden), `{"fill": "#search", "value": "orders"}`. Each is also written `{"action": "click", "selector": "#open-menu"}` |
 
 ```
@@ -682,6 +697,11 @@ repeated in an error. Steps run on a page the caller may already capture, with t
 same refusal of every write, so they reach nothing the capture did not.
 `manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
 asset, and the portal's Capture takes them as `POST .../capture` does.
+
+In the portal's **Capture**, **Size** offers **Width**, with a width and an optional
+height; **Also report** asks for the scroll position, the files loaded and the
+accessibility check. The problems are listed beside the picture, a tab for each size,
+their selectors shown as text.
 
 ## Response headers
 
@@ -711,10 +731,25 @@ carries:
 A release may set only `Content-Security-Policy`,
 `Content-Security-Policy-Report-Only`, `Permissions-Policy`,
 `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`,
-`Cross-Origin-Resource-Policy` and `X-Frame-Options`. Any other header (a cookie,
-caching, CORS), a value holding a control character, or a malformed line refuses
-the publish, naming the file and line. Where two blocks match a path, the later
-one's header replaces the earlier one's of the same name.
+`Cross-Origin-Resource-Policy`, `X-Frame-Options` and `Referrer-Policy`. Any
+other header (a cookie, caching, CORS), a value holding a control character, or
+a malformed line refuses the publish, naming the file and line. Where two blocks
+match a path, the later one's header replaces the earlier one's of the same name.
+
+A site's files carry `Referrer-Policy: strict-origin-when-cross-origin` unless
+their release declares one. A declared `Referrer-Policy` replaces that default
+for the paths it covers, so the answer carries exactly one; its value is one of
+the policies the standard defines (`no-referrer`, `no-referrer-when-downgrade`,
+`same-origin`, `origin`, `strict-origin`, `origin-when-cross-origin`,
+`strict-origin-when-cross-origin`, `unsafe-url`), or a comma-separated list of
+them as a fallback, and any other value refuses the publish:
+
+```
+/reset/*
+  Referrer-Policy: no-referrer
+```
+
+The value travels with the release, so promote and rollback carry it.
 
 A release that declares no framing rule is served with
 `Content-Security-Policy: frame-ancestors 'self'`, so nothing on another origin
@@ -1199,6 +1234,7 @@ site and release it started from.
 |---|---|---|
 | Start | **New branch** on the site's page | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
 | Compare | The branch's **Release** tab | `branch_check` |
+| Copy the original's changes | **Copy to branch**, **Remove from branch**, **Replace** or **Copy all** on the **Release** tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
 | Release | **Release into `<original>`** on the branch | `release_branch`, with `release` and `note` |
 | End without releasing | **Close branch** | `close_branch` |
 
@@ -1222,7 +1258,14 @@ what `prod` serves, or `dev` when nothing was promoted.
 - *Changes*: the files the original changed, added or removed since the branch
   started, and for each whether the branch changed it too, left it as it was, or does not
   have it. Releasing replaces these files with the branch's, so copy any change worth
-  keeping into the branch first. Work in the original's `dev` that is not promoted is
+  keeping into the branch first: `branch_copy` (#3083) puts the original's current
+  version of the files named in `paths`, or of every file the branch left unchanged with
+  `all_unchanged`, into the branch's `dev` as one release, and removes the ones the
+  original removed. A file the branch changed too is refused unless `replace` is sent,
+  and a path the original did not change is refused with nothing written. It needs
+  manage access to both sites and writes only to the branch's `dev`. An open branch's
+  page lists its steps: a release of its own, the original's changes not carried over,
+  the missing pages, the release into the original and the promote there. Work in the original's `dev` that is not promoted is
   named and not compared.
 - *Missing pages*: the pages the original serves that the branch has no page or
   redirect for, each with a redirect suggested. **Add redirects** publishes them
@@ -1397,7 +1440,7 @@ created, placed by `after`. The domain is **private** unless the
 request asks for public, which only the owner or an administrator can; on an
 environment that requires approval, someone who is not an administrator adds it
 private and the request to make it public goes to Approvals. `dev` cannot have a
-domain: it is the working copy, not an address people rely on. Only an
+domain: it is where changes are made, not an address people rely on. Only an
 administrator maps a hostname to an application, whose domain answers by the
 application's own rules and has no public setting.
 
@@ -1453,6 +1496,7 @@ is left out.
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty` |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
+| `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
 | `release_branch` | Releases a branch into its original's `dev`: `release` (default the one the branch's `dev` serves) and `note`. The branch is read-only after |
 | `close_branch` | Ends a branch without releasing it. It is read-only after, and the original is not changed |
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
@@ -1464,7 +1508,7 @@ is left out.
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -1481,7 +1525,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?}`: the page drawn, with `image` as a `data:` URL, and `pictures`, each with its own `image`, when there are several |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, and `pictures`, each with its own `image`, when there are several |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/capture-account` | The application account the caller's captures are drawn as (#3006): `{needed, confirmed, email, name, issuer, confirmed_at?, signed_in, address}`, `address` being where to sign in and confirm it |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}/capture-account` | Forgets the account the caller confirmed |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
@@ -1502,6 +1546,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
 | `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
+| `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
 | `POST /api/v1/portal/sites/{site}/branch/redirects` | `{redirects: [{page, to}]}`, at most 500: publishes them into the branch's `dev` |
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
 | `POST /api/v1/portal/sites/{site}/branch/release` | `{release?, note?}`: releases the branch into its original's `dev` |

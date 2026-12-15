@@ -92,5 +92,7 @@ private can then take that long to show.
    visitor wants is there.
 3. Look at what loads: under 100 KB of script, under 500 KB in all for the first
    screen, no image wider than twice what it is drawn at.
-4. After it is live, `manage_site get` gives the last day's `traffic`: p95 in
+4. Before it goes public, the rest of what a finished site needs is on
+   mcp:knowledge_page:platform-site-launch-checklist.
+5. After it is live, `manage_site get` gives the last day's `traffic`: p95 in
    milliseconds, and how much was answered from memory.

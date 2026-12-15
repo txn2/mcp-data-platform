@@ -33,7 +33,8 @@ type Header struct {
 // The headers a release may set. Each is a policy the site's own pages are
 // held to, and none of them can reach another origin, a cookie, a cache or
 // the platform's own answers: Set-Cookie, Cache-Control, the CORS headers and
-// everything else stay the platform's.
+// everything else stay the platform's. Referrer-Policy replaces the default
+// the gateway sends with a site's files (#3079).
 var allowedHeaders = []string{
 	"Content-Security-Policy",
 	"Content-Security-Policy-Report-Only",
@@ -42,6 +43,34 @@ var allowedHeaders = []string{
 	"Cross-Origin-Embedder-Policy",
 	"Cross-Origin-Resource-Policy",
 	"X-Frame-Options",
+	HeaderReferrerPolicy,
+}
+
+// HeaderReferrerPolicy is the one header a release sets in place of a default
+// the platform sends with a site's files.
+const HeaderReferrerPolicy = "Referrer-Policy"
+
+// ReferrerPolicyDefault is the Referrer-Policy a site's files carry when their
+// release declares none.
+const ReferrerPolicyDefault = "strict-origin-when-cross-origin"
+
+// referrerPolicies are the values the Referrer Policy standard defines.
+var referrerPolicies = []string{
+	"no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin",
+	"origin-when-cross-origin", ReferrerPolicyDefault, "unsafe-url",
+}
+
+// checkReferrerPolicy refuses a Referrer-Policy value that is not one of the
+// standard's policies or a comma-separated list of them, the last a browser
+// knows being the one it uses.
+func checkReferrerPolicy(value string) error {
+	for part := range strings.SplitSeq(value, ",") {
+		if !slices.Contains(referrerPolicies, strings.TrimSpace(part)) {
+			return fmt.Errorf("the value of %s holds %q, which is not a referrer policy; use one of %s, or several separated by commas",
+				HeaderReferrerPolicy, strings.TrimSpace(part), strings.Join(referrerPolicies, ", "))
+		}
+	}
+	return nil
 }
 
 // HeaderNames is the headers a release's _headers file may set, as a refusal
@@ -140,6 +169,10 @@ func parseHeader(line string) (Header, error) {
 		return Header{}, fmt.Errorf("the value of %s holds a control character", canonical)
 	case len(value) > maxHeaderValue:
 		return Header{}, fmt.Errorf("the value of %s is longer than %d bytes", canonical, maxHeaderValue)
+	case canonical == HeaderReferrerPolicy:
+		if err := checkReferrerPolicy(value); err != nil {
+			return Header{}, err
+		}
 	}
 	return Header{Name: canonical, Value: value}, nil
 }

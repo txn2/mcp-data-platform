@@ -3,3 +3,6 @@
 # not UTF-8, which the diff-scoped gates read as text.
 *.pbf binary
 *.pmtiles binary
+
+# axe-core (#3076) is a vendored, minified file: no diff-scoped gate reads it.
+internal/headless/axe/axe.min.js -diff linguist-vendored

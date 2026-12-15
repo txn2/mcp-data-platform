@@ -62,6 +62,12 @@ type Writer struct {
 	unregistered func(uri string)
 }
 
+// DeleteRecorder audits a managed resource deleted and who deleted it, one
+// event per file (#3081).
+type DeleteRecorder interface {
+	RecordDelete(ctx context.Context, res *resource.Resource, by resource.Claims)
+}
+
 // Deps is what a writer is assembled from: the record store, the blob client
 // the content lives in, and the callback that tells connected clients the
 // resource list moved.
@@ -80,6 +86,8 @@ type Deps struct {
 	Producers producedby.Store
 	// Moves records a file refiled (#2946). Nil records nothing.
 	Moves resource.MoveRecorder
+	// Deletes records each file deleted (#3081). Nil records nothing.
+	Deletes DeleteRecorder
 	// IndexPolicy decides how a written file is indexed (#2111). Nil applies
 	// the built-in rules alone.
 	IndexPolicy *indexpolicy.Resolver
@@ -110,7 +118,7 @@ func New(d Deps) *Writer {
 			MaxVersions: d.MaxVersions,
 			Producers:   d.Producers,
 			IndexPolicy: d.IndexPolicy,
-			Folders:     folders, MoveRecorder: d.Moves,
+			Folders:     folders, MoveRecorder: d.Moves, DeleteRecorder: d.Deletes,
 		},
 		registered:   d.Registered,
 		unregistered: d.Unregistered,

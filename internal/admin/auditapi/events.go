@@ -58,7 +58,7 @@ type auditFiltersResponse struct {
 	ToolkitKinds []string          `json:"toolkit_kinds" example:"api,trino,s3,memory"`
 	Sources      []string          `json:"sources" example:"mcp,rest,admin"`
 	Connections  []string          `json:"connections" example:"warehouse,crm-api"`
-	EventKinds   []string          `json:"event_kinds" example:"admin,mcp_tool_call,apigateway_invoke,prompt_serve,resource_read,resource_move,script_run,endpoint_request,form_decrypt"`
+	EventKinds   []string          `json:"event_kinds" example:"admin,mcp_tool_call,apigateway_invoke,prompt_serve,resource_read,resource_move,resource_delete,script_run,endpoint_request,form_decrypt"`
 	UserLabels   map[string]string `json:"user_labels,omitempty"`
 }
 
@@ -90,7 +90,7 @@ const (
 // @Param        toolkit_kind  query  string  false  "Filter by toolkit kind (e.g. api, trino, s3, memory)"
 // @Param        connection    query  string  false  "Filter by connection, by its exact name"
 // @Param        source        query  string  false  "Filter by event source (e.g. mcp)"
-// @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
+// @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
 // @Param        session_id    query  string  false  "Filter by MCP session ID"
 // @Param        success       query  boolean false  "Filter by success/failure"
 // @Param        search        query  string  false  "Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose"
@@ -282,7 +282,7 @@ func (h *handler) getAuditEvent(w http.ResponseWriter, r *http.Request) {
 // @Param        tool_name     query  string  false  "Filter by tool name"
 // @Param        toolkit_kind  query  string  false  "Filter by toolkit kind"
 // @Param        source        query  string  false  "Filter by event source"
-// @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
+// @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
 // @Param        start_time    query  string  false  "Events after this time (RFC 3339)"
 // @Param        end_time      query  string  false  "Events before this time (RFC 3339)"
 // @Success      200  {object}  auditStatsResponse

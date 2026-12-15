@@ -775,7 +775,7 @@ mcp:knowledge_page:platform-applications. The endpoints, events and schedule
 then run the pinned versions, the release moves `store-web`'s `prod` to the
 release the environment before it serves (its `dev` here), and a change is
 tested and released as a whole. Add a `stage` between `dev` and `prod` and a
-release ships what was promoted to `stage`, not the working copy in `dev`.
+release ships what was promoted to `stage`, not what is being changed in `dev`.
 
 To test the shop on its own data before visitors see it, give the
 application a `dev` environment too (`add_environment environment=dev`):

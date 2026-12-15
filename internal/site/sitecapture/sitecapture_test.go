@@ -103,7 +103,7 @@ func TestCapture_IsDrawnAsThePersonAskingWithWritesRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"news", "dev", "/", "desktop"}, []string{got.Site, got.Environment, got.Path, got.Size})
 	assert.Equal(t, &epform.Viewer{UserID: "sub-pat", Email: pat.Email, Persona: pat.Persona, Roles: []string{"analyst"}}, f.viewers[0])
-	assert.Equal(t, tilepage.View{Address: "/", Width: 1280, Height: 800}, f.views[0])
+	assert.Equal(t, tilepage.View{Address: "/", Width: 1280, Height: 800, Origin: "https://news--dev.pages.example"}, f.views[0])
 	assert.True(t, f.routes[0].Private)
 	assert.Empty(t, f.routes[0].Status.Status, "someone who manages the site sees the release of an environment that is offline")
 
@@ -314,7 +314,9 @@ func TestCapture_EachSizeIsAPicture(t *testing.T) {
 	got, err := s.Capture(as("x"), pat, Request{Sizes: []string{SizePhone, SizeTablet, SizeDesktop, SizePhone}})
 	require.NoError(t, err)
 	assert.Equal(t, []tilepage.View{
-		{Address: "/", Width: 390, Height: 844, Phone: true}, {Address: "/", Width: 820, Height: 1180, Phone: true}, {Address: "/", Width: 1280, Height: 800},
+		{Address: "/", Width: 390, Height: 844, Phone: true, Origin: "https://news--dev.pages.example"},
+		{Address: "/", Width: 820, Height: 1180, Phone: true, Origin: "https://news--dev.pages.example"},
+		{Address: "/", Width: 1280, Height: 800, Origin: "https://news--dev.pages.example"},
 	}, f.views)
 	require.Len(t, got.Pictures, 3)
 	assert.Equal(t, []string{SizePhone, SizeTablet, SizeDesktop}, []string{got.Pictures[0].Size, got.Pictures[1].Size, got.Pictures[2].Size})
@@ -337,4 +339,15 @@ func TestCapture_EachSizeIsAPicture(t *testing.T) {
 	}
 	_, err = s.Capture(as("x"), pat, Request{})
 	require.Error(t, err)
+}
+
+// A size's failed files join the others': an entry another size listed is
+// kept once, and entries alike within one size, other requests with their
+// query values blanked, are each kept (#3075).
+func TestMergeFailed_KeepsEachRequestOfOneSize(t *testing.T) {
+	a := headless.FailedFile{URL: "/endpoints/e/?how=", Status: 500, Reason: "refused"}
+	b := headless.FailedFile{URL: "/img/x.png", Status: 404}
+	got := mergeFailed([]headless.FailedFile{}, []headless.FailedFile{a, a, b})
+	got = mergeFailed(got, []headless.FailedFile{a, b, b})
+	assert.Equal(t, []headless.FailedFile{a, a, b, b}, got)
 }

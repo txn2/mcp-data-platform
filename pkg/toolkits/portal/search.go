@@ -52,6 +52,11 @@ func (t *Toolkit) handleSearch(ctx context.Context, input manageAssetInput) (*mc
 		), nil, nil
 	}
 
+	starredBy, denial := starredFilter(ctx, input)
+	if denial != nil {
+		return denial, nil, nil
+	}
+
 	emb := embedding.EmbedForSearch(ctx, t.embedder, query)
 	ranking := rankingLexical
 	if len(emb) > 0 {
@@ -62,7 +67,7 @@ func (t *Toolkit) handleSearch(ctx context.Context, input manageAssetInput) (*mc
 	// name, all by default; a managed-script run ranks what it produced.
 	if reach := callerReach(ctx, input.Scope, portaldomain.ScopeAll); reach != nil {
 		if rs, ok := t.assetStore.(portaldomain.ReachSearcher); ok {
-			return t.searchReach(ctx, rs, input, reachSearch{query: query, emb: emb, reach: reach, ranking: ranking})
+			return t.searchReach(ctx, rs, input, reachSearch{query: query, emb: emb, reach: reach, ranking: ranking, starredBy: starredBy})
 		}
 	}
 
@@ -93,6 +98,9 @@ type reachSearch struct {
 	emb     []float32
 	reach   *portaldomain.Reach
 	ranking string
+	// starredBy is the caller's own library key when the call sent
+	// starred: true (#3073).
+	starredBy string
 }
 
 // searchReach ranks a person's reach with the filters the call names, one page
@@ -107,6 +115,7 @@ func (*Toolkit) searchReach(ctx context.Context, rs portaldomain.ReachSearcher, 
 		ContentType: input.ContentType,
 		Tags:        input.Tags,
 		Owners:      portaldomain.NormalizeOwners(input.Owners),
+		StarredBy:   q.starredBy,
 		Limit:       limit,
 		Offset:      offset,
 	})

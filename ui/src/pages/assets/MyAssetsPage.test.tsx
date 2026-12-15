@@ -516,3 +516,69 @@ describe("MyAssetsPage: bulk selection (#2507)", () => {
     expect(screen.getByRole("button", { name: "Select all 120 matching" })).toBeInTheDocument();
   });
 });
+
+describe("MyAssetsPage: the Starred filter (#3073)", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/assets"));
+
+  function listing(rows: ReturnType<typeof makeAsset>[], starred: string[]) {
+    mockUseAssets.mockReturnValue({
+      data: { data: rows, total: rows.length, limit: 50, offset: 0, share_summaries: {}, starred },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useInfiniteAssets>);
+  }
+
+  it("sends starred to the server and the facets, and keeps it in the address", () => {
+    listing([makeAsset()], ["a1"]);
+    render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+    expect(lastRequestedParams()).not.toHaveProperty("starred");
+
+    fireEvent.click(within(screen.getByTestId("starred-only")).getByRole("checkbox"));
+    expect(lastRequestedParams()).toMatchObject({ starred: true });
+    expect(mockUseFacets).toHaveBeenLastCalledWith(expect.objectContaining({ starred: true }));
+    expect(window.location.search).toBe("?starred=1");
+
+    fireEvent.click(within(screen.getByTestId("starred-only")).getByRole("checkbox"));
+    expect(lastRequestedParams()).not.toHaveProperty("starred");
+    expect(window.location.search).toBe("");
+  });
+
+  it("opens with the filter on from ?starred=1", () => {
+    window.history.replaceState(null, "", "/assets?starred=1");
+    listing([makeAsset()], ["a1"]);
+    render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+    expect(lastRequestedParams()).toMatchObject({ starred: true });
+    expect(within(screen.getByTestId("starred-only")).getByRole("checkbox")).toBeChecked();
+  });
+
+  it("marks each table row with the star the listing reported", () => {
+    window.localStorage.setItem("asset-view-mode", "table");
+    listing([makeAsset({ id: "a1", name: "Starred one" }), makeAsset({ id: "a2", name: "Plain one" })], ["a1"]);
+    render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+    const rows = screen.getAllByRole("row");
+    const starredRow = rows.find((r) => within(r).queryByText("Starred one"))!;
+    const plainRow = rows.find((r) => within(r).queryByText("Plain one"))!;
+    expect(within(starredRow).getByRole("button", { name: "Remove from favorites" })).toBeInTheDocument();
+    expect(within(plainRow).getByRole("button", { name: "Add to favorites" })).toBeInTheDocument();
+  });
+
+  it("says what to do when nothing is starred, and clears the filter", () => {
+    window.history.replaceState(null, "", "/assets?starred=1");
+    listing([], []);
+    render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+    expect(screen.getByText("No starred assets match")).toBeInTheDocument();
+    expect(screen.getByText("Star an asset to find it here, or clear the filter.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Starred" }));
+    expect(lastRequestedParams()).not.toHaveProperty("starred");
+    expect(window.location.search).toBe("");
+  });
+
+  it("offers to clear every filter when another one is on too", () => {
+    window.history.replaceState(null, "", "/assets?starred=1");
+    listing([], []);
+    render(<MyAssetsPage onNavigate={vi.fn()} />, { wrapper });
+    fireEvent.click(within(screen.getByTestId("verified-only")).getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(lastRequestedParams()).not.toHaveProperty("starred");
+    expect(lastRequestedParams()).not.toHaveProperty("verified");
+  });
+});

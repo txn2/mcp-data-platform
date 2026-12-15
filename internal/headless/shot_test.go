@@ -166,7 +166,7 @@ func TestDrawn_ReportsThePageAndWhatItDidNotGet(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status, "the page's own last answer, never a frame's")
 	require.Len(t, failed, 4)
 	assert.Equal(t, []FailedFile{
-		{URL: "/frame", Status: http.StatusForbidden}, {URL: "/team.jpg?v=1", Status: http.StatusNotFound}, {URL: "http://10.0.0.1/x.js", Reason: "refused"},
+		{URL: "/frame", Status: http.StatusForbidden}, {URL: "/team.jpg?v=", Status: http.StatusNotFound}, {URL: "http://10.0.0.1/x.js", Reason: "refused"},
 	}, failed[:3])
 	assert.LessOrEqual(t, len(failed[3].URL), maxFailedURL+3)
 	for i := range maxFailed * 2 {
@@ -207,7 +207,7 @@ func TestShot_AnAddressIsAnsweredByFiles(t *testing.T) {
 	slices.Sort(targets)
 	assert.Equal(t, []string{"/", "/x.png?v=2"}, targets)
 	assert.Equal(t, http.StatusOK, got.Status)
-	assert.Equal(t, []FailedFile{{URL: "/x.png?v=2", Status: http.StatusNotFound}}, got.Failed)
+	assert.Equal(t, []FailedFile{{URL: "/x.png?v=", Status: http.StatusNotFound}}, got.Failed)
 }
 
 // TestShot_AFragmentIsLoadedButNeverAsked holds #3005: a page loaded at an
@@ -294,4 +294,21 @@ func TestDrawn_AFailedFileCarriesItsReason(t *testing.T) {
 	d.answered("s", "2", http.StatusOK, "")
 	_, failed := d.report()
 	assert.Equal(t, []FailedFile{{URL: "/endpoints/a", Status: http.StatusInternalServerError, Reason: "why"}}, failed)
+}
+
+// Two requests to one path with other query values are two failures, each
+// listed with its values blanked (#3075): blanking never folds them into one.
+func TestDrawn_TwoQueriesOfOnePathAreTwoFailures(t *testing.T) {
+	d := &drawn{asks: map[pausedAt]ask{}, seen: map[string]bool{}, failed: []FailedFile{}}
+	for id, q := range map[string]string{"1": "post", "2": "header"} {
+		p := pausedRequest{RequestID: id, ResourceType: "Fetch", FrameID: "f"}
+		p.Request.URL = "https://own/endpoints/a/?how=" + q
+		d.asked("s", p, "own")
+	}
+	d.answered("s", "1", http.StatusInternalServerError, "refused")
+	d.answered("s", "2", http.StatusInternalServerError, "refused")
+	d.answered("s", "1", http.StatusInternalServerError, "refused")
+	_, failed := d.report()
+	want := FailedFile{URL: "/endpoints/a/?how=", Status: http.StatusInternalServerError, Reason: "refused"}
+	assert.Equal(t, []FailedFile{want, want}, failed)
 }

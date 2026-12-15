@@ -80,7 +80,15 @@ export function flattenPages<T>(
       ...list.map((p) => p.share_summaries ?? {}),
     ),
     permissions: Object.assign({}, ...list.map((p) => p.permissions ?? {})),
+    ...starredOf(list),
   };
+}
+
+// starredOf is the union of the pages' starred ids (#3073), left out when no
+// page reports stars, as a list that never carries them.
+function starredOf<T>(list: PaginatedResponse<T>[]): Pick<PaginatedResponse<T>, "starred"> {
+  if (!list.some((p) => p.starred)) return {};
+  return { starred: [...new Set(list.flatMap((p) => p.starred ?? []))] };
 }
 
 // useInfiniteResult adapts a TanStack infinite query into the flattened

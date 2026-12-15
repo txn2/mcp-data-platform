@@ -150,8 +150,9 @@ type Page struct {
 	// the public fetch are asked: a page's frame the platform draws in place
 	// of loading it, such as an embedded form whose own page would run the
 	// form's script (#2431). own reports whether u is on the page's own
-	// origin. It is never asked for the document itself.
-	Substitute func(u *url.URL, own bool) (File, bool)
+	// origin, and header is the request's headers as the page sent them. It
+	// is never asked for the document itself, and only for a read.
+	Substitute func(u *url.URL, own bool, header http.Header) (File, bool)
 	// Ready is a JavaScript expression evaluating to a Promise that resolves
 	// to "" once the page is drawn, or to the reason it cannot be.
 	Ready string
@@ -200,6 +201,15 @@ type Page struct {
 	// Quality is a lossy format's, 1 to 100 (80 when zero).
 	Format  string
 	Quality int
+	// KeepScroll draws a Shot's screen where the page is once its Steps are
+	// done, in place of where it was before them (#3075).
+	KeepScroll bool
+	// ListLoaded has a Shot list every file the page loaded and the file each
+	// image on the screen chose (#3075).
+	ListLoaded bool
+	// Accessibility has a Shot run the accessibility rule set on the page,
+	// once its picture is taken (#3076).
+	Accessibility bool
 }
 
 // ErrIncomplete marks a render whose document named a public file it needs
@@ -276,6 +286,8 @@ type render struct {
 	// changed is signaled whenever a request starts or is answered, so a
 	// quiet wait wakes on the change rather than polling for it.
 	changed chan struct{}
+	// left is where the page's steps left it scrolled, nil before any ran.
+	left *[2]float64
 }
 
 // Render draws p and returns the screenshot as a PNG.
@@ -542,7 +554,7 @@ func (rs *render) awaitReady(ctx context.Context, session string) error {
 		} `json:"exceptionDetails"`
 	}
 	err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{
-		keyExpression: rs.page.Ready, "awaitPromise": true, keyReturnByValue: true,
+		keyExpression: rs.page.Ready, keyAwaitPromise: true, keyReturnByValue: true,
 	}, &res)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -768,4 +780,12 @@ func (rs *render) arm(m message) {
 		rs.addFrame(p.SessionID)
 	}
 	_ = rs.c.call(ctx, p.SessionID, "Runtime.runIfWaitingForDebugger", nil, nil) //nolint:errcheck // a child that is not waiting has nothing to release
+}
+
+// IsPageOrigin reports whether origin is the origin a drawn page is loaded
+// at, which is what the page's own requests carry as their Origin header
+// (#3074): never a real host's.
+func IsPageOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && u.Scheme == schemeHTTPS && u.Path == "" && strings.HasSuffix(u.Hostname(), originSuffix)
 }

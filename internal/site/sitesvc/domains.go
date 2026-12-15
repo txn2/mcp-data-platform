@@ -143,7 +143,7 @@ func (s *Service) domainTarget(ctx context.Context, actor Actor, d *site.Domain,
 	}
 	req.Environment, _ = site.CanonicalEnvironment(req.Environment)
 	if req.Environment == site.EnvDev {
-		return nil, refused("dev is the working copy and cannot have a domain: add the domain to the environment people use, and promote dev's release to it")
+		return nil, refused("dev is where changes are made and cannot have a domain: add the domain to the environment people use, and promote dev's release to it")
 	}
 	if err := s.unclaimed(ctx, d.Hostname); err != nil {
 		return nil, err

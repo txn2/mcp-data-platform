@@ -866,6 +866,7 @@ type paginatedResponse struct {
 // @Param        metadata.key  query  string   false  "Filter by a metadata value, as metadata.<key>=<value>; several are ANDed"
 // @Param        status        query  string   false  "Filter by status, or none for assets without one"  Enums(draft, published, deprecated, none)
 // @Param        verified      query  boolean  false  "Only assets carrying an unexpired verification"
+// @Param        starred       query  boolean  false  "Only the assets the caller starred"
 // @Param        content_types      query  []string false  "Keep assets of any of these content types (#2505)"  collectionFormat(multi)
 // @Param        collection         query  string   false  "Keep assets in this collection; a collection the caller cannot open matches nothing"
 // @Param        created_from       query  string   false  "Created at or after (RFC 3339 or YYYY-MM-DD)"
@@ -878,7 +879,7 @@ type paginatedResponse struct {
 // @Param        offset        query  integer  false  "Offset for pagination (default: 0)"
 // @Param        sort          query  string   false  "Sort column (default: updated_at)"  Enums(updated_at, created_at, name, size_bytes)
 // @Param        dir           query  string   false  "Sort direction (default: desc)"     Enums(asc, desc)
-// @Success      200  {object}  paginatedResponse
+// @Success      200  {object}  reachapi.AssetPage
 // @Failure      401  {object}  problemDetail
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
@@ -896,7 +897,7 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request) {
 	// route's. A reach naming nobody matches nothing.
 	reach := reachapi.Reach(r, user, portaldomain.ScopeMine)
 	if !reach.Identified() {
-		writeJSON(w, http.StatusOK, paginatedResponse{Data: []Asset{}, Total: 0, Limit: defaultLimit})
+		writeJSON(w, http.StatusOK, reachapi.NewAssetPage([]Asset{}, 0, defaultLimit, 0, reachapi.Rows{}))
 		return
 	}
 
@@ -906,6 +907,7 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request) {
 		Reach:       reach,
 		Status:      status,
 		Verified:    verified,
+		StarredBy:   reachapi.StarredBy(r, user),
 		Owners:      reachapi.Owners(r),
 		ContentType: r.URL.Query().Get("content_type"),
 		Tags:        r.URL.Query()["tag"],
@@ -928,11 +930,7 @@ func (h *Handler) listAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows := h.reach.DescribeAssets(r.Context(), assets, reach, user)
-	writeJSON(w, http.StatusOK, paginatedResponse{
-		Data: assets, Total: total,
-		Limit: filter.EffectiveLimit(), Offset: filter.Offset,
-		ShareSummaries: rows.Summaries, Permissions: rows.Permissions,
-	})
+	writeJSON(w, http.StatusOK, reachapi.NewAssetPage(assets, total, filter.EffectiveLimit(), filter.Offset, rows))
 }
 
 // maxMetadataFilters bounds how many metadata.<key> values one listing names.

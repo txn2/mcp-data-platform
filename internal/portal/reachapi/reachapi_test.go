@@ -79,7 +79,7 @@ func TestSearchRefusalsAndResults(t *testing.T) {
 
 	w := serve(h.searchAssets, caller, "/x?q=rev&scope=shared&limit=bad&offset=-3")
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"data":[],"total":0,"limit":20,"offset":0}`, w.Body.String())
+	assert.JSONEq(t, `{"data":[],"total":0,"limit":20,"offset":0,"starred":[]}`, w.Body.String())
 	assert.Equal(t, portaldomain.ScopeShared, store.got.Reach.Scope)
 	assert.Nil(t, store.got.Embedding, "no embedder ranks lexically")
 

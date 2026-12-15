@@ -219,6 +219,9 @@ type manageAssetInput struct {
 	// have one of.
 	Scope  string   `json:"scope,omitempty"`
 	Owners []string `json:"owners,omitempty"`
+	// Starred narrows list and search to the assets the caller starred
+	// (#3073), read from the caller's own stars only.
+	Starred bool `json:"starred,omitempty"`
 	// MaxVersions caps how many versions the asset keeps (update action).
 	// Absent leaves the setting alone, null returns the asset to the
 	// deployment default, 0 keeps every version, N keeps the newest N.
@@ -1185,6 +1188,11 @@ func (t *Toolkit) handleList(ctx context.Context, input manageAssetInput) (*mcp.
 	if reach := callerReach(ctx, input.Scope, portaldomain.ScopeMine); reach != nil {
 		filter.Owner, filter.Reach = portaldomain.AssetOwner{}, reach
 	}
+	starredBy, denial := starredFilter(ctx, input)
+	if denial != nil {
+		return denial, nil, nil
+	}
+	filter.StarredBy = starredBy
 	ids, narrows, err := input.IDs(ctx, linkfilter.KindAsset)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil

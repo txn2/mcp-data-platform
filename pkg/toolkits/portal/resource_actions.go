@@ -111,6 +111,11 @@ type manageResourceInput struct {
 	IfExists string `json:"if_exists,omitempty"`
 	// Force deletes past the things still pointing at the file.
 	Force bool `json:"force,omitempty"`
+	// References and Filenames name several files for one delete (#3081):
+	// references or mcp:// addresses, or filenames in the folder scope and
+	// path name.
+	References []string `json:"references,omitempty"`
+	Filenames  []string `json:"filenames,omitempty"`
 	// Members is the glob an extract selects archive members with.
 	Members string `json:"members,omitempty"`
 	// FromBucket is a bucket prefix an extract writes out in place of an

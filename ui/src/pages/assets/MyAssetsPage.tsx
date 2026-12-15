@@ -19,6 +19,7 @@ import { AssetGrid } from "./browse/AssetGrid";
 import { AssetsEmpty } from "./browse/AssetsEmpty";
 import { AssetTable } from "./browse/AssetTable";
 import { useAssetBrowse } from "./browse/useAssetBrowse";
+import { useStarredParam } from "./browse/starredParam";
 import { AssetBulk, rowSelection, type RowSelection } from "./browse/bulk/AssetBulk";
 import { useAssetSelection } from "./browse/bulk/selection";
 import { SaveAsView } from "@/pages/views/SaveAsView";
@@ -40,11 +41,12 @@ export function MyAssetsPage({ onNavigate }: Props) {
   const [owners, setOwners] = useState<string[]>([]);
   const [status, setStatus] = useState<AssetStatusFilter | "">("");
   const [verified, setVerified] = useState(false);
+  const [starred, setStarred] = useStarredParam();
   const [sort, setSort] = useState<ListSort<AssetSortKey>>(DEFAULT_ASSET_SORT);
   const [viewMode, setViewMode] = useState<ViewMode>(getStoredViewMode);
   const [previewing, setPreviewing] = useState<Previewing | null>(null);
 
-  const browse = useAssetBrowse({ scope, search, contentType, tag, owners, sort, status: status || undefined, verified });
+  const browse = useAssetBrowse({ scope, search, contentType, tag, owners, sort, status: status || undefined, verified, starred });
   const selection = useAssetSelection();
   const projects = useProjectListing("asset", browse.displayItems.map((i) => i.asset.id));
 
@@ -56,6 +58,16 @@ export function MyAssetsPage({ onNavigate }: Props) {
   function changeScope(next: Scope) {
     setScope(next);
     storeScope(next);
+  }
+
+  function clearFilters() {
+    setStarred(false);
+    setSearch("");
+    setContentType("");
+    setTag("");
+    setOwners([]);
+    setStatus("");
+    setVerified(false);
   }
 
   return (
@@ -81,6 +93,8 @@ export function MyAssetsPage({ onNavigate }: Props) {
         onProjectChange={projects.setParam}
         verified={verified}
         onVerifiedChange={setVerified}
+        starred={starred}
+        onStarredChange={setStarred}
         sort={sort}
         onSortChange={setSort}
         // Relevance ranking, not a column, decides the order of a search.
@@ -108,6 +122,7 @@ export function MyAssetsPage({ onNavigate }: Props) {
         browse={{ ...browse, displayItems: browse.displayItems.filter((i) => projects.keep(i.asset.id)) }}
         selection={rowSelection(selection, browse.displayItems)}
         scope={scope}
+        starredEmpty={starredEmptyState(starred, [search, contentType, tag, owners.length, status, verified], clearFilters)}
         viewMode={viewMode}
         isDark={isDark}
         sort={sort}
@@ -145,6 +160,11 @@ export function MyAssetsPage({ onNavigate }: Props) {
   );
 }
 
+/** What the list says when Starred finds nothing: whether another filter is on too, and how to clear them all. */
+function starredEmptyState(starred: boolean, others: unknown[], onClear: () => void) {
+  return starred ? { otherFilters: others.some(Boolean), onClear } : undefined;
+}
+
 type BrowseResult = ReturnType<typeof useAssetBrowse>;
 
 /** The list itself: loading, empty for one of several reasons, or the rows. */
@@ -152,6 +172,7 @@ function Results({
   browse,
   selection,
   scope,
+  starredEmpty,
   viewMode,
   isDark,
   sort,
@@ -162,6 +183,8 @@ function Results({
   browse: BrowseResult;
   selection: RowSelection;
   scope: Scope;
+  /** Set while the Starred filter is on (#3073). */
+  starredEmpty?: { onClear: () => void; otherFilters: boolean };
   viewMode: ViewMode;
   isDark: boolean;
   sort: ListSort<AssetSortKey>;
@@ -178,7 +201,7 @@ function Results({
   }
 
   if (browse.displayItems.length === 0) {
-    return <AssetsEmpty scope={scope} searching={browse.searching} query={browse.query} />;
+    return <AssetsEmpty scope={scope} searching={browse.searching} query={browse.query} starred={starredEmpty} />;
   }
 
   return viewMode === "grid" ? (

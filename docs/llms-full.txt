@@ -1294,7 +1294,7 @@ Every tool call produces one row in `audit_logs` with these fields:
 | `success` | BOOLEAN | `true` if tool handler succeeded. |
 | `error_message` | TEXT | Error description if `success` is `false`. |
 | `error_category` | VARCHAR(64) | The bounded class of a failed call: a platform error category (`authentication_failed`, `authorization_denied`, `search_required`, `rate_limited`, `user_declined`, `client_input`, ...) or an upstream outcome (`upstream_4xx`, ...). Empty on a success, `NULL` before the column existed. A refused call is audited and this names the refusal (#1892). |
-| `event_kind` | VARCHAR(64) | High-level category: `mcp_tool_call` and `apigateway_invoke` for tool calls, plus `prompt_serve`, `resource_read`, `resource_move`, `script_run` and `admin`. See [Event kind](#event-kind). |
+| `event_kind` | VARCHAR(64) | High-level category: `mcp_tool_call` and `apigateway_invoke` for tool calls, plus `prompt_serve`, `resource_read`, `resource_move`, `resource_delete`, `script_run` and `admin`. See [Event kind](#event-kind). |
 | `created_date` | DATE | Partition key derived from `timestamp`. |
 
 ## Sessions read back from the log
@@ -1356,6 +1356,7 @@ The `event_kind` field separates the classes of audited activity that share the 
 | `prompt_serve` | A database prompt served to an agent (`prompts/get`, or a resolved `manage_prompt use`). |
 | `resource_read` | A managed resource's content served through one of four doors, named by `surface`: `mcp_read`, `fetch`, `rest_download`, or `portal_preview`. |
 | `resource_move` | A managed resource refiled in another library; carries the scope, scope id and URI on both sides. |
+| `resource_delete` | A managed resource deleted, one row per file however many one call named; carries `resource_id`, `display_name`, `scope`, `scope_id` and `resource_uri`. |
 | `script_run` | One execution of an approved managed script, written by the run worker when the run finishes; carries the run id as its `session_id`. |
 | `admin` | An administrative act against somebody else's object; today, an administrator transferring a managed script to another owner. |
 
@@ -2317,7 +2318,9 @@ Manages a file in the managed resource library. A managed resource is the only k
 | `reference` | string | Conditional | - | `mcp:resource:<id>`, the reference a search hit, a fetch document, or a create carries. Required for `replace_content`, and for `extract`, where it names the archive; for `get` and `delete` it is the alternative to naming the address |
 | `if_exists` | string | No | `fail` | What a `create`, an `extract` or a PUT to an `upload_link` does when an address already holds a file: `fail` refuses it, `replace` records the next version of what is there. For `upload_link` it is chosen when the link is issued |
 | `members` | string | No | every file | For `extract`: a glob. A pattern with no slash (`*.csv`) matches a member's file name wherever it is filed; one with a slash matches the member's whole cleaned path |
-| `force` | boolean | No | false | Delete a file even though something still points at it |
+| `force` | boolean | No | false | Delete a file even though something still points at it; with `references` or `filenames` it applies to every file |
+| `references` | string[] | No | - | For `delete`, in place of `reference`: up to 500 files, each an `mcp:resource:<id>` reference or an `mcp://` address |
+| `filenames` | string[] | No | - | For `delete`, in place of `filename`: up to 500 file names in the one folder `scope`, `scope_id` and `path` name |
 | `limit`, `offset` | integer | No | 100, 0 | Page a `list`; 100 is also the largest page |
 | `content` | string | Conditional | - | The file as text |
 | `content_base64` | string | Conditional | - | The file as base64-encoded bytes, for a binary file. Exactly one of the two |
@@ -2341,6 +2344,8 @@ A deployment with no managed-resource layer (no database, or no S3 connection fo
 The lifecycle around those two writes is #1665. `get` resolves an address (`scope` + `path` + `filename`) or a reference to the record a `fetch` returns without the bytes, `list` reports a folder and everything beneath it, and `delete` removes a file and its version trail. Without them a caller had to remember the id of everything it wrote: `create` refuses an occupied address, `replace_content` needs a reference, and `search` is relevance-ranked and capped, so a file it does not return is not a file that is not there -- a script whose state was cleared could never reach its own rolling file again, and a file a draft run or a test made was permanent from the agent's side. `Writer.Locate` is the one address resolution the lander already performed, reached by both: it validates through the managed-resource layer's own `ValidateScope`/`ValidatePath`/`SanitizeFilename`, composes the canonical URI with `BuildURI`, follows the alias trail a move left behind, and answers "nothing is filed there" as a value rather than an error, which is what lets one lookup serve a `create` deciding whether to revise and a `get` reporting an empty address; a read that FAILED stays an error, because creating on it would file a second file at an occupied address. The reference branch answers the same way (#1690): `Writer.Get` folds absent and forbidden into `resource.ErrNoSuchResource` -- the sentinel lives in the domain package so the tool surface can read it without importing the writer -- and `handleGetResource` renders that one error as `found: false` beside the `reference` it looked up, the shape `fetch` already answers a dangling reference in, while any other error stays a tool error. Before this, a script holding a reference in its state read a deleted file as a failed call. `create` with `if_exists=replace` routes into the same `replaceResourceContent` an explicit `replace_content` reaches, so the two cannot disagree about what a revision does to the file's type, its history or the tables over it, and `toolkit.ResourceAddress` sits beside `ResourceDestination` in `pkg/toolkit` so an export's destination and a tool's lookup are one definition of where a file is.
 
 A delete is `resource.DeleteResource`, extracted from the REST route's handler so both doors remove the blobs (head first, then every superseded version's, best-effort past the head) and then the record, and `Writer.Delete` adds the `Unregistered` callback that takes the file out of the MCP resource list. Authority is `CanModifyResource`, the same rule a replacement meets: deleting is not stronger than overwriting, since a replacement already leaves nothing of the previous content beyond the trail the delete takes. What still points at the file is gathered BEFORE the delete by `internal/platform/resourceholds`, two reverse lookups behind one call -- `assetrefs.Store.ListByTarget` for assets whose content references it and `prompt.AttachmentStore.ListByResource` for prompts that attach it -- plus `TableRegistrar.Tables` for query-engine tables. A knowledge page is deliberately NOT a third: `ParseCitableRef` refuses an `mcp:resource:` citation on a shared page, because a resource is visibility-scoped and the citation would be broken for every reader outside that scope, and every writer of `knowledge_page_entity_refs` (the manual picker, `ScanBodyRefs`, and promotion through `parsePageReferences`/`promotedRefsFromURNs`) goes through it, so a page cannot hold a resource row and a lookup for one would be a count that is always zero. Neither of the two IS a foreign key: migration 000088 states the rule for attachments, and deleting the file must leave the row so the prompt reports the material as missing rather than erasing the evidence that the procedure is now incomplete. Nothing in the database therefore stops the delete, which is exactly why the tool does, and why a failed lookup refuses rather than counting zero -- an empty count reads as "nothing depends on this file", the one wrong answer somebody about to delete must not act on. The counts are counts and not names because each of those records carries an audience of its own (an asset has shares, a prompt has a scope) and the caller is not necessarily in it; the portal's used-by panel resolves those audiences and names what its reader may open. A table IS named, since `manage_table` already names it to the same caller. `force=true` deletes anyway, records what it broke, and calls `DropResourceTables`, the resource-kind sibling of `DropAssetTables` -- the REST route reaches the same `UnregisterAllForSource` through the store's delete hook, and a tool call does not cross that route. `resourceholds` returns its own `Holds` type and the composition root adapts it in `portalstore.holdReader`, so the checker depends on no toolkit and the toolkit depends on no reverse lookup.
+
+**Deleting a list of files.** `delete` with `references` (each an `mcp:resource:<id>` reference or an `mcp://` address) or `filenames` (names in the one folder `scope`, `scope_id` and `path` name) deletes up to 500 files in one call, so a script clearing a folder of exports makes one `platform.call` instead of one per file (#3081). A name given twice is one file; more than 500, both lists at once, or a list beside a single `reference` or `filename` is refused with nothing deleted. Each file is checked as its own `delete` would be: permission is decided for that file, never from the folder or the first entry, and a file something points at is skipped unless `force` is given. The answer lists `applied` (each file deleted, with what a forced one broke) and `skipped` (each file not deleted and why). A file that is not there and a file you cannot see are skipped in the same words, so the answer never tells you a file exists that you cannot read. Each file deleted writes its own `resource_delete` audit row. The portal's multi-select Delete is unchanged.
 
 `extract` (#1879) writes the members of a stored archive out as managed resources: the only way a delivery like a monthly `.zip` holding one large CSV becomes a file a table can be registered over, since `manage_table register` reads CSV, JSON lines and Parquet and Starlark has no decompression and could not hold a multi-hundred-MB member anyway. `internal/unarchive` opens the archive (format by magic bytes: `PK` for zip; `1f 8b` for gzip, read as a tar when the decompressed head carries the `ustar` magic at offset 257) and answers which members are selected, whether each name is safe, and whether the archive is inside `resources.managed.extract`; `resourcewrite.Extractor` plans every selected member's address -- the member's directories become folders beneath `path` through `resource.FolderSegment`, the Go twin of the bulk uploader's `folderSegment` (`Q3 2026` files as `q3-2026`, and `2026` keeps its name since #1886), or with `filename` the one selected member lands at `<path>/<filename>` -- and checks each through `Lander.plan` (scope authority, the authority to replace what is there, `if_exists`) before the first write, then streams each member through `Lander.landPlanned`, so a member is created, or recorded as the next version with the tables over it followed, exactly as an export landing at that address would be. Refused before anything is written: a name that is absolute, carries a drive letter or has a `..` segment (anywhere in the archive, selected or not; a backslash is read as a separator), an encrypted member (flag bit 0, or WinZip AES method 99), a zip method other than stored or deflate, a selection matching nothing (the refusal lists what the archive holds), `filename` with several members selected, two members at one address, an occupied address without `if_exists=replace`, a folder name with no usable characters, a folder chain past 8 levels, a denied extension, and any limit. Links and devices are skipped and listed as `skipped`. A failure while a member streams (CRC mismatch, truncated stream, a gzip past a limit) abandons that member's multipart upload and returns the members written before it alongside the error, which the tool names with each reference and version. The result is `{archive, format, members: [{member, resource_id, reference, uri, path, filename, content_type, size_bytes, version, created, table_changes}], skipped, message}`. The toolkit holds a `ResourceExtractor` interface over its own request and result types; `portalstore.BindResourceWrites` assembles the writer, the export lander and the extractor over the managed-resource layer in one place (moved out of `pkg/platform`), builds the extractor only when the blob client implements `resourcewrite.RangeReader`, and binds it through an adapter that carries the fields across, so the toolkit depends on no writer. A tar's global PAX header, which `git archive` writes first, is metadata and is neither extracted nor listed as skipped. `extract` is classified as a write in `internal/toolwrite`, so a script draft reaches it only with `allow_writes`.
 
@@ -2968,6 +2973,8 @@ Home is the portal's landing page at `/` (#2504); the Assets gallery is at `/ass
 Unused, Possible duplicates and Trash are tabs beside Assets and Collections (#2509) at `/unused`, `/duplicates` and `/trash`, each listing only the caller's own assets; an administrator may pass `everyone=true` (the Everyone's switch, adding an Owner column) and anyone else asking is refused with 403. Unused (`GET /api/v1/portal/unused?days=30|90|180`, default 90) lists assets nobody opened in the portal since the cutoff, never opened first, with status, all-time open count and last open, never who opened; opening an asset removes it; Deprecate and Delete act on a selection. Opens count from this release. Possible duplicates (`GET /api/v1/portal/duplicates`) groups one owner's assets whose stored embeddings are at least `assetsimilar.NearDuplicate` alike, the closeness `save_asset`'s `similar_assets` uses, over the newest 2,000 embedded assets; Keep marks the one to keep, Deprecate sets status Deprecated with the note "Duplicate of <kept>", Delete sends to the trash, and Dismiss (`POST /api/v1/portal/duplicates/dismissals` with the group's digest, a sha256 over its members and the version each is at) hides the group from that person until a member gets a new version or the group changes membership (`DELETE .../dismissals/{digest}` undoes). Trash (`GET /api/v1/portal/trash`) lists deleted assets and collections, most recent first, each with `purge_at` = deletion + `portal.deleted_retention_days` (default 30) and the retention in `retention_days`; Restore (`POST /api/v1/portal/trash/{kind}/{id}/restore`) clears the deletion, so versions, shares and collection memberships come back; Delete permanently (`DELETE /api/v1/portal/trash/{kind}/{id}`) removes the item now with its objects, shares, threads and collection places (`portalpurge.PurgeAsset`/`PurgeCollection`, objects first; 503 when a stored file would not delete, keeping the row). Restore and purge are the owner's or an administrator's; to anyone else the item answers 404. The retention sweep repeats the deletion and cutoff in its final statement, so an item restored after its batch was listed keeps its row. `manage_asset` reads the same library: `list_recents` (`limit`), `list_favorites`, `list_trash` (with `retention_days`) and `restore` (`asset_id` or `collection_id`, the owner's or an administrator's; anything else reads as not found). The draft write barrier classifies the three lists as reads and `restore` as a write.
 
 ## Assets
+Starred (#3073): a **Starred** filter beside **Verified only** keeps the assets you starred, works with the scope, the search and every other filter, and the count under the list is the server's count of what matches; the address carries `?starred=1`, so a reload or a link keeps it. The table's first column is the star, so a row is starred or unstarred where it is; unstarring one while the filter is on takes it out of the list. With nothing to show the list says **No starred assets match** with **Clear Starred** (**Clear filters** while another filter is on). On a phone it is **Starred only** in the Filters sheet and a chip that clears it. Your stars are your own: the filter reads only them, another person's never change what you see, and an asset you starred but can no longer open is left out. The listing, search and facets routes take `starred=true`, and every listing and search page names its rows the caller starred in `starred` (a list of ids, empty when none); `manage_asset` `list` and `search` take `starred: true` the same way, and refuse it from a caller who is not a person.
+
 Download of an HTML or JSX asset (#2530) is one self-contained HTML file named for the asset that opens from disk with the network off and renders as in the portal, from the asset page, its fallbacks and the share viewer (signed in and public). The platform builds it at `.../standalone` beside the content route, reading the asset through that route with the reader's own request: the runtimes under `/portal/vendor/` (reveal.js, MapLibre) inlined as scripts and styles, declared images and fonts as `data:` URIs, and files on other hosts (Google Fonts, images, CDN scripts) fetched through an egress guard that refuses private, loopback, link-local and metadata addresses, bounded per file, in total, in count and in time. A JSX asset is compiled (esbuild) and bundled with React, Recharts and lucide-react as the UI build pins them (`/portal/vendor/jsx/`) and any module it imports by `https` URL, keeping only what it uses. A file not fetched is left as its URL and named in the `X-Standalone-Notices` header, shown with the download. An asset that reads platform data while it renders (a declared data file it fetches, an embedded form, the basemap archive) answers 409 and the portal shows a dialog with Cancel and Download source, which saves the asset as stored (`?source=stored` on the content route: references as written, no form viewer token). A `publish_data` data region is inline and downloads standalone. Other types download as before; public share downloads are limited per client address.
 Asset status (#2502): Draft, Published or Deprecated (with an optional note a deprecated asset shows readers in a banner), set by the owner and editors from the viewer's Status menu, `save_asset` (`status`, `status_note`) and `manage_asset update` (`status`, `none` clears); informational, no access effect, no status by default; badge on card, row and viewer; the Status filter (Any, No status, Draft, Published, Deprecated) in every scope; every change in the Status history (who, when, from, to). Routes: `PUT`/`DELETE /api/v1/portal/assets/{id}/status` (403 for a viewer), `GET .../status/history`, `status=` on the listing and search. Verified (#2503): administrators and personas with `portal.verify_assets` ("Can verify assets") verify an asset they can open with a note and optional expiry, recording the version; a newer version reads changed_since_verified; the badge is removed at its expiry after one reminder to the verifier and owner a week before; search ranks verified above unverified at equal relevance; `manage_asset verify` (`note`, `expires_at` date or RFC 3339) and `unverify`; `PUT`/`DELETE /api/v1/portal/assets/{id}/verification`; `verified=true` filter; no update field forges it. Published version (#2510): the owner or an editor publishes one version (`published_version`) that readers (viewer shares, persona shares, a collection's viewer shares, share links) are served from every content route (content, share link content, a signed content URL minted without a version, the tile, a copy, `manage_asset get_content`/`outline`/`locate`/`stats`), while the owner, administrators and editors read the newest and `manage_asset get` tells them `newer_than_published`; a reader's `get`, provenance and row in every listing, search and view run describe the published version (number, size, type, provenance up to it, no `published_version`) and the tile is drawn from it; a later version by number is 403 to a reader, and a reader's history (`list_versions`, `diff`, the versions route) stops at the published version; publishing an asset with no status or a Draft marks it Published, never a Deprecated one, and stopping changes no status; each change is a `published` entry in the asset's history; retention never prunes the published version; an asset in a released application is served its release's version (#2411) and publishing it is refused (409); `manage_asset publish_version` (`version`, the newest when omitted) and `unpublish`; `PUT /api/v1/portal/assets/{id}/published-version` `{"version": n}`, `POST .../published-version/latest`, `DELETE .../published-version`; in the viewer the Published version menu (Publish version N, Publish latest, Stop pinning), a note above the content while a newer version exists, and the published version marked in the version picker and Versions panel, for editors only. Links between assets (#2432): `mcp:asset:<id>` as a link target (`<a href>`, Markdown link) is a link, not a reference: saved without checks, grants nothing, opens the target's portal page for each reader with their own access (request-access page otherwise), followed from an HTML frame only for an id the stored body links; a managed resource as a link target is still refused; `GET /api/v1/portal/assets/{id}/links` returns `links` and `linked_from` (only assets the caller can open, no count of the rest).
 
@@ -5118,6 +5125,9 @@ Every page and automation then passes these checks:
 - invisible, bidirectional and control characters are removed
 - an item that names a tool this deployment does not register is held, with the tools it names
 - an item that holds a credential shape, or one of this deployment's own stored secret values, is held, with the kind of credential and the field it is in, never the value
+  - the shapes are a PEM private key, a bearer token, a provider token with its well-known prefix (GitHub, Slack, AWS, Google, Stripe, GitLab and `sk-` keys), a signed web token (JWT), a user and password in a URL, and a password-, secret-, key- or token-style assignment such as `password: ...` or `api_key=...`
+  - a stored secret's placeholder passes: `{{secret:<name>}}` or `{{totp:<name>}}` with a name a secret can be stored under (lower case letters, digits, `.`, `_` and `-`), and the literal documentation forms `{{secret:<name>}}` and `{{totp:<name>}}`. A credential written beside a placeholder is still found, and so are braces around anything that is not a valid name or around a provider token
+  - the check for this deployment's own stored values reads the whole text, placeholders included, so a stored value written inside the braces is held
 
 A held item is listed with its reason and not imported. An automation must also pass the save gate every saved script passes (its tests, coverage and lint); one that fails is skipped and listed with the reason.
 
@@ -5915,7 +5925,7 @@ The built-in knowledge page `platform-applications` walks through an e-commerce 
 
 The built-in knowledge page `platform-application-environments` (#2709) is the agent's guide to running one application in dev and prod with its own data in each: what an environment holds, connections and keys from variables per environment, unqualified SQL and migrations that name no role, sites calling the environment of their name, what promote and rollback move, bringing an older application over with prepare, and every refusal with its fix. The platform's agent instructions name it beside `platform-applications`, and `manage_script help` lists it.
 
-The built-in knowledge page `platform-public-applications` builds one for the public, whose visitors have no platform account (#2558): a site whose product pages are files made from a content folder, and an application that answers only what a file cannot, the cart, checkout and sign-in, at `/endpoints/<name>` on the site's own address. It covers the payment processor's hosted page and its signed callback, a cart in an application cookie, sign-in by emailed link, mail from an outbox, rate limits and the domain. Which kind of site to build is on `platform-building-a-website`, a whole editor on `platform-building-a-cms`, and images and speed on `platform-fast-sites` (#2954).
+The built-in knowledge page `platform-public-applications` builds one for the public, whose visitors have no platform account (#2558): a site whose product pages are files made from a content folder, and an application that answers only what a file cannot, the cart, checkout and sign-in, at `/endpoints/<name>` on the site's own address. It covers the payment processor's hosted page and its signed callback, a cart in an application cookie, sign-in by emailed link, mail from an outbox, rate limits and the domain. Which kind of site to build is on `platform-building-a-website`, a whole editor on `platform-building-a-cms`, images and speed on `platform-fast-sites` (#2954), and what a site needs before its first promote to a public domain (icons, share tags, sitemap, structured data, accessibility, consent, forms and serving) on `platform-site-launch-checklist` (#3085).
 
 ---
 
@@ -6173,7 +6183,7 @@ Every save of a script's source (manage_script create, update and patch, and the
 
 TESTS, RECORDINGS AND AGREED CHANGES (#1939, #1940, #1942). Every draft run and every run records each host call it makes and the answer it was finally given, with its parameters, state and fire time (internal/platform/scriptrec, table script_recordings, migration 000166, gzipped, at most 8 MiB per run; run_draft returns the id as `recording`). A script carries `test_*` functions beside main(): `testing.replay("<run id>")` names one recording as a string literal and answers every host call from it, so a test never reaches an upstream; `testing.outputs()` returns what the execution produced (exports with their rows and columns, publishes, notifies, calls, state, result, log); `assert.eq/ne/true/contains/lt/fails` fail at their line (`assert.lt` is less than); `testing.steps()` returns the interpreter steps the test has spent so far, the coverage instrumentation's own left out (#3010), so `assert.lt(testing.steps(), 50000)` fails a test whose function's cost grows past its bound. A draft reports, under `steps_by_function`, the ten functions that spent the most of its steps, most first, each with `function`, `file` (for a library's function), `line`, `calls` and `steps`; a function's steps are its own, not those of the functions it calls. A draft stopped at its step limit names them in its error too (`... the functions that spent the most steps: slow_join (1840211 steps, 1 calls), main (1204 steps, 1 calls); simplify the script or move the work into SQL`; a library's function is named with its file, `lib/util:helper`). `command=test` returns the same list summed over every test, the tests themselves left out, and each test's own `steps`. Only a draft and a test count steps per function; a platform run does not. A call a built-in makes over and over, such as a `key=` function `sorted` calls for each element, counts as one call. A call the recording lacks fails the test naming it. `manage_script command=test` runs the tests and reports statement coverage (the parsed tree is instrumented with a hidden `__cover__` call per statement, internal/platform/scriptdialect; the instrumentation's steps are not charged against the step cap); `command=recording` reads a recording, for the script's current owner and administrators, and a draft's also for the person who ran it. A save (internal/platform/scriptsave, the one gate manage_script and the portal editor both call) refuses a script created since then without a test, with a failing test, below 80% statement coverage (naming the missed lines), with a test that makes no assertion, or with a test that still passes when the recorded query rows are altered (last row dropped, first row's values changed), a test asserting the run fails with assert.fails(main), or one whose execution produced no output at all, excepted; lint adds test-called, test-module-outside-test and constant-assertion. A script saved before tests were required runs as it is, and its next version is saved with tests like any other (#1965). A new version of a script that has run replays its five latest recorded runs through both versions and compares rows, columns and types, state, notifications, platform.result and new host calls, plus the tools, connections, destinations and host bindings each reaches (internal/platform/scriptbehavior); any difference refuses the save until it carries `change_summary` and `user_agreed=true`, kept on the version as change_summary, change_agreed_by and change_agreed_at; the portal answers 409 with the differences and asks for the summary. `validate` reports tests and differences without saving. The built-in example `example-weekly-revenue` is a whole script written that way, with its four tests, and the built-in knowledge page `mcp:knowledge_page:platform-reference-script` shows it and how each test is recorded and written. Recordings are swept at scripts.run_retention_days, except those a test in the script's latest version names.
 
-DECLARED ANSWERS, OUTPUT READS AND CHANGE SUMMARIES (#1953, #1952, #1943). A test declares the answer a call gets with `testing.answer(tool, args, answer)` (or `error="..."` for a failure), alone or on top of a recording: a call to `tool` whose arguments include every key and value of `args` is answered, in the order declared, before the recording, each answer once (scriptrec.Replay.WithAnswers, internal/platform/scripttest/declared.go). A draft without allow_writes still stops at a write and its recording holds every call before it, and a draft in an application reads the first environment's name and variables through platform.environment() and platform.env(...), the answer naming it as environment (#3068), so a script that writes is tested and saved without the draft or the save writing anything; `testing.outputs().calls` (each with `declared`) is how a test asserts what would have been written. A declared answer is held to the tool's answer contract (pkg/toolkit.AnswerContract, the strict success body kept beside the opened advertised output schema; checked by internal/toolanswer): manage_resource, manage_table, manage_asset, save_asset, trino_execute and notify declare one, and an answer lacking a required field, of another type, or carrying a key a nested object never has fails the test naming the field; a tool with no contract is noted as unchecked in the test's `notes`. An answer carrying `rows` is altered by the altered-rows check like a recorded query result. `testing.set_run(state=, params=)` sets what run.state and run.params read for the rest of a test, reaching a branch that needs saved state; params binds against the declared parameters as a run's values do (#3067): defaults applied, each value checked against its type, an optional one left out reading its type's empty value, an undeclared name failing the test, and a required one left out staying missing. A platform.publish answered by a declared answer for a name the test wrote no output under passes with a line in notes. `testing.outputs()` values record what a test reads (#1952): each export row is its own `row` type reading as a dict and marking the column read, and assertions compare contents; a save is refused while an output the tests' executions produced is read by none of them, as `output "weekly" column "region" is never asserted on` — each export's columns, the staged state, each notification, each published region and platform.result; `command=test` reports them as `unread`. The script page in the portal shows each version's agreed change summary with who saved it and when it was agreed under "What changed" (#1943); the newest three show and the rest open with "Show N more", remembered in the browser (#2185). Admin > Automations has three tabs, Automations, Schedules and Runs (#1965 removed the view of scripts saved before the gates and its route).
+DECLARED ANSWERS, OUTPUT READS AND CHANGE SUMMARIES (#1953, #1952, #1943). A test declares the answer a call gets with `testing.answer(tool, args, answer)` (or `error="..."` for a failure), alone or on top of a recording: a call to `tool` whose arguments include every key and value of `args` is answered, in the order declared, before the recording, each answer once (scriptrec.Replay.WithAnswers, internal/platform/scripttest/declared.go). A draft without allow_writes still stops at a write and its recording holds every call before it, and a draft in an application reads the first environment's name and variables through platform.environment() and platform.env(...), the answer naming it as environment (#3068), so a script that writes is tested and saved without the draft or the save writing anything; `testing.outputs().calls` (each with `declared`) is how a test asserts what would have been written. A declared answer is held to the tool's answer contract (pkg/toolkit.AnswerContract, the strict success body kept beside the opened advertised output schema; checked by internal/toolanswer): manage_resource, manage_table, manage_asset, save_asset, trino_execute and notify declare one, and an answer lacking a required field, of another type, or carrying a key a nested object never has fails the test naming the field; a tool with no contract is noted as unchecked in the test's `notes`. An answer carrying `rows` is altered by the altered-rows check like a recorded query result. `testing.set_run(state=, params=, variables=, environment=)` sets what run.state, run.params, platform.env() and platform.environment() read for the rest of a test, reaching a branch that needs saved state or a setting (#3077: variables replaces the whole set, each value a string, a value that is not a string failing the test naming the variable; environment is a name; what one test sets the next does not read); a read the script makes more times than its recording holds (a query, a resource read, a tool call classified as a read) is answered again with its last recorded answer and the test's notes name the call and how often, a write is never repeated, and the replay a save runs over earlier runs stays strict (#3078); params binds against the declared parameters as a run's values do (#3067): defaults applied, each value checked against its type, an optional one left out reading its type's empty value, an undeclared name failing the test, and a required one left out staying missing. A platform.publish answered by a declared answer for a name the test wrote no output under passes with a line in notes. `testing.outputs()` values record what a test reads (#1952): each export row is its own `row` type reading as a dict and marking the column read, and assertions compare contents; a save is refused while an output the tests' executions produced is read by none of them, as `output "weekly" column "region" is never asserted on` — each export's columns, the staged state, each notification, each published region and platform.result; `command=test` reports them as `unread`. The script page in the portal shows each version's agreed change summary with who saved it and when it was agreed under "What changed" (#1943); the newest three show and the rest open with "Show N more", remembered in the browser (#2185). Admin > Automations has three tabs, Automations, Schedules and Runs (#1965 removed the view of scripts saved before the gates and its route).
 
 Starlark (go.starlark.net) is the engine because determinism is a property of the LANGUAGE rather than of a blocklist the platform has to maintain: no ambient clock, no randomness, no filesystem, no network, no module system, specified iteration order. A script affects the world only through the bindings the host predeclares, and that set is exactly five names: `platform`, `json`, `xml`, `date`, and `run`. `while` and recursion are off (unbounded control flow whose cost cannot be read off the source; heavy computation belongs in SQL). Top-level control flow and reassignment of a top-level name are deliberately ON, inverting Starlark's Bazel-derived defaults: a `.bzl` file is a declaration loaded by other files, while a managed script is a procedure executed once, top to bottom, by one runner, so an author can write `total = 0` and accumulate into it inside a loop without wrapping the script in a function.
 
@@ -7334,7 +7344,7 @@ one environment along.
 
 ## Agents work in dev, people use what was promoted
 
-`dev` is a site's working copy. Every publish, patch and in-place edit lands
+`dev` is where a site is changed. Every publish, patch and in-place edit lands
 there and nowhere else, whether a person or an agent makes it, and nothing
 anyone relies on is served from it. You change `dev`, review it at its address,
 and **promote** the exact release to an environment people use, such as `stage`
@@ -7917,6 +7927,17 @@ captures a minute for one person by default (`sites.captures_per_minute`), drawn
 a time on each replica; an asset's capture (`manage_asset action=capture`, #2980)
 counts against the same limit and waits its turn on the same replica.
 
+A page at the platform's own address loads what a visitor's browser loads there
+(#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
+(`/endpoints/...`) are answered in process, with every write refused as above, and
+as no one: no cookie, API key or viewer token of the person capturing is sent, and an
+authenticated endpoint answers as it answers someone not signed in. The request carries
+the Origin a browser at the environment's address sends (`null` for an asset), so an
+endpoint's `allowed_origins` decide as they do for a visitor. Any other platform path
+(the portal, its API, sign-in) is not loaded, and its entry in `failed` says why in
+`reason`. A tile or a PDF still draws an embedded form as a card and runs none of its
+script.
+
 The page runs in a secure context (#3028): it is loaded at an `https` address that
 is answered in-process, as every other request it makes is, so `crypto.subtle`,
 `navigator.clipboard` and the other features a browser gives only a secure page are
@@ -7961,6 +7982,10 @@ A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 | `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
 | `format` | `png` (the default), `jpeg` or `webp` |
 | `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
+| `width`, `height` | A screen of any size, in place of `size` (#3075): `width` from 320 to 2,560 CSS pixels, `height` from 480 to 2,000 (a desktop's 800 when left out). A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
+| `keep_scroll` | `true` draws the screen where the steps left the page, after a click on a link to a section near its foot; by default the picture is the screen the page was at before the steps. `scroll_x` and `scroll_y` always say where the steps left it |
+| `loaded` | `true` lists the files the page loaded, each once with its status, at most 200 with a `total`, and the file each picture on the screen chose from its `srcset` (`images`, at most 50). Query values are left out and a reference's or signed address's token is shown as `…`, so no token reaches the answer, the audit row or a log |
+| `accessibility` | `true` runs the accessibility rules (axe-core 4.14.1, MPL-2.0) on the page as drawn, after the steps and the picture, at each size. Each problem gives its `rule`, `impact`, `help`, the number of `elements` and at most three CSS `selectors`; at most 100 problems, the most serious first, with `total` and `by_impact`. The rules run apart from the page's own scripts, so a Content-Security-Policy does not stop them, and no field's value is included. When they cannot run, `error` says so and the picture is still returned |
 | `steps` | At most ten things done on the page, in order, before the picture: `{"click": "#open-menu"}`, `{"wait_for": ".menu"}` (waits up to ten seconds), `{"fill": "#search", "value": "orders"}`. Each is also written `{"action": "click", "selector": "#open-menu"}` |
 
 ```
@@ -7975,6 +8000,11 @@ repeated in an error. Steps run on a page the caller may already capture, with t
 same refusal of every write, so they reach nothing the capture did not.
 `manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
 asset, and the portal's Capture takes them as `POST .../capture` does.
+
+In the portal's **Capture**, **Size** offers **Width**, with a width and an optional
+height; **Also report** asks for the scroll position, the files loaded and the
+accessibility check. The problems are listed beside the picture, a tab for each size,
+their selectors shown as text.
 
 ## Response headers
 
@@ -8004,10 +8034,25 @@ carries:
 A release may set only `Content-Security-Policy`,
 `Content-Security-Policy-Report-Only`, `Permissions-Policy`,
 `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`,
-`Cross-Origin-Resource-Policy` and `X-Frame-Options`. Any other header (a cookie,
-caching, CORS), a value holding a control character, or a malformed line refuses
-the publish, naming the file and line. Where two blocks match a path, the later
-one's header replaces the earlier one's of the same name.
+`Cross-Origin-Resource-Policy`, `X-Frame-Options` and `Referrer-Policy`. Any
+other header (a cookie, caching, CORS), a value holding a control character, or
+a malformed line refuses the publish, naming the file and line. Where two blocks
+match a path, the later one's header replaces the earlier one's of the same name.
+
+A site's files carry `Referrer-Policy: strict-origin-when-cross-origin` unless
+their release declares one. A declared `Referrer-Policy` replaces that default
+for the paths it covers, so the answer carries exactly one; its value is one of
+the policies the standard defines (`no-referrer`, `no-referrer-when-downgrade`,
+`same-origin`, `origin`, `strict-origin`, `origin-when-cross-origin`,
+`strict-origin-when-cross-origin`, `unsafe-url`), or a comma-separated list of
+them as a fallback, and any other value refuses the publish:
+
+```
+/reset/*
+  Referrer-Policy: no-referrer
+```
+
+The value travels with the release, so promote and rollback carry it.
 
 A release that declares no framing rule is served with
 `Content-Security-Policy: frame-ancestors 'self'`, so nothing on another origin
@@ -8338,6 +8383,7 @@ site and release it started from.
 |---|---|---|
 | Start | **New branch** on the site's page | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
 | Compare | The branch's **Release** tab | `branch_check` |
+| Copy the original's changes | **Copy to branch**, **Remove from branch**, **Replace** or **Copy all** on the **Release** tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
 | Release | **Release into `<original>`** on the branch | `release_branch`, with `release` and `note` |
 | End without releasing | **Close branch** | `close_branch` |
 
@@ -8361,7 +8407,14 @@ what `prod` serves, or `dev` when nothing was promoted.
 - *Changes*: the files the original changed, added or removed since the branch
   started, and for each whether the branch changed it too, left it as it was, or does not
   have it. Releasing replaces these files with the branch's, so copy any change worth
-  keeping into the branch first. Work in the original's `dev` that is not promoted is
+  keeping into the branch first: `branch_copy` (#3083) puts the original's current
+  version of the files named in `paths`, or of every file the branch left unchanged with
+  `all_unchanged`, into the branch's `dev` as one release, and removes the ones the
+  original removed. A file the branch changed too is refused unless `replace` is sent,
+  and a path the original did not change is refused with nothing written. It needs
+  manage access to both sites and writes only to the branch's `dev`. An open branch's
+  page lists its steps: a release of its own, the original's changes not carried over,
+  the missing pages, the release into the original and the promote there. Work in the original's `dev` that is not promoted is
   named and not compared.
 - *Missing pages*: the pages the original serves that the branch has no page or
   redirect for, each with a redirect suggested. **Add redirects** publishes them
@@ -8536,7 +8589,7 @@ created, placed by `after`. The domain is **private** unless the
 request asks for public, which only the owner or an administrator can; on an
 environment that requires approval, someone who is not an administrator adds it
 private and the request to make it public goes to Approvals. `dev` cannot have a
-domain: it is the working copy, not an address people rely on. Only an
+domain: it is where changes are made, not an address people rely on. Only an
 administrator maps a hostname to an application, whose domain answers by the
 application's own rules and has no public setting.
 
@@ -8592,6 +8645,7 @@ is left out.
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty` |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
+| `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
 | `release_branch` | Releases a branch into its original's `dev`: `release` (default the one the branch's `dev` serves) and `note`. The branch is read-only after |
 | `close_branch` | Ends a branch without releasing it. It is read-only after, and the original is not changed |
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
@@ -8603,7 +8657,7 @@ is left out.
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's type check again (`environment` default `dev`, `release` default the one it serves); `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -8875,6 +8929,17 @@ captures a minute for one person by default (`sites.captures_per_minute`), drawn
 a time on each replica; an asset's capture (`manage_asset action=capture`, #2980)
 counts against the same limit and waits its turn on the same replica.
 
+A page at the platform's own address loads what a visitor's browser loads there
+(#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
+(`/endpoints/...`) are answered in process, with every write refused as above, and
+as no one: no cookie, API key or viewer token of the person capturing is sent, and an
+authenticated endpoint answers as it answers someone not signed in. The request carries
+the Origin a browser at the environment's address sends (`null` for an asset), so an
+endpoint's `allowed_origins` decide as they do for a visitor. Any other platform path
+(the portal, its API, sign-in) is not loaded, and its entry in `failed` says why in
+`reason`. A tile or a PDF still draws an embedded form as a card and runs none of its
+script.
+
 The page runs in a secure context (#3028): it is loaded at an `https` address that
 is answered in-process, as every other request it makes is, so `crypto.subtle`,
 `navigator.clipboard` and the other features a browser gives only a secure page are
@@ -8919,6 +8984,10 @@ A capture takes, beside `path`, `size` or `sizes`, and `full_page` (#3029):
 | `output_width` | The picture's width in pixels (16 to 4,000), scaled with its proportions kept |
 | `format` | `png` (the default), `jpeg` or `webp` |
 | `quality` | 1 to 100 for `jpeg` and `webp` (default 80) |
+| `width`, `height` | A screen of any size, in place of `size` (#3075): `width` from 320 to 2,560 CSS pixels, `height` from 480 to 2,000 (a desktop's 800 when left out). A width of 820 or less is drawn as a touch screen. Giving `width` with `size` or `sizes` is refused, naming both |
+| `keep_scroll` | `true` draws the screen where the steps left the page, after a click on a link to a section near its foot; by default the picture is the screen the page was at before the steps. `scroll_x` and `scroll_y` always say where the steps left it |
+| `loaded` | `true` lists the files the page loaded, each once with its status, at most 200 with a `total`, and the file each picture on the screen chose from its `srcset` (`images`, at most 50). Query values are left out and a reference's or signed address's token is shown as `…`, so no token reaches the answer, the audit row or a log |
+| `accessibility` | `true` runs the accessibility rules (axe-core 4.14.1, MPL-2.0) on the page as drawn, after the steps and the picture, at each size. Each problem gives its `rule`, `impact`, `help`, the number of `elements` and at most three CSS `selectors`; at most 100 problems, the most serious first, with `total` and `by_impact`. The rules run apart from the page's own scripts, so a Content-Security-Policy does not stop them, and no field's value is included. When they cannot run, `error` says so and the picture is still returned |
 | `steps` | At most ten things done on the page, in order, before the picture: `{"click": "#open-menu"}`, `{"wait_for": ".menu"}` (waits up to ten seconds), `{"fill": "#search", "value": "orders"}`. Each is also written `{"action": "click", "selector": "#open-menu"}` |
 
 ```
@@ -8933,6 +9002,11 @@ repeated in an error. Steps run on a page the caller may already capture, with t
 same refusal of every write, so they reach nothing the capture did not.
 `manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
 asset, and the portal's Capture takes them as `POST .../capture` does.
+
+In the portal's **Capture**, **Size** offers **Width**, with a width and an optional
+height; **Also report** asks for the scroll position, the files loaded and the
+accessibility check. The problems are listed beside the picture, a tab for each size,
+their selectors shown as text.
 
 ## Response headers
 
@@ -8955,10 +9029,25 @@ carries:
 A release may set only `Content-Security-Policy`,
 `Content-Security-Policy-Report-Only`, `Permissions-Policy`,
 `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`,
-`Cross-Origin-Resource-Policy` and `X-Frame-Options`. Any other header (a cookie,
-caching, CORS), a value holding a control character, or a malformed line refuses
-the publish, naming the file and line. Where two blocks match a path, the later
-one's header replaces the earlier one's of the same name.
+`Cross-Origin-Resource-Policy`, `X-Frame-Options` and `Referrer-Policy`. Any
+other header (a cookie, caching, CORS), a value holding a control character, or
+a malformed line refuses the publish, naming the file and line. Where two blocks
+match a path, the later one's header replaces the earlier one's of the same name.
+
+A site's files carry `Referrer-Policy: strict-origin-when-cross-origin` unless
+their release declares one. A declared `Referrer-Policy` replaces that default
+for the paths it covers, so the answer carries exactly one; its value is one of
+the policies the standard defines (`no-referrer`, `no-referrer-when-downgrade`,
+`same-origin`, `origin`, `strict-origin`, `origin-when-cross-origin`,
+`strict-origin-when-cross-origin`, `unsafe-url`), or a comma-separated list of
+them as a fallback, and any other value refuses the publish:
+
+```
+/reset/*
+  Referrer-Policy: no-referrer
+```
+
+The value travels with the release, so promote and rollback carry it.
 
 A release that declares no framing rule is served with
 `Content-Security-Policy: frame-ancestors 'self'`, so nothing on another origin
@@ -9272,6 +9361,7 @@ site and release it started from.
 |---|---|---|
 | Start | **New branch** on the site's page | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
 | Compare | The branch's **Release** tab | `branch_check` |
+| Copy the original's changes | **Copy to branch**, **Remove from branch**, **Replace** or **Copy all** on the **Release** tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
 | Release | **Release into `<original>`** on the branch | `release_branch`, with `release` and `note` |
 | End without releasing | **Close branch** | `close_branch` |
 
@@ -9295,7 +9385,14 @@ what `prod` serves, or `dev` when nothing was promoted.
 - *Changes*: the files the original changed, added or removed since the branch
   started, and for each whether the branch changed it too, left it as it was, or does not
   have it. Releasing replaces these files with the branch's, so copy any change worth
-  keeping into the branch first. Work in the original's `dev` that is not promoted is
+  keeping into the branch first: `branch_copy` (#3083) puts the original's current
+  version of the files named in `paths`, or of every file the branch left unchanged with
+  `all_unchanged`, into the branch's `dev` as one release, and removes the ones the
+  original removed. A file the branch changed too is refused unless `replace` is sent,
+  and a path the original did not change is refused with nothing written. It needs
+  manage access to both sites and writes only to the branch's `dev`. An open branch's
+  page lists its steps: a release of its own, the original's changes not carried over,
+  the missing pages, the release into the original and the promote there. Work in the original's `dev` that is not promoted is
   named and not compared.
 - *Missing pages*: the pages the original serves that the branch has no page or
   redirect for, each with a redirect suggested. **Add redirects** publishes them
@@ -9466,7 +9563,7 @@ created, placed by `after`. The domain is **private** unless the
 request asks for public, which only the owner or an administrator can; on an
 environment that requires approval, someone who is not an administrator adds it
 private and the request to make it public goes to Approvals. `dev` cannot have a
-domain: it is the working copy, not an address people rely on. Only an
+domain: it is where changes are made, not an address people rely on. Only an
 administrator maps a hostname to an application, whose domain answers by the
 application's own rules and has no public setting.
 
@@ -9501,7 +9598,7 @@ is left out.
 | `revoke` | `email` or `persona` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's type check again (`environment` default `dev`, `release` default the one it serves); `build_report` carries the newest check under `typecheck` |
 | `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
@@ -9518,7 +9615,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658). Tiles are drawn by the tile worker from the release's own files read in process, nothing fetched from any hostname, kept in site_tiles (migration 000253) under the release they are of and redrawn when it changes. A tile waits for the fonts and the images in its 1280x960 frame only, never one below the fold (lazy or not), an off-canvas slide or a content-visibility section (#2677); a page that misses the render deadline is the release's failure recorded on its first attempt, carried on the Sites list as the environment's tile_failure and shown as "Can't draw" with the reason; only a renderer that stops answering is retried (#2664) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?}`: the page drawn, with `image` as a `data:` URL, and `pictures`, each with its own `image`, when there are several |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, and `pictures`, each with its own `image`, when there are several |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/capture-account` | The application account the caller's captures are drawn as (#3006): `{needed, confirmed, email, name, issuer, confirmed_at?, signed_in, address}`, `address` being where to sign in and confirm it |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}/capture-account` | Forgets the account the caller confirmed |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
@@ -9539,6 +9636,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
 | `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
+| `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
 | `POST /api/v1/portal/sites/{site}/branch/redirects` | `{redirects: [{page, to}]}`, at most 500: publishes them into the branch's `dev` |
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
 | `POST /api/v1/portal/sites/{site}/branch/release` | `{release?, note?}`: releases the branch into its original's `dev` |

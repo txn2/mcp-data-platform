@@ -6,9 +6,10 @@
 // desktop's width. It reaches the platform only through the routes a reader's browser
 // reaches without a session: its declared references (each authorized by the
 // token the content route wrote into its address, the asset's own grant),
-// the served slide and map runtimes and the basemaps. No endpoint, form or
-// API route is reachable, so nothing the page's scripts call can write.
-// Another host is fetched through the renderer's egress guard. The picture
+// the served slide and map runtimes and the basemaps, and a form it embeds:
+// the form's page and its endpoint's reads, every write refused, called with
+// what the document carries and never as the person capturing (#3074). No
+// other platform route is reachable. Another host is fetched through the renderer's egress guard. The picture
 // is returned and never stored. A person is held to the same minute and the
 // same turn as a capture of a site page (internal/capturegate).
 package assetcapture
@@ -19,15 +20,16 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/capturegate"
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epformcard"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
@@ -90,6 +92,13 @@ type Picture struct {
 	PageHeight int `json:"page_height" example:"2160"`
 	// WiderThanScreen is true for a page that runs off the side of the screen.
 	WiderThanScreen bool `json:"wider_than_screen"`
+	// ScrollY is where the steps left the page scrolled (#3075).
+	ScrollY int `json:"scroll_y" example:"0"`
+	// Loaded is every file the page loaded, with loaded (#3075).
+	Loaded *headless.Loaded `json:"loaded,omitempty"`
+	// Accessibility is what the accessibility rules found, with
+	// accessibility (#3076).
+	Accessibility *headless.Accessibility `json:"accessibility,omitempty"`
 	// Failed is each file the page asked for and did not get.
 	Failed []headless.FailedFile `json:"failed"`
 	// Notes says the above in words.
@@ -129,6 +138,7 @@ type Service struct {
 	mu     sync.Mutex
 	drawer drawer
 	files  Files
+	routes tilepage.CaptureRoutes
 }
 
 // New returns a service with no renderer, held to the replica's gate.
@@ -140,29 +150,30 @@ var installed = New()
 // asset tool captures through.
 func Default() *Service { return installed }
 
-// Bind gives the service the renderer and the platform's public routes.
-func (s *Service) Bind(d drawer, files Files) {
+// Bind gives the service the renderer, the platform's public routes and what
+// else a captured asset reaches at the platform's address (#3074).
+func (s *Service) Bind(d drawer, files Files, routes tilepage.CaptureRoutes) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.drawer, s.files = d, files
+	s.drawer, s.files, s.routes = d, files, routes
 }
 
-func (s *Service) bound() (drawer, Files) {
+func (s *Service) bound() (drawer, Files, tilepage.CaptureRoutes) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.drawer, s.files
+	return s.drawer, s.files, s.routes
 }
 
 // Capture draws the document req carries.
 func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
-	view, size, ok := sitecapture.Screen(req.Size)
-	if !ok {
-		return nil, refused("%s", sitecapture.SizeRefusal)
-	}
 	if err := req.check(); err != nil {
 		return nil, err
 	}
-	with, files := s.bound()
+	view, size, err := sitecapture.ScreenOf(req.Size, req.Look.Width, req.Look.Height)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the size's refusal is the caller's to read
+	}
+	with, files, routes := s.bound()
 	if with == nil || files == nil {
 		return nil, refused(noRenderer)
 	}
@@ -171,8 +182,10 @@ func (s *Service) Capture(ctx context.Context, req Request) (*Result, error) {
 		return nil, err //nolint:wrapcheck // the gate's refusal is the caller's to read
 	}
 	defer done()
-	j := job{with: with, files: files, req: req, sc: screen{width: view.Width, height: view.Height, phone: view.Phone}}
-	return j.run(ctx, size)
+	j := job{with: with, files: files, routes: routes, req: req, sc: screen{width: view.Width, height: view.Height, phone: view.Phone}}
+	// A page being captured writes nothing (#3074): a form it embeds runs,
+	// and every call its scripts make that would write is refused.
+	return j.run(scriptsession.WithNoWrites(ctx), size)
 }
 
 // check refuses what one capture cannot draw.
@@ -183,6 +196,9 @@ func (r Request) check() error {
 	if r.FullPage && (r.Slide != 0 || r.All) {
 		return refused("give full_page or slide, not both")
 	}
+	if err := r.Look.CheckSize(r.Size, nil); err != nil {
+		return err //nolint:wrapcheck // the look's refusal is the caller's to read
+	}
 	if err := r.Look.CheckFullPage(r.FullPage); err != nil {
 		return err //nolint:wrapcheck // the look's refusal is the caller's to read
 	}
@@ -192,10 +208,11 @@ func (r Request) check() error {
 // job is one capture: the renderer, the files the page reaches, the request
 // and the screen it is drawn at.
 type job struct {
-	with  drawer
-	files Files
-	req   Request
-	sc    screen
+	with   drawer
+	files  Files
+	routes tilepage.CaptureRoutes
+	req    Request
+	sc     screen
 }
 
 // run draws the first picture, then, for a deck asked for whole, the rest.
@@ -291,9 +308,9 @@ func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 			}
 			return j.files(p, header)
 		},
-		// An embedded form is drawn as a card, never loaded: its page would
-		// run the form's script (#2431).
-		Substitute: epformcard.RenderedCard,
+		// An embedded form is loaded, its writes refused (#3074): a person
+		// asked to see the page. A tile and a PDF still draw it as a card.
+		Substitute: j.platform(ctx),
 		Ready:      Ready,
 		Width:      j.sc.width,
 		Height:     j.sc.height,
@@ -319,10 +336,28 @@ func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 	return drawn{Picture: pic, shot: shot}, count, nil
 }
 
+// platform answers what the page asks of the platform's own address: what a
+// capture reaches there, and a 404 saying why for the rest (#3074). A form's
+// page or an endpoint named by its path alone, on the page's own origin, is
+// answered the same.
+func (j job) platform(ctx context.Context) func(*url.URL, bool, http.Header) (headless.File, bool) {
+	return func(u *url.URL, own bool, header http.Header) (headless.File, bool) {
+		if own && !j.routes.Reaches(u.Path) || !own && !j.routes.Owns(u) {
+			return headless.File{}, false
+		}
+		return j.routes.ServeAs(ctx, u.RequestURI(), header, readerOrigin), true
+	}
+}
+
+// readerOrigin is the origin a reader's browser sends for an asset: the
+// portal reads one in a sandboxed frame, whose origin is opaque.
+const readerOrigin = "null"
+
 // picture is what was drawn, with the references that never loaded.
 func picture(shot *headless.Shot, sc screen, undeclared []string) Picture {
 	p := Picture{
 		Width: shot.Width, Height: shot.Height, PageWidth: shot.PageWidth, PageHeight: shot.PageHeight,
+		ScrollY: shot.ScrollY, Loaded: shot.Loaded, Accessibility: shot.Accessibility,
 		Failed: []headless.FailedFile{}, Notes: []string{}, Image: shot.Image, ContentType: shot.ContentType,
 	}
 	for _, f := range shot.Failed {
@@ -345,6 +380,7 @@ func picture(shot *headless.Shot, sc screen, undeclared []string) Picture {
 	if len(undeclared) > 0 {
 		note("The asset names %d reference(s) it does not declare; declare each with references on save_asset or manage_asset update.", len(undeclared))
 	}
+	p.Notes = append(p.Notes, sitecapture.ReportNotes(shot)...)
 	return p
 }
 

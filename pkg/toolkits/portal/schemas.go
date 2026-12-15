@@ -326,6 +326,10 @@ var manageAssetSchemaBase = json.RawMessage(`{
       "items": {"type": "string"},
       "maxItems": 20
     },
+    "starred": {
+      "type": "boolean",
+      "description": "For list and search: only the assets you starred. Combines with scope, owners, tags and content_type."
+    },
     "change_summary": {
       "type": "string",
       "description": "Human-readable summary of the change, recorded as the new version's change summary (update and patch actions). Defaults to a generated summary for a patch."
@@ -594,7 +598,7 @@ var manageResourceSchema = json.RawMessage(`{
     "action": {
       "type": "string",
       "enum": ["create", "replace_content", "update", "copy", "move", "get", "list", "delete", "extract", "upload_link", "download_link"],
-      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references), change an existing one's display_name, description, tags or index without touching its content (update; given a path and a description and no reference, update describes the folder instead, which is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
+      "description": "What to do: get a link to PUT files to, from your shell for a file too large for a tool call or from an external service that delivers its output by URL (upload_link: name the folder, content_type and size_bytes, and a filename for one file, or max_files and no filename to have the service name each file in the URL, upload_url/<filename>; each file is filed there as you, and the answer to each PUT names its reference for extract or manage_site publish; a PUT that files nothing can be sent again), get a short-lived link anybody can download a file from with no sign-in, to hand a file to a connection or service that takes one by URL (download_link: name the file by reference or address; expires is single_download, the default, which ends after the first full download or an hour, or 6h), file new content as a managed resource (create), write new content over an existing one (replace_content), put a stored file somewhere else (copy: reference names the file, and path, with scope and filename when they differ, where the copy goes; move: reference, and path, scope or both, keeping its id, history and references), change an existing one's display_name, description, tags or index without touching its content (update; given a path and a description and no reference, update describes the folder instead, which is what search matches a folder of files that are not indexed one by one on), read what is filed at a path or a reference without its bytes (get), report the files under a folder (list), remove a file and its version history, or several named by references or filenames in one call (delete), or write the files inside a stored zip, gzip or gzipped tar archive, or the objects under a bucket prefix (from_bucket), out as managed resources of their own (extract). A get finding nothing is an answer and not a failure: an empty address and a reference naming a file that is gone or outside what you can see both report found=false, the same way fetch reports a dangling reference, so a create-or-replace decides on it. A replacement moves every table registered over the file that follows it (the default) onto the new contents, and reports each table in its result; a table registered with follow=false stays on the version it was registered over and is reported as behind."
     },
     "reference": {
       "type": "string",
@@ -644,7 +648,17 @@ var manageResourceSchema = json.RawMessage(`{
     },
     "force": {
       "type": "boolean",
-      "description": "Delete a file even though something still points at it (delete). Without it a delete is refused while an asset references the file, a prompt attaches it, or a query-engine table is registered over it, and the refusal says how many of each. With it the file goes, each of those is left pointing at a file that is not there, and any table over it is dropped."
+      "description": "Delete a file even though something still points at it (delete). Without it a delete is refused while an asset references the file, a prompt attaches it, or a query-engine table is registered over it, and the refusal says how many of each. With it the file goes, each of those is left pointing at a file that is not there, and any table over it is dropped. With references or filenames it applies to every file, and each forced one lists what it broke."
+    },
+    "references": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "For delete, in place of reference: several files to delete in one call, each by its mcp:resource:<id> reference or its mcp:// address, up to 500. Each is checked and deleted as its own call would be; the answer lists applied and skipped, and a file that is not there, one you cannot see, or one something still points at (without force) is skipped with why instead of failing the call. A script deletes a list this way in one platform.call."
+    },
+    "filenames": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "For delete, in place of filename: several files in the one folder scope, scope_id and path name, up to 500, answered as references is."
     },
     "limit": {
       "type": "integer",

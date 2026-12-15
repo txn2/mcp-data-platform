@@ -192,6 +192,10 @@ type tile struct {
 	owner        *epform.Viewer
 	platformHost string
 	platform     Platform
+	// capture is what a page drawn on demand reaches at the platform's
+	// address, nil for a tile (#3074); origin is the address it is drawn as.
+	capture *CaptureRoutes
+	origin  string
 }
 
 // serve is the release's answer to the path and query of u.
@@ -226,12 +230,15 @@ func (t tile) serve(u *url.URL, h http.Header) headless.File {
 // routes, and another site, an application's page origin or any other
 // hostname the platform answers as not found, so the page never reaches the
 // platform from outside. Everything else goes to the renderer's public fetch.
-func (t tile) substitute(u *url.URL, own bool) (headless.File, bool) {
+func (t tile) substitute(u *url.URL, own bool, header http.Header) (headless.File, bool) {
 	if own {
 		return headless.File{}, false
 	}
 	host := strings.ToLower(u.Hostname())
 	if t.platformHost != "" && strings.EqualFold(host, t.platformHost) {
+		if t.capture != nil {
+			return t.capture.ServeAs(t.ctx, u.RequestURI(), header, t.origin), true
+		}
 		if t.platform != nil {
 			if f, ok := t.platform(u.Path, nil); ok {
 				return f, true

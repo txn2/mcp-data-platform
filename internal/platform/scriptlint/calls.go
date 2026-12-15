@@ -131,8 +131,9 @@ func (h *hostScan) visit(n syntax.Node, inLoop bool) {
 		h.l.add(finding{
 			rule: RuleCallInLoop, line: line(c),
 			message: fmt.Sprintf("platform.%s is called once per element of a loop", member),
-			hint: "Make one call for the whole set: bind the list in params and filter with IN :name, or let the tool page " +
-				"(paginate=, api_export). A loop over range() that fetches one page per pass is not counted.",
+			hint: "Make one call for the whole set: bind the list in params and filter with IN :name, let the tool page " +
+				"(paginate=, api_export), or name every item in one call (manage_asset asset_ids, manage_resource delete with " +
+				"references or filenames). A loop over range() that fetches one page per pass is not counted.",
 		})
 	}
 }

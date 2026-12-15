@@ -35,6 +35,14 @@ const (
 	maxClipSide = 10_000
 	// maxQuality is the highest quality a jpeg or webp picture takes.
 	maxQuality = 100
+	// MinWidth is the narrowest screen a look takes, in CSS pixels (#3075).
+	MinWidth = 320
+	// MaxWidth is the widest screen a look takes, in CSS pixels.
+	MaxWidth = 2560
+	// MinHeight is the shortest screen a look takes, in CSS pixels.
+	MinHeight = 480
+	// MaxHeight is the tallest screen a look takes, in CSS pixels.
+	MaxHeight = 2000
 
 	// keyDescription is the schema key of an argument's description.
 	keyDescription = "description"
@@ -54,6 +62,20 @@ type Look struct {
 	Format       string         `json:"format,omitempty"`
 	Quality      int            `json:"quality,omitempty"`
 	Steps        []Step         `json:"steps,omitempty"`
+	// Width and Height, in place of a size, are the screen the page is
+	// drawn at in CSS pixels (#3075); Height is a desktop's when only Width
+	// is given.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+	// KeepScroll draws the screen where the page is after the steps
+	// (#3075).
+	KeepScroll bool `json:"keep_scroll,omitempty"`
+	// Loaded lists the files the page loaded and the file each image on the
+	// screen chose (#3075).
+	Loaded bool `json:"loaded,omitempty"`
+	// Accessibility runs the accessibility rule set on the page as drawn,
+	// after its steps (#3076).
+	Accessibility bool `json:"accessibility,omitempty"`
 }
 
 // Step is one thing done on the page before its picture: {"click": "#open"},
@@ -106,7 +128,7 @@ func (s Step) MarshalJSON() ([]byte, error) {
 
 // Check refuses a look a capture cannot draw, saying what it takes.
 func (l Look) Check() error {
-	for _, check := range []func() error{l.checkScheme, l.checkClip, l.checkOutput, l.checkSteps} {
+	for _, check := range []func() error{l.checkScheme, l.checkClip, l.checkOutput, l.checkSteps, l.checkScreen} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -190,6 +212,37 @@ func (l Look) checkQuality() error {
 	return nil
 }
 
+// WidthRefusal and HeightRefusal are the answers to a screen out of bounds.
+var (
+	WidthRefusal  = fmt.Sprintf("width is a screen's width in CSS pixels, from %d to %d", MinWidth, MaxWidth)
+	HeightRefusal = fmt.Sprintf("height is a screen's height in CSS pixels, from %d to %d, given with width", MinHeight, MaxHeight)
+)
+
+// checkScreen refuses a width or a height out of bounds, and a height with
+// no width.
+func (l Look) checkScreen() error {
+	if l.Width != 0 && (l.Width < MinWidth || l.Width > MaxWidth) {
+		return refused("%s", WidthRefusal)
+	}
+	if l.Height != 0 && (l.Width == 0 || l.Height < MinHeight || l.Height > MaxHeight) {
+		return refused("%s", HeightRefusal)
+	}
+	return nil
+}
+
+// CheckSize refuses a width given with size or sizes, naming both.
+func (l Look) CheckSize(size string, sizes []string) error {
+	switch {
+	case l.Width == 0:
+		return nil
+	case size != "":
+		return refused("give size or width, not both")
+	case len(sizes) > 0:
+		return refused("give sizes or width, not both")
+	}
+	return nil
+}
+
 func (l Look) checkSteps() error {
 	if len(l.Steps) > MaxSteps {
 		return refused("a capture takes at most %d steps", MaxSteps)
@@ -225,6 +278,7 @@ func checkStep(n int, s Step) error {
 func (l Look) Apply(p *headless.Page) {
 	p.Dark = l.ColorScheme == SchemeDark
 	p.ClipSelector, p.Clip, p.OutputWidth, p.Format, p.Quality = l.ClipSelector, l.Clip, l.OutputWidth, l.Format, l.Quality
+	p.KeepScroll, p.ListLoaded, p.Accessibility = l.KeepScroll, l.Loaded, l.Accessibility
 	p.Steps = nil
 	for _, s := range l.Steps {
 		p.Steps = append(p.Steps, s.Step)
@@ -248,7 +302,7 @@ func Extension(contentType string) string {
 // LookSchema adds a look's arguments to a tool's input schema, each described
 // as for prefix ("capture: ").
 func LookSchema(props map[string]any, prefix string) {
-	str, integer, num, obj, arr := "string", "integer", "number", "object", "array"
+	str, integer, num, obj, arr, boolean := "string", "integer", "number", "object", "array", "boolean"
 	props["color_scheme"] = map[string]any{keyType: str, keyEnum: []string{SchemeLight, SchemeDark}, keyDescription: prefix + "the color scheme the page is drawn in, light (the default) or dark (prefers-color-scheme: dark)."}
 	props["clip_selector"] = map[string]any{keyType: str, keyDescription: prefix + "crop the picture to the first element matching this CSS selector (\".hero\"). Refused when nothing matches."}
 	props["clip"] = map[string]any{
@@ -262,6 +316,11 @@ func LookSchema(props map[string]any, prefix string) {
 	props["output_width"] = map[string]any{keyType: integer, "minimum": minOutputWidth, "maximum": maxOutputWidth, keyDescription: prefix + "the picture's width in pixels; it is scaled to it, keeping its proportions."}
 	props["format"] = map[string]any{keyType: str, keyEnum: []string{FormatPNG, FormatJPEG, FormatWebP}, keyDescription: prefix + "the picture's format, png (the default), jpeg or webp."}
 	props["quality"] = map[string]any{keyType: integer, "minimum": 1, "maximum": maxQuality, keyDescription: prefix + "quality for jpeg or webp, 1 to 100 (default 80)."}
+	props["width"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's width in CSS pixels, %d to %d, in place of size or sizes:", MinWidth, MaxWidth) + " draw a layout on either side of a breakpoint (1099 and 1100). output_width only scales the picture."}
+	props["height"] = map[string]any{keyType: integer, keyDescription: prefix + fmt.Sprintf("the screen's height in CSS pixels, %d to %d, with width (default 800).", MinHeight, MaxHeight)}
+	props["keep_scroll"] = map[string]any{keyType: boolean, keyDescription: prefix + "draw the screen where the page is after the steps (a click on an in-page link, a Back to top) instead of where it was before them. scroll_y always says where the steps left it."}
+	props["loaded"] = map[string]any{keyType: boolean, keyDescription: prefix + "also list every file the page loaded with its status, and the file each image on the screen chose from its srcset (at most 200 files and 50 images, with totals). Query values and reference tokens are left out of each address."}
+	props["accessibility"] = map[string]any{keyType: boolean, keyDescription: prefix + "also run the accessibility rules (axe-core) on the page as drawn, after its steps, at each size: each problem with its rule, impact, a one-line explanation, how many elements it affects and selectors for the first three; at most 100, with totals by impact. Adds a few seconds."}
 	props["steps"] = map[string]any{
 		keyType: arr, "maxItems": MaxSteps,
 		keyDescription: fmt.Sprintf("%sthings done on the page, in order, before the picture (at most %d): {\"click\": \"#open-menu\"}, {\"wait_for\": \".menu\"} (waits up to %d seconds for it to be shown), {\"fill\": \"#search\", \"value\": \"orders\"}. A fill's value is never stored or logged. Writes the page tries are still refused.", prefix, MaxSteps, int(headless.StepWait.Seconds())),

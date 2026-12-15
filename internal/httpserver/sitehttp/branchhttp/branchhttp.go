@@ -1,7 +1,7 @@
 // Package branchhttp serves branches of a site on the portal (#2893): the
 // branches a site has, starting one, and for a branch its check against the
-// original, the redirects for pages it is missing, releasing it and closing
-// it.
+// original, copying the original's changes into it (#3083), the redirects for
+// pages it is missing, releasing it and closing it.
 package branchhttp
 
 import (
@@ -32,6 +32,7 @@ type Branches interface {
 	Start(ctx context.Context, actor sitesvc.Actor, req sitebranch.StartRequest) (*sitebranch.Started, error)
 	List(ctx context.Context, actor sitesvc.Actor, ref string) ([]site.BranchSummary, error)
 	Check(ctx context.Context, actor sitesvc.Actor, ref string) (*sitebranch.Check, error)
+	Copy(ctx context.Context, actor sitesvc.Actor, req sitebranch.CopyRequest) (*sitebranch.Copied, error)
 	AddRedirects(ctx context.Context, actor sitesvc.Actor, ref string, in []sitebranch.PageRedirect) (*sitesvc.Published, error)
 	LeaveGone(ctx context.Context, actor sitesvc.Actor, ref, page string, gone bool) error
 	Release(ctx context.Context, actor sitesvc.Actor, req sitebranch.ReleaseRequest) (*sitebranch.Released, error)
@@ -59,6 +60,7 @@ func Register(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET "+route+"/branches", d.list)
 	mux.HandleFunc("POST "+route+"/branches", d.start)
 	mux.HandleFunc("GET "+route+"/branch/check", d.check)
+	mux.HandleFunc("POST "+route+"/branch/copy", d.copyIn)
 	mux.HandleFunc("POST "+route+"/branch/redirects", d.redirects)
 	mux.HandleFunc("PUT "+route+"/branch/left-gone", d.leftGone)
 	mux.HandleFunc("POST "+route+"/branch/release", d.release)
@@ -159,6 +161,44 @@ func (d Deps) check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, got)
+}
+
+// copyIn handles POST /api/v1/portal/sites/{site}/branch/copy.
+//
+// @Summary      Copy the original's changes into a branch
+// @Description  Puts the original's current version of files it changed since the branch started into the branch's dev, as one release, and removes the ones it removed: the paths named, or every file the branch did not change with all_unchanged. A file the branch changed too is refused unless replace is true, and a path the original did not change is refused. Needs manage access to the branch and to the original. Nothing but the branch's dev is written.
+// @Tags         Sites
+// @Accept       json
+// @Produce      json
+// @Param        site  path      string    true  "Branch name or id"
+// @Param        body  body      CopyBody  true  "What to copy"
+// @Success      200   {object}  sitebranch.Copied
+// @Failure      400   {object}  httpjson.ProblemDetail
+// @Failure      401   {object}  httpjson.ProblemDetail
+// @Failure      403   {object}  httpjson.ProblemDetail
+// @Failure      404   {object}  httpjson.ProblemDetail
+// @Failure      409   {object}  httpjson.ProblemDetail
+// @Failure      422   {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/sites/{site}/branch/copy [post]
+func (d Deps) copyIn(w http.ResponseWriter, r *http.Request) {
+	c, r, ok := d.Who(w, r)
+	if !ok {
+		return
+	}
+	var in CopyBody
+	if !decode(w, r, &in) {
+		return
+	}
+	done, err := d.Branches.Copy(r.Context(), c.Actor, sitebranch.CopyRequest{Branch: ref(r), Paths: in.Paths, AllUnchanged: in.AllUnchanged, Replace: in.Replace})
+	params := map[string]any{paramSite: ref(r), "paths": len(in.Paths), "all_unchanged": in.AllUnchanged, "replace": in.Replace}
+	record(r, c, write{sitetool.CmdBranchCopy, params, factsOf(done, err)}, err)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, done)
 }
 
 // redirects handles POST /api/v1/portal/sites/{site}/branch/redirects.

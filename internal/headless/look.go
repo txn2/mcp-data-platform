@@ -119,9 +119,10 @@ func afterSteps(x, y float64) string {
 }
 
 // runSteps does the page's steps in order, waits for what they started to
-// settle, and puts the page back where it was before them: its top, or where
-// its address's fragment scrolled it (#3034). A step scrolls to what it acts
-// on, which is not part of what it was asked to do.
+// settle, notes where they left the page, and puts it back where it was
+// before them: its top, or where its address's fragment scrolled it (#3034).
+// A step scrolls to what it acts on, which is not part of what it was asked
+// to do, unless the page is to be drawn where the steps leave it (#3075).
 func (rs *render) runSteps(ctx context.Context, session string) error {
 	if len(rs.page.Steps) == 0 {
 		return nil
@@ -138,8 +139,26 @@ func (rs *render) runSteps(ctx context.Context, session string) error {
 	if rs.page.Quiet > 0 {
 		rs.awaitQuiet(ctx)
 	}
+	leftX, leftY, err := rs.pair(ctx, session, scrolled, "how far it is scrolled")
+	if err != nil {
+		return err
+	}
+	rs.left = &[2]float64{leftX, leftY}
+	if rs.page.KeepScroll {
+		x, y = leftX, leftY
+	}
 	_, _, err = rs.evaluate(ctx, session, afterSteps(x, y))
 	return err
+}
+
+// stepsLeft is where the page's steps left it scrolled, in whole CSS pixels:
+// where it is now for a page that took none.
+func (rs *render) stepsLeft(ctx context.Context, session string) (x, y int, err error) {
+	if rs.left != nil {
+		return int(rs.left[0]), int(rs.left[1]), nil
+	}
+	fx, fy, err := rs.pair(ctx, session, scrolled, "how far it is scrolled")
+	return int(fx), int(fy), err
 }
 
 // runStep does step n, s.
@@ -241,7 +260,7 @@ func (rs *render) evaluate(ctx context.Context, session, expr string) (value, th
 		ExceptionDetails *exceptionDetails `json:"exceptionDetails"`
 	}
 	if err := rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{
-		keyExpression: expr, "awaitPromise": true, keyReturnByValue: true,
+		keyExpression: expr, keyAwaitPromise: true, keyReturnByValue: true,
 	}, &res); err != nil {
 		return "", "", err
 	}

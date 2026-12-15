@@ -137,3 +137,36 @@ def test_main():
 	})
 	require.Error(t, err, "run is not hashable in a test, as in a run")
 }
+
+// platform.env and platform.environment read the run's own until a test sets
+// them, then what it set, for the rest of the test (#3077); outside a test
+// they read the run's.
+func TestATestReadsTheVariablesItsInputsSet(t *testing.T) {
+	inputs := &TestInputs{}
+	prod := "prod"
+	set := starlark.NewBuiltin("set", func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error) {
+		inputs.Variables, inputs.Environment = map[string]string{"MUTED": "yes"}, &prod
+		return starlark.None, nil
+	})
+	source := `def main():
+    """Prints what the environment sets."""
+    print(platform.env("MUTED", "unset"), platform.env("REGION", "none"), platform.environment())
+
+def test_main():
+    """Prints before and after the variables are set."""
+    main()
+    testing()
+    main()
+`
+	vars := map[string]string{"MUTED": "no", "REGION": "east"}
+	res, err := Run(context.Background(), Options{
+		Source: source, Variables: vars, Environment: "dev", EnvSet: &inputs.Override,
+		Test: &TestHooks{Entry: "test_main", Env: starlark.StringDict{TestingName: set}, Inputs: inputs},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "no east dev\nyes none prod\n", res.Log)
+
+	res, err = Run(context.Background(), Options{Source: source, Variables: vars, Environment: "dev"})
+	require.NoError(t, err)
+	assert.Equal(t, "no east dev\n", res.Log)
+}

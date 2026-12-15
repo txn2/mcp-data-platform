@@ -20,9 +20,17 @@ function activeFilters(p: AssetFilterBarProps): ActiveFilter[] {
     const label = p.owners.length === 1 ? `Author: ${p.owners[0]}` : `${p.owners.length} authors`;
     out.push({ key: "owners", label, onClear: () => p.onOwnersChange([]) });
   }
-  const { status, onStatusChange, verified, onVerifiedChange } = p;
+  const { status, onStatusChange } = p;
   if (status && onStatusChange) out.push({ key: "status", label: `Status: ${labelOf(STATUS_OPTIONS, status)}`, onClear: () => onStatusChange("") });
+  return [...out, ...onlyFilters(p)];
+}
+
+/** The "only" filters in force: Verified only and Starred only. */
+function onlyFilters(p: AssetFilterBarProps): ActiveFilter[] {
+  const out: ActiveFilter[] = [];
+  const { verified, onVerifiedChange, starred, onStarredChange } = p;
   if (verified && onVerifiedChange) out.push({ key: "verified", label: "Verified only", onClear: () => onVerifiedChange(false) });
+  if (starred && onStarredChange) out.push({ key: "starred", label: "Starred only", onClear: () => onStarredChange(false) });
   return out;
 }
 
@@ -63,6 +71,12 @@ function PhoneAssetFilters(p: AssetFilterBarProps) {
         <label className="flex min-h-11 items-center gap-3 text-sm" data-testid="verified-only">
           <input type="checkbox" className="size-5" checked={verified} onChange={(e) => onVerifiedChange(e.target.checked)} />
           Verified only
+        </label>
+      )}
+      {p.onStarredChange && (
+        <label className="flex min-h-11 items-center gap-3 text-sm" data-testid="starred-only">
+          <input type="checkbox" className="size-5" checked={!!p.starred} onChange={(e) => p.onStarredChange?.(e.target.checked)} />
+          Starred only
         </label>
       )}
     </>

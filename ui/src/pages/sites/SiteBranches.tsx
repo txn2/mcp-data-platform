@@ -29,7 +29,7 @@ export function SiteBranchesTab({ site, onNavigate }: { site: Site; onNavigate: 
     <SectionCard title="Branches">
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          A branch is a separate site that starts from this site&apos;s files. Work on it for as long as you need, then release it into {site.name}.
+          A branch is edited the same way, here, in its own dev. When it is ready, release it into {site.name}.
         </p>
         {error ? (
           <Alert variant="destructive">
@@ -88,7 +88,7 @@ function startChoices(site: Site): StartChoice[] {
   const out: StartChoice[] = [];
   const at = bareAddress(site.addresses.prod ?? "");
   if (prod) out.push({ from: "prod", label: `prod, release ${prod}`, about: at ? `What people see at ${at} now` : "What people see now" });
-  if (dev) out.push({ from: "dev", label: `dev, release ${dev}`, about: "The working copy, with changes not yet promoted" });
+  if (dev) out.push({ from: "dev", label: `dev, release ${dev}`, about: "With changes made and checked in dev, not yet promoted" });
   out.push({ from: "empty", label: "Empty", about: "No files" });
   return out;
 }
@@ -128,6 +128,11 @@ export function NewBranchDialog({ site, onClose, onNavigate }: { site: Site; onC
           <DialogTitle>New branch of {site.name}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
+          <Alert>
+            <AlertDescription>
+              A branch is a separate copy of the site for a change that takes long enough for {site.name} to move on meanwhile, such as a redesign. For a smaller change, edit {site.name}&apos;s dev.
+            </AlertDescription>
+          </Alert>
           <NameField value={name} onChange={setName} refusal={refusal} preview={bareAddress(answer?.addresses.dev ?? "")} />
           <div className="space-y-1">
             <Label htmlFor="branch-description">Description</Label>

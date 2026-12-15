@@ -18,7 +18,7 @@ import type { Routing } from "./siteRouting";
 // decides who may do what; each site reports the caller's permissions so the
 // page hides what they would be refused.
 
-/** The working copy: every publish, copy and edit lands here. */
+/** Where changes are made: every publish, copy and edit lands here. */
 export const DEV_ENVIRONMENT = "dev";
 
 export interface SiteEnvironment extends PartWarning {

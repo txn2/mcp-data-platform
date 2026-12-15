@@ -18,6 +18,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 )
 
@@ -31,6 +32,8 @@ const (
 	// paramStatus and paramVerified filter by an asset's marks.
 	paramStatus   = "status"
 	paramVerified = "verified"
+	// paramStarred keeps the assets the caller starred (#3073).
+	paramStarred = "starred"
 )
 
 // Refusals the routes answer with.
@@ -96,6 +99,16 @@ func Marks(r *http.Request) (status string, verified bool) {
 	return status, q.Get(paramVerified) == "true"
 }
 
+// StarredBy is the library key the starred filter narrows by (#3073): the
+// caller's own, when starred=true, and "" otherwise. A request never names
+// whose stars it reads, so one person's stars never narrow another's list.
+func StarredBy(r *http.Request, user *access.User) string {
+	if user == nil || r.URL.Query().Get(paramStarred) != "true" {
+		return ""
+	}
+	return library.UserKey(user.UserID, user.Email)
+}
+
 // Owners is the author filter: owner addresses, repeated or comma-separated.
 func Owners(r *http.Request) []string {
 	return portaldomain.NormalizeOwners(r.URL.Query()[paramOwner])
@@ -108,6 +121,8 @@ func Owners(r *http.Request) []string {
 type Rows struct {
 	Summaries   map[string]portaldomain.ShareSummary
 	Permissions map[string]portaldomain.SharePermission
+	// Starred is the ids of the page's rows the caller starred (#3073).
+	Starred []string
 }
 
 // DescribeAssets describes a page of assets for the caller.
@@ -120,7 +135,7 @@ func (h *Handler) DescribeAssets(ctx context.Context, assets []portaldomain.Asse
 		}
 		shared = append(shared, assets[i].ID)
 	}
-	out := Rows{}
+	out := Rows{Starred: h.starredAmong(ctx, assets, user)}
 	if len(owned) > 0 {
 		out.Summaries, _ = h.cfg.Shares.ListActiveShareSummaries(ctx, owned)
 	}
@@ -134,6 +149,24 @@ func (h *Handler) DescribeAssets(ctx context.Context, assets []portaldomain.Asse
 		return admin || access.OwnsAsset(a, user) || out.Permissions[a.ID] == portaldomain.PermissionEditor
 	})
 	return out
+}
+
+// starredAmong is the ids of assets the caller starred, [] when none or when
+// the store cannot say. A failed read marks no row: a star is never a grant.
+func (h *Handler) starredAmong(ctx context.Context, assets []portaldomain.Asset, user *access.User) []string {
+	reader, ok := h.cfg.Assets.(portaldomain.StarReader)
+	if !ok || user == nil || len(assets) == 0 {
+		return []string{}
+	}
+	ids := make([]string, len(assets))
+	for i := range assets {
+		ids[i] = assets[i].ID
+	}
+	starred, err := reader.StarredAmong(ctx, library.UserKey(user.UserID, user.Email), ids)
+	if err != nil {
+		return []string{}
+	}
+	return starred
 }
 
 // capForExternal holds a person of an external persona to viewer, whatever a
@@ -184,7 +217,7 @@ func OwnedCollectionIDs(collections []portaldomain.Collection, user *access.User
 	return ids
 }
 
-// page is a ranked page of results.
+// page is a page of results.
 type page struct {
 	Data           any                                     `json:"data"`
 	Total          int                                     `json:"total" example:"42"`
@@ -192,6 +225,24 @@ type page struct {
 	Offset         int                                     `json:"offset" example:"0"`
 	ShareSummaries map[string]portaldomain.ShareSummary    `json:"share_summaries,omitempty"`
 	Permissions    map[string]portaldomain.SharePermission `json:"permissions,omitempty"`
+}
+
+// AssetPage is a page of assets, listed or ranked, with the ids of its rows
+// the caller starred (#3073), [] when none.
+type AssetPage struct {
+	page
+	Starred []string `json:"starred"`
+}
+
+// NewAssetPage is a page of assets described for the caller by rows.
+func NewAssetPage(data any, total, limit, offset int, rows Rows) AssetPage {
+	if rows.Starred == nil {
+		rows.Starred = []string{}
+	}
+	return AssetPage{page{
+		Data: data, Total: total, Limit: limit, Offset: offset,
+		ShareSummaries: rows.Summaries, Permissions: rows.Permissions,
+	}, rows.Starred}
 }
 
 // searchCall is what every search route needs from its request.
@@ -254,6 +305,7 @@ func (h *Handler) embed(ctx context.Context, query string) []float32 {
 // @Param        owner         query  []string false  "Filter by owner address; repeat it for several"  collectionFormat(multi)
 // @Param        status        query  string   false  "Filter by status, or none for assets without one"  Enums(draft, published, deprecated, none)
 // @Param        verified      query  boolean  false  "Only assets carrying an unexpired verification"
+// @Param        starred       query  boolean  false  "Only the assets the caller starred"
 // @Param        content_types      query  []string false  "Keep assets of any of these content types (#2505)"  collectionFormat(multi)
 // @Param        collection         query  string   false  "Keep assets in this collection; a collection the caller cannot open matches nothing"
 // @Param        created_from       query  string   false  "Created at or after (RFC 3339 or YYYY-MM-DD)"
@@ -264,7 +316,7 @@ func (h *Handler) embed(ctx context.Context, query string) []float32 {
 // @Param        source_target      query  string   false  "Keep assets built from this table, API operation or path, or GraphQL field"
 // @Param        limit         query  integer  false  "Results per page (default: 20, max: 100)"
 // @Param        offset        query  integer  false  "Offset into the ranked results (default: 0)"
-// @Success      200  {object}  page
+// @Success      200  {object}  AssetPage
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -295,6 +347,7 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 		Owners:      Owners(r),
 		Status:      status,
 		Verified:    verified,
+		StarredBy:   StarredBy(r, user),
 		Narrow:      Narrow(r),
 		Limit:       limit,
 		Offset:      offset,
@@ -311,10 +364,7 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 		assets[i] = scored[i].Asset
 	}
 	rows := h.DescribeAssets(r.Context(), assets, reach, user)
-	httpjson.WriteJSON(w, http.StatusOK, page{
-		Data: scored, Total: total, Limit: limit, Offset: offset,
-		ShareSummaries: rows.Summaries, Permissions: rows.Permissions,
-	})
+	httpjson.WriteJSON(w, http.StatusOK, NewAssetPage(scored, total, limit, offset, rows))
 }
 
 // searchCollections handles GET /api/v1/portal/collections/search.
@@ -395,6 +445,7 @@ type assetFacetsResponse struct {
 // @Param        owner         query  []string false  "Filter by owner address; repeat it for several"  collectionFormat(multi)
 // @Param        status        query  string   false  "Filter by status, or none for assets without one"  Enums(draft, published, deprecated, none)
 // @Param        verified      query  boolean  false  "Only assets carrying an unexpired verification"
+// @Param        starred       query  boolean  false  "Only the assets the caller starred"
 // @Param        content_types      query  []string false  "Keep assets of any of these content types (#2505)"  collectionFormat(multi)
 // @Param        collection         query  string   false  "Keep assets in this collection; a collection the caller cannot open matches nothing"
 // @Param        created_from       query  string   false  "Created at or after (RFC 3339 or YYYY-MM-DD)"
@@ -429,6 +480,7 @@ func (h *Handler) assetFacets(w http.ResponseWriter, r *http.Request) {
 		Tags:        r.URL.Query()["tag"],
 		Status:      status,
 		Verified:    verified,
+		StarredBy:   StarredBy(r, user),
 		Narrow:      Narrow(r),
 	})
 	if err != nil {

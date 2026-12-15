@@ -115,13 +115,23 @@ type RankedAssetQuery struct {
 	ContentType string
 	Tags        []string
 	Owners      []string
-	// Status and Verified narrow as AssetFilter's do (#2502, #2503).
-	Status   string
-	Verified bool
+	// Status, Verified and StarredBy narrow as AssetFilter's do (#2502,
+	// #2503, #3073).
+	Status    string
+	Verified  bool
+	StarredBy string
 	// Narrow is the further filters a view saves (#2505).
 	Narrow AssetNarrow
 	Limit  int
 	Offset int
+}
+
+// StarReader says which of a page's assets a person starred (#3073), so a
+// listing marks each row with the caller's own star.
+type StarReader interface {
+	// StarredAmong returns the ids among ids the person with this library
+	// key starred, [] for none.
+	StarredAmong(ctx context.Context, starredBy string, ids []string) ([]string, error)
 }
 
 // AssetNarrow is the filters a view saves beyond the listing's own (#2505):

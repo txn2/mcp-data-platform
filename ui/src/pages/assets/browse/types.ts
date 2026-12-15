@@ -5,4 +5,6 @@ import type { ShareMeta } from "@/components/listView";
 export interface DisplayAsset {
   asset: Asset;
   share?: ShareMeta;
+  /** Whether the reader starred it, as the listing reported (#3073); absent: read from their favorites. */
+  starred?: boolean;
 }
