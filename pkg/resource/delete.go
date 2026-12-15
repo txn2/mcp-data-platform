@@ -16,6 +16,23 @@ import (
 // failure leaves a row whose head object is gone.
 var ErrDeleteContent = errors.New("deleting resource content")
 
+// deleteRecorder audits a managed resource deleted, and who deleted it. One
+// delete is one event, so a call that deletes several files leaves one per
+// file (#3081). Its type is unexported to keep the package's surface; any
+// value with the method is one.
+type deleteRecorder interface {
+	RecordDelete(ctx context.Context, res *Resource, by Claims)
+}
+
+// RecordDeleted audits res deleted by claims through the deps' recorder, when
+// there is one. Every surface that deletes a file calls it after the delete,
+// so each file deleted is one event whichever door it went through.
+func (d Deps) RecordDeleted(ctx context.Context, res *Resource, claims Claims) {
+	if d.DeleteRecorder != nil {
+		d.DeleteRecorder.RecordDelete(ctx, res, claims)
+	}
+}
+
 // DeleteResource removes a managed resource: the objects its content lives in,
 // and then the record that points at them. The version rows go with the record
 // (ON DELETE CASCADE).

@@ -870,12 +870,16 @@ TESTS, AND WHAT A SAVE RUNS
   field of another type, or a nested key the tool never returns fails the
   test naming the field. Where the tool declares nothing the answer is not
   checked, and the test result says so in its notes. testing.set_run(state=,
-  params=, remaining_ms=) sets what run.state, run.params and
-  platform.remaining_ms() read for the rest of the test, which is how a test
-  reaches a branch that runs only when saved state is present, or only when
-  the run is out of time. params binds as a run's values do, against what the script
+  params=, remaining_ms=, variables=, environment=) sets what run.state,
+  run.params, platform.remaining_ms(), platform.env() and
+  platform.environment() read for the rest of the test, to reach a branch
+  taken only with saved state, out of time, or in one environment or
+  with one variable. params binds as a run's values do, against what the script
   declares (send params with unsaved source); a required one left out stays
-  missing. A published name the test writes no output under is noted. A test naming no
+  missing. variables is the whole set of strings; environment a name.
+  A read made more often than recorded gets its last recorded answer
+  again, named in notes; a write never does. A
+  published name the test writes no output under is noted. A test naming no
   recording answers only what it declares, and
   its exports are previewed. testing.outputs() is what the execution produced so
   far, written nowhere: exports (each with name, format, destination, key,

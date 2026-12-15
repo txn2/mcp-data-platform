@@ -346,7 +346,7 @@ export function AddDomainDialog({ site, onClose }: { site: Site; onClose: () => 
                 <SelectItem value={NEW_ENV}>New environment</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">dev is not listed: it is the working copy and can't have a domain.</p>
+            <p className="text-xs text-muted-foreground">dev can't have a domain: it is where changes are made, not an address people rely on.</p>
           </div>
           {creating && (
             <NewEnvironmentFields site={site} name={name} onName={setName} problem={problem} choices={choices} after={after} onAfter={setAfter} />

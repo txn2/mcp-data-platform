@@ -1,6 +1,7 @@
 package site
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,9 @@ func TestParseHeaders_Refusals(t *testing.T) {
 		{"no value", "/*\n  X-Frame-Options:", "line 2: X-Frame-Options has no value"},
 		{"a space in a path", "/a b\n  X-Frame-Options: DENY", "line 1: path \"/a b\""},
 		{"a star mid-path", "/a/*/b\n  X-Frame-Options: DENY", "line 1: path \"/a/*/b\": * is allowed only as the last part"},
+		{"a referrer policy the standard does not define", "/reset/*\n  Referrer-Policy: sometimes", "line 2: the value of Referrer-Policy holds \"sometimes\", which is not a referrer policy"},
+		{"a bad fallback", "/*\n  Referrer-Policy: no-referrer, sometimes", "line 2: the value of Referrer-Policy holds \"sometimes\", which is not a referrer policy"},
+		{"a referrer policy with a control character", "/*\n  Referrer-Policy: no-referrer\x0bX: 1", "line 2: the value of Referrer-Policy holds a control character"},
 		{"a value too long", "/*\n  Permissions-Policy: " + strings.Repeat("a", maxHeaderValue+1), "line 2: the value of Permissions-Policy is longer than"},
 	}
 	for _, tt := range tests {
@@ -55,6 +59,17 @@ func TestParseHeaders_Refusals(t *testing.T) {
 	_, err = ParseHeaders(strings.Repeat("/x\n", maxHeaderRules+1))
 	require.ErrorContains(t, err, "more than 1000 paths")
 	assert.Contains(t, HeaderNames(), "Permissions-Policy")
+	assert.Contains(t, HeaderNames(), HeaderReferrerPolicy)
+}
+
+// TestParseHeaders_ReferrerPolicy is #3079: each standard policy, and a
+// comma-separated fallback list, is accepted.
+func TestParseHeaders_ReferrerPolicy(t *testing.T) {
+	for _, v := range append(slices.Clone(referrerPolicies), "no-referrer, strict-origin-when-cross-origin") {
+		rules, err := ParseHeaders("/reset/*\n  referrer-policy: " + v)
+		require.NoError(t, err, v)
+		assert.Equal(t, []Header{{Name: HeaderReferrerPolicy, Value: v}}, rules[0].Headers)
+	}
 }
 
 // TestHeadersFor: what a path is served with, a later rule replacing an

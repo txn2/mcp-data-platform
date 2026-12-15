@@ -39,3 +39,12 @@ describe("toPaginated", () => {
     expect(merged?.total).toBe(3);
   });
 });
+
+describe("flattenPages: starred ids (#3073)", () => {
+  it("unions the pages' starred ids, and leaves them out of a list that reports none", () => {
+    const p0 = { ...toPaginated([{ id: "a" }, { id: "b" }], 3, 2, 0), starred: ["a"] };
+    const p1 = { ...toPaginated([{ id: "c" }], 3, 2, 2), starred: ["c", "a"] };
+    expect(flattenPages(infinite([p0, p1]), rowKey)?.starred).toEqual(["a", "c"]);
+    expect(flattenPages(infinite([toPaginated([{ id: "a" }], 1, 2, 0)]), rowKey)).not.toHaveProperty("starred");
+  });
+});

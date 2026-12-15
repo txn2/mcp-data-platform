@@ -139,10 +139,16 @@ func TestIssue3070_WhatIsNotKnownToReadIsRefused(t *testing.T) {
 	since := time.Now()
 	hows := []string{"post", "posttext", "unknown", "header", "query"}
 	green, failed := s.captured3070(t, hows...)
+	// Each is listed as failed; the list blanks the query's values (#3075),
+	// so the five read the same and are counted, and the upstream's own count
+	// below says which reached it.
 	for i, how := range hows {
-		if green[i] || !strings.Contains(failed, "how="+how) {
+		if green[i] {
 			t.Errorf("%s in a capture: shown %v, failed %s", how, green[i], failed)
 		}
+	}
+	if n := strings.Count(failed, s.ep); n != len(hows) {
+		t.Errorf("%d of %d requests listed as failed: %s", n, len(hows), failed)
 	}
 
 	if status, body := s.visited3070(t, "post"); status != http.StatusOK {

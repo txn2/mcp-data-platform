@@ -19,4 +19,6 @@ type RunResponse struct {
 	ShareSummaries map[string]portaldomain.ShareSummary `json:"share_summaries,omitempty"`
 	// Permissions is the caller's permission on each row they do not own.
 	Permissions map[string]portaldomain.SharePermission `json:"permissions,omitempty"`
+	// Starred is the ids of this page's rows the caller starred (#3073).
+	Starred []string `json:"starred"`
 }

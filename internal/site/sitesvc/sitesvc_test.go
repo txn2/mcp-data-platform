@@ -770,8 +770,8 @@ func TestAddDomain_Refusals(t *testing.T) {
 		{"under the cookie domain", DomainRequest{Hostname: "a.session.example.com", Site: "marketing", Environment: "prod"}, "session cookie's domain"},
 		{"neither site nor application", DomainRequest{Hostname: "www.example.org"}, "maps to a site and environment, or to an application"},
 		{"both site and application", DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: "prod", Application: "shop"}, "maps to a site and environment, or to an application"},
-		{"dev", DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: site.EnvDev}, "dev is the working copy and cannot have a domain"},
-		{"dev by its old name", DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: site.EnvAlias}, "dev is the working copy and cannot have a domain"},
+		{"dev", DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: site.EnvDev}, "dev is where changes are made and cannot have a domain"},
+		{"dev by its old name", DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: site.EnvAlias}, "dev is where changes are made and cannot have a domain"},
 		{"no environment named", DomainRequest{Hostname: "www.example.org", Site: "marketing"}, "environment name"},
 		{"a bad environment name", DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: "Bad Env"}, "environment name"},
 	}

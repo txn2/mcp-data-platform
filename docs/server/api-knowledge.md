@@ -37,6 +37,9 @@ Every page and automation then passes these checks:
 - invisible, bidirectional and control characters are removed
 - an item that names a tool this deployment does not register is held, with the tools it names
 - an item that holds a credential shape, or one of this deployment's own stored secret values, is held, with the kind of credential and the field it is in, never the value
+  - the shapes are a PEM private key, a bearer token, a provider token with its well-known prefix (GitHub, Slack, AWS, Google, Stripe, GitLab and `sk-` keys), a signed web token (JWT), a user and password in a URL, and a password-, secret-, key- or token-style assignment such as `password: ...` or `api_key=...`
+  - a stored secret's placeholder passes: `{{secret:<name>}}` or `{{totp:<name>}}` with a name a secret can be stored under (lower case letters, digits, `.`, `_` and `-`), and the literal documentation forms `{{secret:<name>}}` and `{{totp:<name>}}`. A credential written beside a placeholder is still found, and so are braces around anything that is not a valid name or around a provider token
+  - the check for this deployment's own stored values reads the whole text, placeholders included, so a stored value written inside the braces is held
 
 A held item is listed with its reason and not imported. An automation must also pass the save gate every saved script passes (its tests, coverage and lint); one that fails is skipped and listed with the reason.
 

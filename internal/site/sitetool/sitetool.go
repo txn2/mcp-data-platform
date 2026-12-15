@@ -68,6 +68,8 @@ const (
 	CmdBranchCheck   = "branch_check"
 	CmdReleaseBranch = "release_branch"
 	CmdCloseBranch   = "close_branch"
+	// CmdBranchCopy copies the original's changes into a branch (#3083).
+	CmdBranchCopy = "branch_copy"
 )
 
 // Commands is every command, in the order the schema lists them.
@@ -75,7 +77,7 @@ var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
 	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture,
-	CmdBranchCheck, CmdReleaseBranch, CmdCloseBranch,
+	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch,
 }
 
 // File is one file handed to publish.
@@ -179,6 +181,10 @@ type Input struct {
 	// BranchOf makes create start a branch of that site, from its prod, dev or
 	// empty (#2893).
 	BranchOf string `json:"branch_of,omitempty"`
+	// Paths, AllUnchanged and Replace are what branch_copy copies (#3083).
+	Paths        []string `json:"paths,omitempty"`
+	AllUnchanged bool     `json:"all_unchanged,omitempty"`
+	Replace      bool     `json:"replace,omitempty"`
 	// Look is capture's color scheme, clip, picture format and steps (#3029).
 	sitecapture.Look
 }
@@ -232,7 +238,7 @@ type Tool struct {
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
-	"patch and in-place edit lands in dev, the working copy, and nothing people rely on is served from it. You change dev, a " +
+	"patch and in-place edit lands in dev, where changes are made, and nothing people rely on is served from it. You change dev, a " +
 	"person reviews it, and promote moves the exact release to an environment people use (stage, prod). Those environments " +
 	"are read-only: they move only by promote and rollback, with approval where required, and publish, patch or an edit " +
 	"aimed at one is refused. Never try to change prod directly. " +
@@ -279,14 +285,16 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"BRANCHES: a branch is a separate site that starts from another site's files, for a redesign that takes weeks while the original goes on " +
 	"being published to. create with branch_of (the original, which you must manage) and from (prod, the default; dev; or empty) starts one, " +
 	"owned by you, with none of the original's access, domains or application. Work in it like any site. branch_check lists what the original " +
-	"changed since (releasing replaces those files with the branch's, so copy what must be kept into the branch first) and the pages it serves " +
+	"changed since (releasing replaces those files with the branch's, so copy what must be kept into the branch first: branch_copy with paths, or all_unchanged, " +
+	"puts the original's version into the branch's dev as one release and refuses a file the branch changed too unless replace is true) and the pages it serves " +
 	"that the branch has no page or redirect for (add a _redirects line for each). release_branch makes the branch's release a release of the " +
 	"original in the original's dev, and nothing else: prod changes when a person promotes it. A released or closed branch is read-only. " +
 	"A branch cannot be branched. " +
 	"COMMANDS: publish writes a new release into dev (from files, an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
 	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy, " +
-	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options; a release " +
-	"declaring no framing rule is served with frame-ancestors 'self'), a 404.html its not-found page). To change a site, do not resend it: " +
+	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options, Referrer-Policy; a release " +
+	"declaring no framing rule is served with frame-ancestors 'self'), a 404.html its not-found page). To change a site, edit dev in place; do not resend it, " +
+	"and do not download it unless the person asks: " +
 	"manage_asset reads and edits dev's files in place with mcp:site:<site>/dev/<path> (outline, locate, get_content, stats, " +
 	"diff, and patch, whose version is the release number), and mcp:site:<site>/dev names the whole tree; publish with base " +
 	"overlays the release dev serves now. A site with a _layouts folder is rendered at publish (Liquid layouts, includes, " +
@@ -300,6 +308,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"anyone else's files a request in manage_approval and goes through when they promote again after it is approved. crawl " +
 	"copies an existing site into dev. \"default\" is the old name of dev and is read as dev for one release. BUILDING A SITE: " +
 	"fetch mcp:knowledge_page:platform-building-a-website first; the reference is mcp:knowledge_page:platform-pages-and-sites. " +
+	"Before asking a person to promote to a public domain, go through mcp:knowledge_page:platform-site-launch-checklist. " +
 	"TYPE CHECKS: a site whose _build.json sets \"typecheck\": {\"tsconfig\": \"tsconfig.json\"} has each release type-checked " +
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
 	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
@@ -353,6 +362,18 @@ func schema() map[string]any {
 			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; every site without it."),
 			"limit":       num("list: how many sites to return, at most 200; every match without it."),
 			"offset":      num("list: how many matching sites to skip."),
+			"paths": map[string]any{
+				keyType: typArray, keyItems: map[string]any{keyType: typString},
+				keyDesc: "branch_copy: the files branch_check lists to copy from the original into the branch's dev.",
+			},
+			"all_unchanged": map[string]any{
+				keyType: typBool,
+				keyDesc: "branch_copy: copy every file branch_check lists that the branch did not change, in place of paths.",
+			},
+			"replace": map[string]any{
+				keyType: typBool,
+				keyDesc: "branch_copy: replace a file the branch changed too with the original's.",
+			},
 			"media": map[string]any{
 				keyType: typArray,
 				keyDesc: "set_environment: the folders this environment serves in place of the site's, each {prefix, scope, scope_id, folder} " +
@@ -582,6 +603,7 @@ func (t *Tool) handlers() map[string]handler {
 	return map[string]handler{
 		CmdCapture:       t.capture,
 		CmdBranchCheck:   t.branchCheck,
+		CmdBranchCopy:    t.branchCopy,
 		CmdReleaseBranch: t.releaseBranch,
 		CmdCloseBranch:   t.closeBranch,
 		CmdCreate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {

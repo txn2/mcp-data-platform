@@ -24,6 +24,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
 // minKnownLength is the shortest stored value matched exactly: a shorter one
@@ -109,7 +111,7 @@ func Redact(text, replacement string) (string, bool) {
 	}
 	var out strings.Builder
 	changed, last := false, 0
-	for _, loc := range placeholders.FindAllStringIndex(text, -1) {
+	for _, loc := range placeholderSpans(text) {
 		part, c := redactShapesIn(text[last:loc[0]], replacement)
 		_, _ = out.WriteString(part)
 		_, _ = out.WriteString(text[loc[0]:loc[1]])
@@ -120,9 +122,47 @@ func Redact(text, replacement string) (string, bool) {
 	return out.String(), changed || c
 }
 
-// placeholders are a stored secret's placeholders, {{secret:<name>}} and
-// {{totp:<name>}}: each names a secret and never holds its value.
-var placeholders = regexp.MustCompile(`\{\{(?:secret|totp):[^{}]*\}\}`)
+// placeholders are a stored secret's well-formed placeholders,
+// {{secret:<name>}} and {{totp:<name>}} with a name the platform's own
+// grammar accepts, and the documentation's literal forms that write <name>:
+// each names a secret and never holds its value (#3084). Braces around
+// anything else are read as any other text.
+var placeholders = regexp.MustCompile(`\{\{(?:secret|totp):(?:` + secretref.NamePattern + `|<name>)\}\}`)
+
+// shapeText is text as the credential shapes read it: each well-formed
+// placeholder becomes a space, so its own characters ("secret:" and a name)
+// are never read as an assignment, while text on either side of it still is.
+// Only the shapes read it; the deployment's stored values are matched
+// against the whole text, placeholders included.
+func shapeText(text string) string {
+	if !strings.Contains(text, "{{") {
+		return text
+	}
+	return placeholders.ReplaceAllStringFunc(text, func(m string) string {
+		if tokenShaped(m) {
+			return m
+		}
+		return " "
+	})
+}
+
+// placeholderSpans are where text holds a placeholder that is not token-shaped.
+func placeholderSpans(text string) [][]int {
+	var out [][]int
+	for _, loc := range placeholders.FindAllStringIndex(text, -1) {
+		if !tokenShaped(text[loc[0]:loc[1]]) {
+			out = append(out, loc)
+		}
+	}
+	return out
+}
+
+// tokenShaped reports whether a placeholder's name has a provider token's
+// shape: the grammar admits a lower-case token, and one written in braces is
+// still a token, never a name.
+func tokenShaped(placeholder string) bool {
+	return shapes[2].re.MatchString(placeholder)
+}
 
 // redactShapesIn replaces every credential shape in text.
 func redactShapesIn(text, replacement string) (string, bool) {
@@ -186,6 +226,7 @@ func findIn(text string, known []string) string {
 			return KindKnown
 		}
 	}
+	text = shapeText(text)
 	for _, s := range shapes {
 		if s.re.MatchString(text) {
 			return s.kind

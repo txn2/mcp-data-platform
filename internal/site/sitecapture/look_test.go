@@ -2,6 +2,7 @@ package sitecapture
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -135,4 +136,132 @@ func TestCapture_DrawsThePageAsItsLookAsks(t *testing.T) {
 	f.err["shot"] = &headless.PageError{Msg: `clip_selector ".hero" matches no element on the page`}
 	_, err = s.Capture(as("x"), pat, Request{Site: "news", Look: Look{ClipSelector: ".hero"}})
 	assert.Equal(t, `clip_selector ".hero" matches no element on the page`, refusal(t, err))
+}
+
+// TestLook_Screen holds #3075's bounds: a width from 320 to 2560 and a height
+// from 480 to 2000, the height only with a width, each refused naming its
+// limits; and a width is never given with a size, naming both.
+func TestLook_Screen(t *testing.T) {
+	for _, c := range []struct {
+		look Look
+		want string
+	}{
+		{Look{Width: MinWidth}, ""},
+		{Look{Width: MaxWidth, Height: MaxHeight}, ""},
+		{Look{Width: 1100, Height: MinHeight}, ""},
+		{Look{Width: MinWidth - 1}, "from 320 to 2560"},
+		{Look{Width: MaxWidth + 1}, "from 320 to 2560"},
+		{Look{Width: 1100, Height: MinHeight - 1}, "from 480 to 2000"},
+		{Look{Width: 1100, Height: MaxHeight + 1}, "from 480 to 2000"},
+		{Look{Height: 900}, "given with width"},
+	} {
+		err := c.look.Check()
+		if c.want == "" {
+			assert.NoError(t, err, c.look)
+			continue
+		}
+		assert.Contains(t, refusal(t, err), c.want)
+	}
+	assert.NoError(t, Look{}.CheckSize(SizePhone, nil))
+	assert.NoError(t, Look{Width: 1100}.CheckSize("", nil))
+	assert.Equal(t, "give size or width, not both", refusal(t, Look{Width: 1100}.CheckSize(SizePhone, nil)))
+	assert.Equal(t, "give sizes or width, not both", refusal(t, Look{Width: 1100}.CheckSize("", []string{SizePhone})))
+}
+
+func TestLook_ApplyReports(t *testing.T) {
+	var p headless.Page
+	Look{KeepScroll: true, Loaded: true, Accessibility: true}.Apply(&p)
+	assert.True(t, p.KeepScroll && p.ListLoaded && p.Accessibility)
+	Look{}.Apply(&p)
+	assert.False(t, p.KeepScroll || p.ListLoaded || p.Accessibility)
+}
+
+func TestLookSchema_NamesTheScreenAndReports(t *testing.T) {
+	props := map[string]any{}
+	LookSchema(props, "capture: ")
+	for _, k := range []string{"width", "height", "keep_scroll", "loaded", "accessibility"} {
+		require.Contains(t, props, k)
+	}
+	// The bounds are the handler's to refuse, naming both, so the schema
+	// says them without enforcing them (#3075).
+	for name, bounds := range map[string]string{"width": "320 to 2560", "height": "480 to 2000"} {
+		p, ok := props[name].(map[string]any)
+		require.True(t, ok, name)
+		assert.NotContains(t, p, "minimum", name)
+		assert.NotContains(t, p, "maximum", name)
+		assert.Contains(t, p[keyDescription], bounds, name)
+	}
+}
+
+func TestScreenOf(t *testing.T) {
+	v, name, err := ScreenOf("", 1100, 0)
+	require.NoError(t, err)
+	assert.Equal(t, "1100px", name)
+	assert.Equal(t, []any{1100, 800, false}, []any{v.Width, v.Height, v.Phone})
+	v, _, err = ScreenOf("", 400, 900)
+	require.NoError(t, err)
+	assert.Equal(t, []any{400, 900, true}, []any{v.Width, v.Height, v.Phone}, "a narrow screen is drawn as a touch screen")
+	v, name, err = ScreenOf(SizeTablet, 0, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []any{SizeTablet, 820}, []any{name, v.Width})
+	_, _, err = ScreenOf("watch", 0, 0)
+	assert.Contains(t, refusal(t, err), "size is")
+}
+
+// TestCapture_DrawsAtAWidthAndReportsWhatItFound holds #3075 and #3076 on a
+// site page: a width is the screen the page is drawn at, and scroll_y, the
+// files it loaded and what the rules found are answered with the picture.
+func TestCapture_DrawsAtAWidthAndReportsWhatItFound(t *testing.T) {
+	f, s := newFakes()
+	f.shot = headless.Shot{
+		Status: http.StatusOK, PageWidth: 1100, ScrollY: 2310, ScrollX: 0,
+		Loaded:        &headless.Loaded{Files: []headless.LoadedFile{{URL: "/", Status: 200}}, Total: 1, Images: []headless.ChosenImage{}},
+		Accessibility: &headless.Accessibility{Problems: []headless.Problem{{Rule: "image-alt", Impact: "serious"}}, Total: 1, ByImpact: map[string]int{"serious": 1}},
+	}
+	got, err := s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Width: 1100, KeepScroll: true, Loaded: true, Accessibility: true}})
+	require.NoError(t, err)
+	require.Len(t, f.views, 1)
+	assert.Equal(t, []int{1100, 800}, []int{f.views[0].Width, f.views[0].Height})
+	assert.Equal(t, "https://news--dev.pages.example", f.views[0].Origin, "the page is drawn as from its environment's address")
+	assert.True(t, f.drawn[0].KeepScroll && f.drawn[0].ListLoaded && f.drawn[0].Accessibility)
+	assert.Equal(t, "1100px", got.Size)
+	assert.Equal(t, 2310, got.ScrollY)
+	assert.Equal(t, f.shot.Loaded, got.Loaded)
+	assert.Equal(t, f.shot.Accessibility, got.Accessibility)
+	assert.Contains(t, got.Notes, "Accessibility: 1 problem.")
+	assert.Empty(t, got.Pictures, "one picture is the answer itself")
+
+	got, err = s.Capture(as("x"), pat, Request{Site: "news", Sizes: []string{SizePhone, SizeDesktop}, Look: Look{Accessibility: true}})
+	require.NoError(t, err)
+	require.Len(t, got.Pictures, 2)
+	for _, p := range got.Pictures {
+		assert.Equal(t, 2310, p.ScrollY, p.Size)
+		assert.Equal(t, f.shot.Accessibility, p.Accessibility, "each size its own check: %s", p.Size)
+	}
+	f.drawn, f.views = f.drawn[:1], f.views[:1]
+
+	_, err = s.Capture(as("x"), pat, Request{Site: "news", Size: SizePhone, Look: Look{Width: 1100}})
+	assert.Equal(t, "give size or width, not both", refusal(t, err))
+	_, err = s.Capture(as("x"), pat, Request{Site: "news", Look: Look{Width: 100}})
+	assert.Contains(t, refusal(t, err), "from 320 to 2560")
+	assert.Len(t, f.drawn, 1, "a refused screen never reaches the renderer")
+
+	_, err = s.Capture(as("x"), pat, Request{Site: "news", Environment: "prod"})
+	require.NoError(t, err)
+	assert.Empty(t, f.views[1].Origin, "an environment with no address is drawn as from nowhere")
+}
+
+func TestReportNotes(t *testing.T) {
+	for _, c := range []struct {
+		a    *headless.Accessibility
+		want []string
+	}{
+		{nil, nil},
+		{&headless.Accessibility{Error: headless.CheckFailed}, []string{"Accessibility: The check could not run on this page."}},
+		{&headless.Accessibility{}, []string{"Accessibility: the rules found no problem."}},
+		{&headless.Accessibility{Total: 3, Problems: make([]headless.Problem, 3)}, []string{"Accessibility: 3 problems."}},
+		{&headless.Accessibility{Total: 212, Problems: make([]headless.Problem, 100)}, []string{"Accessibility: 212 problems, the first 100 listed."}},
+	} {
+		assert.Equal(t, c.want, ReportNotes(&headless.Shot{Accessibility: c.a}))
+	}
 }

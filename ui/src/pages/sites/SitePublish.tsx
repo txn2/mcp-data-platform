@@ -31,7 +31,7 @@ interface Picked {
 // PublishDialog publishes to dev from an upload, an archive in Resources or a
 // bucket prefix (#2559, #2593). An upload goes through the managed-resource
 // upload first, so there is one publish path. A publish makes a new release
-// and always lands in dev, the working copy; other environments move only by
+// and always lands in dev, where changes are made; other environments move only by
 // Promote and Roll back (#2604). The work runs on the server as a job: closing
 // the dialog does not stop it, and the Environments tab shows it with Stop.
 export function PublishDialog({ site, onClose, onNavigate }: { site: Site; onClose: () => void; onNavigate: (path: string) => void }) {
@@ -41,6 +41,10 @@ export function PublishDialog({ site, onClose, onNavigate }: { site: Site; onClo
   if (flow.jobId) return <JobDialog site={site} jobId={flow.jobId} onClose={onClose} onAgain={flow.reset} onNavigate={onNavigate} />;
   if (flow.failure) return <PublishRefused site={site} message={flow.failure} onClose={onClose} onAgain={flow.reset} />;
   const { refusal, ready } = publishState(form, limits);
+  const toFiles = () => {
+    onClose();
+    onNavigate(`/sites/${encodeURIComponent(site.name)}/files`);
+  };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
@@ -48,7 +52,7 @@ export function PublishDialog({ site, onClose, onNavigate }: { site: Site; onClo
           <DialogTitle>Publish to dev</DialogTitle>
           <DialogDescription>Makes a new release of {site.name} from these files and serves it in dev. Nothing else changes until you promote.</DialogDescription>
         </DialogHeader>
-        <PublishFields site={site} form={form} onChange={setForm} limits={limits} refusal={refusal} uploading={flow.uploading} />
+        <PublishFields site={site} form={form} onChange={setForm} limits={limits} refusal={refusal} uploading={flow.uploading} onFiles={toFiles} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
@@ -119,6 +123,7 @@ function PublishFields({
   limits,
   refusal,
   uploading,
+  onFiles,
 }: {
   site: Site;
   form: PublishForm;
@@ -126,6 +131,8 @@ function PublishFields({
   limits?: SiteLimits;
   refusal?: string | null;
   uploading: { done: number; total: number } | null;
+  /** onFiles opens the site's Files tab. */
+  onFiles: () => void;
 }) {
   const set = (patch: Partial<PublishForm>) => onChange({ ...form, ...patch });
   const devAt = envOpenUrl(site, DEV_ENVIRONMENT);
@@ -145,6 +152,15 @@ function PublishFields({
           <TabsTrigger value="bucket">Bucket prefix</TabsTrigger>
         </TabsList>
       </Tabs>
+      {form.source === "upload" && (
+        <p className="text-sm text-muted-foreground">
+          For files that already exist somewhere else. To change {site.name} as it is now, edit it in{" "}
+          <button type="button" className="text-primary hover:underline" onClick={onFiles}>
+            Files
+          </button>{" "}
+          or ask an agent.
+        </p>
+      )}
       <SourceFields form={form} set={set} limits={limits} />
       {uploading && (
         <p className="text-sm text-muted-foreground">

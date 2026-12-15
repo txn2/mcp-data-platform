@@ -26,7 +26,7 @@ import (
 	"unicode/utf8"
 )
 
-// EnvDev is the working copy (#2604): every publish, patch and in-place edit
+// EnvDev is where changes are made (#2604): every publish, patch and in-place edit
 // lands here and nowhere else, and people use the environments a release is
 // promoted to. It is always a site's first environment.
 const EnvDev = "dev"
@@ -49,7 +49,7 @@ func CanonicalEnvironment(name string) (canonical string, aliased bool) {
 }
 
 // AliasNote is what a response says when it read the old name.
-const AliasNote = `"default" is now "dev": the working copy every publish and edit lands in. "default" is accepted until the next minor release.`
+const AliasNote = `"default" is now "dev": where changes are made and checked before they are promoted. "default" is accepted until the next minor release.`
 
 // The actions a deployment records.
 const (

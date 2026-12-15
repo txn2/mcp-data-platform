@@ -63,7 +63,11 @@ flowchart LR
    `testing.set_run(state = {...})` before `main()`, with the answers that
    path's calls get declared; a watch reads the call it follows from
    `testing.set_run(call = {...})`. `testing.set_run(params = {...})` takes the
-   values a caller would send and fills in the rest as a run does.
+   values a caller would send and fills in the rest as a run does, and
+   `testing.set_run(variables = {...}, environment = "prod")` sets what
+   `platform.env()` and `platform.environment()` read. A query the test
+   makes again is answered with its last recorded answer, and the notes say
+   so; a write is never answered twice.
 4. Test pure functions directly, with rows written into the test, as
    `test_summarize_keeps_regions_with_orders` does. A script that writes an
    application database takes `testing.database("<connection>")` in its

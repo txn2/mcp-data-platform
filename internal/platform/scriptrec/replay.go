@@ -29,6 +29,20 @@ type Replay struct {
 	// answers is consulted before the recording: a test's declared answers
 	// (#1953).
 	answers Answerer
+	// reads, when set, reports whether a call only reads; a test's replay
+	// answers such a call whose recorded answers are used up with its last
+	// one (#3078), counted in repeated in the order first repeated.
+	reads    func(tool string, args map[string]any) bool
+	repeated []Repeated
+}
+
+// Repeated is a call a test's replay answered again with its last recorded
+// answer, and how many times it did (#3078).
+type Repeated struct {
+	Call  string
+	Times int
+	// Held is how many answers the recording holds for the call.
+	Held int
 }
 
 // Answerer answers a tool call before the recording is consulted. ok is false
@@ -92,6 +106,19 @@ func (r *Replay) Lenient() *Replay {
 	r.lenient = true
 	return r
 }
+
+// RepeatingReads returns the replay answering a call that only reads, as
+// reads reports, with its last recorded answer once the recording's answers
+// for it are used up (#3078). A test's replay repeats reads; the replay a save
+// runs against earlier runs never does, since an extra call there is a change
+// in behavior.
+func (r *Replay) RepeatingReads(reads func(tool string, args map[string]any) bool) *Replay {
+	r.reads = reads
+	return r
+}
+
+// Repeated is every call answered again with its last recorded answer.
+func (r *Replay) Repeated() []Repeated { return r.repeated }
 
 // WithAnswers returns the replay answering a tool call from a before the
 // recording.
@@ -176,6 +203,9 @@ func (r *Replay) CallTool(_ context.Context, name string, args map[string]any) (
 	}
 	c, err := r.next(ToolKey(name, args), DescribeCall(name, args))
 	if err != nil {
+		c = r.repeat(name, args, err)
+	}
+	if c == nil {
 		r.made = append(r.made, Made{Tool: name, Args: args, Error: err.Error()})
 		return nil, err
 	}
@@ -184,6 +214,27 @@ func (r *Replay) CallTool(_ context.Context, name string, args map[string]any) (
 		return nil, c.failure()
 	}
 	return cloneMap(c.Out), nil
+}
+
+// repeat is the last recorded answer to a call that only reads whose answers
+// missing says are used up, nil when the call is not one a test's replay
+// answers again: it writes, the recording holds no answer to it at all, or the
+// replay does not repeat reads.
+func (r *Replay) repeat(name string, args map[string]any, missing error) *Call {
+	var m *MissingError
+	if r.reads == nil || !errors.As(missing, &m) || m.Held == 0 || !r.reads(name, args) {
+		return nil
+	}
+	// Held is how many answers the key has, so there is a last one.
+	held := r.byID[ToolKey(name, args)]
+	for i := range r.repeated {
+		if r.repeated[i].Call == m.Call {
+			r.repeated[i].Times++
+			return &r.rec.Calls[held[len(held)-1]]
+		}
+	}
+	r.repeated = append(r.repeated, Repeated{Call: m.Call, Times: 1, Held: m.Held})
+	return &r.rec.Calls[held[len(held)-1]]
 }
 
 // failure is the error a recorded failed call answers with: the refusal the

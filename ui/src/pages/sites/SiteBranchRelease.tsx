@@ -1,7 +1,10 @@
 import { useState } from "react";
 import {
+  canChange,
+  copyable,
   useAddBranchRedirects,
   useBranchCheck,
+  useCopyIntoBranch,
   useLeavePageGone,
   useSite,
   type BranchChange,
@@ -14,14 +17,16 @@ import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Failure, PortalLink, SiteLink } from "./SiteParts";
 import { FileChangeDialog } from "./SiteReleaseChanges";
+import { BranchSteps } from "./SiteBranchSteps";
 import { HERE_LABEL, THERE_LABEL } from "./branchFormat";
 import { plural } from "./releaseFormat";
 import { bareAddress, day, errorText } from "./siteFormat";
 
-const CHANGE_ROW = "grid grid-cols-1 gap-x-4 gap-y-1 @2xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_6rem] @2xl:items-center";
+const CHANGE_ROW = "grid grid-cols-1 gap-x-4 gap-y-1 @2xl:grid-cols-[minmax(0,1.6fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.6fr)] @2xl:items-center";
 const PAGE_ROW = "grid grid-cols-1 gap-x-4 gap-y-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem] @2xl:items-center";
 
 // SiteBranchReleaseTab is what stands between a branch and its original
@@ -47,11 +52,17 @@ function Checks({ site, branch, onNavigate }: { site: Site; branch: SiteBranch; 
       </Alert>
     );
   }
+  const managesOriginal = original?.permissions.manage === true;
   return (
-    <div className="space-y-4">
-      <ChangesCard check={data} canDiff={original?.permissions.manage === true} onNavigate={onNavigate} />
-      {/* A new release of the branch starts the typed redirects over. */}
-      <MissingCard key={data.branch_release} site={site.name} check={data} address={bareAddress(original?.addresses[data.original_environment] ?? "")} />
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+      <div className="min-w-0 flex-1 space-y-4">
+        <ChangesCard site={site.name} check={data} canDiff={managesOriginal} canCopy={managesOriginal && canChange(site)} onNavigate={onNavigate} />
+        {/* A new release of the branch starts the typed redirects over. */}
+        <MissingCard key={data.branch_release} site={site.name} check={data} address={bareAddress(original?.addresses[data.original_environment] ?? "")} />
+      </div>
+      <div className="lg:w-72 lg:shrink-0">
+        <BranchSteps check={data} />
+      </div>
     </div>
   );
 }
@@ -64,16 +75,51 @@ function changesRange(c: BranchCheck): string {
   return `Releases ${c.start_release + 1} to ${c.original_release}, ${since}`;
 }
 
-function ChangesCard({ check: c, canDiff, onNavigate }: { check: BranchCheck; canDiff: boolean; onNavigate: (path: string) => void }) {
+interface ChangesCardProps {
+  site: string;
+  check: BranchCheck;
+  canDiff: boolean;
+  /** canCopy is true for someone who manages both sites, on an open branch. */
+  canCopy: boolean;
+  onNavigate: (path: string) => void;
+}
+
+function ChangesCard({ site, check: c, canDiff, canCopy, onNavigate }: ChangesCardProps) {
   const [viewing, setViewing] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const copy = useCopyIntoBranch(site);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const left = c.changes.filter(copyable).length;
+  const run = (key: string, body: { paths?: string[]; all_unchanged?: boolean; replace?: boolean }) => {
+    setFailure(null);
+    setDone(null);
+    setBusy(key);
+    copy.mutate(body, {
+      onSuccess: (r) => {
+        const n = r.copied.length + r.removed.length;
+        setDone(`Copied ${plural(n, "file")} into release ${r.release} of this branch.`);
+        setReplacing(null);
+      },
+      onError: (e) => {
+        setFailure(errorText(e, "The files could not be copied"));
+        setReplacing(null);
+      },
+      onSettled: () => setBusy(null),
+    });
+  };
+  const action = <ChangesAction range={changesRange(c)} left={canCopy ? left : 0} busy={busy} onCopyAll={() => run("*", { all_unchanged: true })} />;
   return (
-    <SectionCard title={`Changes on ${c.original}`} action={<span className="text-xs text-muted-foreground">{changesRange(c)}</span>}>
+    <SectionCard title={`Changes on ${c.original}`} action={action}>
       <div className="space-y-3">
         {c.changes.length === 0 ? (
           <p className="text-sm text-muted-foreground">No files changed on {c.original} since this branch started.</p>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">Releasing this branch replaces these files with this branch&apos;s. Copy any change you want to keep into this branch first.</p>
+            <p className="text-sm text-muted-foreground">
+              Releasing this branch replaces these files with this branch&apos;s. Copy the changes you want to keep first.{canCopy && " A copy goes into this branch's dev as a new release."}
+            </p>
             <div className="@container" data-testid="branch-changes">
               <div className={`${CHANGE_ROW} hidden border-b px-3 py-2 text-xs font-medium text-muted-foreground @2xl:grid`} aria-hidden>
                 <div>File</div>
@@ -82,10 +128,24 @@ function ChangesCard({ check: c, canDiff, onNavigate }: { check: BranchCheck; ca
                 <div />
               </div>
               {c.changes.map((x) => (
-                <ChangeRow key={x.path} change={x} original={c.original} onCompare={canDiff && x.there === "changed" && c.start_release > 0 ? () => setViewing(x.path) : undefined} />
+                <ChangeRow
+                  key={x.path}
+                  change={x}
+                  original={c.original}
+                  onCompare={canDiff && x.there === "changed" && c.start_release > 0 ? () => setViewing(x.path) : undefined}
+                  copying={busy === x.path}
+                  onCopy={canCopy ? () => (x.here === "changed" ? setReplacing(x.path) : run(x.path, { paths: [x.path] })) : undefined}
+                  disabled={busy !== null}
+                />
               ))}
             </div>
             {c.changes_total > c.changes.length && <p className="text-xs text-muted-foreground">The first {c.changes.length} of {plural(c.changes_total, "file")}.</p>}
+            {done && (
+              <p className="text-xs text-muted-foreground" role="status">
+                {done}
+              </p>
+            )}
+            <Failure text={failure} testId="branch-copy-error" />
           </>
         )}
         {c.dev_release && (
@@ -96,12 +156,53 @@ function ChangesCard({ check: c, canDiff, onNavigate }: { check: BranchCheck; ca
         )}
       </div>
       {viewing && <FileChangeDialog site={c.original} path={viewing} from={c.start_release} to={c.original_release} onClose={() => setViewing(null)} />}
+      {replacing && (
+        <ReplaceDialog
+          path={replacing}
+          original={c.original}
+          pending={busy === replacing}
+          onReplace={() => run(replacing, { paths: [replacing], replace: true })}
+          onClose={() => setReplacing(null)}
+        />
+      )}
     </SectionCard>
   );
 }
 
-function ChangeRow({ change: x, original, onCompare }: { change: BranchChange; original: string; onCompare?: () => void }) {
-  const attention = x.here === "changed" || x.here === "missing";
+/** ChangesAction is the card's header: which releases are compared, and copying every file the branch did not change. */
+function ChangesAction({ range, left, busy, onCopyAll }: { range: string; left: number; busy: string | null; onCopyAll: () => void }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2.5">
+      <span className="text-xs text-muted-foreground">{range}</span>
+      {left > 0 && (
+        <Button size="sm" disabled={busy !== null} onClick={onCopyAll}>
+          {busy === "*" ? "Copying…" : `Copy all ${left} not changed here`}
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/** copyLabel is a row's copy action: the original's file in, out, or over the branch's. */
+function copyLabel(x: BranchChange, original: string): string | null {
+  if (x.here === "same") return null;
+  if (x.here === "changed") return `Replace with ${original}'s`;
+  if (x.there === "removed") return "Remove from branch";
+  return "Copy to branch";
+}
+
+interface ChangeRowProps {
+  change: BranchChange;
+  original: string;
+  onCompare?: () => void;
+  onCopy?: () => void;
+  copying: boolean;
+  disabled: boolean;
+}
+
+function ChangeRow({ change: x, original, onCompare, onCopy, copying, disabled }: ChangeRowProps) {
+  const attention = x.here !== "same";
+  const label = onCopy ? copyLabel(x, original) : null;
   return (
     <div className={`${CHANGE_ROW} border-b px-3 py-2.5 text-sm`} data-testid={`branch-change-${x.path}`}>
       <div className="break-all font-mono">{x.path}</div>
@@ -113,14 +214,42 @@ function ChangeRow({ change: x, original, onCompare }: { change: BranchChange; o
         <span className="text-muted-foreground @2xl:hidden">In this branch: </span>
         <Badge variant={attention ? "warning" : "muted"}>{HERE_LABEL[x.here]}</Badge>
       </div>
-      <div className="@2xl:text-right">
+      <div className="flex flex-wrap gap-1.5 @2xl:justify-end">
         {onCompare && (
-          <Button size="sm" variant="outline" aria-label={`Compare ${x.path}`} onClick={onCompare}>
+          <Button size="sm" variant="ghost" aria-label={`Compare ${x.path}`} onClick={onCompare}>
             Compare
+          </Button>
+        )}
+        {label && (
+          <Button size="sm" variant="outline" aria-label={`${label}: ${x.path}`} disabled={disabled} onClick={onCopy}>
+            {copying ? "Copying…" : label}
           </Button>
         )}
       </div>
     </div>
+  );
+}
+
+function ReplaceDialog({ path, original, pending, onReplace, onClose }: { path: string; original: string; pending: boolean; onReplace: () => void; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Replace {path} in this branch?</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm">
+          This branch changed {path} too. Its version will be replaced with {original}&apos;s current one. You can see both with Compare first.
+        </p>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={onReplace} disabled={pending}>
+            Replace
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

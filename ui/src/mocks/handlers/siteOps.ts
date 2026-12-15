@@ -68,11 +68,38 @@ function capturePictures(b: CaptureBody, pageWidth: number) {
 // its words: a step whose element never appears (".never"), and a
 // clip_selector that matches nothing (".none").
 function captureRefusal(b: CaptureBody): string {
+  if (b.width !== undefined && (b.width < 320 || b.width > 2560)) return "width is a screen's width in CSS pixels, from 320 to 2560";
+  if (b.width !== undefined && (b.size || b.sizes)) return b.size ? "give size or width, not both" : "give sizes or width, not both";
   const n = (b.steps ?? []).findIndex((s) => "wait_for" in s && s.wait_for === ".never");
   if (n >= 0) return `step ${n + 1} (wait_for ".never") did not appear within 10 seconds`;
   if (b.clip_selector === ".none") return `clip_selector ".none" matches no element on the page`;
   return "";
 }
+/** CAPTURE_PROBLEMS is what the accessibility rules find on a page the mock captures (#3076); /fixed has none, /broken cannot be checked. */
+const CAPTURE_PROBLEMS = [
+  { rule: "image-alt", impact: "serious", help: "Images must have alternate text", elements: 2, selectors: ["main > section.hero > img", "#team img:nth-child(3)"] },
+  { rule: "button-name", impact: "serious", help: "Buttons must have discernible text", elements: 1, selectors: ["header button.menu-toggle"] },
+  { rule: "color-contrast", impact: "moderate", help: "Text must have enough contrast with its background", elements: 6, selectors: ["footer p.small", "footer a", ".price-note"] },
+  { rule: "heading-order", impact: "minor", help: "Heading levels should only increase by one", elements: 1, selectors: ["#faq h4"] },
+];
+
+/** captureReports is what a capture reports beside its picture when asked (#3075, #3076). */
+function captureReports(b: CaptureBody) {
+  const fixed = b.path.startsWith("/fixed");
+  const problems = fixed ? [] : CAPTURE_PROBLEMS;
+  const byImpact = { critical: 0, serious: 0, moderate: 0, minor: 0 } as Record<string, number>;
+  for (const p of problems) byImpact[p.impact] = (byImpact[p.impact] ?? 0) + 1;
+  const accessibility = b.path.startsWith("/broken")
+    ? { problems: [], total: 0, by_impact: { critical: 0, serious: 0, moderate: 0, minor: 0 }, error: "The check could not run on this page." }
+    : { problems, total: problems.length, by_impact: byImpact };
+  const files = [b.path, "/css/site.css", "/img/hero-1280.webp", "/endpoints/newsletter", "/js/menu.js"].map((url) => ({ url, status: 200 }));
+  return {
+    scroll_y: b.keep_scroll || (b.steps ?? []).length ? 2310 : 0,
+    ...(b.loaded ? { loaded: { files, total: files.length, images: [{ image: "img.hero", url: "/img/hero-1280.webp" }], images_total: 1 } } : {}),
+    ...(b.accessibility ? { accessibility } : {}),
+  };
+}
+
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
 export function siteOpsHandlers(find: (name: string) => Site | undefined, names: () => string[]) {
@@ -124,15 +151,20 @@ export function siteOpsHandlers(find: (name: string) => Site | undefined, names:
         return HttpResponse.json({ detail: `${params.name} signs people in through its application, so it is captured as your account there, and you have not confirmed one. Sign in and confirm it in a browser at ${captureAccount.address} and capture again.` }, { status: 422 });
       }
       const size = b.sizes?.[0] ?? b.size ?? "desktop";
-      const phone = size === "phone";
+      const phone = size === "phone" && b.width === undefined;
       const missing = b.path.startsWith("/blog/lunch");
-      const failed = missing ? [] : [{ url: "/media/team.jpg", status: 404 }];
+      const failed: { url: string; status?: number; reason?: string }[] = missing ? [] : [{ url: "/media/team.jpg", status: 404 }];
+      if (b.path.startsWith("/forms")) failed.push({ url: "https://platform.example.com/api/v1/portal/me", reason: "not loaded by a capture: only form pages and endpoint reads at the platform's address are" });
+      const screen: [number, number] = b.width ? [b.width, b.height ?? 800] : SCREEN[size];
       // #3029: a cropped or scaled picture reports its own pixels; .hero is 400 by 150.
-      const [width, height] = b.output_width ? [b.output_width, Math.round(b.output_width * 0.375)] : b.clip_selector ? [400, 150] : SCREEN[size];
+      const [width, height] = b.output_width ? [b.output_width, Math.round(b.output_width * 0.375)] : b.clip_selector ? [400, 150] : screen;
+      const reports = captureReports(b);
+      const pictures = capturePictures(b, phone && !missing ? 612 : 0)?.map((p) => ({ ...p, ...reports }));
       return HttpResponse.json({
-        site: params.site, environment: params.name, path: b.path, size, width, height, pictures: capturePictures(b, phone && !missing ? 612 : 0),
-        page_width: phone && !missing ? 612 : SCREEN[size][0], page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
+        site: params.site, environment: params.name, path: b.path, size: b.width ? `${b.width}px` : size, width, height, pictures,
+        page_width: phone && !missing ? 612 : screen[0], page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
         not_found: missing, failed, notes: [], image: b.format && b.format !== "png" ? CAPTURED.replace("image/png", `image/${b.format}`) : CAPTURED,
+        ...reports,
       });
     }),
     http.get(`${base}/:site/environments/:name/capture-account`, () => HttpResponse.json(captureAccount)),

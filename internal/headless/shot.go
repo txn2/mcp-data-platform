@@ -24,6 +24,9 @@ const (
 
 	keyExpression    = "expression"
 	keyReturnByValue = "returnByValue"
+	keyAwaitPromise  = "awaitPromise"
+	keyErrorReason   = "errorReason"
+	keyRequestID     = "requestId"
 	keyWidth         = "width"
 	keyHeight        = "height"
 
@@ -49,6 +52,16 @@ type Shot struct {
 	// Failed is each file the page asked for and did not get, at most
 	// maxFailed of them, never nil.
 	Failed []FailedFile
+	// ScrollX and ScrollY are where the page was scrolled to once its steps
+	// were done, before it was put back (#3075): the page's top left corner
+	// of its screen, in CSS pixels.
+	ScrollX, ScrollY int
+	// Loaded is every file the page loaded, for a page that asks
+	// (Page.ListLoaded); nil otherwise.
+	Loaded *Loaded
+	// Accessibility is what the rule set found on the page, for a page that
+	// asks (Page.Accessibility); nil otherwise.
+	Accessibility *Accessibility
 }
 
 // Part is one picture of a page drawn as several.
@@ -73,16 +86,41 @@ type FailedFile struct {
 // Shot draws p as Render does, reporting the page beside its picture.
 func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 	noted := &drawn{asks: map[pausedAt]ask{}, seen: map[string]bool{}, failed: []FailedFile{}}
+	if p.ListLoaded {
+		noted.loaded, noted.loadedSeen = &Loaded{Files: []LoadedFile{}, Images: []ChosenImage{}}, map[string]bool{}
+	}
 	out := &Shot{ContentType: "image/" + formatPNG}
 	img, err := r.drawNoting(ctx, p, noted, func(rs *render, ctx context.Context, session string) ([]byte, error) {
-		return rs.shoot(ctx, session, out)
+		img, err := rs.shoot(ctx, session, out)
+		if err != nil {
+			return nil, err
+		}
+		return img, rs.report(ctx, session, out)
 	})
 	if err != nil {
 		return nil, err
 	}
 	out.Image = img
 	out.Status, out.Failed = noted.report()
+	out.Loaded = noted.loadedReport(out.Loaded)
 	return out, nil
+}
+
+// report adds what the page asked to be told beside its picture, once the
+// picture is taken: the images on the screen and the file each chose, and
+// what the accessibility rules found. The rules run after the picture, so
+// nothing they do to the page is in it.
+func (rs *render) report(ctx context.Context, session string, out *Shot) error {
+	if rs.page.ListLoaded {
+		out.Loaded = &Loaded{Images: []ChosenImage{}}
+		if err := rs.readChosen(ctx, session, out.Loaded); err != nil {
+			return err
+		}
+	}
+	if rs.page.Accessibility {
+		out.Accessibility = rs.checkAccessibility(ctx, session)
+	}
+	return nil
 }
 
 // measure is what a page reports of its own size. scrollWidth takes in
@@ -116,6 +154,9 @@ func (rs *render) shoot(ctx context.Context, session string, out *Shot) ([]byte,
 		return nil, err
 	}
 	out.PageWidth, out.PageHeight = int(width), int(height)
+	if out.ScrollX, out.ScrollY, err = rs.stepsLeft(ctx, session); err != nil {
+		return nil, err
+	}
 	out.Width, out.Height = rs.page.Width, rs.page.Height
 	if rs.page.FullHeight > out.Height {
 		out.Height = max(out.Height, min(out.PageHeight, rs.page.FullHeight))
@@ -283,7 +324,13 @@ func (p Page) target(u *url.URL) string {
 
 // ask is one request a page made.
 type ask struct {
+	// url is the address as the answer lists it, failed or loaded: no query
+	// value and no reference or signed address's token (ListedURL, #3075).
 	url string
+	// key is the address as requested, which tells two requests apart when
+	// their listed addresses are the same: the same path with other query
+	// values is another file, and another failure.
+	key string
 	// page is true for the page itself.
 	page bool
 }
@@ -299,6 +346,10 @@ type drawn struct {
 	status int
 	seen   map[string]bool
 	failed []FailedFile
+	// loaded is every file the page loaded, nil for a page that did not ask
+	// (#3075); loadedSeen is each address it holds.
+	loaded     *Loaded
+	loadedSeen map[string]bool
 }
 
 // asked notes a request the page made, host being the page's own.
@@ -311,11 +362,8 @@ func (d *drawn) asked(session string, p pausedRequest, host string) {
 	if d.frame == "" {
 		d.frame = p.FrameID
 	}
-	shown := ownPath(p.Request.URL, host)
-	if len(shown) > maxFailedURL {
-		shown = strings.ToValidUTF8(shown[:maxFailedURL], "") + "..."
-	}
-	d.asks[pausedAt{session, p.RequestID}] = ask{url: shown, page: p.ResourceType == "Document" && p.FrameID == d.frame}
+	a := ask{url: ListedURL(p.Request.URL, host), key: p.Request.URL, page: p.ResourceType == "Document" && p.FrameID == d.frame}
+	d.asks[pausedAt{session, p.RequestID}] = a
 }
 
 // answered notes what a request was answered with: a status, or why it got
@@ -332,14 +380,17 @@ func (d *drawn) answered(session, requestID string, status int, reason string) {
 		return
 	}
 	delete(d.asks, at)
+	if status > 0 {
+		d.load(a.url, status)
+	}
 	if a.page {
 		d.status = status
 		return
 	}
-	if reason == "" && status < http.StatusBadRequest || d.seen[a.url] || len(d.failed) >= maxFailed {
+	if reason == "" && status < http.StatusBadRequest || d.seen[a.key] || len(d.failed) >= maxFailed {
 		return
 	}
-	d.seen[a.url] = true
+	d.seen[a.key] = true
 	d.failed = append(d.failed, FailedFile{URL: a.url, Status: status, Reason: reason})
 }
 
@@ -354,6 +405,22 @@ func ownPath(raw, host string) string {
 		}
 	}
 	return raw
+}
+
+// loadedReport is the files the page loaded, with the images on its screen
+// that chose's list carries, nil for a page that did not ask.
+func (d *drawn) loadedReport(chose *Loaded) *Loaded {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.loaded == nil {
+		return nil
+	}
+	out := *d.loaded
+	out.Files = append([]LoadedFile{}, d.loaded.Files...)
+	if chose != nil {
+		out.Images, out.ImagesTotal = chose.Images, chose.ImagesTotal
+	}
+	return &out
 }
 
 // report is the page's status and the files it did not get.

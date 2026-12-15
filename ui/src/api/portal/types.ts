@@ -210,6 +210,7 @@ export interface PaginatedResponse<T> {
   share_summaries?: Record<string, ShareSummary>;
   /** The caller's permission on each listed row they do not own (#2500). */
   permissions?: Record<string, SharePermission>;
+  starred?: string[]; // the ids of this page's rows the caller starred (#3073)
 }
 
 /** One value of a facet and how many rows carry it (#2500). */

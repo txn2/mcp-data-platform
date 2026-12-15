@@ -38,7 +38,7 @@ func TestCheck_WhatTheOriginalChangedSince(t *testing.T) {
 	assert.Equal(t, []Change{
 		{Path: "_redirects", There: "changed", Here: "unchanged"},
 		{Path: "about.html", There: "changed", Here: "changed"},
-		{Path: "both.html", There: "changed", Here: "missing"},
+		{Path: "both.html", There: "changed", Here: "changed"},
 		{Path: "gone.html", There: "removed", Here: "still_here"},
 		{Path: "keep.html", There: "changed", Here: "unchanged"},
 		{Path: "press.html", There: "added", Here: "missing"},

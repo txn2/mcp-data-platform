@@ -69,7 +69,7 @@ func (rs *render) answer(m message) {
 		return
 	}
 	if !reads(p.Request.Method) {
-		rs.refuseWrite(ctx, m.SessionID, p.RequestID, u)
+		rs.refuseWrite(ctx, pausedAt{m.SessionID, p.RequestID}, p.Request.Method, u)
 		return
 	}
 	// A file is read and sent within the process's answer budget (#2721):
@@ -82,7 +82,7 @@ func (rs *render) answer(m message) {
 	defer b.release()
 	clampRange(p.Request.Headers)
 	switch {
-	case rs.substitute(ctx, b, m.SessionID, p.RequestID, u):
+	case rs.substitute(ctx, b, pausedAt{m.SessionID, p.RequestID}, u, requestHeader(p.Request.Headers)):
 	case strings.EqualFold(u.Host, rs.host):
 		rs.serveOwn(ctx, b, pausedAt{m.SessionID, p.RequestID}, rs.page.target(u), requestHeader(p.Request.Headers))
 	case rs.r.public != nil && fetchable(u, p.Request.Method):
@@ -94,16 +94,16 @@ func (rs *render) answer(m message) {
 
 // substitute answers a request the page's Substitute claims, and reports
 // whether it did. The document at the page's own root is never substituted.
-func (rs *render) substitute(ctx context.Context, b *budget, session, requestID string, u *url.URL) bool {
+func (rs *render) substitute(ctx context.Context, b *budget, at pausedAt, u *url.URL, header http.Header) bool {
 	own := strings.EqualFold(u.Host, rs.host)
 	if rs.page.Substitute == nil || (own && rs.page.Address == "" && (u.Path == "/" || u.Path == "")) {
 		return false
 	}
-	f, ok := rs.page.Substitute(u, own)
+	f, ok := rs.page.Substitute(u, own, header)
 	if !ok {
 		return false
 	}
-	rs.fulfill(ctx, b, session, requestID, ownReply(f))
+	rs.fulfill(ctx, b, at.session, at.requestID, ownReply(f))
 	return true
 }
 
@@ -124,17 +124,34 @@ func reads(method string) bool {
 // is what the page's script sees, and no Files or Substitute answer is asked
 // for, so a write never reaches what serves the page (a site's endpoints run
 // for a tile). Any other origin is refused as the public fetch refuses it.
-func (rs *render) refuseWrite(ctx context.Context, session, requestID string, u *url.URL) {
+// Either is listed as failed saying which request it was (#3074).
+func (rs *render) refuseWrite(ctx context.Context, at pausedAt, method string, u *url.URL) {
+	reason := WriteRefused(method)
 	if !strings.EqualFold(u.Host, rs.host) {
-		rs.refuse(ctx, session, requestID)
+		rs.drawn.answered(at.session, at.requestID, 0, reason)
+		_ = rs.c.call(ctx, at.session, "Fetch.failRequest", map[string]any{keyRequestID: at.requestID, keyErrorReason: "BlockedByClient"}, nil) //nolint:errcheck // see fulfill
 		return
 	}
-	rs.fulfill(ctx, nil, session, requestID, reply{
+	rs.fulfill(ctx, nil, at.session, at.requestID, reply{
 		status:  http.StatusMethodNotAllowed,
 		headers: map[string]string{"Content-Type": "text/plain; charset=utf-8", "Allow": "GET, HEAD"},
 		body:    []byte("a page being drawn reads and changes nothing"),
+		reason:  reason,
 	})
 }
+
+// WriteRefused is why a request that would change something was not sent: a
+// page being drawn reads and changes nothing.
+func WriteRefused(method string) string {
+	m := strings.ToUpper(method)
+	if len(m) > maxMethodText || strings.ContainsFunc(m, func(r rune) bool { return r < 'A' || r > 'Z' }) {
+		m = "write"
+	}
+	return "not sent: a page being captured makes no " + m + " request"
+}
+
+// maxMethodText bounds a method named in a failed list.
+const maxMethodText = 10
 
 // serveOwn answers a request on the page's own origin: the document at the
 // root, a file the page declared, or a 404.
@@ -383,11 +400,11 @@ type fulfillParams struct {
 // refuse fails a request the page is not allowed to make.
 func (rs *render) refuse(ctx context.Context, session, requestID string) {
 	rs.drawn.answered(session, requestID, 0, "refused")
-	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{"requestId": requestID, "errorReason": "BlockedByClient"}, nil) //nolint:errcheck // see fulfill
+	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "BlockedByClient"}, nil) //nolint:errcheck // see fulfill
 }
 
 // fail fails a request the platform tried and could not complete.
 func (rs *render) fail(ctx context.Context, session, requestID string) {
 	rs.drawn.answered(session, requestID, 0, "could not be fetched")
-	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{"requestId": requestID, "errorReason": "Failed"}, nil) //nolint:errcheck // see fulfill
+	_ = rs.c.call(ctx, session, "Fetch.failRequest", map[string]any{keyRequestID: requestID, keyErrorReason: "Failed"}, nil) //nolint:errcheck // see fulfill
 }

@@ -120,6 +120,10 @@ type Deps struct {
 	// MoveRecorder audits a resource refiled into another library. Absent when
 	// audit is disabled, which silences the event without affecting the move.
 	MoveRecorder MoveRecorder
+	// DeleteRecorder audits a resource deleted, one event per file (#3081).
+	// Absent when audit is disabled, which silences the event and not the
+	// delete.
+	DeleteRecorder deleteRecorder
 	// Producers records what wrote each resource (#1569): the script, session
 	// or person behind the create and behind every content revision since.
 	// Absent on a deployment with no database, which records nothing and
@@ -1212,6 +1216,7 @@ func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.deps.RecordDeleted(r.Context(), res, *claims)
 	w.WriteHeader(http.StatusNoContent)
 	h.notifyDelete(res.URI)
 	h.notifyDeleteID(r.Context(), id)

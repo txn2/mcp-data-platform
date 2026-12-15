@@ -42,7 +42,7 @@ type StatusResult struct {
 // environment that requires approval, set by someone who is not an
 // administrator: it would send every visitor to a site the platform does not
 // control, so it waits on Approvals, and the environment keeps answering as it
-// does until it is approved and set again. dev is the private working copy
+// does until it is approved and set again. dev is private, where changes are made,
 // and is always online. The release pointer is never touched.
 func (o Ops) SetStatus(ctx context.Context, actor sitesvc.Actor, ref, name string, c StatusChange) (*StatusResult, error) {
 	st, env, err := o.siteFor(ctx, actor, ref, name)
@@ -85,7 +85,7 @@ func (o Ops) statusOf(ctx context.Context, st *site.Site, env *site.Environment,
 		return want, refused("status %q: online, offline or redirect", c.Status)
 	}
 	if env.Name == site.EnvDev {
-		return want, refused("dev is the private working copy, so it is always online: take the environment people use offline, or redirect it, instead")
+		return want, refused("dev is where changes are made and is private, so it is always online: take the environment people use offline, or redirect it, instead")
 	}
 	want.Status = c.Status
 	if c.Status == site.StatusOffline {

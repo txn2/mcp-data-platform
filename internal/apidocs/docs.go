@@ -2977,7 +2977,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     },
@@ -3219,7 +3219,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     }
@@ -3282,7 +3282,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     }
@@ -3336,7 +3336,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     }
@@ -3390,7 +3390,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     }
@@ -3444,7 +3444,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     }
@@ -3504,7 +3504,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     }
@@ -3579,7 +3579,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
+                        "description": "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data.",
                         "name": "event_kind",
                         "in": "query"
                     },
@@ -20294,6 +20294,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only the assets the caller starred",
+                        "name": "starred",
+                        "in": "query"
+                    },
+                    {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -20384,7 +20390,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/portal.paginatedResponse"
+                            "$ref": "#/definitions/reachapi.AssetPage"
                         }
                     },
                     "401": {
@@ -20607,6 +20613,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only the assets the caller starred",
+                        "name": "starred",
+                        "in": "query"
+                    },
+                    {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -20763,6 +20775,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only the assets the caller starred",
+                        "name": "starred",
+                        "in": "query"
+                    },
+                    {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -20831,7 +20849,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/reachapi.page"
+                            "$ref": "#/definitions/reachapi.AssetPage"
                         }
                     },
                     "400": {
@@ -36013,6 +36031,91 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/sites/{site}/branch/copy": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Puts the original's current version of files it changed since the branch started into the branch's dev, as one release, and removes the ones it removed: the paths named, or every file the branch did not change with all_unchanged. A file the branch changed too is refused unless replace is true, and a path the original did not change is refused. Needs manage access to the branch and to the original. Nothing but the branch's dev is written.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Copy the original's changes into a branch",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Branch name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What to copy",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/branchhttp.CopyBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitebranch.Copied"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/branch/left-gone": {
             "put": {
                 "security": [
@@ -36899,7 +37002,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. The page's application endpoints run with every write refused. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page's application endpoints run with every write refused, and a form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -51400,6 +51503,7 @@ const docTemplate = `{
                 "prompt_serve",
                 "resource_read",
                 "resource_move",
+                "resource_delete",
                 "script_run",
                 "endpoint_request",
                 "form_decrypt"
@@ -51411,6 +51515,7 @@ const docTemplate = `{
                 "EventTypePromptServe",
                 "EventTypeResourceRead",
                 "EventTypeResourceMove",
+                "EventTypeResourceDelete",
                 "EventTypeScriptRun",
                 "EventTypeEndpointRequest",
                 "EventTypeFormDecrypt"
@@ -51590,6 +51695,7 @@ const docTemplate = `{
                         "prompt_serve",
                         "resource_read",
                         "resource_move",
+                        "resource_delete",
                         "script_run",
                         "endpoint_request",
                         "form_decrypt"
@@ -51732,6 +51838,36 @@ const docTemplate = `{
                 "TypeTokenDeletedAdmin"
             ]
         },
+        "axe.Problem": {
+            "type": "object",
+            "properties": {
+                "elements": {
+                    "description": "Elements is how many elements break the rule.",
+                    "type": "integer",
+                    "example": 2
+                },
+                "help": {
+                    "description": "Help is the problem in one line.",
+                    "type": "string",
+                    "example": "Images must have alternate text"
+                },
+                "impact": {
+                    "type": "string",
+                    "example": "serious"
+                },
+                "rule": {
+                    "type": "string",
+                    "example": "image-alt"
+                },
+                "selectors": {
+                    "description": "Selectors names the first few of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "botcheck.Input": {
             "type": "object",
             "properties": {
@@ -51831,6 +51967,27 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "branchhttp.CopyBody": {
+            "type": "object",
+            "properties": {
+                "all_unchanged": {
+                    "type": "boolean"
+                },
+                "paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "pricing.html"
+                    ]
+                },
+                "replace": {
+                    "description": "Replace copies over a file the branch changed too.",
+                    "type": "boolean"
                 }
             }
         },
@@ -52213,6 +52370,10 @@ const docTemplate = `{
         "capturehttp.Body": {
             "type": "object",
             "properties": {
+                "accessibility": {
+                    "description": "Accessibility runs the accessibility rule set on the page as drawn,\nafter its steps (#3076).",
+                    "type": "boolean"
+                },
                 "clip": {
                     "$ref": "#/definitions/headless.Rect"
                 },
@@ -52226,6 +52387,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "full_page": {
+                    "type": "boolean"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "keep_scroll": {
+                    "description": "KeepScroll draws the screen where the page is after the steps\n(#3075).",
+                    "type": "boolean"
+                },
+                "loaded": {
+                    "description": "Loaded lists the files the page loaded and the file each image on the\nscreen chose (#3075).",
                     "type": "boolean"
                 },
                 "output_width": {
@@ -52254,12 +52426,24 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/sitecapture.Step"
                     }
+                },
+                "width": {
+                    "description": "Width and Height, in place of a size, are the screen the page is\ndrawn at in CSS pixels (#3075); Height is a desktop's when only Width\nis given.",
+                    "type": "integer"
                 }
             }
         },
         "capturehttp.Captured": {
             "type": "object",
             "properties": {
+                "accessibility": {
+                    "description": "Accessibility is what the accessibility rules found, with\naccessibility (#3076).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/headless.Accessibility"
+                        }
+                    ]
+                },
                 "cut_off": {
                     "description": "CutOff is true for a full page longer than is captured.",
                     "type": "boolean"
@@ -52282,6 +52466,14 @@ const docTemplate = `{
                 "image": {
                     "description": "Image is the picture as a data: URL, the first of several.",
                     "type": "string"
+                },
+                "loaded": {
+                    "description": "Loaded is every file the page loaded, with loaded (#3075).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/headless.Loaded"
+                        }
+                    ]
                 },
                 "not_found": {
                     "description": "NotFound is true when the site has no page at the path, and the picture\nis of its Not found page.",
@@ -52314,6 +52506,15 @@ const docTemplate = `{
                         "$ref": "#/definitions/capturehttp.Picture"
                     }
                 },
+                "scroll_x": {
+                    "description": "ScrollX and ScrollY are where the page's steps left it scrolled, in\nCSS pixels (#3075): where it is drawn with keep_scroll, and where it\nwas before being put back without.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "scroll_y": {
+                    "type": "integer",
+                    "example": 2310
+                },
                 "site": {
                     "type": "string",
                     "example": "city-news"
@@ -52341,6 +52542,9 @@ const docTemplate = `{
         "capturehttp.Picture": {
             "type": "object",
             "properties": {
+                "accessibility": {
+                    "$ref": "#/definitions/headless.Accessibility"
+                },
                 "height": {
                     "type": "integer",
                     "example": 5000
@@ -52348,6 +52552,9 @@ const docTemplate = `{
                 "image": {
                     "description": "Image is the picture as a data: URL.",
                     "type": "string"
+                },
+                "loaded": {
+                    "$ref": "#/definitions/headless.Loaded"
                 },
                 "page_height": {
                     "type": "integer",
@@ -52357,6 +52564,11 @@ const docTemplate = `{
                     "description": "PageWidth and PageHeight are the whole page's at this size.",
                     "type": "integer",
                     "example": 390
+                },
+                "scroll_y": {
+                    "description": "ScrollY, Loaded and Accessibility are the page's at this size, on its\nfirst picture (#3075, #3076).",
+                    "type": "integer",
+                    "example": 2310
                 },
                 "size": {
                     "type": "string",
@@ -56674,6 +56886,48 @@ const docTemplate = `{
                 }
             }
         },
+        "headless.Accessibility": {
+            "type": "object",
+            "properties": {
+                "by_impact": {
+                    "description": "ByImpact is how many of them are rated at each impact.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "error": {
+                    "description": "Error is set when the check could not run; the picture is still drawn.",
+                    "type": "string"
+                },
+                "problems": {
+                    "description": "Problems is each rule the page breaks, most severe first, at most\nMaxProblems of them, never nil.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/axe.Problem"
+                    }
+                },
+                "total": {
+                    "description": "Total is how many rules the page breaks.",
+                    "type": "integer",
+                    "example": 4
+                }
+            }
+        },
+        "headless.ChosenImage": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "description": "Image is a selector for the image: its tag, id and first class.",
+                    "type": "string",
+                    "example": "img.hero"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "/img/hero-1280.webp"
+                }
+            }
+        },
         "headless.FailedFile": {
             "type": "object",
             "properties": {
@@ -56688,6 +56942,44 @@ const docTemplate = `{
                 "url": {
                     "type": "string",
                     "example": "/media/team.jpg"
+                }
+            }
+        },
+        "headless.Loaded": {
+            "type": "object",
+            "properties": {
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/headless.LoadedFile"
+                    }
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/headless.ChosenImage"
+                    }
+                },
+                "images_total": {
+                    "description": "ImagesTotal is how many images on the screen chose a file; Images\nholds at most 50.",
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total is how many files the page loaded; Files holds at most 200.",
+                    "type": "integer"
+                }
+            }
+        },
+        "headless.LoadedFile": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "integer",
+                    "example": 200
+                },
+                "url": {
+                    "type": "string",
+                    "example": "/img/hero-1280.webp"
                 }
             }
         },
@@ -64691,6 +64983,42 @@ const docTemplate = `{
                 }
             }
         },
+        "reachapi.AssetPage": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "permissions": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portaldomain.SharePermission"
+                    }
+                },
+                "share_summaries": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portaldomain.ShareSummary"
+                    }
+                },
+                "starred": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 42
+                }
+            }
+        },
         "reachapi.assetFacetsResponse": {
             "type": "object",
             "properties": {
@@ -70557,6 +70885,43 @@ const docTemplate = `{
                 }
             }
         },
+        "sitebranch.Copied": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "copied": {
+                    "description": "Copied are the files put into the branch, Removed the ones taken out of\nit because the original removed them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "original": {
+                    "type": "string"
+                },
+                "original_release": {
+                    "description": "OriginalRelease is the original's release the files were copied from.",
+                    "type": "integer",
+                    "example": 86
+                },
+                "release": {
+                    "description": "Release is the branch's release that holds them, served in its dev.",
+                    "type": "integer",
+                    "example": 5
+                },
+                "removed": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "sitebranch.MissingPage": {
             "type": "object",
             "properties": {
@@ -70813,9 +71178,15 @@ const docTemplate = `{
         "sitecapture.Picture": {
             "type": "object",
             "properties": {
+                "accessibility": {
+                    "$ref": "#/definitions/headless.Accessibility"
+                },
                 "height": {
                     "type": "integer",
                     "example": 5000
+                },
+                "loaded": {
+                    "$ref": "#/definitions/headless.Loaded"
                 },
                 "page_height": {
                     "type": "integer",
@@ -70825,6 +71196,11 @@ const docTemplate = `{
                     "description": "PageWidth and PageHeight are the whole page's at this size.",
                     "type": "integer",
                     "example": 390
+                },
+                "scroll_y": {
+                    "description": "ScrollY, Loaded and Accessibility are the page's at this size, on its\nfirst picture (#3075, #3076).",
+                    "type": "integer",
+                    "example": 2310
                 },
                 "size": {
                     "type": "string",
@@ -74916,6 +75292,13 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/portaldomain.ShareSummary"
+                    }
+                },
+                "starred": {
+                    "description": "Starred is the ids of this page's rows the caller starred (#3073).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "total": {

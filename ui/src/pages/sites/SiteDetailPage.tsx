@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SITE_TABS } from "@/lib/portalRoutes";
 import { SiteAccessTab } from "./SiteAccess";
 import { BranchBanner, NewBranchDialog, SiteBranchReleaseTab, SiteBranchesTab } from "./SiteBranches";
+import { BranchStepsCard } from "./SiteBranchSteps";
 import { ApplicationLink } from "./SiteParts";
 import { SiteDomainsTab } from "./SiteDomains";
 import { DeleteSiteDialog, EditSiteDialog } from "./SiteEditDialogs";
@@ -137,7 +138,14 @@ const TAB_BODY: Record<SiteTab, ComponentType<{ site: Site; onNavigate: (path: s
 function TabBody({ site, tab, onNavigate }: { site: Site; tab: SiteTab; onNavigate: (path: string) => void }) {
   if (!shows(tab, site)) return null;
   const Body = TAB_BODY[tab];
-  return <Body site={site} onNavigate={onNavigate} />;
+  if (tab !== "environments") return <Body site={site} onNavigate={onNavigate} />;
+  // The steps of an open branch stand on its first tab too (#3083).
+  return (
+    <div className="space-y-4">
+      <BranchStepsCard site={site} />
+      <Body site={site} onNavigate={onNavigate} />
+    </div>
+  );
 }
 
 function SiteDialogs({ site, dialog, onClose, onDeleted, onNavigate }: { site: Site; dialog: SiteDialog; onClose: () => void; onDeleted: () => void; onNavigate: (path: string) => void }) {

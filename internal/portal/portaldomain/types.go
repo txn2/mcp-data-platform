@@ -647,6 +647,11 @@ type AssetFilter struct {
 	Status string `json:"status,omitempty"`
 	// Verified narrows to assets carrying an unexpired verification (#2503).
 	Verified bool `json:"verified,omitempty"`
+	// StarredBy narrows to the assets the person with this library key
+	// starred (#3073). It is set only from the caller's own identity, never
+	// from a request, so one person's stars never narrow another's listing;
+	// empty narrows nothing.
+	StarredBy string `json:"-"`
 	// Narrow is the further filters a view saves (#2505).
 	Narrow AssetNarrow `json:"-"`
 	Limit  int         `json:"limit,omitempty"`

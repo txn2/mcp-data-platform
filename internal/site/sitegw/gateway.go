@@ -328,14 +328,20 @@ func (g *Gateway) strictTransport(w http.ResponseWriter, r *http.Request) {
 // releaseHeaders sets what the release's _headers file declares for the
 // path, and the framing default when it declares no framing rule (#2557). A
 // release that has none, or an environment that serves none yet, is held to
-// the default alone.
+// the default alone. A header the release sets replaces the one already set,
+// which is how its Referrer-Policy replaces the default (#3079).
 func releaseHeaders(w http.ResponseWriter, r *http.Request, route *site.Route) {
 	var rules []site.HeaderRule
 	if route.Release != nil {
 		rules = route.Release.Headers
 	}
 	h := w.Header()
+	set := map[string]bool{}
 	for _, hd := range site.HeadersFor(rules, path.Clean(pathSep+r.URL.Path)) {
+		if !set[hd.Name] {
+			h.Del(hd.Name)
+			set[hd.Name] = true
+		}
 		h.Add(hd.Name, hd.Value)
 	}
 }
@@ -432,7 +438,7 @@ func (g *Gateway) manifestOf(ctx context.Context, rel *site.Release) (*manifest,
 // path, a directory's index, a redirect rule, or the release's 404 page.
 func (g *Gateway) serveSite(w http.ResponseWriter, r *http.Request, route *site.Route, viewer *epform.Viewer) {
 	w.Header().Set(hdrNosniff, nosniff)
-	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	w.Header().Set(site.HeaderReferrerPolicy, site.ReferrerPolicyDefault)
 	releaseHeaders(w, r, route)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")

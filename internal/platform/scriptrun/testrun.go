@@ -3,6 +3,8 @@ package scriptrun
 import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptenv"
 )
 
 // TestInputs is the parameters and state a test gave its run in place of the
@@ -18,7 +20,8 @@ type TestInputs struct {
 	Set  bool
 	// RemainingMS is what platform.remaining_ms returns for the rest of the
 	// test, nil to read the recording's values (#2004).
-	RemainingMS *int64
+	RemainingMS        *int64
+	scriptenv.Override // what platform.env and platform.environment read once a test sets them (#3077)
 }
 
 // runBinding is what "run" is bound to: the frozen record, or in a test whose

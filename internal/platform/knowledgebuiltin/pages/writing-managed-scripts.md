@@ -176,6 +176,14 @@ branch with `testing.answer(tool, args, error = {...})`.
   gateway fills it when the request is sent. `platform.environment()` names
   the environment for a label or a log line; choose a connection by variable,
   never by testing the environment's name.
+  A test sets both with `testing.set_run(variables = {...}, environment =
+  "prod")`, so each branch a variable decides has its own test.
+- **A list of items is one call, not one per item.** A loop that makes a
+  call per item is flagged by the save: bind the list in `params` and filter
+  with `IN :name`, let the tool page, or name every item in one call, as
+  `manage_asset` takes `asset_ids` and `manage_resource` `delete` takes
+  `references` or `filenames` (up to 500 files, each checked and audited on
+  its own, the answer listing what was deleted and what was skipped and why).
 - **A run that hits its step limit is reshaped, not retried.** A draft
   answers `steps_by_function`: the functions that spent the most steps, each
   one's own and not what it calls, and a draft stopped at the limit names them

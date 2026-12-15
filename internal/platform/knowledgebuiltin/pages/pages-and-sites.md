@@ -638,7 +638,7 @@ that cannot be drawn, so keep a first screen's images under the bound.
 | File | Meaning |
 |---|---|
 | `_redirects` | The redirect map, not served: `from to [status]`, with `/old/*` and `:splat`. Status 200 is a rewrite: the path is answered in place, with status 200, by the file of this site the target names, which is how a single-page application answers its routes (`/* /index.html 200`); a file the release holds still answers itself, and a rewrite to a file the release lacks is the 404 page |
-| `_headers` | The headers each path is served with, not served: a path line (`/*`), then indented `Name: value` lines. Only `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy` and `X-Frame-Options`; anything else refuses the publish naming the line. A release declaring no framing rule is served with `frame-ancestors 'self'` |
+| `_headers` | The headers each path is served with, not served: a path line (`/*`), then indented `Name: value` lines. Only `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`, `X-Frame-Options` and `Referrer-Policy` (a standard policy, or a comma-separated fallback list, replacing the default `strict-origin-when-cross-origin`); anything else refuses the publish naming the line. A release declaring no framing rule is served with `frame-ancestors 'self'` |
 | `_build.json` | Compiles the release's TypeScript, TSX and JSX at publish, not served; see TypeScript, TSX and JSX above |
 | `AGENTS.md` | The site's guide, never served; see A site's guide above |
 | `_layouts/`, `_includes/`, `_data/` | The render's templates and records, never served, whether or not the site uses Liquid |
@@ -776,7 +776,7 @@ private unless the owner or an administrator asks for `public=true`: a private o
 signs people in on that domain and sends them back to it. It routes as soon as it
 is added. The platform does not check DNS, certificates or who owns the name; a
 system administrator adds the ingress, and whoever owns the domain points its DNS
-at the deployment. `dev` cannot have a domain: it is the working copy.
+at the deployment. `dev` cannot have a domain: it is where changes are made.
 
 Which DNS record to create is the deployment administrator's to say.
 `add_domain` answers it as `dns_instructions` with the domain it added, for a

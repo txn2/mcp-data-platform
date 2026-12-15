@@ -562,6 +562,7 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 		// resource, written through the same logger with the same identity
 		// overlay (#1502).
 		deps.MoveRecorder = rec
+		deps.DeleteRecorder = rec
 	}
 
 	// Shared files (#2258): the claims carry the caller's share lookup.

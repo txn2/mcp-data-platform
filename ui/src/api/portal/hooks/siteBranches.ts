@@ -76,6 +76,29 @@ export interface BranchReleased {
   status: string;
 }
 
+/** What copying the original's changes into a branch answers (#3083). */
+export interface BranchCopied {
+  branch: string;
+  original: string;
+  original_release: number;
+  /** The branch's release that holds the copy, served in its dev. */
+  release: number;
+  copied: string[];
+  removed: string[];
+  address: string;
+}
+
+export interface BranchCopyBody {
+  paths?: string[];
+  all_unchanged?: boolean;
+  replace?: boolean;
+}
+
+/** copyable reports whether a change can be copied without replacing what the branch changed: Copy all takes these. */
+export function copyable(x: BranchChange): boolean {
+  return x.here === "unchanged" || x.here === "missing" || x.here === "still_here";
+}
+
 /** canChange reports whether the caller may change a site's files and releases: they manage it, and it is not a branch that was released or closed. */
 export function canChange(site: Pick<Site, "permissions" | "branch">): boolean {
   return site.permissions.manage && !branchEnded(site);
@@ -121,6 +144,15 @@ export function useStartBranch(site: string) {
   const invalidate = useInvalidateSites();
   return useMutation({
     mutationFn: (b: StartBranchBody) => apiFetch<Site & { folders_left_out: string[] }>(`${one(site)}/branches`, json("POST", b)),
+    onSuccess: invalidate,
+  });
+}
+
+/** Copies the original's current version of files it changed into the branch's dev, as one release. */
+export function useCopyIntoBranch(site: string) {
+  const invalidate = useInvalidateSites();
+  return useMutation({
+    mutationFn: (b: BranchCopyBody) => apiFetch<BranchCopied>(`${one(site)}/branch/copy`, json("POST", b)),
     onSuccess: invalidate,
   });
 }

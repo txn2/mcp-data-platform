@@ -85,3 +85,14 @@ func (t *Tool) closeBranch(ctx context.Context, a sitesvc.Actor, in Input) (any,
 	}
 	return t.Branches.Close(ctx, a, in.Site) //nolint:wrapcheck // the caller's message
 }
+
+func (t *Tool) branchCopy(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	if t.Branches == nil {
+		return nil, errNoBranches
+	}
+	done, err := t.Branches.Copy(ctx, a, sitebranch.CopyRequest{Branch: in.Site, Paths: in.Paths, AllUnchanged: in.AllUnchanged, Replace: in.Replace})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller's message
+	}
+	return done, nil
+}

@@ -107,7 +107,7 @@ var (
 func (c *cleaner) closeTo(name string) {
 	at := 0
 	if name != "" {
-		if at = lastIndex(c.open, name); at < 0 {
+		if at = lastOpen(c.open, name); at < 0 {
 			return
 		}
 	}
@@ -117,7 +117,7 @@ func (c *cleaner) closeTo(name string) {
 	c.open = c.open[:at]
 }
 
-func lastIndex(names []string, name string) int {
+func lastOpen(names []string, name string) int {
 	for i, n := range slices.Backward(names) {
 		if n == name {
 			return i

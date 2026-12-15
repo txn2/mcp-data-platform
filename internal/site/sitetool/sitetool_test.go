@@ -835,7 +835,7 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	covered[CmdImports], covered[CmdBuildReport], covered[CmdSymbolicate], covered[CmdTypecheck] = true, true, true, true
 	covered[CmdCapture] = true // TestCapture, with a renderer
 	// TestHandle_Branches, with a store that holds branches.
-	covered[CmdBranchCheck], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true
+	covered[CmdBranchCheck], covered[CmdBranchCopy], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true, true
 	for _, cmd := range Commands {
 		assert.True(t, covered[cmd], "command %s was not exercised", cmd)
 	}

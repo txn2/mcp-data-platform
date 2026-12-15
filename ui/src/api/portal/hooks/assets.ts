@@ -196,6 +196,8 @@ export interface AssetQueryFilters {
   status?: AssetStatusFilter;
   /** Only assets carrying an unexpired Verified badge (#2503). */
   verified?: boolean;
+  /** Only the assets the caller starred (#3073). */
+  starred?: boolean;
 }
 
 /** The Status filter's values: any status named, or none at all (#2502). */
@@ -210,6 +212,7 @@ export function assetFilterParams(f: AssetQueryFilters | undefined, sp: URLSearc
     ["tag", f.tag],
     ["status", f.status],
     ["verified", f.verified ? "true" : undefined],
+    ["starred", f.starred ? "true" : undefined],
   ];
   for (const [key, value] of single) if (value) sp.set(key, value);
   for (const o of f.owners ?? []) sp.append("owner", o);

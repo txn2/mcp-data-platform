@@ -8,6 +8,7 @@ import { rowDate } from "@/components/listView";
 import { dateColumnFor, type AssetSortKey, type ListSort } from "@/components/listSort";
 import { formatBytes } from "@/lib/format";
 import { sharedLine } from "@/lib/sharedLine";
+import { StarButton } from "@/components/library/StarButton";
 import { useAuthStore } from "@/stores/auth";
 import type { DisplayAsset } from "./types";
 import { SelectBox } from "./bulk/SelectBox";
@@ -74,7 +75,7 @@ function ownerOf(owner: string | undefined, me: string): string {
 }
 
 function AssetRow({
-  item: { asset },
+  item: { asset, starred },
   meta,
   selection,
   selecting,
@@ -116,6 +117,7 @@ function AssetRow({
           {meta}
         </span>
       </button>
+      <StarButton kind="asset" id={asset.id} variant="icon" starred={starred} className="size-11 shrink-0 border-0 bg-transparent shadow-none" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`More actions for ${asset.name}`}>

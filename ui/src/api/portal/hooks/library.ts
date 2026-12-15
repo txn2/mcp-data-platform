@@ -105,9 +105,10 @@ export function useFavorites(limit = 50, enabled = true) {
   });
 }
 
-/** Whether an item is among the caller's favorites, read from the list. */
-export function useIsFavorite(kind: LibraryKind, id: string): boolean {
-  const { data } = useFavorites();
+/** Whether an item is among the caller's favorites, read from the list;
+ *  enabled false reads nothing, for a caller that already knows. */
+export function useIsFavorite(kind: LibraryKind, id: string, enabled = true): boolean {
+  const { data } = useFavorites(50, enabled);
   return !!data?.some((f) => f.kind === kind && f.id === id);
 }
 
@@ -117,7 +118,14 @@ export function useSetFavorite() {
   return useMutation({
     mutationFn: ({ kind, id, on }: { kind: LibraryKind; id: string; on: boolean }) =>
       send(`/favorites/${kind}/${encodeURIComponent(id)}`, on ? "PUT" : "DELETE"),
-    onSuccess: () => qc.invalidateQueries({ queryKey: favoritesKey }),
+    onSuccess: (_, { kind }) => {
+      void qc.invalidateQueries({ queryKey: favoritesKey });
+      // A listing filtered to starred assets, and the star each row carries,
+      // read the favorites too (#3073).
+      if (kind === "asset") {
+        for (const key of [["assets", "infinite"], ["search-assets"], ["asset-facets"]]) void qc.invalidateQueries({ queryKey: key });
+      }
+    },
   });
 }
 

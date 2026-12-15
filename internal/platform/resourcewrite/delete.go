@@ -34,6 +34,7 @@ func (w *Writer) Delete(ctx context.Context, id string, claims resource.Claims) 
 		return nil, fmt.Errorf("could not delete the managed resource: %w", err)
 	}
 	w.unregister(res)
+	w.deps.RecordDeleted(ctx, res, claims)
 	return res, nil
 }
 

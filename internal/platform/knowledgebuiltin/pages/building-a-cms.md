@@ -223,7 +223,9 @@ body { font: 1.0625rem/1.6 system-ui, sans-serif; max-width: 48rem; margin: 0 au
 img { max-width: 100%; height: auto; }
 ```
 
-`{{ origin }}` and the sitemap name the public address: set it once, here.
+`{{ origin }}` and the sitemap name the public address: set it once, here. The
+icons, share image, structured data, consent and the rest a public site needs
+before its first promote are on mcp:knowledge_page:platform-site-launch-checklist.
 
 **Templates must work with an empty collection.** A publish checks a release
 without reading any content records, because the same release is later served

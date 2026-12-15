@@ -32,6 +32,8 @@ export interface AssetBrowseFilters {
   status?: AssetStatusFilter;
   /** Only Verified assets (#2503). */
   verified?: boolean;
+  /** Only the assets the caller starred (#3073). */
+  starred?: boolean;
 }
 
 export interface AssetBrowse {
@@ -74,12 +76,13 @@ export function useAssetBrowse({
   sort,
   status,
   verified,
+  starred,
 }: AssetBrowseFilters): AssetBrowse {
   const debouncedSearch = useDebounced(search, 300);
   const query = debouncedSearch.trim();
   const searching = query.length > 0;
 
-  const filters = { ...queryFilters(scope, owners, contentType, tag), ...markFilters(status, verified) };
+  const filters = { ...queryFilters(scope, owners, contentType, tag), ...markFilters(status, verified), ...starredFilter(starred) };
   // The listing stays mounted while a search runs, so clearing the box returns
   // to the page already loaded.
   const listQuery = useInfiniteAssets({ ...filters, sort: sort.key, dir: sort.dir });
@@ -89,7 +92,7 @@ export function useAssetBrowse({
   const active = searching ? searchQuery : listQuery;
   const assets = searching ? rankedRows(searchQuery.data) : (listQuery.data?.data ?? []);
   const page = active.data as PaginatedResponse<unknown> | undefined;
-  const displayItems = assets.map((asset) => describe(asset, page?.permissions));
+  const displayItems = describeRows(assets, page);
 
   const { data: threadCounts } = useThreadCounts(
     "asset",
@@ -109,6 +112,20 @@ export function useAssetBrowse({
     ...loadMoreState([active]),
     filters,
   };
+}
+
+/** The Starred filter as the server reads it, left out when off (#3073). */
+function starredFilter(starred: boolean | undefined): { starred?: true } {
+  return starred ? { starred: true } : {};
+}
+
+/** Each row as the list shows it: described, and starred or not when the page says which rows the caller starred (#3073). */
+function describeRows(assets: Asset[], page: PaginatedResponse<unknown> | undefined) {
+  const starredIds = page?.starred ? new Set(page.starred) : undefined;
+  return assets.map((asset) => ({
+    ...describe(asset, page?.permissions),
+    ...(starredIds ? { starred: starredIds.has(asset.id) } : {}),
+  }));
 }
 
 /** The server-side filters, with the unset ones left out. */

@@ -97,11 +97,54 @@ export interface CaptureBody {
   quality?: number;
   /** At most ten, taken in order before the picture. */
   steps?: CaptureStep[];
+  /** In place of size and sizes: the screen's width, 320 to 2560 (#3075). */
+  width?: number;
+  /** With width: the screen's height, 480 to 2000; a desktop's when absent. */
+  height?: number;
+  /** Draw the screen where the steps leave the page. */
+  keep_scroll?: boolean;
+  /** Also list the files the page loaded. */
+  loaded?: boolean;
+  /** Also run the accessibility rules (#3076). */
+  accessibility?: boolean;
+}
+
+/** The files a captured page loaded (#3075), addresses without query values or tokens. */
+export interface CaptureLoaded {
+  files: { url: string; status: number }[];
+  /** Every file loaded; files holds at most 200. */
+  total: number;
+  /** Each image on the screen and the file it chose. */
+  images: { image: string; url: string }[];
+  images_total: number;
+}
+
+export type CaptureImpact = "critical" | "serious" | "moderate" | "minor";
+
+/** One rule a captured page breaks (#3076). */
+export interface CaptureProblem {
+  rule: string;
+  impact: CaptureImpact;
+  help: string;
+  elements: number;
+  /** The first few elements, as selectors. */
+  selectors: string[];
+}
+
+/** What the accessibility rules found on a captured page (#3076). */
+export interface CaptureAccessibility {
+  /** At most 100, most severe first. */
+  problems: CaptureProblem[];
+  total: number;
+  by_impact: Partial<Record<CaptureImpact, number>>;
+  /** Set when the check could not run; the picture was still drawn. */
+  error?: string;
 }
 
 /** One picture of a capture that returns several (#3006, #3066). */
 export interface CapturePicture {
-  size: CaptureSize;
+  /** phone, tablet or desktop, or a width's "1100px". */
+  size: string;
   /** How far down the page the picture starts, in the page's pixels. */
   y: number;
   width: number;
@@ -110,12 +153,16 @@ export interface CapturePicture {
   page_height: number;
   wider_than_screen: boolean;
   image: string;
+  /** A size's own, on its first picture. */
+  scroll_y?: number;
+  loaded?: CaptureLoaded;
+  accessibility?: CaptureAccessibility;
 }
 
 /** A page drawn as the person asking, and what was found drawing it. */
 export interface SiteCapture {
   path: string;
-  size: CaptureSize;
+  size: string;
   /** The picture's width and height in pixels when it was cropped or scaled (#3029), else the screen's. */
   width: number;
   height: number;
@@ -130,6 +177,10 @@ export interface SiteCapture {
   image: string;
   /** Each picture, when there are several. */
   pictures?: CapturePicture[];
+  /** Where the steps left the page, in CSS pixels down (#3075). */
+  scroll_y: number;
+  loaded?: CaptureLoaded;
+  accessibility?: CaptureAccessibility;
 }
 
 export function useCaptureSite(site: string, environment: string) {

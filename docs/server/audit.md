@@ -110,7 +110,7 @@ result: the fields the table below defines.
 | `enrichment_tokens_full` | INTEGER | Estimated tokens for the full (non-dedup) enrichment content. Uses `chars / 4` approximation. |
 | `enrichment_tokens_dedup` | INTEGER | Estimated tokens for the dedup enrichment content. `0` when full enrichment was sent. |
 | `enrichment_mode` | VARCHAR(20) | Enrichment mode used: `full`, `summary`, `reference`, `none`, or empty (not enriched). |
-| `event_kind` | VARCHAR(64) | High-level event category: `mcp_tool_call` and `apigateway_invoke` for tool calls, plus `prompt_serve`, `resource_read`, `resource_move`, `script_run` and `admin` for the platform's other audited acts. Lets the Activity view split gateway traffic from MCP tool calls. See [Event kind](#event-kind). |
+| `event_kind` | VARCHAR(64) | High-level event category: `mcp_tool_call` and `apigateway_invoke` for tool calls, plus `prompt_serve`, `resource_read`, `resource_move`, `resource_delete`, `script_run` and `admin` for the platform's other audited acts. Lets the Activity view split gateway traffic from MCP tool calls. See [Event kind](#event-kind). |
 | `feedback_prompt` | TEXT | The prompt to post platform feedback this call's result carried, if any: `refusal`, `missing`, `gate` or `pattern:<name>` (#2885). `NULL` for none. See [When a refusal says to report it](../reference/tools-api.md#when-a-refusal-says-to-report-it). |
 | `created_date` | DATE | Partition key derived from `timestamp`. Used for retention cleanup. |
 
@@ -220,6 +220,7 @@ The `event_kind` field separates the classes of audited activity that otherwise 
 | `prompt_serve` | A database prompt served to an agent (`prompts/get`, or a resolved `manage_prompt use`). Carries `prompt_id`, `prompt_name`, and `version` in `parameters`, and is the source of the per-prompt run counts in the portal. |
 | `resource_read` | A managed resource's content served. Carries `resource_id`, `resource_uri`, `surface`, and (when a specific revision was named) `version` in `parameters`. |
 | `resource_move` | A managed resource refiled in another library. Carries `resource_id`, `display_name`, and the scope, scope id and URI on both sides of the move in `parameters`. |
+| `resource_delete` | A managed resource deleted, one row per file however many one call named. Carries `resource_id`, `display_name`, `scope`, `scope_id` and `resource_uri` in `parameters`. |
 | `script_run` | One execution of an approved managed script, written by the run worker when the run finishes. Carries `script`, `script_id`, `version`, `run_id`, `owner`, `trigger`, `requested_by`, and `attempt` in `parameters`, and carries the run id as its `session_id` so the run and the tool calls it made join on one key. |
 | `admin` | An administrative act performed against somebody else's object. The one writer today is an administrator transferring a managed script to another owner, recorded whether the transfer succeeded or was refused. |
 
@@ -258,6 +259,8 @@ These rows are what the portal's resource usage panel aggregates into 30- and 90
 ### Resource moves
 
 A managed resource can be refiled after it is uploaded — in another library, in another folder of the one it is in, or both ([Moving a resource to another library](../portal/resources.md#moving-a-resource-to-another-library)). Each move writes one `resource_move` row under `tool_name = resource_move`, carrying the resource's id and display name and where it was filed on each side: `from_scope`, `from_scope_id`, `from_path`, `from_uri`, `to_scope`, `to_scope_id`, `to_path`, `to_uri`. Renaming a folder writes one such row per resource it carried, because the question the trail answers is what address a given file has now.
+
+Deleting a managed resource writes one `resource_delete` row under `tool_name = resource_delete`, from the portal, `manage_resource` and a script alike. A delete that names several files in one call (`manage_resource` `delete` with `references` or `filenames`) writes one row for each file it deleted and none for a file it skipped, so the trail answers who deleted a given file without reading the call that did it.
 
 Both sides are on the row because two different questions are asked of it. "Who put this file in front of the whole platform" is answered by the destination; "what address did this file used to have" is answered by the origin, and that is what an operator needs when a knowledge page or a script body cites a URI the resource no longer holds. Refiling a resource to the library it is already in writes nothing: a move that changed nothing would read as somebody having refiled the file.
 

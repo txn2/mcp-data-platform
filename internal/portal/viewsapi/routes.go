@@ -207,7 +207,7 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 	rows := a.describe.DescribeAssets(r.Context(), res.Assets, reach, user)
 	httpjson.WriteJSON(w, http.StatusOK, RunResponse{
 		View: *v, Data: res.Assets, Total: res.Total, Limit: res.Limit, Offset: res.Offset, Groups: res.Groups,
-		ShareSummaries: rows.Summaries, Permissions: rows.Permissions,
+		ShareSummaries: rows.Summaries, Permissions: rows.Permissions, Starred: rows.Starred,
 	})
 }
 

@@ -12,7 +12,7 @@ import (
 // devRenameMessage is the warning for a dev environment migration 000239 is
 // about to rename.
 const devRenameMessage = "migration 000239 is about to rename this site's environment named dev, which has a domain: the name dev goes to " +
-	"the site's working copy (named default until now), and this environment keeps serving its domains under its new name. " +
+	"the environment where changes are made and checked before they are promoted (named default until now), and this environment keeps serving its domains under its new name. " +
 	"An environment cannot be renamed back."
 
 // CheckPendingMigrations runs before the migrations do and warns of what a

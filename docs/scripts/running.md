@@ -836,7 +836,7 @@ the gates hold the example to every rule a save applies.
 | `testing.answer(tool, args, answer)` | the answer a call gets, declared by the test: a call to `tool` whose arguments include every key and value in `args` is answered with `answer`, or with `error="..."` fails instead |
 | `testing.answer(tool, args, answer, times=n)` | the same answer for `n` matching calls (1 to 1000), so a flow that makes nine alike declares it once (#2116) |
 | `testing.answers(tool, args, [a1, a2, ...])` | successive matching calls answered in order, one each: how a test polls a job until its third answer says done |
-| `testing.set_run(state=, params=)` | what `run.state` and `run.params` read for the rest of the test, in place of the recording's. `params` binds as a run's values do |
+| `testing.set_run(state=, params=, variables=, environment=)` | what `run.state`, `run.params`, `platform.env()` and `platform.environment()` read for the rest of the test, in place of the recording's. `params` binds as a run's values do; `variables` is the whole set of variables, each value a string; `environment` is a name, as `"prod"` (#3077) |
 | `testing.steps()` | the interpreter steps the test has spent so far, the coverage instrumentation's own left out (#3010): `assert.lt(testing.steps(), 50000)` fails a test whose function's cost grows past its bound |
 | `testing.outputs()` | what the execution produced so far, written nowhere (an appended output as one output, page by page as it is written): `exports` (each with `name`, `format`, `destination`, `key`, `columns`, `rows`, `row_count`, `body`), `publishes`, `notifies` (each notify call's arguments), `calls` (every tool call, with `declared` true when a declared answer answered it), `state`, `result`, `log` |
 
@@ -937,6 +937,19 @@ asserts on what would have been written.
   A name the script does not declare fails the test with the message a run
   gives. A required parameter left out stays missing, so a test sets only what
   its branch reads. A test of source that is not saved yet sends its `params`.
+- `testing.set_run(variables = {"MUTED": "yes"})` takes the branch a run
+  takes with that variable set, and `testing.set_run(environment = "prod")`
+  the one it takes in prod, whatever the recording was made with (#3077).
+  `variables` replaces the whole set, so a name left out reads as not set; a
+  value that is not a string fails the test naming the variable. What one test
+  sets, the next does not read.
+- A read the script makes more times than its recording holds -- a query, a
+  resource read, an application database query -- is answered again with its
+  last recorded answer, and the test's `notes` name the call and how often
+  (#3078). Two recorded answers answer first, second, then second again. A
+  write is never repeated: a create made once more than recorded fails as it
+  always has. The replay a save runs over earlier runs stays strict, so a
+  script changed to read twice is still reported as making a new call.
 - A `platform.publish` answered by a declared answer, for a name the test wrote
   no output under, passes with a line in the test's `notes` saying the name was
   not checked: a run publishes only an output the script has written, or an

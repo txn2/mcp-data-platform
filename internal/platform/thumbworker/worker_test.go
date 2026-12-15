@@ -577,7 +577,7 @@ func TestDrawAsset_AnEmbeddedFormIsDrawnAsACard(t *testing.T) {
 	// query: the tile worker rewrites references with none.
 	form, _ := url.Parse("http://t-0.render.invalid/forms/signup")
 	for _, p := range d.pages {
-		f, ok := p.Substitute(form, true)
+		f, ok := p.Substitute(form, true, nil)
 		if !ok || !strings.Contains(string(f.Body), ">signup<") || strings.Contains(string(f.Body), "not found") {
 			t.Errorf("an embedded form was answered %v %q, want its card", ok, f.Body)
 		}

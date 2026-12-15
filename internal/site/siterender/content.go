@@ -8,11 +8,15 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/osteele/liquid/values"
+
+	"github.com/txn2/mcp-data-platform/internal/site/liquidblank"
 	"github.com/txn2/mcp-data-platform/internal/site/siteescape"
 )
 
@@ -242,4 +246,200 @@ func lineOf(data []byte, err error) int {
 		return n
 	}
 	return 0
+}
+
+// A content record holds marks where a template writes the characters they
+// stand for (#3080). The filters and comparisons that match text against
+// text the template names match a mark with its character; the text they
+// return keeps the record's marks, so the page escapes it for where it lands.
+// What each stock filter does with a mark is listed in compare_test.go (#3080).
+
+// compared is a value as it is compared: each string's marks as the characters
+// they stand for, in lists and mapping keys too. It is never written out.
+func compared(v any) any {
+	switch val := v.(type) {
+	case string:
+		return siteescape.Compared(val)
+	case []any:
+		out := make([]any, len(val))
+		for i, item := range val {
+			out[i] = compared(item)
+		}
+		return out
+	case []string:
+		out := make([]any, len(val))
+		for i, item := range val {
+			out[i] = siteescape.Compared(item)
+		}
+		return out
+	case sortedMap:
+		out := make(sortedMap, len(val))
+		for k, item := range val {
+			out[siteescape.Compared(k)] = compared(item)
+		}
+		return out
+	}
+	return v
+}
+
+func same(a, b any) bool { return values.Equal(compared(a), compared(b)) }
+
+func before(a, b any) bool { return values.Less(compared(a), compared(b)) }
+
+func holds(a, b any) bool {
+	return values.ValueOf(compared(a)).Contains(values.ValueOf(compared(b)))
+}
+
+// addComparisons registers the filters liquidblank hands comparisons to.
+func (e *engine) addComparisons() {
+	f := liquidblank.ComparisonFilters
+	e.cfg.AddFilter(f["=="], same)
+	e.cfg.AddFilter(f["!="], func(a, b any) bool { return !same(a, b) })
+	e.cfg.AddFilter(f["<"], before)
+	e.cfg.AddFilter(f[">"], func(a, b any) bool { return before(b, a) })
+	e.cfg.AddFilter(f["<="], func(a, b any) bool { return before(a, b) || same(a, b) })
+	e.cfg.AddFilter(f[">="], func(a, b any) bool { return before(b, a) || same(a, b) })
+	e.cfg.AddFilter(f["contains"], holds)
+	e.cfg.AddFilter(liquidblank.ComparedFilter, compared)
+}
+
+// addMatching replaces the stock filters that find a template's text in a
+// value. replace is metered, so addFilters registers it.
+func (e *engine) addMatching() {
+	e.cfg.AddFilter("remove", func(s, old string) string { return siteescape.Replace(s, old, "", -1) })
+	e.cfg.AddFilter("remove_first", func(s, old string) string { return siteescape.Replace(s, old, "", 1) })
+	e.cfg.AddFilter("remove_last", func(s, old string) string { return siteescape.ReplaceLast(s, old, "") })
+	e.cfg.AddFilter("replace_first", func(s, old, n string) string { return siteescape.Replace(s, old, n, 1) })
+	e.cfg.AddFilter("replace_last", siteescape.ReplaceLast)
+	e.cfg.AddFilter("split", split)
+	e.cfg.AddFilter("where", where)
+	e.cfg.AddFilter("sort", sortBy(false))
+	e.cfg.AddFilter("sort_natural", sortBy(true))
+	e.cfg.AddFilter("uniq", uniq)
+}
+
+// whitespace is what split: " " cuts at, as in the stock filter: every ASCII
+// space character, \v included (which RE2's \s leaves out).
+var whitespace = regexp.MustCompile(`[\t\n\v\f\r ]+`)
+
+// split is the stock filter matching through marks: a single space cuts at
+// any run of whitespace, and empty pieces at the end are dropped.
+func split(s, sep string) []string {
+	out := siteescape.Split(s, sep)
+	if sep == " " {
+		out = whitespace.Split(s, -1)
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+// property is an item's value at key, a record's marked key included.
+func property(item any, key string) any {
+	v := values.ValueOf(item)
+	if got := v.PropertyValue(values.ValueOf(key)).Interface(); got != nil {
+		return got
+	}
+	return v.PropertyValue(values.ValueOf(siteescape.Mark(key))).Interface()
+}
+
+// noTarget is where's target left out: the one-argument form keeps items whose
+// value at key holds.
+var noTarget = &struct{}{} //nolint:gochecknoglobals // a sentinel
+
+// where is the stock filter, its key and target matched through marks.
+func where(list []any, key string, target func(any) any) []any {
+	want := target(noTarget)
+	out := []any{}
+	for _, item := range list {
+		got := property(item, key)
+		if want == noTarget {
+			if truthy(got) {
+				out = append(out, item)
+			}
+			continue
+		}
+		if same(got, want) {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// truthy is whether a value counts as true in the one-argument where:
+// present, and not false.
+func truthy(v any) bool {
+	b, isBool := v.(bool)
+	return v != nil && (!isBool || b)
+}
+
+// sortBy is the stock sort, or sort_natural, ordering by compared values; an
+// item with nothing at key comes first, as in the stock filters (sort_natural
+// reads it as empty text).
+func sortBy(natural bool) func([]any, any) []any {
+	return func(list []any, key any) []any {
+		out := slices.Clone(list)
+		at := func(item any) any {
+			if key != nil {
+				item = property(item, siteescape.Plain(stringOf(key)))
+			}
+			item = compared(item)
+			if !natural {
+				return item
+			}
+			s, _ := item.(string)
+			if key == nil {
+				return strings.ToUpper(s)
+			}
+			return strings.ToLower(s)
+		}
+		slices.SortStableFunc(out, func(a, b any) int { return order(at(a), at(b)) })
+		return out
+	}
+}
+
+// order compares two sort keys; an item with no key comes first.
+func order(a, b any) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return -1
+	case b == nil:
+		return 1
+	case values.Less(a, b):
+		return -1
+	case values.Less(b, a):
+		return 1
+	}
+	return 0
+}
+
+func stringOf(v any) string { return fmt.Sprint(v) }
+
+// uniq is the stock filter, two strings the same once compared counted once.
+func uniq(list []any) []any {
+	out := make([]any, 0, len(list))
+	seen := map[any]bool{}
+	var kept []any
+	for _, item := range list {
+		key := compared(item)
+		switch {
+		case key == nil || reflect.TypeOf(key).Comparable():
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		case slices.ContainsFunc(kept, func(k any) bool { return reflect.DeepEqual(k, key) }):
+			continue
+		default:
+			kept = append(kept, key)
+		}
+		out = append(out, item)
+	}
+	return out
 }

@@ -36,6 +36,9 @@ export interface AssetFilterBarProps {
   /** Verified only (#2503). */
   verified?: boolean;
   onVerifiedChange?: (verified: boolean) => void;
+  /** Only the assets the reader starred (#3073). */
+  starred?: boolean;
+  onStarredChange?: (starred: boolean) => void;
   sort: ListSort<AssetSortKey>;
   onSortChange: (sort: ListSort<AssetSortKey>) => void;
   /** True while relevance ranking, not a column, decides the order. */
@@ -71,6 +74,8 @@ function WideAssetFilterBar({
   onProjectChange,
   verified = false,
   onVerifiedChange,
+  starred = false,
+  onStarredChange,
   sort,
   onSortChange,
   sortDisabled,
@@ -116,6 +121,12 @@ function WideAssetFilterBar({
         <label className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm" data-testid="verified-only">
           <input type="checkbox" checked={verified} onChange={(e) => onVerifiedChange(e.target.checked)} />
           Verified only
+        </label>
+      )}
+      {onStarredChange && (
+        <label className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm" data-testid="starred-only">
+          <input type="checkbox" checked={starred} onChange={(e) => onStarredChange(e.target.checked)} />
+          Starred
         </label>
       )}
       <SortControl

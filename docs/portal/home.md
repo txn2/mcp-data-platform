@@ -20,7 +20,7 @@ In **Recent** and **Favorites**, a line under each name says whose the item is a
 
 ## Favorites
 
-The star is the same control everywhere an asset or collection is shown: the round button on an asset card, **Star** in the asset viewer's action row, and **Star** in a collection's header. A filled amber star means the item is in your favorites; select it again to remove it.
+The star is the same control everywhere an asset or collection is shown: the round button on an asset card, **Star** in the asset viewer's action row, and **Star** in a collection's header. A filled amber star means the item is in your favorites; select it again to remove it. The Assets table has the star as its first column, and **Starred** in the Assets filters keeps only your starred assets (#3073).
 
 Favorites and Recent are yours alone and grant nothing, and an external person has both for what is shared with them (#2724). Every read is made under your own access, so an item you can no longer open, because its share was revoked or it was deleted, is simply left out: no title, no placeholder, no count. If the share comes back, so does the entry. You cannot star or record an item you cannot open; the portal answers as if it did not exist.
 

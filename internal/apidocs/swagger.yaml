@@ -5945,6 +5945,7 @@ definitions:
     - prompt_serve
     - resource_read
     - resource_move
+    - resource_delete
     - script_run
     - endpoint_request
     - form_decrypt
@@ -5956,6 +5957,7 @@ definitions:
     - EventTypePromptServe
     - EventTypeResourceRead
     - EventTypeResourceMove
+    - EventTypeResourceDelete
     - EventTypeScriptRun
     - EventTypeEndpointRequest
     - EventTypeFormDecrypt
@@ -6090,6 +6092,7 @@ definitions:
         - prompt_serve
         - resource_read
         - resource_move
+        - resource_delete
         - script_run
         - endpoint_request
         - form_decrypt
@@ -6212,6 +6215,28 @@ definitions:
     - TypeRefreshRotationPersistenceFailed
     - TypeTokenDeletedRevoked
     - TypeTokenDeletedAdmin
+  axe.Problem:
+    properties:
+      elements:
+        description: Elements is how many elements break the rule.
+        example: 2
+        type: integer
+      help:
+        description: Help is the problem in one line.
+        example: Images must have alternate text
+        type: string
+      impact:
+        example: serious
+        type: string
+      rule:
+        example: image-alt
+        type: string
+      selectors:
+        description: Selectors names the first few of them.
+        items:
+          type: string
+        type: array
+    type: object
   botcheck.Input:
     properties:
       challenge_ttl_seconds:
@@ -6297,6 +6322,20 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  branchhttp.CopyBody:
+    properties:
+      all_unchanged:
+        type: boolean
+      paths:
+        example:
+        - pricing.html
+        items:
+          type: string
+        type: array
+      replace:
+        description: Replace copies over a file the branch changed too.
+        type: boolean
     type: object
   branchhttp.LeftGoneBody:
     properties:
@@ -6604,6 +6643,11 @@ definitions:
     type: object
   capturehttp.Body:
     properties:
+      accessibility:
+        description: |-
+          Accessibility runs the accessibility rule set on the page as drawn,
+          after its steps (#3076).
+        type: boolean
       clip:
         $ref: '#/definitions/headless.Rect'
       clip_selector:
@@ -6613,6 +6657,18 @@ definitions:
       format:
         type: string
       full_page:
+        type: boolean
+      height:
+        type: integer
+      keep_scroll:
+        description: |-
+          KeepScroll draws the screen where the page is after the steps
+          (#3075).
+        type: boolean
+      loaded:
+        description: |-
+          Loaded lists the files the page loaded and the file each image on the
+          screen chose (#3075).
         type: boolean
       output_width:
         type: integer
@@ -6634,9 +6690,21 @@ definitions:
         items:
           $ref: '#/definitions/sitecapture.Step'
         type: array
+      width:
+        description: |-
+          Width and Height, in place of a size, are the screen the page is
+          drawn at in CSS pixels (#3075); Height is a desktop's when only Width
+          is given.
+        type: integer
     type: object
   capturehttp.Captured:
     properties:
+      accessibility:
+        allOf:
+        - $ref: '#/definitions/headless.Accessibility'
+        description: |-
+          Accessibility is what the accessibility rules found, with
+          accessibility (#3076).
       cut_off:
         description: CutOff is true for a full page longer than is captured.
         type: boolean
@@ -6654,6 +6722,10 @@ definitions:
       image:
         description: 'Image is the picture as a data: URL, the first of several.'
         type: string
+      loaded:
+        allOf:
+        - $ref: '#/definitions/headless.Loaded'
+        description: Loaded is every file the page loaded, with loaded (#3075).
       not_found:
         description: |-
           NotFound is true when the site has no page at the path, and the picture
@@ -6679,6 +6751,16 @@ definitions:
         items:
           $ref: '#/definitions/capturehttp.Picture'
         type: array
+      scroll_x:
+        description: |-
+          ScrollX and ScrollY are where the page's steps left it scrolled, in
+          CSS pixels (#3075): where it is drawn with keep_scroll, and where it
+          was before being put back without.
+        example: 0
+        type: integer
+      scroll_y:
+        example: 2310
+        type: integer
       site:
         example: city-news
         type: string
@@ -6700,18 +6782,28 @@ definitions:
     type: object
   capturehttp.Picture:
     properties:
+      accessibility:
+        $ref: '#/definitions/headless.Accessibility'
       height:
         example: 5000
         type: integer
       image:
         description: 'Image is the picture as a data: URL.'
         type: string
+      loaded:
+        $ref: '#/definitions/headless.Loaded'
       page_height:
         example: 14000
         type: integer
       page_width:
         description: PageWidth and PageHeight are the whole page's at this size.
         example: 390
+        type: integer
+      scroll_y:
+        description: |-
+          ScrollY, Loaded and Accessibility are the page's at this size, on its
+          first picture (#3075, #3076).
+        example: 2310
         type: integer
       size:
         example: phone
@@ -10090,6 +10182,39 @@ definitions:
         example: api_invoke_endpoint
         type: string
     type: object
+  headless.Accessibility:
+    properties:
+      by_impact:
+        additionalProperties:
+          type: integer
+        description: ByImpact is how many of them are rated at each impact.
+        type: object
+      error:
+        description: Error is set when the check could not run; the picture is still
+          drawn.
+        type: string
+      problems:
+        description: |-
+          Problems is each rule the page breaks, most severe first, at most
+          MaxProblems of them, never nil.
+        items:
+          $ref: '#/definitions/axe.Problem'
+        type: array
+      total:
+        description: Total is how many rules the page breaks.
+        example: 4
+        type: integer
+    type: object
+  headless.ChosenImage:
+    properties:
+      image:
+        description: 'Image is a selector for the image: its tag, id and first class.'
+        example: img.hero
+        type: string
+      url:
+        example: /img/hero-1280.webp
+        type: string
+    type: object
   headless.FailedFile:
     properties:
       reason:
@@ -10100,6 +10225,35 @@ definitions:
         type: integer
       url:
         example: /media/team.jpg
+        type: string
+    type: object
+  headless.Loaded:
+    properties:
+      files:
+        items:
+          $ref: '#/definitions/headless.LoadedFile'
+        type: array
+      images:
+        items:
+          $ref: '#/definitions/headless.ChosenImage'
+        type: array
+      images_total:
+        description: |-
+          ImagesTotal is how many images on the screen chose a file; Images
+          holds at most 50.
+        type: integer
+      total:
+        description: Total is how many files the page loaded; Files holds at most
+          200.
+        type: integer
+    type: object
+  headless.LoadedFile:
+    properties:
+      status:
+        example: 200
+        type: integer
+      url:
+        example: /img/hero-1280.webp
         type: string
     type: object
   headless.Rect:
@@ -16305,6 +16459,31 @@ definitions:
         example: 4
         type: integer
     type: object
+  reachapi.AssetPage:
+    properties:
+      data: {}
+      limit:
+        example: 20
+        type: integer
+      offset:
+        example: 0
+        type: integer
+      permissions:
+        additionalProperties:
+          $ref: '#/definitions/portaldomain.SharePermission'
+        type: object
+      share_summaries:
+        additionalProperties:
+          $ref: '#/definitions/portaldomain.ShareSummary'
+        type: object
+      starred:
+        items:
+          type: string
+        type: array
+      total:
+        example: 42
+        type: integer
+    type: object
   reachapi.assetFacetsResponse:
     properties:
       authors:
@@ -21277,6 +21456,36 @@ definitions:
         example: closed
         type: string
     type: object
+  sitebranch.Copied:
+    properties:
+      address:
+        type: string
+      branch:
+        type: string
+      copied:
+        description: |-
+          Copied are the files put into the branch, Removed the ones taken out of
+          it because the original removed them.
+        items:
+          type: string
+        type: array
+      original:
+        type: string
+      original_release:
+        description: OriginalRelease is the original's release the files were copied
+          from.
+        example: 86
+        type: integer
+      release:
+        description: Release is the branch's release that holds them, served in its
+          dev.
+        example: 5
+        type: integer
+      removed:
+        items:
+          type: string
+        type: array
+    type: object
   sitebranch.MissingPage:
     properties:
       left_gone:
@@ -21487,15 +21696,25 @@ definitions:
     type: object
   sitecapture.Picture:
     properties:
+      accessibility:
+        $ref: '#/definitions/headless.Accessibility'
       height:
         example: 5000
         type: integer
+      loaded:
+        $ref: '#/definitions/headless.Loaded'
       page_height:
         example: 14000
         type: integer
       page_width:
         description: PageWidth and PageHeight are the whole page's at this size.
         example: 390
+        type: integer
+      scroll_y:
+        description: |-
+          ScrollY, Loaded and Accessibility are the page's at this size, on its
+          first picture (#3075, #3076).
+        example: 2310
         type: integer
       size:
         example: phone
@@ -24779,6 +24998,11 @@ definitions:
           $ref: '#/definitions/portaldomain.ShareSummary'
         description: ShareSummaries describe the rows the caller owns.
         type: object
+      starred:
+        description: Starred is the ids of this page's rows the caller starred (#3073).
+        items:
+          type: string
+        type: array
       total:
         example: 42
         type: integer
@@ -28170,9 +28394,9 @@ paths:
         name: source
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28337,9 +28561,9 @@ paths:
         name: end_time
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28379,9 +28603,9 @@ paths:
         name: end_time
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28416,9 +28640,9 @@ paths:
         name: end_time
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28452,9 +28676,9 @@ paths:
         name: end_time
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28488,9 +28712,9 @@ paths:
         name: end_time
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28528,9 +28752,9 @@ paths:
         name: end_time
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -28579,9 +28803,9 @@ paths:
         name: source
         type: string
       - description: 'Filter by event kind: admin, mcp_tool_call, apigateway_invoke,
-          prompt_serve, resource_read, resource_move, script_run, endpoint_request,
-          form_decrypt. GET /admin/audit/events/filters returns the kinds present
-          in the data.'
+          prompt_serve, resource_read, resource_move, resource_delete, script_run,
+          endpoint_request, form_decrypt. GET /admin/audit/events/filters returns
+          the kinds present in the data.'
         in: query
         name: event_kind
         type: string
@@ -39840,6 +40064,10 @@ paths:
         in: query
         name: verified
         type: boolean
+      - description: Only the assets the caller starred
+        in: query
+        name: starred
+        type: boolean
       - collectionFormat: multi
         description: Keep assets of any of these content types (#2505)
         in: query
@@ -39907,7 +40135,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/portal.paginatedResponse'
+            $ref: '#/definitions/reachapi.AssetPage'
         "401":
           description: Unauthorized
           schema:
@@ -42265,6 +42493,10 @@ paths:
         in: query
         name: verified
         type: boolean
+      - description: Only the assets the caller starred
+        in: query
+        name: starred
+        type: boolean
       - collectionFormat: multi
         description: Keep assets of any of these content types (#2505)
         in: query
@@ -42379,6 +42611,10 @@ paths:
         in: query
         name: verified
         type: boolean
+      - description: Only the assets the caller starred
+        in: query
+        name: starred
+        type: boolean
       - collectionFormat: multi
         description: Keep assets of any of these content types (#2505)
         in: query
@@ -42430,7 +42666,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/reachapi.page'
+            $ref: '#/definitions/reachapi.AssetPage'
         "400":
           description: Bad Request
           schema:
@@ -50426,6 +50662,65 @@ paths:
       summary: Close a branch
       tags:
       - Sites
+  /portal/sites/{site}/branch/copy:
+    post:
+      consumes:
+      - application/json
+      description: 'Puts the original''s current version of files it changed since
+        the branch started into the branch''s dev, as one release, and removes the
+        ones it removed: the paths named, or every file the branch did not change
+        with all_unchanged. A file the branch changed too is refused unless replace
+        is true, and a path the original did not change is refused. Needs manage access
+        to the branch and to the original. Nothing but the branch''s dev is written.'
+      parameters:
+      - description: Branch name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: What to copy
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/branchhttp.CopyBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitebranch.Copied'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Copy the original's changes into a branch
+      tags:
+      - Sites
   /portal/sites/{site}/branch/left-gone:
     put:
       consumes:
@@ -51038,19 +51333,28 @@ paths:
       description: 'Draws a page as the caller sees it and returns its picture, with
         the files that did not load and whether the page is wider than the screen.
         size is phone (390 px), tablet (820 px) or desktop (1280 px, the default);
-        sizes, in its place, draws the page once at each size listed. full_page captures
-        the whole page: one longer than 5000 px comes as several pictures in pictures,
-        at most 20 in all, each with the y it starts at, and it is refused with clip
-        or clip_selector. An environment that signs people in through its application
-        is drawn as the account the caller confirmed there (capture-account), while
-        it is signed in, and is refused otherwise with the address to sign in at.
-        color_scheme draws it light or dark; clip_selector or clip crops the picture
-        to an element or a region; output_width, format (png, jpeg, webp) and quality
-        set the picture; steps (at most 10 of fill, click and wait_for) are taken
-        on the page before the picture, and a fill''s text is never stored or logged.
-        A step or clip_selector that matches nothing is refused naming it. The page''s
-        application endpoints run with every write refused. A caller may capture 10
-        pages a minute.'
+        sizes, in its place, draws the page once at each size listed; width (320 to
+        2560) and height (480 to 2000, default 800), in place of both, draw it at
+        a screen of that many CSS pixels. full_page captures the whole page: one longer
+        than 5000 px comes as several pictures in pictures, at most 20 in all, each
+        with the y it starts at, and it is refused with clip or clip_selector. An
+        environment that signs people in through its application is drawn as the account
+        the caller confirmed there (capture-account), while it is signed in, and is
+        refused otherwise with the address to sign in at. color_scheme draws it light
+        or dark; clip_selector or clip crops the picture to an element or a region;
+        output_width, format (png, jpeg, webp) and quality set the picture; steps
+        (at most 10 of fill, click and wait_for) are taken on the page before the
+        picture, and a fill''s text is never stored or logged. A step or clip_selector
+        that matches nothing is refused naming it. keep_scroll draws the screen where
+        the steps leave the page, and scroll_y is always where they left it. loaded
+        lists every file the page loaded with its status and the file each image chose,
+        query values and reference tokens left out. accessibility runs the accessibility
+        rules on the page as drawn and lists what they find, at most 100 problems
+        with totals by impact. The page''s application endpoints run with every write
+        refused, and a form''s page or an endpoint read at the platform''s own address
+        is loaded the same way, as no one; every other platform route is listed in
+        failed with the reason it was not loaded. A caller may capture 10 pages a
+        minute.'
       parameters:
       - description: Site name or id
         in: path

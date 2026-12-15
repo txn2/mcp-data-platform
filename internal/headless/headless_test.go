@@ -640,7 +640,7 @@ func TestAnswer_ASubstitutedRequestIsNeverFetched(t *testing.T) {
 	defer upstream.Close()
 	rs, fb := harness(t, nil, upstream.Client())
 	var owns []bool
-	rs.page.Substitute = func(u *url.URL, own bool) (File, bool) {
+	rs.page.Substitute = func(u *url.URL, own bool, _ http.Header) (File, bool) {
 		owns = append(owns, own)
 		if strings.HasPrefix(u.Path, "/forms/") || u.Path == "/" {
 			return File{Body: []byte("card"), ContentType: "text/html"}, true
@@ -955,7 +955,7 @@ func TestAnswer_AWriteIsNeverAnswered(t *testing.T) {
 			rs, fb := harness(t, nil, nil)
 			asked := 0
 			rs.page.Files = func(string, http.Header) (File, bool) { asked++; return File{Body: []byte("ran")}, true }
-			rs.page.Substitute = func(*url.URL, bool) (File, bool) { asked++; return File{Body: []byte("ran")}, true }
+			rs.page.Substitute = func(*url.URL, bool, http.Header) (File, bool) { asked++; return File{Body: []byte("ran")}, true }
 			rs.answer(paused("own", method, "http://t-0.render.invalid/endpoints/app/state", nil))
 			c := find(t, fb.recorded(), "Fetch.fulfillRequest", "page1")
 			if c.Params["responseCode"] != float64(http.StatusMethodNotAllowed) || headerOf(c, "Allow") != "GET, HEAD" {

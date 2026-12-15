@@ -112,3 +112,48 @@ func BenchmarkRedact_LargeBody(b *testing.B) {
 		_, _ = Redact(body, "[REDACTED]")
 	}
 }
+
+// TestScan_Placeholders is #3084: a well-formed placeholder names a secret and
+// is not read as one, while a credential beside it, braces around a name the
+// grammar refuses, and a stored value written inside the braces still are.
+func TestScan_Placeholders(t *testing.T) {
+	storedName := "weather-api-value-9f3"
+	d := Detector{Known: func(context.Context) ([]string, error) { return []string{storedName}, nil }}
+	pass := map[string]string{
+		"a secret placeholder":       "Send the header X-Key: {{secret:weather-api}}",
+		"a totp placeholder":         "Sign in with the code {{totp:console-login}}",
+		"the documentation's form":   "Write {{secret:<name>}} or {{totp:<name>}} where the value goes",
+		"secret: with a placeholder": "secret: {{secret:weather-api}}",
+		"password = a placeholder":   `password = "{{secret:db.password_2}}"`,
+		"two in a row":               "{{secret:a1}}{{totp:b2}}",
+	}
+	for name, text := range pass {
+		got, err := d.Scan(context.Background(), []Field{{Name: "brief", Value: text}})
+		if err != nil || len(got) != 0 {
+			t.Errorf("%s: findings = %+v %v", name, got, err)
+		}
+	}
+	refuse := map[string]struct{ text, kind string }{
+		"a password beside it":       {"{{secret:weather-api}} password: correct-horse-battery", KindAssignment},
+		"a password right after it":  {"password:{{secret:k}}correct-horse", KindAssignment},
+		"braces around a bad name":   {"{{secret:Correct Horse Battery}}", KindAssignment},
+		"braces around a token":      {"{{secret:ghp_abcdefghijklmnopqrstuvwxyz0123}}", KindToken},
+		"a stored value as the name": {"{{secret:" + storedName + "}}", KindKnown},
+		"a stored value in base64":   {"{{secret:" + base64.StdEncoding.EncodeToString([]byte(storedName)) + "}}", KindKnown},
+	}
+	for name, c := range refuse {
+		got, err := d.Scan(context.Background(), []Field{{Name: "brief", Value: c.text}})
+		if err != nil || len(got) != 1 || got[0].Kind != c.kind || got[0].Field != "brief" {
+			t.Errorf("%s: findings = %+v %v, want %s", name, got, err, c.kind)
+		}
+	}
+}
+
+// TestRedact_KeepsOnlyWellFormedPlaceholders: braces around a token are not a
+// placeholder, so Redact replaces the token inside them (#3084).
+func TestRedact_KeepsOnlyWellFormedPlaceholders(t *testing.T) {
+	got, changed := Redact("key {{secret:ghp_abcdefghijklmnopqrstuvwxyz0123}} and {{secret:stripe-key}}", "[REDACTED]")
+	if !changed || strings.Contains(got, "ghp_") || !strings.Contains(got, "{{secret:stripe-key}}") {
+		t.Errorf("Redact = %q, %v", got, changed)
+	}
+}

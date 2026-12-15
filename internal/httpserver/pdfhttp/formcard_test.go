@@ -16,11 +16,11 @@ func TestPDFPage_DrawsAnEmbeddedFormAsACard(t *testing.T) {
 		t.Fatal("the printed page draws an embedded form by loading it")
 	}
 	form, _ := url.Parse("https://platform.example.com/forms/signup?form_embed=abc")
-	if f, ok := page.Substitute(form, false); !ok || !strings.Contains(string(f.Body), ">signup<") {
+	if f, ok := page.Substitute(form, false, nil); !ok || !strings.Contains(string(f.Body), ">signup<") {
 		t.Errorf("an embedded form was answered %v %q, want its card", ok, f.Body)
 	}
 	ref, _ := url.Parse("https://platform.example.com/portal/refs/x")
-	if _, ok := page.Substitute(ref, true); ok {
+	if _, ok := page.Substitute(ref, true, nil); ok {
 		t.Error("a reference was substituted")
 	}
 }

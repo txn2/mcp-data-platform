@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,8 +14,10 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/capturegate"
 	"github.com/txn2/mcp-data-platform/internal/headless"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
 )
 
 // fakeDrawer plays the page: a deck reports its slides as the step would.
@@ -25,10 +28,15 @@ type fakeDrawer struct {
 	// height is the page's; a full page is drawn in parts down to it.
 	height int
 	err    error
+	// writes is whether each page was drawn with writes refused.
+	writes []bool
+	// report is what the page reports beside its picture.
+	report headless.Shot
 }
 
-func (f *fakeDrawer) Shot(_ context.Context, p headless.Page) (*headless.Shot, error) {
+func (f *fakeDrawer) Shot(ctx context.Context, p headless.Page) (*headless.Shot, error) {
 	f.pages = append(f.pages, p)
+	f.writes = append(f.writes, !scriptsession.NoWrites(ctx))
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -40,7 +48,8 @@ func (f *fakeDrawer) Shot(_ context.Context, p headless.Page) (*headless.Shot, e
 	}
 	shot := &headless.Shot{
 		Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width + 10, PageHeight: max(f.height, 900),
-		Failed: append([]headless.FailedFile{{URL: slidesPath + "3"}}, f.failed...),
+		Failed:  append([]headless.FailedFile{{URL: slidesPath + "3"}}, f.failed...),
+		ScrollY: f.report.ScrollY, Loaded: f.report.Loaded, Accessibility: f.report.Accessibility,
 	}
 	for y := 0; p.PartHeight > 0 && y < min(shot.PageHeight, p.FullHeight); y += p.PartHeight {
 		h := min(p.PartHeight, shot.PageHeight-y)
@@ -56,7 +65,7 @@ func service(d *fakeDrawer) *Service {
 	s := &Service{gate: capturegate.New()}
 	s.Bind(d, func(p string, _ http.Header) (headless.File, bool) {
 		return headless.File{Body: []byte(p)}, strings.HasPrefix(p, "/portal/refs/")
-	})
+	}, tilepage.CaptureRoutes{})
 	return s
 }
 
@@ -223,4 +232,77 @@ func TestCapture_AFullPage(t *testing.T) {
 	}
 	_, err = service(&fakeDrawer{}).Capture(ctx, Request{All: true, FullPage: true})
 	require.EqualError(t, err, "give full_page or slide, not both")
+}
+
+// formRoutes stands in for the platform's routes: a form's page, and a
+// record of what reached them.
+type formRoutes struct{ seen []*http.Request }
+
+func (m *formRoutes) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.seen = append(m.seen, r)
+	w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+	_, _ = w.Write([]byte("<label>Email</label>"))
+}
+
+// TestCapture_LoadsTheFormsItEmbeds holds #3074 on an asset: a capture loads
+// a form at the platform's address and on the page's own origin, as from a
+// reader's sandboxed frame and with writes refused; any other platform path
+// is declined saying why, and a page drawn for a person is drawn with writes
+// refused.
+func TestCapture_LoadsTheFormsItEmbeds(t *testing.T) {
+	d := &fakeDrawer{}
+	m := &formRoutes{}
+	s := service(d)
+	s.Bind(d, s.files, tilepage.CaptureRoutes{Routes: m, Host: "platform.example.com"})
+	_, err := s.Capture(context.Background(), Request{Document: []byte(page), Size: "phone", Who: "pat"})
+	require.NoError(t, err)
+	require.Len(t, d.pages, 1)
+	assert.Equal(t, []bool{false}, d.writes, "a page being captured writes nothing")
+	sub := d.pages[0].Substitute
+	form, _ := url.Parse("https://platform.example.com/forms/signup?form_embed=m&form_viewer=s3cr3t")
+	f, ok := sub(form, false, http.Header{"Origin": {"https://t-1.render.invalid"}})
+	require.True(t, ok)
+	assert.Equal(t, "<label>Email</label>", string(f.Body))
+	assert.Equal(t, "https://t-1.render.invalid", f.Header["Access-Control-Allow-Origin"])
+	require.Len(t, m.seen, 1)
+	assert.Equal(t, "null", m.seen[0].Header.Get("Origin"), "as from the portal's sandboxed frame")
+	assert.Equal(t, "form_embed=m", m.seen[0].URL.RawQuery, "the person capturing's viewer token is removed")
+	assert.True(t, scriptsession.NoWrites(m.seen[0].Context()))
+
+	own, _ := url.Parse("https://t-1.render.invalid/endpoints/orders?x=1")
+	_, ok = sub(own, true, nil)
+	assert.True(t, ok, "an endpoint named by its path is the platform's")
+	ref, _ := url.Parse("https://t-1.render.invalid/portal/refs/a/b")
+	_, ok = sub(ref, true, nil)
+	assert.False(t, ok, "a reference is the page's own file")
+	other, _ := url.Parse("https://cdn.example.com/forms/x")
+	_, ok = sub(other, false, nil)
+	assert.False(t, ok, "another host is fetched as before")
+	admin, _ := url.Parse("https://platform.example.com/api/v1/admin/users")
+	f, ok = sub(admin, false, nil)
+	require.True(t, ok)
+	assert.Equal(t, tilepage.DeclinedReason, f.Reason)
+	assert.Len(t, m.seen, 2, "a declined path never reaches the routes")
+}
+
+// TestCapture_AtAWidthWithWhatThePageReports holds #3075 and #3076 on an
+// asset.
+func TestCapture_AtAWidthWithWhatThePageReports(t *testing.T) {
+	a := &headless.Accessibility{Problems: []headless.Problem{}, Total: 0, ByImpact: map[string]int{}}
+	d := &fakeDrawer{report: headless.Shot{ScrollY: 40, Loaded: &headless.Loaded{Files: []headless.LoadedFile{}}, Accessibility: a}}
+	got, err := service(d).Capture(context.Background(), Request{Document: []byte(page), Look: sitecapture.Look{Width: 1100, Height: 700, KeepScroll: true, Loaded: true, Accessibility: true}, Who: "pat"})
+	require.NoError(t, err)
+	assert.Equal(t, "1100px", got.Size)
+	assert.Equal(t, []int{1100, 700}, []int{d.pages[0].Width, d.pages[0].Height})
+	assert.True(t, d.pages[0].KeepScroll && d.pages[0].ListLoaded && d.pages[0].Accessibility)
+	p := got.Pictures[0]
+	assert.Equal(t, 40, p.ScrollY)
+	assert.Same(t, a, p.Accessibility)
+	assert.NotNil(t, p.Loaded)
+	assert.Contains(t, p.Notes, "Accessibility: the rules found no problem.")
+
+	_, err = service(d).Capture(context.Background(), Request{Document: []byte(page), Size: "phone", Look: sitecapture.Look{Width: 1100}, Who: "pat"})
+	assert.ErrorContains(t, err, "give size or width, not both")
+	_, err = service(d).Capture(context.Background(), Request{Document: []byte(page), Look: sitecapture.Look{Width: 3000}, Who: "pat"})
+	assert.ErrorContains(t, err, "from 320 to 2560")
 }

@@ -187,7 +187,7 @@ function SitesBody({
   }
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">A new site starts with dev, its working copy, and prod, on its main address. Promote releases one step at a time when people should use them.</p>
+      <p className="text-xs text-muted-foreground">A new site starts with dev, where changes are made, and prod, on its main address. Promote releases one step at a time when people should use them.</p>
       {siteGroups(list, projects, grouped).map((g) => (
         <div key={g.id} className="space-y-1">
           {grouped && <GroupHeading group={g} onNavigate={onNavigate} />}

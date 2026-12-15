@@ -396,7 +396,7 @@ var actionTools = map[string]actionRule{
 		"get", "list", "releases", "deployments", "domains", "imports", "build_report", "symbolicate",
 		// A branch compared with its original (#2893).
 		"branch_check",
-	), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch",
+	), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch", "branch_copy",
 		"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture")},
 	// manage_approval (#2437, #2494): submit files a request and decide
 	// decides one; list and get read.

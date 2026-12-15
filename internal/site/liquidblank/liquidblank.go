@@ -3,6 +3,10 @@
 // bound into every render, and the rewrite that puts a keyword on the left
 // of a comparison in if, elsif and unless, since the engine asks the left
 // operand to compare. Kept apart from siterender for its size budget.
+//
+// The same scan hands every other comparison to the renderer's own filters
+// (compare.go, #3080), which compare a content record's marks as the
+// characters they stand for.
 package liquidblank
 
 import (

@@ -275,6 +275,9 @@ func (t *Toolkit) handleListResources(
 func (t *Toolkit) handleDeleteResource(
 	ctx context.Context, input manageResourceInput,
 ) (*mcp.CallToolResult, any, error) {
+	if wantsBatchDelete(input) {
+		return t.handleBatchDeleteResources(ctx, input)
+	}
 	claims := refClaims(ctx)
 	res, errResult := t.resolveResourceTarget(ctx, input, claims)
 	if errResult != nil {

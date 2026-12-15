@@ -1918,7 +1918,7 @@ func (p *Platform) initManagedResources() error {
 		Bucket: p.config.Resources.Managed.S3Bucket, MaxVersions: p.config.Resources.Managed.MaxVersions,
 		MaxUploadBytes: p.config.Resources.Managed.MaxUploadBytes, Extract: p.config.Resources.Managed.Extract,
 		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
-		Attachments: prompt.AsAttachmentStore(p.PromptStore()), Moves: rec,
+		Attachments: prompt.AsAttachmentStore(p.PromptStore()), Moves: rec, Deletes: rec,
 		IndexPolicy: p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),
 	})
 

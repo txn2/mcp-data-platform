@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { BranchCheck, Site, SiteBranch, SiteBranchSummary } from "@/api/portal/hooks/sites";
+import type { BranchChange, BranchCheck, BranchCopyBody, Site, SiteBranch, SiteBranchSummary } from "@/api/portal/hooks/sites";
 
 // The mocks of a site's branches (#2893): marketing has one open, one released
 // and one closed. They change the sites the Sites mock holds, so a branch
@@ -11,10 +11,13 @@ const at = "2026-10-14T16:00:00Z";
 /** What an open branch lacks, until redirects are added. */
 let redirected: string[] = [];
 let gone: string[] = [];
+/** The original's changes copied into a branch (#3083). */
+let copied: string[] = [];
 
 export function resetSiteBranches() {
   redirected = [];
   gone = [];
+  copied = [];
 }
 
 const branchOf = (b: Partial<SiteBranch>): SiteBranch => ({
@@ -34,6 +37,12 @@ export const BRANCHES: Record<string, { description: string; owner: string; rele
   },
 };
 
+const CHANGES: BranchChange[] = [
+  { path: "about.html", there: "changed", here: "changed" },
+  { path: "css/site.css", there: "changed", here: "unchanged" },
+  { path: "press/index.html", there: "added", here: "missing" },
+];
+
 function checkOf(s: Site): BranchCheck {
   const missing = [
     { page: "/blog/2025-launch/", redirect_to: "" },
@@ -42,11 +51,7 @@ function checkOf(s: Site): BranchCheck {
   return {
     branch: s.name, branch_release: s.environments.find((e) => e.name === "dev")?.release ?? 0, original: s.branch!.original, start_release: 9, original_release: 12,
     original_environment: "prod", started_at: at,
-    changes: [
-      { path: "about.html", there: "changed", here: "changed" },
-      { path: "css/site.css", there: "changed", here: "unchanged" },
-      { path: "press/index.html", there: "added", here: "missing" },
-    ],
+    changes: CHANGES.map((c) => (copied.includes(c.path) ? { ...c, here: "same" } : c)),
     changes_total: 3,
     missing_pages: missing.map((m) => ({ ...m, left_gone: gone.includes(m.page) })),
     missing_total: missing.length,
@@ -80,6 +85,19 @@ export function siteBranchHandlers(find: (name: string) => Site | undefined, all
       const s = find(params.site as string);
       if (!s?.branch) return refuse(422, `${params.site} is not a branch of another site`);
       return HttpResponse.json(checkOf(s));
+    }),
+    http.post(`${base}/:site/branch/copy`, async ({ params, request }) => {
+      const b = (await request.json()) as BranchCopyBody;
+      const s = find(params.site as string)!;
+      const open = CHANGES.filter((c) => !copied.includes(c.path));
+      const asked = b.all_unchanged ? open.filter((c) => c.here !== "changed") : open.filter((c) => b.paths?.includes(c.path));
+      const both = asked.find((c) => c.here === "changed" && !b.replace);
+      if (both) return refuse(422, `${both.path} was changed in this branch too: send replace true to replace it with ${s.branch!.original}'s`);
+      if (asked.length === 0) return refuse(422, `nothing to copy: each file is already the same in this branch as on ${s.branch!.original}`);
+      copied = [...copied, ...asked.map((c) => c.path)];
+      dev(s).release += 1;
+      const paths = asked.map((c) => c.path);
+      return HttpResponse.json({ branch: s.name, original: s.branch!.original, original_release: 12, release: dev(s).release, copied: paths, removed: [], address: "" });
     }),
     http.post(`${base}/:site/branch/redirects`, async ({ params, request }) => {
       const b = (await request.json()) as { redirects: { page: string; to: string }[] };

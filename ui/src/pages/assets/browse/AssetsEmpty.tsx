@@ -1,4 +1,5 @@
-import { File, Search, Users } from "lucide-react";
+import { File, Search, Star, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import type { Scope } from "@/components/ScopeFilter";
 
@@ -11,11 +12,29 @@ export function AssetsEmpty({
   scope,
   searching,
   query,
+  starred,
 }: {
   scope: Scope;
   searching: boolean;
   query: string;
+  /** The Starred filter is on (#3073): how to clear it, and whether other filters are on too. */
+  starred?: { onClear: () => void; otherFilters: boolean };
 }) {
+  if (starred) {
+    return (
+      <EmptyState
+        icon={Star}
+        action={
+          <Button variant="outline" size="sm" onClick={starred.onClear}>
+            {starred.otherFilters ? "Clear filters" : "Clear Starred"}
+          </Button>
+        }
+      >
+        <p className="font-medium">No starred assets match</p>
+        <p className="text-xs">Star an asset to find it here, or clear the filter.</p>
+      </EmptyState>
+    );
+  }
   if (searching) {
     return (
       <EmptyState icon={Search}>

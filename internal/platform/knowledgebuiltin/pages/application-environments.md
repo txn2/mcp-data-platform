@@ -117,6 +117,12 @@ before its first save, names the application to draft in:
 belongs to no application, and an unqualified table resolves to nothing
 (*statement failed with SQLSTATE 42P01 (undefined_table)*).
 
+A test reaches a branch a variable or the environment decides without a draft
+in each: `testing.set_run(variables = {"PAYMENTS_MODE": "live"}, environment =
+"prod")` sets what `platform.env()` and `platform.environment()` read for the
+rest of the test, in place of what its recording was made with. `variables` is
+the whole set, each value a string, and the next test reads its own.
+
 A table's name written as a value is data, not a reference to the table. The
 outbox template's trigger records each row's source as the schema and table it
 came from, so the same insert records `orders_dev.refunds` in dev and

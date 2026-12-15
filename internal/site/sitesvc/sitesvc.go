@@ -161,7 +161,7 @@ func (s *Service) Find(ctx context.Context, ref string) (*site.Site, error) {
 	return s.Store.GetByName(ctx, ref) //nolint:wrapcheck // read by identity
 }
 
-// Create makes a site with dev, its working copy, and prod, holding the main
+// Create makes a site with dev, where changes are made, and prod, holding the main
 // address (#2617); its creator is its owner. A site and an application share
 // the name space of the pages domain, so a name one of them holds is refused,
 // and so is a site whose dev or prod address could not be one DNS label.

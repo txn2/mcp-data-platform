@@ -46,6 +46,20 @@ func TestServeSite_ReleaseHeaders(t *testing.T) {
 	assert.Equal(t, []string{site.FramingDefault}, h.get(testSiteHost, "/").Header().Values("Content-Security-Policy"), "no release yet")
 }
 
+// TestServeSite_ReferrerPolicy is #3079 through the gateway: a release's
+// Referrer-Policy replaces the default on the paths it covers, so the answer
+// carries exactly one, and every other path keeps the default.
+func TestServeSite_ReferrerPolicy(t *testing.T) {
+	h := newHarness(Deps{})
+	rel := h.addRelease(2, nil,
+		testFile{path: indexFile, body: "home", contentType: ctHTML},
+		testFile{path: "reset/index.html", body: "reset", contentType: ctHTML})
+	rel.Headers = []site.HeaderRule{{Path: "/reset/*", Headers: []site.Header{{Name: site.HeaderReferrerPolicy, Value: "no-referrer"}}}}
+	h.mapHost(rel)
+	assert.Equal(t, []string{"no-referrer"}, h.get(testSiteHost, "/reset/").Header().Values(site.HeaderReferrerPolicy))
+	assert.Equal(t, []string{site.ReferrerPolicyDefault}, h.get(testSiteHost, "/").Header().Values(site.HeaderReferrerPolicy))
+}
+
 // TestServe_StrictTransport is HSTS (#2557): on an https deployment with it
 // turned on, every answer the gateway gives carries it; turned off, or over
 // http, none does.

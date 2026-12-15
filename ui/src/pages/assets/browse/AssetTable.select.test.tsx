@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { screen, fireEvent, cleanup } from "@testing-library/react";
 import type { Asset } from "@/api/portal/types";
 import { DEFAULT_ASSET_SORT } from "@/components/listSort";
 import { AssetTable } from "./AssetTable";
+import { renderWithQuery } from "@/test/applicationHarness";
 
 afterEach(cleanup);
 
@@ -26,7 +27,7 @@ describe("AssetTable bulk selection (#2507)", () => {
     const onNavigate = vi.fn();
     const onToggle = vi.fn();
     const onTogglePage = vi.fn();
-    render(
+    renderWithQuery(
       <AssetTable
         items={[{ asset: asset("a1") }, { asset: asset("a2") }]}
         sort={DEFAULT_ASSET_SORT}
@@ -46,7 +47,7 @@ describe("AssetTable bulk selection (#2507)", () => {
   });
 
   it("carries no boxes without a selection", () => {
-    render(<AssetTable items={[{ asset: asset("a1") }]} sort={DEFAULT_ASSET_SORT} onNavigate={vi.fn()} onPreview={vi.fn()} />);
+    renderWithQuery(<AssetTable items={[{ asset: asset("a1") }]} sort={DEFAULT_ASSET_SORT} onNavigate={vi.fn()} onPreview={vi.fn()} />);
     expect(screen.queryByLabelText("Select Asset a1")).not.toBeInTheDocument();
   });
 });

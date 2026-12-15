@@ -21,6 +21,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -48,6 +49,15 @@ const (
 	paramToScopeID   = "to_scope_id"
 	paramToPath      = "to_path"
 	paramToURI       = "to_uri"
+)
+
+// toolNameResourceDelete is the tool_name a delete is filed under (#3081).
+const toolNameResourceDelete = "resource_delete"
+
+// Parameter keys carried on a resource_delete event.
+const (
+	paramScope   = "scope"
+	paramScopeID = "scope_id"
 )
 
 // toolNameResourceMove is the tool_name a move is filed under. The column is
@@ -240,6 +250,48 @@ func moveEvent(ctx context.Context, ev resource.MoveEvent, at time.Time) middlew
 			paramToScopeID:   ev.ToScopeID,
 			paramToPath:      ev.ToPath,
 			paramToURI:       ev.ToURI,
+		},
+	}
+	applyPlatformContext(ctx, &out)
+	return out
+}
+
+// RecordDelete writes one resource_delete audit event (#3081). A call that
+// deletes several files writes one per file, so the trail answers "who deleted
+// this file" for each of them.
+//
+// A failure is logged and swallowed: the file is already gone, and a lost
+// audit row must not become a failed delete reported for a file that was
+// deleted.
+func (r *Recorder) RecordDelete(ctx context.Context, res *resource.Resource, by resource.Claims) {
+	if r == nil || res == nil {
+		return
+	}
+	if err := r.logger.Log(ctx, deleteEvent(ctx, res, by, r.now())); err != nil {
+		slog.WarnContext(ctx, "resource delete audit: write failed", logKeyError, logsan.SanitizeForLog(err.Error()),
+			paramResourceID, res.ID) // #nosec G706 -- server-generated ID
+	}
+}
+
+// deleteEvent builds the audit event for a completed delete; a request-scoped
+// identity is overlaid as on a read.
+func deleteEvent(ctx context.Context, res *resource.Resource, by resource.Claims, at time.Time) middleware.AuditEvent {
+	out := middleware.AuditEvent{
+		Timestamp: at,
+		ToolName:  toolNameResourceDelete,
+		UserID:    by.Sub,
+		UserEmail: resource.PersonAddress(by),
+		// The delete passed its permission check before the write.
+		Success:    true,
+		Authorized: true,
+		Source:     middleware.SourceAdmin,
+		EventKind:  string(audit.EventTypeResourceDelete),
+		Parameters: map[string]any{
+			paramResourceID:  res.ID,
+			paramDisplayName: res.DisplayName,
+			paramScope:       string(res.Scope),
+			paramScopeID:     res.ScopeID,
+			paramResourceURI: res.URI,
 		},
 	}
 	applyPlatformContext(ctx, &out)

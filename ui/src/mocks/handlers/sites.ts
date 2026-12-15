@@ -457,7 +457,7 @@ export const siteHandlers = [
     const b = (await request.json()) as { hostname: string; environment: string; public?: boolean; after?: string; primary?: boolean; mode?: DomainMode };
     const s = find(params.site as string);
     if (!s) return missing();
-    if (b.environment === "dev") return HttpResponse.json({ detail: "dev is the working copy and cannot have a domain: add the domain to the environment people use, and promote dev's release to it" }, { status: 422 });
+    if (b.environment === "dev") return HttpResponse.json({ detail: "dev is where changes are made and cannot have a domain: add the domain to the environment people use, and promote dev's release to it" }, { status: 422 });
     if (s.domains.some((d) => d.hostname === b.hostname)) return HttpResponse.json({ detail: "that domain is already in use" }, { status: 409 });
     if (!s.environments.some((e) => e.name === b.environment)) placeEnv(s, env(b.environment, 0), b.after);
     const gated = !!s.environments.find((e) => e.name === b.environment)?.requires_approval;
