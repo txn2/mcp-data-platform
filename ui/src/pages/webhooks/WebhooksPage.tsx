@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Plus, Webhook } from "lucide-react";
-import { useWebhookStatus } from "@/api/admin/hooks";
+import { useWebhookSourcesHealth, useWebhookStatus } from "@/api/admin/hooks";
 import type {
   WebhookCustomSpan,
   WebhookReplicaSpool,
+  WebhookSourceHealth,
   WebhookSourceRejection,
   WebhookSourceStatus,
   WebhookStatusOverview,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { HealthTable } from "./HealthTable";
 import { RejectionsTable } from "./RejectionsTable";
 import { VolumeChart } from "./VolumeChart";
 import { WebhookHistory } from "./WebhookHistory";
@@ -41,7 +43,9 @@ import { SourceFilters, useSourceFilter } from "./SourceFilters";
 // them. Choosing a source narrows the chart and the rejections to it; the
 // rejections are then read for that source alone (#2107), so another
 // source's volume never hides them. A row opens the source's page, which is
-// where its address and settings are.
+// where its address and settings are. Until the full answer arrives, the
+// sources table is drawn from each source's health alone (view=sources,
+// #3098), which reads no series and answers first.
 
 const RANGES: { value: WebhookStatusRange; label: string }[] = [
   { value: "hour", label: "Last hour" },
@@ -103,6 +107,7 @@ function useChosenSource(
 export function WebhooksPage({ onNavigate }: { onNavigate: (path: string) => void }) {
   const r = useRange();
   const { data, isLoading, isError } = useWebhookStatus(r.range, "", true, r.custom);
+  const health = useWebhookSourcesHealth(isLoading && !data);
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -120,7 +125,7 @@ export function WebhooksPage({ onNavigate }: { onNavigate: (path: string) => voi
       ) : !isLoading && data?.sources.length === 0 ? (
         <NoSources />
       ) : (
-        <Overview data={data} isLoading={isLoading} r={r} onNavigate={onNavigate} />
+        <Overview data={data} health={health.data?.sources} isLoading={isLoading} r={r} onNavigate={onNavigate} />
       )}
     </div>
   );
@@ -129,11 +134,14 @@ export function WebhooksPage({ onNavigate }: { onNavigate: (path: string) => voi
 /** Overview is the page's sections once there are sources to show. */
 function Overview({
   data,
+  health,
   isLoading,
   r,
   onNavigate,
 }: {
   data: WebhookStatusOverview | undefined;
+  /** Each source's health alone, drawn while the full answer loads. */
+  health?: WebhookSourceHealth[];
   isLoading: boolean;
   r: ReturnType<typeof useRange>;
   onNavigate: (path: string) => void;
@@ -153,7 +161,11 @@ function Overview({
         onSource={setSource}
       />
       {range === "custom" && <CustomRange draft={r.draft} onDraft={r.setDraft} onApply={r.apply} />}
-      <SourcesSection sources={data?.sources} isLoading={isLoading} onOpen={open} />
+      {isLoading && !data && health ? (
+        <HealthTable sources={health} onOpen={open} />
+      ) : (
+        <SourcesSection sources={data?.sources} isLoading={isLoading} onOpen={open} />
+      )}
       <SpoolSection spools={data?.spools} />
       <WebhookHistory data={data} source={chosen} isLoading={isLoading || waiting} />
       <RejectionsSection

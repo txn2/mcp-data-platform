@@ -2,6 +2,7 @@ package whimap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -14,12 +15,40 @@ import (
 type Mailbox struct {
 	marks   *Marks
 	repairs *Repairs
+	rereads *Rereads
 	open    func(ctx context.Context, a imapmail.Account) (*imapmail.Session, error)
 }
 
 // NewMailbox returns the admin side of the imap input.
 func NewMailbox(marks *Marks, repairs *Repairs) *Mailbox {
 	return &Mailbox{marks: marks, repairs: repairs, open: imapmail.Open}
+}
+
+// WithRereads gives the admin side the store of re-reads (#3096), which a
+// request writes and a poller takes up.
+func (m *Mailbox) WithRereads(r *Rereads) *Mailbox {
+	m.rereads = r
+	return m
+}
+
+// ErrNoRereads refuses a re-read on a deployment with no store for one.
+var ErrNoRereads = errors.New("this deployment keeps no re-reads")
+
+// StartReread records a re-read for a poller to take up, refused with
+// ErrRereadRunning while the source has one waiting or running.
+func (m *Mailbox) StartReread(ctx context.Context, r Reread) (Reread, error) {
+	if m.rereads == nil {
+		return Reread{}, ErrNoRereads
+	}
+	return m.rereads.Start(ctx, r)
+}
+
+// LatestReread is the source's latest re-read, nil when it has had none.
+func (m *Mailbox) LatestReread(ctx context.Context, source string) (*Reread, error) {
+	if m.rereads == nil {
+		return nil, nil //nolint:nilnil // no store, no re-read
+	}
+	return m.rereads.Get(ctx, source)
 }
 
 // Repair is what the source's attachment repair did, nil until it has run

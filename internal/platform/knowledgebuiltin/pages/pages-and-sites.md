@@ -206,6 +206,20 @@ output reaches a site. It always lands in `dev`. `promote` and `rollback` only m
 an environment's pointer: no file is copied and the change shows at once.
 `rollback` returns to a release that environment served before.
 
+A file of `files` takes `content_ref` in place of `content`: a managed resource,
+`mcp:resource:<id>` or its `mcp://` URI, whose bytes become the file, a binary file
+included, so a built file never passes through your context. With `base` it changes
+that one file and leaves the rest:
+
+```
+manage_site command=publish site=marketing base=4 files=[{"path":"app.js","content_ref":"mcp:resource:res_123"}]
+```
+
+It is read as you, only once you may publish, under the per-file limit; a resource
+you cannot read is refused as a missing one is. Send `content` or `content_ref`,
+never both. The answer's `served_note` says dev now serves those files to everyone
+who can open dev; nothing is written to your library.
+
 ### Addresses
 
 | Address | What answers |
@@ -669,11 +683,30 @@ to it, and a publish that starts while the cleanup is deleting waits up to a min
 then is refused, asking you to publish again in a few minutes. Nothing was published;
 send the same publish again.
 
-`releases` gives each release's `changes` from the release numbered before it: the
+`releases` answers 20 at a time, newest first, with `total`; `limit` (at most 200)
+and `offset` page it, and each release's `served_by` names the environments serving
+it now. It gives each release's `changes` from the release numbered before it: the
 files `added`, `changed` and `removed` and the `size_change` in bytes. To say what a
 release changed, read those, and `compare` with the release before it for the
 paths; a release with no `changes` came after a removed one, so there is nothing to
 count it against.
+
+`export` files a zip of a release in your library and answers its `reference` and a
+`download_link`. Do it only when the person asks for a copy of a release: to change a
+site, edit dev in place. Name the release by `environment` or by `release`:
+
+```
+manage_site command=export site=marketing environment=prod
+manage_site command=export site=marketing release=12 rendered=false
+```
+
+`rendered` (default `true`) zips the pages as served; `false` zips the source, which
+`publish archive=` takes back as the same release. It lands at
+`exports/sites/<site>/<site>-<n>.zip` (`-source` for the source) unless you give
+`path` and `filename`; a name already taken is refused. Only people who can edit the
+site export it. Nobody else sees the zip until it is shared; the answer says when the
+folder you named is one a site serves. Pages made from a content folder are not in a
+release: `left_out` names the folders and, for served pages, the pages left out.
 
 ### Content folders
 
@@ -706,6 +739,11 @@ manage_site command=update site=harbor
 - A publish, promote or rollback renders the release with the target's content
   first, and is refused, naming the record, when it does not render. So a release
   that breaks on real content never goes live. Rolling back keeps the content.
+- A publish with `dry_run` renders the release with the target environment's
+  records too, and stores nothing. The pages they make are listed under
+  `outputs.from_content` (`pages`, `total`, `collections`, `templates`), never as
+  removed; a page whose record is gone is in `outputs.removed` and
+  `from_content.removed`.
 - Anyone who can write to the folder can publish to the site, so its permissions
   are the site's.
 

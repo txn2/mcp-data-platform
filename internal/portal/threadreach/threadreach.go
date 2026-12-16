@@ -3,8 +3,12 @@
 // involves. Both questions are answered by the one decision here, made with
 // the portal's authorization core (internal/portal/access), so the people a
 // mention reaches and a reply notifies are exactly the people the target's
-// read admits -- by ownership, an email share, a persona share, a collection
-// share or administration -- and not a second, hand-kept list.
+// read admits -- by ownership, an email share, a persona share or a collection
+// share -- and not a second, hand-kept list. Administration admits no one to an
+// asset or a collection (#3100): the portal's asset and collection pages refuse
+// an administrator who holds no grant, so a notify publish gives that person a
+// share as it gives anyone else, and a mention or a reply never tells them about
+// an item they could not open.
 //
 // A person named by address is judged as they would be if they signed in now:
 // the roles the known-users directory last recorded for them decide their
@@ -130,9 +134,6 @@ func (r *Reach) asset(ctx context.Context, u *access.User, id string) Outcome {
 	if err != nil || asset == nil || asset.DeletedAt != nil {
 		return Missing
 	}
-	if r.cfg.Access.IsAdmin(u) {
-		return Open
-	}
 	granted, err := r.cfg.Access.AssetViewGrant(ctx, id, asset, u)
 	if err != nil {
 		return Failed
@@ -150,8 +151,7 @@ func (r *Reach) collection(ctx context.Context, u *access.User, id string) Outco
 	}
 	owner := coll.OwnerID == u.UserID ||
 		(u.Email != "" && strings.EqualFold(coll.OwnerEmail, u.Email))
-	return openIf(owner || r.cfg.Access.IsAdmin(u) ||
-		r.cfg.Access.CollectionSharePermission(ctx, id, u) != "")
+	return openIf(owner || r.cfg.Access.CollectionSharePermission(ctx, id, u) != "")
 }
 
 func (r *Reach) prompt(ctx context.Context, u *access.User, known bool, id string) Outcome {

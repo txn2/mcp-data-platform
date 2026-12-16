@@ -103,10 +103,7 @@ type message struct {
 
 // event turns a message into its event, saving its attachments first.
 func (m *message) event(ctx context.Context, files Files, replica string) (whevent.Event, error) {
-	arrived := m.env.Arrived.UTC()
-	if arrived.IsZero() {
-		arrived = m.headers.Date.UTC()
-	}
+	arrived := arrivedAt(m.env, m.headers)
 	p := Payload{
 		Folder: m.folder, UID: m.env.UID, UIDValidity: m.validity,
 		MessageID: untrusted.Line(m.headers.MessageID), InReplyTo: untrusted.Line(m.headers.InReplyTo),
@@ -137,14 +134,29 @@ func (m *message) event(ctx context.Context, files Files, replica string) (wheve
 	}, nil
 }
 
+// arrivedAt is when a message's event is received: when the server received
+// it, or its Date header for a server that does not say. A poll and a re-read
+// give one message the same time, so its event lands in the same window.
+func arrivedAt(env imapmail.Envelope, h imapmail.Headers) time.Time {
+	if arrived := env.Arrived.UTC(); !arrived.IsZero() {
+		return arrived
+	}
+	return h.Date.UTC()
+}
+
 // id is the event's id: the Message-ID, so the same message read twice (a
 // renumbered folder, a retried poll) is one event after compaction. A message
 // with none is named by where it is.
 func (m *message) id() string {
-	if id := untrusted.Line(m.headers.MessageID); id != "" {
+	return eventID(m.headers, m.folder, m.validity, m.env.UID)
+}
+
+// eventID is the id of the event a message is filed as.
+func eventID(h imapmail.Headers, folder string, validity, uid uint32) string {
+	if id := untrusted.Line(h.MessageID); id != "" {
 		return id
 	}
-	return fmt.Sprintf("imap:%s:%d:%d", m.folder, m.validity, m.env.UID)
+	return fmt.Sprintf("imap:%s:%d:%d", folder, validity, uid)
 }
 
 // readBody fills the body and saves the attachments, or says why it did not.

@@ -20,6 +20,100 @@ type Outputs struct {
 	Changed   []string `json:"changed"`
 	Removed   []string `json:"removed"`
 	Truncated bool     `json:"truncated,omitempty"`
+	// FromContent are the pages the environment makes from its content
+	// folders, nil for a site that has none (#3094).
+	FromContent *ContentPages `json:"from_content,omitempty"`
+}
+
+// ContentPages are the pages a dry run's environment makes from the records
+// in its content folders (#3094). The publish serves them, so they are listed
+// here and never in Added, Changed or Removed.
+type ContentPages struct {
+	Environment string `json:"environment"`
+	// Collections are the content collections they are made from, and
+	// Templates the files of the release that make them.
+	Collections []string `json:"collections"`
+	Templates   []string `json:"templates"`
+	// Pages are the first MaxOutputs of them, and Total all of them.
+	Pages []string `json:"pages"`
+	Total int      `json:"total"`
+	// Removed are pages made from content now whose record is gone from the
+	// environment's folders; Outputs.Removed lists them too.
+	Removed   []string `json:"removed"`
+	Truncated bool     `json:"truncated,omitempty"`
+}
+
+// NewContentPages lists the pages made from content, and those no longer made.
+func NewContentPages(env string, collections, templates, pages, removed []string) *ContentPages {
+	out := &ContentPages{
+		Environment: env, Collections: orEmpty(collections), Templates: orEmpty(templates), Total: len(pages),
+		Pages: orEmpty(pages[:min(len(pages), MaxOutputs)]), Removed: orEmpty(removed[:min(len(removed), MaxOutputs)]),
+	}
+	out.Truncated = len(pages) > MaxOutputs || len(removed) > MaxOutputs
+	return out
+}
+
+// ContentPreview is what an environment would serve once a release is
+// rendered with its content records, stored nowhere (#3094).
+type ContentPreview struct {
+	// Files are every file the environment would serve, and Pages the paths
+	// of those made from content records.
+	Files []site.File
+	Pages []string
+	// Served is what the environment serves from its content now, nil when it
+	// serves the release alone, and WasContent the paths of it made from
+	// content.
+	Served     []site.File
+	WasContent []string
+	// Collections are the content collections the pages are made from, and
+	// Templates the release's files that make them.
+	Collections, Templates []string
+}
+
+// DryRun is how many served files a dry run changes and the first of them,
+// from release, what the environment serves of the release now, and output,
+// what the release would serve. With made, the environment's content render,
+// the pages made from content are listed apart and never as removed, and are
+// not counted; what is served now is the environment's content render when it
+// has one (#3094).
+func DryRun(env string, release, output []site.File, made *ContentPreview) (int, *Outputs) {
+	if made == nil {
+		changed, removed := Delta(release, output)
+		return len(changed) + len(removed), NewOutputs(release, changed, removed)
+	}
+	before := release
+	if made.Served != nil {
+		before = made.Served
+	}
+	fromContent, wasContent := pathSet(made.Pages), pathSet(made.WasContent)
+	changed, removed := Delta(before, made.Files)
+	changed = slices.DeleteFunc(changed, func(f site.File) bool { return fromContent[f.Path] })
+	own, gone := []string{}, []string{}
+	for _, p := range removed {
+		if wasContent[p] {
+			gone = append(gone, p)
+		} else {
+			own = append(own, p)
+		}
+	}
+	out := NewOutputs(before, changed, removed)
+	out.FromContent = NewContentPages(env, made.Collections, made.Templates, made.Pages, gone)
+	return len(changed) + len(own), out
+}
+
+func pathSet(paths []string) map[string]bool {
+	out := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		out[p] = true
+	}
+	return out
+}
+
+func orEmpty(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return slices.Clone(list)
 }
 
 // NewOutputs lists what differs from the files served before.

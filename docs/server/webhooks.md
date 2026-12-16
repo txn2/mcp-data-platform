@@ -502,6 +502,62 @@ allowed and because the sender was not authenticated, when it was last checked
 and the last error. `GET /api/v1/admin/webhooks/sources/{name}` returns the same
 under `imap`, one entry per folder checked.
 
+### Re-reading a folder
+
+A message held back is counted and never stored, and the folder's place moves
+past it, so changing the rules later does not bring it back by itself (#3096).
+An administrator re-reads a folder instead: **Re-read folder** on the source's
+page, beside **Edit**, picks one of the source's folders and the day to read
+from, at most 365 days back, and reads that folder's messages from that day
+under the source's rules as they are now. It files the ones they allow, with
+their attachments as resources, exactly as a check would; a message that fails
+sender authentication is still held back. A message already filed is not filed
+again, so a second re-read over the same days files nothing new. New mail keeps
+arriving as usual, and the folder's place and its counts are left as the checks
+left them.
+
+```http
+POST /api/v1/admin/webhooks/sources/{name}/reread
+{"folder": "INBOX", "since": "2026-12-01"}
+```
+
+`since` is a day (`2026-12-01`) or a time (`2026-12-01T00:00:00Z`, its UTC day
+is used). The request is answered `202` with the re-read waiting; it runs in
+the background on whichever replica checks the source next, under the same
+lock as the checks, so a re-read and a check of the same source never run at
+once. One re-read runs per source at a time: another is answered `409`
+("A re-read of INBOX is already running. Wait for it to finish."). A source
+that is not a mailbox, is turned off, does not read the folder, or a day
+outside the last 365 days is answered `400`. A re-read reads at most 10,000
+messages; when the folder held more, `limited` is `true` and the rest are left
+for a re-read from a later day. A replica that stops mid re-read leaves it to
+be taken up again after 10 minutes without progress, and a message it filed
+before is then counted as already filed.
+
+The source's page shows the latest re-read until the next one starts, and
+`GET /api/v1/admin/webhooks/sources/{name}` carries it under `reread`:
+
+```json
+{
+  "source": "billing-inbox", "folder": "INBOX", "since": "2026-12-01",
+  "started_by": "admin@example.com", "started_at": "2026-12-15T10:42:00Z",
+  "state": "finished", "updated_at": "2026-12-15T10:44:00Z",
+  "finished_at": "2026-12-15T10:44:00Z", "read": 146,
+  "counts": {"filed": 9, "already_filed": 131, "not_allowed": 4, "unauthenticated": 2, "unreadable": 0},
+  "limited": false
+}
+```
+
+`state` is `waiting`, `running`, `finished` or `failed`. A failed re-read
+carries `error`, one fixed sentence such as "The mailbox refused the sign-in."
+or "The source was turned off."; the messages filed before it stopped stay
+filed and are counted. `unreadable` counts messages the mail client could not
+read. The mailbox's sign-in is read server side and is never in the request,
+the answer, the audit row or a log line. Each request writes an audit row with
+tool name `webhook_reread`: who asked, the source, the folder and the day, and
+no message content. Migration 000313 creates `webhook_imap_rereads`, one row per
+source holding its latest re-read, removed with the source.
+
 ## An application database as a source
 
 A source with `config.input: postgres` is not posted to either. It reads an
@@ -994,7 +1050,17 @@ receive, which outranks silence. A sender that stops produces no error on the
 receiving side, so Silent is how a stopped sender shows.
 
 The page reads `GET /api/v1/admin/webhooks/status?range=hour|day`, and
-`&source=<name>` to read one source (a name no source has is `404`):
+`&source=<name>` to read one source (a name no source has is `404`).
+`view=sources` (#3098) answers each source's health alone, reading no series,
+so the sources table can be drawn before the counts arrive:
+
+```json
+{"sources": [{"name": "esp-events", "enabled": true, "health": "failing", "failing": 1, "last_event_at": "2026-09-29T11:59:58Z"}]}
+```
+
+A source's health and `last_event_at` are the same as in the full answer, and
+`&source=<name>` narrows it to one source. Any other `view` is answered `400`
+naming the values allowed. With no `view`, the full answer is:
 
 ```json
 {

@@ -9,6 +9,7 @@ import { mockWebhookFolders, mockWebhookOverview, mockWebhookSources, mockWebhoo
 //   GET    /webhooks/sources/:name    (source and status)
 //   PUT    /webhooks/sources/:name    (update)
 //   DELETE /webhooks/sources/:name    (delete)
+//   POST   /webhooks/sources/:name/reread (re-read a mailbox folder, #3096)
 
 const ADMIN_BASE = "/api/v1/admin";
 const sources = [...mockWebhookSources];
@@ -39,6 +40,19 @@ export const webhookHandlers = [
         { type: "about:blank", title: "Not Found", status: 404, detail: "no webhook source has that name" },
         { status: 404 },
       );
+    }
+    if (params.get("view") === "sources") {
+      // Each source's health alone (#3098): no series.
+      const full = mockWebhookOverview(sources, "hour", source);
+      return HttpResponse.json({
+        sources: full.sources.map((s) => ({
+          name: s.name,
+          enabled: s.enabled,
+          health: s.health,
+          failing: s.failing,
+          last_event_at: s.last_event_at,
+        })),
+      });
     }
     return HttpResponse.json(mockWebhookOverview(sources, range as WebhookStatusRange, source, custom));
   }),
@@ -111,6 +125,34 @@ export const webhookHandlers = [
   http.post(`${ADMIN_BASE}/webhooks/sources/:name/sync-partitions`, ({ params }) => {
     if (!sources.some((s) => s.name === params.name)) return notFound();
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post(`${ADMIN_BASE}/webhooks/sources/:name/reread`, async ({ params, request }) => {
+    const src = sources.find((s) => s.name === params.name);
+    if (!src) return notFound();
+    const body = (await request.json()) as { folder: string; since: string };
+    if (src.config.input !== "imap" || !(src.config.imap?.folders ?? []).includes(body.folder)) {
+      return HttpResponse.json(
+        { type: "about:blank", title: "Bad Request", status: 400, detail: "folder is one of the folders the source reads" },
+        { status: 400 },
+      );
+    }
+    const now = new Date().toISOString();
+    return HttpResponse.json(
+      {
+        source: src.name,
+        folder: body.folder,
+        since: body.since.slice(0, 10),
+        started_by: "admin@example.com",
+        started_at: now,
+        state: "waiting",
+        updated_at: now,
+        read: 0,
+        counts: { filed: 0, already_filed: 0, not_allowed: 0, unauthenticated: 0, unreadable: 0 },
+        limited: false,
+      },
+      { status: 202 },
+    );
   }),
 
   http.delete(`${ADMIN_BASE}/webhooks/sources/:name`, ({ params }) => {

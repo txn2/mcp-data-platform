@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -22,8 +23,8 @@ func (*Toolkit) AnswerContracts() []toolkit.AnswerContract {
 		toolkit.ContractFor[tableListOutput](ManageTableToolName, actionArg, tableActionList),
 		toolkit.ContractFor[resourceOutput](ManageResourceToolName, actionArg, resourceActionCreate, resourceActionReplace,
 			resourceActionCopy, resourceActionMove),
-		toolkit.ContractFor[resourceGetOutput](ManageResourceToolName, actionArg, resourceActionGet),
-		toolkit.ContractFor[resourceListOutput](ManageResourceToolName, actionArg, resourceActionList),
+		toolkit.ContractFor[resourcebatch.GetAnswer](ManageResourceToolName, actionArg, resourceActionGet),
+		toolkit.ContractFor[resourcebatch.ListAnswer](ManageResourceToolName, actionArg, resourceActionList),
 		toolkit.ContractFor[resourceDeleteOutput](ManageResourceToolName, actionArg, resourceActionDelete),
 		toolkit.ContractFor[extractOutput](ManageResourceToolName, actionArg, resourceActionExtract),
 	}

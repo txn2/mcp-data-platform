@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   sources: [] as string[],
   customs: [] as unknown[],
   detail: { data: undefined as unknown, isLoading: false, error: null as unknown },
+  health: { data: undefined as unknown },
+  healthAsked: [] as boolean[],
   create: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
@@ -27,6 +29,10 @@ vi.mock("@/api/admin/hooks", async (importOriginal) => {
       return source ? h.one : h.status;
     },
     useWebhookSource: () => h.detail,
+    useWebhookSourcesHealth: (enabled = true) => {
+      h.healthAsked.push(enabled);
+      return h.health;
+    },
     useCreateWebhookSource: () => ({ mutate: h.create, isPending: false, error: null }),
     useUpdateWebhookSource: () => ({ mutate: h.update, isPending: false, error: null }),
     useDeleteWebhookSource: () => ({ mutate: h.remove, isPending: false, error: null }),
@@ -64,6 +70,8 @@ beforeEach(() => {
   h.ranges = [];
   h.sources = [];
   h.customs = [];
+  h.health = { data: undefined };
+  h.healthAsked = [];
   h.one = { data: undefined, isLoading: false, isError: false };
   h.detail = { data: { source: busy, status: mockWebhookStatus[busy.name] }, isLoading: false, error: null };
   h.create.mockReset();
@@ -754,5 +762,73 @@ describe("the attachment repair (#2836)", () => {
     cleanup();
     render(<AttachmentRepair source="inbox" repair={repair} />);
     expect(screen.getByTestId("attachment-repair").textContent).not.toContain("not moved");
+  });
+});
+
+describe("the sources table before the full status (#3098)", () => {
+  it("draws each source's health from view=sources while the full answer loads", () => {
+    h.status = { data: undefined, isLoading: true, isError: false };
+    h.health = {
+      data: {
+        sources: [
+          { name: "billing-inbox", enabled: true, health: "receiving", failing: 0, last_event_at: new Date().toISOString() },
+          { name: "crm-contacts", enabled: false, health: "disabled", failing: 0, last_event_at: null },
+        ],
+      },
+    };
+    const onNavigate = vi.fn();
+    render(<WebhooksPage onNavigate={onNavigate} />);
+    expect(h.healthAsked).toContain(true);
+    const table = screen.getByTestId("health-table");
+    expect(within(table).getByText("billing-inbox")).toBeInTheDocument();
+    expect(within(table).getByText("Never")).toBeInTheDocument();
+    fireEvent.click(within(table).getByText("crm-contacts"));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/webhooks/crm-contacts");
+  });
+
+  it("does not ask for the health alone once the full answer is in", () => {
+    render(<WebhooksPage onNavigate={vi.fn()} />);
+    expect(h.healthAsked.every((asked) => !asked)).toBe(true);
+    expect(screen.queryByTestId("health-table")).toBeNull();
+  });
+});
+
+describe("re-reading a mailbox folder (#3096)", () => {
+  const mailbox = mockWebhookSources.find((s) => s.config.input === "imap")!;
+
+  it("offers Re-read folder on a mailbox source and not on a posted one", () => {
+    h.detail = { data: { source: mailbox, status: mockWebhookStatus[busy.name] }, isLoading: false, error: null };
+    render(<WebhookDetailPage name={mailbox.name} onBack={vi.fn()} onNavigate={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Re-read folder" })).toBeInTheDocument();
+    cleanup();
+    h.detail = { data: { source: busy, status: mockWebhookStatus[busy.name] }, isLoading: false, error: null };
+    render(<WebhookDetailPage name={busy.name} onBack={vi.fn()} onNavigate={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Re-read folder" })).toBeNull();
+  });
+
+  it("shows the latest re-read on the mailbox source's page", () => {
+    h.detail = {
+      data: {
+        source: mailbox,
+        status: mockWebhookStatus[busy.name],
+        reread: {
+          source: mailbox.name,
+          folder: "INBOX",
+          since: "2026-12-01",
+          started_by: "admin@example.com",
+          started_at: new Date().toISOString(),
+          state: "running",
+          updated_at: new Date().toISOString(),
+          read: 140,
+          counts: { filed: 3, already_filed: 137, not_allowed: 0, unauthenticated: 0, unreadable: 0 },
+          limited: false,
+        },
+      },
+      isLoading: false,
+      error: null,
+    };
+    render(<WebhookDetailPage name={mailbox.name} onBack={vi.fn()} onNavigate={vi.fn()} />);
+    expect(screen.getByText(/Re-reading INBOX from/)).toBeInTheDocument();
+    expect(screen.getByText(/140 messages read so far/)).toBeInTheDocument();
   });
 });

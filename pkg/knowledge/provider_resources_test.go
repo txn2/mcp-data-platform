@@ -316,9 +316,9 @@ func TestResourcesProvider_FetchAnImageAttachesThePicture(t *testing.T) {
 	}
 }
 
-// A family the server has no reader for still reaches the caller: the bytes
-// are attached for the caller's own tools, not withheld.
-func TestResourcesProvider_FetchAnUnreadableFamilyAttachesItsBytes(t *testing.T) {
+// A family the server has no reader for answers its record and the calls that
+// hand over the file, not its bytes, which a model cannot read (#3092).
+func TestResourcesProvider_FetchAnUnreadableFamilyAnswersPointers(t *testing.T) {
 	store := seededResources()
 	store.resources[3].MIMEType = "application/vnd.acme.thing"
 	p := NewResourcesProvider(store, &fakeResourceBlobs{objects: map[string][]byte{
@@ -329,11 +329,19 @@ func TestResourcesProvider_FetchAnUnreadableFamilyAttachesItsBytes(t *testing.T)
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
-	if doc.Attachment == nil || doc.Attachment.Image {
-		t.Fatalf("an unreadable family did not attach its bytes: %+v", doc.Attachment)
+	if doc.Attachment != nil || doc.Body != "" || doc.Archive != nil {
+		t.Fatalf("an unreadable family carried content: %+v", doc)
 	}
-	if len(doc.Attachment.Bytes) != 4 {
-		t.Errorf("the attachment did not carry the file: %d bytes", len(doc.Attachment.Bytes))
+	for _, want := range []string{"application/vnd.acme.thing", "manage_resource action=download_link reference=mcp:resource:res_bin", store.resources[3].URI} {
+		if !strings.Contains(doc.Note, want) {
+			t.Errorf("note %q lacks %q", doc.Note, want)
+		}
+	}
+	if strings.Contains(doc.Note, "action=extract") {
+		t.Errorf("note %q points to extract for a file that is no archive", doc.Note)
+	}
+	if res, ok := doc.Content.(*resource.Resource); !ok || res.ID != "res_bin" {
+		t.Errorf("content = %#v; want the resource record", doc.Content)
 	}
 }
 

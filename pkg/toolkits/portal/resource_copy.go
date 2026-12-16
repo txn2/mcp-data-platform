@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -19,6 +20,9 @@ const (
 
 // handleCopyResource files a copy of a stored file at another address.
 func (t *Toolkit) handleCopyResource(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
+	if batchOf(input).Several() {
+		return t.placeBatch(ctx, input)
+	}
 	id, err := parseResourceReference(input.Reference)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
@@ -47,6 +51,42 @@ func (t *Toolkit) handleCopyResource(ctx context.Context, input manageResourceIn
 	return toolkit.JSONResultTyped(t.saysServed(ctx, out))
 }
 
+// batchOf is how a call names several files (#3089).
+func batchOf(input manageResourceInput) resourcebatch.Request {
+	return resourcebatch.Request{
+		References: input.References, Filenames: input.Filenames, Folder: input.Folder, Scope: input.Scope, ScopeID: input.ScopeID,
+		Single: strings.TrimSpace(input.Reference) != "" || strings.TrimSpace(input.Filename) != "",
+	}
+}
+
+// placeBatch copies or moves every file a call names into one folder, each
+// as its own call would (#3089).
+func (t *Toolkit) placeBatch(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
+	claims := refClaims(ctx)
+	p := resourcebatch.Placer{Writer: t.resourceWriter, ParseRef: parseResourceReference, Tables: t.FollowResourceTables}
+	var (
+		out     resourcebatch.Placement
+		refusal string
+	)
+	if input.Action == resourceActionMove {
+		out, refusal = p.Move(ctx, claims, batchOf(input), addressOf(input))
+	} else if err := checkCopyInput(input); err != nil {
+		refusal = err.Error() + ". Nothing was copied"
+	} else {
+		out, refusal = p.Copy(ctx, claims, batchOf(input), toolkit.ResourceCopy{
+			ResourceAddress: addressOf(input), Replace: replaceIfExists(input.IfExists),
+			DisplayName: input.DisplayName, Description: input.Description, Tags: input.Tags, Index: input.Index,
+		})
+	}
+	if refusal != "" {
+		return toolkit.ErrorResult(refusal), nil, nil
+	}
+	if len(out.Applied) > 0 {
+		out.Message = t.saysServed(ctx, resourceOutput{ResourceID: out.Applied[0].ResourceID, Message: out.Message}).Message
+	}
+	return toolkit.JSONResultTyped(out)
+}
+
 func checkCopyInput(input manageResourceInput) error {
 	if err := validateIfExists(input.IfExists); err != nil {
 		return err
@@ -72,6 +112,9 @@ func checkCopyInput(input manageResourceInput) error {
 
 // handleMoveResource refiles a stored file in another folder or library.
 func (t *Toolkit) handleMoveResource(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
+	if batchOf(input).Several() {
+		return t.placeBatch(ctx, input)
+	}
 	id, err := parseResourceReference(input.Reference)
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil

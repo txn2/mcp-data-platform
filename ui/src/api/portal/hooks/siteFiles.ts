@@ -33,13 +33,37 @@ export interface SiteFileText {
   body: string;
 }
 
+/** The pages a dry run's environment makes from the records in its content folders (#3094). */
+export interface SiteContentPages {
+  environment: string;
+  collections: string[];
+  templates: string[];
+  /** The first of them, and how many there are in all. */
+  pages: string[];
+  total: number;
+  /** Pages made from content now whose record is gone from the environment's folders. */
+  removed: string[];
+  truncated?: boolean;
+}
+
+/** The served files a dry run would add, change or remove, the first of them. */
+export interface SiteOutputs {
+  added: string[];
+  changed: string[];
+  removed: string[];
+  truncated?: boolean;
+  /** Absent for a site with no content folders. */
+  from_content?: SiteContentPages;
+}
+
 export interface SitePublished {
   release: SiteRelease;
   environment: string;
   address: string;
   unchanged?: boolean;
-  /** How many served files a dry run would change: on a rendered site, the pages a layout touches. */
+  /** How many served files a dry run would change: on a rendered site, the pages a layout touches. Pages made from content are counted in outputs.from_content instead. */
   outputs_changed?: number;
+  outputs?: SiteOutputs;
 }
 
 export interface SiteFileDiff {

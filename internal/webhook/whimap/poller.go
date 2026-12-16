@@ -64,7 +64,12 @@ type Config struct {
 	Lock       Lock
 	// Repair is the one-time repair of a source's attachments (#2836), run
 	// before a source's first poll after the upgrade; nil runs none.
-	Repair  *Repairer
+	Repair *Repairer
+	// Rereads are the administrators' re-reads of a folder from a day
+	// (#3096), and Events the stored events a re-read skips; a nil Rereads
+	// takes up none.
+	Rereads RereadStore
+	Events  EventReader
 	Replica string
 	Logger  *slog.Logger
 	// Open opens a session; nil is imapmail.Open.
@@ -78,6 +83,9 @@ type Poller struct {
 	writer *whwrite.Writer
 	stop   chan struct{}
 	wg     sync.WaitGroup
+	// runCtx bounds the re-reads under way, ended by Stop.
+	runCtx    context.Context //nolint:containedctx // the background re-reads' lifetime
+	runCancel context.CancelFunc
 
 	mu   sync.Mutex
 	last map[string]time.Time
@@ -108,7 +116,11 @@ func New(cfg Config) *Poller {
 		Objects: cfg.Objects, Bucket: cfg.Bucket, Recorder: cfg.Recorder, RawWindows: cfg.RawWindows,
 		Writer: "imap-" + cfg.Replica, Logger: cfg.Logger, Now: cfg.Now,
 	})
-	return &Poller{cfg: cfg, writer: w, stop: make(chan struct{}), last: map[string]time.Time{}}
+	runCtx, runCancel := context.WithCancel(context.Background())
+	return &Poller{
+		cfg: cfg, writer: w, stop: make(chan struct{}), last: map[string]time.Time{},
+		runCtx: runCtx, runCancel: runCancel,
+	}
 }
 
 // Start runs the poll loop until Stop.
@@ -121,12 +133,15 @@ func (p *Poller) Start(ctx context.Context) {
 	})
 }
 
-// Stop ends the loop and waits for a poll in progress.
+// Stop ends the loop and the re-reads under way, and waits for a poll in
+// progress. A re-read stopped here is taken up again by a poller once it has
+// recorded nothing for a while.
 func (p *Poller) Stop() {
 	if p == nil {
 		return
 	}
 	close(p.stop)
+	p.runCancel()
 	p.wg.Wait()
 }
 
@@ -145,6 +160,9 @@ func (p *Poller) Pass(ctx context.Context) error {
 		if err := p.pollLocked(ctx, src); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if err := p.rereads(ctx, list); err != nil {
+		errs = append(errs, err)
 	}
 	return joined("every source", errs)
 }
@@ -397,21 +415,51 @@ func (p *Poller) batch(ctx context.Context, fp *folderPoll, envs []imapmail.Enve
 
 // one reads one message, reporting whether it became an event.
 func (p *Poller) one(ctx context.Context, fp *folderPoll, env imapmail.Envelope) (ev whevent.Event, kept bool, err error) {
+	h, j, v := fp.judge(env)
+	switch v {
+	case heldNotAllowed:
+		fp.mark.HiddenNotAllowed++
+		return whevent.Event{}, false, nil
+	case heldUnauthenticated:
+		fp.mark.HiddenUnauthenticated++
+		return whevent.Event{}, false, nil
+	}
+	ev, err = p.file(ctx, fp, env, h, j)
+	return ev, err == nil, err
+}
+
+// verdict is what the sender rules make of a message.
+type verdict int
+
+// The verdicts: allowed, or held back and why.
+const (
+	allowed verdict = iota
+	heldNotAllowed
+	heldUnauthenticated
+)
+
+// judge reads a message's headers and applies the source's sender rules to
+// them: a poll and a re-read hold back exactly the same mail (#3096). A
+// message whose headers do not parse is held back like an unknown sender.
+func (fp *folderPoll) judge(env imapmail.Envelope) (imapmail.Headers, mailtrust.Judgment, verdict) {
 	h, err := imapmail.ReadHeaders(env.Header)
 	if err != nil {
-		fp.mark.HiddenNotAllowed++
-		return whevent.Event{}, false, nil //nolint:nilerr // a message whose headers do not parse is withheld like an unknown sender
+		return h, mailtrust.Judgment{}, heldNotAllowed
 	}
 	j := fp.policy.Judge(h.From, h.AuthResults)
 	switch j.Verdict {
 	case mailtrust.Trusted:
+		return h, j, allowed
 	case mailtrust.NotAuthenticated:
-		fp.mark.HiddenUnauthenticated++
-		return whevent.Event{}, false, nil
+		return h, j, heldUnauthenticated
 	default:
-		fp.mark.HiddenNotAllowed++
-		return whevent.Event{}, false, nil
+		return h, j, heldNotAllowed
 	}
+}
+
+// file reads an allowed message whole, or by its parts when it is over
+// max_message_bytes, and turns it into its event, saving its attachments.
+func (p *Poller) file(ctx context.Context, fp *folderPoll, env imapmail.Envelope, h imapmail.Headers, j mailtrust.Judgment) (whevent.Event, error) {
 	m := &message{
 		src: fp.src, folder: fp.folder, validity: fp.validity, env: env, headers: h, judgment: j,
 		parts: func(lim imapmail.PartLimits, file imapmail.FileFunc) (imapmail.PartText, error) {
@@ -421,13 +469,13 @@ func (p *Poller) one(ctx context.Context, fp *folderPoll, env imapmail.Envelope)
 	if limit := fp.src.Config.IMAP.MaxMessageBytes; env.Size <= limit {
 		raw, err := fp.s.Whole(env.UID, limit)
 		if err != nil && !errors.Is(err, imapmail.ErrMessageTooLarge) {
-			return whevent.Event{}, false, err //nolint:wrapcheck // the protocol package names itself
+			return whevent.Event{}, err //nolint:wrapcheck // the protocol package names itself
 		}
 		m.raw, m.received = raw, int64(len(raw))
 	}
-	ev, err = m.event(ctx, p.cfg.Files, p.cfg.Replica)
+	ev, err := m.event(ctx, p.cfg.Files, p.cfg.Replica)
 	fp.received += m.received
-	return ev, err == nil, err
+	return ev, err
 }
 
 // write files the events as segments through the shared writer.

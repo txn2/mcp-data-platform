@@ -64,6 +64,12 @@ type ResourceDestination struct {
 	// says whether there was another) passes an empty map and fills it before
 	// it closes the stream.
 	Metadata map[string]any `json:"-"`
+
+	// CreateOnly refuses the landing when a file is already at the address,
+	// in place of recording a new version of it: an export a person names a
+	// file for (a site release's zip, #3093) never overwrites another file.
+	// Not a wire field: the tool decides it.
+	CreateOnly bool `json:"-"`
 }
 
 // ResourceDestinationSchema is the JSON Schema of the destination as an export

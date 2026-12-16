@@ -67,6 +67,10 @@ type SourceDetail struct {
 	// new addresses, the later copies it deleted and the folders it kept.
 	// Absent until it has run.
 	AttachmentRepair *whimap.RepairRecord `json:"attachment_repair,omitempty"`
+	// Reread is the latest re-read of one of a mailbox source's folders
+	// (#3096): who started it, the folder and day, its state and its counts
+	// by reason. Absent until one has been asked for.
+	Reread *whimap.Reread `json:"reread,omitempty"`
 	// Postgres is a postgres source's listener (#2408): the replica
 	// listening, what it filed and refused, its last failure.
 	Postgres *whpgstate.State `json:"postgres,omitempty"`

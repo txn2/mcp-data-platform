@@ -111,8 +111,13 @@ func newLifecycleServer(t *testing.T, user *access.User, thread *threads.Thread,
 func authorShares() *mockShareStore {
 	return &mockShareStore{listByAsset: []portaldomain.Share{
 		{ID: "s1", AssetID: "asset_1", SharedWithEmail: authorAddr, Permission: portaldomain.PermissionViewer},
+		{ID: "s2", AssetID: "asset_1", SharedWithEmail: sharedAdminAddr, Permission: portaldomain.PermissionViewer},
 	}}
 }
+
+// sharedAdminAddr is an administrator asset_1 is shared with: being an
+// administrator opens no asset on its own (#3100).
+const sharedAdminAddr = "admin@example.com"
 
 func assetThread() *threads.Thread {
 	return &threads.Thread{
@@ -270,7 +275,7 @@ func TestGeneralListPeopleChangeAGeneralThreadsStatus(t *testing.T) {
 func TestGetThread_SaysWhatTheCallerMayDo(t *testing.T) {
 	pending := assetThread()
 	pending.ValidationState = threads.ValidationStatePending
-	admin := &access.User{UserID: "admin1", Email: "admin@example.com", Roles: []string{"admin"}}
+	admin := &access.User{UserID: "admin1", Email: sharedAdminAddr, Roles: []string{"admin"}}
 	viewer := &access.User{UserID: authorID + "-viewer", Email: authorAddr + ".viewer"}
 	for name, tc := range map[string]struct {
 		user    *access.User
@@ -294,6 +299,12 @@ func TestGetThread_SaysWhatTheCallerMayDo(t *testing.T) {
 		assert.Equal(t, tc.want, got.Permissions, name)
 		assert.Equal(t, "thr_1", got.ID, name)
 	}
+
+	// The portal's asset page refuses an administrator the asset is not
+	// shared with, and so does its thread (#3100).
+	s := newLifecycleServer(t, admin, pending, false, nil)
+	rec := doThreadReq(t, s.h, http.MethodGet, threadPath, nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 }
 
 const validationRequestPath = threadPath + "/validation-request"

@@ -34,6 +34,27 @@ type StatusOverview struct {
 	History StatusHistory `json:"history"`
 }
 
+// SourceHealthList is the answer of the status route with view=sources
+// (#3098): every source, or the one named, and nothing else.
+type SourceHealthList struct {
+	Sources []SourceHealth `json:"sources"`
+}
+
+// SourceHealth is one source's health as the full answer reports it, without
+// its counts.
+type SourceHealth struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	// Health is the first of disabled, failing, silent, receiving that
+	// applies.
+	Health string `json:"health" enums:"receiving,silent,failing,disabled"`
+	// Failing counts the windows whose last compaction failed.
+	Failing int `json:"failing"`
+	// LastEventAt is when the source last received an event; null when it
+	// never has, or not within the windows it still holds.
+	LastEventAt *time.Time `json:"last_event_at"`
+}
+
 // ReplicaSpool is one receiver's local spool as it last reported it (#2121):
 // the events it acknowledged and has not yet drained to object storage, and
 // how its drain is going.

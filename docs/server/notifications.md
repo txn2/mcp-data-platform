@@ -89,8 +89,9 @@ graph LR
    it, and everyone a message mentions (#2512). Every one of them must be able
    to open the target when the row is queued, decided by the same rule the
    portal's read applies (ownership, an email share, a persona share, a
-   collection share, administration), so a person who lost access is told
-   nothing; a message that was deleted makes nobody a participant. Each row
+   collection share; on an asset or a collection, being an administrator is
+   not access, as the portal's pages hold, #3100), so a person who lost access
+   is told nothing; a message that was deleted makes nobody a participant. Each row
    names the message it is about, and deleting the message drops its rows not
    yet sent and removes its text from the rest (#2514). Anyone the comment @-mentioned is notified in the
    mention category instead, so one comment never sends the same person two
@@ -825,8 +826,12 @@ owner their report reaches them. A name is looked up among at most 100 matches; 
 **Publishing an asset** sends its title, its excerpt and the link to its page
 to the people who can open it. `access=share` first gives view access to each
 person without it, when the caller could share the asset with them (its owner
-or an administrator, whose persona allows sharing); `existing` gives none. A
-person who already has access keeps exactly the access they had. Anyone who
+or an administrator, whose persona allows sharing); `existing` gives none.
+Who already has access is decided as the asset's portal page decides it: its
+owner, a share to the person, their persona or a collection holding it. Being
+an administrator is not access, since the asset page refuses an administrator
+with no grant, so an administrator recipient is given a share like anyone else
+(#3100). A person who already has access keeps exactly the access they had. Anyone who
 still cannot open the asset is told nothing of it, and the answer's `not_sent`
 names them with the reason. A publish that reaches nobody, because it was held
 back by its key, was over the cap or failed, takes back the access it gave. An

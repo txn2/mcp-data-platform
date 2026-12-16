@@ -174,7 +174,7 @@ type errorEnvelope struct {
 // @Description
 // @Description  The body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.
 // @Description
-// @Description  `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.
+// @Description  `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.
 // @Description
 // @Description  A `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.
 // @Description

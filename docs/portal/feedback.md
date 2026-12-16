@@ -112,7 +112,7 @@ Type `@` anywhere in a feedback message or reply to address someone directly. Th
 
 The suggestions are the people who can already open the item being discussed: its owner and everyone it is shared with, directly or through a collection. Knowledge pages and the standalone channel are open to every signed-in user, so any known user may be mentioned there. This is deliberate. A mention sends the item's title and an excerpt of the comment by email, so it may only go to someone who could open the item anyway.
 
-Whether a mention is delivered is decided by the same rule that decides who can open the item (#2512): a person who opens it through a share to their persona, an email share, a collection share or as an administrator can be mentioned, judged by the roles they last signed in with. A person the item is not shared with by any route is not.
+Whether a mention is delivered is decided by the same rule that decides who can open the item (#2512): a person who opens it through a share to their persona, an email share or a collection share can be mentioned, judged by the roles they last signed in with. A person the item is not shared with by any route is not. On an asset or a collection that includes an administrator: the portal's asset and collection pages refuse an administrator with no grant, so the item's threads do too, and a mention or a reply never tells them of it (#3100). Where this page says an administrator can act on a thread, it is one who can open the item.
 
 You can still type an address by hand. If it belongs to someone without access, the composer says so while you are writing and the mention posts as ordinary text: it is not recorded, not rendered as a chip, and delivers nothing. Share the item with them first, then mention them.
 

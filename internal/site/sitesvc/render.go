@@ -129,32 +129,32 @@ func (s *Service) buildTrees(ctx context.Context, p publication) (*builtTrees, e
 	return trees, nil
 }
 
-// preview answers a dry run: the same render, storing nothing.
+// preview answers a dry run: the same render, storing nothing, with the
+// target's content records on a site with content folders (#3094).
 func (s *Service) preview(ctx context.Context, p publication) (*Published, error) {
 	whole := previewSource(p.built)
 	out := &Published{Env: p.env.Name, Address: s.Address(ctx, p.st, p.env.Name)}
 	if p.base.release != nil { // none before an environment's first publish (#2817)
 		out.Release = p.base.release.WithoutFiles()
 	}
-	fsys := s.treeFS(ctx, p.st.ID, whole, p.built.inputs)
-	if !siterender.Active(fsys) {
-		out.changes(p.base.output, whole)
-		return out, nil
+	t := ReleaseTrees{Redirects: p.built.data.Redirects, Source: whole, Output: whole, Meta: p.meta, Unstored: p.built.inputs}
+	if fsys := s.treeFS(ctx, p.st.ID, whole, p.built.inputs); siterender.Active(fsys) {
+		sink := s.newOutputSink(ctx, p, whole, true)
+		index, err := s.render(ctx, renderJob{fsys, whole}, p, sink)
+		if err != nil {
+			return nil, err
+		}
+		t.Output, t.Index, out.Builds, out.Warnings = sink.output(), index, index.Builds, index.Warnings
 	}
-	sink := s.newOutputSink(ctx, p, whole, true)
-	index, err := s.render(ctx, renderJob{fsys, whole}, p, sink)
-	if err != nil {
-		return nil, err
+	var made *sitetree.ContentPreview
+	if s.Content != nil && p.st.HasContent() {
+		var err error
+		if made, err = s.Content.Preview(ctx, p.st, p.env.Name, t); err != nil {
+			return nil, err //nolint:wrapcheck // the renderer's refusal
+		}
 	}
-	out.changes(p.base.output, sink.output())
-	out.Builds, out.Warnings = index.Builds, index.Warnings
+	out.OutputsChanged, out.Outputs = sitetree.DryRun(p.env.Name, p.base.output, t.Output, made)
 	return out, nil
-}
-
-// changes records what a dry run's output differs in from what is served.
-func (p *Published) changes(before, after []site.File) {
-	changed, removed := sitetree.Delta(before, after)
-	p.OutputsChanged, p.Outputs = len(changed)+len(removed), sitetree.NewOutputs(before, changed, removed)
 }
 
 // ReleaseBuild is a release as its build tools read it (#2783-#2785); Index is
@@ -253,6 +253,8 @@ type ContentRenderer interface {
 	// Prepare renders the release for an environment about to serve it, and
 	// refuses one that does not render with the environment's records.
 	Prepare(ctx context.Context, st *site.Site, env string, t ReleaseTrees) (site.Rendering, error)
+	// Preview is Prepare storing nothing, for a dry run (#3094).
+	Preview(ctx context.Context, st *site.Site, env string, t ReleaseTrees) (*sitetree.ContentPreview, error)
 	// Forget removes what it stored for a deleted site.
 	Forget(ctx context.Context, siteID string)
 	// Collections names the content collections an environment's folders
@@ -279,7 +281,8 @@ type ReleaseTrees struct {
 	Source, Output []site.File
 	Index          *siterender.Index
 	// Meta is what the release was compiled with.
-	Meta *sitebuild.SiteMeta
+	Meta     *sitebuild.SiteMeta
+	Unstored []InputFile // a dry run's new files, read from memory (#3094)
 }
 
 // Trees reads a release's.

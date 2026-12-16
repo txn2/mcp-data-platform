@@ -165,6 +165,7 @@ The functions are the ones the JMESPath specification defines. Whole numbers kee
 - **With `api_export`** the file holds what the expression gives, as JSON. The response is read whole for it, so it must be within the connection's `max_response_bytes`; without `select` an export has no such limit. An answer that is not a 2xx is written as it is, as any export of one is.
 - **When the selection itself is past the budget** it is cut as any list is. `next_arguments` reads on from it, with the same `select`, when the expression gives one value for each item of the response's list. An expression that filters, sorts or reorders does not, and `hint` says so.
 - **An expression that gives nothing.** A name that is not in the response gives null, and a null is left out of a list. `hint` says when the result is null or an empty list.
+- **A field the response does not have** (#3090). When a field the expression reads is missing from every object it was read from, on every page of a walk, `select_note` names it and the closest key those objects have: the same name in another case, then the same name with `_` and `-` removed, then a key at an edit distance of at most 2. `items[].{created: created_at}` over items that carry `createdAt` comes back with every item, `created` null in each, and `"select_note": "created_at is not in the response; did you mean createdAt?"`. With no close key the note says only that the field is not in the response, and one note names at most 10 fields. A field present in some objects, or present everywhere as `null`, is not named. It is a note, not an error: the selection is returned as it is. The note names keys of the response the caller just received and fields of the expression, never a value. `api_invoke_endpoint`, `api_export` and the [REST route](#rest-gateway-for-non-mcp-clients) carry it; `graphql_query` takes no `select`.
 
 An expression that does not parse is refused with the parser's message and the character it is at, and nothing is sent upstream. `select` is refused the same way with `decode: "text"`, on the raw passthrough route, and on a call a [transform](../scripts/call-handlers.md) covers: a transform masks fields by where they are in the whole response, which a selection changes.
 
@@ -1078,7 +1079,9 @@ not have to reimplement the follow loop the gateway already owns. It is refused
 on `/invoke-raw`, where there is nothing to merge in a byte stream.
 
 [`select`](#selecting-fields-from-a-response) works here as it does on the tool:
-`body` is what the expression gives, and `selected_bytes` its size. An
+`body` is what the expression gives, `selected_bytes` its size, and
+`select_note` names a field the response does not have, with the closest key it
+does (#3090); the API reference's Try it, which calls this route, shows it. An
 expression that does not parse, or that the response does not take, answers
 `400`. `/invoke-raw` refuses it, since it streams the body unread.
 

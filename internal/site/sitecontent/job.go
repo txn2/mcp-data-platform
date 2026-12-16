@@ -36,6 +36,8 @@ type job struct {
 	cur     *current
 	folder  *folder
 	renders int
+	// dry renders and stores nothing (#3094).
+	dry bool
 }
 
 func newJob(r *Renderer, siteID string, t sitesvc.ReleaseTrees, cur *current, f *folder) *job {
@@ -100,13 +102,29 @@ func collectionsOf(recs map[string]record) map[string]bool {
 
 // pagesOf counts the outputs that read content.
 func (*job) pagesOf(index *siterender.Index, collections map[string]bool) int {
-	n := 0
+	pages, _ := contentOutputs(index, collections)
+	return len(pages)
+}
+
+// contentOutputs are the outputs that read one of collections, and the
+// templates that made them, each sorted.
+func contentOutputs(index *siterender.Index, collections map[string]bool) (pages, templates []string) {
+	pages, templates = []string{}, []string{}
+	if index == nil {
+		return pages, templates
+	}
 	for _, e := range index.Entries {
-		if slices.ContainsFunc(e.Inputs, func(in string) bool { return collections[siterender.CollectionOf(in)] }) {
-			n++
+		if !slices.ContainsFunc(e.Inputs, func(in string) bool { return collections[siterender.CollectionOf(in)] }) {
+			continue
+		}
+		pages = append(pages, e.Output)
+		if !slices.Contains(templates, e.Source) {
+			templates = append(templates, e.Source)
 		}
 	}
-	return n
+	slices.Sort(pages)
+	slices.Sort(templates)
+	return pages, templates
 }
 
 // check refuses a collection in both the release and a content folder, and
@@ -154,9 +172,16 @@ func (j *job) tree(ctx context.Context, recs map[string]record) fs.FS {
 	for p, rec := range recs {
 		entries = append(entries, sitefs.Entry{Path: p, Size: int64(len(rec.Body))})
 	}
+	unstored := make(map[string][]byte, len(j.trees.Unstored))
+	for _, in := range j.trees.Unstored {
+		unstored[in.Path] = in.Body
+	}
 	return sitefs.New(entries, func(name string) ([]byte, error) {
 		if rec, ok := recs[name]; ok {
 			return slices.Clone(rec.Body), nil
+		}
+		if body, ok := unstored[name]; ok {
+			return slices.Clone(body), nil
 		}
 		return j.r.Service.ReadStored(ctx, j.siteID, byPath[name]) //nolint:wrapcheck // the service's own sentence
 	})
@@ -282,6 +307,9 @@ func (w *writer) Put(name string, body []byte) error {
 			return w.add(f, false)
 		}
 	}
+	if w.j.dry {
+		return w.measure(name, digest, len(body))
+	}
 	w.group.Go(func() error {
 		f, err := w.j.r.Service.PutFile(w.ctx, w.j.siteID, w.storedIn, name, body)
 		if err != nil {
@@ -290,6 +318,15 @@ func (w *writer) Put(name string, body []byte) error {
 		return w.add(*f, true)
 	})
 	return nil
+}
+
+// measure lists a rendered file a dry run would store, storing nothing.
+func (w *writer) measure(name, digest string, size int) error {
+	clean, err := sitepath.CleanPath(name)
+	if err != nil {
+		return fmt.Errorf("the render wrote %q: %w", name, err)
+	}
+	return w.add(site.File{Path: clean, SHA256: digest, ContentType: site.ServedType(clean), Size: int64(size)}, false)
 }
 
 // Copy serves a file of the release as it is.

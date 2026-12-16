@@ -52,6 +52,9 @@ type Windows interface {
 	RestartReleases(ctx context.Context, source string) error
 	Status(ctx context.Context, source string, now time.Time) (whstore.Status, error)
 	Overview(ctx context.Context, source string, now time.Time, span whstore.Span) (whstore.Overview, error)
+	// Health reads each source's window aggregates alone, what its health
+	// is read from (#3098).
+	Health(ctx context.Context, source string, now time.Time) (map[string]whstore.Summary, error)
 	ResourceIDs(ctx context.Context, source string) ([]string, error)
 	// SpoolStates reads every receiver's spool state (#2121).
 	SpoolStates(ctx context.Context) ([]whstore.SpoolState, error)
@@ -70,4 +73,8 @@ type Mailbox interface {
 	Check(ctx context.Context, src whsource.Source) error
 	Marks(ctx context.Context, source string) ([]whimap.Mark, error)
 	Repair(ctx context.Context, source string) (*whimap.RepairRecord, error)
+	// StartReread records a re-read of a folder for a poller to take up,
+	// and LatestReread is the source's latest one (#3096).
+	StartReread(ctx context.Context, r whimap.Reread) (whimap.Reread, error)
+	LatestReread(ctx context.Context, source string) (*whimap.Reread, error)
 }

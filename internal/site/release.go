@@ -634,3 +634,96 @@ func FindReleases(ctx context.Context, store Store, siteID, text string, rels []
 	}
 	return slices.DeleteFunc(rels, func(rel Release) bool { return !slices.Contains(numbers, rel.Number) }), nil
 }
+
+// The page a list of a site's releases answers (#3091): the newest first,
+// DefaultReleaseLimit at a time unless the caller asks for more, never more
+// than MaxReleaseLimit.
+const (
+	DefaultReleaseLimit = 20
+	MaxReleaseLimit     = 200
+)
+
+// ErrReleasePage refuses a limit or an offset outside the range a release
+// list pages by, naming the range.
+var ErrReleasePage = fmt.Errorf("limit is 0 to %d (0 or none is %d) and offset is 0 or more", MaxReleaseLimit, DefaultReleaseLimit)
+
+// ReleasePage is one page of a site's releases: where it starts, how many it
+// holds at most, and how many releases there are in all.
+type ReleasePage struct {
+	Offset int
+	Limit  int
+	Total  int
+}
+
+// PageReleases is the page of rels, newest first as listed, that limit and
+// offset name; a limit of 0 is DefaultReleaseLimit. A limit or offset out of
+// range is ErrReleasePage. An offset past the end is an empty page, never
+// nil.
+func PageReleases(rels []Release, offset, limit int) ([]Release, ReleasePage, error) {
+	if limit < 0 || limit > MaxReleaseLimit || offset < 0 {
+		return nil, ReleasePage{}, ErrReleasePage
+	}
+	if limit == 0 {
+		limit = DefaultReleaseLimit
+	}
+	page := ReleasePage{Offset: offset, Limit: limit, Total: len(rels)}
+	if offset >= len(rels) {
+		return []Release{}, page, nil
+	}
+	end := min(offset+limit, len(rels))
+	return rels[offset:end], page, nil
+}
+
+// ServedBy is the environments of st serving release number now, in the
+// site's order; empty, never nil, for none.
+func ServedBy(st *Site, number int) []string {
+	out := []string{}
+	if st == nil {
+		return out
+	}
+	for _, e := range st.Environments {
+		if e.Release == number && number > 0 {
+			out = append(out, e.Name)
+		}
+	}
+	return out
+}
+
+// ParseReleasePage reads a release list's offset and limit as a query string
+// gives them, "" for none; one that is not a number is out of range.
+func ParseReleasePage(offset, limit string) (o, l int, err error) {
+	if offset != "" {
+		if o, err = strconv.Atoi(offset); err != nil {
+			return 0, 0, ErrReleasePage
+		}
+	}
+	if limit != "" {
+		if l, err = strconv.Atoi(limit); err != nil {
+			return 0, 0, ErrReleasePage
+		}
+	}
+	_, _, err = PageReleases(nil, o, l)
+	return o, l, err
+}
+
+// MatchingReleases is every release of the site, newest first, that find
+// keeps (see FindReleases) and, when env is named, that env has served: a move
+// put it into env or took it out.
+func MatchingReleases(ctx context.Context, store Store, siteID, find, env string) ([]Release, error) {
+	rels, err := store.Releases(ctx, siteID)
+	if err != nil {
+		return nil, fmt.Errorf("listing releases: %w", err)
+	}
+	if rels, err = FindReleases(ctx, store, siteID, find, rels); err != nil || env == "" {
+		return rels, err
+	}
+	moves, err := store.Deployments(ctx, siteID, env, 0)
+	if err != nil {
+		return nil, fmt.Errorf("listing %s's moves: %w", env, err)
+	}
+	served := map[int]bool{}
+	for _, d := range moves {
+		served[d.To], served[d.From] = true, true
+	}
+	return slices.DeleteFunc(slices.Clone(rels), func(rel Release) bool { return !served[rel.Number] }), nil
+}

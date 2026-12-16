@@ -294,12 +294,29 @@ func (l *Lander) plan(ctx context.Context, dest toolkit.ResourceDestination, cla
 		}
 		return p, nil
 	}
+	if dest.CreateOnly {
+		return landing{}, &ExistsError{Filename: p.filename, Folder: p.path}
+	}
 	if !resource.CanAccessResource(claims, existing) || !resource.CanModifyResource(claims, existing) {
 		return landing{}, fmt.Errorf("there is already a file at %s that you cannot replace: %w", p.uri, ErrRefused)
 	}
 	p.existing = existing
 	return p, nil
 }
+
+// ExistsError refuses a create-only landing (#3093) at an address that holds a
+// file already. It names the file and its folder, which the caller gave.
+type ExistsError struct {
+	Filename string
+	Folder   string
+}
+
+func (e *ExistsError) Error() string {
+	return fmt.Sprintf("A file named %s is already in %s. Choose another name.", e.Filename, e.Folder)
+}
+
+// Is makes an ExistsError a refusal.
+func (*ExistsError) Is(target error) bool { return target == ErrRefused }
 
 // address resolves the destination's address and validates the labels a create
 // would record with it. The address half is the writer's own, so an export and

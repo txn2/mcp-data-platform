@@ -139,6 +139,13 @@ func TestSession_ReadsWithoutChangingTheMailbox(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, all[1:], after, "a watermark returns only newer mail")
 
+	since, err := s.Search(Criteria{Since: time.Now().Add(-48 * time.Hour)})
+	require.NoError(t, err)
+	assert.Equal(t, all, since, "a day before the mail arrived returns all of it")
+	later, err := s.Search(Criteria{Since: time.Now().Add(72 * time.Hour)})
+	require.NoError(t, err)
+	assert.Empty(t, later, "a day after the mail arrived returns none")
+
 	envs, bad, err := s.Headers(all)
 	require.NoError(t, err)
 	assert.Empty(t, bad)
@@ -170,6 +177,7 @@ func TestOpen_Refusals(t *testing.T) {
 
 	_, err := Open(ctx, srv.account("wrong"))
 	assert.ErrorContains(t, err, "logging in as platform")
+	assert.ErrorIs(t, err, ErrLogin, "a refused login is told apart from an unreachable server")
 
 	plain := srv.account("app-password")
 	plain.TLS = "none"

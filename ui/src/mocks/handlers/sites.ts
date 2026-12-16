@@ -395,8 +395,28 @@ export const siteHandlers = [
     return new HttpResponse(null, { status: 204 });
   }),
   http.get(`${base}/:site/releases`, ({ request }) => {
-    const find = (new URL(request.url).searchParams.get("find") ?? "").toLowerCase();
-    return HttpResponse.json({ releases: find ? releases.filter((r) => `${r.note} ${r.source}`.toLowerCase().includes(find)) : releases });
+    const q = new URL(request.url).searchParams;
+    const find = (q.get("find") ?? "").toLowerCase();
+    const environment = q.get("environment") ?? "";
+    const limit = Number(q.get("limit") ?? 0) || 20;
+    const offset = Number(q.get("offset") ?? 0);
+    if (limit < 0 || limit > 200 || offset < 0) return HttpResponse.json({ detail: "limit is 0 to 200 (0 or none is 20) and offset is 0 or more" }, { status: 400 });
+    const served = new Set(deploymentRows().filter((d) => d.environment === environment).flatMap((d) => [d.to_release, d.from_release]));
+    const matching = releases.filter((r) => (!find || `${r.note} ${r.source}`.toLowerCase().includes(find)) && (!environment || served.has(r.number)));
+    return HttpResponse.json({ releases: matching.slice(offset, offset + limit), total: matching.length, limit, offset });
+  }),
+  http.post(`${base}/:site/releases/:n/export`, async ({ params, request }) => {
+    const b = (await request.json()) as { rendered?: boolean; path?: string; filename?: string };
+    const n = Number(params.n);
+    const filename = b.filename || `${String(params.site)}-${n}.zip`;
+    if (filename === "taken.zip") return HttpResponse.json({ detail: `A file named ${filename} is already in ${b.path}. Choose another name.` }, { status: 422 });
+    const path = b.path || `exports/sites/${String(params.site)}`;
+    return HttpResponse.json({
+      site: params.site, release: n, rendered: b.rendered !== false, files: 61, bytes: 4_400_000, reference: "mcp:resource:res_export", served: false,
+      resource: { resource_id: "res_export", filename, path, uri: `mcp://user/${path}/${filename}`, size_bytes: 4_200_000 },
+      left_out: { content_folders: ["posts"], pages: 25, paths: ["blog/a/index.html"], note: "Pages made from the content folder posts are not part of a release, so they are not in the zip." },
+      message: "",
+    });
   }),
   http.get(`${base}/:site/releases/:n`, ({ params }) => {
     const r = releases.find((x) => x.number === Number(params.n));

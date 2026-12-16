@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 )
 
 const (
@@ -1542,11 +1543,20 @@ type fakeContent struct {
 	// cannot be listed.
 	collections []string
 	listErr     error
+	// preview is what a dry run's content render answers (#3094).
+	preview      *sitetree.ContentPreview
+	previewed    []string
+	previewTrees []ReleaseTrees
 }
 
 func (f *fakeContent) Prepare(_ context.Context, _ *site.Site, env string, t ReleaseTrees) (site.Rendering, error) {
 	f.prepared, f.trees = append(f.prepared, env), append(f.trees, t)
 	return site.Rendering{ID: "r_" + env}, f.err
+}
+
+func (f *fakeContent) Preview(_ context.Context, _ *site.Site, env string, t ReleaseTrees) (*sitetree.ContentPreview, error) {
+	f.previewed, f.previewTrees = append(f.previewed, env), append(f.previewTrees, t)
+	return f.preview, f.err
 }
 
 func (f *fakeContent) Forget(_ context.Context, id string) { f.forgot = id }

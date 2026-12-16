@@ -117,6 +117,8 @@ An administrator defines the fields every project carries in **Admin > Settings 
 - **Required:** a required field must be set when a project is created.
 - **Show in lists:** the field is a column of a parent's sub-projects table.
 
+The fields table in **Admin > Settings > Projects** shows, for each field, how many projects hold a value for it (**Projects**, #3097). Deleting a field always asks first and says what it removes: "12 projects have a value for Region. Deleting it removes those values." or "No project has a value for Launch date." An administrator's `GET /api/v1/portal/project-fields` carries the count as `uses` on each field, read with one grouped count for the whole list; anyone else's answer has no `uses`. A project that clears its value is no longer counted.
+
 Once a field has values, its type cannot change, and a choice field keeps every option that some project uses. A connection field that names a connection the reader cannot see shows as set, without the name.
 
 A field value that holds a credential is refused, naming the field: a PEM key, a token, a password assignment, or one of the deployment's own stored secret values written as is or base64-, hex-, URL- or JSON-encoded. The value is never stored, logged or audited.
@@ -152,7 +154,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages. A `POST` with `parent_page_id` places the page under another of the project's own; any other id is refused (#3048) |
-| `GET /api/v1/portal/project-fields` | The defined fields |
+| `GET /api/v1/portal/project-fields` | The defined fields; to an administrator each with `uses`, the projects holding a value |
 | `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
 | `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990) |
 | `GET /api/v1/portal/project-connections` | The connections the reader can link, by name |

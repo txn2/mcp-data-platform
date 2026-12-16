@@ -20,6 +20,8 @@ import type { Resource } from "@/api/resources/types";
 import type { DownloadExpiry } from "@/api/resources/links";
 import { displayPath, type ResourceRoot } from "../scopes";
 import { ExtBadge } from "./ExtBadge";
+import type { ZipControls } from "./useZipDownload";
+import { ZipCopyLinkMenu, ZipDownloadButton, ZipNotices } from "./ZipControls";
 import { plural, shortDate, type Entry } from "./model";
 
 /** The actions the pane offers, which are the page's own. */
@@ -34,6 +36,8 @@ export interface PaneActions {
   onTag: () => void;
   onDelete: () => void;
   onTagFilter: (tag: string) => void;
+  /** Download and Copy link of several items as one zip (#3089). */
+  zip?: ZipControls;
 }
 
 /**
@@ -224,24 +228,29 @@ function Many({ picked, canWrite, actions }: { picked: Entry[]; canWrite: boolea
       <p className="text-muted-foreground">
         {formatBytes(bytes)} in files{withFolders ? ", plus the folders’ contents" : ""}.
       </p>
-      {canWrite && (
-        <div className="flex flex-wrap gap-1.5">
-          <Button size="xs" variant="outline" onClick={actions.onMove}>
-            Move to...
-          </Button>
-          <Button size="xs" variant="outline" onClick={actions.onTag}>
-            Tag...
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={actions.onDelete}
-          >
-            Delete
-          </Button>
-        </div>
-      )}
+      {actions.zip && <ZipNotices zip={actions.zip} />}
+      <div className="flex flex-wrap gap-1.5">
+        {actions.zip && <ZipDownloadButton zip={actions.zip} />}
+        {actions.zip && <ZipCopyLinkMenu zip={actions.zip} />}
+        {canWrite && (
+          <>
+            <Button size="xs" variant="outline" onClick={actions.onMove}>
+              Move to...
+            </Button>
+            <Button size="xs" variant="outline" onClick={actions.onTag}>
+              Tag...
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={actions.onDelete}
+            >
+              Delete
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

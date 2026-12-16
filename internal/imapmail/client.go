@@ -65,6 +65,11 @@ type Session struct {
 	stop    func() bool
 }
 
+// ErrLogin is a server's refusal of the account's login, which a caller that
+// must not repeat the server's words tells apart from a server it could not
+// reach (#3096).
+var ErrLogin = errors.New("imapmail: logging in")
+
 // Open connects, negotiates TLS, and logs in. ctx bounds the whole session:
 // when it ends, the connection is closed and any command waiting fails.
 func Open(ctx context.Context, a Account) (*Session, error) {
@@ -89,7 +94,7 @@ func Open(ctx context.Context, a Account) (*Session, error) {
 	if err := c.Login(a.Username, a.Password).Wait(); err != nil {
 		stop()
 		_ = c.Close()
-		return nil, fmt.Errorf("imapmail: logging in as %s: %w", a.Username, err)
+		return nil, fmt.Errorf("%w as %s: %w", ErrLogin, a.Username, err) //nolint:revive // begins with the error it wraps
 	}
 	return &Session{c: c, ctx: ctx, account: a, stop: stop}, nil
 }
@@ -218,12 +223,19 @@ type Criteria struct {
 	// SinceUID returns only messages with a UID above it: a folder's
 	// watermark.
 	SinceUID uint32
+	// Since returns only messages the server received on or after its day
+	// (SINCE, which compares the day of INTERNALDATE): a re-read's start
+	// (#3096). Zero is no bound.
+	Since time.Time
 }
 
 func (c Criteria) imap() *imap.SearchCriteria {
 	sc := &imap.SearchCriteria{}
 	if c.SinceUID > 0 {
 		sc.UID = []imap.UIDSet{{imap.UIDRange{Start: imap.UID(c.SinceUID + 1), Stop: 0}}}
+	}
+	if !c.Since.IsZero() {
+		sc.Since = c.Since
 	}
 	return sc
 }

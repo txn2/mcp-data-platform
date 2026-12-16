@@ -653,7 +653,7 @@ type FieldList struct {
 // fields handles GET /api/v1/portal/project-fields.
 //
 // @Summary      List project fields
-// @Description  The fields an administrator defines for every project, in order (#2892): the new-project form shows them.
+// @Description  The fields an administrator defines for every project, in order (#2892): the new-project form shows them. To an administrator each field also carries `uses`, how many projects hold a value for it (#3097), read in one grouped count; anyone else's answer has no `uses`.
 // @Tags         Projects
 // @Produce      json
 // @Success      200  {object}  FieldList
@@ -661,10 +661,11 @@ type FieldList struct {
 // @Security     BearerAuth
 // @Router       /portal/project-fields [get]
 func (a *API) fields(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.actor(w, r); !ok {
+	actor, ok := a.actor(w, r)
+	if !ok {
 		return
 	}
-	f, err := a.Service.Fields(r.Context())
+	f, err := a.Service.FieldsFor(r.Context(), actor)
 	answer(w, r, http.StatusOK, FieldList{Fields: f}, err)
 }
 

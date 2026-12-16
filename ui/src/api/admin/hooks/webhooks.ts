@@ -4,8 +4,11 @@ import type {
   WebhookAlertInput,
   WebhookAlertSettings,
   WebhookCustomSpan,
+  WebhookReread,
+  WebhookRereadInput,
   WebhookSource,
   WebhookSourceDetail,
+  WebhookSourceHealth,
   WebhookSourceInput,
   WebhookStatusOverview,
   WebhookStatusRange,
@@ -37,12 +40,49 @@ export function useWebhookStatus(range: WebhookStatusRange, source = "", enabled
   });
 }
 
+/** useWebhookSourcesHealth reads every source's health and newest event alone
+ * (view=sources, #3098): no series is read, so it answers before the full
+ * status. `enabled` false holds the request. */
+export function useWebhookSourcesHealth(enabled = true) {
+  return useQuery({
+    queryKey: [...KEY, "status", "sources"],
+    queryFn: () => apiFetch<{ sources: WebhookSourceHealth[] }>("/webhooks/status?view=sources"),
+    enabled,
+  });
+}
+
+/** useRereadWebhookFolder asks for a re-read of one folder of a mailbox
+ * source from a day (#3096). It runs in the background; the source's page
+ * shows it as it goes. */
+export function useRereadWebhookFolder(name: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: WebhookRereadInput) =>
+      apiFetch<WebhookReread>(`/webhooks/sources/${encodeURIComponent(name)}/reread`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...KEY, name] });
+    },
+  });
+}
+
 /** useWebhookSources lists every source, for a picker naming one. */
 export function useWebhookSources() {
   return useQuery({
     queryKey: [...KEY, "list"],
     queryFn: () => apiFetch<{ sources: WebhookSource[] }>("/webhooks/sources"),
   });
+}
+
+/** REREAD_REFETCH_INTERVAL is how often a source's page is read while a re-read runs. */
+export const REREAD_REFETCH_INTERVAL = 5_000;
+
+/** rereading reports whether a source's latest re-read is waiting or running. */
+export function rereading(detail: WebhookSourceDetail | undefined): boolean {
+  const state = detail?.reread?.state;
+  return state === "waiting" || state === "running";
 }
 
 /** useWebhookSource reads one source and its status, refreshed so a quiet
@@ -52,7 +92,8 @@ export function useWebhookSource(name: string) {
     queryKey: [...KEY, name],
     queryFn: () => apiFetch<WebhookSourceDetail>(`/webhooks/sources/${encodeURIComponent(name)}`),
     enabled: !!name,
-    refetchInterval: REFETCH_INTERVAL,
+    // A re-read under way (#3096) is followed more closely.
+    refetchInterval: (q) => (rereading(q.state.data) ? REREAD_REFETCH_INTERVAL : REFETCH_INTERVAL),
   });
 }
 

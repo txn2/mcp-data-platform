@@ -493,3 +493,57 @@ func TestHiddenLinks(t *testing.T) {
 	assert.Equal(t, map[string]int{KindResource: 2}, hiddenLinks(links, items))
 	assert.Equal(t, map[string]int{}, hiddenLinks(nil, nil))
 }
+
+// TestProjects_FieldUses (#3097): an administrator's field list carries how
+// many projects hold a value for each field, 0 for one none holds, one fewer
+// after a project clears its value; nobody else's list carries it, and a
+// save ignores a count it is sent.
+func TestProjects_FieldUses(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, _ := fixture()
+	region, err := svc.SaveField(ctx, admin, Field{Label: "Region", Type: FieldChoice, Options: []string{"East", "West"}})
+	require.NoError(t, err)
+	sent := 99
+	launch, err := svc.SaveField(ctx, admin, Field{Label: "Launch date", Type: FieldDate, Uses: &sent})
+	require.NoError(t, err)
+	assert.Nil(t, launch.Uses, "a save ignores the count it is sent")
+	var first string
+	for i := range 12 {
+		p, err := svc.Create(ctx, priya, CreateInput{Name: "P" + string(rune('a'+i)), Values: map[string]string{region.ID: "East"}})
+		require.NoError(t, err)
+		first = p.ID
+	}
+
+	uses := func(a Actor) map[string]*int {
+		list, err := svc.FieldsFor(ctx, a)
+		require.NoError(t, err)
+		out := map[string]*int{}
+		for _, f := range list {
+			out[f.Label] = f.Uses
+		}
+		return out
+	}
+	got := uses(admin)
+	require.NotNil(t, got["Region"])
+	assert.Equal(t, 12, *got["Region"])
+	require.NotNil(t, got["Launch date"])
+	assert.Zero(t, *got["Launch date"], "a field no project uses is 0, not absent")
+	for label, n := range uses(priya) {
+		assert.Nil(t, n, "%s: a non-administrator's list carries no count", label)
+	}
+
+	_, err = svc.Update(ctx, priya, first, Patch{Values: map[string]string{region.ID: ""}})
+	require.NoError(t, err)
+	assert.Equal(t, 11, *uses(admin)["Region"], "a cleared value is one fewer")
+
+	svc.Repo = countsFail{repo}
+	_, err = svc.FieldsFor(ctx, admin)
+	assert.Error(t, err)
+}
+
+// countsFail is a store whose field counts cannot be read.
+type countsFail struct{ *memRepo }
+
+func (countsFail) FieldUseCounts(context.Context) (map[string]int, error) {
+	return nil, errors.New("db down")
+}

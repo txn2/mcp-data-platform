@@ -166,7 +166,13 @@ func TestServe_Refusals(t *testing.T) {
 	require.NoError(t, err)
 	token, _, _ := strings.Cut(strings.TrimPrefix(link.URL, "https://data.example.com"+RoutePrefix), "/")
 
-	altered := RoutePrefix + token[:len(token)-2] + "AA/invoice%207.pdf"
+	// The last two characters replaced with two the token does not end in, so
+	// the altered token never equals the real one.
+	swap := "AA"
+	if strings.HasSuffix(token, swap) {
+		swap = "BB"
+	}
+	altered := RoutePrefix + token[:len(token)-2] + swap + "/invoice%207.pdf"
 	assert.Equal(t, http.StatusForbidden, get(mux, altered).Code)
 
 	asset := contenturl.Sign(shareguest.DeriveKey(master, contenturl.KeyLabel), contenturl.Target{ID: "r1", Expires: now.Add(time.Hour)})

@@ -120,6 +120,18 @@ func (s *Store) Overview(ctx context.Context, source string, now time.Time, span
 	return ov, nil
 }
 
+// Health reads each source's window aggregates at now, or source's alone when
+// it is not empty: what a source's health and newest event are read from, and
+// nothing else (#3098). It reads no request counts, series or telemetry. A
+// source with no live window has no entry.
+func (s *Store) Health(ctx context.Context, source string, now time.Time) (map[string]Summary, error) {
+	out := map[string]Summary{}
+	if err := s.overviewWindows(ctx, source, now, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // bound is an upper bound as a query argument: nil, no bound, for the zero
 // time.
 func bound(until time.Time) any {

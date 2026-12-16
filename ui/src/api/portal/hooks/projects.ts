@@ -75,6 +75,8 @@ export interface ProjectField {
   position: number;
   /** A column of project lists: the sub-projects table and the index (#2987). */
   show_in_lists?: boolean;
+  /** How many projects hold a value for the field (#3097); sent to administrators only. */
+  uses?: number;
 }
 
 export interface ProjectFieldValue extends ProjectField {

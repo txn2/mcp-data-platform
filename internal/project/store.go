@@ -302,6 +302,27 @@ func (s *Store) FieldUses(ctx context.Context, fieldID, value string) (int, erro
 	return n, nil
 }
 
+// FieldUseCounts is how many projects hold a value for each field, by field
+// id, in one grouped count (#3097). A cleared value is no row, so it is not
+// counted.
+func (s *Store) FieldUseCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT field_id, COUNT(*) FROM project_field_values GROUP BY field_id`)
+	if err != nil {
+		return nil, fmt.Errorf("read field use counts: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("read field use count: %w", err)
+		}
+		out[id] = n
+	}
+	return out, rows.Err() //nolint:wrapcheck // the read's own error
+}
+
 // Values is a project's field values, by field id.
 func (s *Store) Values(ctx context.Context, projectID string) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT field_id, value FROM project_field_values WHERE project_id = $1`, projectID)

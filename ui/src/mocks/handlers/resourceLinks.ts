@@ -69,6 +69,24 @@ export const resourceLinkHandlers = [
     links = links.filter((l) => l.id !== params.id);
     return new HttpResponse(null, { status: 204 });
   }),
+  http.post("/api/v1/resources/zip-links", async ({ request }) => {
+    const body = (await request.json()) as { path?: string; ids?: string[]; folders?: string[]; expires?: string };
+    const name = `${(body.path ?? "").split("/").filter(Boolean).pop() ?? "files"}.zip`;
+    const expires = body.expires === "6h" ? "6h" : "single_download";
+    return HttpResponse.json({
+      url: `https://data.example.com/api/v1/resources/zips/AQ0/${name}`,
+      expires,
+      expires_at: inHours(expires === "6h" ? 6 : 1),
+      name,
+      files: (body.ids?.length ?? 0) + (body.folders?.length ?? 0),
+      left_out: [],
+    });
+  }),
+  http.get("/api/v1/resources/zips/:token/:name", () =>
+    new HttpResponse(new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array<number>(18).fill(0)]), {
+      headers: { "Content-Type": "application/zip" },
+    }),
+  ),
   http.get("/api/v1/resources/:id/download-link", ({ params, request }) => {
     const expires = new URL(request.url).searchParams.get("expires") === "6h" ? "6h" : "single_download";
     return HttpResponse.json({

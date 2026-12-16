@@ -264,6 +264,51 @@ export interface WebhookSourceDetail {
   attachment_repair?: WebhookAttachmentRepair;
   /** A postgres source's listener; absent for any other source. */
   postgres?: WebhookListener;
+  /** A mailbox source's latest re-read of a folder (#3096); absent until one is asked for. */
+  reread?: WebhookReread;
+}
+
+/** WebhookRereadCounts are what a re-read did with each message it read, by reason (#3096). */
+export interface WebhookRereadCounts {
+  filed: number;
+  already_filed: number;
+  not_allowed: number;
+  unauthenticated: number;
+  unreadable: number;
+}
+
+/** WebhookReread is the latest re-read of one folder of a mailbox source (#3096). */
+export interface WebhookReread {
+  source: string;
+  folder: string;
+  /** The day read from, YYYY-MM-DD. */
+  since: string;
+  started_by: string;
+  started_at: string;
+  state: "waiting" | "running" | "finished" | "failed";
+  updated_at: string;
+  finished_at?: string;
+  read: number;
+  counts: WebhookRereadCounts;
+  /** The folder held more messages since the day than one re-read reads. */
+  limited: boolean;
+  /** Why a failed re-read stopped. */
+  error?: string;
+}
+
+/** WebhookRereadInput is the body of a re-read: a folder the source reads and the day read from. */
+export interface WebhookRereadInput {
+  folder: string;
+  since: string;
+}
+
+/** WebhookSourceHealth is one source as GET /webhooks/status?view=sources answers it (#3098). */
+export interface WebhookSourceHealth {
+  name: string;
+  enabled: boolean;
+  health: WebhookHealth;
+  failing: number;
+  last_event_at: string | null;
 }
 
 export interface WebhookAuthInput extends WebhookAuthSenderFields {

@@ -129,10 +129,11 @@ func newReach(shares *fakeShares, pages *fakePages) *Reach {
 	return New(Config{
 		Access: checker, Assets: assets, Collections: colls, Prompts: prompts, KnowledgePages: pages,
 		Directory: fakeDirectory{
-			"persona@x.io": {"analyst"},
-			"admin@x.io":   {"admin"},
-			"known@x.io":   {},
-			"owner@x.io":   {},
+			"persona@x.io":   {"analyst"},
+			"admin@x.io":     {"admin"},
+			"admincoll@x.io": {"admin"},
+			"known@x.io":     {},
+			"owner@x.io":     {},
 		},
 		PersonaName: func(roles []string) string {
 			if len(roles) == 1 && roles[0] == "analyst" {
@@ -151,8 +152,11 @@ func TestCanOpen(t *testing.T) {
 			{ID: "s3", AssetID: "a1", SharedWithEmail: "revoked@x.io", Revoked: true},
 			{ID: "s4", AssetID: "a1", SharedWithUserID: "someone-sub"},
 		}},
-		collPerm: map[string]portaldomain.SharePermission{"c1|coll@x.io": portaldomain.PermissionViewer},
-		prompts:  []portaldomain.SharedPromptRef{},
+		collPerm: map[string]portaldomain.SharePermission{
+			"c1|coll@x.io":      portaldomain.PermissionViewer,
+			"c1|admincoll@x.io": portaldomain.PermissionViewer,
+		},
+		prompts: []portaldomain.SharedPromptRef{},
 	}
 	r := newReach(shares, &fakePages{page: &knowledgepage.Page{ID: "p1"}})
 	ctx := context.Background()
@@ -163,7 +167,11 @@ func TestCanOpen(t *testing.T) {
 		{"owner by address", "owner@x.io", targetAsset, "a1", true},
 		{"email share", "emailed@x.io", targetAsset, "a1", true},
 		{"persona share", "persona@x.io", targetAsset, "a1", true},
-		{"administrator", "admin@x.io", targetAsset, "a1", true},
+		// The portal's asset and collection pages admit no administrator
+		// without a grant, so neither does the decision (#3100).
+		{"administrator, no grant", "admin@x.io", targetAsset, "a1", false},
+		{"administrator, collection no grant", "admin@x.io", targetCollection, "c1", false},
+		{"administrator, collection share", "admincoll@x.io", targetCollection, "c1", true},
 		{"revoked share", "revoked@x.io", targetAsset, "a1", false},
 		{"no grant", "known@x.io", targetAsset, "a1", false},
 		{"unknown address, no grant", "stranger@x.io", targetAsset, "a1", false},

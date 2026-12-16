@@ -58,6 +58,9 @@ type Repo interface {
 	SaveField(ctx context.Context, f *Field, by string) error
 	DeleteField(ctx context.Context, id string) error
 	FieldUses(ctx context.Context, fieldID, value string) (int, error)
+	// FieldUseCounts is how many projects hold a value for each field, by
+	// field id, in one grouped count; a field no project uses is absent.
+	FieldUseCounts(ctx context.Context) (map[string]int, error)
 	Values(ctx context.Context, projectID string) (map[string]string, error)
 	SetValues(ctx context.Context, projectID string, values map[string]string, by string) error
 	Links(ctx context.Context, projectIDs []string) ([]Link, error)

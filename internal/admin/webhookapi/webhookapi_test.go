@@ -40,6 +40,26 @@ type fakeService struct {
 	repairErr error
 	listener  whpgstate.State
 	listErr   error
+	reread    whimap.Reread
+	rereadReq whadmin.RereadRequest
+	rereadErr error
+	latest    *whimap.Reread
+	latestErr error
+	health    []whadmin.SourceOverview
+}
+
+func (f *fakeService) Reread(_ context.Context, name string, req whadmin.RereadRequest) (whimap.Reread, error) {
+	f.source, f.rereadReq = name, req
+	return f.reread, f.rereadErr
+}
+
+func (f *fakeService) LatestReread(context.Context, string) (*whimap.Reread, error) {
+	return f.latest, f.latestErr
+}
+
+func (f *fakeService) SourcesHealth(_ context.Context, source string) ([]whadmin.SourceOverview, error) {
+	f.source = source
+	return f.health, f.err
 }
 
 func (f *fakeService) Listener(_ context.Context, _ string) (whpgstate.State, error) {

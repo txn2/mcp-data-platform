@@ -397,6 +397,25 @@ func (s *Service) Fields(ctx context.Context) ([]Field, error) {
 	return s.Repo.Fields(ctx) //nolint:wrapcheck // the store says what failed
 }
 
+// FieldsFor is the field definitions as actor reads them: to an
+// administrator each carries Uses, how many projects hold a value for it, read
+// in one grouped count with the list (#3097); to anyone else none does.
+func (s *Service) FieldsFor(ctx context.Context, actor Actor) ([]Field, error) {
+	fields, err := s.Repo.Fields(ctx)
+	if err != nil || !actor.Admin {
+		return fields, err //nolint:wrapcheck // the store says what failed
+	}
+	counts, err := s.Repo.FieldUseCounts(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store says what failed
+	}
+	for i := range fields {
+		n := counts[fields[i].ID]
+		fields[i].Uses = &n
+	}
+	return fields, nil
+}
+
 // maxLabelChars is the longest field label.
 const maxLabelChars = 80
 
@@ -424,6 +443,7 @@ func (s *Service) SaveField(ctx context.Context, actor Actor, f Field) (*Field, 
 // normalizeField trims and defaults a field definition and refuses one that
 // is not whole.
 func normalizeField(f *Field) error {
+	f.Uses = nil
 	f.Label = strings.TrimSpace(f.Label)
 	if f.Label == "" || len(f.Label) > maxLabelChars {
 		return refused(fmt.Sprintf("a field's label is 1 to %d characters", maxLabelChars))

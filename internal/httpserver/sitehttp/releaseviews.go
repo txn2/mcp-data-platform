@@ -5,9 +5,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 )
 
-// ReleaseList is a site's releases and where each is served.
+// ReleaseList is one page of a site's releases, how many match in all (#3091).
 type ReleaseList struct {
 	Releases []ReleaseView `json:"releases"`
+	Total    int           `json:"total" example:"300"`
+	Limit    int           `json:"limit" example:"20"`
+	Offset   int           `json:"offset" example:"0"`
 }
 
 // ReleaseView is a release, the environments serving it, and what keeps it

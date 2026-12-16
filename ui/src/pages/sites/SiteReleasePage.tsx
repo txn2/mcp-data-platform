@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { goBack } from "@/lib/goBack";
 import { Globe } from "lucide-react";
-import { canChange, useSite, useSiteRelease, useSiteReleases, previousEnvironment, type Site, type SiteEnvironment, type SiteFile, type SiteReleaseDetail } from "@/api/portal/hooks/sites";
+import { canChange, useSite, useSiteRelease, RELEASE_PAGE_MAX, useSiteReleases, previousEnvironment, type Site, type SiteEnvironment, type SiteFile, type SiteReleaseDetail } from "@/api/portal/hooks/sites";
 import { useSiteTypechecks, type TypecheckSummary } from "@/api/portal/hooks/siteTypecheck";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { SectionCard } from "@/components/patterns/SectionCard";
@@ -278,7 +278,7 @@ interface CompareChoice {
  * files, none twice.
  */
 function useCompareChoices(site: string, number: number, owner?: Site): CompareChoice[] {
-  const all = useSiteReleases(site).data?.releases;
+  const all = useSiteReleases(site, { limit: RELEASE_PAGE_MAX }).data?.releases;
   return useMemo(() => {
     const live = new Set((all ?? []).filter((r) => !r.pruned).map((r) => r.number));
     const out: CompareChoice[] = [];

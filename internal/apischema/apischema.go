@@ -105,7 +105,7 @@ const paginateSchemaProperty = `
 const selectSchemaProperty = `
     "select": {
       "type": "string",
-      "description": "Optional JMESPath expression (jmespath.org), at most 4096 characters, applied on the server to the parsed response before anything is returned, cut or exported, so only the fields you name come back: \"entries[].{name: name, type: \\\".tag\\\", size: size}\". A name with characters other than letters, digits and _ is written in double quotes, text in single quotes ('open'), and a JSON value in backticks. With paginate it is applied to each page's whole body before the pages are merged, and must give a list. It applies to a 2xx JSON answer, or one read as an XML tree; any other body is an error, and an answer that is not a 2xx is returned as it is. An expression that does not parse is refused with nothing sent."
+      "description": "Optional JMESPath expression (jmespath.org), at most 4096 characters, applied on the server to the parsed response before anything is returned, cut or exported, so only the fields you name come back: \"entries[].{name: name, type: \\\".tag\\\", size: size}\". A name with characters other than letters, digits and _ is written in double quotes, text in single quotes ('open'), and a JSON value in backticks. With paginate it is applied to each page's whole body before the pages are merged, and must give a list. It applies to a 2xx JSON answer, or one read as an XML tree; any other body is an error, and an answer that is not a 2xx is returned as it is. An expression that does not parse is refused with nothing sent. A field no object of the response has is named in select_note, with the closest key it does have."
     },`
 
 // Export is the JSON Schema for the api_export tool

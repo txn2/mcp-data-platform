@@ -26,7 +26,7 @@ func server(t *testing.T) *httptest.Server {
 		Service: svc,
 		Actor: func(r *http.Request) (project.Actor, bool) {
 			who := r.Header.Get("X-Who")
-			return project.Actor{Email: who}, who != ""
+			return project.Actor{Email: who, Admin: who == "admin@example.com"}, who != ""
 		},
 		External: func(_ *http.Request, email string) bool { return strings.HasSuffix(email, "@client.example") },
 		Author:   func(*http.Request) string { return "admin@example.com" },
@@ -229,4 +229,34 @@ func TestSubProjectItemsAndConnections(t *testing.T) {
 	assert.Equal(t, []any{}, out["connections"])
 	code, _ = h.do("", http.MethodGet, "/api/v1/portal/project-connections", nil)
 	assert.Equal(t, http.StatusUnauthorized, code)
+}
+
+// TestFieldsCarryUsesForAdministrators (#3097): an administrator's field list
+// carries uses, the projects holding a value; anyone else's carries none.
+func TestFieldsCarryUsesForAdministrators(t *testing.T) {
+	h := harness{t: t, srv: server(t)}
+	code, f := h.do("", http.MethodPut, "/api/v1/admin/project-fields", project.Field{Label: "Region", Type: project.FieldText})
+	require.Equal(t, http.StatusOK, code)
+	fid, _ := f["id"].(string)
+	_, _ = h.do("", http.MethodPut, "/api/v1/admin/project-fields", project.Field{Label: "Launch date", Type: project.FieldDate})
+	for _, name := range []string{"Acme", "Globex"} {
+		code, _ = h.do("priya@example.com", http.MethodPost, base, CreateRequest{Name: name, Fields: map[string]string{fid: "East"}})
+		require.Equal(t, http.StatusCreated, code)
+	}
+	uses := func(who string) map[string]any {
+		code, out := h.do(who, http.MethodGet, "/api/v1/portal/project-fields", nil)
+		require.Equal(t, http.StatusOK, code)
+		got := map[string]any{}
+		fields, ok := out["fields"].([]any)
+		require.True(t, ok, "%v", out)
+		for _, raw := range fields {
+			field, _ := raw.(map[string]any)
+			label, ok := field["label"].(string)
+			require.True(t, ok, "%v", field)
+			got[label] = field["uses"]
+		}
+		return got
+	}
+	assert.Equal(t, map[string]any{"Region": float64(2), "Launch date": float64(0)}, uses("admin@example.com"))
+	assert.Equal(t, map[string]any{"Region": nil, "Launch date": nil}, uses("priya@example.com"), "no uses for anyone else")
 }

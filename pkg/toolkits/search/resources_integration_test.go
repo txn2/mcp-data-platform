@@ -421,9 +421,10 @@ func TestResources_FetchDeliversAnImageToTheClient(t *testing.T) {
 	}
 }
 
-// AC (#1657): a family the server cannot read as text is delivered as an
-// embedded resource carrying the bytes, so the client's own tools open it.
-func TestResources_FetchDeliversAnUnreadableFileToTheClient(t *testing.T) {
+// AC (#3092): a family the server cannot read as text, a document or an image
+// reaches the client as its record and the calls that hand over the file, and
+// never as an embedded resource carrying its bytes.
+func TestResources_FetchAnswersAnUnreadableFileWithPointers(t *testing.T) {
 	store := seedResourceStore()
 	for i := range store.resources {
 		if store.resources[i].ID == "res_logo" {
@@ -431,21 +432,19 @@ func TestResources_FetchDeliversAnUnreadableFileToTheClient(t *testing.T) {
 		}
 	}
 	blocks := fetchContentOverTransport(t, assembledToolkitWithResources(store), "mcp:resource:res_logo")
-
-	var embedded *mcp.EmbeddedResource
+	text := ""
 	for _, block := range blocks {
-		if got, ok := block.(*mcp.EmbeddedResource); ok {
-			embedded = got
+		switch got := block.(type) {
+		case *mcp.EmbeddedResource, *mcp.ImageContent:
+			t.Errorf("the fetch result carried the file's bytes: %T", got)
+		case *mcp.TextContent:
+			text += got.Text
 		}
 	}
-	if embedded == nil {
-		t.Fatalf("the fetch result carried no embedded resource: %T", blocks)
-	}
-	if embedded.Resource.URI != "mcp://global/references/margin-chart.png" {
-		t.Errorf("the embedded resource was not addressed: %q", embedded.Resource.URI)
-	}
-	if !bytes.Equal(embedded.Resource.Blob, []byte{0x89, 'P', 'N', 'G'}) {
-		t.Errorf("the embedded resource did not carry the file's bytes: %v", embedded.Resource.Blob)
+	for _, want := range []string{"action=download_link", "mcp://global/references/margin-chart.png"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the result %q lacks %q", text, want)
+		}
 	}
 }
 

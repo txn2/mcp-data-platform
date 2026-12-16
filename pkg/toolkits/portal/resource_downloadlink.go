@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -21,6 +22,8 @@ const resourceActionDownloadLink = "download_link"
 // DownloadLinks mints download links (resourcedownload.Service).
 type DownloadLinks interface {
 	Mint(res *resource.Resource, expires string) (resourcedownload.Link, error)
+	// MintZip mints one link to a zip of several files (#3089).
+	MintZip(ctx context.Context, z resourcedownload.Zip, expires string) (resourcedownload.Link, error)
 }
 
 // SetDownloadLinks gives manage_resource action=download_link its minter;
@@ -44,6 +47,9 @@ type downloadLinkOutput struct {
 func (t *Toolkit) handleDownloadLink(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
 	if t.downloadLinks == nil {
 		return toolkit.ErrorResult(resourcedownload.ErrUnavailable.Error()), nil, nil
+	}
+	if batch := batchOf(input); batch.Several() || strings.TrimSpace(input.Folder) != "" {
+		return t.handleZipLink(ctx, batch, input.Expires)
 	}
 	res, refusal := t.readableResource(ctx, input)
 	if refusal != "" {
@@ -101,4 +107,19 @@ func downloadMessage(expires string) string {
 	}
 	return "Anybody holding url can download this file, with no sign-in, " + until + ". Pass it to the connection " +
 		"or service that needs the file; it serves the file as it is when downloaded."
+}
+
+// handleZipLink mints one link to a zip of the files, or the folder, a call
+// names (#3089).
+func (t *Toolkit) handleZipLink(ctx context.Context, batch resourcebatch.Request, expires string) (*mcp.CallToolResult, any, error) {
+	lookup := resourcebatch.Lookup{Finder: t.resourceWriter, ParseRef: parseResourceReference}
+	sel, refusal := resourcebatch.SelectZip(ctx, refClaims(ctx), lookup, t.resourceWriter, batch)
+	if refusal != "" {
+		return toolkit.ErrorResult(refusal), nil, nil
+	}
+	link, err := t.downloadLinks.MintZip(ctx, sel.Zip, strings.TrimSpace(expires))
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
+	}
+	return toolkit.JSONResultTyped(sel.Answer(link))
 }

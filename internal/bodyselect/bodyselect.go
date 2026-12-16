@@ -23,8 +23,12 @@ var (
 	errNotJSON = errors.New(ErrorPrefix + "the response is not JSON, nor XML the gateway reads as a tree, so there are no fields to select")
 )
 
-// Selector is one call's compiled expression.
-type Selector struct{ expr *jmespath.Expression }
+// Selector is one call's compiled expression, and what it has read of the
+// bodies it was applied to.
+type Selector struct {
+	expr  *jmespath.Expression
+	reads *jmespath.Reads
+}
 
 // New compiles expr, or returns nil when the call sends none. It is refused
 // when it does not compile, with the parser's message, and on a call a
@@ -41,7 +45,7 @@ func New(ctx context.Context, expr string) (*Selector, error) {
 	if err != nil {
 		return nil, fmt.Errorf(ErrorPrefix+"%w", err)
 	}
-	return &Selector{expr: compiled}, nil
+	return &Selector{expr: compiled, reads: &jmespath.Reads{}}, nil
 }
 
 // Selection is what an expression gives for one body.
@@ -98,9 +102,9 @@ type Size struct{ Read, Most int64 }
 
 // Body is what the expression gives for a parsed body.
 func (s *Selector) Body(ctx context.Context, body any, size Size) (Selection, error) {
-	value, kept, err := s.expr.Search(ctx, body, jmespath.Limits{
+	value, kept, err := s.expr.SearchReads(ctx, body, jmespath.Limits{
 		Result: size.Most, Memory: min(max(size.Read*memoryPerByte, leastMemory), mostMemory),
-	})
+	}, s.reads)
 	if err != nil {
 		return Selection{}, fmt.Errorf(ErrorPrefix+"%w", err)
 	}
