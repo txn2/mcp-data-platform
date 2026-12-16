@@ -13,10 +13,6 @@
 # plus the newest run exceeds the budget. acceptance-check estimates a
 # change's recording time from these rows' minutes per ticket.
 budget	45
-run	2026-12-16T07:41:45Z	1	0.0
-run	2026-12-16T07:41:47Z	1	0.0
-run	2026-12-16T07:41:49Z	1	0.0
-run	2026-12-16T07:41:51Z	1	0.0
 run	2026-12-16T07:41:53Z	1	0.0
 run	2026-12-16T07:41:55Z	1	0.0
 run	2026-12-16T07:41:56Z	1	0.0
@@ -33,3 +29,7 @@ run	2026-12-16T07:49:13Z	1	0.0
 run	2026-12-16T07:49:23Z	1	0.1
 run	2026-12-16T07:49:30Z	1	0.1
 run	2026-12-16T07:49:34Z	1	0.0
+run	2026-12-16T09:34:00Z	1	0.0
+run	2026-12-16T10:54:34Z	1	0.6
+run	2026-12-16T10:55:04Z	1	0.5
+run	2026-12-16T10:55:55Z	1	0.8

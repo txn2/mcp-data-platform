@@ -225,11 +225,13 @@ func TestIssue2907_TheOwnerRepliesAndResolvesFromTheInbox(t *testing.T) {
 	reply := fmt.Sprintf("acc-2907 yes, it closed on the 3rd %d", time.Now().UnixNano())
 	waitBrowser2907(t, "replies to a thread and resolves it", w.me.key,
 		"WAIT_THREAD="+w.thread, "WAIT_AUTHOR="+devAnalystEmail, "WAIT_REPLY="+reply)
-	_, thread := admin.rest(http.MethodGet, "/api/v1/portal/threads/"+w.thread, http.NoBody)
+	// A thread is read by whoever may open what it is on (#3100): the asset
+	// is the owner's, shared with the analyst, not with the administrator.
+	_, thread := w.me.c.rest(http.MethodGet, "/api/v1/portal/threads/"+w.thread, http.NoBody)
 	if thread["status"] != "resolved" {
 		t.Errorf("the thread is %v after the owner resolved it from the Inbox", thread["status"])
 	}
-	_, events := admin.rest(http.MethodGet, "/api/v1/portal/threads/"+w.thread+"/events", http.NoBody)
+	_, events := w.me.c.rest(http.MethodGet, "/api/v1/portal/threads/"+w.thread+"/events", http.NoBody)
 	if s := fmt.Sprint(events["data"]); !strings.Contains(s, reply) || !strings.Contains(s, w.me.email) {
 		t.Errorf("the owner's reply from the Inbox is not on the thread: %v", events["data"])
 	}
