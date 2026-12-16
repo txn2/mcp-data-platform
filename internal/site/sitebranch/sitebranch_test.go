@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 )
 
 func paths(files []site.File) []string {
@@ -307,6 +308,14 @@ type content struct {
 func (c *content) Prepare(_ context.Context, _ *site.Site, _ string, t sitesvc.ReleaseTrees) (site.Rendering, error) {
 	c.seen = t
 	return site.Rendering{}, c.err
+}
+
+// errNoPreview is the fake's answer to a preview: no test here previews a
+// release against content.
+var errNoPreview = errors.New("the test renderer makes no preview")
+
+func (*content) Preview(context.Context, *site.Site, string, sitesvc.ReleaseTrees) (*sitetree.ContentPreview, error) {
+	return nil, errNoPreview
 }
 
 func (*content) Forget(context.Context, string) {}

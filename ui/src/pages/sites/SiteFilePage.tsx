@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { goBack } from "@/lib/goBack";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { DEV_ENVIRONMENT, branchEnded, canChange, useSite, useSiteReleases, useSites, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
+import { DEV_ENVIRONMENT, branchEnded, canChange, useSite, RELEASE_PAGE_MAX, useSiteReleases, useSites, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
 import { useSaveSiteFile, useSiteFileText } from "@/api/portal/hooks/siteFiles";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -88,7 +88,7 @@ function useEditor(site: Site, path: string, start: Loaded) {
 
 function Editor({ site, path, start, fresh = false, onBack, onNavigate }: { site: Site; path: string; start: Loaded; fresh?: boolean; onBack: () => void; onNavigate: (path: string) => void }) {
   const manage = canChange(site);
-  const releases = useSiteReleases(site.name).data?.releases;
+  const releases = useSiteReleases(site.name, { limit: RELEASE_PAGE_MAX }).data?.releases;
   const ed = useEditor(site, path, start);
   const [leaving, setLeaving] = useState(false);
   const dirty = manage && !leaving && (fresh || ed.draft !== ed.loaded.original);

@@ -16359,7 +16359,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies).",
+                "description": "Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies). A mailbox source also has each folder's watermark and counts (`imap`), its attachment repair, and its latest re-read of a folder (`reread`, #3096) with its state and counts by reason.",
                 "produces": [
                     "application/json"
                 ],
@@ -16486,6 +16486,73 @@
                 }
             }
         },
+        "/admin/webhooks/sources/{name}/reread": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads one folder of an imap source again, its messages since the day named, under the source's rules as they are now (allow_senders, sender authentication, the size limits), and files the ones they allow; a message whose event is already stored is skipped, and the folder's watermark is left where it is (#3096). It runs in the background, one per source at a time, holding the source's poll lock, at most 365 days back and at most 10,000 messages; the answer is the re-read as recorded (state waiting), and the source's detail (`reread`) shows its state and its counts by reason as it goes. The mailbox's sign-in is used on the server and never appears in the request, the answer, the audit row or a log line. Audited as webhook_reread with the source, folder and day.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "Re-read a mailbox source's folder from a day",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Source name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The folder and the day",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/webhookapi.RereadInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/whimap.Reread"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/webhooks/sources/{name}/sync-partitions": {
             "post": {
                 "security": [
@@ -16577,6 +16644,15 @@
                         "type": "string",
                         "description": "Name of one source to report on; every source when absent",
                         "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "sources"
+                        ],
+                        "type": "string",
+                        "description": "sources answers only sources, each with name, enabled, health, failing and last_event_at, and reads no series (a SourceHealthList, #3098); absent is the full answer",
+                        "name": "view",
                         "in": "query"
                     }
                 ],
@@ -16769,7 +16845,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in `status` inside the body \u2014 a 404 from the upstream arrives as HTTP 200 with `\"status\": 404`. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.\n\n`select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.\n\nA `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
+                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in `status` inside the body \u2014 a 404 from the upstream arrives as HTTP 200 with `\"status\": 404`. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.\n\n`select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.\n\nA `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
                 "consumes": [
                     "application/json"
                 ],
@@ -29601,7 +29677,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The fields an administrator defines for every project, in order (#2892): the new-project form shows them.",
+                "description": "The fields an administrator defines for every project, in order (#2892): the new-project form shows them. To an administrator each field also carries `uses`, how many projects hold a value for it (#3097), read in one grouped count; anyone else's answer has no `uses`.",
                 "produces": [
                     "application/json"
                 ],
@@ -38141,7 +38217,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Newest first, each with the environments serving it and what keeps it from the next cleanup. Someone who does not manage the site sees only the environments they can open, and no release's source.",
+                "description": "One page of the site's releases, newest first, each with the environments serving it and what keeps it from the next cleanup, and how many releases match in all (#3091). Someone who does not manage the site sees only the environments they can open, and no release's source.",
                 "produces": [
                     "application/json"
                 ],
@@ -38161,6 +38237,24 @@
                         "type": "string",
                         "description": "Only the releases whose note, or a path of a file the release wrote, holds this text, ignoring case (at most 200 characters)",
                         "name": "find",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only the releases this environment has served",
+                        "name": "environment",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many releases to answer, 0 to 200 (0 or none is 20)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many matching releases to skip, newest first",
+                        "name": "offset",
                         "in": "query"
                     }
                 ],
@@ -38229,6 +38323,86 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/releases/{number}/export": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Files a zip of the release in the caller's own library and answers where (#3093): the pages it serves, or its source files, which publish again as the same release. Only someone who can edit the site exports it, and the zip never replaces a file: a name already taken is refused. Pages made from content folders are not part of a release; the answer names them. The portal then downloads the zip from the resource.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Download a release",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Release number",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What to export and where",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/exporthttp.Body"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitetool.Exported"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -42225,6 +42399,114 @@
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/resources/zip-links": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns one short-lived link anybody holding it can download a zip from with no sign-in (#3089): the selected files and every file beneath the selected folders, up to 1,000. A file is in it only when the caller could get a download link to it alone; any other selected file is listed in left_out. The link holds the files and their content as they are now: a file added to a folder later is never in it. expires is single_download (the default), which ends after the first download or an hour, or 6h.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Resources"
+                ],
+                "summary": "Get one download link to several files",
+                "parameters": [
+                    {
+                        "description": "The selection",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resource.zipLinkBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.zipLinkResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/resource.errorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/resource.errorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/resource.errorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/resources/zips/{token}/{filename}": {
+            "get": {
+                "description": "Streams a zip of the files a zip link names (manage_resource action=download_link with references, filenames or folder, or the portal's Download of a selection, #3089), with no session or key. The link holds the files and their content as they were when it was minted: a file filed later is never in it, and a file since deleted is left out. A single-download link ends after its first GET or after an hour, a six-hour link after six hours; a HEAD request does not use it. An expired, used or altered link answers 403; a name that is not the zip's answers 404.",
+                "produces": [
+                    "application/zip"
+                ],
+                "tags": [
+                    "Resources"
+                ],
+                "summary": "Download several files through one zip link",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The link's signed token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The zip's name",
+                        "name": "filename",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -46625,6 +46907,10 @@
                 "retry_after_seconds": {
                     "description": "RetryAfterSeconds is how long the upstream asked to be left alone, when\nit said; zero when it did not.",
                     "type": "integer"
+                },
+                "select_note": {
+                    "description": "SelectNote names each field select read from the response's objects\nthat none of them has, with the closest key they do have (#3090). The\nselection is returned as it is; the note names keys, never values.",
+                    "type": "string"
                 },
                 "selected_bytes": {
                     "description": "SelectedBytes is the size of what select left of the body, as compact\nJSON. Absent when select was not sent or not applied: an answer that is\nnot a 2xx, and one the read cap cut, are returned as they are.",
@@ -55089,6 +55375,22 @@
                 "message": {
                     "type": "string",
                     "example": "Saved. A run started while another run of this script is running waits its turn."
+                }
+            }
+        },
+        "exporthttp.Body": {
+            "type": "object",
+            "properties": {
+                "filename": {
+                    "type": "string",
+                    "example": "acme-docs-298.zip"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "exports/sites/acme-docs"
+                },
+                "rendered": {
+                    "type": "boolean"
                 }
             }
         },
@@ -64030,6 +64332,11 @@
                 "updated_at": {
                     "type": "string"
                 },
+                "uses": {
+                    "description": "Uses is how many projects hold a value for the field (#3097), listed to\nadministrators only and absent for anyone else. A save ignores it.",
+                    "type": "integer",
+                    "example": 12
+                },
                 "visibility": {
                     "type": "string",
                     "example": "leads"
@@ -64079,6 +64386,11 @@
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "uses": {
+                    "description": "Uses is how many projects hold a value for the field (#3097), listed to\nadministrators only and absent for anyone else. A save ignores it.",
+                    "type": "integer",
+                    "example": 12
                 },
                 "value": {
                     "type": "string"
@@ -65818,6 +66130,83 @@
                     "items": {
                         "$ref": "#/definitions/resource.Version"
                     }
+                }
+            }
+        },
+        "resource.zipLeftOut": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.zipLinkBody": {
+            "type": "object",
+            "properties": {
+                "expires": {
+                    "type": "string",
+                    "example": "single_download"
+                },
+                "folders": {
+                    "description": "Folders are the selected folders, as paths in the library in view;\neach is taken with everything beneath it.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "ids": {
+                    "description": "IDs are the selected files.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "path": {
+                    "type": "string",
+                    "example": "exports/2026-q3"
+                },
+                "scope": {
+                    "description": "Scope, ScopeID and Path are the folder in view, which names the zip and\nwhich the selected folders are in.",
+                    "type": "string",
+                    "example": "user"
+                },
+                "scope_id": {
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                }
+            }
+        },
+        "resource.zipLinkResponse": {
+            "type": "object",
+            "properties": {
+                "expires": {
+                    "type": "string",
+                    "example": "single_download"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "files": {
+                    "type": "integer",
+                    "example": 6
+                },
+                "left_out": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.zipLeftOut"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "2026-q3.zip"
+                },
+                "url": {
+                    "type": "string",
+                    "example": "https://data.example.com/api/v1/resources/zips/AQ...Q/2026-q3.zip"
                 }
             }
         },
@@ -71985,11 +72374,23 @@
         "sitehttp.ReleaseList": {
             "type": "object",
             "properties": {
+                "limit": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "offset": {
+                    "type": "integer",
+                    "example": 0
+                },
                 "releases": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/sitehttp.ReleaseView"
                     }
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 300
                 }
             }
         },
@@ -73116,6 +73517,83 @@
                 }
             }
         },
+        "sitetool.Exported": {
+            "type": "object",
+            "properties": {
+                "bytes": {
+                    "type": "integer"
+                },
+                "download_link": {
+                    "description": "DownloadLink is a single-download link to the zip, absent where the\ndeployment hands out none.",
+                    "type": "string"
+                },
+                "download_link_expires_at": {
+                    "type": "string"
+                },
+                "environment": {
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files and Bytes are the zip's entries and their size before compression.",
+                    "type": "integer"
+                },
+                "left_out": {
+                    "description": "LeftOut is what the site serves that no release holds: the pages its\ncontent folders make. Absent for a site with no content folder.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sitetool.LeftOut"
+                        }
+                    ]
+                },
+                "message": {
+                    "type": "string"
+                },
+                "reference": {
+                    "description": "Reference is the zip's mcp:resource:<id>, also under resource.",
+                    "type": "string"
+                },
+                "release": {
+                    "type": "integer"
+                },
+                "rendered": {
+                    "type": "boolean"
+                },
+                "resource": {
+                    "$ref": "#/definitions/toolkit.ResourceLanding"
+                },
+                "served": {
+                    "description": "Served is true when a site serves the folder the zip was filed in.",
+                    "type": "boolean"
+                },
+                "site": {
+                    "type": "string"
+                }
+            }
+        },
+        "sitetool.LeftOut": {
+            "type": "object",
+            "properties": {
+                "content_folders": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "note": {
+                    "type": "string"
+                },
+                "pages": {
+                    "description": "Pages counts the pages the environment serves from them now; Paths\nnames the first of them.",
+                    "type": "integer"
+                },
+                "paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "sitetraffic.Totals": {
             "type": "object",
             "properties": {
@@ -73229,6 +73707,47 @@
                 }
             }
         },
+        "sitetree.ContentPages": {
+            "type": "object",
+            "properties": {
+                "collections": {
+                    "description": "Collections are the content collections they are made from, and\nTemplates the files of the release that make them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "environment": {
+                    "type": "string"
+                },
+                "pages": {
+                    "description": "Pages are the first MaxOutputs of them, and Total all of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removed": {
+                    "description": "Removed are pages made from content now whose record is gone from the\nenvironment's folders; Outputs.Removed lists them too.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "templates": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
         "sitetree.Listing": {
             "type": "object",
             "properties": {
@@ -73266,6 +73785,14 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "from_content": {
+                    "description": "FromContent are the pages the environment makes from its content\nfolders, nil for a site that has none (#3094).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sitetree.ContentPages"
+                        }
+                    ]
                 },
                 "removed": {
                     "type": "array",
@@ -74671,6 +75198,58 @@
                 }
             }
         },
+        "toolkit.ResourceLanding": {
+            "type": "object",
+            "properties": {
+                "content_type": {
+                    "type": "string"
+                },
+                "created": {
+                    "description": "Created distinguishes the two halves of create-or-replace, because they\nmean different things to the caller: a create is a new address to wire\nsomething up to, a replacement is an address that already has readers.",
+                    "type": "boolean"
+                },
+                "filename": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reference": {
+                    "description": "Reference is the mcp:resource:<id> form every tool that takes a\nreference accepts.",
+                    "type": "string"
+                },
+                "resource_id": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "scope_id": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "table_changes": {
+                    "description": "TableChanges is one sentence per table registered over the file, saying\nit followed onto the new version or is pinned and now behind it (#1536).\nAbsent when no table is registered over the file. It reports what this\nwrite did, so it is named apart from the `tables` a fetched reference\ncarries, which are the rows a caller queries (#1666).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "uri": {
+                    "description": "URI is the canonical mcp:// address, which is what save_asset's\n'references' argument takes.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the version number the content was recorded as: 1 for a\ncreate, and the next number for every replacement after it.",
+                    "type": "integer"
+                }
+            }
+        },
         "totp.Params": {
             "type": "object",
             "properties": {
@@ -75698,6 +76277,20 @@
                 }
             }
         },
+        "webhookapi.RereadInput": {
+            "type": "object",
+            "properties": {
+                "folder": {
+                    "type": "string",
+                    "example": "INBOX"
+                },
+                "since": {
+                    "description": "Since is the day read from: YYYY-MM-DD, or an RFC 3339 time whose UTC\nday is read from. At most 365 days back.",
+                    "type": "string",
+                    "example": "2026-12-01"
+                }
+            }
+        },
         "webhookapi.SourceDetail": {
             "type": "object",
             "properties": {
@@ -75721,6 +76314,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/whpgstate.State"
+                        }
+                    ]
+                },
+                "reread": {
+                    "description": "Reread is the latest re-read of one of a mailbox source's folders\n(#3096): who started it, the folder and day, its state and its counts\nby reason. Absent until one has been asked for.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/whimap.Reread"
                         }
                     ]
                 },
@@ -76387,6 +76988,78 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "whimap.Reread": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "$ref": "#/definitions/whimap.RereadCounts"
+                },
+                "error": {
+                    "description": "Error is why a failed re-read stopped, in the platform's words.",
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "folder": {
+                    "type": "string"
+                },
+                "limited": {
+                    "description": "Limited is set when the folder held more messages since the day than\none re-read reads (MaxRereadMessages): the rest are left.",
+                    "type": "boolean"
+                },
+                "read": {
+                    "description": "Read is how many messages the re-read has read.",
+                    "type": "integer"
+                },
+                "since": {
+                    "description": "Since is the day the re-read reads from, YYYY-MM-DD.",
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "started_by": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "example": "running"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "whimap.RereadCounts": {
+            "type": "object",
+            "properties": {
+                "already_filed": {
+                    "description": "AlreadyFiled are the allowed messages whose event was already stored.",
+                    "type": "integer"
+                },
+                "filed": {
+                    "description": "Filed are the messages the source's rules allow now, filed as events.",
+                    "type": "integer"
+                },
+                "not_allowed": {
+                    "description": "NotAllowed are held back because allow_senders does not name the\nsender, or the headers could not be read, as a poll holds them back.",
+                    "type": "integer"
+                },
+                "unauthenticated": {
+                    "description": "Unauthenticated are held back because the receiving server recorded no\npass for the sender.",
+                    "type": "integer"
+                },
+                "unreadable": {
+                    "description": "Unreadable are the messages the mail client could not read the\nserver's answer about.",
+                    "type": "integer"
                 }
             }
         },

@@ -205,6 +205,11 @@ func (f *fakeWindows) Overview(_ context.Context, source string, now time.Time, 
 	return f.overview, f.err["overview"]
 }
 
+func (f *fakeWindows) Health(_ context.Context, source string, _ time.Time) (map[string]whstore.Summary, error) {
+	f.source = source
+	return f.overview.Summaries, f.err["health"]
+}
+
 func (f *fakeWindows) Status(context.Context, string, time.Time) (whstore.Status, error) {
 	return whstore.Status{Pending: 2}, f.err["status"]
 }

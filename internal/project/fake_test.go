@@ -196,6 +196,16 @@ func (m *memRepo) FieldUses(_ context.Context, fieldID, value string) (int, erro
 	return n, nil
 }
 
+func (m *memRepo) FieldUseCounts(context.Context) (map[string]int, error) {
+	out := map[string]int{}
+	for _, v := range m.values {
+		for id := range v {
+			out[id]++
+		}
+	}
+	return out, nil
+}
+
 func (m *memRepo) Values(_ context.Context, id string) (map[string]string, error) {
 	out := map[string]string{}
 	maps.Copy(out, m.values[id])

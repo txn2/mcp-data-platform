@@ -98,3 +98,32 @@ export function useRevokeUploadLink() {
 export function fetchDownloadLink(id: string, expires: DownloadExpiry): Promise<DownloadLink> {
   return resourceFetch<DownloadLink>(`/${encodeURIComponent(id)}/download-link?expires=${expires}`);
 }
+
+/** What one zip of several files is made of (#3089): the folder in view, the selected files and folders. */
+export interface ZipSelection {
+  scope: string;
+  scope_id?: string;
+  /** The folder in view, which names the zip; the selected folders are in it. */
+  path: string;
+  ids: string[];
+  folders: string[];
+  expires?: DownloadExpiry;
+}
+
+/** A selected file the zip does not hold. */
+export interface ZipLeftOut {
+  id: string;
+  reason: string;
+}
+
+/** One link to a zip of the selection. */
+export interface ZipLink extends DownloadLink {
+  name: string;
+  files: number;
+  left_out: ZipLeftOut[];
+}
+
+/** One download link to a zip of several files and folders. */
+export function fetchZipLink(selection: ZipSelection): Promise<ZipLink> {
+  return resourceFetch<ZipLink>("/zip-links", { method: "POST", body: JSON.stringify(selection) });
+}

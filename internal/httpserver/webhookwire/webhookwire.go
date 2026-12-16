@@ -300,7 +300,8 @@ func assemble(pt parts) (*Webhooks, error) {
 			RawWindows: rawWindows{tables: pt.tables}, Marks: whimap.NewMarks(db), Files: pt.resources,
 			Rejections: windows, Metrics: pt.metrics,
 			Lock: imapLock(db), Replica: pt.replica, Logger: slog.Default(),
-			Repair: &whimap.Repairer{Library: pt.resources, Events: w.compactor, Store: whimap.NewRepairs(db)},
+			Repair:  &whimap.Repairer{Library: pt.resources, Events: w.compactor, Store: whimap.NewRepairs(db)},
+			Rereads: rereadStore(db), Events: w.compactor,
 		})
 		if pt.appdb != nil {
 			w.pgWriter = whwrite.New(whwrite.Config{
@@ -329,8 +330,9 @@ func assemble(pt parts) (*Webhooks, error) {
 		Windows: windows, Objects: pt.objects, Resources: pt.resources, Bucket: pt.bucket,
 		Changed: w.receiver.Reload, NewID: newRegistrationID, Logger: slog.Default(),
 		PersonaExists: pt.personaExists, MemoryLimit: procload.MemoryLimit,
-		Mailbox: whimap.NewMailbox(whimap.NewMarks(db), whimap.NewRepairs(db)), NoEncryption: !encrypts(pt.encryptor),
-		Database: adminDatabase(pt.appdb, db),
+		Mailbox:      whimap.NewMailbox(whimap.NewMarks(db), whimap.NewRepairs(db)).WithRereads(whimap.NewRereads(db)),
+		NoEncryption: !encrypts(pt.encryptor),
+		Database:     adminDatabase(pt.appdb, db),
 	})
 	return w, nil
 }
@@ -504,6 +506,16 @@ func (w *Webhooks) startBindings(ctx context.Context) {
 	}()
 }
 
+// rereadStore is the store of imap re-reads (#3096) as the poller takes it, a
+// nil interface without a database.
+func rereadStore(db *sql.DB) whimap.RereadStore {
+	r := whimap.NewRereads(db)
+	if r == nil {
+		return nil // a nil *Rereads in the interface would not be nil
+	}
+	return r
+}
+
 // imapLock holds an imap source's poll to one replica at a time.
 func imapLock(db *sql.DB) whimap.Lock {
 	return func(ctx context.Context, source string) (func(), bool, error) {
@@ -521,6 +533,6 @@ func (w *Webhooks) MountAdmin(
 	if w == nil || p == nil || !p.Config().Admin.IsEnabled() {
 		return
 	}
-	webhookapi.Register(mux, auth(p), webhookapi.Config{Service: w.Service, Author: author})
+	webhookapi.Register(mux, auth(p), webhookapi.Config{Service: w.Service, Author: author, Audit: p.Audit().Logger()})
 	slog.Info("Webhook source admin API enabled on /api/v1/admin/webhooks/sources and /api/v1/admin/webhooks/status")
 }

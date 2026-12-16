@@ -7,7 +7,7 @@ import {
   signIn,
   type SentRequest,
 } from "@/test/applicationHarness";
-import { ProjectFieldsCard } from "@/pages/settings/ProjectFieldsCard";
+import { ProjectFieldsCard, usesText } from "@/pages/settings/ProjectFieldsCard";
 import type { ProjectItem, ProjectSummary } from "@/api/portal/hooks/projects";
 import { ProjectsPage, matches, ordered } from "./ProjectsPage";
 import { ProjectPage, readProjectPath } from "./ProjectPage";
@@ -734,6 +734,41 @@ describe("ProjectFieldsCard", () => {
         body: { label: "Phase", show_in_lists: true },
       }),
     );
+  });
+
+  it("counts the projects holding each field and always asks before a delete (#3097)", async () => {
+    const sent = serve();
+    signIn("admin@example.com", true);
+    renderWithQuery(<ProjectFieldsCard isReadOnly={false} />);
+    await screen.findByText("Billing code");
+    expect(screen.getByRole("columnheader", { name: "Projects" })).toBeInTheDocument();
+    const row = screen.getByText("Due").closest("tr") as HTMLElement;
+    const uses = Number(within(row).getAllByRole("cell")[4]!.textContent);
+    expect(uses).toBeGreaterThanOrEqual(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete Due" }));
+    expect(await screen.findByText("Delete Due?")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        uses === 0
+          ? "No project has a value for Due."
+          : new RegExp(`^${uses} projects? ha(s|ve) a value for Due\\. Deleting it removes th`),
+      ),
+    ).toBeInTheDocument();
+    expect(sent.some((r) => r.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete field" }));
+    await waitFor(() =>
+      expect(sent.find((r) => r.method === "DELETE")).toMatchObject({
+        path: "/api/v1/admin/project-fields/fld_due",
+      }),
+    );
+  });
+
+  it("says how many projects lose a value, in the singular and plural", () => {
+    const f = { id: "f", label: "Region", type: "text" as const, required: false, visibility: "team" as const, options: [], position: 1 };
+    expect(usesText({ ...f, uses: 12 })).toBe("12 projects have a value for Region. Deleting it removes those values.");
+    expect(usesText({ ...f, uses: 1 })).toBe("1 project has a value for Region. Deleting it removes that value.");
+    expect(usesText({ ...f, uses: 0 })).toBe("No project has a value for Region.");
   });
 
   it("shows no controls read-only", async () => {

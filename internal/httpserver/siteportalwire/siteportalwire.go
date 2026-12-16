@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -61,4 +62,16 @@ func siteForms(p *platform.Platform) func(ctx context.Context) ([]string, error)
 		}
 		return names, nil
 	}
+}
+
+// BindExports gives a release's export (#3093) the download links it answers
+// and the resource store's count of the sites serving the folder it filed the
+// zip in. Where the deployment hands out no download links, links is a nil
+// service, whose refusal the export's answer repeats.
+func BindExports(p *platform.Platform, links sitetool.LinkMinter) {
+	if p == nil || p.Endpoints() == nil || p.Endpoints().Sites == nil || p.Endpoints().Sites.Exports == nil {
+		return
+	}
+	served, _ := p.ResourceStore().(sitetool.ServedCounter)
+	p.Endpoints().Sites.Exports.Bind(links, served)
 }

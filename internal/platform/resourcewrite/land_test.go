@@ -183,6 +183,32 @@ func TestCheckAcceptsADestinationLandWrites(t *testing.T) {
 		"an address with a replaceable file is still an address this caller may write")
 }
 
+// A create-only destination (#3093) is refused at an address that holds a
+// file, before and at the landing, and the file there is left as it was.
+func TestCreateOnlyRefusesAnAddressThatHoldsAFile(t *testing.T) {
+	lf := newLandFixture(t)
+	first := land(t, lf, "id\n1\n")
+	dest := orders()
+	dest.CreateOnly = true
+
+	err := lf.lander.CheckResourceDestination(context.Background(), dest)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, resourcewrite.ErrRefused)
+	assert.Equal(t, "A file named orders.csv is already in datasets. Choose another name.", err.Error())
+
+	_, err = lf.lander.LandResource(context.Background(), dest, strings.NewReader("id\n2\n"), "text/csv")
+	var exists *resourcewrite.ExistsError
+	require.ErrorAs(t, err, &exists)
+	assert.Equal(t, "orders.csv", exists.Filename)
+	assert.Equal(t, 1, first.Version)
+	assert.Empty(t, lf.followed, "nothing was replaced")
+
+	dest.Filename = "orders-2.csv"
+	out, err := lf.lander.LandResource(context.Background(), dest, strings.NewReader("id\n2\n"), "text/csv")
+	require.NoError(t, err)
+	assert.True(t, out.Created)
+}
+
 // A destination whose parts the library would refuse is refused here, in the
 // library's own words.
 func TestLandRefusesAnAddressTheLibraryWouldNotAccept(t *testing.T) {

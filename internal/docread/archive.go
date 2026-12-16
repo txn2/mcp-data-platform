@@ -279,3 +279,32 @@ func writeInventory(out *section, skipped []member, budget int) {
 	}
 	out.write(tail.String())
 }
+
+// The parts that make a zip a document rather than an archive of files: an
+// Office Open XML file (.docx, .xlsx, .pptx) declares its parts' types in
+// contentTypesPart, and an OpenDocument file (.odt, .ods, .odp) names its type
+// in odfMimetypePart.
+const (
+	contentTypesPart = "[Content_Types].xml"
+	odfMimetypePart  = "mimetype"
+)
+
+// IsDocumentPackage reports whether body is a zip that is a document -- an
+// Office Open XML or an OpenDocument file -- rather than an archive of files
+// (#3092). A .docx arrives as application/zip from any client that sniffs, so
+// its parts decide, not its declared type.
+func IsDocumentPackage(body []byte) bool {
+	if !isZipContainer(body) {
+		return false
+	}
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		return false
+	}
+	for _, f := range zr.File {
+		if f.Name == contentTypesPart || f.Name == odfMimetypePart {
+			return true
+		}
+	}
+	return false
+}

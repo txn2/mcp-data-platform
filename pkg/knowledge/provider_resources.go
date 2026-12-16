@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/docread"
+	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/internal/xlsxread"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -268,22 +269,110 @@ func (p *ResourcesProvider) content(ctx context.Context, res *resource.Resource,
 		doc.Note = tooLargeNote(res, maxBytes)
 		return nil
 	}
+	return p.render(ctx, res, body, view, doc)
+}
 
+// render fills in a read file's content: an archive's listing, text, a
+// picture, or for a file nothing reads, a note naming the calls that hand it
+// over.
+func (p *ResourcesProvider) render(ctx context.Context, res *resource.Resource, body []byte, view docread.SheetView, doc *Document) error {
+	if view.Sheet == "" {
+		if listing, ok := archiveOf(body); ok {
+			doc.Archive, doc.Note = listing, archiveNote(res, listing)
+			return nil
+		}
+	}
 	read, err := p.docs.ReadView(ctx, docread.File{MIMEType: res.MIMEType, Name: res.Filename, Body: body, Limit: resource.MaxInlineContentBytes}, view)
 	if err != nil {
 		return &RefusedError{Msg: err.Error()}
 	}
-	if read.Form == docread.FormText {
+	switch read.Form {
+	case docread.FormText:
 		doc.Body, doc.Note = read.Text, textNote(read, res)
-		return nil
+	case docread.FormImage:
+		doc.Attachment, doc.Note = &Attachment{URI: res.URI, MIMEType: res.MIMEType, Bytes: body, Image: true}, attachedNote(read)
+	default:
+		// A file nothing here reads is not carried as bytes, which a model
+		// cannot read either and a client puts in its context (#3092): its
+		// record is the answer, with the calls that hand over the file.
+		doc.Note = binaryNote(res, read, unarchive.IsGzip(body))
 	}
-	doc.Attachment, doc.Note = &Attachment{
-		URI:      res.URI,
-		MIMEType: res.MIMEType,
-		Bytes:    body,
-		Image:    read.Form == docread.FormImage,
-	}, attachedNote(read)
 	return nil
+}
+
+// archiveOf is the listing of an archive of files: a zip, a tar or a tar.gz,
+// as its bytes say. A zip that is a document (.docx, .xlsx, .odt, ...) is not
+// one, and reads as the document it is.
+func archiveOf(body []byte) (*ArchiveListing, bool) {
+	if docread.IsDocumentPackage(body) {
+		return nil, false
+	}
+	l, ok := unarchive.List(body, unarchive.ListLimits{})
+	if !ok {
+		return nil, false
+	}
+	out := &ArchiveListing{Format: string(l.Format), Members: make([]ArchiveMember, 0, len(l.Members)), Total: l.Total, StoppedEarly: l.StoppedEarly}
+	for _, m := range l.Members {
+		out.Members = append(out.Members, ArchiveMember{Name: m.Name, SizeBytes: m.Size})
+	}
+	return out, true
+}
+
+// archiveNote says what the listing holds and how the archive's files are had.
+func archiveNote(res *resource.Resource, l *ArchiveListing) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "This is a %s archive of %d files", l.Format, l.Total)
+	if l.StoppedEarly {
+		_, _ = b.WriteString(" or more: the listing stopped before its end, at the bound on what is read of it or at a part that could not be read")
+	}
+	if len(l.Members) < l.Total {
+		fmt.Fprintf(&b, "; the first %d are listed in archive", len(l.Members))
+	} else {
+		_, _ = b.WriteString(", each listed in archive")
+	}
+	_, _ = b.WriteString(". Its bytes are not carried in a fetch. ")
+	_, _ = b.WriteString(downloadPointer(res))
+	if l.Format == string(unarchive.FormatTar) {
+		_, _ = b.WriteString(" manage_resource action=extract reads a zip, a gzip or a tar.gz, and not an uncompressed tar.")
+	} else {
+		_, _ = b.WriteString(" " + extractPointer(res))
+	}
+	return b.String()
+}
+
+// binaryNote says why a file's bytes are not carried, and how they are had.
+func binaryNote(res *resource.Resource, read docread.Result, extractable bool) string {
+	note := fmt.Sprintf("This file (%s) is not one fetch reads as text, a document or an image, so its bytes are not carried here. ", res.MIMEType)
+	// The reader's own reason ends by saying the bytes are served, which a
+	// fetch no longer does.
+	if reason, _, _ := strings.Cut(read.Note, "; the file is served as bytes"); reason != "" {
+		note = capitalizeFirst(reason) + ". " + note
+	}
+	note += downloadPointer(res)
+	if extractable {
+		note += " " + extractPointer(res)
+	}
+	return note
+}
+
+// downloadPointer names the call that downloads a resource, and its address.
+func downloadPointer(res *resource.Resource) string {
+	return fmt.Sprintf("To download it, call manage_resource action=download_link reference=%s, which gives a link to the file. Its address is %s.",
+		knowledgepage.ResourceRef(res.ID), res.URI)
+}
+
+// extractPointer names the call that writes an archive's files out.
+func extractPointer(res *resource.Resource) string {
+	return fmt.Sprintf("To write its files out as resources, call manage_resource action=extract reference=%s path=<folder>.",
+		knowledgepage.ResourceRef(res.ID))
+}
+
+// capitalizeFirst upper-cases a sentence's first letter.
+func capitalizeFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // maxReadBytes is the largest file fetch reads. A workbook may be larger

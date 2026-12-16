@@ -77,7 +77,12 @@ func Encode(v any) ([]byte, error) {
 // It returns the result and its size in bytes as compact JSON. The data is not
 // changed, and the result may share parts of it.
 func (e *Expression) Search(ctx context.Context, data any, limits Limits) (result any, size int64, err error) {
-	r := &run{ctx: ctx, limits: withDefaults(limits)}
+	return e.runOn(&run{ctx: ctx, limits: withDefaults(limits)}, data)
+}
+
+// runOn evaluates the expression over data within r's limits and measures
+// the result, for Search and SearchReads.
+func (e *Expression) runOn(r *run, data any) (result any, size int64, err error) {
 	if result, err = e.root.eval(r, data); err == nil {
 		size, err = r.measure(result, r.limits.Result, "a result")
 	}
@@ -107,6 +112,8 @@ type run struct {
 	steps  int
 	memory int64
 	looked int
+	// reads records the fields read from objects; nil records nothing.
+	reads *Reads
 }
 
 // step charges n steps.
@@ -150,7 +157,10 @@ var null any
 func (identity) eval(r *run, current any) (any, error) { return current, r.step(1) }
 
 func (n field) eval(r *run, current any) (any, error) {
-	obj, _ := current.(map[string]any)
+	obj, isObject := current.(map[string]any)
+	if isObject && r.reads != nil {
+		r.reads.saw(n.name, obj)
+	}
 	return obj[n.name], r.step(1)
 }
 

@@ -116,7 +116,9 @@ type release2602 struct {
 
 func releases2602(t *testing.T, s *site2604) map[int]release2602 {
 	t.Helper()
-	status, got := s.rest(t, keyAdmin2604, http.MethodGet, "/releases", nil)
+	// The list answers a page, 20 without a limit (#3091): 200, the most one
+	// page holds, reaches every release a criterion here publishes.
+	status, got := s.rest(t, keyAdmin2604, http.MethodGet, "/releases?limit=200", nil)
 	want2559(t, "listing releases", status, http.StatusOK, got)
 	list, _ := got["releases"].([]any)
 	out := map[int]release2602{}

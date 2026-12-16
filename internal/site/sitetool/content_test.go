@@ -183,7 +183,7 @@ func TestPublish_WithABaseOverlaysAndDeletes(t *testing.T) {
 
 func TestPublish_AFileEntryMustSayWhatItIs(t *testing.T) {
 	f, _ := seededContent(t)
-	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 1, Files: []File{{Path: "a.html"}}}), "content is required")
+	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 1, Files: []File{{Path: "a.html"}}}), "content is required unless delete is true or content_ref names a resource")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdPublish, Site: contentSite, Base: 1, Files: []File{{Path: "a.html", Content: new("x"), Delete: true}}}), "not both")
 }
 

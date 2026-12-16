@@ -879,6 +879,19 @@ file beside the edited ones, marked `created`.
 `manage_site publish` with `base` overlays that release: files sent are added or
 replaced, an entry with `delete: true` removes a path, and the rest carries over.
 
+An entry of `files` takes `content_ref` in place of `content` (#3095): a managed
+resource, `mcp:resource:<id>` or its `mcp://` URI, whose bytes are the file, read
+byte for byte (a binary file included) under the per-file limit. It is how a built
+file reaches a site without its text passing through the agent's context. The
+resource is read as the caller, and only after the caller is found to be allowed to
+publish to the site, so someone who may not publish learns nothing of it; a resource
+the caller cannot read is refused in the words a missing one is, `no managed resource
+you can read is at that reference`. An entry with both `content` and `content_ref`,
+or `content_ref` and `delete`, is refused and nothing is written. Nothing is written
+to the library either: the resource stays where it is. The answer lists the paths
+under `from_resources` and says in `served_note` that dev now serves them to everyone
+who can open dev.
+
 Only `dev` takes a publish, an edit or an overlay, and `promote` moves a finished
 change to any other environment, so a change made in several patches reaches people
 in one step. A publish, overlay or patch aimed at any other environment is refused:
@@ -939,7 +952,10 @@ the release rendered with the environment's records, content pages included, the
 same files a visitor gets (#3024), not what the publish wrote. It is read-only: a `patch` of a rendered file is
 refused naming the source it comes from. A publish or patch with `dry_run` lists the
 outputs it would add, change and remove (`outputs`, up to 100 paths in all, with
-`outputs_changed` the total).
+`outputs_changed` the total). On a site with content folders the dry run also renders
+the release with the target environment's records, as the publish will, and lists the
+pages they make under `outputs.from_content`, never as removed (#3094); see
+[Content folders](#content-folders).
 
 Templates are written by the people who manage a site and their agents, and they run
 in the platform's process, so each render is bounded: one render at a time per
@@ -1344,6 +1360,39 @@ its releases cleaned up, and the run reports `orphans_unchecked` for it.
 reads carry `pruned` and `kept_by` (the environments, `application <name>`,
 `branch <name>` and `approval` that keep each release).
 
+`releases` answers a page of them, newest first (#3091): `limit` (20 without it, at
+most 200) from `offset`, with `total`, the count of every release the site has. Each
+release carries `served_by`, the environments serving it now, `[]` for none. A
+`limit` above 200 or below 0, or a negative `offset`, is refused naming the range.
+
+## Exporting a release
+
+`manage_site export` files a zip of one release in the caller's library and answers
+a download link (#3093). It names the release by `environment` (the one it serves) or
+by `release` number, not both. `rendered` (default `true`) zips the pages the release
+serves, byte for byte; `false` zips its source, the templates, layouts and `_data`
+publish read, with `_redirects`, `_headers` and `_application` written back as files,
+so `publish archive=` takes the zip back as the same release. A release that is not
+rendered has the same files either way.
+
+- **Where it goes.** `exports/sites/<site>/<site>-<n>.zip` in the caller's own
+  library (`<site>-<n>-source.zip` for the source), or the `path` and `filename` the
+  caller names, with `scope` and `scope_id` as a library write takes them. A name
+  already taken is refused, `A file named <name> is already in <folder>. Choose another
+  name.`, and nothing is replaced. The answer gives the `reference`, the `resource`
+  and a `download_link` with `download_link_expires_at`, a single-download link like
+  the one a resource read gives.
+- **Who may.** Only someone who can edit the site: the source can hold templates and
+  data its visitors never see, and a private environment's served pages are no more
+  open than the environment. A refused caller gets nothing written.
+- **Who sees it.** Nobody else until it is shared, and the answer says so. When the
+  caller names a folder a site serves, the answer says `served: true` and that
+  everyone who can open that site can now open the zip.
+- **What is left out.** Pages made from a content folder are not part of a release.
+  On a site with content folders the answer carries `left_out`: the
+  `content_folders`, and for served pages the count of `pages` the environment
+  serves from them and their `paths` (the first 50).
+
 ## Media folders
 
 A site mounts managed-resource folders at URL prefixes for what changes without a
@@ -1418,6 +1467,17 @@ as a release's `_data` is. A collection is in one or the other, never both.
   none of them, and a template must work when a collection is empty. A page that
   fails after reading one says so, naming the collection: guard a read of a record
   that may not be there, `{% if posts.first %}`.
+- **A dry run reports the pages content makes** (#3094). A publish's `dry_run`, and
+  the check the portal's Save dialog makes before a save, render the release with the
+  target environment's records through the same path the publish takes, and store
+  nothing. The pages those records make are listed under `outputs.from_content`:
+  `pages` (the first 100) and `total`, the `collections` they come from and the
+  `templates` that make them. They are never in `added`, `changed` or `removed`, and
+  `outputs_changed` counts only the release's own pages. A page the environment makes
+  from content now whose record is gone from its folder is listed in
+  `outputs.removed` and in `from_content.removed`. The Save dialog shows them on their
+  own line, "25 pages from content", or "24 pages from content · 1 removed" naming the
+  page. A site with no content folders answers as it did, with no `from_content`.
 - **A bad record breaks nothing.** The last good page stays up. The Content tab, and
   `content.failures` on the environment in `manage_site get`, name the record, the
   line and the reason.
@@ -1502,7 +1562,7 @@ is left out.
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
-| `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release) |
+| `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release). A file takes `content` or `content_ref`, a managed resource's bytes (#3095) |
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
 | `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910) |
 | `revoke` | `email`, `persona` or `project` |
@@ -1510,7 +1570,8 @@ is left out.
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
 | `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
-| `get`, `list`, `releases`, `deployments` | Read; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
+| `export` | Files a zip of a release in the caller's library and answers its `reference` and `download_link`: `environment` or `release`, `rendered` (default `true`; `false` for the source), `path`, `filename`. Needs edit access. See [Exporting a release](#exporting-a-release) |
+| `get`, `list`, `releases`, `deployments` | Read; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
 `default`, the old name of `dev`, is read as `dev` wherever an environment is named
 for one minor release, and the answer carries a `note` saying so. A reference
@@ -1540,8 +1601,9 @@ part `<site>/default` is added as `<site>/dev`.
 | `DELETE /api/v1/portal/sites/{site}/access?email=` or `?persona=` | Removes the grant; applies on the next request |
 | `GET /api/v1/portal/sites/{site}/team-grants` | `{grants, projects}`: the site's grants to project teams, and the projects it is linked to that the caller can grant (#2910) |
 | `PUT`, `DELETE /api/v1/portal/sites/{site}/team-grants/{project}` | `{level, environments?}` grants the project's team; `DELETE` removes it |
-| `GET /api/v1/portal/sites/{site}/releases?find=` | The site's releases, newest first. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note, or a path of a file the release itself wrote, holds it, any case (at most 200 characters) (#2895) |
+| `GET /api/v1/portal/sites/{site}/releases?find=&environment=&limit=&offset=` | The site's releases, newest first, `limit` at a time (20 without it, at most 200) from `offset`, with `total` and the page's `limit` and `offset`; out of range is `400` naming it (#3091). `environment` keeps the releases that environment has served. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note, or a path of a file the release itself wrote, holds it, any case (at most 200 characters) (#2895) |
 | `GET /api/v1/portal/sites/{site}/releases/{number}` | One release with its files (none once removed) and `deployments`: every move naming it as `from_release` or `to_release`, newest first, in the environments the caller may open (#2895) |
+| `POST /api/v1/portal/sites/{site}/releases/{number}/export` | `{rendered?, path?, filename?}`: what `manage_site export` does, for someone who can edit the site; answers the same fields (#3093) |
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
 | `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
@@ -1690,7 +1752,17 @@ changed and deleted since the release before it (`+1 ~4 −0`, from 4), when and
 by whom it was published, and what keeps it. A removed release is dimmed and
 opens nothing. **Show** narrows the list to the releases one environment has
 served, and the find box matches notes and the paths of files a release wrote.
-At phone width each row is a card.
+At phone width each row is a card. The list shows 20 releases at a time, with the
+count of all of them and **Previous** and **Next**; the find box and **Show** page
+the same way (#3091).
+
+Someone who can edit the site gets a download button on each release that is not
+removed (#3093). It opens **Download release N**: **The pages as served** or **The
+source files**, the content folders left out, and **Save in Resources as**, filled
+with `exports/sites/<site>/<site>-<n>.zip`. **Download** files the zip in their
+Resources and starts the download; the dialog then names the file, its size and what
+was left out, with **Open in Resources**. A name already taken is refused in the
+dialog, and nothing is written.
 
 A release's page names who published it and when, its source and what it is
 based on, or that it was published whole. Four figures give its files, its size,

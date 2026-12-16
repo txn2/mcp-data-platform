@@ -116,6 +116,10 @@ type manageResourceInput struct {
 	// path name.
 	References []string `json:"references,omitempty"`
 	Filenames  []string `json:"filenames,omitempty"`
+	// Folder is where copy, move and download_link find Filenames, and the
+	// folder a download_link zips when it names no files (#3089): a path in
+	// the call's library, or an mcp:// address ending in /.
+	Folder string `json:"folder,omitempty"`
 	// Members is the glob an extract selects archive members with.
 	Members string `json:"members,omitempty"`
 	// FromBucket is a bucket prefix an extract writes out in place of an
@@ -313,6 +317,19 @@ func (t *Toolkit) handleReplaceResourceContent(
 func (t *Toolkit) replaceResourceContent(
 	ctx context.Context, input manageResourceInput, existing *resource.Resource,
 ) (*mcp.CallToolResult, any, error) {
+	out, errResult := t.reviseResource(ctx, input, existing)
+	if errResult != nil {
+		return errResult, nil, nil
+	}
+	return toolkit.JSONResultTyped(out)
+}
+
+// reviseResource records input's content as existing's next version: the one
+// write replace_content, a create told to replace, and manage_asset's patch of
+// a resource (#3088) all go through.
+func (t *Toolkit) reviseResource(
+	ctx context.Context, input manageResourceInput, existing *resource.Resource,
+) (resourceOutput, *mcp.CallToolResult) {
 	claims := refClaims(ctx)
 	id := existing.ID
 
@@ -337,7 +354,7 @@ func (t *Toolkit) replaceResourceContent(
 	}
 	data, mimeType, errResult := t.resolveContent(input, existing.Filename, declared)
 	if errResult != nil {
-		return errResult, nil, nil
+		return resourceOutput{}, errResult
 	}
 
 	summary := strings.TrimSpace(input.ChangeSummary)
@@ -350,7 +367,7 @@ func (t *Toolkit) replaceResourceContent(
 		Origin: indexpolicy.OriginAgent,
 	}, claims)
 	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
+		return resourceOutput{}, toolkit.ErrorResult(err.Error())
 	}
 
 	// The revision moved the file's head, and every table registered over the
@@ -366,7 +383,7 @@ func (t *Toolkit) replaceResourceContent(
 	if len(out.TableChanges) > 0 {
 		out.Message += " " + strings.Join(out.TableChanges, " ")
 	}
-	return toolkit.JSONResultTyped(out)
+	return out, nil
 }
 
 // resolveContent decodes the write's bytes and settles the type they are

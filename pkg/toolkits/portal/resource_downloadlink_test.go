@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -16,8 +17,17 @@ import (
 // fakeDownloads mints a fixed link and keeps what it was asked.
 type fakeDownloads struct {
 	res     *resource.Resource
+	zip     resourcedownload.Zip
 	expires string
 	err     error
+}
+
+func (f *fakeDownloads) MintZip(_ context.Context, z resourcedownload.Zip, expires string) (resourcedownload.Link, error) {
+	f.zip, f.expires = z, expires
+	if f.err != nil {
+		return resourcedownload.Link{}, f.err
+	}
+	return resourcedownload.Link{URL: "https://p.example.com/api/v1/resources/zips/tok/" + resourcedownload.ZipName(z.Name), Expires: expires}, nil
 }
 
 func (f *fakeDownloads) Mint(res *resource.Resource, expires string) (resourcedownload.Link, error) {

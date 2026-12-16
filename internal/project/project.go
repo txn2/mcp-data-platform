@@ -162,6 +162,9 @@ type Field struct {
 	ShowInLists bool      `json:"show_in_lists"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// Uses is how many projects hold a value for the field (#3097), listed to
+	// administrators only and absent for anyone else. A save ignores it.
+	Uses *int `json:"uses,omitempty" example:"12"`
 }
 
 // Link is an item linked to a project.

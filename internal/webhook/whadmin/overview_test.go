@@ -136,3 +136,45 @@ func TestOverviewSpools(t *testing.T) {
 	_, err = r.svc.Overview(ctx, "", Span{Back: time.Hour, Step: time.Minute})
 	assert.Error(t, err)
 }
+
+// TestSourcesHealth (#3098): every source's health from the window
+// aggregates alone, the same health Overview gives, ordered by name; one
+// source named, and ErrNotFound for a name no source has.
+func TestSourcesHealth(t *testing.T) {
+	r := newRig()
+	recent, old := now.Add(-time.Minute), now.Add(-25*time.Hour)
+	r.sources.rows["zeta"] = whsource.Source{Name: "zeta", Enabled: true}
+	r.sources.rows["alpha"] = whsource.Source{Name: "alpha", Enabled: true}
+	r.sources.rows["quiet"] = whsource.Source{Name: "quiet", Enabled: true}
+	r.sources.rows["off"] = whsource.Source{Name: "off"}
+	r.windows.overview = whstore.Overview{Summaries: map[string]whstore.Summary{
+		"alpha": {LastSegmentAt: &recent},
+		"zeta":  {LastSegmentAt: &recent, Failing: 2},
+		"quiet": {LastSegmentAt: &old},
+	}}
+	list, err := r.svc.SourcesHealth(ctx, "")
+	require.NoError(t, err)
+	require.Len(t, list, 4)
+	got := map[string]Health{}
+	names := make([]string, 0, len(list))
+	for _, s := range list {
+		got[s.Source.Name] = s.Health
+		names = append(names, s.Source.Name)
+	}
+	assert.Equal(t, []string{"alpha", "off", "quiet", "zeta"}, names)
+	assert.Equal(t, map[string]Health{"alpha": HealthReceiving, "off": HealthDisabled, "quiet": HealthSilent, "zeta": HealthFailing}, got)
+
+	one, err := r.svc.SourcesHealth(ctx, "zeta")
+	require.NoError(t, err)
+	require.Len(t, one, 1)
+	assert.Equal(t, "zeta", r.windows.source)
+	_, err = r.svc.SourcesHealth(ctx, "nope")
+	require.ErrorIs(t, err, ErrNotFound)
+
+	r.windows.err["health"] = errBoom
+	_, err = r.svc.SourcesHealth(ctx, "")
+	require.ErrorIs(t, err, errBoom)
+	r.sources.err["list"] = errBoom
+	_, err = r.svc.SourcesHealth(ctx, "")
+	require.ErrorIs(t, err, errBoom)
+}

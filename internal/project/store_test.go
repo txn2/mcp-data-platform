@@ -229,3 +229,22 @@ func TestStore_Errors(t *testing.T) {
 	require.Error(t, s.Unrelate(ctx, "a", "b"))
 	require.Error(t, s.Insert(ctx, &Project{}, Member{}))
 }
+
+// TestStore_FieldUseCounts (#3097) reads every field's count in one grouped
+// query.
+func TestStore_FieldUseCounts(t *testing.T) {
+	ctx := context.Background()
+	s, mock := mockStore(t)
+	mock.ExpectQuery("GROUP BY field_id").WillReturnRows(sqlmock.NewRows([]string{"field_id", "n"}).AddRow("fld_region", 12).AddRow("fld_budget", 31))
+	got, err := s.FieldUseCounts(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"fld_region": 12, "fld_budget": 31}, got)
+
+	mock.ExpectQuery("GROUP BY field_id").WillReturnError(errDB)
+	_, err = s.FieldUseCounts(ctx)
+	require.ErrorIs(t, err, errDB)
+	mock.ExpectQuery("GROUP BY field_id").WillReturnRows(sqlmock.NewRows([]string{"field_id", "n"}).AddRow("fld_region", "many"))
+	_, err = s.FieldUseCounts(ctx)
+	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

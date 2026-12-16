@@ -5,75 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 // ResourceHolds counts the records still pointing at a managed resource
-// (#1665): assets whose content references it, and prompts that attach it as
-// reference material.
-//
-// Neither is a foreign key -- deleting the file leaves the row behind so the
-// thing that depended on it reports the material as missing -- which is why the
-// count has to be gathered and put to whoever is deleting, before the delete
-// rather than after it.
-//
-// A knowledge page is deliberately not counted: the platform refuses an
-// mcp:resource: citation on a shared page, because a resource is
-// visibility-scoped, so no page can point at one.
-//
-// It is counts and not names because each of those records carries an audience
-// of its own and the person deleting the file is not necessarily in any of
-// them. The portal's used-by panel resolves those audiences and names what its
-// reader may open; this is the part that can be said to anybody who can see the
-// file.
-type ResourceHolds struct {
-	Assets  int `json:"assets"`
-	Prompts int `json:"prompts"`
-	// Scripts is the managed scripts that load the file as text (#2113).
-	Scripts int `json:"scripts,omitempty"`
-	// Sites is the sites serving the file from a mounted folder (#2591).
-	Sites int `json:"sites,omitempty"`
-	// More says a count was cut at the bound rather than being the whole of
-	// what points at the file. It is reported rather than left implicit
-	// because a short count read as a complete one is the mistake this answer
-	// exists to prevent.
-	More bool `json:"more,omitempty"`
-}
-
-// Any reports whether anything at all points at the file.
-func (h ResourceHolds) Any() bool {
-	return h.Assets > 0 || h.Prompts > 0 || h.Scripts > 0 || h.Sites > 0
-}
-
-// Describe renders the counts as the phrases a refusal lists, one per kind that
-// has anything, in the order a reader cares about them: what serves the file to
-// people, then what a procedure depends on.
-func (h ResourceHolds) Describe() []string {
-	var out []string
-	for _, part := range []struct {
-		n           int
-		one, plural string
-	}{
-		{h.Assets, "1 asset references this file", "%d assets reference this file"},
-		{h.Prompts, "1 prompt attaches this file", "%d prompts attach this file"},
-		{h.Scripts, "1 managed script loads this file", "%d managed scripts load this file"},
-		{h.Sites, "1 site serves this file from a mounted media folder", "%d sites serve this file from a mounted media folder"},
-	} {
-		switch {
-		case part.n == 1:
-			out = append(out, part.one)
-		case part.n > 1:
-			out = append(out, fmt.Sprintf(part.plural, part.n))
-		}
-	}
-	return out
-}
+// (#1665); resourcebatch.Holds says what each count is.
+type ResourceHolds = resourcebatch.Holds
 
 // ResourceHoldReader answers what still points at a managed resource, so a
 // delete can say what it would break before it breaks it.
@@ -91,62 +34,6 @@ type ResourceHoldReader interface {
 // that nothing does.
 func (t *Toolkit) SetResourceHolds(r ResourceHoldReader) {
 	t.resourceHolds = r
-}
-
-// resourceRecord is one managed resource as get and list report it: everything
-// a fetch of its reference would carry except the bytes.
-//
-// It leads with the two names the caller hands to the next call for the reason
-// a write's result does -- a lookup whose answer cannot be passed on is a
-// lookup the caller has to repeat -- and it carries the address as well,
-// because the address is what a caller holding no id looked the file up by.
-type resourceRecord struct {
-	ResourceID string `json:"resource_id"`
-	Reference  string `json:"reference"`
-	URI        string `json:"uri"`
-	Filename   string `json:"filename"`
-	// OriginalFilename is the name the file was given (#3026).
-	OriginalFilename string    `json:"original_filename,omitempty"`
-	DisplayName      string    `json:"display_name"`
-	Description      string    `json:"description,omitempty"`
-	Tags             []string  `json:"tags,omitempty"`
-	Scope            string    `json:"scope"`
-	ScopeID          string    `json:"scope_id,omitempty"`
-	Path             string    `json:"path"`
-	ContentType      string    `json:"content_type"`
-	SizeBytes        int64     `json:"size_bytes"`
-	UploadedBy       string    `json:"uploaded_by,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-}
-
-// resourceGetOutput is what action=get reports.
-type resourceGetOutput struct {
-	// Found distinguishes an empty address from a file, because the two are
-	// what the caller asked about: a create-or-replace decides on it, and a
-	// person deciding whether to write there needs to know before they do.
-	Found bool `json:"found"`
-	// URI is the address that was looked up, reported whether or not anything
-	// is filed at it. It is empty on a lookup by reference that resolved to
-	// nothing, because a reference names a record rather than an address, so
-	// there is no address to report until a record answers.
-	URI string `json:"uri,omitempty"`
-	// Reference is the reference that was looked up, reported on the reference
-	// branch whether or not anything answers it, so an absent answer names what
-	// it looked for the way the address branch names the address (#1690).
-	Reference string          `json:"reference,omitempty"`
-	Resource  *resourceRecord `json:"resource,omitempty"`
-	Message   string          `json:"message"`
-}
-
-// resourceListOutput is what action=list reports.
-type resourceListOutput struct {
-	Path      string           `json:"path"`
-	Resources []resourceRecord `json:"resources"`
-	// Total is everything under the folder, of which Resources is one page.
-	Total   int    `json:"total"`
-	Offset  int    `json:"offset"`
-	Message string `json:"message"`
 }
 
 // resourceDeleteOutput is what action=delete reports, whether it deleted or
@@ -193,7 +80,7 @@ func (t *Toolkit) handleGetResource(
 		// second copy or stop. A store that could not answer stays an error, so
 		// "gone" and "the lookup broke" remain two answers.
 		if errors.Is(err, resource.ErrNoSuchResource) {
-			return toolkit.JSONResultTyped(resourceGetOutput{
+			return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
 				Reference: ref,
 				Message: "Nothing is filed under " + ref + ". The file may have been deleted, or it may be " +
 					"outside what you can see. Create it with action=create, addressing it by path and filename.",
@@ -202,8 +89,8 @@ func (t *Toolkit) handleGetResource(
 		if err != nil {
 			return toolkit.ErrorResult(err.Error()), nil, nil
 		}
-		return toolkit.JSONResultTyped(resourceGetOutput{
-			Found: true, URI: res.URI, Reference: ref, Resource: recordOf(res),
+		return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
+			Found: true, URI: res.URI, Reference: ref, Resource: resourcebatch.RecordOf(res),
 			Message: "This is the file " + ref + " names. Its content is not here: read it with fetch.",
 		})
 	}
@@ -216,14 +103,14 @@ func (t *Toolkit) handleGetResource(
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	if res == nil {
-		return toolkit.JSONResultTyped(resourceGetOutput{
+		return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
 			URI: uri,
 			Message: "Nothing is filed at " + uri + ". Create it with action=create, or pass " +
 				"if_exists=replace on a create to write there whether or not a file is already at that address.",
 		})
 	}
-	return toolkit.JSONResultTyped(resourceGetOutput{
-		Found: true, URI: res.URI, Resource: recordOf(res),
+	return toolkit.JSONResultTyped(resourcebatch.GetAnswer{
+		Found: true, URI: res.URI, Resource: resourcebatch.RecordOf(res),
 		Message: "This is the file at that address. Its content is not here: read it with fetch, replace it " +
 			"with action=replace_content, and delete it with action=delete.",
 	})
@@ -245,11 +132,11 @@ func (t *Toolkit) handleListResources(
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
-	records := make([]resourceRecord, 0, len(found))
+	records := make([]resourcebatch.Record, 0, len(found))
 	for i := range found {
-		records = append(records, *recordOf(&found[i]))
+		records = append(records, *resourcebatch.RecordOf(&found[i]))
 	}
-	out := resourceListOutput{
+	out := resourcebatch.ListAnswer{
 		Path: input.Path, Resources: records, Total: total, Offset: offset,
 		Message: fmt.Sprintf("%d of %d files, newest first.", len(records), total),
 	}
@@ -482,27 +369,5 @@ func deleteMessage(out resourceDeleteOutput) string {
 func addressOf(input manageResourceInput) toolkit.ResourceAddress {
 	return toolkit.ResourceAddress{
 		Scope: input.Scope, ScopeID: input.ScopeID, Path: input.Path, Filename: input.Filename,
-	}
-}
-
-// recordOf renders a resource as get and list report it.
-func recordOf(res *resource.Resource) *resourceRecord {
-	return &resourceRecord{
-		ResourceID:       res.ID,
-		Reference:        knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN(),
-		URI:              res.URI,
-		Filename:         res.Filename,
-		OriginalFilename: res.OriginalFilename,
-		DisplayName:      res.DisplayName,
-		Description:      res.Description,
-		Tags:             res.Tags,
-		Scope:            string(res.Scope),
-		ScopeID:          res.ScopeID,
-		Path:             res.Path,
-		ContentType:      res.MIMEType,
-		SizeBytes:        res.SizeBytes,
-		UploadedBy:       res.UploaderEmail,
-		CreatedAt:        res.CreatedAt,
-		UpdatedAt:        res.UpdatedAt,
 	}
 }

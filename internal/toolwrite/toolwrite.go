@@ -391,13 +391,13 @@ var actionTools = map[string]actionRule{
 	// move what an environment serves, crawl publishes a copied site, and
 	// set_domain changes who a domain answers (#2619). typecheck queues a
 	// stored check of a release (#2793), and capture may file its picture as a
-	// managed resource (#2949).
+	// managed resource (#2949), as export files a release's zip (#3093).
 	"manage_site": {arg: "command", reads: set(
 		"get", "list", "releases", "deployments", "domains", "imports", "build_report", "symbolicate",
 		// A branch compared with its original (#2893).
 		"branch_check",
 	), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch", "branch_copy",
-		"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture")},
+		"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture", "export")},
 	// manage_approval (#2437, #2494): submit files a request and decide
 	// decides one; list and get read.
 	"manage_approval": {arg: "command", reads: set("list", "get"), writes: set("submit", "decide")},

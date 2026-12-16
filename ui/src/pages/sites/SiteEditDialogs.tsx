@@ -83,7 +83,7 @@ export function DeleteSiteDialog({ site, onClose, onDeleted }: { site: Site; onC
         </DialogHeader>
         <div className="space-y-3">
           <p className="text-sm">
-            This takes the site offline and deletes all {releases.data?.releases.length ?? 0} releases. It cannot be undone.
+            This takes the site offline and deletes all {releases.data?.total ?? 0} releases. It cannot be undone.
           </p>
           <div>
             <p className="text-sm font-medium">These addresses stop working</p>

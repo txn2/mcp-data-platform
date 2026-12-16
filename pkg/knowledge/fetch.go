@@ -91,6 +91,11 @@ type Document struct {
 	// client reading structured output sees it, and so there is one place a
 	// reader looks for what the answer left out.
 	Note string `json:"note,omitempty"`
+	// Archive is what a fetched archive (a zip, a tar, a tar.gz) holds: its
+	// members' names and sizes, the first up to a bound, and how many there are
+	// (#3092). The archive's bytes are not carried: the note names the calls
+	// that download or extract it. Nil for any other document.
+	Archive *ArchiveListing `json:"archive,omitempty"`
 	// Attachment is the fetched file itself, for content that is neither text
 	// nor renderable as text: a picture a model looks at, or a family the
 	// server has no reader for and the caller's own tools open (#1657).
@@ -116,6 +121,28 @@ type Attachment struct {
 	Bytes []byte
 	// Image reports that Bytes are a picture.
 	Image bool
+}
+
+// ArchiveListing is the members of an archive a fetch read (#3092).
+type ArchiveListing struct {
+	// Format is zip, tar or tar.gz.
+	Format string `json:"format"`
+	// Members is the first members, in archive order, directories left out.
+	Members []ArchiveMember `json:"members"`
+	// Total is how many members the archive holds; when StoppedEarly, how many
+	// were counted before the listing stopped.
+	Total int `json:"total"`
+	// StoppedEarly is set when the listing stopped before the archive's end:
+	// at the bound on the bytes a compressed archive is read to, or at a part
+	// that could not be read.
+	StoppedEarly bool `json:"stopped_early,omitempty"`
+}
+
+// ArchiveMember is one member of an archive: its name as the archive records
+// it, and its size uncompressed.
+type ArchiveMember struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
 }
 
 // DocumentRef is one outbound link a Document declares (#705): a reference string a

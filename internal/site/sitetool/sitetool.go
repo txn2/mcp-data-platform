@@ -14,6 +14,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -76,7 +77,7 @@ const (
 var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
-	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture,
+	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture, CmdExport,
 	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch,
 }
 
@@ -90,6 +91,9 @@ type File struct {
 	Encoding string `json:"encoding,omitempty"`
 	// Delete removes the path from the base.
 	Delete bool `json:"delete,omitempty"`
+	// ContentRef names a managed resource whose bytes are the file, in place
+	// of content (#3095).
+	ContentRef string `json:"content_ref,omitempty"`
 }
 
 // Input is the tool's arguments.
@@ -187,6 +191,10 @@ type Input struct {
 	Replace      bool     `json:"replace,omitempty"`
 	// Look is capture's color scheme, clip, picture format and steps (#3029).
 	sitecapture.Look
+	// Rendered and Filename are export's (#3093): the served pages (the
+	// default) or the source, and the zip's name; Path is its folder.
+	Rendered *bool  `json:"rendered,omitempty"`
+	Filename string `json:"filename,omitempty"`
 }
 
 // Sources reads the files a publish names by reference.
@@ -235,6 +243,9 @@ type Tool struct {
 	Teams *siteteam.Service
 	// Branches starts, compares, releases and closes branches (#2893).
 	Branches *sitebranch.Service
+	// Exports files a release's zip (#3093); nil where the deployment has no
+	// resource library.
+	Exports *Exports
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -290,7 +301,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"that the branch has no page or redirect for (add a _redirects line for each). release_branch makes the branch's release a release of the " +
 	"original in the original's dev, and nothing else: prod changes when a person promotes it. A released or closed branch is read-only. " +
 	"A branch cannot be branched. " +
-	"COMMANDS: publish writes a new release into dev (from files, an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
+	"COMMANDS: publish writes a new release into dev (from files, each with content or content_ref, a resource's bytes; an archive managed resource, a resource folder, or from_bucket, a prefix of a bucket on an S3 connection; a " +
 	"_redirects file becomes its redirect map, a _headers file the policies each path is served with (Content-Security-Policy, " +
 	"Content-Security-Policy-Report-Only, Permissions-Policy, Cross-Origin-Opener/Embedder/Resource-Policy, X-Frame-Options, Referrer-Policy; a release " +
 	"declaring no framing rule is served with frame-ancestors 'self'), a 404.html its not-found page). To change a site, edit dev in place; do not resend it, " +
@@ -306,7 +317,9 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"reaches only a kept release; update with main_environment moves the main address (\"\" for none). An " +
 	"environment that requires approval is reached only by promote: an administrator's promote records its own approval, " +
 	"anyone else's files a request in manage_approval and goes through when they promote again after it is approved. crawl " +
-	"copies an existing site into dev. \"default\" is the old name of dev and is read as dev for one release. BUILDING A SITE: " +
+	"copies an existing site into dev. releases pages newest first (limit, default 20; offset) with total and served_by. export files " +
+	"a zip of a release (environment or release; rendered false for the source, which publish archive takes back) in your library " +
+	"and answers a download_link. \"default\" is the old name of dev and is read as dev for one release. BUILDING A SITE: " +
 	"fetch mcp:knowledge_page:platform-building-a-website first; the reference is mcp:knowledge_page:platform-pages-and-sites. " +
 	"Before asking a person to promote to a public domain, go through mcp:knowledge_page:platform-site-launch-checklist. " +
 	"TYPE CHECKS: a site whose _build.json sets \"typecheck\": {\"tsconfig\": \"tsconfig.json\"} has each release type-checked " +
@@ -360,8 +373,8 @@ func schema() map[string]any {
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
 			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; every site without it."),
-			"limit":       num("list: how many sites to return, at most 200; every match without it."),
-			"offset":      num("list: how many matching sites to skip."),
+			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it."),
+			"offset":      num("list, releases: how many to skip, newest release first."),
 			"paths": map[string]any{
 				keyType: typArray, keyItems: map[string]any{keyType: typString},
 				keyDesc: "branch_copy: the files branch_check lists to copy from the original into the branch's dev.",
@@ -413,7 +426,7 @@ func schema() map[string]any {
 			"persona":          str("grant, revoke: a persona in place of email; everyone holding it, read on every request. Always level view."),
 			"environments":     map[string]any{keyType: typArray, keyItems: map[string]any{keyType: typString}, keyDesc: "grant with level view: the private environments it opens; none is every private environment."},
 			"level":            map[string]any{keyType: typString, keyEnum: []string{site.LevelManage, site.LevelView}, keyDesc: "grant: manage publishes, promotes, rolls back, adds domains and shares (internal people only, site-wide); view opens the private environments it names and reads their current files, and changes nothing."},
-			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev."),
+			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev. export: the environment whose release is exported."),
 			releasepolicy.Key:  map[string]any{keyType: typString, keyEnum: releasepolicy.Choices(), keyDesc: "set_environment: " + releasepolicy.Description},
 			"keep_releases": map[string]any{keyType: []string{"integer", typString}, keyDesc: "set_environment, or add_domain creating an environment: " +
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
@@ -421,7 +434,7 @@ func schema() map[string]any {
 				"and the files only those releases held: a removed release cannot be rolled back to. Only the owner or an administrator changes it."},
 			"from":       str("create with branch_of: whose files the branch starts with, prod (the default), dev or empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out."),
 			"to":         str("promote: the environment that moves."),
-			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named)."),
+			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
 			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
 			"stack":      str("symbolicate: a stack trace from the site's minified JavaScript, as the browser printed it; each file:line:column is mapped to the original source through the release's source maps."),
 			"base":       num("publish: overlay this release instead of replacing the file set. It must be the release dev serves now, so read it first; files you do not send carry over."),
@@ -430,9 +443,10 @@ func schema() map[string]any {
 			"files": map[string]any{
 				keyType: typArray, keyDesc: "publish: the files, up to the inline size a tool call carries.",
 				keyItems: map[string]any{keyType: typObject, keyReq: []string{"path"}, keyProps: map[string]any{
-					"path": str("The file's path in the site."), "content": str("Its content. Required unless delete is true."),
-					"encoding": map[string]any{keyType: typString, keyEnum: []string{"utf-8", "base64"}, keyDesc: "How content is written (default utf-8)."},
-					"delete":   map[string]any{keyType: typBool, keyDesc: "With base: remove this path from the release."},
+					"path": str("The file's path in the site."), "content": str("Its content. Required unless delete or content_ref is given."),
+					"content_ref": str("In place of content: a managed resource whose bytes are the file, mcp:resource:<id> or its mcp:// uri, read as you, under the per-file limit. Publishes it to dev, served to everyone who can open dev."),
+					"encoding":    map[string]any{keyType: typString, keyEnum: []string{"utf-8", "base64"}, keyDesc: "How content is written (default utf-8)."},
+					"delete":      map[string]any{keyType: typBool, keyDesc: "With base: remove this path from the release."},
 				}},
 			},
 			"archive": str("publish: a zip or gzipped tar managed resource, by id or mcp:// URI."),
@@ -449,8 +463,8 @@ func schema() map[string]any {
 					keyPrefix:    str("The folder in the bucket, \"exports/site/\"; empty for the whole bucket."),
 				},
 			},
-			keyScope:   str("publish with folder: the library's scope (user, persona, global; default user)."),
-			"scope_id": str("publish with folder: the persona name or user subject."),
+			keyScope:   str("publish with folder, export: the library's scope (user, persona, global; default user)."),
+			"scope_id": str("publish with folder, export: the persona name or user subject."),
 			"hostname": str("add_domain, set_domain, remove_domain: the hostname."),
 			"primary": map[string]any{keyType: typBool, keyDesc: "add_domain, set_domain: true makes this domain its environment's primary, the canonical hostname " +
 				"the environment's redirect domains send visitors to; the previous primary stops being primary and keeps serving. A primary always serves."},
@@ -479,6 +493,7 @@ func schema() map[string]any {
 	}
 	if props, ok := out[keyProps].(map[string]any); ok {
 		captureSchema(props)
+		exportSchema(props)
 		maps.Copy(props, linkfilter.Properties("sites (list)"))
 		// grant and revoke read project as a project's team (#2910).
 		if p, ok := props["project"].(map[string]any); ok {
@@ -602,6 +617,7 @@ func (t *Tool) handlers() map[string]handler {
 	s := t.Service
 	return map[string]handler{
 		CmdCapture:       t.capture,
+		CmdExport:        t.export,
 		CmdBranchCheck:   t.branchCheck,
 		CmdBranchCopy:    t.branchCopy,
 		CmdReleaseBranch: t.releaseBranch,
@@ -893,16 +909,33 @@ func (t *Tool) traffic(ctx context.Context, st *site.Site) *TrafficSummary {
 	return out
 }
 
+// listedRelease is a release as releases lists it, with the environments
+// serving it now (#3091).
+type listedRelease struct {
+	site.Release
+	ServedBy []string `json:"served_by"`
+}
+
+// releases is one page of a site's releases, newest first, each with where it
+// is served now, and how many there are in all (#3091).
 func (t *Tool) releases(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
+	if _, _, err := site.PageReleases(nil, in.Offset, in.Limit); err != nil {
+		return nil, &sitesvc.RefusedError{Msg: err.Error()}
+	}
 	st, err := t.Service.Find(ctx, in.Site)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the caller's message
 	}
-	list, err := t.Service.Store.Releases(ctx, st.ID)
+	all, err := t.Service.Store.Releases(ctx, st.ID)
 	if err != nil {
 		return nil, fmt.Errorf("listing releases: %w", err)
 	}
-	return map[string]any{keySite: st.Name, "releases": list}, nil
+	list, page, _ := site.PageReleases(all, in.Offset, in.Limit)
+	out := make([]listedRelease, 0, len(list))
+	for _, rel := range list {
+		out = append(out, listedRelease{Release: rel, ServedBy: site.ServedBy(st, rel.Number)})
+	}
+	return map[string]any{keySite: st.Name, "releases": out, "total": page.Total, "limit": page.Limit, "offset": page.Offset}, nil
 }
 
 func (t *Tool) deployments(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
@@ -922,7 +955,7 @@ func (t *Tool) deployments(ctx context.Context, _ sitesvc.Actor, in Input) (any,
 // caller who may publish to the site: who may not learns nothing of it, and
 // nothing is read on their behalf.
 func (t *Tool) publish(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
-	if in.Archive != "" || in.Folder != "" || in.FromBucket != nil {
+	if in.Archive != "" || in.Folder != "" || in.FromBucket != nil || namesContentRef(in.Files) {
 		if err := t.Service.MayPublish(ctx, actor, in.Site, in.Environment); err != nil {
 			return nil, err //nolint:wrapcheck // the caller's message
 		}
@@ -941,7 +974,7 @@ func (t *Tool) publish(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 	if in.DryRun {
 		return out, nil
 	}
-	return t.withTypecheck(ctx, out, pub.Release), nil
+	return t.withTypecheck(ctx, withServedFrom(out, fromResources(set.refs), pub.Env), pub.Release), nil
 }
 
 // fileSet is what a publish was handed.
@@ -949,6 +982,8 @@ type fileSet struct {
 	files   []sitesvc.InputFile
 	removed []string
 	source  string
+	// refs is the files read from managed resources (#3095).
+	refs []fileRef
 }
 
 func (t *Tool) filesOf(ctx context.Context, in Input) (*fileSet, error) {
@@ -965,8 +1000,12 @@ func (t *Tool) filesOf(ctx context.Context, in Input) (*fileSet, error) {
 		return t.bucketFiles(ctx, *in.FromBucket)
 	}
 	if in.Archive == "" && in.Folder == "" {
-		files, removed, err := decodeFiles(in.Files)
-		return &fileSet{files: files, removed: removed, source: "files (" + strconv.Itoa(len(in.Files)) + ")"}, err
+		set, err := decodeFiles(in.Files)
+		if err != nil {
+			return nil, err
+		}
+		set.source = "files (" + strconv.Itoa(len(in.Files)) + ")"
+		return set, t.readRefs(ctx, set.files, set.refs)
 	}
 	if t.Sources == nil {
 		return nil, &sitesvc.RefusedError{Msg: "this deployment has no managed resources to publish from"}
@@ -989,31 +1028,53 @@ func (t *Tool) bucketFiles(ctx context.Context, src bucketsource.Source) (*fileS
 	return &fileSet{files: files, source: src.String()}, err //nolint:wrapcheck // the caller's message
 }
 
-// decodeFiles reads a publish's file entries into the files it writes and the
-// paths it removes.
-func decodeFiles(in []File) (files []sitesvc.InputFile, removed []string, err error) {
-	files = make([]sitesvc.InputFile, 0, len(in))
+// decodeFiles reads a publish's file entries into the files it writes, the
+// paths it removes and the files whose bytes a managed resource holds, read
+// later (#3095). Every entry is checked before any resource is read. The
+// set's source is the caller's to name.
+func decodeFiles(in []File) (*fileSet, error) {
+	set := &fileSet{files: make([]sitesvc.InputFile, 0, len(in))}
 	for _, f := range in {
+		if err := checkEntry(f); err != nil {
+			return nil, err
+		}
 		switch {
-		case f.Delete && f.Content != nil:
-			return nil, nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: send content or delete, not both", f.Path)}
 		case f.Delete:
-			removed = append(removed, f.Path)
+			set.removed = append(set.removed, f.Path)
 			continue
-		case f.Content == nil:
-			return nil, nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: content is required unless delete is true", f.Path)}
+		case strings.TrimSpace(f.ContentRef) != "":
+			set.refs = append(set.refs, fileRef{index: len(set.files), path: f.Path, ref: strings.TrimSpace(f.ContentRef)})
+			set.files = append(set.files, sitesvc.InputFile{Path: f.Path})
+			continue
 		}
 		body := []byte(*f.Content)
 		if f.Encoding == "base64" {
 			decoded, err := base64.StdEncoding.DecodeString(*f.Content)
 			if err != nil {
-				return nil, nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: content is not base64", f.Path)}
+				return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: content is not base64", f.Path)}
 			}
 			body = decoded
 		}
-		files = append(files, sitesvc.InputFile{Path: f.Path, Body: body})
+		set.files = append(set.files, sitesvc.InputFile{Path: f.Path, Body: body})
 	}
-	return files, removed, nil
+	return set, nil
+}
+
+// checkEntry refuses a file entry that names more than one of content,
+// content_ref and delete, or none of them.
+func checkEntry(f File) error {
+	ref := strings.TrimSpace(f.ContentRef) != ""
+	switch {
+	case f.Delete && f.Content != nil:
+		return &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: send content or delete, not both", f.Path)}
+	case f.Delete && ref:
+		return &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: send content_ref or delete, not both", f.Path)}
+	case f.Content != nil && ref:
+		return &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: send content or content_ref, not both", f.Path)}
+	case !f.Delete && f.Content == nil && !ref:
+		return &sitesvc.RefusedError{Msg: fmt.Sprintf("file %q: content is required unless delete is true or content_ref names a resource", f.Path)}
+	}
+	return nil
 }
 
 // crawl copies a site and publishes it as a release.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/api/portal/client";
 import type { Site, SiteRelease } from "@/api/portal/hooks/sites";
-import { readSiteFile, useSaveSiteFile } from "@/api/portal/hooks/siteFiles";
+import { readSiteFile, useSaveSiteFile, type SiteContentPages } from "@/api/portal/hooks/siteFiles";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +16,9 @@ import { errorText, when } from "./siteFormat";
 // that stores nothing), and what a refused save turns into on the editor: dev
 // moved on without this file (one click saves on top), someone changed this
 // file (never an overwrite), the render failed (naming file and line), or the
-// person lost access. Nothing is ever merged automatically.
+// person lost access. Nothing is ever merged automatically. On a site with
+// content folders the check renders the environment's records too, and the
+// pages they make get their own line, never counted as removed (#3094).
 
 export type Notice =
   | { kind: "saved"; release: number }
@@ -67,18 +69,14 @@ export function SaveDialog({
   const check = useSaveSiteFile(site.name);
   const [note, setNote] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-  const template = isTemplate(path);
-  const pages = check.data?.outputs_changed;
+  const template = checksPages(site, path, draft);
+  const report = (e: unknown) => void noticeOf(site, path, loaded, e).then((n) => (typeof n === "string" ? setFailure(n) : onRefused(n)));
   useEffect(() => {
     if (!template) return;
     check.mutate(
       { path, content: draft, base: loaded.base, dry_run: true },
       {
-        onError: (e) =>
-          void noticeOf(site, path, loaded, e).then((n) => {
-            if (typeof n === "string") setFailure(n);
-            else onRefused(n);
-          }),
+        onError: report,
       },
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- one dry run when the dialog opens
@@ -88,11 +86,7 @@ export function SaveDialog({
       { path, content: draft, base: loaded.base, note: note.trim() },
       {
         onSuccess: (out) => onSaved(out.release.number),
-        onError: (e) =>
-          void noticeOf(site, path, loaded, e).then((n) => {
-            if (typeof n === "string") setFailure(n);
-            else onRefused(n);
-          }),
+        onError: report,
       },
     );
   };
@@ -108,7 +102,7 @@ export function SaveDialog({
         <div className="min-w-0 space-y-3">
           <p className="text-sm font-medium">Changes</p>
           <EditDiff from={loaded.original} to={draft} />
-          {template && <PagesChange checking={check.isPending} pages={pages} />}
+          {template && <SaveCheck checking={check.isPending} pages={check.data?.outputs_changed} made={check.data?.outputs?.from_content} />}
           <WhatChanged value={note} onChange={setNote} />
           <p className="text-xs text-muted-foreground">
             {save.isPending
@@ -130,6 +124,16 @@ export function SaveDialog({
   );
 }
 
+/** SaveCheck is what the dry run says the save changes: the pages it moves, and the pages the environment makes from content (#3094). */
+function SaveCheck({ checking, pages, made }: { checking: boolean; pages?: number; made?: SiteContentPages }) {
+  return (
+    <>
+      <PagesChange checking={checking} pages={pages} />
+      {!checking && <ContentPages made={made} />}
+    </>
+  );
+}
+
 function PagesChange({ checking, pages }: { checking: boolean; pages?: number }) {
   if (checking || pages === undefined) return <p className="text-sm text-muted-foreground">Checking which pages change…</p>;
   return (
@@ -138,6 +142,74 @@ function PagesChange({ checking, pages }: { checking: boolean; pages?: number })
         {pages.toLocaleString()} {pages === 1 ? "page changes" : "pages change"} when this is saved
       </AlertTitle>
       <AlertDescription>Every page that reads this file. The render was checked without storing anything, and no other page changes.</AlertDescription>
+    </Alert>
+  );
+}
+
+/**
+ * checksPages is whether a save is checked first for the pages it changes: a
+ * layout, include or data file, and on a site with content folders any file
+ * with front matter, which may make pages from the records.
+ */
+export function checksPages(site: Site, path: string, draft: string): boolean {
+  if (isTemplate(path)) return true;
+  return !!site.media?.some((m) => m.content) && /^---\r?\n/.test(draft);
+}
+
+/** The address a page is served at: blog/a/index.html is /blog/a/. */
+function addressOf(path: string): string {
+  return `/${path.replace(/(^|\/)index\.html$/, "$1")}`;
+}
+
+function Mono({ children }: { children: string }) {
+  return <span className="font-mono">{children}</span>;
+}
+
+/** Names joined as a sentence lists them: a, b and c, or a, b and 3 more. */
+function Listed({ names, more = 0 }: { names: string[]; more?: number }) {
+  const last = more > 0 ? names.length : names.length - 1;
+  return (
+    <>
+      {names.map((n, i) => (
+        <span key={n}>
+          {i > 0 && (i === last ? " and " : ", ")}
+          <Mono>{n}</Mono>
+        </span>
+      ))}
+      {more > 0 && ` and ${more.toLocaleString()} more`}
+    </>
+  );
+}
+
+const shownRemoved = 5;
+
+function ContentPages({ made }: { made?: SiteContentPages }) {
+  if (!made) return null;
+  const gone = made.removed.length;
+  const pages = `${made.total.toLocaleString()} ${made.total === 1 ? "page" : "pages"} from content`;
+  const folders = made.collections.length === 1 ? "folder" : "folders";
+  return (
+    <Alert variant={gone ? "warning" : "default"} data-testid="content-pages">
+      <AlertTitle>{gone ? `${pages} · ${gone.toLocaleString()} removed` : pages}</AlertTitle>
+      <AlertDescription>
+        {gone ? (
+          <p>
+            <Listed names={made.removed.slice(0, shownRemoved).map(addressOf)} more={Math.max(0, gone - shownRemoved)} />
+            {gone === 1 ? " is no longer made: its record is gone" : " are no longer made: their records are gone"} from {made.environment}’s{" "}
+            <Listed names={made.collections} /> {folders}.
+          </p>
+        ) : (
+          <p>
+            Made from {made.environment}’s records in the content {folders} <Listed names={made.collections} />
+            {made.templates.length > 0 && (
+              <>
+                , by <Listed names={made.templates} />
+              </>
+            )}
+            . {made.environment} serves them as soon as this is saved.
+          </p>
+        )}
+      </AlertDescription>
     </Alert>
   );
 }

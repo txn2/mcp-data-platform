@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whtable"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 // sourcesPath is the collection route.
@@ -47,6 +48,9 @@ type Service interface {
 	Marks(ctx context.Context, name string) ([]whimap.Mark, error)
 	AttachmentRepair(ctx context.Context, name string) (*whimap.RepairRecord, error)
 	Listener(ctx context.Context, name string) (whpgstate.State, error)
+	Reread(ctx context.Context, name string, req whadmin.RereadRequest) (whimap.Reread, error)
+	LatestReread(ctx context.Context, name string) (*whimap.Reread, error)
+	SourcesHealth(ctx context.Context, source string) ([]whadmin.SourceOverview, error)
 }
 
 // Config carries the service and the parent-owned helpers.
@@ -55,6 +59,8 @@ type Config struct {
 	Service Service
 	// Author resolves the acting admin.
 	Author func(*http.Request) string
+	// Audit records each re-read (#3096); nil records none.
+	Audit middleware.AuditLogger
 }
 
 type handler struct{ cfg Config }
@@ -73,15 +79,23 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	mux.Handle("PUT "+sourcesPath+"/{name}", wrap(http.HandlerFunc(h.update)))
 	mux.Handle("DELETE "+sourcesPath+"/{name}", wrap(http.HandlerFunc(h.remove)))
 	mux.Handle("POST "+sourcesPath+"/{name}/sync-partitions", wrap(http.HandlerFunc(h.syncPartitions)))
+	mux.Handle("POST "+sourcesPath+"/{name}/reread", wrap(http.HandlerFunc(h.reread)))
 }
 
-// decode reads a JSON body, refusing unknown fields and trailing data.
+// decode reads a source's JSON body, refusing unknown fields and trailing
+// data.
 func decode(w http.ResponseWriter, r *http.Request, dst any) error {
+	return decodeAs(w, r, dst, "source")
+}
+
+// decodeAs reads a JSON body that is a what, refusing unknown fields and
+// trailing data.
+func decodeAs(w http.ResponseWriter, r *http.Request, dst any, what string) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("the body is not a valid source: %w", err)
+		return fmt.Errorf("the body is not a valid %s: %w", what, err)
 	}
 	if dec.More() {
 		return errors.New("the body holds more than one JSON value")
@@ -116,7 +130,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/admin/webhooks/sources/{name}.
 //
 // @Summary      Get a webhook source
-// @Description  Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies).
+// @Description  Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies). A mailbox source also has each folder's watermark and counts (`imap`), its attachment repair, and its latest re-read of a folder (`reread`, #3096) with its state and counts by reason.
 // @Tags         Webhooks
 // @Produce      json
 // @Param        name  path  string  true  "Source name"
@@ -138,6 +152,10 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if detail.AttachmentRepair, err = h.cfg.Service.AttachmentRepair(r.Context(), src.Name); err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		if detail.Reread, err = h.cfg.Service.LatestReread(r.Context(), src.Name); err != nil {
 			writeServiceError(w, err)
 			return
 		}

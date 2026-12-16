@@ -7,6 +7,7 @@ import {
   type ProjectField,
   type ProjectFieldType,
 } from "@/api/portal/hooks/projects";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,9 +77,9 @@ const toDraft = (f: ProjectField): Draft => ({
 export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
   const { data, isLoading } = useProjectFields();
   const save = useSaveProjectField();
-  const remove = useDeleteProjectField();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<ProjectField | null>(null);
   const fail = (e: unknown) =>
     setFailure(errorText(e, "The field could not be saved"));
 
@@ -126,7 +127,12 @@ export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
             fields={data?.fields ?? []}
             isReadOnly={isReadOnly}
             onEdit={(f) => setDraft(toDraft(f))}
-            onDelete={(f) => remove.mutate(f.id, { onError: fail })}
+            onDelete={setDeleting}
+          />
+          <DeleteFieldDialog
+            field={deleting}
+            onClose={() => setDeleting(null)}
+            onError={fail}
           />
           {draft && (
             <FieldForm
@@ -148,6 +154,49 @@ export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
   );
 }
 
+/** DeleteFieldDialog asks before a field is deleted, naming how many projects lose a value (#3097). */
+function DeleteFieldDialog({
+  field,
+  onClose,
+  onError,
+}: {
+  field: ProjectField | null;
+  onClose: () => void;
+  onError: (e: unknown) => void;
+}) {
+  const remove = useDeleteProjectField();
+  return (
+    <ConfirmDialog
+      open={!!field}
+      onOpenChange={(o) => !o && onClose()}
+      title={`Delete ${field?.label ?? ""}?`}
+      description={field ? usesText(field) : ""}
+      confirmLabel="Delete field"
+      destructive
+      loading={remove.isPending}
+      onConfirm={() => {
+        if (!field) return;
+        remove.mutate(field.id, {
+          onSuccess: onClose,
+          onError: (e) => {
+            onClose();
+            onError(e);
+          },
+        });
+      }}
+    />
+  );
+}
+
+/** usesText says what deleting a field removes: the values projects hold for it (#3097). */
+export function usesText(f: ProjectField): string {
+  const n = f.uses;
+  if (n === undefined) return `Deleting ${f.label} removes the value every project holds for it.`;
+  if (n === 0) return `No project has a value for ${f.label}.`;
+  const who = n === 1 ? "1 project has" : `${n.toLocaleString()} projects have`;
+  return `${who} a value for ${f.label}. Deleting it removes ${n === 1 ? "that value" : "those values"}.`;
+}
+
 function FieldsTable({
   fields,
   isReadOnly,
@@ -167,6 +216,8 @@ function FieldsTable({
       </p>
     );
   }
+  // An administrator's list carries each field's count of projects.
+  const counted = fields.some((f) => f.uses !== undefined);
   return (
     <Table>
       <TableHeader>
@@ -175,6 +226,7 @@ function FieldsTable({
           <TableHead>Type</TableHead>
           <TableHead>Who sees it</TableHead>
           <TableHead>Required</TableHead>
+          {counted && <TableHead className="text-right">Projects</TableHead>}
           {!isReadOnly && (
             <TableHead>
               <span className="sr-only">Actions</span>
@@ -198,6 +250,11 @@ function FieldsTable({
               {f.visibility === "leads" ? "Leads" : "The team"}
             </TableCell>
             <TableCell>{f.required ? "Yes" : "No"}</TableCell>
+            {counted && (
+              <TableCell className="text-right tabular-nums">
+                {(f.uses ?? 0).toLocaleString()}
+              </TableCell>
+            )}
             {!isReadOnly && (
               <TableCell className="text-right">
                 <Button variant="ghost" size="sm" onClick={() => onEdit(f)}>

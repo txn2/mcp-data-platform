@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { MODE_LABELS, senderURL, WEBHOOK_PRESETS, windowLength } from "./webhookForm";
 import { DatabaseSection } from "./DatabaseSection";
 import { MailboxSection } from "./MailboxSection";
+import { RereadAction, RereadCard } from "./RereadFolder";
 import { FormSourceSection } from "./FormSourceSection";
 import { RejectionsTable } from "./RejectionsTable";
 import { OUTCOMES, formatMs } from "./webhookOverview";
@@ -69,6 +70,7 @@ export function WebhookDetailPage({
         }
         actions={
           <>
+            <RereadAction source={source} />
             <Button
               type="button"
               variant="outline"
@@ -163,6 +165,7 @@ function SourceSections({ detail }: { detail: WebhookSourceDetail }) {
           lastFiledAt={status.last_segment_at}
           repair={detail.attachment_repair}
         />
+        <RereadCard reread={detail.reread} />
         <StorageSection source={source} status={status} />
       </>
     );

@@ -2,12 +2,15 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import { RESOURCE_POSITIONING } from "@/lib/positioning";
+import type { ZipControls } from "./useZipDownload";
+import { ZipDownloadButton } from "./ZipControls";
 import { displayPath, libraryCopy, ownFolderReadOnly, UPLOADS_OFF, type ResourceRoot } from "../scopes";
 import { plural, type Entry } from "./model";
 
-/** Add to project, Move to, Tag and Delete over the selection, shown only while there is one. */
+/** Add to project, Download, Move to, Tag and Delete over the selection, shown only while there is one. */
 export function SelectionBar({
   count,
+  zip,
   canAct,
   canMove,
   onMove,
@@ -17,6 +20,8 @@ export function SelectionBar({
   onProject,
 }: {
   count: number;
+  /** Download of the selection as one zip (#3089), offered for two or more items. */
+  zip?: ZipControls;
   canAct: boolean;
   /** A move names a folder of the library in view, so a hit from another library has none. */
   canMove: boolean;
@@ -43,6 +48,7 @@ export function SelectionBar({
           Add to project...
         </Button>
       )}
+      {zip && count > 1 && <ZipDownloadButton zip={zip} />}
       {canAct && (
         <>
           {canMove && (

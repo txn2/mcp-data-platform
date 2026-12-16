@@ -132,6 +132,25 @@ func (s *Service) Overview(ctx context.Context, source string, span Span) (Overv
 	return out, nil
 }
 
+// SourcesHealth reads every source's health, or the source named when source
+// is not empty, ordered by name, from the window aggregates alone: no request
+// counts, series, rejections, spools or telemetry are read (#3098). Each
+// source's health is the one Overview reports. A source named that does not
+// exist is ErrNotFound.
+func (s *Service) SourcesHealth(ctx context.Context, source string) ([]SourceOverview, error) {
+	list, err := s.sourcesNamed(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	now := s.deps.Now().UTC()
+	summaries, err := s.deps.Windows.Health(ctx, source, now)
+	if err != nil {
+		return nil, fmt.Errorf("reading webhook source health: %w", err)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	return sourceOverviews(list, summaries, now), nil
+}
+
 // sourcesNamed is every source, or the source named when source is not
 // empty; a source named that does not exist is ErrNotFound.
 func (s *Service) sourcesNamed(ctx context.Context, source string) ([]whsource.Source, error) {

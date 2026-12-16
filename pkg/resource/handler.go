@@ -134,6 +134,11 @@ type Deps struct {
 	// kind expires names (single_download or 6h; empty is single_download).
 	// Nil on a deployment that cannot sign or name one, which answers 503.
 	DownloadLink func(res *Resource, expires string) (url string, expiresAt time.Time, err error)
+	// ZipLink mints one link to a zip of several files (#3089), the portal's
+	// Download and Copy link for a selection: named name, with each file's
+	// entry its path below folder's path in the folder library, and kept
+	// with by, who minted it. Nil answers 503, as DownloadLink's absence does.
+	ZipLink func(ctx context.Context, by, name string, folder ScopeFilter, path string, files []*Resource, expires string) (url string, expiresAt time.Time, err error)
 }
 
 // ClaimsExtractor extracts resource Claims from an HTTP request.
@@ -235,6 +240,7 @@ func (h *Handler) registerRoutesOn(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/resources/folders/description", h.handleFolderDescription)
 	mux.HandleFunc("PUT /api/v1/resources/folders/description", h.handleFolderDescribe)
 	mux.HandleFunc("GET /api/v1/resources/people", h.handlePeople)
+	mux.HandleFunc("POST /api/v1/resources/zip-links", h.handleZipLink)
 	mux.HandleFunc("GET /api/v1/resources/folder-grants/mine", h.handleMyGrants)
 	mux.HandleFunc("GET /api/v1/resources", h.handleList)
 	mux.HandleFunc("GET /api/v1/resources/{id}", h.handleGet)

@@ -114,6 +114,9 @@ func newEditServer(t *testing.T, user *access.User, event *threads.ThreadEvent) 
 	shares := &mockShareStore{listByAsset: []portaldomain.Share{
 		{ID: "s1", AssetID: "asset_1", SharedWithEmail: authorAddr, Permission: portaldomain.PermissionViewer},
 		{ID: "s2", AssetID: "asset_1", SharedWithEmail: "other@example.com", Permission: portaldomain.PermissionViewer},
+		// An administrator opens the asset, and so its thread, only by a
+		// grant, as the portal's asset page does (#3100).
+		{ID: "s3", AssetID: "asset_1", SharedWithEmail: "root@example.com", Permission: portaldomain.PermissionViewer},
 	}}
 	return newTestServer(Config{
 		Assets: assets, Shares: shares, Threads: f.store,

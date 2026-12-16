@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/branchhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/exporthttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
@@ -92,6 +93,7 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+pathSite, a.remove)
 	mux.HandleFunc("GET "+pathSite+"/releases", a.releases)
 	mux.HandleFunc("GET "+pathSite+"/releases/{number}", a.release)
+	exporthttp.Register(mux, exporthttp.Deps{Exports: func() exporthttp.Exporter { return exporthttp.Of(a.d.Runtime.Exports) }, Who: a.teamCaller, Fail: fail})
 	typecheckhttp.Register(mux, typecheckhttp.Deps{Site: a.typecheckSite, Queue: a.d.Runtime.Typechecks, Releases: a.svc(), Fail: fail})
 	capturehttp.Register(mux, capturehttp.Deps{Capturer: a.d.Runtime.Captures, Fail: fail, Who: a.actorOf})
 	if b := a.d.Runtime.Branches; b != nil {
@@ -365,7 +367,7 @@ func (s envScope) releaseView(st *site.Site, rel site.Release, kept []string) Re
 	if !s.manage {
 		rel.Source = ""
 	}
-	return ReleaseView{Release: rel, ServedIn: s.names(servedIn(st, rel.Number)), KeptBy: s.names(kept)}
+	return ReleaseView{Release: rel, ServedIn: s.names(site.ServedBy(st, rel.Number)), KeptBy: s.names(kept)}
 }
 
 // scopedSite is a site a request names and what the caller may know of its
@@ -757,11 +759,14 @@ func (a *portalAPI) remove(w http.ResponseWriter, r *http.Request) {
 // releases handles GET /api/v1/portal/sites/{site}/releases.
 //
 // @Summary      List a site's releases
-// @Description  Newest first, each with the environments serving it and what keeps it from the next cleanup. Someone who does not manage the site sees only the environments they can open, and no release's source.
+// @Description  One page of the site's releases, newest first, each with the environments serving it and what keeps it from the next cleanup, and how many releases match in all (#3091). Someone who does not manage the site sees only the environments they can open, and no release's source.
 // @Tags         Sites
 // @Produce      json
-// @Param        site  path      string  true   "Site name or id"
-// @Param        find  query     string  false  "Only the releases whose note, or a path of a file the release wrote, holds this text, ignoring case (at most 200 characters)"
+// @Param        site         path      string  true   "Site name or id"
+// @Param        find         query     string  false  "Only the releases whose note, or a path of a file the release wrote, holds this text, ignoring case (at most 200 characters)"
+// @Param        environment  query     string  false  "Only the releases this environment has served"
+// @Param        limit        query     int     false  "How many releases to answer, 0 to 200 (0 or none is 20)"
+// @Param        offset       query     int     false  "How many matching releases to skip, newest first"
 // @Success      200   {object}  ReleaseList
 // @Failure      400   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
@@ -769,29 +774,40 @@ func (a *portalAPI) remove(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/sites/{site}/releases [get]
 func (a *portalAPI) releases(w http.ResponseWriter, r *http.Request) {
+	offset, limit, err := site.ParseReleasePage(r.URL.Query().Get("offset"), r.URL.Query().Get("limit"))
+	if err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	ss, r, ok := a.siteAndScope(w, r)
 	if !ok {
 		return
 	}
-	rels, err := a.svc().Store.Releases(r.Context(), ss.ID)
+	rels, err := a.matchingReleases(r, ss)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	if rels, err = site.FindReleases(r.Context(), a.svc().Store, ss.ID, r.URL.Query().Get("find"), rels); err != nil {
-		fail(w, r, err)
-		return
-	}
+	rels, page, _ := site.PageReleases(rels, offset, limit)
 	kept, err := a.keptBy(r, ss.ID)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	out := ReleaseList{Releases: make([]ReleaseView, 0, len(rels))}
+	out := ReleaseList{Releases: make([]ReleaseView, 0, len(rels)), Total: page.Total, Limit: page.Limit, Offset: page.Offset}
 	for _, rel := range rels {
 		out.Releases = append(out.Releases, ss.scope.releaseView(ss.Site, rel, kept[rel.Number]))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// matchingReleases is the releases the request's find and environment keep.
+func (a *portalAPI) matchingReleases(r *http.Request, ss *scopedSite) ([]site.Release, error) {
+	env, _ := site.CanonicalEnvironment(r.URL.Query().Get("environment"))
+	if env != "" && (ss.Environment(env) == nil || !ss.scope.sees(env)) {
+		return nil, site.ErrNoEnvironment
+	}
+	return site.MatchingReleases(r.Context(), a.svc().Store, ss.ID, r.URL.Query().Get("find"), env) //nolint:wrapcheck // the store's own sentence
 }
 
 // keptBy is what keeps each of the site's releases; none where the deployment
@@ -801,16 +817,6 @@ func (a *portalAPI) keptBy(r *http.Request, siteID string) (map[int][]string, er
 		return map[int][]string{}, nil
 	}
 	return a.d.Runtime.Store.KeptBy(r.Context(), siteID) //nolint:wrapcheck // the store's own sentence
-}
-
-func servedIn(st *site.Site, number int) []string {
-	out := []string{}
-	for _, e := range st.Environments {
-		if e.Release == number {
-			out = append(out, e.Name)
-		}
-	}
-	return out
 }
 
 // release handles GET /api/v1/portal/sites/{site}/releases/{number}.

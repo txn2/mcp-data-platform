@@ -18,6 +18,22 @@ type fakeMailbox struct {
 	refuse  error
 	marks   []whimap.Mark
 	repair  *whimap.RepairRecord
+	started []whimap.Reread
+	running error
+	latest  *whimap.Reread
+}
+
+func (f *fakeMailbox) StartReread(_ context.Context, r whimap.Reread) (whimap.Reread, error) {
+	if f.running != nil {
+		return whimap.Reread{}, f.running
+	}
+	f.started = append(f.started, r)
+	r.State = whimap.RereadWaiting
+	return r, nil
+}
+
+func (f *fakeMailbox) LatestReread(context.Context, string) (*whimap.Reread, error) {
+	return f.latest, nil
 }
 
 func (f *fakeMailbox) Check(_ context.Context, src whsource.Source) error {

@@ -1,6 +1,7 @@
 package sitetree
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -25,6 +26,26 @@ func TestNewOutputs_IsBounded(t *testing.T) {
 	assert.NotNil(t, none.Added)
 	assert.NotNil(t, none.Changed)
 	assert.NotNil(t, none.Removed)
+	assert.False(t, none.Truncated)
+}
+
+// #3094: the pages made from content are counted in full and listed up to the
+// limit, and an empty list is [] in JSON.
+func TestNewContentPages(t *testing.T) {
+	pages := make([]string, 0, MaxOutputs+3)
+	for i := range MaxOutputs + 3 {
+		pages = append(pages, fmt.Sprintf("blog/p%d/index.html", i))
+	}
+	got := NewContentPages("dev", []string{"posts"}, []string{"post.html"}, pages, []string{"blog/gone/index.html"})
+	assert.Equal(t, MaxOutputs+3, got.Total)
+	assert.Len(t, got.Pages, MaxOutputs)
+	assert.Equal(t, []string{"blog/gone/index.html"}, got.Removed)
+	assert.True(t, got.Truncated)
+
+	none := NewContentPages("dev", nil, nil, nil, nil)
+	raw, err := json.Marshal(none)
+	assert.NoError(t, err)
+	assert.JSONEq(t, `{"environment":"dev","collections":[],"templates":[],"pages":[],"total":0,"removed":[]}`, string(raw))
 	assert.False(t, none.Truncated)
 }
 
@@ -60,4 +81,37 @@ func TestDeltaIsWhatATreeChanges(t *testing.T) {
 	assert.Empty(t, changed)
 	assert.NotNil(t, changed, "no change is [], never null")
 	assert.Empty(t, removed)
+}
+
+// #3094: a dry run on a site with content folders lists the pages made from
+// content apart, never as removed, and counts only the release's own pages; a
+// page made from content now whose record is gone is removed and named so.
+func TestDryRun_ListsContentPagesApart(t *testing.T) {
+	file := func(p, sum string) site.File { return site.File{Path: p, SHA256: sum} }
+	release := []site.File{file("about.html", "1"), file("blog/a/index.html", "static"), file("blog/b/index.html", "static")}
+
+	n, out := DryRun("dev", release, release[:1], nil)
+	assert.Equal(t, 2, n, "with no content render, as before")
+	assert.Equal(t, []string{"blog/a/index.html", "blog/b/index.html"}, out.Removed)
+	assert.Nil(t, out.FromContent)
+
+	made := &ContentPreview{
+		Files: []site.File{file("about.html", "1"), file("blog/a/index.html", "rec"), file("blog/b/index.html", "rec")},
+		Pages: []string{"blog/a/index.html", "blog/b/index.html"}, Collections: []string{"posts"}, Templates: []string{"post.html"},
+	}
+	n, out = DryRun("dev", release, release[:1], made)
+	assert.Zero(t, n)
+	assert.Empty(t, out.Removed)
+	assert.Empty(t, out.Changed)
+	assert.Equal(t, &ContentPages{
+		Environment: "dev", Collections: []string{"posts"}, Templates: []string{"post.html"},
+		Pages: []string{"blog/a/index.html", "blog/b/index.html"}, Total: 2, Removed: []string{},
+	}, out.FromContent)
+
+	made.Served = []site.File{file("about.html", "1"), file("contact.html", "2"), file("blog/a/index.html", "rec"), file("blog/b/index.html", "rec"), file("blog/old/index.html", "rec")}
+	made.WasContent = []string{"blog/a/index.html", "blog/b/index.html", "blog/old/index.html"}
+	n, out = DryRun("dev", release, release[:1], made)
+	assert.Equal(t, 1, n, "contact.html, the release's own")
+	assert.Equal(t, []string{"blog/old/index.html", "contact.html"}, out.Removed)
+	assert.Equal(t, []string{"blog/old/index.html"}, out.FromContent.Removed)
 }

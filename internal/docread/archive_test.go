@@ -255,3 +255,22 @@ func incompressibleText(n int) string {
 	}
 	return string(out)
 }
+
+// A zip is a document when it carries an Office Open XML or OpenDocument part,
+// and an archive of files otherwise (#3092).
+func TestIsDocumentPackage(t *testing.T) {
+	for name, tt := range map[string]struct {
+		body []byte
+		want bool
+	}{
+		"a presentation":   {pptx(t), true},
+		"an OpenDocument":  {zipOf(t, [2]string{"mimetype", "application/vnd.oasis.opendocument.text"}, [2]string{"content.xml", "<c/>"}), true},
+		"a zip of files":   {zipOf(t, [2]string{"site/index.html", "<p>hi</p>"}), false},
+		"not a zip":        {[]byte("hello"), false},
+		"a zip that fails": {[]byte("PK\x03\x04broken"), false},
+	} {
+		if got := docread.IsDocumentPackage(tt.body); got != tt.want {
+			t.Errorf("%s: IsDocumentPackage = %v; want %v", name, got, tt.want)
+		}
+	}
+}

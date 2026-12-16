@@ -11,7 +11,9 @@
 // The link is the asset content URL's token (internal/portal/contenturl,
 // #1848) under a key of its own, so a token minted for one is never valid as
 // the other, every replica verifies what any replica minted, and nothing is
-// stored.
+// stored. A zip link to several files (#3089) is the same token over the id
+// of a row in resource_zip_links that holds its files, so its URL is as short
+// for a thousand files as for one.
 package resourcedownload
 
 import (
@@ -84,12 +86,17 @@ type Uses interface {
 
 // Service mints links and serves the files they name.
 type Service struct {
-	key     []byte
+	key []byte
+	// zipKey signs zip links (#3089), so a zip token is never valid as a
+	// single file's and the other way round.
+	zipKey  []byte
 	base    string
 	store   Store
 	objects resource.S3Client
 	bucket  string
 	uses    Uses
+	// zips keeps the files each zip link holds; nil mints no zip links.
+	zips ZipLinks
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -105,6 +112,8 @@ type Options struct {
 	Bucket  string
 	// Uses records single downloads (NewUses).
 	Uses Uses
+	// ZipLinks keeps the files of each zip link (NewZipLinks, #3089).
+	ZipLinks ZipLinks
 }
 
 // New is the service o describes, nil when it has no signing key, public
@@ -116,7 +125,8 @@ func New(o Options) *Service {
 		return nil
 	}
 	return &Service{
-		key: shareguest.DeriveKey(o.Master, KeyLabel), base: base, store: o.Store, objects: o.Objects, bucket: o.Bucket, uses: o.Uses,
+		key: shareguest.DeriveKey(o.Master, KeyLabel), zipKey: shareguest.DeriveKey(o.Master, ZipKeyLabel),
+		base: base, store: o.Store, objects: o.Objects, bucket: o.Bucket, uses: o.Uses, zips: o.ZipLinks,
 	}
 }
 
@@ -164,6 +174,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 		return
 	}
 	mux.HandleFunc(Route, s.serve)
+	mux.HandleFunc(ZipRoute, s.serveZip)
 }
 
 // serve answers GET /api/v1/resources/downloads/{token}/{filename}.

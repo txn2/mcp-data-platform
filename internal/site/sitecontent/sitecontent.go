@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 )
 
 const (
@@ -247,34 +248,81 @@ func checkSize(recs map[string]record) error {
 // already known not to render stays at its last good version; any other that
 // fails refuses the move.
 func (r *Renderer) Prepare(ctx context.Context, st *site.Site, env string, t sitesvc.ReleaseTrees) (site.Rendering, error) {
-	f, err := r.list(ctx, st.ID, env)
-	if err != nil || !f.content {
+	m, err := r.renderMove(ctx, st.ID, env, t, false)
+	if err != nil || m == nil {
 		return site.Rendering{}, err
 	}
-	if f.conflict != nil {
-		return site.Rendering{}, named(f.conflict)
-	}
-	cur, err := r.served(ctx, st.ID, env)
-	if err != nil {
-		return site.Rendering{}, err
-	}
-	good, failed, err := r.toMove(ctx, f, cur.state)
-	if err != nil {
-		return site.Rendering{}, err
-	}
-	job := newJob(r, st.ID, t, cur, f)
-	if !job.active() {
-		return site.Rendering{}, nil
-	}
-	res, err := job.move(ctx, good)
-	if err != nil {
-		return site.Rendering{}, err
-	}
-	out, err := r.save(ctx, job, res, good, retried(failed, job.release != cur.Release))
-	if len(failed) > 0 && job.release != cur.Release {
+	again := m.job.release != m.cur.Release
+	out, err := r.save(ctx, m.job, m.res, m.good, retried(m.failed, again))
+	if len(m.failed) > 0 && again {
 		out.Stamp = "" // so the loop tries them
 	}
 	return out, err
+}
+
+// Preview renders a release for an environment as Prepare does and stores
+// nothing: what a publish's dry run reports (#3094). It is nil for an
+// environment whose folders hold no content, or a release with nothing to
+// render.
+func (r *Renderer) Preview(ctx context.Context, st *site.Site, env string, t sitesvc.ReleaseTrees) (*sitetree.ContentPreview, error) {
+	m, err := r.renderMove(ctx, st.ID, env, t, true)
+	if bad, ok := errors.AsType[*siterender.RenderError](err); ok {
+		return nil, &sitesvc.RefusedError{Err: bad, Msg: fmt.Sprintf("the release does not render with the content of %s: %s", env, bad.Error())}
+	}
+	if err != nil || m == nil {
+		return nil, err
+	}
+	collections := collectionsOf(m.good)
+	out := &sitetree.ContentPreview{Files: m.res.files}
+	out.Pages, out.Templates = contentOutputs(m.res.index, collections)
+	if m.cur.id != "" {
+		had := collectionsOf(m.cur.Records)
+		out.Served = m.cur.files
+		out.WasContent, _ = contentOutputs(m.cur.Index, had)
+		maps.Copy(collections, had)
+	}
+	out.Collections = slices.Sorted(maps.Keys(collections))
+	return out, nil
+}
+
+// moving is a release rendered for an environment about to serve it.
+type moving struct {
+	job    *job
+	cur    *current
+	res    *result
+	good   map[string]record
+	failed map[string]failure
+}
+
+// renderMove renders a release with an environment's records, storing
+// nothing when dry; nil when the environment's folders hold no content or the
+// release has nothing to render.
+func (r *Renderer) renderMove(ctx context.Context, siteID, env string, t sitesvc.ReleaseTrees, dry bool) (*moving, error) {
+	f, err := r.list(ctx, siteID, env)
+	if err != nil || !f.content {
+		return nil, err
+	}
+	if f.conflict != nil {
+		return nil, named(f.conflict)
+	}
+	cur, err := r.served(ctx, siteID, env)
+	if err != nil {
+		return nil, err
+	}
+	good, failed, err := r.toMove(ctx, f, cur.state)
+	if err != nil {
+		return nil, err
+	}
+	job := newJob(r, siteID, t, cur, f)
+	job.dry = dry
+	if !job.active() {
+		return nil, nil //nolint:nilnil // nothing to render
+	}
+	res, err := job.move(ctx, good)
+	if err != nil {
+		return nil, err
+	}
+	return &moving{job: job, cur: cur, res: res, good: good, failed: failed}, nil
 }
 
 // Collections names the content collections an environment's folders hold,

@@ -164,7 +164,14 @@ func TestIssue2371_EveryTargetTakesAThread(t *testing.T) {
 		tc.args["body"] = "acc-2371 on a " + tc.target
 		tc.args["anchor"] = `{"line": 3}`
 		thread := issue2371Create(t, owner, tc.args)
-		shown := issue2371Thread(t, admin, thread["id"].(string))
+		// A thread is read by whoever may open what it is on (#3100): the
+		// owner's unshared collection is not the administrator's to open, so
+		// its author reads it.
+		reader := admin
+		if tc.target == "collection" {
+			reader = owner
+		}
+		shown := issue2371Thread(t, reader, thread["id"].(string))
 		if shown["target_type"] != tc.target || shown["author_email"] != "asset.owner@example.com" {
 			t.Errorf("%s: the portal shows %v", tc.target, shown)
 		}

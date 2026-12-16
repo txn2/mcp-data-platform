@@ -169,6 +169,8 @@ func (h *Handle) bindContentFiles() {
 	h.toolkit.SetContentFiles(func(ctx context.Context, ref string, limit int64) (string, error) {
 		return h.sources.Source(ctx, ref, resourcewrite.CallerClaims(ctx), limit)
 	})
+	// manage_asset's content actions on a resource read its text here (#3088).
+	h.toolkit.SetResourceTexts(h.sources)
 }
 
 // bindUploadLinks gives manage_resource action=upload_link its issuer and the

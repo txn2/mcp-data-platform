@@ -285,7 +285,10 @@ export const projectHandlers = [
     const p = get(params.id)?.pages.find((x) => x.id === params.page);
     return p ? HttpResponse.json(p) : HttpResponse.json({ detail: "no such page in this project" }, { status: 404 });
   }),
-  http.get(`${PORTAL}/project-fields`, () => HttpResponse.json({ fields })),
+  // An administrator's list carries each field's count of projects holding a value (#3097).
+  http.get(`${PORTAL}/project-fields`, () =>
+    HttpResponse.json({ fields: fields.map((f) => ({ ...f, uses: [...store.values()].filter((s) => (s.values[f.id] ?? "") !== "").length })) }),
+  ),
   http.get(`${PORTAL}/item-projects`, ({ request }) => {
     const q = new URL(request.url).searchParams;
     const many = q.get("items");

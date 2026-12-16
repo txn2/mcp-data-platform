@@ -40,12 +40,17 @@ func (u userRows) List(context.Context, user.Filter) ([]user.User, int, error) {
 type noShares struct {
 	portal.ShareStore
 	with []string
+	// persona is a persona the asset is shared with, when set.
+	persona string
 }
 
 func (n noShares) ListByAsset(_ context.Context, id string) ([]portaldomain.Share, error) {
 	out := make([]portaldomain.Share, 0, len(n.with))
 	for _, email := range n.with {
 		out = append(out, portaldomain.Share{ID: "s", AssetID: id, SharedWithEmail: email, Permission: portaldomain.PermissionViewer})
+	}
+	if n.persona != "" {
+		out = append(out, portaldomain.Share{ID: "p", AssetID: id, SharedWithPersona: n.persona, Permission: portaldomain.PermissionViewer})
 	}
 	return out, nil
 }
@@ -113,15 +118,16 @@ func TestDirectory_PeopleAsTheySignIn(t *testing.T) {
 }
 
 // Who can open an asset is decided as if each person signed in now: the
-// owner, an administrator by an assigned persona, and nobody without a share
-// or an account.
+// owner, and nobody without a share or an account. An administrator by an
+// assigned persona holds no grant, and the portal refuses them the asset, so
+// they cannot open it either (#3100); a share to that persona opens it.
 func TestCanOpen_AsThePersonWouldSignIn(t *testing.T) {
 	deps := peopleDeps(t)
 	open := canOpenOf(deps, directoryOf(deps))
 	require.NotNil(t, open)
 	for email, want := range map[string]bool{
 		"owner@example.com": true,
-		"sam@example.com":   true,
+		"sam@example.com":   false,
 		"dana@example.com":  false,
 		"left@example.com":  false,
 		"who@example.com":   false,
@@ -132,6 +138,10 @@ func TestCanOpen_AsThePersonWouldSignIn(t *testing.T) {
 	open = canOpenOf(deps, directoryOf(deps))
 	assert.True(t, open(context.Background(), "dana@example.com", "a1"), "a share opens it")
 	assert.False(t, open(context.Background(), "left@example.com", "a1"), "a share does not, for someone set to No access")
+	deps.Shares = noShares{persona: "admin"}
+	open = canOpenOf(deps, directoryOf(deps))
+	assert.True(t, open(context.Background(), "sam@example.com", "a1"), "a share to the persona assigned to them opens it")
+	assert.False(t, open(context.Background(), "dana@example.com", "a1"), "and not for someone of another persona")
 	assert.Nil(t, canOpenOf(Deps{}, nil))
 	deps.Personas = nil
 	assert.True(t, canOpenOf(deps, directoryOf(deps))(context.Background(), "owner@example.com", "a1"))

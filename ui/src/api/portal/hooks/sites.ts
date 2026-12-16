@@ -8,6 +8,8 @@ import type { EnvironmentStatus, PartWarning } from "./siteOps";
 import type { SiteBranch } from "./siteBranches";
 import type { SiteDomain } from "./siteDomainTypes";
 import type { Routing } from "./siteRouting";
+import { releaseQueryString } from "./siteReleaseTypes";
+import type { ReleaseQuery, SiteComparison, SiteDeployment, SiteReleaseDetail, SiteReleasePage } from "./siteReleaseTypes";
 
 // Sites (#2559, #2604, #2617, #2619): agents and the people who manage a site
 // work in dev; people use the environments a release was promoted to, one step
@@ -154,79 +156,6 @@ export interface SiteList {
   admin: boolean;
 }
 
-export interface SiteRedirect {
-  from: string;
-  to: string;
-  status: number;
-}
-
-export interface SiteRelease {
-  id: string;
-  number: number;
-  source: string;
-  note: string;
-  file_count: number;
-  total_bytes: number;
-  redirects: SiteRedirect[];
-  created_by: string;
-  created_at: string;
-  served_in: string[];
-  /** The release this one was derived from, 0 or absent for a whole file set. */
-  base?: number;
-  /** True once the daily cleanup removed its files (#2602); it stays listed as history. */
-  pruned?: boolean;
-  pruned_at?: string;
-  /**
-   * What keeps it: environment names whose limit keeps it, "application <name>"
-   * for an application release pinning it, "approval" for a pending request.
-   * Empty for a removed release and for one the next cleanup removes.
-   */
-  kept_by: string[];
-  /** What it changed from the release numbered before it (#2895); absent when that release's files were removed first. */
-  changes?: { added: number; changed: number; removed: number; size_change: number };
-}
-
-export interface SiteFile {
-  path: string;
-  sha256?: string;
-  content_type: string;
-  size: number;
-  gzip_size?: number;
-  brotli_size?: number;
-}
-
-/** One release with its files and every move that put it into an environment or took it out, newest first (#2895). */
-export type SiteReleaseDetail = SiteRelease & { files: SiteFile[]; deployments: SiteDeployment[]; warnings?: SiteWarning[] };
-
-/** Something a release's source holds or reads to no effect (#2960). */
-export interface SiteWarning {
-  file: string;
-  line?: number;
-  message: string;
-}
-
-export interface SiteComparison {
-  from: number;
-  to: number;
-  changed: string[];
-  added: string[];
-  removed: string[];
-  redirects_added: SiteRedirect[];
-  redirects_removed: SiteRedirect[];
-}
-
-export interface SiteDeployment {
-  environment: string;
-  action: string;
-  from_release: number;
-  to_release: number;
-  actor: string;
-  /** What a status change said, or a rename's old name; whose decision moved it (#2643); a removed environment's (#2630). */
-  detail?: string;
-  decided_by?: "elicitation" | "approval" | "environment_setting";
-  removed?: boolean;
-  created_at: string;
-}
 
 export interface SiteSkipped {
   address: string;
@@ -300,11 +229,12 @@ export function useSite(site: string, enabled = true) {
   return useQuery({ queryKey: [...keys.site(site), "detail"], enabled, queryFn: () => apiFetch<Site>(one(site)) });
 }
 
-/** A site's releases, newest first; find keeps those whose note or a file the release wrote holds it (#2895). */
-export function useSiteReleases(site: string, find = "") {
-  const q = find ? `?find=${encodeURIComponent(find)}` : "";
-  const queryFn = () => apiFetch<{ releases: SiteRelease[] }>(`${one(site)}/releases${q}`);
-  return useQuery({ queryKey: [...keys.site(site), "releases", find], queryFn, placeholderData: (prev) => prev });
+
+/** One page of a site's releases, newest first, read from the server (#3091). */
+export function useSiteReleases(site: string, query: ReleaseQuery = {}) {
+  const { find = "", environment = "", offset = 0, limit = 0 } = query;
+  const queryFn = () => apiFetch<SiteReleasePage>(`${one(site)}/releases${releaseQueryString(query)}`);
+  return useQuery({ queryKey: [...keys.site(site), "releases", find, environment, offset, limit], queryFn, placeholderData: (prev) => prev });
 }
 
 export function useSiteRelease(site: string, number: number, enabled = true) {
@@ -424,6 +354,35 @@ export function usePublishSite(site: string) {
   return useMutation({
     mutationFn: (b: PublishBody) => apiFetch<SiteJob>(`${one(site)}/publish`, json("POST", b)),
     onSuccess: invalidate,
+  });
+}
+
+/** A Download release (#3093): the pages as served or the source files, and where in the person's library the zip goes. */
+export interface ExportBody {
+  rendered: boolean;
+  path?: string;
+  filename?: string;
+}
+
+/** What a Download release filed (#3093). */
+export interface ReleaseExport {
+  site: string;
+  release: number;
+  rendered: boolean;
+  files: number;
+  bytes: number;
+  reference: string;
+  resource: { resource_id: string; filename: string; path: string; uri: string; size_bytes: number };
+  /** The pages made from content folders, which a release does not hold; absent for a site with none. */
+  left_out?: { content_folders: string[]; pages: number; paths: string[]; note: string };
+  served: boolean;
+  message: string;
+}
+
+export function useExportRelease(site: string) {
+  return useMutation({
+    mutationFn: ({ release, body }: { release: number; body: ExportBody }) =>
+      apiFetch<ReleaseExport>(`${one(site)}/releases/${release}/export`, json("POST", body)),
   });
 }
 
@@ -563,6 +522,7 @@ export function useSetMainEnvironment(site: string) {
   });
 }
 export * from "./siteDomainTypes";
+export * from "./siteReleaseTypes";
 export * from "./siteOps";
 export * from "./siteTeams";
 export * from "./siteBranches";

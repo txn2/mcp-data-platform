@@ -17,6 +17,7 @@ import { PathBar } from "./PathBar";
 import { PreviewPane } from "./PreviewPane";
 import { SharedWithMe } from "./SharedWithMe";
 import { savedName } from "../shared";
+import { useZipDownload, type ZipControls } from "./useZipDownload";
 import { contextItems, projectItems, useFileManager, type FileManagerProps } from "./useFileManager";
 
 type FM = ReturnType<typeof useFileManager>;
@@ -44,6 +45,7 @@ function useDialogFolders(fm: FM): Folder[] {
 export function FileManager(props: FileManagerProps) {
   const fm = useFileManager(props);
   const download = useDownload();
+  const zip = useZipDownload(fm.root, fm.path, fm.picked, download, fm.show);
   const dialogFolders = useDialogFolders(fm);
   return (
     <div
@@ -74,8 +76,8 @@ export function FileManager(props: FileManagerProps) {
         />
       </aside>
       )}
-      <Main fm={fm} />
-      <Pane fm={fm} download={download} />
+      <Main fm={fm} zip={zip} />
+      <Pane fm={fm} download={download} zip={zip} />
       <StatusLine
         folders={fm.data.entries.filter((e) => e.kind === "folder").length}
         files={fm.data.fileTotal}
@@ -144,7 +146,7 @@ function Bar({ fm }: { fm: FM }) {
 }
 
 /** The listing column: the selection bar, the search note, and the rows. */
-function Main({ fm }: { fm: FM }) {
+function Main({ fm, zip }: { fm: FM; zip: ZipControls }) {
   const flat = fm.data.flat
     ? {
         query: fm.loc.query,
@@ -167,6 +169,7 @@ function Main({ fm }: { fm: FM }) {
       )}
       <SelectionBar
         count={fm.selection.keys.length}
+        zip={fm.root.shared ? undefined : zip}
         canAct={fm.canAct}
         canMove={fm.canMove}
         onMove={() => fm.act("move")}
@@ -238,7 +241,7 @@ function Body({ fm, flat }: { fm: FM; flat: { query: string; within: boolean; ta
   );
 }
 
-function Pane({ fm, download }: { fm: FM; download: Download }) {
+function Pane({ fm, download, zip }: { fm: FM; download: Download; zip: ZipControls }) {
   const first = fm.picked[0];
   // The files shared with the caller open at their own page; there is no
   // folder to summarize beside them.
@@ -272,6 +275,7 @@ function Pane({ fm, download }: { fm: FM; download: Download }) {
           onTag: () => fm.act("tag"),
           onDelete: () => fm.act("delete"),
           onTagFilter: fm.loc.setTag,
+          zip,
         }}
       />
     </aside>

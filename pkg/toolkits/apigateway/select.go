@@ -73,6 +73,7 @@ func (p execParams) applySelect(out *InvokeOutput, dec decoded, raw []byte) erro
 		return afterAnswer(out.Status, err)
 	}
 	out.Body, out.SelectedBytes, out.selectedPerItem, out.Hint = got.Value, &got.Bytes, got.PerItem, got.Note()
+	out.SelectNote = p.selector.MissingNote()
 	return nil
 }
 

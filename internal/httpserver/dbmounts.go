@@ -412,7 +412,7 @@ func mountDownloadLinks(mux *http.ServeMux, p *platform.Platform) *resourcedownl
 	s := resourcedownload.New(resourcedownload.Options{
 		Master: browserSessionSigningKey(p), Base: p.Config().Portal.PublicBaseURL,
 		Store: p.ResourceStore(), Objects: p.ResourceS3Client(), Bucket: p.Config().Resources.Managed.S3Bucket,
-		Uses: resourcedownload.NewUses(p.DB()),
+		Uses: resourcedownload.NewUses(p.DB()), ZipLinks: resourcedownload.NewZipLinks(p.DB()),
 	})
 	if s == nil {
 		return nil
@@ -504,6 +504,7 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 	extractClaims := resourceClaimsExtractor(p)
 	resourceupload.MountFrom(mux, p.ToolkitRegistry().All()) // a file PUT to an upload link (#2639)
 	downloads := mountDownloadLinks(mux, p)                  // a file read through a download link (#2847)
+	siteportalwire.BindExports(p, downloads)                 // a site release's zip answers a link (#3093)
 
 	// A deleted resource must not leave a table serving its file (#1327), and
 	// a revision of one moves the tables that follow it (#1536).
@@ -532,6 +533,10 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 		deps.DownloadLink = func(res *resource.Resource, expires string) (string, time.Time, error) {
 			link, err := downloads.Mint(res, expires)
 			return link.URL, link.ExpiresAt, err //nolint:wrapcheck // the minter's sentence is the refusal
+		}
+		deps.ZipLink = func(ctx context.Context, by, name string, folder resource.ScopeFilter, path string, files []*resource.Resource, expires string) (string, time.Time, error) {
+			link, err := downloads.MintZip(ctx, resourcedownload.Zip{Name: name, Folder: folder, Path: path, Files: files, By: by}, expires)
+			return link.URL, link.ExpiresAt, err //nolint:wrapcheck // as above
 		}
 	}
 	// Content revision and version history are a capability of the store, not a

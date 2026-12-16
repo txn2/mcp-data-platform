@@ -108,6 +108,15 @@ func TestAddressOfURI(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestTargetsForAnotherAction(t *testing.T) {
+	_, refusal := TargetsFor(nil, []string{"a", "b", "c"}, false, 2, "copied")
+	assert.Equal(t, "at most 2 files per call; this one names 3. Nothing was copied", refusal)
+	_, refusal = TargetsFor(nil, nil, false, 2, "moved")
+	assert.Contains(t, refusal, "Nothing was moved")
+	assert.Equal(t, "Copied 11 of 12 files, each as its own call would be. 1 skipped; each skipped file says why.", Done("Copied", 12, 11, 1))
+	assert.Equal(t, "Moved 2 of 2 files, each as its own call would be.", Done("Moved", 2, 2, 0))
+}
+
 func TestMessageSaysWhatTheCallDid(t *testing.T) {
 	assert.Equal(t, "Deleted 3 of 3 files, each with its version history.", Message(3, 3, 0, 0))
 	got := Message(3, 2, 1, 1)

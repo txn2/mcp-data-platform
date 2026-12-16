@@ -166,6 +166,8 @@ internal/admin/webhookapi -> internal/webhook/whpgstate
 internal/admin/webhookapi -> internal/webhook/whsource
 internal/admin/webhookapi -> internal/webhook/whstore
 internal/admin/webhookapi -> internal/webhook/whtable
+internal/admin/webhookapi -> pkg/audit
+internal/admin/webhookapi -> pkg/middleware
 internal/advisorylock -> internal/logsan
 internal/agentinstructions -> pkg/configstore
 internal/apichange -> internal/advisorylock
@@ -1222,6 +1224,7 @@ internal/httpserver/sitehttp -> internal/bucketsource
 internal/httpserver/sitehttp -> internal/httpjson
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/branchhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/capturehttp
+internal/httpserver/sitehttp -> internal/httpserver/sitehttp/exporthttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/typecheckhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitepages
@@ -1270,6 +1273,11 @@ internal/httpserver/sitehttp/capturehttp -> internal/httpjson
 internal/httpserver/sitehttp/capturehttp -> internal/site/sitecapture
 internal/httpserver/sitehttp/capturehttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/capturehttp -> internal/wirejson
+internal/httpserver/sitehttp/exporthttp -> internal/httpjson
+internal/httpserver/sitehttp/exporthttp -> internal/httpserver/sitehttp/teamhttp
+internal/httpserver/sitehttp/exporthttp -> internal/site/sitesvc
+internal/httpserver/sitehttp/exporthttp -> internal/site/sitetool
+internal/httpserver/sitehttp/exporthttp -> internal/wirejson
 internal/httpserver/sitehttp/teamhttp -> internal/httpjson
 internal/httpserver/sitehttp/teamhttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/teamhttp -> internal/site/siteteam
@@ -1290,6 +1298,7 @@ internal/httpserver/siteportalwire -> internal/endpoint/epform
 internal/httpserver/siteportalwire -> internal/httpserver/sitehttp
 internal/httpserver/siteportalwire -> internal/platform/notifydelivery
 internal/httpserver/siteportalwire -> internal/platform/scriptstore
+internal/httpserver/siteportalwire -> internal/site/sitetool
 internal/httpserver/siteportalwire -> pkg/platform
 internal/httpserver/siteportalwire -> pkg/portal
 internal/httpserver/sources -> pkg/catalog
@@ -1928,6 +1937,7 @@ internal/platform/resourceaudit -> pkg/resource
 internal/platform/resourcedownload -> internal/httpjson
 internal/platform/resourcedownload -> internal/logsan
 internal/platform/resourcedownload -> internal/portal/contenturl
+internal/platform/resourcedownload -> internal/zipout
 internal/platform/resourcedownload -> pkg/blobserve
 internal/platform/resourcedownload -> pkg/portal/shareguest
 internal/platform/resourcedownload -> pkg/resource
@@ -2790,7 +2800,9 @@ internal/portal/reachapi -> internal/portal/access
 internal/portal/reachapi -> internal/portal/library
 internal/portal/reachapi -> internal/portal/portaldomain
 internal/portal/reachstore -> internal/portal/portaldomain
+internal/portal/resourcebatch -> internal/platform/resourcedownload
 internal/portal/resourcebatch -> internal/portal/assetbulk
+internal/portal/resourcebatch -> internal/refscheme
 internal/portal/resourcebatch -> pkg/resource
 internal/portal/resourcebatch -> pkg/toolkit
 internal/portal/resourceshare -> internal/httpjson
@@ -2798,6 +2810,13 @@ internal/portal/resourceshare -> internal/logsan
 internal/portal/resourceshare -> internal/portal/access
 internal/portal/resourceshare -> internal/portal/portaldomain
 internal/portal/resourceshare -> pkg/resource
+internal/portal/resourcetext -> internal/portal/resourcebatch
+internal/portal/resourcetext -> internal/refscheme
+internal/portal/resourcetext -> pkg/middleware
+internal/portal/resourcetext -> pkg/resource
+internal/portal/resourcetext -> pkg/textpatch
+internal/portal/resourcetext -> pkg/textpatch/patchmcp
+internal/portal/resourcetext -> pkg/toolkit
 internal/portal/sessionapi -> internal/httpjson
 internal/portal/sessionapi -> internal/platform/sessionview
 internal/portal/sessionapi -> internal/portal/access
@@ -2902,6 +2921,7 @@ internal/site/sitecontent -> internal/site/sitepath
 internal/site/sitecontent -> internal/site/siterender
 internal/site/sitecontent -> internal/site/sitestore
 internal/site/sitecontent -> internal/site/sitesvc
+internal/site/sitecontent -> internal/site/sitetree
 internal/site/sitecontent -> pkg/portal/s3adapter
 internal/site/sitecontract -> internal/site
 internal/site/sitecrawl -> internal/egressguard
@@ -3006,6 +3026,7 @@ internal/site/sitetile/tilepage -> internal/site
 internal/site/sitetool -> internal/bucketsource
 internal/site/sitetool -> internal/logsan
 internal/site/sitetool -> internal/persondecide
+internal/site/sitetool -> internal/platform/resourcedownload
 internal/site/sitetool -> internal/project/linkfilter
 internal/site/sitetool -> internal/releasepolicy
 internal/site/sitetool -> internal/runrefusal
@@ -3027,10 +3048,12 @@ internal/site/sitetool -> internal/site/sitetraffic
 internal/site/sitetool -> internal/site/sitetree
 internal/site/sitetool -> internal/site/sitetypecheck
 internal/site/sitetool -> internal/wirejson
+internal/site/sitetool -> internal/zipout
 internal/site/sitetool -> pkg/browsersession
 internal/site/sitetool -> pkg/mcpcontext
 internal/site/sitetool -> pkg/middleware
 internal/site/sitetool -> pkg/observability
+internal/site/sitetool -> pkg/resource
 internal/site/sitetool -> pkg/searchgate
 internal/site/sitetool -> pkg/textpatch
 internal/site/sitetool -> pkg/textpatch/patchmcp
@@ -3351,6 +3374,7 @@ pkg/knowledge -> internal/portal/portaldomain
 pkg/knowledge -> internal/producedby
 pkg/knowledge -> internal/refscheme
 pkg/knowledge -> internal/tableavail
+pkg/knowledge -> internal/unarchive
 pkg/knowledge -> internal/xlsxread
 pkg/knowledge -> pkg/catalog
 pkg/knowledge -> pkg/contenttype
@@ -3855,6 +3879,7 @@ pkg/toolkits/portal -> internal/portal/contentrefs
 pkg/toolkits/portal -> internal/portal/library
 pkg/toolkits/portal -> internal/portal/portaldomain
 pkg/toolkits/portal -> internal/portal/resourcebatch
+pkg/toolkits/portal -> internal/portal/resourcetext
 pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
 pkg/toolkits/portal -> internal/project/linkfilter

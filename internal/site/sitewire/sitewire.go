@@ -102,6 +102,9 @@ type Runtime struct {
 	Branches *sitebranch.Service
 	// Content answers manage_asset's content actions for a site reference.
 	Content *sitetool.Content
+	// Exports files a release's zip in a library (#3093), for manage_site
+	// export and the portal's Download release; nil with no library.
+	Exports *sitetool.Exports
 	// Prune is the release sweep (#2602), run on a schedule by the serving
 	// layer and on an administrator's request.
 	Prune *siteprune.Runner
@@ -241,6 +244,9 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	teams := &siteteam.Service{Sites: svc, Store: store}
 	branches := &sitebranch.Service{Sites: svc, Store: store}
 	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches}
+	if d.Lander != nil {
+		tool.Exports = &sitetool.Exports{Service: svc, Lander: d.Lander}
+	}
 	if d.Sources != nil {
 		tool.Sources = sources{reader: d.Sources, live: live, buckets: d.Buckets}
 	}
@@ -268,7 +274,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Sources:  tool.Sources, Crawler: crawler, PortalURL: d.PortalURL, CookieDomain: d.CookieDomain,
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
-		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches,
+		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches, Exports: tool.Exports,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {
@@ -499,6 +505,17 @@ func (s sources) archiveSource(ctx context.Context, res *resource.Resource, limi
 		}
 		return body[off:end], nil
 	}}, nil
+}
+
+// File reads one managed resource a publish's file names by content_ref
+// (#3095), within the per-file limit. A file the caller cannot read is
+// refused in the words a missing one is.
+func (s sources) File(ctx context.Context, ref string) ([]byte, error) {
+	res, err := s.reader.Resolve(ctx, ref, resourcewrite.CallerClaims(ctx))
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the reader's own sentence, the same for missing and unreadable
+	}
+	return s.reader.Bytes(ctx, res, s.limits().MaxFileBytes) //nolint:wrapcheck // the reader's own sentence
 }
 
 // Folder reads a managed-resource folder's files.

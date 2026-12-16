@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,22 +42,22 @@ func lifecycleToolkit(t *testing.T) (*Toolkit, *fakeResourceWriter, *fakeHolds) 
 	return tk, w, h
 }
 
-func decodeGet(t *testing.T, result *mcp.CallToolResult) resourceGetOutput {
+func decodeGet(t *testing.T, result *mcp.CallToolResult) resourcebatch.GetAnswer {
 	t.Helper()
 	require.False(t, result.IsError, "call failed: %s", errText(t, result))
 	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
-	var out resourceGetOutput
+	var out resourcebatch.GetAnswer
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &out))
 	return out
 }
 
-func decodeList(t *testing.T, result *mcp.CallToolResult) resourceListOutput {
+func decodeList(t *testing.T, result *mcp.CallToolResult) resourcebatch.ListAnswer {
 	t.Helper()
 	require.False(t, result.IsError, "call failed: %s", errText(t, result))
 	tc, ok := result.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
-	var out resourceListOutput
+	var out resourcebatch.ListAnswer
 	require.NoError(t, json.Unmarshal([]byte(tc.Text), &out))
 	return out
 }

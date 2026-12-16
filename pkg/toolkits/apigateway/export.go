@@ -278,6 +278,9 @@ type exportOutput struct {
 	ContentType  string `json:"content_type,omitempty"`
 	Status       int    `json:"upstream_status"`
 	SizeBytes    int64  `json:"size_bytes"`
+	// SelectNote names each field select read from the response's objects
+	// that none of them has, with the closest key they do have (#3090).
+	SelectNote string `json:"select_note,omitempty"`
 	// Resource is where a resource destination landed the response (#1663):
 	// the reference and uri to hand to the next call, the version written, and
 	// what the write did to the tables registered over the file. Set instead of
@@ -450,7 +453,7 @@ func (t *Toolkit) exportNow(ctx context.Context, args runExportArgs) (result *mc
 		if runErr != nil {
 			return budgetOrErrorResult(runErr), nil
 		}
-		walked.Cap = capped
+		walked.Cap, walked.SelectNote = capped, args.selector.MissingNote()
 		result = toolkit.JSONResult(walked)
 		stampWalkMeta(result, walked.WalkStats)
 		return result, walked
@@ -459,7 +462,7 @@ func (t *Toolkit) exportNow(ctx context.Context, args runExportArgs) (result *mc
 	if runErr != nil {
 		return budgetOrErrorResult(runErr), nil
 	}
-	written.Cap = capped
+	written.Cap, written.SelectNote = capped, args.selector.MissingNote()
 	return toolkit.JSONResult(written), written
 }
 

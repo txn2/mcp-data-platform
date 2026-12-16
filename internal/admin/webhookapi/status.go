@@ -42,6 +42,12 @@ const (
 // defaultStatusRange is the range read when none is named.
 const defaultStatusRange = "hour"
 
+// viewSources is the view that answers the sources alone (#3098).
+const viewSources = "sources"
+
+// errView refuses a view the route does not have.
+const errView = `view is "sources" (each source's name, enabled, health, failing and last_event_at, no series), or left out for the full answer`
+
 // errRange is the refusal of a range the overview cannot read.
 const errRange = "range must be hour, day, week or custom; custom takes from and to (RFC 3339), from before to, at most 31 days apart"
 
@@ -123,6 +129,7 @@ func customStep(from time.Time, span time.Duration, now time.Time) time.Duration
 // @Param        from    query  string  false  "Start of a custom range, RFC 3339; from without range reads the span from to"
 // @Param        to      query  string  false  "End of a custom range, RFC 3339; now when absent"
 // @Param        source  query  string  false  "Name of one source to report on; every source when absent"
+// @Param        view    query  string  false  "sources answers only sources, each with name, enabled, health, failing and last_event_at, and reads no series (a SourceHealthList, #3098); absent is the full answer"  Enums(sources)
 // @Success      200  {object}  StatusOverview
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -131,6 +138,15 @@ func customStep(from time.Time, span time.Duration, now time.Time) time.Duration
 // @Security     BearerAuth
 // @Router       /admin/webhooks/status [get]
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Query().Get("view") {
+	case "":
+	case viewSources:
+		h.sourcesHealth(w, r)
+		return
+	default:
+		httpjson.WriteError(w, http.StatusBadRequest, errView)
+		return
+	}
 	span, name, ok := spanOf(r.URL.Query(), time.Now())
 	if !ok {
 		httpjson.WriteError(w, http.StatusBadRequest, errRange)
@@ -146,6 +162,29 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, overviewOf(name, ov))
+}
+
+// sourcesHealth answers GET /api/v1/admin/webhooks/status?view=sources: each
+// source's health and newest event, read from the window aggregates alone
+// (#3098).
+func (h *handler) sourcesHealth(w http.ResponseWriter, r *http.Request) {
+	list, err := h.cfg.Service.SourcesHealth(r.Context(), r.URL.Query().Get("source"))
+	if errors.Is(err, whadmin.ErrNotFound) {
+		httpjson.WriteError(w, http.StatusNotFound, "no webhook source has that name")
+		return
+	}
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "reading webhook status failed")
+		return
+	}
+	out := SourceHealthList{Sources: make([]SourceHealth, 0, len(list))}
+	for _, s := range list {
+		out.Sources = append(out.Sources, SourceHealth{
+			Name: s.Source.Name, Enabled: s.Source.Enabled, Health: string(s.Health),
+			Failing: s.Summary.Failing, LastEventAt: s.Summary.LastSegmentAt,
+		})
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // overviewOf renders the overview. Every list and map is empty rather than

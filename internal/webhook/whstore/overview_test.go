@@ -214,3 +214,22 @@ func TestOverviewFailures(t *testing.T) {
 		}
 	}
 }
+
+// TestHealth (#3098) reads the window aggregates alone: no counts, series,
+// rejections, latency or telemetry query is made.
+func TestHealth(t *testing.T) {
+	st, mock := newMock(t)
+	seg := start.Add(-time.Minute)
+	mock.ExpectQuery(qWindows).WithArgs("esp", start, start.Add(-24*time.Hour)).WillReturnRows(
+		sqlmock.NewRows(windowCols()).AddRow("esp", seg, 1, 1, "segment k: not gzip", 4, 3))
+	got, err := st.Health(ctx, "esp", start)
+	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet(), "only the window aggregates are read")
+	require.Contains(t, got, "esp")
+	assert.Equal(t, seg, *got["esp"].LastSegmentAt)
+	assert.Equal(t, 1, got["esp"].Failing)
+
+	mock.ExpectQuery(qWindows).WillReturnError(assert.AnError)
+	_, err = st.Health(ctx, "", start)
+	assert.Error(t, err)
+}

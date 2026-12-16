@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DEV_ENVIRONMENT, useBranchCheck, useReleaseBranch, useSiteReleases, type BranchReleased, type Site } from "@/api/portal/hooks/sites";
+import { DEV_ENVIRONMENT, useBranchCheck, useReleaseBranch, RELEASE_PAGE_MAX, useSiteReleases, type BranchReleased, type Site } from "@/api/portal/hooks/sites";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -76,7 +76,7 @@ export function ReleaseBranchDialog({ site, original, onClose, onNavigate }: { s
 
 /** ReleaseChoice picks which of the branch's releases is released; the one its dev serves to begin with. */
 function ReleaseChoice({ site, dev, value, onChange }: { site: string; dev: number; value: string; onChange: (v: string) => void }) {
-  const releases = (useSiteReleases(site).data?.releases ?? []).filter((r) => !r.pruned);
+  const releases = (useSiteReleases(site, { limit: RELEASE_PAGE_MAX }).data?.releases ?? []).filter((r) => !r.pruned);
   return (
     <div className="space-y-1">
       <Label htmlFor="branch-release">Release of this branch</Label>

@@ -159,6 +159,10 @@ type InvokeOutput struct {
 	// JSON. Absent when select was not sent or not applied: an answer that is
 	// not a 2xx, and one the read cap cut, are returned as they are.
 	SelectedBytes *int64 `json:"selected_bytes,omitempty"`
+	// SelectNote names each field select read from the response's objects
+	// that none of them has, with the closest key they do have (#3090). The
+	// selection is returned as it is; the note names keys, never values.
+	SelectNote string `json:"select_note,omitempty"`
 	// selectedPerItem is set when the selection holds one value for each item
 	// of the list the body carries, so a call that reads on from a cut body
 	// reads the items after it. It reaches FitResult on the result's _meta.
@@ -388,7 +392,7 @@ func invokeWalk(ctx context.Context, inv invocation, authorize func(InvokeInput)
 		WalkStats:  &walk.Stats,
 	}
 	if inv.selector != nil {
-		out.BodyBytes, out.SelectedBytes = read, &size
+		out.BodyBytes, out.SelectedBytes, out.SelectNote = read, &size, inv.selector.MissingNote()
 	}
 	if walk.Stats.StoppedBy == pagewalk.StoppedByMaxBytes {
 		out.BodyTruncated = true

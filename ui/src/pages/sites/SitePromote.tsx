@@ -6,6 +6,7 @@ import {
   useRollbackSite,
   useSiteAccess,
   useSiteCompare,
+  RELEASE_PAGE_MAX,
   useSiteDeployments,
   useSiteReleases,
   type Site,
@@ -194,7 +195,7 @@ function Changes({
 export function RollbackDialog({ site, env, onClose }: { site: Site; env: SiteEnvironment; onClose: () => void }) {
   const rollback = useRollbackSite(site.name);
   const deployments = useSiteDeployments(site.name, env.name);
-  const releases = useSiteReleases(site.name);
+  const releases = useSiteReleases(site.name, { environment: env.name, limit: RELEASE_PAGE_MAX });
   // Only a kept release can be chosen (#2602): one the cleanup removed is gone.
   const options = useMemo(
     () => rollbackChoices(env, (deployments.data?.deployments ?? []).map((d) => d.to_release), releases.data?.releases),

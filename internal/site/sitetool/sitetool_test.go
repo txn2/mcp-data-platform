@@ -834,6 +834,7 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 	// The build reads are exercised on a compiled site by TestBuildCommands.
 	covered[CmdImports], covered[CmdBuildReport], covered[CmdSymbolicate], covered[CmdTypecheck] = true, true, true, true
 	covered[CmdCapture] = true // TestCapture, with a renderer
+	covered[CmdExport] = true  // TestExport_*, with a library to file the zip in
 	// TestHandle_Branches, with a store that holds branches.
 	covered[CmdBranchCheck], covered[CmdBranchCopy], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true, true
 	for _, cmd := range Commands {

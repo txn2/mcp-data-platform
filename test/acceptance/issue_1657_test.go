@@ -38,6 +38,10 @@ import (
 // upload side sends a binary file through `content_base64` and a text file
 // through `content`, which are the two forms manage_resource admits for
 // content, and both are exercised.
+//
+// The criterion that a file no reader reads came back as its bytes in an
+// embedded resource is retired by #3092: such a file now answers its record
+// and the calls that hand it over, never its bytes (issue_3092_test.go).
 const (
 	issue1657Purpose = "Acceptance for #1657: a binary resource's content reaches the agent."
 	issue1657Folder  = "acceptance/issue-1657"
@@ -180,33 +184,6 @@ func TestIssue1657_AnImageComesBackAsAPicture(t *testing.T) {
 		}
 	}
 	t.Fatalf("the fetch result carried no image block: %s", blockKinds(blocks))
-}
-
-// TestIssue1657_AnUnreadableFileComesBackAsItsBytes: a family the server has
-// no reader for still reaches the caller, for the caller's own tools to open.
-// Metadata alone is what produced the report that the file cannot be opened.
-func TestIssue1657_AnUnreadableFileComesBackAsItsBytes(t *testing.T) {
-	c := connect(t)
-	blob := []byte{0x00, 0x17, 0x42, 0xff, 0x00, 0x91}
-
-	ref := issue1657Upload(c, fmt.Sprintf("thing-%d.bin", time.Now().UnixNano()), "application/octet-stream", blob, false)
-	blocks, out := issue1657Fetch(c, ref)
-
-	if note := documentNote(t, out); !strings.Contains(note, "attached") {
-		t.Fatalf("the document did not say where the file went: %q", note)
-	}
-	for _, block := range blocks {
-		if embedded, ok := block.(*mcp.EmbeddedResource); ok {
-			if !bytes.Equal(embedded.Resource.Blob, blob) {
-				t.Fatalf("the embedded resource did not carry the file's bytes: %v", embedded.Resource.Blob)
-			}
-			if !strings.HasPrefix(embedded.Resource.URI, "mcp://") {
-				t.Fatalf("the embedded resource was not addressed: %q", embedded.Resource.URI)
-			}
-			return
-		}
-	}
-	t.Fatalf("the fetch result carried no embedded resource: %s", blockKinds(blocks))
 }
 
 // TestIssue1657_ATextFileIsUnchanged: the path a text resource always took

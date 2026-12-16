@@ -1,105 +1,182 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
-import { useSiteDeployments, useSiteReleases, type Site, type SiteRelease } from "@/api/portal/hooks/sites";
+import { useEffect, useState } from "react";
+import { ChevronRight, Download } from "lucide-react";
+import { RELEASE_PAGE, useSiteReleases, type Site, type SiteRelease, type SiteReleasePage } from "@/api/portal/hooks/sites";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSiteTypechecks, type TypecheckSummary } from "@/api/portal/hooks/siteTypecheck";
 import { day, orderedEnvironments, when } from "./siteFormat";
 import { TypecheckBadge } from "./SiteTypecheck";
+import { DownloadReleaseDialog } from "./SiteReleaseDownload";
 import { branchSource, changeFrom, keptByLabel } from "./releaseFormat";
 
 const ALL = "_:all";
 const FIND_WAIT_MS = 300;
 
 /** The columns of a release row at desktop width; at phone width a row is a card. */
-const ROW = "grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 @2xl:grid-cols-[4rem_minmax(0,1fr)_9rem_10rem_9rem_1.25rem]";
+const ROW = "grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 @2xl:grid-cols-[4rem_minmax(0,1fr)_9rem_10rem_9rem_2.5rem_1.25rem]";
 
-// SiteReleasesTab is every release (#2559, #2895): one row each, the whole row
-// opening its page, with its note cut to two lines, what it changed from the
-// release before it, who published it and when, and what keeps it from the
-// daily cleanup (#2602). A removed release stays listed, dimmed, as history,
-// and opens nothing.
+// SiteReleasesTab is the site's releases (#2559, #2895), read from the server a
+// page at a time (#3091): one row each, the whole row opening its page, with
+// its note cut to two lines, the environments serving it now, what it changed
+// from the release before it, who published it and when, and what keeps it
+// from the daily cleanup (#2602). Finding and the environment filter page the
+// same way. A removed release stays listed, dimmed, as history, and opens
+// nothing. Someone who can edit the site downloads a release from its row
+// (#3093).
 export function SiteReleasesTab({ site, onNavigate }: { site: Site; onNavigate: (path: string) => void }) {
   const [typed, setTyped] = useState("");
   const [find, setFind] = useState("");
   const [env, setEnv] = useState(ALL);
+  const [offset, setOffset] = useState(0);
+  const [downloading, setDownloading] = useState<SiteRelease | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => setFind(typed.trim()), FIND_WAIT_MS);
+    const next = typed.trim();
+    if (next === find) return; // the first render, or only spaces changed: a page already chosen stays
+    const t = setTimeout(() => {
+      setFind(next);
+      setOffset(0);
+    }, FIND_WAIT_MS);
     return () => clearTimeout(t);
-  }, [typed]);
-  const { data, isLoading, error } = useSiteReleases(site.name, find);
-  const served = useServedIn(site.name, env);
-  const releases = useMemo(() => (data?.releases ?? []).filter((r) => !served || served.has(r.number)), [data, served]);
+  }, [typed, find]);
+  const { data, isLoading, error } = useSiteReleases(site.name, { find, environment: env === ALL ? "" : env, offset, limit: RELEASE_PAGE });
   const checks = useSiteTypechecks(site.name, site.permissions.manage).data?.releases ?? {};
-  const narrowed = find !== "" || env !== ALL;
+  const chooseEnv = (v: string) => {
+    setEnv(v);
+    setOffset(0);
+  };
   return (
-    <SectionCard
-      title="Releases"
-      action={
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={env} onValueChange={setEnv}>
-            <SelectTrigger className="w-44" aria-label="Show">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All releases</SelectItem>
-              {orderedEnvironments(site.environments).map((e) => (
-                <SelectItem key={e.name} value={e.name}>
-                  Served in {e.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input className="w-56" placeholder="Find in notes or files" aria-label="Find a release" value={typed} onChange={(e) => setTyped(e.target.value)} />
-        </div>
-      }
-    >
+    <SectionCard title="Releases" action={<ReleaseFilters site={site} env={env} onEnv={chooseEnv} typed={typed} onTyped={setTyped} />}>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error.message}</AlertDescription>
         </Alert>
       ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : releases.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{narrowed ? "No release matches." : "No releases yet. Publish the first one from Environments."}</p>
       ) : (
-        <div className="space-y-3">
-          <div className="@container" data-testid="release-list">
-            <div className={`${ROW} hidden border-b px-3 py-2 text-xs font-medium text-muted-foreground @2xl:grid`} aria-hidden>
-              <div>Release</div>
-              <div>Note</div>
-              <div>Changes</div>
-              <div>Published</div>
-              <div>Kept by</div>
-              <div />
-            </div>
-            {releases.map((r) => (
-              <ReleaseRow key={r.id} site={site.name} release={r} check={site.permissions.manage ? checks[String(r.number)] : undefined} onNavigate={onNavigate} />
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Changes count the files added, changed and deleted since the release before it. Open a release for its files, where it has served and what keeps it.
-            {releases.some((r) => r.pruned) && " A dimmed release was removed by the daily cleanup after no environment kept it: it stays listed as history, and can’t be opened, promoted or rolled back to."}
-          </p>
-        </div>
+        <ReleaseList
+          site={site}
+          page={data}
+          offset={offset}
+          narrowed={find !== "" || env !== ALL}
+          checks={checks}
+          onPage={setOffset}
+          onDownload={setDownloading}
+          onNavigate={onNavigate}
+        />
       )}
+      {downloading && <DownloadReleaseDialog site={site} release={downloading} onClose={() => setDownloading(null)} onNavigate={onNavigate} />}
     </SectionCard>
   );
 }
 
-/** useServedIn is the releases an environment has served, from its moves; undefined for every release. */
-function useServedIn(site: string, env: string): Set<number> | undefined {
-  const { data } = useSiteDeployments(site, env === ALL ? "" : env);
-  return useMemo(() => {
-    if (env === ALL || !data) return undefined;
-    return new Set(data.deployments.flatMap((d) => [d.to_release, d.from_release]).filter((n) => n > 0));
-  }, [env, data]);
+/** ReleaseFilters is the environment a release has served in and the text to find, which narrow the list (#3091). */
+function ReleaseFilters({ site, env, onEnv, typed, onTyped }: { site: Site; env: string; onEnv: (env: string) => void; typed: string; onTyped: (text: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select value={env} onValueChange={onEnv}>
+        <SelectTrigger className="w-44" aria-label="Show">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>All releases</SelectItem>
+          {orderedEnvironments(site.environments).map((e) => (
+            <SelectItem key={e.name} value={e.name}>
+              Served in {e.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Input className="w-56" placeholder="Find in notes or files" aria-label="Find a release" value={typed} onChange={(e) => onTyped(e.target.value)} />
+    </div>
+  );
 }
 
-function ReleaseRow({ site, release: r, check, onNavigate }: { site: string; release: SiteRelease; check?: TypecheckSummary; onNavigate: (path: string) => void }) {
+interface ReleaseListProps {
+  site: Site;
+  page: SiteReleasePage | undefined;
+  offset: number;
+  narrowed: boolean;
+  checks: Record<string, TypecheckSummary>;
+  onPage: (offset: number) => void;
+  onDownload: (release: SiteRelease) => void;
+  onNavigate: (path: string) => void;
+}
+
+/** ReleaseList is one page of releases, the pager and what the list's marks mean (#3091). */
+function ReleaseList({ site, page, offset, narrowed, checks, onPage, onDownload, onNavigate }: ReleaseListProps) {
+  const releases = page?.releases ?? [];
+  if (releases.length === 0 && offset === 0) {
+    return <p className="text-sm text-muted-foreground">{narrowed ? "No release matches." : "No releases yet. Publish the first one from Environments."}</p>;
+  }
+  const manage = site.permissions.manage;
+  return (
+    <div className="space-y-3">
+      <div className="@container" data-testid="release-list">
+        <div className={`${ROW} hidden border-b px-3 py-2 text-xs font-medium text-muted-foreground @2xl:grid`} aria-hidden>
+          <div>Release</div>
+          <div>Note</div>
+          <div>Changes</div>
+          <div>Published</div>
+          <div>Kept by</div>
+          <div />
+          <div />
+        </div>
+        {releases.map((r) => (
+          <ReleaseRow
+            key={r.id}
+            site={site.name}
+            release={r}
+            check={manage ? checks[String(r.number)] : undefined}
+            onDownload={manage && !r.pruned ? () => onDownload(r) : undefined}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
+      <Pager offset={offset} shown={releases.length} total={page?.total ?? 0} onPage={onPage} />
+      <p className="text-xs text-muted-foreground">
+        Changes count the files added, changed and deleted since the release before it. Open a release for its files, where it has served and what keeps it.
+        {releases.some((r) => r.pruned) && " A dimmed release was removed by the daily cleanup after no environment kept it: it stays listed as history, and can’t be opened, promoted or rolled back to."}
+      </p>
+    </div>
+  );
+}
+
+/** Pager is where the page sits among every matching release, and the way to the next and previous pages (#3091). */
+export function Pager({ offset, shown, total, onPage }: { offset: number; shown: number; total: number; onPage: (offset: number) => void }) {
+  const first = shown === 0 ? 0 : offset + 1;
+  return (
+    <div className="flex items-center gap-2" data-testid="release-pager">
+      <span className="text-sm text-muted-foreground">
+        {first.toLocaleString()}–{(offset + shown).toLocaleString()} of {total.toLocaleString()}
+      </span>
+      <span className="ml-auto" />
+      <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => onPage(Math.max(0, offset - RELEASE_PAGE))}>
+        Previous
+      </Button>
+      <Button variant="outline" size="sm" disabled={offset + shown >= total} onClick={() => onPage(offset + RELEASE_PAGE)}>
+        Next
+      </Button>
+    </div>
+  );
+}
+
+function ReleaseRow({
+  site,
+  release: r,
+  check,
+  onDownload,
+  onNavigate,
+}: {
+  site: string;
+  release: SiteRelease;
+  check?: TypecheckSummary;
+  onDownload?: () => void;
+  onNavigate: (path: string) => void;
+}) {
   const path = `/sites/${encodeURIComponent(site)}/releases/${r.number}`;
   const cells = (
     <>
@@ -132,10 +209,11 @@ function ReleaseRow({ site, release: r, check, onNavigate }: { site: string; rel
       <div className="col-start-2 flex flex-wrap content-start gap-1 @2xl:col-start-auto">
         <KeptBy release={r} />
       </div>
+      <div className="hidden @2xl:block" aria-hidden />
       <div className="hidden @2xl:block">{!r.pruned && <ChevronRight className="mt-1 h-4 w-4 text-muted-foreground" aria-hidden />}</div>
     </>
   );
-  const box = `${ROW} border-b px-3 py-3.5`;
+  const box = `${ROW} border-b px-3 py-3.5${onDownload ? " pr-12 @2xl:pr-3" : ""}`;
   if (r.pruned) {
     return (
       <div data-testid={`release-${r.number}`} className={`${box} opacity-60`}>
@@ -143,7 +221,7 @@ function ReleaseRow({ site, release: r, check, onNavigate }: { site: string; rel
       </div>
     );
   }
-  return (
+  const link = (
     <a
       href={`/portal${path}`}
       data-testid={`release-${r.number}`}
@@ -157,6 +235,25 @@ function ReleaseRow({ site, release: r, check, onNavigate }: { site: string; rel
     >
       {cells}
     </a>
+  );
+  if (!onDownload) return link;
+  // The download button sits beside the row's link, over its own column at
+  // desktop width and in the card's corner at phone width: a button inside a
+  // link would open the release as well.
+  return (
+    <div className="relative">
+      {link}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="absolute right-2 top-2.5 @2xl:right-10"
+        title={`Download release ${r.number}`}
+        aria-label={`Download release ${r.number}`}
+        onClick={onDownload}
+      >
+        <Download className="h-4 w-4" />
+      </Button>
+    </div>
   );
 }
 
