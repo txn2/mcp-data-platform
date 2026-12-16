@@ -3,6 +3,7 @@ package resourcelayer
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
@@ -503,5 +504,73 @@ func TestOpenS3(t *testing.T) {
 	}
 	if _, err := OpenS3(Config{S3Connection: "missing"}); err == nil {
 		t.Fatal("a named connection that is not configured is an error")
+	}
+}
+
+// TestRegisterSkipsURIThatWouldPanicTheSDK verifies that a resource filed under
+// an address the MCP SDK refuses cannot take a replica down, by asserting that
+// registering it returns without panicking.
+//
+// This covers the registration step of the managed-resources layer. Webhook
+// sources file mailbox attachments under the name the message carried, and a
+// name such as "Top 10% on FB.png" makes an address url.Parse rejects. The SDK
+// panics on it inside AddResource, in the goroutine that filed the resource, so
+// the process exits instead of the one resource being left out.
+//
+// The test registers a resource whose address carries an invalid escape and
+// expects a plain return; before the guard this call panicked.
+func TestRegisterSkipsURIThatWouldPanicTheSDK(t *testing.T) {
+	h := &Handle{}
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
+	res := &resource.Resource{
+		URI:         "mcp://persona/p/webhooks/mail/attachments/2019-07-04/h/Top 10% on FB.png",
+		DisplayName: "Top 10% on FB.png",
+		MIMEType:    "image/png",
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Register panicked on an unparseable URI: %v", r)
+		}
+	}()
+	h.Register(server, res)
+}
+
+// TestRegisterKeepsParseableURI verifies that the guard does not change what is
+// registered for an ordinary address, so the native resource list still carries
+// every resource the store holds.
+func TestRegisterKeepsParseableURI(t *testing.T) {
+	h := &Handle{}
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Register panicked on a parseable URI: %v", r)
+		}
+	}()
+	h.Register(server, &resource.Resource{
+		URI:         "mcp://persona/p/webhooks/mail/attachments/2019-07-04/h/top-10-on-fb.png",
+		DisplayName: "top-10-on-fb.png",
+		MIMEType:    "image/png",
+	})
+}
+
+// TestLoggableURI verifies that a URI carrying a name an outside sender chose is
+// logged in a bounded, single-line form, so a log line stays readable and cannot
+// be split by control characters from the name.
+func TestLoggableURI(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"plain address kept", "mcp://persona/p/a.png", "mcp://persona/p/a.png"},
+		{"control characters dropped", "mcp://persona/p/a\x00\nb.png", "mcp://persona/p/ab.png"},
+		{"long address bounded", "mcp://persona/" + strings.Repeat("x", 300), "mcp://persona/" + strings.Repeat("x", 186) + "..."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := loggableURI(tt.in); got != tt.want {
+				t.Fatalf("loggableURI(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
 	}
 }

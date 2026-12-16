@@ -31,6 +31,8 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	s3client "github.com/txn2/mcp-s3/pkg/client"
@@ -358,6 +360,17 @@ func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
 			"handle_nil", h == nil, "server_nil", server == nil, "res_nil", res == nil)
 		return
 	}
+	// A URI the SDK would refuse must not reach AddResource: it panics there, in
+	// the goroutine that filed the resource, which exits the whole replica. The
+	// address comes from a name an outside sender chose (a mailbox attachment, a
+	// form field), so a resource stored under one is skipped here instead. The
+	// resources middleware still serves its content by URI; only the SDK's native
+	// list loses it.
+	if _, err := url.Parse(res.URI); err != nil {
+		slog.Warn("resourcelayer.Register: skipping a resource whose URI the SDK would refuse",
+			"uri", loggableURI(res.URI), "err", err)
+		return
+	}
 	slog.Debug("resourcelayer.Register: registering with SDK", "uri", res.URI, "name", res.DisplayName)
 	server.AddResource(&mcp.Resource{
 		URI:         res.URI,
@@ -378,6 +391,24 @@ func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
 			}},
 		}, nil
 	})
+}
+
+// loggableURI makes a stored URI fit to log. The URI can carry a name an
+// outside sender chose, so control characters are dropped and the length is
+// bounded; the address itself is kept as it is, since a reader needs to find the
+// resource the line is about.
+func loggableURI(uri string) string {
+	const limit = 200
+	clean := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, uri)
+	if len(clean) > limit {
+		return clean[:limit] + "..."
+	}
+	return clean
 }
 
 // Unregister removes a managed resource from the given MCP server's resource
