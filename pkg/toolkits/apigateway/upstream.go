@@ -1,9 +1,12 @@
 package apigateway
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/hostlist"
 	"github.com/txn2/mcp-data-platform/internal/membudget"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
 )
@@ -70,7 +73,25 @@ func (c Config) upstream() upstreamauth.Config {
 		SelfDispatch:        c.SelfDispatch,
 		TracePropagation:    c.TracePropagation,
 		PathSecret:          c.PathSecret,
+		Hosts:               c.hosts(),
 	}
+}
+
+// hosts is the connection's base URL and additional hosts (#3130).
+func (c Config) hosts() hostlist.List {
+	return hostlist.List{BaseURL: c.BaseURL, Hosts: c.AdditionalHosts, ErrPrefix: upstreamErrPrefix + ": "}
+}
+
+// validateAdditionalHosts refuses a list hostlist refuses, and any list on a
+// handler=internal connection, which makes no outbound call.
+func (c Config) validateAdditionalHosts() error {
+	if len(c.AdditionalHosts) > 0 && c.Handler == HandlerInternal {
+		return errors.New("apigateway: additional_hosts is not available on a handler=internal connection")
+	}
+	if err := c.hosts().Validate(); err != nil {
+		return fmt.Errorf("apigateway: %w", err)
+	}
+	return nil
 }
 
 // configFromUpstream is the inverse of Config.upstream: it seeds a

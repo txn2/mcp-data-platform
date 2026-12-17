@@ -180,8 +180,16 @@ describe("ApplicationDetailPage", () => {
     fireEvent.change(screen.getByPlaceholderText("Search automations, assets and webhook sources"), {
       target: { value: "revenue" },
     });
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Monthly revenue close" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Revenue by region" }));
+    // Rows are clicked once the search has answered (its matches shown, a
+    // candidate that does not match gone): a row of the list before it can be
+    // replaced by the answer's between finding it and clicking it.
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => {
+      expect(within(dialog).getByRole("checkbox", { name: "Revenue by region" })).toBeInTheDocument();
+      expect(within(dialog).queryByText("Intake form")).toBeNull();
+    });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Monthly revenue close" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Revenue by region" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add 2 parts" }));
 

@@ -4164,6 +4164,23 @@ func TestRegisterManagedResource(t *testing.T) {
 		// No panic — resource registered successfully.
 		_ = t // resource is registered; SDK will include it in resources/list.
 	})
+
+	// #3119: an address url.Parse refuses (a mailbox attachment named
+	// "Top 10% on FB.png" filed before its name was made safe) panicked in the
+	// SDK and exited the replica; it now returns.
+	t.Run("an unparseable address does not panic", func(t *testing.T) {
+		p := newTestPlatform(t)
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("RegisterManagedResource panicked: %v", r)
+			}
+		}()
+		p.RegisterManagedResource(&resource.Resource{
+			URI:         "mcp://persona/p/webhooks/mail/attachments/2019-07-04/h/Top 10% on FB.png",
+			DisplayName: "Top 10% on FB.png",
+			MIMEType:    "image/png",
+		})
+	})
 }
 
 func TestUnregisterManagedResource(t *testing.T) {

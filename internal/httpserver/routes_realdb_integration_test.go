@@ -50,6 +50,8 @@ var routesUnmountedHere = []struct {
 	{regexp.MustCompile(`^(GET /api/v1/admin/connection-instances/api/\{name\}/(used-by|warnings)|(GET|POST|DELETE) /api/v1/admin/connection-instances/api/\{name\}/read-operations|(GET|PUT) /api/v1/admin/settings/api-changes)$`), "apichangewire.Build: no API catalog store (no apigateway toolkit)"},
 	{regexp.MustCompile(`^(GET|POST|DELETE) /api/v1/admin/auth/keys`), "registerAuthKeyRoutes: no API key manager (auth.api_keys is off)"},
 	{regexp.MustCompile(`^(GET|POST|PUT|DELETE) /api/v1/admin/webhooks/`), "mountWebhookAdminAPI: no object store for a webhook source"},
+	{regexp.MustCompile(`^(GET|PUT) /api/v1/portal/mailbox-passwords`), "webhookwire.MountPortal: a mailbox password is set through the webhook service, which needs an object store for a webhook source (#3129)"},
+	{regexp.MustCompile(`^((GET|DELETE) /api/v1/portal/applications/\{app\}/secrets|PUT /api/v1/portal/applications/\{app\}/secret-connections)`), "apphttp.mountSecrets: an application's secrets are kept by the endpoints, which Platform.Start assembles with the script layer, which this test does not run (#3116)"},
 	{regexp.MustCompile(`^(GET|POST|DELETE) /api/v1/portal/api-keys`), "userkeywire.Wire: no API key store with principals"},
 	{regexp.MustCompile(`^GET /api/v1/portal/scripts/\{id\}/thumbnail$`), "flowhttp.RegisterPortal: tiles need the renderer"},
 	{regexp.MustCompile(`^(GET|POST|PUT|PATCH|DELETE) /api/v1/(admin/sites/|admin/settings/sites|portal/sites|portal/application-addresses)`), "sitehttp: sites need a portal bucket, which this platform has none of"},

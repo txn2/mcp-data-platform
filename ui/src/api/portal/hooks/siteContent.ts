@@ -107,6 +107,15 @@ export interface CaptureBody {
   loaded?: boolean;
   /** Also run the accessibility rules (#3076). */
   accessibility?: boolean;
+  /** On dev only: the page's writes to its own application's endpoints run as the caller (#3113). */
+  allow_writes?: boolean;
+}
+
+/** A write a captured page made with allow_writes (#3113): never what it sent. */
+export interface CaptureWrite {
+  method: string;
+  endpoint: string;
+  status: number;
 }
 
 /** The files a captured page loaded (#3075), addresses without query values or tokens. */
@@ -181,6 +190,12 @@ export interface SiteCapture {
   scroll_y: number;
   loaded?: CaptureLoaded;
   accessibility?: CaptureAccessibility;
+  /** The address the page was drawn at, the environment's own; empty when it has none (#3126). */
+  drawn_at?: string;
+  /** False when the page was still busy at the deadline and drawn as it stood (#3112). */
+  settled?: boolean;
+  /** Each write the page made with allow_writes (#3113). */
+  writes?: CaptureWrite[];
 }
 
 export function useCaptureSite(site: string, environment: string) {

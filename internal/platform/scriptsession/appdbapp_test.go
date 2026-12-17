@@ -53,6 +53,10 @@ func TestRunAs_RecordedByTheCaller(t *testing.T) {
 	inNone := &appdbCaller{ctx: WithRunAs(ctx, "", ""), db: &AppDB{Applications: apps}}
 	assert.Empty(t, inNone.runAs("orders"), "a script in no application runs as no application")
 	assert.Zero(t, asked, "a recorded application is never asked for")
+
+	// The application a run's secrets are filled for (#3116) is the one recorded.
+	assert.Equal(t, "app_1", RunAsApplication(WithRunAs(ctx, "app_1", "orders")))
+	assert.Empty(t, RunAsApplication(ctx), "a run nothing recorded belongs to no application")
 }
 
 // TestReword names the application holding a schema a statement was refused

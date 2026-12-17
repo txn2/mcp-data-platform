@@ -75,6 +75,7 @@ func Detail(out Output, name string, toolsForKind func(kind string) []string) (O
 			Connections: []Entry{e},
 			Count:       1,
 			CallLimits:  callLimits([]Entry{e}),
+			Hosts:       connectionHosts([]Entry{e}),
 			Form:        FormDetail,
 			KindTools:   kindTools([]Entry{e}, toolsForKind),
 		}, true

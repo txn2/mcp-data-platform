@@ -1,16 +1,10 @@
 package apigateway
 
 import (
-	"encoding/json"
-	"errors"
-	"mime"
-	"sort"
 	"strings"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
+	"github.com/txn2/mcp-data-platform/internal/bodydecode"
 	"github.com/txn2/mcp-data-platform/internal/soap"
-	"github.com/txn2/mcp-data-platform/internal/xmltree"
 )
 
 // Decode modes a caller may ask for on api_invoke_endpoint. They are the
@@ -56,16 +50,6 @@ type responseDecoder struct {
 	soapOperation bool
 }
 
-// The media types this file names more than once: the XML type an operation
-// declares, and the OpenAPI responses key for the catch-all response.
-const (
-	applicationXML  = "application/xml"
-	defaultResponse = "default"
-	// statusCodeDigits is the length of an OpenAPI responses key that
-	// names a status ("200") or a range ("2XX").
-	statusCodeDigits = 3
-)
-
 // newResponseDecoder resolves what this call's response will be read as.
 //
 // The catalog is consulted only for a caller that did not pin the mode: a
@@ -109,10 +93,12 @@ func (d responseDecoder) decode(contentType string, body []byte) decoded {
 	}
 	switch d.effectiveMode(contentType) {
 	case DecodeJSON:
-		return decodeJSONBody(body, d.mode == DecodeJSON)
+		v, ok, note := bodydecode.JSON(body, d.mode == DecodeJSON)
+		return decoded{body: v, json: ok, note: note}
 	case DecodeXML:
-		out, root := decodeXMLBody(body)
-		if d.soapOperation {
+		v, root, note := bodydecode.XML(body)
+		out := decoded{body: v, xml: root != nil, note: note}
+		if d.soapOperation && root != nil {
 			if fault, isFault := soap.FaultFromTree(root); isFault {
 				out.fault = fault.Message()
 			}
@@ -135,87 +121,14 @@ func (d responseDecoder) effectiveMode(contentType string) string {
 	if d.mode != "" && d.mode != DecodeAuto {
 		return d.mode
 	}
-	mediaType := parseMediaType(contentType)
+	mediaType := bodydecode.MediaType(contentType)
 	if strings.Contains(mediaType, "json") {
 		return DecodeJSON
 	}
-	if (d.declaredXML || d.soapOperation) && (mediaType == "" || isXMLMediaType(mediaType)) {
+	if (d.declaredXML || d.soapOperation) && (mediaType == "" || bodydecode.IsXML(mediaType)) {
 		return DecodeXML
 	}
 	return DecodeText
-}
-
-// decodeJSONBody parses JSON, falling back to the raw text. asked says the
-// caller pinned decode=json, which is what decides whether the fallback says
-// so: a caller who asked for a JSON reading and is holding a string is owed
-// the reason, the way a forced XML read is (#1763). Auto's fallback stays
-// silent and unchanged -- a JSON-typed response that is not JSON has been
-// returned as text since the gateway shipped, and a note on every one of them
-// would be noise on a path nobody asked to parse.
-func decodeJSONBody(body []byte, asked bool) decoded {
-	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
-		out := decoded{body: string(body)}
-		if asked {
-			out.note = jsonDecodeNote(err)
-		}
-		return out
-	}
-	return decoded{body: v, json: true}
-}
-
-// jsonDecodeNote is the hint on a response the caller asked to read as JSON
-// and that is not JSON. It says where the body went, because the caller asked
-// for a value and is holding a string.
-func jsonDecodeNote(err error) string {
-	return "Could not read the response as JSON: " + err.Error() +
-		". The body is returned as text instead; decode=xml reads an XML document, and decode=text asks for the string."
-}
-
-// decodeXMLBody parses XML into the same tree a managed script's xml.decode
-// produces, so one document reads the same way through either surface.
-//
-// The parsed root is returned beside the rendered value so a caller that has
-// more to ask of the document — whether it is a soap:Fault — reads the tree
-// that was already built rather than parsing the body a second time.
-func decodeXMLBody(body []byte) (decoded, *xmltree.Node) {
-	root, err := xmltree.Decode(string(body), xmltree.DefaultLimits)
-	if err != nil {
-		return decoded{body: string(body), note: xmlDecodeNote(err)}, nil
-	}
-	return decoded{body: root.Value(), xml: true}, root
-}
-
-// xmlDecodeNote is the hint on a response that could not be read as XML. It
-// says where the body went, because the caller asked for a tree and is holding
-// a string.
-func xmlDecodeNote(err error) string {
-	action := "The body is returned as text instead."
-	if errors.Is(err, xmltree.ErrTooLarge) || errors.Is(err, xmltree.ErrTooDeep) || errors.Is(err, xmltree.ErrTooManyNodes) {
-		action = "The body is returned as text instead; use api_export to stream a document this large."
-	}
-	return "Could not read the response as XML: " + err.Error() + ". " + action
-}
-
-// parseMediaType returns the lowercase media type of a Content-Type header,
-// dropping its parameters. An unparseable header yields the empty string,
-// which every caller reads as "the response said nothing usable".
-func parseMediaType(contentType string) string {
-	if contentType == "" {
-		return ""
-	}
-	mt, _, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(mt)
-}
-
-// isXMLMediaType reports whether a media type is an XML one, covering the
-// +xml structured suffix that SOAP 1.2 (application/soap+xml) and most
-// modern XML vocabularies use.
-func isXMLMediaType(mediaType string) bool {
-	return mediaType == "text/xml" || mediaType == applicationXML || strings.HasSuffix(mediaType, "+xml")
 }
 
 // resolveDeclaresXMLResponse reports whether the catalog operation this
@@ -233,7 +146,7 @@ func resolveDeclaresXMLResponse(specs map[string]*specState, method, path string
 	upperMethod := strings.ToUpper(method)
 	for _, st := range specs {
 		for _, ct := range successResponseContentTypes(st, upperMethod, path) {
-			if isXMLMediaType(strings.ToLower(ct)) {
+			if bodydecode.IsXML(strings.ToLower(ct)) {
 				return true
 			}
 		}
@@ -255,37 +168,5 @@ func successResponseContentTypes(st *specState, method, path string) []string {
 	if op == nil || op.Responses == nil {
 		return nil
 	}
-	return collectSuccessContentTypes(op.Responses)
-}
-
-// collectSuccessContentTypes gathers the media types of every 2xx response,
-// falling back to `default` when the document declares no success status.
-func collectSuccessContentTypes(responses *openapi3.Responses) []string {
-	var (
-		success  []string
-		fallback []string
-	)
-	for status, ref := range responses.Map() {
-		if ref == nil || ref.Value == nil {
-			continue
-		}
-		types := sortedContentTypes(ref.Value.Content)
-		switch {
-		case isSuccessStatus(status):
-			success = append(success, types...)
-		case status == defaultResponse:
-			fallback = append(fallback, types...)
-		}
-	}
-	if len(success) == 0 {
-		success = fallback
-	}
-	sort.Strings(success)
-	return success
-}
-
-// isSuccessStatus reports whether an OpenAPI responses key is a 2xx one,
-// accepting both the concrete form ("200") and the range form ("2XX").
-func isSuccessStatus(status string) bool {
-	return len(status) == statusCodeDigits && status[0] == '2'
+	return bodydecode.SuccessContentTypes(op.Responses)
 }

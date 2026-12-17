@@ -86,6 +86,13 @@ func draftEnvironments(db *sql.DB) appenv.DraftResolver {
 	return appstore.New(db)
 }
 
+// Environments is what each environment of an application part's
+// application runs, read for a save's answer (#3105); nil without a database.
+func Environments(p *platform.Platform) appenv.Lister {
+	l, _ := draftEnvironments(p.DB()).(appenv.Lister)
+	return l
+}
+
 // Drafts is the runner a draft started on the portal executes on: the script
 // editor's dry run and a form's preview (#2494). It reads the libraries and
 // files gate reads and keeps a draft's recording in gate's store, over the

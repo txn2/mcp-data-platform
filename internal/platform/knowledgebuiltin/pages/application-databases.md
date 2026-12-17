@@ -210,6 +210,19 @@ The same shapes bind as parameters, so a booking's period goes in as
 overlapping one with SQLSTATE 23P01. A string is taken as the type's own
 literal.
 
+A `json` or `jsonb` parameter takes a dict or a list as that document, and a
+string holding JSON text (what `json.encode` returns) as that text, so many
+rows go in with one statement and one parameter:
+
+```python
+rows = [{"sku": "A1", "qty": 2}, {"sku": "B2", "qty": 5}]
+platform.execute("""INSERT INTO stock (sku, qty)
+SELECT sku, qty FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS r(sku text, qty int)""",
+    connection = "shop", params = {"rows": json.encode(rows)})
+```
+
+A failed statement's error names the SQLSTATE and the server's message.
+
 ## The schema
 
 Tables are created and changed through versioned migrations, never ad hoc DDL:

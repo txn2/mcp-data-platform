@@ -2,6 +2,7 @@ package projectwire
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -90,6 +91,18 @@ func (s pageStore) Read(ctx context.Context, projectID, id string) (*project.Pag
 	}
 	out := toPage(*p, true)
 	return &out, nil
+}
+
+// Update writes body as the page's next version, made against version base
+// (#3128). The store holds the check and the write under one row lock.
+func (s pageStore) Update(ctx context.Context, projectID string, edit project.PageWrite) error {
+	err := s.store.Update(forProject(ctx, projectID), edit.PageID, knowledgepage.Update{
+		Body: &edit.Body, UpdatedBy: edit.By, BaseVersion: edit.Base, ChangeSummary: "Edited with manage_project update_page",
+	})
+	if errors.Is(err, knowledgepage.ErrVersionMoved) {
+		return project.ErrPageMoved
+	}
+	return err //nolint:wrapcheck // the page store says what failed
 }
 
 func toPage(p knowledgepage.Page, body bool) project.Page {

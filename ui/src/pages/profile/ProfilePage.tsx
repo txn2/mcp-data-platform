@@ -5,6 +5,7 @@ import { SettingsCard } from "@/pages/settings/panels";
 import { initials } from "@/lib/initials";
 import { useAuthStore } from "@/stores/auth";
 import { useAccount } from "@/api/admin/hooks";
+import { MailboxPasswordCards } from "./MailboxPasswordCards";
 
 /**
  * signInMethod names how this session was signed in, from how the portal
@@ -103,6 +104,7 @@ export function ProfilePage() {
           </Button>
         </div>
       </SettingsCard>
+      <MailboxPasswordCards />
     </div>
   );
 }

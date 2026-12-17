@@ -42,12 +42,45 @@ const (
 	totpOpener = "{{totp:"
 )
 
+// AppPrefix opens the name of a secret an application stores for its own
+// runs (#3116): app/<application>/<name>. No administrator's secret can be
+// called so, since NamePattern has no '/'.
+const AppPrefix = "app/"
+
+// AppNamePattern is the grammar of an application secret's name: the
+// application's name, then the name its script gave it.
+const AppNamePattern = `app/[a-z][a-z0-9-]{0,62}/` + NamePattern
+
+// PlaceholderNamePattern is every name a placeholder may hold.
+const PlaceholderNamePattern = `(?:` + AppNamePattern + `|` + NamePattern + `)`
+
+// AppName splits an application secret's name into the application's name
+// and the secret's own, and reports whether name is one.
+func AppName(name string) (app, secret string, ok bool) {
+	rest, found := strings.CutPrefix(name, AppPrefix)
+	if !found {
+		return "", "", false
+	}
+	app, secret, found = strings.Cut(rest, "/")
+	if !found || !appNameRE.MatchString(name) {
+		return "", "", false
+	}
+	return app, secret, true
+}
+
+// appNameRE is AppNamePattern anchored.
+var appNameRE = regexp.MustCompile(`^` + AppNamePattern + `$`)
+
 // placeholderRE matches one placeholder: its kind, then its name.
-var placeholderRE = regexp.MustCompile(`\{\{(secret|totp):(` + NamePattern + `)\}\}`)
+var placeholderRE = regexp.MustCompile(`\{\{(secret|totp):(` + PlaceholderNamePattern + `)\}\}`)
 
 // escapedPlaceholderRE matches a placeholder as path_params substitution
 // left it: braces percent-escaped.
-var escapedPlaceholderRE = regexp.MustCompile(`(?i)%7B%7B(secret|totp):(` + NamePattern + `)%7D%7D`)
+var escapedPlaceholderRE = regexp.MustCompile(`(?i)%7B%7B(secret|totp):((?:app(?:/|%2F)[a-z][a-z0-9-]{0,62}(?:/|%2F))?` + NamePattern + `)%7D%7D`)
+
+// escapedSlash is '/' as path_params substitution leaves it in an
+// application secret's name.
+var escapedSlash = regexp.MustCompile(`(?i)%2F`)
 
 // TOTPPrefix qualifies the name a {{totp:<name>}} placeholder is looked up
 // by: Lookup is asked for "totp:<name>", which no secret can be called, so
@@ -118,7 +151,7 @@ func FillPath(path string, lookup Lookup) (string, error) {
 	var failed error
 	out := escapedPlaceholderRE.ReplaceAllStringFunc(path, func(m string) string {
 		sub := escapedPlaceholderRE.FindStringSubmatch(m)
-		value, err := lookup(lookupName(sub[1], sub[2]))
+		value, err := lookup(lookupName(sub[1], escapedSlash.ReplaceAllString(sub[2], "/")))
 		if err != nil && failed == nil {
 			failed = err
 		}

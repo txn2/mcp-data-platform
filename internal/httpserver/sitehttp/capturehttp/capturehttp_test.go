@@ -62,6 +62,8 @@ func TestCapture(t *testing.T) {
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, sitecapture.Request{Site: "news", Environment: "dev", Path: "/a/", Size: "phone", FullPage: true}, f.asked)
 	assert.Equal(t, "pat@example.com", f.actor.Email)
+	assert.Equal(t, http.StatusOK, post(`{"path":"/","allow_writes":true}`).Code)
+	assert.True(t, f.asked.AllowWrites, "allow_writes reaches the capture (#3113)")
 
 	rec = post(`{"path":"/","color_scheme":"dark","clip_selector":".hero","output_width":400,"format":"webp","quality":70,"steps":[{"click":"#open"},{"action":"fill","selector":"#q","value":"orders"}]}`)
 	assert.Equal(t, http.StatusOK, rec.Code)

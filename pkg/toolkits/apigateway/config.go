@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
+	"github.com/txn2/mcp-data-platform/internal/hostlist"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth"
 )
 
@@ -109,6 +110,9 @@ const (
 	// dispatches to the in-process handler wired via SetInternalHandler
 	// (issue #1005, the built-in util connection).
 	cfgKeyHandler = "handler"
+
+	// cfgKeyAdditionalHosts: other hosts the sign-in serves (#3130).
+	cfgKeyAdditionalHosts = "additional_hosts"
 )
 
 // HandlerInternal marks a connection whose operations are resolved by
@@ -256,6 +260,9 @@ type Config struct {
 	// PathSecret is appended to every request's path as it is sent, for an
 	// upstream that authenticates by a secret in the URL. Encrypted at rest.
 	PathSecret string
+	// AdditionalHosts are other hosts of the vendor that accept this
+	// connection's sign-in (#3130); internal/hostlist owns their rules.
+	AdditionalHosts []string
 	// FillSecrets fills a call's {{secret:<name>}} placeholders as the
 	// request is sent (#2051). On unless fill_secrets is false, which sends
 	// them as written: the built-in platform-admin connection, through which
@@ -370,6 +377,7 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 	c.RequiredPathPrefix = trimTrailingSlash(cfgmap.String(cfg, cfgKeyRequiredPathPrefix))
 	c.ProbePath = cfgmap.String(cfg, cfgKeyProbePath)
 	c.FillSecrets = cfgmap.BoolDefault(cfg, cfgKeyFillSecrets, true)
+	c.AdditionalHosts = hostlist.Normalize(cfgmap.Strings(cfg, cfgKeyAdditionalHosts))
 	if c.Handler == HandlerInternal && c.BaseURL == "" {
 		c.BaseURL = internalBaseURL
 	}
@@ -412,6 +420,7 @@ func (c Config) Validate() error {
 		up.ValidateTLSMaterial,
 		c.validateRequiredPathPrefix,
 		c.validateProbePath,
+		c.validateAdditionalHosts,
 	)
 }
 

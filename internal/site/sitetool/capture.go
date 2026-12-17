@@ -62,6 +62,7 @@ func (t *Tool) capture(ctx context.Context, actor sitesvc.Actor, in Input) (any,
 	}
 	got, err := t.Captures.Capture(ctx, actor, sitecapture.Request{
 		Site: in.Site, Environment: in.Environment, Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look,
+		AllowWrites: in.AllowWrites,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the service's own refusal is what the caller reads
@@ -162,6 +163,7 @@ func captureSchema(props map[string]any) {
 	}
 	props["full_page"] = map[string]any{keyType: typBool, keyDesc: fmt.Sprintf("capture: the whole page in place of its first screen. A page longer than %d px comes as several pictures, at most %d in all, each with the y it starts at. Not with clip or clip_selector.", sitecapture.PartHeight, sitecapture.MaxPictures)}
 	sitecapture.LookSchema(props, "capture: ")
+	props["allow_writes"] = map[string]any{keyType: typBool, keyDesc: "capture on dev only: the page's writes to its own application endpoints run as you (a form's save writes its row), each listed in writes with its status; every other write is still refused. The answer's drawn_at is the address the page was drawn at, and settled is false for a page still busy at the deadline, drawn as it stood."}
 	var resource map[string]any
 	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module
 	resource[keyDesc] = "capture: also file the picture as a managed resource, to hand to a person; you must be able to write to the folder."

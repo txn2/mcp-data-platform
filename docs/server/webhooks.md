@@ -323,6 +323,21 @@ secret. Saving the source signs in and opens each folder; a mailbox the platform
 cannot read is refused with the server's answer rather than failing every check
 after.
 
+**A person sets the password** (#3129). When the administrator does not hold
+the mailbox's password, the source names the one person who does as
+`auth.secret_setter` (an email address) and leaves `secret` out. It is saved
+disabled and is neither checked nor polled, so it makes no connection to the
+mail server; enabling it is refused, naming the person, until the password is
+set. That person sees a Mailbox password card on their Profile page and sets or
+replaces the password there (`GET /api/v1/portal/mailbox-passwords`, `PUT
+/api/v1/portal/mailbox-passwords/{name}` with `{"password": "..."}`); nobody
+else but an administrator can set it. The password is encrypted as every source
+secret is and never read back: the source's page shows only who set it and when
+(`auth.secret_set_by`, `auth.secret_set_at`), each save writes an audit row
+(tool `secret_set`) naming the source and never the value, and an
+administrator then enables the source. In the portal's editor this is the
+Password choice "A person sets it".
+
 | Field | Meaning |
 |---|---|
 | `config.input` | `http` (the default), `imap` or `postgres` ([below](#an-application-database-as-a-source)); `form` is a form's source, which the platform makes. Fixed when the source is created. |
@@ -399,9 +414,23 @@ where `{YYYY-MM-DD}` is the day the mail server received the message and
 `Message-ID`, or `imap:{folder}:{uidvalidity}:{uid}` for a message with none),
 tagged `webhook`, `mail` and the source's name, and indexed for search by the
 source's `index` setting. The event's `attachments` list names each one with its
-`uri` and `resource_id`, or with `skipped` saying why it was not saved. Two
-attachments of one message with the same name are both kept: the second
-`report.pdf` is saved as `report-2.pdf`, the same on every read.
+`name` as it arrived, its `uri` and `resource_id`, or with `skipped` saying why
+it was not saved. Two attachments of one message with the same name are both
+kept: the second `report.pdf` is saved as `report-2.pdf`, the same on every read.
+
+`{filename}` is the attachment's name made safe exactly as an uploaded file's
+is (#3119): lowercase, no path, spaces as `-`, and nothing but letters, digits,
+`.`, `-` and `_`, so `Top 10% on FB.png` is filed as `top-10-on-fb.png` and
+every address is one an MCP client can parse, whatever a sender wrote. The
+resource is titled with the name as it arrived, and a download offers it under
+that name's spelling of the address (`Top-10-on-FB.png`). A name with nothing
+safe in it is filed as `attachment` (keeping its extension), and an attachment
+whose extension uploads refuse (`.exe`, `.sh`, `.bat`, `.cmd`, `.ps1`, `.msi`,
+`.com`, `.scr`) is listed with `skipped: "files of this type are not stored"`.
+Attachments filed before 1.188.0 under an unsafe name stay where they are; one
+whose address an MCP client cannot parse is left out of the native resource
+list (and logged once, sanitized), and still reads through `resources/read`
+and the portal.
 
 The folder is the message's identity, not the server's numbering (#2836), so
 reading a message again, whether a folder the server renumbered (a new
@@ -535,7 +564,10 @@ be taken up again after 10 minutes without progress, and a message it filed
 before is then counted as already filed.
 
 The source's page shows the latest re-read until the next one starts, and
-`GET /api/v1/admin/webhooks/sources/{name}` carries it under `reread`:
+`GET /api/v1/admin/webhooks/sources/{name}` carries it under `reread`. Every
+mailbox source's detail has the key: `"reread": null` until a re-read has run,
+so "never re-read" is an answer of its own; any other source's detail has no
+`reread` key (#3122).
 
 ```json
 {

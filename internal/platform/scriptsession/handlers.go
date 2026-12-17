@@ -57,7 +57,7 @@ func (c *appdbCaller) throughHandlers(ctx context.Context, name, connection, sql
 // runUser is who a run's statements act for, as the handlers match them: an
 // endpoint's caller, a saved run's version author, a draft's or test's runner.
 func runUser(ctx context.Context) string {
-	if ep, ok := endpointOf(ctx); ok {
+	if ep, ok := EndpointOf(ctx); ok {
 		return ep.Email
 	}
 	if u := middleware.GetPreAuthenticatedUser(ctx); u != nil {

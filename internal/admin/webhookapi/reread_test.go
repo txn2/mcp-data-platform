@@ -150,6 +150,35 @@ func TestGet_CarriesTheLatestReread(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
 
+// TestGet_RereadNullUntilOneRan (#3122): a mailbox source never re-read
+// answers "reread": null, present, rather than leaving the key out; a source
+// that is not a mailbox has no reread key at all.
+func TestGet_RereadNullUntilOneRan(t *testing.T) {
+	inbox := whsource.Source{
+		Name: "inbox", Enabled: true, Connection: "scratch",
+		Auth:   whsource.Auth{Mode: whsource.AuthIMAP, Username: "platform", Secret: mailboxSecret},
+		Config: whsource.Config{Input: whsource.InputIMAP, IMAP: &whsource.IMAP{Host: "mail.example.com", Folders: []string{"INBOX"}}},
+	}
+	form := whsource.Source{Name: "form-contact", Enabled: true, Connection: "scratch", Config: whsource.Config{Input: whsource.InputForm}}
+	mux := newMux(&fakeService{sources: map[string]whsource.Source{"inbox": inbox, "form-contact": form}})
+
+	rec := do(mux, http.MethodGet, base+"/inbox", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var keys map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &keys))
+	require.Contains(t, keys, "reread", "a mailbox source always carries reread")
+	assert.Equal(t, "null", string(keys["reread"]))
+	assert.Contains(t, keys, "source", "the rest of the detail is written as before")
+	assert.Contains(t, keys, "status")
+	assert.NotContains(t, rec.Body.String(), mailboxSecret)
+
+	rec = do(mux, http.MethodGet, base+"/form-contact", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	keys = nil
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &keys))
+	assert.NotContains(t, keys, "reread", "a source that is not a mailbox leaves reread out")
+}
+
 // TestStatusViewSources (#3098): view=sources answers the sources alone,
 // each with its name, enabled, health, failing and last event; source=
 // narrows it; an unknown view is refused naming both values.

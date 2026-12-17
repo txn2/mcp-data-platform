@@ -115,6 +115,8 @@ export interface APIOperationDetail {
   operation_id: string;
   method: string;
   path: string;
+  /** The connection's additional host the operation is sent to, when its catalog names one (#3130). */
+  host?: string;
   summary?: string;
   description?: string;
   parameters?: APIParameterDetail[];

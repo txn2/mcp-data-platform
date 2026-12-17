@@ -1,6 +1,7 @@
 package webhookapi
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/webhook/whimap"
@@ -32,6 +33,12 @@ type AuthView struct {
 	TokenPath        string     `json:"token_path,omitempty"`
 	Header           string     `json:"header,omitempty"`
 	Username         string     `json:"username,omitempty"`
+	// SecretSetter is the person who sets a mailbox source's password
+	// (#3129); SecretSetBy and SecretSetAt are who set the one held now,
+	// and when. None is ever the password.
+	SecretSetter string     `json:"secret_setter,omitempty" example:"lee@example.com"`
+	SecretSetBy  string     `json:"secret_set_by,omitempty" example:"lee@example.com"`
+	SecretSetAt  *time.Time `json:"secret_set_at,omitempty"`
 }
 
 // SourceView is the read shape.
@@ -69,11 +76,30 @@ type SourceDetail struct {
 	AttachmentRepair *whimap.RepairRecord `json:"attachment_repair,omitempty"`
 	// Reread is the latest re-read of one of a mailbox source's folders
 	// (#3096): who started it, the folder and day, its state and its counts
-	// by reason. Absent until one has been asked for.
-	Reread *whimap.Reread `json:"reread,omitempty"`
+	// by reason. A mailbox source always carries it, null until one has been
+	// asked for (#3122), so a caller can tell "never re-read" from a platform
+	// with no re-read; any other source leaves it out.
+	Reread *whimap.Reread `json:"reread,omitempty" extensions:"x-nullable"`
 	// Postgres is a postgres source's listener (#2408): the replica
 	// listening, what it filed and refused, its last failure.
 	Postgres *whpgstate.State `json:"postgres,omitempty"`
+	// mailbox is whether the source is a mailbox, which is what makes Reread
+	// present as null rather than absent.
+	mailbox bool
+}
+
+// MarshalJSON writes a mailbox source's detail with reread always present:
+// null until a re-read has run (#3122). Any other source's detail is written
+// as it is, without the key.
+func (d SourceDetail) MarshalJSON() ([]byte, error) {
+	type plain SourceDetail
+	if !d.mailbox {
+		return json.Marshal(plain(d)) //nolint:wrapcheck // encoding a plain struct, the encoder's error is the whole story
+	}
+	return json.Marshal(struct { //nolint:wrapcheck // as above
+		plain
+		Reread *whimap.Reread `json:"reread"`
+	}{plain(d), d.Reread})
 }
 
 // SourceList is the collection response.

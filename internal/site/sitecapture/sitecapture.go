@@ -10,6 +10,7 @@
 package sitecapture
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -54,8 +55,12 @@ const (
 	// draws: a full page's parts, at every size asked for.
 	MaxPictures = 20
 	// maxPath bounds the path asked for.
-	maxPath     = 2048
-	drawTimeout = 45 * time.Second
+	maxPath = 2048
+	// DrawTimeout is how long a page is given to settle at each size. A page
+	// still busy then is taken as it stands, reported as not settled (#3112),
+	// within pictureTimeout more.
+	DrawTimeout    = 45 * time.Second
+	pictureTimeout = 15 * time.Second
 )
 
 // noRenderer is the refusal of a deployment whose renderer does not answer.
@@ -77,6 +82,10 @@ type Request struct {
 	FullPage bool
 	// Look is how the page is drawn beyond its screen (#3029).
 	Look Look
+	// AllowWrites runs the page's writes to its environment's own
+	// application endpoints as the caller (#3113). Only on the site's default
+	// environment, dev.
+	AllowWrites bool
 }
 
 // Result is a captured page.
@@ -104,6 +113,18 @@ type Result struct {
 	Failed []headless.FailedFile `json:"failed"`
 	// Notes says the above in words.
 	Notes []string `json:"notes"`
+	// Settled is false when the page was still busy at the deadline and was
+	// taken as it stood then, at any size (#3112).
+	Settled bool `json:"settled"`
+	// DrawnAt is the address the page was drawn at (#3126): the
+	// environment's own, so the page's location is a visitor's there. Empty
+	// for an environment with no address, drawn at a host of the renderer's
+	// own.
+	DrawnAt string `json:"drawn_at" example:"https://city-news--dev.pages.example.com/blog/launch/"`
+	// Writes is each write the page made with allow_writes (#3113): the
+	// endpoint and the status it answered, at every size drawn; [] without
+	// allow_writes, when every write is refused.
+	Writes []tilepage.Write `json:"writes"`
 	// ScrollX and ScrollY are where the page's steps left it scrolled, in
 	// CSS pixels (#3075): where it is drawn with keep_scroll, and where it
 	// was before being put back without.
@@ -284,7 +305,7 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
-	if err := req.Look.Check(); err != nil {
+	if err := req.check(); err != nil {
 		return nil, err
 	}
 	views, err := viewsOf(req)
@@ -296,7 +317,8 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	if err != nil {
 		return nil, err
 	}
-	if ctx, err = s.signedIn(ctx, &as, route); err != nil {
+	ctx, writes, err := s.signedInWriting(ctx, &as, route, req.AllowWrites)
+	if err != nil {
 		return nil, err
 	}
 	with, pages := s.bound()
@@ -309,20 +331,75 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	}
 	defer done()
 	ctx = scriptsession.WithNoWrites(ctx)
-	out := &Result{Site: as.site.Name, Environment: as.env, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}}
+	out := &Result{Site: as.site.Name, Environment: as.env, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}, Settled: true, Writes: []tilepage.Write{}}
 	d := drawing{with: with, pages: pages, viewer: as.viewer, route: route, look: req.Look}
 	for _, v := range views {
-		v.Origin = origin
-		shot, err := d.at(ctx, v)
+		v.Origin, v.Writes = origin, writes
+		shot, host, err := d.at(ctx, v)
 		if err != nil {
 			return nil, err
 		}
 		out.read(shot, v, len(views) > 1)
+		out.DrawnAt = drawnAt(host, v.Address)
 	}
+	out.finish(writes)
 	if len(req.Sizes) == 0 && len(out.Pictures) == 1 {
 		out.Pictures = nil
 	}
 	return out, nil
+}
+
+// check refuses what no capture of the request can draw: its look, and
+// allow_writes off the site's default environment, dev (#3113), before
+// anything is read.
+func (r Request) check() error {
+	if env := cmp.Or(r.Environment, site.EnvDev); r.AllowWrites && env != site.EnvDev {
+		return refused("allow_writes is accepted only on the site's default environment, %s; %s is not it, so its pages write nothing.", site.EnvDev, env)
+	}
+	return r.Look.Check()
+}
+
+// signedInWriting is signedIn, and with allow_writes what runs the page's
+// writes (#3113), nil without it: only for someone signed in to the platform
+// whom the environment opens for, as whom each write runs, under the
+// capture's context before its refusal of writes.
+func (s *Service) signedInWriting(ctx context.Context, as *seen, route *site.Route, allow bool) (context.Context, *tilepage.Writes, error) {
+	ctx, err := s.signedIn(ctx, as, route)
+	switch {
+	case err != nil || !allow:
+		return ctx, nil, err
+	case as.viewer == nil:
+		return ctx, nil, refused("allow_writes runs the page's writes as you, signed in to the platform, and %s is drawn as nobody signed in there.", as.env)
+	}
+	return ctx, &tilepage.Writes{Ctx: ctx}, nil
+}
+
+// drawnAt is the address a page was drawn at, "" when it was drawn at a host
+// of the renderer's own (#3126).
+func drawnAt(host, address string) string {
+	if host == "" {
+		return ""
+	}
+	return "https://" + host + address
+}
+
+// NoAddressNote is what a capture says of an environment with no address
+// (#3126).
+const NoAddressNote = "This environment has no address, so the page was drawn at a host of the renderer's own: drawn_at is empty, and the page's location is not a visitor's."
+
+// finish adds what the whole capture says: that the environment has no
+// address, and the writes the page made.
+func (r *Result) finish(writes *tilepage.Writes) {
+	if r.DrawnAt == "" {
+		r.Notes = append(r.Notes, NoAddressNote)
+	}
+	if writes == nil {
+		return
+	}
+	r.Writes = writes.Made()
+	if len(r.Writes) == 0 {
+		r.Notes = append(r.Notes, "The page made no write.")
+	}
 }
 
 // drawing is one capture's page: what draws it, and for whom.
@@ -334,17 +411,19 @@ type drawing struct {
 	look   Look
 }
 
-// at takes the page at one size.
-func (d drawing) at(ctx context.Context, v sized) (*headless.Shot, error) {
-	ctx, cancel := context.WithTimeout(ctx, drawTimeout)
+// at takes the page at one size, and says the host it was drawn at. A page
+// still busy at DrawTimeout is taken as it stands (#3112).
+func (d drawing) at(ctx context.Context, v sized) (*headless.Shot, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, DrawTimeout+pictureTimeout)
 	defer cancel()
 	page := d.pages(ctx, d.route, d.viewer, v.View)
 	d.look.Apply(&page)
+	page.SettleWithin = DrawTimeout
 	shot, err := d.with.Shot(ctx, page)
 	if err != nil {
-		return nil, drawFailed(ctx, v.Address, err)
+		return nil, "", drawFailed(ctx, v.Address, err)
 	}
-	return shot, nil
+	return shot, page.Host, nil
 }
 
 // seen is how a page is drawn for someone.
@@ -511,7 +590,7 @@ func drawFailed(ctx context.Context, address string, err error) error {
 		return refused("%s", asked.Msg)
 	}
 	if ctx.Err() != nil {
-		return refused("%s did not finish drawing in %d seconds.", address, int(drawTimeout/time.Second))
+		return refused("%s did not finish drawing in %d seconds.", address, int((DrawTimeout+pictureTimeout)/time.Second))
 	}
 	return refused("%s could not be drawn as a page.", address)
 }
@@ -531,6 +610,7 @@ func (r *Result) read(shot *headless.Shot, v sized, several bool) {
 	}
 	r.Pictures = append(r.Pictures, pictures...)
 	r.Failed = mergeFailed(r.Failed, shot.Failed)
+	r.Settled = r.Settled && !shot.Unsettled
 	drawn := DrawnHeight(shot)
 	r.CutOff = r.CutOff || (v.FullHeight > 0 && shot.PageHeight > drawn)
 	for _, n := range notesOf(shot, v, drawn) {
@@ -586,8 +666,15 @@ func notesOf(shot *headless.Shot, v sized, drawn int) []string {
 	if v.FullHeight > 0 {
 		notes = append(notes, PartsNotes(len(shot.Parts), drawn, shot.PageHeight)...)
 	}
+	if shot.Unsettled {
+		notes = append(notes, UnsettledNote)
+	}
 	return append(notes, ReportNotes(shot)...)
 }
+
+// UnsettledNote is what a capture says of a page still busy at the deadline
+// (#3112).
+var UnsettledNote = fmt.Sprintf("The page had not settled after %d seconds (an animation or a script that never stops): this picture is the page as it stood then.", int(DrawTimeout/time.Second))
 
 // ReportNotes says what the accessibility rules found, in words (#3076).
 func ReportNotes(shot *headless.Shot) []string {

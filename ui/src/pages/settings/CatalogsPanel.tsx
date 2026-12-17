@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useFormInView } from "@/lib/useFormInView";
 import { Plus } from "lucide-react";
 
 import {
@@ -48,6 +49,7 @@ export function CatalogsPanel() {
 
   const [selectedID, setSelectedID] = useState<string | null>(initialSelection);
   const [mode, setMode] = useState<"view" | "create">("view");
+  const createRef = useFormInView<HTMLElement>(mode === "create");
 
   // Wait for any in-flight refetch (after create/edit/clone) to land before
   // deciding the selection is "stale". Otherwise setSelectedID(newID) races
@@ -208,7 +210,7 @@ export function CatalogsPanel() {
           )}
         </aside>
 
-        <section className="overflow-y-auto rounded-md border bg-card p-4">
+        <section ref={createRef} className="scroll-mt-4 overflow-y-auto rounded-md border bg-card p-4">
           {mode === "create" ? (
             <CatalogCreateForm
               onCancel={() => setMode("view")}

@@ -29,6 +29,7 @@ import {
   problems,
   toInput,
   type WebhookForm,
+  waitsForPassword,
   windowLength,
 } from "./webhookForm";
 import { sortOptions } from "@/lib/sortByName";
@@ -290,12 +291,22 @@ function SourceGroup({ form, creating, set }: { form: WebhookForm; creating: boo
           />
         </>
       ) : null}
-      <ConfigToggle
-        label="Enabled"
-        help={enabledHelp(form.input)}
-        checked={form.enabled}
-        onChange={set("enabled")}
-      />
+      {waitsForPassword(form, creating) ? (
+        <ConfigToggle
+          label="Enabled"
+          help="A mailbox source cannot be enabled until it has a password."
+          checked={false}
+          onChange={set("enabled")}
+          disabled
+        />
+      ) : (
+        <ConfigToggle
+          label="Enabled"
+          help={enabledHelp(form.input)}
+          checked={form.enabled}
+          onChange={set("enabled")}
+        />
+      )}
     </ConfigGroup>
   );
 }

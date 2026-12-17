@@ -46,7 +46,7 @@ func New(db *sql.DB) *Store { return &Store{db: db} }
 func NewID() string { return "app_" + uuid.NewString() }
 
 const columns = `id, name, description, owner_email, connection, schema_name, current_release,
-	created_by, created_at, updated_at, schema_adopted_version, schema_added_by, schema_added_at, contract_version`
+	created_by, created_at, updated_at, schema_adopted_version, schema_added_by, schema_added_at, contract_version, secret_connections`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -63,10 +63,12 @@ func scan(r rowScanner) (scanned, error) {
 	a := &application.Application{Parts: []application.Part{}}
 	var addedBy string
 	var addedAt sql.NullTime
+	var conns pq.StringArray
 	if err := r.Scan(&a.ID, &a.Name, &a.Description, &a.OwnerEmail, &a.Connection, &a.Schema,
-		&a.CurrentRelease, &a.CreatedBy, &a.CreatedAt, &a.UpdatedAt, &a.SchemaAdoptedVersion, &addedBy, &addedAt, &a.ContractVersion); err != nil {
+		&a.CurrentRelease, &a.CreatedBy, &a.CreatedAt, &a.UpdatedAt, &a.SchemaAdoptedVersion, &addedBy, &addedAt, &a.ContractVersion, &conns); err != nil {
 		return scanned{}, err //nolint:wrapcheck // each caller says what it was reading
 	}
+	a.SecretConnections = append(make([]string, 0, len(conns)), conns...)
 	out := scanned{app: a}
 	if a.Schema != "" {
 		p := application.Part{Kind: application.KindSchema, ID: application.SchemaPartID(a.Connection, a.Schema), AddedBy: addedBy}
@@ -288,6 +290,17 @@ func (s *Store) Update(ctx context.Context, a *application.Application) error {
 		a.ID, a.Description, a.OwnerEmail, a.ContractVersion)
 	if err != nil {
 		return fmt.Errorf("update application: %w", err)
+	}
+	return affected(res)
+}
+
+// SetSecretConnections records the connections an application's secrets
+// may be sent through (#3116).
+func (s *Store) SetSecretConnections(ctx context.Context, id string, conns []string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE applications SET secret_connections = $2, updated_at = NOW() WHERE id = $1`,
+		id, pq.Array(append(make([]string, 0, len(conns)), conns...)))
+	if err != nil {
+		return fmt.Errorf("update application secret connections: %w", err)
 	}
 	return affected(res)
 }

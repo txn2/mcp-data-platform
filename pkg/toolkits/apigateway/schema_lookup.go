@@ -32,6 +32,8 @@ type EndpointSchemaOutput struct {
 	// spec's author declared: these are known to have worked here.
 	SavedExamples []catalog.Example `json:"saved_examples,omitempty"`
 	Note          string            `json:"note,omitempty"`
+	// Host is the additional host the operation is sent to (#3130).
+	Host string `json:"host,omitempty"`
 }
 
 // ParameterDetail mirrors OpenAPI's parameter shape, stripped to

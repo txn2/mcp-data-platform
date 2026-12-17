@@ -150,6 +150,28 @@ func (g *Gateway) captureEndpoint(w http.ResponseWriter, r *http.Request, route 
 	g.deps.Pages.runSiteEndpoint(w, r, route, func(*http.Request) (*eprun.Caller, error) { return caller, nil }, true)
 }
 
+// CaptureWrite answers a write a page being captured makes to an endpoint of
+// its own environment's application (#3113), with allow_writes on the site's
+// default environment: run as the person capturing, as their own call there
+// would run, and audited as their endpoint call. Anything but such an
+// endpoint, a capture with nobody signed in, and a request whose context
+// still refuses writes are not run.
+func (g *Gateway) CaptureWrite(w http.ResponseWriter, r *http.Request, route *site.Route, viewer *epform.Viewer) {
+	w.Header().Set(hdrCache, noStore)
+	switch {
+	case route.PartOf == "" || g.deps.Pages == nil || !strings.HasPrefix(r.URL.Path, prefixEP) || strings.HasPrefix(r.URL.Path+"/", prefixEP+"_preview/"):
+		httpjson.WriteError(w, http.StatusNotFound, "a page being captured writes only to its environment's own application endpoints")
+	case viewer == nil:
+		httpjson.WriteError(w, http.StatusUnauthorized, "a page being captured writes only as a signed-in person")
+	case scriptsession.NoWrites(r.Context()):
+		w.Header().Set("Allow", "GET, HEAD")
+		httpjson.WriteError(w, http.StatusMethodNotAllowed, "a page being captured writes nothing without allow_writes")
+	default:
+		caller := &eprun.Caller{UserID: viewer.UserID, Email: viewer.Email, AuthType: eprun.AuthTypeSiteCapture, Admin: viewer.Admin, Persona: viewer.Persona}
+		g.deps.Pages.runSiteEndpoint(w, r, route, func(*http.Request) (*eprun.Caller, error) { return caller, nil }, true)
+	}
+}
+
 // SiteOf is the site host serves, and whether the platform answers host at
 // all: a site's address or domain names its site, and an application's page
 // origin, the pages domain and any hostname under it are the platform's with

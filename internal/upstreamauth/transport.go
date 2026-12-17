@@ -110,6 +110,7 @@ func NewHTTPTransport(cfg Config) *http.Transport {
 	if tlsCfg, err := cfg.BuildTLSConfig(); err == nil && tlsCfg != nil {
 		t.TLSClientConfig = tlsCfg
 	}
+	t.DialContext = cfg.Hosts.Guard(t.DialContext)
 	return t
 }
 

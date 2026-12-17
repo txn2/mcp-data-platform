@@ -248,12 +248,14 @@ internal/application/apphttp -> internal/application/appidentity
 internal/application/apphttp -> internal/application/applisting
 internal/application/apphttp -> internal/application/appprepare
 internal/application/apphttp -> internal/application/apprename
+internal/application/apphttp -> internal/application/appsecret
 internal/application/apphttp -> internal/application/appsvc
 internal/application/apphttp -> internal/application/apptool
 internal/application/apphttp -> internal/approval
 internal/application/apphttp -> internal/endpoint/epaddr
 internal/application/apphttp -> internal/httpjson
 internal/application/apphttp -> internal/logsan
+internal/application/apphttp -> internal/secretstore
 internal/application/apphttp -> internal/selfcall
 internal/application/apphttp -> pkg/audit
 internal/application/apphttp -> pkg/middleware
@@ -295,6 +297,12 @@ internal/application/apprunrole -> pkg/platform/fieldcrypt
 internal/application/apprunrole -> pkg/registry
 internal/application/apprunrole -> pkg/toolkits/postgres
 internal/application/appschema -> pkg/toolkits/postgres
+internal/application/appsecret -> internal/application
+internal/application/appsecret -> internal/platform/scriptsession
+internal/application/appsecret -> internal/scripttoken
+internal/application/appsecret -> internal/secretref
+internal/application/appsecret -> internal/secretset
+internal/application/appsecret -> internal/secretstore
 internal/application/appstore -> internal/application
 internal/application/appstore -> internal/application/appenv
 internal/application/appsvc -> internal/application
@@ -380,6 +388,8 @@ internal/bgloop -> pkg/observability
 internal/blobsheets -> internal/wirejson
 internal/blobsheets -> internal/xlsxread
 internal/blobsheets -> pkg/blobserve
+internal/bodydecode -> internal/xmltree
+internal/bodyfind -> internal/calltransform
 internal/bodyselect -> internal/calltransform
 internal/bodyselect -> internal/jmespath
 internal/bodyselect -> internal/listcut
@@ -467,6 +477,7 @@ internal/endpoint/eppreview -> pkg/script
 internal/endpoint/eprefusal -> internal/bgloop
 internal/endpoint/eprefusal -> internal/logsan
 internal/endpoint/eprun -> internal/application/appenv
+internal/endpoint/eprun -> internal/application/appsecret
 internal/endpoint/eprun -> internal/auditredact
 internal/endpoint/eprun -> internal/endpoint/epbinding
 internal/endpoint/eprun -> internal/endpoint/epcollect
@@ -501,6 +512,7 @@ internal/endpoint/epsubmit -> internal/webhook/whtable
 internal/endpoint/epsubmit -> pkg/audit
 internal/endpoint/epsubmit -> pkg/middleware
 internal/endpoint/epwire -> internal/application/appidentity
+internal/endpoint/epwire -> internal/application/appsecret
 internal/endpoint/epwire -> internal/application/appstore
 internal/endpoint/epwire -> internal/approval
 internal/endpoint/epwire -> internal/botcheck
@@ -524,6 +536,7 @@ internal/endpoint/epwire -> internal/platform/scriptsrc
 internal/endpoint/epwire -> internal/platform/scriptstore
 internal/endpoint/epwire -> internal/portal/assetrefs
 internal/endpoint/epwire -> internal/scripttoken
+internal/endpoint/epwire -> internal/secretset
 internal/endpoint/epwire -> internal/secretstore
 internal/endpoint/epwire -> internal/site/sitewire
 internal/endpoint/epwire -> internal/toolwrite
@@ -543,6 +556,7 @@ internal/formdata -> internal/pagewalk
 internal/headless -> internal/egressguard
 internal/headless -> internal/headless/axe
 internal/headless -> internal/outbound
+internal/hostlist -> internal/egressguard
 internal/httpjson -> internal/wirejson
 internal/httpobs -> internal/logsan
 internal/httpobs -> pkg/observability
@@ -926,6 +940,7 @@ internal/httpserver/formwire -> internal/webhook/whtable
 internal/httpserver/formwire -> pkg/platform
 internal/httpserver/formwire -> pkg/resource
 internal/httpserver/formwire -> pkg/toolkits/trino
+internal/httpserver/gatewayhttp -> internal/bodyfind
 internal/httpserver/gatewayhttp -> internal/bodyselect
 internal/httpserver/gatewayhttp -> internal/inprocess
 internal/httpserver/gatewayhttp -> internal/wirejson
@@ -1224,7 +1239,9 @@ internal/httpserver/sitehttp -> internal/bucketsource
 internal/httpserver/sitehttp -> internal/httpjson
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/branchhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/capturehttp
+internal/httpserver/sitehttp -> internal/httpserver/sitehttp/certhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/exporthttp
+internal/httpserver/sitehttp -> internal/httpserver/sitehttp/sitepeople
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/typecheckhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitepages
@@ -1238,6 +1255,7 @@ internal/httpserver/sitehttp -> internal/selfcall
 internal/httpserver/sitehttp -> internal/site
 internal/httpserver/sitehttp -> internal/site/siteaddr
 internal/httpserver/sitehttp -> internal/site/sitecache
+internal/httpserver/sitehttp -> internal/site/sitecert
 internal/httpserver/sitehttp -> internal/site/siteconfig
 internal/httpserver/sitehttp -> internal/site/sitecrawl
 internal/httpserver/sitehttp -> internal/site/siteenv
@@ -1273,11 +1291,17 @@ internal/httpserver/sitehttp/capturehttp -> internal/httpjson
 internal/httpserver/sitehttp/capturehttp -> internal/site/sitecapture
 internal/httpserver/sitehttp/capturehttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/capturehttp -> internal/wirejson
+internal/httpserver/sitehttp/certhttp -> internal/httpserver/sitehttp/teamhttp
+internal/httpserver/sitehttp/certhttp -> internal/site/sitecert
+internal/httpserver/sitehttp/certhttp -> internal/site/sitesvc
+internal/httpserver/sitehttp/certhttp -> internal/wirejson
 internal/httpserver/sitehttp/exporthttp -> internal/httpjson
 internal/httpserver/sitehttp/exporthttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp/exporthttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/exporthttp -> internal/site/sitetool
 internal/httpserver/sitehttp/exporthttp -> internal/wirejson
+internal/httpserver/sitehttp/sitepeople -> pkg/persona
+internal/httpserver/sitehttp/sitepeople -> pkg/user
 internal/httpserver/sitehttp/teamhttp -> internal/httpjson
 internal/httpserver/sitehttp/teamhttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/teamhttp -> internal/site/siteteam
@@ -1396,6 +1420,7 @@ internal/httpserver/webhookwire -> internal/platform/tableregister
 internal/httpserver/webhookwire -> internal/platform/tableregister/regstore
 internal/httpserver/webhookwire -> internal/procload
 internal/httpserver/webhookwire -> internal/scripttoken
+internal/httpserver/webhookwire -> internal/secretset
 internal/httpserver/webhookwire -> internal/tableparquet
 internal/httpserver/webhookwire -> internal/webhook/compactor
 internal/httpserver/webhookwire -> internal/webhook/receiver
@@ -1404,6 +1429,7 @@ internal/httpserver/webhookwire -> internal/webhook/whalert
 internal/httpserver/webhookwire -> internal/webhook/whevent
 internal/httpserver/webhookwire -> internal/webhook/whimap
 internal/httpserver/webhookwire -> internal/webhook/whlayout
+internal/httpserver/webhookwire -> internal/webhook/whpassword
 internal/httpserver/webhookwire -> internal/webhook/whpg
 internal/httpserver/webhookwire -> internal/webhook/whpgstate
 internal/httpserver/webhookwire -> internal/webhook/whsource
@@ -1416,6 +1442,7 @@ internal/httpserver/webhookwire -> pkg/observability
 internal/httpserver/webhookwire -> pkg/persona
 internal/httpserver/webhookwire -> pkg/platform
 internal/httpserver/webhookwire -> pkg/platform/fieldcrypt
+internal/httpserver/webhookwire -> pkg/portal
 internal/httpserver/webhookwire -> pkg/registry
 internal/httpserver/webhookwire -> pkg/resource
 internal/httpserver/webhookwire -> pkg/toolkits/postgres
@@ -1486,6 +1513,8 @@ internal/persondecide -> pkg/audit
 internal/persondecide -> pkg/middleware
 internal/pglint -> internal/pglex
 internal/pglisten -> internal/bgloop
+internal/platform/apigwwiring -> internal/application/appsecret
+internal/platform/apigwwiring -> internal/application/appstore
 internal/platform/apigwwiring -> internal/logsan
 internal/platform/apigwwiring -> internal/secretref
 internal/platform/apigwwiring -> internal/secretstore
@@ -1668,6 +1697,7 @@ internal/platform/exportadapters -> pkg/toolkits/trino
 internal/platform/exportlibrary -> internal/indexpolicy
 internal/platform/exportlibrary -> pkg/resource
 internal/platform/exportrefs -> internal/portal/contentrefs
+internal/platform/exportrefs -> internal/refscheme
 internal/platform/exporttable -> pkg/portal/knowledgepage
 internal/platform/graphqlcatalog -> pkg/toolkits/apigateway/catalog
 internal/platform/graphqlcatalog -> pkg/toolkits/graphql
@@ -1947,6 +1977,7 @@ internal/platform/resourceindex -> internal/indexpolicy
 internal/platform/resourceindex -> pkg/indexjobs
 internal/platform/resourceindex -> pkg/resource
 internal/platform/resourcelayer -> internal/docread
+internal/platform/resourcelayer -> internal/logsan
 internal/platform/resourcelayer -> internal/pdftext
 internal/platform/resourcelayer -> internal/platform/configwarn
 internal/platform/resourcelayer -> internal/platform/resourceindex
@@ -2188,6 +2219,7 @@ internal/platform/scriptlayer -> internal/platform/scriptgrant
 internal/platform/scriptlayer -> internal/platform/scripthandler
 internal/platform/scriptlayer -> internal/platform/scriptindex
 internal/platform/scriptlayer -> internal/platform/scriptlayer/handlercmd
+internal/platform/scriptlayer -> internal/platform/scriptlayer/listanswer
 internal/platform/scriptlayer -> internal/platform/scriptlayer/runview
 internal/platform/scriptlayer -> internal/platform/scriptlayer/scriptschema
 internal/platform/scriptlayer -> internal/platform/scriptlib
@@ -2224,6 +2256,7 @@ internal/platform/scriptlayer -> pkg/toolkit
 internal/platform/scriptlayer/handlercmd -> internal/endpoint/epcmd
 internal/platform/scriptlayer/handlercmd -> internal/platform/callhandler
 internal/platform/scriptlayer/handlercmd -> internal/platform/scripthandler
+internal/platform/scriptlayer/listanswer -> pkg/script
 internal/platform/scriptlayer/runview -> internal/runstate
 internal/platform/scriptlayer/runview -> pkg/script
 internal/platform/scriptlayer/scriptschema -> internal/endpoint/epcmd
@@ -2652,6 +2685,7 @@ internal/portal/assetcapture -> internal/platform/scriptsession
 internal/portal/assetcapture -> internal/site/sitecapture
 internal/portal/assetcapture -> internal/site/sitesvc
 internal/portal/assetcapture -> internal/site/sitetile/tilepage
+internal/portal/assetcapture -> pkg/toolkit
 internal/portal/assetlinks -> internal/httpjson
 internal/portal/assetlinks -> internal/logsan
 internal/portal/assetlinks -> internal/portal/access
@@ -2860,6 +2894,7 @@ internal/producedview -> pkg/resource
 internal/producedview -> pkg/script
 internal/project -> internal/logsan
 internal/project -> internal/secretscan
+internal/project -> pkg/textpatch
 internal/project/linkfilter -> internal/project
 internal/project/projecthttp -> internal/httpjson
 internal/project/projecthttp -> internal/project
@@ -2868,6 +2903,7 @@ internal/project/projecthttp -> internal/reqlog
 internal/project/projecttool -> internal/project
 internal/project/projecttool -> internal/wirejson
 internal/project/projecttool -> pkg/resource
+internal/project/projecttool -> pkg/textpatch
 internal/project/projecttool -> pkg/toolkit
 internal/reqlog -> internal/logsan
 internal/schemaref -> internal/platform/scriptlib
@@ -2879,6 +2915,9 @@ internal/scripttoken -> internal/jsonwalk
 internal/scripttoken -> internal/platform/starlarkconv
 internal/scriptxml -> internal/xmltree
 internal/secretscan -> internal/secretref
+internal/secretset -> internal/logsan
+internal/secretset -> pkg/audit
+internal/secretset -> pkg/middleware
 internal/secretstore -> internal/personaname
 internal/secretstore -> internal/secretref
 internal/secretstore -> internal/totp
@@ -2911,6 +2950,13 @@ internal/site/sitecapture -> internal/site
 internal/site/sitecapture -> internal/site/sitesvc
 internal/site/sitecapture -> internal/site/sitetile/tilepage
 internal/site/sitecapture -> pkg/middleware
+internal/site/sitecert -> internal/advisorylock
+internal/site/sitecert -> internal/bgloop
+internal/site/sitecert -> internal/egressguard
+internal/site/sitecert -> internal/logsan
+internal/site/sitecert -> internal/site
+internal/site/sitecert -> internal/site/sitesvc
+internal/site/sitecert -> pkg/notification
 internal/site/siteconfig -> internal/site
 internal/site/sitecontent -> internal/advisorylock
 internal/site/sitecontent -> internal/bgloop
@@ -3036,6 +3082,7 @@ internal/site/sitetool -> internal/site/sitebuild
 internal/site/sitetool -> internal/site/sitebuild/pkgmap
 internal/site/sitetool -> internal/site/sitebuild/sourcemap
 internal/site/sitetool -> internal/site/sitecapture
+internal/site/sitetool -> internal/site/sitecert
 internal/site/sitetool -> internal/site/sitecrawl
 internal/site/sitetool -> internal/site/siteenv
 internal/site/sitetool -> internal/site/sitefolder
@@ -3090,6 +3137,7 @@ internal/site/sitewire -> internal/site/sitebranch
 internal/site/sitewire -> internal/site/sitebuild/modfetch
 internal/site/sitewire -> internal/site/sitebuild/tailwind
 internal/site/sitewire -> internal/site/sitecapture
+internal/site/sitewire -> internal/site/sitecert
 internal/site/sitewire -> internal/site/siteconfig
 internal/site/sitewire -> internal/site/sitecontent
 internal/site/sitewire -> internal/site/sitecontract
@@ -3106,6 +3154,7 @@ internal/site/sitewire -> internal/site/sitetraffic
 internal/site/sitewire -> internal/site/sitetypecheck
 internal/site/sitewire -> internal/unarchive
 internal/site/sitewire -> pkg/blobserve
+internal/site/sitewire -> pkg/notification
 internal/site/sitewire -> pkg/portal/s3adapter
 internal/site/sitewire -> pkg/resource
 internal/site/sitewire -> pkg/searchgate/postgres
@@ -3143,6 +3192,7 @@ internal/upstreamauth -> internal/cfgmap
 internal/upstreamauth -> internal/connlimit
 internal/upstreamauth -> internal/connstate
 internal/upstreamauth -> internal/hmacsig
+internal/upstreamauth -> internal/hostlist
 internal/upstreamauth -> internal/membudget
 internal/upstreamauth -> internal/outbound
 internal/upstreamauth -> internal/secretref
@@ -3216,6 +3266,12 @@ internal/webhook/whimap -> internal/webhook/whlayout
 internal/webhook/whimap -> internal/webhook/whsource
 internal/webhook/whimap -> internal/webhook/whstore
 internal/webhook/whimap -> internal/webhook/whwrite
+internal/webhook/whimap -> pkg/resource
+internal/webhook/whpassword -> internal/httpjson
+internal/webhook/whpassword -> internal/logsan
+internal/webhook/whpassword -> internal/secretset
+internal/webhook/whpassword -> internal/webhook/whadmin
+internal/webhook/whpassword -> internal/webhook/whsource
 internal/webhook/whpg -> internal/bgloop
 internal/webhook/whpg -> internal/logsan
 internal/webhook/whpg -> internal/webhook/receiver
@@ -3739,6 +3795,8 @@ pkg/toolkits/apigateway -> internal/apibasepath
 pkg/toolkits/apigateway -> internal/apigwmetrics
 pkg/toolkits/apigateway -> internal/apiresponse
 pkg/toolkits/apigateway -> internal/apischema
+pkg/toolkits/apigateway -> internal/bodydecode
+pkg/toolkits/apigateway -> internal/bodyfind
 pkg/toolkits/apigateway -> internal/bodyselect
 pkg/toolkits/apigateway -> internal/calltransform
 pkg/toolkits/apigateway -> internal/cfgmap
@@ -3749,6 +3807,7 @@ pkg/toolkits/apigateway -> internal/exportstream
 pkg/toolkits/apigateway -> internal/exporttrunc
 pkg/toolkits/apigateway -> internal/formdata
 pkg/toolkits/apigateway -> internal/handlertransport
+pkg/toolkits/apigateway -> internal/hostlist
 pkg/toolkits/apigateway -> internal/inlinefit
 pkg/toolkits/apigateway -> internal/listcut
 pkg/toolkits/apigateway -> internal/logsan
@@ -3770,7 +3829,6 @@ pkg/toolkits/apigateway -> internal/upstreamretry
 pkg/toolkits/apigateway -> internal/upstreamwarn
 pkg/toolkits/apigateway -> internal/vendorlinks
 pkg/toolkits/apigateway -> internal/wirejson
-pkg/toolkits/apigateway -> internal/xmltree
 pkg/toolkits/apigateway -> pkg/authevents
 pkg/toolkits/apigateway -> pkg/blobserve
 pkg/toolkits/apigateway -> pkg/connoauth
@@ -3938,6 +3996,7 @@ pkg/toolkits/search -> internal/logsan
 pkg/toolkits/search -> internal/opsobs
 pkg/toolkits/search -> internal/producedby
 pkg/toolkits/search -> internal/wirejson
+pkg/toolkits/search -> pkg/catalog
 pkg/toolkits/search -> pkg/knowledge
 pkg/toolkits/search -> pkg/middleware
 pkg/toolkits/search -> pkg/query

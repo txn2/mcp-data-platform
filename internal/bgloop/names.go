@@ -130,6 +130,9 @@ const (
 	// NameSiteTypechecks runs each replica's queued site type checks, one at
 	// a time (#2793).
 	NameSiteTypechecks = "site_typechecks"
+	// NameSiteCertificates reads the certificate each site domain serves,
+	// every 12 hours (#3114).
+	NameSiteCertificates = "site_certificates"
 
 	// LISTEN connections (Listen). The two pglisten channels report under
 	// "listen_" + their channel name.

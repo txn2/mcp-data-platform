@@ -83,6 +83,21 @@ const CAPTURE_PROBLEMS = [
   { rule: "heading-order", impact: "minor", help: "Heading levels should only increase by one", elements: 1, selectors: ["#faq h4"] },
 ];
 
+// UNSETTLED is what a capture says of a page still busy at its deadline (#3112).
+const UNSETTLED = "The page had not settled after 45 seconds (an animation or a script that never stops): this picture is the page as it stood then.";
+
+/** captureNotes are a capture's notes: a page under /animated never settles (#3112). */
+function captureNotes(b: CaptureBody): string[] {
+  return b.path.startsWith("/animated") ? [UNSETTLED] : [];
+}
+
+/** captureOutcome is where a page was drawn (#3126), whether it settled (#3112) and the writes it made with allow_writes (#3113). */
+function captureOutcome(b: CaptureBody, site: string, env: string) {
+  const host = env === "prod" ? `${site}.pages.example.net` : `${site}--${env}.pages.example.net`;
+  const writes = b.allow_writes && b.path.startsWith("/account") ? [{ method: "POST", endpoint: "/endpoints/save-preferences", status: 200 }] : [];
+  return { drawn_at: `https://${host}${b.path}`, settled: !b.path.startsWith("/animated"), writes };
+}
+
 /** captureReports is what a capture reports beside its picture when asked (#3075, #3076). */
 function captureReports(b: CaptureBody) {
   const fixed = b.path.startsWith("/fixed");
@@ -147,6 +162,9 @@ export function siteOpsHandlers(find: (name: string) => Site | undefined, names:
       if (b.path.startsWith("/busy")) return HttpResponse.json({ detail: "You have captured 10 pages in the last minute. Try again in 40 seconds." }, { status: 422 });
       const refused = captureRefusal(b);
       if (refused) return HttpResponse.json({ detail: refused }, { status: 422 });
+      if (b.allow_writes && params.name !== "dev") {
+        return HttpResponse.json({ detail: `allow_writes is accepted only on the site's default environment, dev; ${params.name} is not it, so its pages write nothing.` }, { status: 422 });
+      }
       if (captureAccount.needed && !captureAccount.signed_in) {
         return HttpResponse.json({ detail: `${params.name} signs people in through its application, so it is captured as your account there, and you have not confirmed one. Sign in and confirm it in a browser at ${captureAccount.address} and capture again.` }, { status: 422 });
       }
@@ -163,8 +181,9 @@ export function siteOpsHandlers(find: (name: string) => Site | undefined, names:
       return HttpResponse.json({
         site: params.site, environment: params.name, path: b.path, size: b.width ? `${b.width}px` : size, width, height, pictures,
         page_width: phone && !missing ? 612 : screen[0], page_height: 2160, wider_than_screen: phone && !missing, status: missing ? 404 : 200,
-        not_found: missing, failed, notes: [], image: b.format && b.format !== "png" ? CAPTURED.replace("image/png", `image/${b.format}`) : CAPTURED,
+        not_found: missing, failed, notes: captureNotes(b), image: b.format && b.format !== "png" ? CAPTURED.replace("image/png", `image/${b.format}`) : CAPTURED,
         ...reports,
+        ...captureOutcome(b, params.site as string, params.name as string),
       });
     }),
     http.get(`${base}/:site/environments/:name/capture-account`, () => HttpResponse.json(captureAccount)),

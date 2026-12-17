@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 type captureDrawer struct {
@@ -35,7 +37,11 @@ func (d *captureDrawer) Shot(_ context.Context, p headless.Page) (*headless.Shot
 		shot.Image, shot.Width, shot.Height = shot.Parts[0].Image, p.Width, shot.Parts[0].Height
 		return shot, nil
 	}
-	return &headless.Shot{Image: []byte("png"), ContentType: "image/png", Width: p.Width, Height: p.Height, PageWidth: p.Width, Failed: []headless.FailedFile{}}, nil
+	contentType := "image/png"
+	if p.Format != "" {
+		contentType = "image/" + p.Format
+	}
+	return &headless.Shot{Image: []byte("png"), ContentType: contentType, Width: p.Width, Height: p.Height, PageWidth: p.Width, Failed: []headless.FailedFile{}}, nil
 }
 
 func captureToolkit(t *testing.T, contentType string, stub *portalStub) (*Toolkit, *captureDrawer) {
@@ -161,4 +167,63 @@ func TestSlideArg(t *testing.T) {
 		var in captureArgs
 		assert.Error(t, json.Unmarshal([]byte(`{"slide":`+raw+`}`), &in), raw)
 	}
+}
+
+// A capture given a resource files its one picture there (#3131): the
+// destination export takes, named after the asset with the picture's
+// extension, checked before anything is drawn.
+func TestCapture_FilesThePictureAsAResource(t *testing.T) {
+	stub := &portalStub{status: http.StatusOK, answer: "<p>card</p>"}
+	tk, l, _ := exportToolkit(t, "text/html", stub)
+	d := &captureDrawer{}
+	assetcapture.Default().Bind(d, func(string, http.Header) (headless.File, bool) { return headless.File{}, false }, tilepage.CaptureRoutes{})
+
+	dest := &toolkit.ResourceDestination{Path: "cards", Filename: "weekly.png"}
+	res := callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Resource: dest})
+	require.False(t, res.IsError, resultText(t, res))
+	assert.Equal(t, "cards", l.dest.Path)
+	assert.Equal(t, "weekly.png", l.dest.Filename)
+	assert.Equal(t, "Capture of Launch page", l.dest.DisplayName)
+	assert.Equal(t, "png", l.body)
+	assert.Equal(t, "image/png", l.contentType)
+	filed, _ := decodeResult(t, res)["resource"].(map[string]any)
+	assert.Equal(t, "mcp:resource:res_9", filed["reference"])
+	require.Len(t, res.Content, 2, "the picture is still answered")
+
+	// A name defaults to the asset's, with the format's extension.
+	look := lookFormat("webp")
+	look.OutputWidth = 600
+	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Look: look, Resource: &toolkit.ResourceDestination{Path: "cards"}})
+	require.False(t, res.IsError, resultText(t, res))
+	assert.Equal(t, "Launch page.webp", l.dest.Filename)
+	assert.Equal(t, "webp", d.pages[len(d.pages)-1].Format)
+	assert.Equal(t, 600, d.pages[len(d.pages)-1].OutputWidth)
+}
+
+// A destination the caller cannot write is refused before anything is drawn,
+// and a capture that would make several pictures files none.
+func TestCapture_ResourceRefusals(t *testing.T) {
+	stub := &portalStub{status: http.StatusOK, answer: "<p>card</p>"}
+	tk, l, _ := exportToolkit(t, "text/html", stub)
+	d := &captureDrawer{}
+	assetcapture.Default().Bind(d, func(string, http.Header) (headless.File, bool) { return headless.File{}, false }, tilepage.CaptureRoutes{})
+	dest := &toolkit.ResourceDestination{Path: "cards"}
+
+	l.refuse = errors.New("you cannot write to cards")
+	res := callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Resource: dest})
+	assert.Contains(t, resultText(t, res), "you cannot write to cards")
+	assert.Empty(t, d.pages, "nothing is drawn")
+	l.refuse = nil
+
+	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, FullPage: true, Resource: dest})
+	assert.Contains(t, resultText(t, res), "resource files one picture")
+	assert.Empty(t, d.pages)
+
+	l.fail = errors.New("the library is full")
+	res = callManage(ownerCaller(), t, tk, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Resource: dest})
+	assert.Contains(t, resultText(t, res), "captured and not filed: the library is full")
+
+	bare, _ := captureToolkit(t, "text/html", stub)
+	res = callManage(ownerCaller(), t, bare, manageAssetInput{Action: actionCapture, AssetID: shareAssetID, Resource: dest})
+	assert.Contains(t, resultText(t, res), "no managed-resource library")
 }

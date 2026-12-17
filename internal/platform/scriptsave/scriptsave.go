@@ -35,6 +35,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 	"github.com/txn2/mcp-data-platform/internal/schemaref"
 	"github.com/txn2/mcp-data-platform/internal/testreport"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -90,6 +91,11 @@ type Caller struct {
 	Admin   bool
 	Persona string
 	Roles   []string
+	// Resources is the saver as the managed-resource rules read them, the
+	// same claims a draft run of theirs reads its res: loads under (#3103):
+	// their user id, folder grants and acting-for. Nil builds them from the
+	// fields above, keyed by the address, for a saver with no session.
+	Resources *resource.Claims
 }
 
 // Request is one save.
@@ -244,12 +250,25 @@ func (g *Gate) checkSchemas(ctx context.Context, req Request, source string) str
 	if len(schemas) == 0 {
 		return ""
 	}
-	added, ok := schemaref.Added(req.Existing.Source, source, schemas)
-	if !ok {
+	return schemaRefusal(schemaref.Added(req.Existing.Source, source, schemas))
+}
+
+// schemaRefusal names every schema-qualified name an edit added, each with
+// its line, so one refusal is the whole fix (#3117); "" when none was added.
+func schemaRefusal(added []schemaref.Name) string {
+	const tail = ": each environment's runs read their own schema"
+	switch len(added) {
+	case 0:
 		return ""
+	case 1:
+		return fmt.Sprintf("line %d names the schema %s. Inside an application write %s", added[0].Line, added[0].Schema, added[0].Name) + tail
 	}
-	return fmt.Sprintf("line %d names the schema %s. Inside an application write %s: each environment's runs read their own schema",
-		added.Line, added.Schema, added.Name)
+	named := make([]string, len(added))
+	for i, a := range added {
+		named[i] = fmt.Sprintf("line %d names %s.%s (write %s)", a.Line, a.Schema, a.Name, a.Name)
+	}
+	return fmt.Sprintf("%d names carry the application's schema: %s. Inside an application write each name without its schema",
+		len(added), strings.Join(named, "; ")) + tail
 }
 
 // checkHandlers refuses a source the script's handlers could not serve.

@@ -167,7 +167,7 @@ func TestList_RankAndKind(t *testing.T) {
 	now := time.Now()
 	mock.ExpectQuery("ORDER BY f.report_count DESC").WithArgs("", "", "", 50, 0, KindImprovement, false).WillReturnRows(
 		sqlmock.NewRows(append(itemCols, "total")).
-			AddRow("pfb_i", KindImprovement, "", "", "manage_asset", "", "o", "p", "b", BenefitPossible, StatusDone, "v1.2.0", "", 4, 3, 4, now, now, 1))
+			AddRow("pfb_i", KindImprovement, "", "", "manage_asset", "", "o", "p", "b", BenefitPossible, StatusDone, "v1.2.0", "", 4, 3, 4, now, now, "admin@example.com", now, 1))
 	mock.ExpectQuery(qStats).WillReturnRows(sqlmock.NewRows([]string{"o", "i", "r", "f", "d", "bf", "if", "p"}).AddRow(0, 1, 0, 0, 0, 0, 0, 0))
 	mock.ExpectQuery(qFacets).WillReturnRows(sqlmock.NewRows([]string{"o", "p", "d", "x", "t"}).AddRow(1, 2, 3, 4, "{}"))
 	rec := serveAdmin(t, svc, http.MethodGet, postsPath+"?kind=improvement&rank=true", "")

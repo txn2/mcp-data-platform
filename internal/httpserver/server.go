@@ -282,7 +282,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// on. The admin API mounted just above is the loopback surface it targets.
 
 	// Mount portal API if enabled
-	if err := mountPortalAPI(mux, p, notify, ui.Available()); err != nil {
+	if err := mountPortalAPI(mux, p, notify, ui.Available(), hooks); err != nil {
 		return err
 	}
 
@@ -333,7 +333,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	defer streetMaps.Stop()
 	storage.Start(ctx)
 	defer storage.Stop()
-	stopSites := sites.Start(ctx, instanceheader.HostName(address))
+	stopSites := sites.Start(ctx, instanceheader.HostName(address), notify.Enqueuer())
 	defer stopSites()
 	apiChanges.Start(ctx)
 	defer apiChanges.Stop()

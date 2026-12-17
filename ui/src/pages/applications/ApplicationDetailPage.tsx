@@ -14,6 +14,7 @@ import { ApplicationEnvironments } from "./ApplicationEnvironments";
 import { ApplicationParts } from "./ApplicationParts";
 import { ApplicationReleases } from "./ApplicationReleases";
 import { ApplicationSiteParts } from "./ApplicationSiteParts";
+import { ApplicationSecrets } from "./ApplicationSecrets";
 import { ApplicationVariables } from "./ApplicationVariables";
 import { RenameApplicationDialog } from "./RenameApplicationDialog";
 
@@ -87,6 +88,7 @@ export function ApplicationDetailPage({ app, onNavigate, onBack }: Props) {
       <ApplicationFacts application={a} migrations={data.migrations} />
       <ApplicationEnvironments detail={data} isAdmin={isAdmin} canEdit={canEdit} />
       <ApplicationVariables detail={data} canEdit={canEdit} />
+      <ApplicationSecrets detail={data} canEdit={canEdit} />
       <ApplicationParts detail={data} canEdit={canEdit} isAdmin={isAdmin} onNavigate={onNavigate} />
       <ApplicationSiteParts detail={data} canEdit={canEdit} isAdmin={isAdmin} />
       <ApplicationReleases detail={data} isAdmin={isAdmin} />

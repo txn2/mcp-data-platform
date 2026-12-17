@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appsecret"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
@@ -33,4 +34,13 @@ func TestEndpointSource(t *testing.T) {
 
 	noBase := endpointSource(&epwire.Endpoints{Bindings: bindingStore{}}, nil)
 	assert.Equal(t, []string{"/endpoints/research"}, noBase(context.Background(), a)["prod"][0].URLs)
+}
+
+// TestSecretsOf: the Secrets panel (#3116) is served only where the
+// endpoints built its service; otherwise the routes are not mounted.
+func TestSecretsOf(t *testing.T) {
+	assert.Nil(t, secretsOf(nil))
+	assert.Nil(t, secretsOf(&epwire.Endpoints{}))
+	svc := &appsecret.Service{}
+	assert.Equal(t, svc, secretsOf(&epwire.Endpoints{AppSecrets: svc}))
 }

@@ -124,6 +124,9 @@ var memberCards = map[string]func(*card, *Node){
 	"mint_token":    readCard(KindToken, "Mint token", "secret", -1, "key "),
 	"verify_token":  readCard(KindToken, "Verify token", "secret", -1, "key "),
 	"decrypt":       readCard(KindToken, "Decrypt", "form", 0, "form "),
+	"secret_put":    readCard(KindToken, "Store secret", "name", 0, ""),
+	"secret_delete": readCard(KindToken, "Delete secret", "name", 0, ""),
+	"secret_exists": readCard(KindToken, "Secret stored?", "name", 0, ""),
 	"read_resource": readCard(KindTool, "Read resource", "resource", 0, ""),
 	"scan":          readCard(KindTool, "Scan file", "resource", 0, ""),
 	"result": func(_ *card, n *Node) {

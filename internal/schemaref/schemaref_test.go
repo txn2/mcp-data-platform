@@ -20,22 +20,28 @@ func TestUnqualified(t *testing.T) {
 // one's, on the line it first appears.
 func TestAdded(t *testing.T) {
 	before := "A = \"SELECT * FROM orders.invoices\"\n\ndef main():\n    \"\"\"Runs.\"\"\"\n    orders = []\n    return orders\n"
-	_, ok := Added(before, before+"\n# a comment\n", []string{"orders"})
-	assert.False(t, ok, "what the script already said is left alone")
-	_, ok = Added(before, before+"B = \"SELECT 1 FROM invoices\"\n", []string{"orders"})
-	assert.False(t, ok, "an unqualified name is what an application writes")
+	assert.Empty(t, Added(before, before+"\n# a comment\n", []string{"orders"}), "what the script already said is left alone")
+	assert.Empty(t, Added(before, before+"B = \"SELECT 1 FROM invoices\"\n", []string{"orders"}), "an unqualified name is what an application writes")
 
 	after := before + "B = \"INSERT INTO orders.refunds VALUES (1)\"\n"
-	got, ok := Added(before, after, []string{"orders", "orders_dev"})
-	assert.True(t, ok)
-	assert.Equal(t, Name{Line: 7, Schema: "orders", Name: "refunds"}, got)
+	assert.Equal(t, []Name{{Line: 7, Schema: "orders", Name: "refunds"}}, Added(before, after, []string{"orders", "orders_dev"}))
 
 	twice := before + "C = \"SELECT * FROM orders.invoices\"\n"
-	got, ok = Added(before, twice, []string{"orders"})
-	assert.True(t, ok, "a second copy of a name it already had is added")
-	assert.Equal(t, Name{Line: 7, Schema: "orders", Name: "invoices"}, got)
-	_, ok = Added("", "def (:\n", []string{"orders"})
-	assert.False(t, ok, "a source that does not parse adds nothing")
+	assert.Equal(t, []Name{{Line: 7, Schema: "orders", Name: "invoices"}}, Added(before, twice, []string{"orders"}),
+		"a second copy of a name it already had is added")
+	assert.Empty(t, Added("", "def (:\n", []string{"orders"}), "a source that does not parse adds nothing")
+}
+
+// TestAdded_EveryName is #3117: an edit adding names on three lines is told
+// all three, in source order, a repeated name at each of its lines.
+func TestAdded_EveryName(t *testing.T) {
+	before := "def main():\n    \"\"\"Runs.\"\"\"\n    return 1\n"
+	after := before + "A = \"SELECT * FROM crm.contacts\"\nB = \"SELECT 1\"\nC = \"SELECT * FROM crm.contacts JOIN crm.deals\"\n"
+	assert.Equal(t, []Name{
+		{Line: 4, Schema: "crm", Name: "contacts"},
+		{Line: 6, Schema: "crm", Name: "contacts"},
+		{Line: 6, Schema: "crm", Name: "deals"},
+	}, Added(before, after, []string{"crm"}))
 }
 
 // TestScript rewrites only strings, counts each name, reads loads, and moves
@@ -96,8 +102,6 @@ func TestScript_RewritesTheLiteralBody(t *testing.T) {
 // file that only looks like a qualified name (#2709).
 func TestAdded_IgnoresValuesAndFiles(t *testing.T) {
 	before := "def main():\n    \"\"\"Runs.\"\"\"\n    return 1\n"
-	_, ok := Added(before, before+"P = \"<link href='/_static/hello.css'>\"\n", []string{"hello"})
-	assert.False(t, ok)
-	_, ok = Added(before, before+"Q = \"SELECT 1 FROM outbox WHERE source_table = 'hello.greetings'\"\n", []string{"hello"})
-	assert.False(t, ok)
+	assert.Empty(t, Added(before, before+"P = \"<link href='/_static/hello.css'>\"\n", []string{"hello"}))
+	assert.Empty(t, Added(before, before+"Q = \"SELECT 1 FROM outbox WHERE source_table = 'hello.greetings'\"\n", []string{"hello"}))
 }

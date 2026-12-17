@@ -105,6 +105,8 @@ type manageScriptInput struct {
 	// List filters.
 	Search string `json:"search,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
+	// Brief lists each script without its description (#3127).
+	Brief bool `json:"brief,omitempty"`
 
 	// Args binds parameter values for run_draft, checked against the script's
 	// declared params before the run starts.

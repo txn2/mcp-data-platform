@@ -303,24 +303,27 @@ type Name struct {
 	Name   string
 }
 
-// Added is a qualified name the strings of after hold more often than the
-// strings of before: what an edit adds, which the save gate refuses while
-// what a script already said is left alone. ok is false when the edit adds
-// none; the name is the first string's.
-func Added(before, after string, schemas []string) (added Name, ok bool) {
+// Added is every qualified name the strings of after hold more often than
+// the strings of before, in the order they appear: what an edit adds, which
+// the save gate refuses while what a script already said is left alone. A
+// name after holds twice where before held it once is added once, at its
+// second string. It is empty when the edit adds none (#3117: one refusal
+// names them all).
+func Added(before, after string, schemas []string) []Name {
 	had := counts(before, schemas)
 	found := map[string]int{}
+	var added []Name
 	strs(after, func(lit *syntax.Literal, value string) {
 		refs, _ := find(value, schemas)
 		for _, m := range refs {
 			key := m.schema + "." + m.name
 			found[key]++
-			if !ok && found[key] > had[key] {
-				added, ok = Name{Line: int(lit.TokenPos.Line), Schema: m.schema, Name: m.name}, true
+			if found[key] > had[key] {
+				added = append(added, Name{Line: int(lit.TokenPos.Line), Schema: m.schema, Name: m.name})
 			}
 		}
 	}, nil)
-	return added, ok
+	return added
 }
 
 // counts is how often the strings of source hold each qualified name.

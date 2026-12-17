@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile/tilepage"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -127,7 +128,26 @@ func TestCapture(t *testing.T) {
 	file.refuse = errors.New("not your folder")
 	assert.Contains(t, refusal(t, f, admin(), in), "not your folder")
 	assert.Equal(t, drawn, cam.drawn, "a picture that cannot be filed is never drawn")
-	in.Site, in.Resource = "nosuch", nil
+	file.refuse, in.Resource = nil, nil
+
+	// allow_writes reaches the capture, and is refused off dev (#3113).
+	in.AllowWrites, in.Environment = true, site.EnvProd
+	assert.Contains(t, refusal(t, f, admin(), in), "only on the site's default environment")
+	in.Environment = ""
+	assert.Contains(t, refusal(t, f, admin(), in), "as nobody signed in there", "a caller with no identity writes nothing")
+	signed := admin()
+	pc := middleware.GetPlatformContext(signed)
+	pc.UserID = "sub-admin"
+	res, _, err = f.tool.Handle(signed, in)
+	require.NoError(t, err)
+	said, ok = res.Content[0].(*mcp.TextContent)
+	require.True(t, ok)
+	assert.Contains(t, said.Text, `"writes":[]`)
+	assert.Contains(t, said.Text, `"settled":true`)
+	assert.Contains(t, said.Text, `"drawn_at"`)
+	in.AllowWrites = false
+
+	in.Site = "nosuch"
 	assert.Contains(t, refusal(t, f, admin(), in), "no such site")
 }
 

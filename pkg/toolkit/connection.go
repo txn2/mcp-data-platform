@@ -40,6 +40,10 @@ type ConnectionDetail struct {
 	// the deployment, zero when unlimited (#2209). It is reported so a caller
 	// sees it before fanning out calls that would queue behind each other.
 	MaxConcurrentCalls int
+	// AdditionalHosts are the hosts besides the base URL's that an API
+	// connection's calls may go to with its authentication (#3130); empty
+	// for every other connection.
+	AdditionalHosts []string
 	// Bound is the name a call binds this connection by when it differs from
 	// Name, the instance it is stored under: an MCP connection whose
 	// connection_name its calls carry (#2649). Empty means Name.

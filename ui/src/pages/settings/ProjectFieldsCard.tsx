@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FolderKanban } from "lucide-react";
 import {
   useDeleteProjectField,
@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { errorText } from "@/pages/projects/projectFormat";
+import { useFormInView } from "@/lib/useFormInView";
 import { SettingsCard } from "./panels";
 
 // ProjectFieldsCard is the fields every project carries (#2892), defined by
@@ -80,6 +81,10 @@ export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ProjectField | null>(null);
+  // The Add field button is hidden while the form is open, so Cancel returns
+  // focus to the one rendered again (#3110).
+  const addRef = useRef<HTMLButtonElement>(null);
+  const formRef = useFormInView(draft !== null, { returnTo: addRef });
   const fail = (e: unknown) =>
     setFailure(errorText(e, "The field could not be saved"));
 
@@ -113,7 +118,7 @@ export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
       action={
         !isReadOnly &&
         !draft && (
-          <Button size="sm" onClick={() => setDraft(blank)}>
+          <Button ref={addRef} size="sm" onClick={() => setDraft(blank)}>
             Add field
           </Button>
         )
@@ -135,13 +140,15 @@ export function ProjectFieldsCard({ isReadOnly }: { isReadOnly: boolean }) {
             onError={fail}
           />
           {draft && (
-            <FieldForm
-              draft={draft}
-              saving={save.isPending}
-              onChange={setDraft}
-              onSave={submit}
-              onCancel={() => setDraft(null)}
-            />
+            <div ref={formRef} className="scroll-mt-4">
+              <FieldForm
+                draft={draft}
+                saving={save.isPending}
+                onChange={setDraft}
+                onSave={submit}
+                onCancel={() => setDraft(null)}
+              />
+            </div>
           )}
           {failure && (
             <Alert variant="destructive">

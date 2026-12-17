@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -78,9 +79,34 @@ func exportDestinationOf(input exportInput) toolkit.ResourceDestination {
 	// for lacking one, the file is described by the query that produced it; a
 	// caller's own description wins, and a later landing re-applies neither.
 	if strings.TrimSpace(dest.Description) == "" {
-		dest.Description = fmt.Sprintf("Exported by trino_export from: %s", input.SQL)
+		dest.Description = derivedDescription(input.SQL)
 	}
 	return dest
+}
+
+// derivedDescriptionMax is the longest description the platform derives from a
+// query (#3108): under the library's 2,000-character cap, so a long query never
+// fails an export on a description the caller did not write.
+const derivedDescriptionMax = 1990
+
+// queryShortened marks a derived description whose query was cut.
+const queryShortened = "… (query shortened)"
+
+// derivedDescription describes a landed file by the query that produced it, cut
+// at a word boundary with a marker when the query would push it past
+// derivedDescriptionMax. A caller's own description is never cut: one over the
+// cap is refused naming description.
+func derivedDescription(sql string) string {
+	full := "Exported by trino_export from: " + strings.TrimSpace(sql)
+	runes := []rune(full)
+	if len(runes) <= derivedDescriptionMax {
+		return full
+	}
+	keep := string(runes[:derivedDescriptionMax-utf8.RuneCountInString(queryShortened)])
+	if i := strings.LastIndexAny(keep, " \t\n\r"); i > len(keep)/2 {
+		keep = keep[:i]
+	}
+	return strings.TrimRight(keep, " \t\n\r,") + queryShortened
 }
 
 // landExport writes the formatted result into the destination and reports where

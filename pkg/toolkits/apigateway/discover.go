@@ -298,6 +298,7 @@ func (t *Toolkit) discoverOperation(ctx context.Context, policy RoutePolicy, c *
 		}
 	}
 	schema := buildEndpointSchemaOutput(match)
+	schema.Host = c.cfg.hosts().ServerHost(match.op.Servers)
 	schema.SavedExamples = t.savedExamples(ctx, in.Connection, schema.OperationID)
 	out := DiscoverOutput{
 		Level:     DiscoverLevelOperation,

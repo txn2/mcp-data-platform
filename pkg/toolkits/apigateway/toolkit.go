@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/apigwmetrics"
+	"github.com/txn2/mcp-data-platform/internal/bodyfind"
 	"github.com/txn2/mcp-data-platform/internal/conncatchup"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
@@ -553,7 +554,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"reported in `pagination` and not followed; pass `paginate` to walk every page in " +
 			"this one call and receive the merged array (api_export takes the same block and " +
 			"streams the walk into an asset). Pass `select`, a JMESPath expression, to get only the fields you need: it is applied " +
-			"to the parsed body before the budget and the cut, so a long list of large entries can fit whole. Use list_connections to discover " +
+			"to the parsed body before the budget and the cut, so a long list of large entries can fit whole. Pass `find` (text) or `pattern` (RE2) " +
+			"to search the response after select and get matches, each with its field's path and the text around it, instead of the body. Use list_connections to discover " +
 			"available kind=api connections. " + toolkit.CaptureRoute,
 		InputSchema: apischema.Invoke,
 		Annotations: toolkit.WriteAnnotations(true),
@@ -1098,6 +1100,7 @@ func (t *Toolkit) ListConnections() []toolkit.ConnectionDetail {
 			CatalogID:          c.cfg.CatalogID,
 			OperationCount:     len(c.operations),
 			MaxConcurrentCalls: c.cfg.MaxConcurrentCalls,
+			AdditionalHosts:    c.cfg.AdditionalHosts,
 		})
 	}
 	return out
@@ -1145,6 +1148,12 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 	if addrErr != nil {
 		return toolkit.ErrorResult(addrErr.Error()), nil, nil
 	}
+	// A path written as a whole URL names its host (#3130), and is made
+	// relative so the route policy reads the same path on every host.
+	var hostErr error
+	if in.Host, path, hostErr = c.cfg.hosts().Resolve(in.Host, path); hostErr != nil {
+		return toolkit.ErrorResult(hostErr.Error()), nil, nil
+	}
 	in.Method, in.Path = method, path
 	ctx = withOperation(ctx, c, in, in.OperationID)
 
@@ -1160,6 +1169,10 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 	selector, selErr := compileSelect(ctx, in)
 	if selErr != nil {
 		return toolkit.ErrorResult(selErr.Error()), nil, nil
+	}
+	finder, findErr := bodyfind.New(ctx, in.Find, in.Pattern)
+	if findErr != nil {
+		return toolkit.ErrorResult(findErr.Error()), nil, nil
 	}
 
 	// Raw passthrough (issue #535): when the REST shim has installed a
@@ -1181,7 +1194,7 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 	hasExport := t.exportDeps != nil
 	t.mu.RUnlock()
 
-	inv := invocation{cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs, webdavRoutes: c.webdavRoutes(), budget: budget, selector: selector}
+	inv := invocation{cfg: c.cfg, auth: c.auth, client: c.client, specs: c.specs, webdavRoutes: c.webdavRoutes(), budget: budget, selector: selector, finder: finder}
 	callerLimits(ctx, &inv)
 	if in.Paginate != nil {
 		return handleInvokeWalk(ctx, inv, pageAuthorizer(ctx, policy, c), in, hasExport)
@@ -1207,6 +1220,7 @@ func (t *Toolkit) handleInvoke(ctx context.Context, _ *mcp.CallToolRequest, in I
 	if in.OperationID != "" {
 		out.ResolvedPath = in.Path
 	}
+	applyFind(&out, inv.finder)
 	return renderInvokeResult(out, in, hasExport)
 }
 
@@ -1246,6 +1260,7 @@ func handleInvokeWalk(ctx context.Context, inv invocation, authorize func(Invoke
 	if in.OperationID != "" {
 		out.ResolvedPath = in.Path
 	}
+	applyFind(&out, inv.finder)
 	return renderInvokeResult(out, in, hasExport)
 }
 

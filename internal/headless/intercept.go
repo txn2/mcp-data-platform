@@ -46,7 +46,40 @@ type pausedRequest struct {
 		URL     string            `json:"url"`
 		Method  string            `json:"method"`
 		Headers map[string]string `json:"headers"`
+		// The body of a write (#3113): its entries when the browser gives
+		// them, base64, else postData as text. hasPostData with neither is a
+		// body the browser did not hand over.
+		PostData        string `json:"postData"`
+		HasPostData     bool   `json:"hasPostData"`
+		PostDataEntries []struct {
+			Bytes string `json:"bytes"`
+		} `json:"postDataEntries"`
 	} `json:"request"`
+}
+
+// MaxWriteBody bounds the body of a write a page makes that Write is asked to
+// answer (#3113).
+const MaxWriteBody = 1 << 20
+
+// body is the paused request's body, false when it is larger than
+// MaxWriteBody or was not handed over.
+func (p pausedRequest) body() ([]byte, bool) {
+	r := p.Request
+	if len(r.PostDataEntries) == 0 {
+		if r.HasPostData && r.PostData == "" {
+			return nil, false
+		}
+		return []byte(r.PostData), len(r.PostData) <= MaxWriteBody
+	}
+	var out []byte
+	for _, e := range r.PostDataEntries {
+		b, err := base64.StdEncoding.DecodeString(e.Bytes)
+		if err != nil || len(out)+len(b) > MaxWriteBody {
+			return nil, false
+		}
+		out = append(out, b...)
+	}
+	return out, true
 }
 
 // answer resolves one paused request: a file of the page's own origin, a
@@ -69,7 +102,7 @@ func (rs *render) answer(m message) {
 		return
 	}
 	if !reads(p.Request.Method) {
-		rs.refuseWrite(ctx, pausedAt{m.SessionID, p.RequestID}, p.Request.Method, u)
+		rs.answerWrite(ctx, pausedAt{m.SessionID, p.RequestID}, p, u)
 		return
 	}
 	// A file is read and sent within the process's answer budget (#2721):
@@ -138,6 +171,40 @@ func (rs *render) refuseWrite(ctx context.Context, at pausedAt, method string, u
 		body:    []byte("a page being drawn reads and changes nothing"),
 		reason:  reason,
 	})
+}
+
+// answerWrite answers a write: on the page's own origin through Page.Write
+// when it takes it (#3113), refused otherwise, as every write was before.
+func (rs *render) answerWrite(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) {
+	if !rs.writeOwn(ctx, at, p, u) {
+		rs.refuseWrite(ctx, at, p.Request.Method, u)
+	}
+}
+
+// writeOwn answers a write on the page's own origin through the page's Write
+// (#3113), and reports whether it did: a page with no Write, a write to
+// another host, a body that was not handed over or is too large, and a write
+// Write declines are all refused as every write is.
+func (rs *render) writeOwn(ctx context.Context, at pausedAt, p pausedRequest, u *url.URL) bool {
+	if rs.page.Write == nil || !strings.EqualFold(u.Host, rs.host) {
+		return false
+	}
+	body, ok := p.body()
+	if !ok {
+		return false
+	}
+	f, ok := rs.page.Write(p.Request.Method, u, requestHeader(p.Request.Headers), body)
+	if !ok {
+		return false
+	}
+	b, err := rs.r.take(ctx)
+	if err != nil {
+		rs.fail(ctx, at.session, at.requestID)
+		return true
+	}
+	defer b.release()
+	rs.fulfill(ctx, b, at.session, at.requestID, ownReply(f))
+	return true
 }
 
 // WriteRefused is why a request that would change something was not sent: a

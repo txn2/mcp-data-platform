@@ -212,7 +212,7 @@ func (h *Handler) portalDryRunSource(w http.ResponseWriter, r *http.Request, use
 		Identity: scriptdraft.Identity{
 			UserID: user.UserID, Email: user.Email, Roles: user.Roles,
 			AuthType:  user.AuthType,
-			Resources: new(resource.BuildClaims(user.UserID, user.Email, user.Persona, user.Roles, user.IsAdmin)),
+			Resources: draftResourceClaims(user),
 		},
 		AllowWrites: req.AllowWrites,
 	})
@@ -279,4 +279,11 @@ type executedDraft struct {
 	user   *PortalIdentity
 	runID  string
 	result draftview.Response
+}
+
+// draftResourceClaims is the editor as the managed-resource rules read them:
+// what a draft's res: loads are read under, and what a save pins them under
+// (#3103), so the two cannot disagree.
+func draftResourceClaims(user *PortalIdentity) *resource.Claims {
+	return new(resource.BuildClaims(user.UserID, user.Email, user.Persona, user.Roles, user.IsAdmin))
 }

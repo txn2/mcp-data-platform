@@ -28,7 +28,7 @@ func TestLayer_ANilOnePassesEverythingThrough(t *testing.T) {
 	layer.Wrap(next).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "http://any.example/", nil))
 	assert.Equal(t, http.StatusTeapot, rec.Code)
 
-	stop := layer.Start(context.Background(), "test-host:8080")
+	stop := layer.Start(context.Background(), "test-host:8080", nil)
 	require.NotNil(t, stop)
 	assert.NotPanics(t, stop)
 }
@@ -85,7 +85,7 @@ func TestLayer_StartReturnsWhatStopsTheLoops(t *testing.T) {
 		Service:  &sitesvc.Service{},
 		Live:     siteconfig.NewLive(siteconfig.Config{}),
 	}}
-	stop := layer.Start(context.Background(), "test-host:8080")
+	stop := layer.Start(context.Background(), "test-host:8080", nil)
 	require.NotNil(t, stop)
 
 	stop()
@@ -126,7 +126,7 @@ func TestLayer_TrafficLoops(t *testing.T) {
 	mock.ExpectExec("DELETE FROM site_traffic_replicas").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, layer.sweepTraffic(context.Background()))
 
-	stop := layer.Start(context.Background(), "test-host:8080")
+	stop := layer.Start(context.Background(), "test-host:8080", nil)
 	stop()
 	select {
 	case <-layer.done:

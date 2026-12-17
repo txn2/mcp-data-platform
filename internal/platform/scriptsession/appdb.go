@@ -678,7 +678,7 @@ func (c *appdbCaller) identity(ctx context.Context, connection string) context.C
 	id := postgres.Identity{Persona: c.authorized[connection]}
 	c.mu.Unlock()
 	id.Application, id.Environment = c.runAs(connection), environmentOf(c.ctx)
-	if ep, ok := endpointOf(c.ctx); ok {
+	if ep, ok := EndpointOf(c.ctx); ok {
 		id.Source, id.UserID, id.Email = postgres.SourceEndpoint, ep.UserID, ep.Email
 	} else if u := middleware.GetPreAuthenticatedUser(c.ctx); u != nil {
 		// A saved run acts for its version's author; a draft acts as the
@@ -714,9 +714,9 @@ func WithEndpoint(ctx context.Context, caller EndpointCaller) context.Context {
 	return context.WithValue(ctx, endpointKey{}, caller)
 }
 
-// endpointOf is the endpoint caller on ctx, and whether ctx is an endpoint
+// EndpointOf is the endpoint caller on ctx, and whether ctx is an endpoint
 // request's.
-func endpointOf(ctx context.Context) (EndpointCaller, bool) {
+func EndpointOf(ctx context.Context) (EndpointCaller, bool) {
 	ep, ok := ctx.Value(endpointKey{}).(EndpointCaller)
 	return ep, ok
 }
@@ -790,7 +790,8 @@ func appdbRefusal(err error) error {
 		return NewRefusal(refused.Error(), refusalEnv(refused.Code, refused.Error()))
 	}
 	if failed, ok := errors.AsType[*postgres.FailedError](err); ok {
-		env := refusalEnv(failed.Code, failed.Error())
+		text := failedText(failed)
+		env := refusalEnv(failed.Code, text)
 		if failed.Statement != nil {
 			env["postgres"] = map[string]any{
 				"sqlstate": failed.Statement.SQLState, "condition": failed.Statement.Condition,
@@ -799,9 +800,21 @@ func appdbRefusal(err error) error {
 				"constraint": failed.Statement.Constraint,
 			}
 		}
-		return NewRefusal(failed.Error(), env)
+		return NewRefusal(text, env)
 	}
 	return NewRefusal(fmt.Sprintf("application database: %v", err), refusalEnv(postgres.CodeUnavailable, err.Error()))
+}
+
+// failedText is a failed statement as the script reads it (#3124): the
+// summary, which names the SQLSTATE and the objects involved, and beside it
+// the server's own message, so a 22023 says what was invalid. The message can
+// repeat a value the statement bound, which the script itself supplied; it
+// stays out of postgres.FailedError.Error, which the tool's audit and logs read.
+func failedText(failed *postgres.FailedError) string {
+	if failed.Statement == nil || failed.Statement.Message == "" {
+		return failed.Error()
+	}
+	return failed.Error() + ": " + failed.Statement.Message
 }
 
 func refusalEnv(code, message string) map[string]any {

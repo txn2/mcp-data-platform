@@ -53,7 +53,7 @@ func (a *adminAPI) actor(r *http.Request) sitesvc.Actor {
 // domains handles GET /api/v1/admin/sites/domains.
 //
 // @Summary      Every site address and domain
-// @Description  Each hostname the deployment answers on for a site or an application: a site's own address and every domain added. A system administrator adds an ingress rule for each.
+// @Description  Each hostname the deployment answers on for a site or an application: a site's own address and every domain added, each domain with the certificate it serves as last checked (#3114). A system administrator adds an ingress rule for each.
 // @Tags         Sites
 // @Produce      json
 // @Success      200  {object}  siteaddr.AddressList
@@ -74,7 +74,7 @@ func (a *adminAPI) domains(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := a.rt.Live.Get()
-	out := siteaddr.List(domains, sites, cfg.PagesDomain)
+	out := siteaddr.List(a.rt.Certificates.Decorate(r.Context(), domains), sites, cfg.PagesDomain)
 	out.DNSInstructions = cfg.DNSInstructions
 	writeJSON(w, http.StatusOK, out)
 }

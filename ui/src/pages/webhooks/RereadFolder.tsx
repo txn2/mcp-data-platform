@@ -154,7 +154,7 @@ export const COUNT_LABELS: { key: keyof WebhookRereadCounts; label: string }[] =
 ];
 
 /** RereadCard is the latest re-read on the source's page: running, finished or stopped. */
-export function RereadCard({ reread }: { reread?: WebhookReread }) {
+export function RereadCard({ reread }: { reread?: WebhookReread | null }) {
   if (!reread) return null;
   const from = dayLabel(reread.since);
   const n = reread.read.toLocaleString();

@@ -33,7 +33,8 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	report = scriptlint.WithRegisterCheck(report, h.registerCheck(ctx))
 	// The gate, as a save of this source would apply it (#1913): the script
 	// named when it exists and the caller could save into it, otherwise a new
-	// one. The findings' lines are formatted_source's, the stored form, and
+	// one. The findings' lines are the stored form's (formatted_source, with
+	// verbose), and
 	// the tests' report and the differences from the saved version are what a
 	// save would be told (#1939, #1942).
 	target := h.validateTarget(ctx, input)
@@ -46,7 +47,6 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	out := map[string]any{
 		"ok":                      report.OK && !gated.Refused(),
 		"findings":                report.Findings,
-		"formatted_source":        gated.Lint.Source,
 		"capabilities":            report.Capabilities,
 		"tools":                   report.Tools,
 		"connections":             report.Connections,
@@ -76,6 +76,11 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	if report.DynamicTools {
 		out["tools_note"] = "At least one platform.call computes the tool it invokes instead of naming one, so this tool list is incomplete."
 	}
+	// The stored form only when asked for (#3106): a long script's every
+	// byte beside one finding is what a refused save already leaves out.
+	if input.Verbose {
+		out["formatted_source"] = gated.Lint.Source
+	}
 	addTestNotes(out, gated)
 	if report.OK && gated.Refused() {
 		out["save_refusal"] = gated.Refusal
@@ -95,7 +100,7 @@ func (h *Handle) handleTest(ctx context.Context, input manageScriptInput) (*mcp.
 		return errResult, nil, nil
 	}
 	target := h.validateTarget(ctx, input)
-	caller := scriptsave.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx)}
+	caller := h.saveCaller(ctx)
 	report, err := scripttest.Run(ctx, scripttest.Request{
 		Source: source, Name: orScriptName(input.Name), Params: declaredParams(target, input), Destinations: h.destinations,
 		Load: h.gate.Loader(target, caller), MaxMemoryBytes: h.runLimits.MaxMemoryBytes,

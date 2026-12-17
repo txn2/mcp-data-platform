@@ -10,11 +10,11 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/sitepeople"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitepages"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
@@ -23,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitewatch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -60,8 +61,8 @@ func Build(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 	}
 	mux.HandleFunc("GET /sites/handoff", deps.Access.Handoff)
 	gateway := sitegw.New(deps)
-	rt.Service.Invalidate = gateway.Invalidate
-	rt.Service.External, rt.Service.PersonaExists = peopleChecks(p)
+	rt.Service.Invalidate = rt.Certificates.Checking(gateway.Invalidate)
+	rt.Service.External, rt.Service.PersonaExists = sitepeople.Checks(p.PersonaRegistry(), p.UserStore)
 	layer := &Layer{gateway: gateway, runtime: rt, watcher: sitewatch.New(p.Config().Database.DSN, deps.Routes, deps.MediaChanges)}
 	if rt.ContentPages != nil {
 		layer.watcher.OnChange = rt.ContentPages.Wake
@@ -147,7 +148,7 @@ func accessOver(p *platform.Platform, rt *sitewire.Runtime, portal *url.URL) *si
 			if found, ok := reg.GetForRoles(info.Roles); ok {
 				v.Persona = found.Name
 			}
-			v.Name = displayName(r.Context(), p, info.Email)
+			v.Name = sitepeople.DisplayName(r.Context(), p.UserStore(), info.Email)
 			verified, stated := info.Claims[browsersession.ClaimEmailVerified].(bool)
 			v.EmailUnverified = stated && !verified
 			return v, nil
@@ -168,7 +169,7 @@ func (l *Layer) Wrap(next http.Handler) http.Handler {
 // sweep's schedule and the traffic flush, and returns what stops them.
 // instance is this process's X-Platform-Instance, the name its traffic is
 // recorded under.
-func (l *Layer) Start(ctx context.Context, instance string) (stop func()) {
+func (l *Layer) Start(ctx context.Context, instance string, notify *notification.Enqueuer) (stop func()) {
 	if l == nil {
 		return func() {}
 	}
@@ -183,35 +184,48 @@ func (l *Layer) Start(ctx context.Context, instance string) (stop func()) {
 	loops.Go(func() {
 		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameSiteSettingsRefresh, Every: refreshEvery, Stop: l.stop, Body: l.runtime.Refresh})
 	})
-	if l.watcher != nil {
-		loops.Go(func() { l.watcher.Run(ctx, l.stop) })
-	}
-	if l.runtime.ContentPages != nil {
-		loops.Go(func() { l.runtime.ContentPages.Run(ctx, l.stop) })
-	}
-	if l.runtime.Prune != nil {
-		loops.Go(func() { l.runtime.Prune.Loop(ctx, l.stop) })
-	}
-	if l.runtime.Typechecks != nil {
-		loops.Go(func() { l.runtime.Typechecks.Loop(ctx, l.stop) })
-	}
-	if f := l.trafficFlusher(); f != nil {
-		loops.Go(func() {
-			bgloop.Run(ctx, bgloop.Loop{
-				Name: bgloop.NameSiteTrafficFlush, Every: sitetraffic.FlushEvery, Stop: l.stop, Body: f.Flush,
-				// What a replica holds when it stops is written once more.
-				Final: func(ctx context.Context) { _ = f.Flush(ctx) },
-			})
-		})
-		loops.Go(func() {
-			bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameSiteTrafficSweep, Every: sweepEvery, Stop: l.stop, Body: l.sweepTraffic})
-		})
-	}
+	l.startOptional(ctx, &loops)
+	l.runtime.TellManagersThrough(notify)
+	loops.Go(func() { l.runtime.Certificates.Run(ctx, l.stop) })
+	l.startTraffic(ctx, &loops)
 	go func() {
 		loops.Wait()
 		close(l.done)
 	}()
 	return l.shutdown
+}
+
+// startOptional starts the loops a deployment may leave out: the change
+// watcher, content pages, release pruning and type checks.
+func (l *Layer) startOptional(ctx context.Context, loops *sync.WaitGroup) {
+	goIf := func(on bool, run func()) {
+		if on {
+			loops.Go(run)
+		}
+	}
+	goIf(l.watcher != nil, func() { l.watcher.Run(ctx, l.stop) })
+	goIf(l.runtime.ContentPages != nil, func() { l.runtime.ContentPages.Run(ctx, l.stop) })
+	goIf(l.runtime.Prune != nil, func() { l.runtime.Prune.Loop(ctx, l.stop) })
+	goIf(l.runtime.Typechecks != nil, func() { l.runtime.Typechecks.Loop(ctx, l.stop) })
+}
+
+// startTraffic starts the traffic flush and sweep where the deployment
+// records traffic.
+func (l *Layer) startTraffic(ctx context.Context, loops *sync.WaitGroup) {
+	f := l.trafficFlusher()
+	if f == nil {
+		return
+	}
+	loops.Go(func() {
+		bgloop.Run(ctx, bgloop.Loop{
+			Name: bgloop.NameSiteTrafficFlush, Every: sitetraffic.FlushEvery, Stop: l.stop, Body: f.Flush,
+			// What a replica holds when it stops is written once more.
+			Final: func(ctx context.Context) { _ = f.Flush(ctx) },
+		})
+	})
+	loops.Go(func() {
+		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameSiteTrafficSweep, Every: sweepEvery, Stop: l.stop, Body: l.sweepTraffic})
+	})
 }
 
 // trafficFlusher is the loop body that adds this replica's traffic into the
@@ -242,37 +256,4 @@ func (l *Layer) shutdown() {
 		close(l.stop)
 		<-l.done
 	}
-}
-
-// displayName is the name the directory holds for an email, "" for none.
-func displayName(ctx context.Context, p *platform.Platform, email string) string {
-	users := p.UserStore()
-	if users == nil || email == "" {
-		return ""
-	}
-	u, err := users.Get(ctx, email)
-	if err != nil || u == nil {
-		return ""
-	}
-	return strings.TrimSpace(u.FirstName + " " + u.LastName)
-}
-
-// peopleChecks are the site service's reads of the live persona registry: is
-// the person at an address external (from the roles the directory recorded at
-// their last sign-in), and does a persona a grant names exist.
-func peopleChecks(p *platform.Platform) (external func(context.Context, string) bool, exists func(string) bool) {
-	reg := p.PersonaRegistry()
-	external = func(ctx context.Context, email string) bool {
-		users := p.UserStore()
-		if users == nil {
-			return false
-		}
-		u, err := users.Get(ctx, email)
-		return err == nil && u != nil && reg.IsExternalRoles(u.Roles)
-	}
-	exists = func(name string) bool {
-		_, ok := reg.Get(name)
-		return ok
-	}
-	return external, exists
 }

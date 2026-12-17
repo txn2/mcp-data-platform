@@ -36,6 +36,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
 	"github.com/txn2/mcp-data-platform/internal/connlimit"
+	"github.com/txn2/mcp-data-platform/internal/hostlist"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/googlekey"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/sessionlogin"
@@ -326,6 +327,8 @@ type Config struct {
 	// receiver that authenticates by a secret in the URL. Encrypted at rest;
 	// it never appears in base_url, a call's path or an error.
 	PathSecret string
+	// Hosts are the base URL and the additional hosts a call may dial (#3130).
+	Hosts hostlist.List
 }
 
 // OAuth2Config describes the OAuth 2.1 grant parameters. For

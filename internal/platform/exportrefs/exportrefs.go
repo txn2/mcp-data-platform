@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
 
 // Keyword is the platform.export argument a declaration is passed as.
@@ -70,4 +71,22 @@ func Args(assetID string, refs []string) map[string]any {
 func LogLine(output string, undeclared []string) string {
 	return "undeclared_references: " + output + ": " + strings.Join(undeclared, ", ") +
 		" (not declared by this export; unless the asset declares them some other way " + contentrefs.UndeclaredConsequence + ")"
+}
+
+// Canon is a portal document's body and its references= written in the
+// canonical form (#3104), as the MCP boundary writes what an agent sends: a
+// script builds its body as text, so a reference it names under the
+// deployment's scheme would reach the store as written, and the serving
+// rewrite and the declaration check match the stored spelling. refs is
+// rewritten in place. A body that is not a portal document's, or none, is
+// returned as it is.
+func Canon(body *string, refs []string, portal bool) *string {
+	if body == nil || !portal {
+		return body
+	}
+	for i, r := range refs {
+		refs[i] = refscheme.Canon(r)
+	}
+	out := refscheme.Canon(*body)
+	return &out
 }

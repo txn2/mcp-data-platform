@@ -20,6 +20,38 @@ export interface SiteDomain {
   created_by: string;
   created_at: string;
   routing?: Routing; // the routing script's status (#2659); absent when no script is chosen
+  /** The certificate the domain last served (#3114); absent until its first check. */
+  certificate?: Certificate;
+}
+
+export type CertificateState = "issued" | "expiring" | "expired" | "not_served" | "private";
+
+/**
+ * What the platform last read of the certificate a domain serves (#3114), from
+ * one TLS handshake on port 443. A name resolving to a private address is
+ * never connected to and is "private".
+ */
+export interface Certificate {
+  state: CertificateState;
+  /** The issuing organization and its common name. */
+  issuer?: string;
+  not_after?: string;
+  days_left?: number;
+  /** Why the last check failed, or what is wrong with the certificate served. */
+  last_error?: string;
+  /** The addresses the name resolved to. */
+  addresses: string[];
+  /** The platform's own addresses, present only when the name resolves elsewhere. */
+  expected?: string[];
+  checked_at: string;
+}
+
+/** What Check again answered: checked is false within a minute of the last, with when the next is taken. */
+export interface CertificateCheck {
+  hostname: string;
+  certificate: Certificate;
+  checked: boolean;
+  next_check_at?: string;
 }
 
 export type DomainMode = "serve" | "redirect";

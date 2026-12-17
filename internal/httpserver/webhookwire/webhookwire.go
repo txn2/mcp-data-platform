@@ -40,11 +40,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regstore"
 	"github.com/txn2/mcp-data-platform/internal/procload"
+	"github.com/txn2/mcp-data-platform/internal/secretset"
 	"github.com/txn2/mcp-data-platform/internal/webhook/compactor"
 	"github.com/txn2/mcp-data-platform/internal/webhook/receiver"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whalert"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whimap"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whpassword"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpg"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpgstate"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
@@ -52,10 +54,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whtable"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whwrite"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/platform/fieldcrypt"
+	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -521,6 +525,31 @@ func imapLock(db *sql.DB) whimap.Lock {
 	return func(ctx context.Context, source string) (func(), bool, error) {
 		//nolint:wrapcheck // the lock package names itself
 		return advisorylock.Try(ctx, db, advisorylock.Pair(whimap.LockKeyspace, whimap.LockKey(source)))
+	}
+}
+
+// MountPortal registers the Mailbox password card's routes (#3129) behind
+// the portal's sign-in, wrap: the person a mailbox source names sets its
+// password from their Profile page.
+func (w *Webhooks) MountPortal(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) http.Handler) {
+	if w == nil || w.Service == nil || p == nil {
+		return
+	}
+	whpassword.Register(mux, wrap, passwordConfig(w.Service, p.Audit().Logger()))
+}
+
+// passwordConfig is the Mailbox password routes' configuration: the source
+// service, a setter auditing each save as a portal write, and the signed-in
+// person read from the portal's session.
+func passwordConfig(svc whpassword.Service, logger middleware.AuditLogger) whpassword.Config {
+	return whpassword.Config{
+		Service: svc, Setter: secretset.Setter{Audit: logger, Source: "portal"},
+		Email: func(r *http.Request) string {
+			if u := portal.GetUser(r.Context()); u != nil {
+				return u.Email
+			}
+			return ""
+		},
 	}
 }
 

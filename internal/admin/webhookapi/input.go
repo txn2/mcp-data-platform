@@ -37,8 +37,12 @@ type AuthInput struct {
 	// TokenPath is where in the body a body_token source's token is; a path
 	// through [*] requires every element to carry it.
 	TokenPath string `json:"token_path,omitempty" example:"value[*].clientState"`
-	Header    string `json:"header,omitempty" example:"X-Webhook-Token"`
-	Username  string `json:"username,omitempty" example:"sender"`
+	// SecretSetter names the one person who sets a mailbox source's
+	// password from their Profile page, in place of secret (#3129). The
+	// source cannot be enabled until they have.
+	SecretSetter string `json:"secret_setter,omitempty" example:"lee@example.com"`
+	Header       string `json:"header,omitempty" example:"X-Webhook-Token"`
+	Username     string `json:"username,omitempty" example:"sender"`
 }
 
 // SourceInput is the write shape. name and connection are read on create

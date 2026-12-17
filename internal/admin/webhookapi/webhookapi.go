@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -130,7 +131,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/admin/webhooks/sources/{name}.
 //
 // @Summary      Get a webhook source
-// @Description  Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies). A mailbox source also has each folder's watermark and counts (`imap`), its attachment repair, and its latest re-read of a folder (`reread`, #3096) with its state and counts by reason.
+// @Description  Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies). A mailbox source also has each folder's watermark and counts (`imap`), its attachment repair, and its latest re-read of a folder (`reread`, #3096) with its state and counts by reason, or `reread: null` when none has run (#3122); any other source has no `reread` key.
 // @Tags         Webhooks
 // @Produce      json
 // @Param        name  path  string  true  "Source name"
@@ -145,7 +146,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	detail := SourceDetail{Source: viewOf(src), Status: st}
+	detail := SourceDetail{Source: viewOf(src), Status: st, mailbox: src.IsIMAP()}
 	if src.IsIMAP() {
 		if detail.IMAP, err = h.cfg.Service.Marks(r.Context(), src.Name); err != nil {
 			writeServiceError(w, err)
@@ -191,10 +192,11 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	enabled := in.Enabled == nil || *in.Enabled
+	// A mailbox waiting for its person's password starts off (#3129).
+	enabled := in.Enabled == nil && (in.Auth.Secret != "" || in.Auth.SecretSetter == "") || in.Enabled != nil && *in.Enabled
 	src, err := h.cfg.Service.Create(r.Context(), whsource.Source{
 		Name: in.Name, Enabled: enabled, Connection: in.Connection,
-		Auth: authOf(in.Auth), Config: in.Config, CreatedBy: h.cfg.Author(r),
+		Auth: setBy(authOf(in.Auth), h.cfg.Author(r)), Config: in.Config, CreatedBy: h.cfg.Author(r),
 	})
 	if err != nil {
 		writeServiceError(w, err)
@@ -227,7 +229,7 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src, err := h.cfg.Service.Update(r.Context(), r.PathValue(nameParam), whadmin.Update{
-		Enabled: in.Enabled, Auth: authOf(in.Auth), Config: in.Config,
+		Enabled: in.Enabled, Auth: setBy(authOf(in.Auth), h.cfg.Author(r)), Config: in.Config,
 		RotationOverlap: time.Duration(in.RotationOverlapSeconds) * time.Second,
 	})
 	if err != nil {
@@ -310,7 +312,17 @@ func authOf(a AuthInput) whsource.Auth {
 		ToleranceSeconds: a.ToleranceSeconds, Signed: a.Signed, Header: a.Header, Username: a.Username,
 		IDHeader: a.IDHeader, HeaderFormat: a.HeaderFormat, Preset: a.Preset, HeaderPattern: a.HeaderPattern,
 		SecretEncoding: a.SecretEncoding, TimestampPath: a.TimestampPath, TokenPath: a.TokenPath,
+		SecretSetter: strings.ToLower(strings.TrimSpace(a.SecretSetter)),
 	}
+}
+
+// setBy records that author entered the secret a carries, now; without one
+// the stored record of who set it stands.
+func setBy(a whsource.Auth, author string) whsource.Auth {
+	if a.Secret != "" {
+		a.SecretSetBy, a.SecretSetAt = author, time.Now().UTC()
+	}
+	return a
 }
 
 // viewOf renders a source without its secrets.
@@ -326,6 +338,11 @@ func viewOf(s whsource.Source) SourceView {
 	if a.PreviousSecret != "" && !a.PreviousUntil.IsZero() {
 		until := a.PreviousUntil.UTC()
 		view.PreviousUntil = &until
+	}
+	view.SecretSetter, view.SecretSetBy = a.SecretSetter, a.SecretSetBy
+	if !a.SecretSetAt.IsZero() {
+		at := a.SecretSetAt.UTC()
+		view.SecretSetAt = &at
 	}
 	path := "/hooks/" + s.Name
 	if s.IsIMAP() || s.IsForm() || s.IsPostgres() {

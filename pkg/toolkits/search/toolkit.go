@@ -147,6 +147,8 @@ type fetchInput struct {
 	// (#2952): how a sheet too large for one fetch is read in pages.
 	Sheet string `json:"sheet,omitempty"`
 	Row   int    `json:"row,omitempty"`
+	// Include reads only these parts of a dataset record (#3111).
+	Include []string `json:"include,omitempty"`
 }
 
 // fetchOutput is the fetch response. Found reports whether the reference resolved;
@@ -166,6 +168,11 @@ var fetchSchema = json.RawMessage(`{
   "additionalProperties": false,
   "required": ["reference"],
   "properties": {
+    "include": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "For a dataset reference: return only these parts of its record, beside its reference, name and type: description, columns, columns:<name> (one column, repeatable), incidents, tags, glossary, owners, lineage. Without it the whole record comes back. Lineage is walked three hops each way and lists at most 200 edges each way, with upstream_total and downstream_total. Any other value is refused naming these."
+    },
     "sheet": {
       "type": "string",
       "description": "For an Excel workbook resource (.xlsx, .xlsm): read only this sheet, by its name as the workbook's sheet list shows it. A workbook fetched without sheet lists every sheet with its row and column counts and shows each sheet's first rows; a sheet cut short says the row to continue from. A name the workbook does not have is refused, listing the sheets it has."
@@ -448,6 +455,10 @@ func (t *Toolkit) handleFetch(ctx context.Context, _ *mcp.CallToolRequest, input
 		return toolkit.ErrorResult("row reads a workbook's sheet from that row: give sheet with it, and a row of 1 or more"), nil, nil
 	}
 	ctx = knowledge.WithSheetView(ctx, strings.TrimSpace(input.Sheet), input.Row)
+	ctx, refusal := includeParts(ctx, ref, input.Include)
+	if refusal != "" {
+		return toolkit.ErrorResult(refusal), nil, nil
+	}
 	ctx, op := opsobs.Start(ctx, opsobs.OpSearchFetch)
 	doc, err := t.router.Fetch(ctx, ref, t.callerFromContext(ctx))
 	_, refusedArgs := knowledge.AsRefused(err)

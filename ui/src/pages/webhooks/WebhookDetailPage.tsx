@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MODE_LABELS, senderURL, WEBHOOK_PRESETS, windowLength } from "./webhookForm";
 import { DatabaseSection } from "./DatabaseSection";
+import { MailboxPassword } from "./MailboxPassword";
 import { MailboxSection } from "./MailboxSection";
 import { RereadAction, RereadCard } from "./RereadFolder";
 import { FormSourceSection } from "./FormSourceSection";
@@ -86,6 +87,7 @@ export function WebhookDetailPage({
       />
 
       <SourceAlerts source={source} status={data.status} />
+      <MailboxPassword source={source} onEdit={() => onNavigate(`/admin/webhooks/${encodeURIComponent(source.name)}/edit`)} />
       <SourceSections detail={data} />
     </div>
   );

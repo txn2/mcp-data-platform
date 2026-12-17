@@ -93,7 +93,7 @@ func Manage(commands []string) any {
 				"bind: \"caller.<claim>\" takes the value from the calling identity (an API key's attribute, an OIDC claim) instead of the arguments: an argument for it is refused, a caller without the claim cannot run the script, and it cannot be scheduled.",
 			keyItems: map[string]any{keyType: valObject},
 		},
-		fieldOwner: map[string]any{keyType: valString, keyDescription: "Owner of the script, to address another person's. A read or run that names none finds the one script with the name when you have none by it; a change to another person's script always names its owner. Anyone may read another person's script this way with get, get_content, outline, stats, locate, diff and versions; only an admin may run it, change it or its handlers, or read its runs and state."},
+		fieldOwner: map[string]any{keyType: valString, keyDescription: "Owner of the script, to address another person's. A read or run that names none finds the one script with the name when you have none by it; a change to another person's script always names its owner. Anyone may read another person's script this way with get, get_content, outline, stats, locate, diff and versions; only an admin may run it, change it or its handlers, or read its runs and state. On list it narrows the list to that person's scripts."},
 		fieldTags: map[string]any{
 			keyType: valArray, keyItems: map[string]any{keyType: valString},
 			keyDescription: "Free-form tags. On list they narrow the result to the scripts carrying any of them.",
@@ -110,7 +110,8 @@ func Manage(commands []string) any {
 		fieldStatus:     map[string]any{keyType: valString, keyEnum: []string{script.StatusActive, script.StatusDeprecated, script.StatusSuperseded}, keyDescription: "Lifecycle transition to apply."},
 		"superseded_by": map[string]any{keyType: valString, keyDescription: "Name of the replacing script when superseding."},
 		"search":        map[string]any{keyType: valString, keyDescription: "Substring filter for list."},
-		"limit":         map[string]any{keyType: valInteger, keyDescription: "Maximum rows for list, or matches for locate."},
+		"limit":         map[string]any{keyType: valInteger, keyDescription: "Maximum rows for list (at most 200; a cut list reports total), or matches for locate."},
+		"brief":         map[string]any{keyType: valBoolean, keyDescription: "On list, each script's name, display name, owner, category, tags, status and version, without its description."},
 		"args": map[string]any{
 			keyType: valObject,
 			keyDescription: "Parameter values for run_draft, or the bound values a schedule handler fires with, " +
@@ -212,7 +213,7 @@ func Manage(commands []string) any {
 		"Write the file once with manage_resource and draft, test and save from it; you must be able to read it."}
 	props["verbose"] = map[string]any{keyType: "boolean", keyDescription: "Show in full what a response shortens: " +
 		"a changed line longer than 400 characters in a patch or diff (shown otherwise as the span that changed), " +
-		"and the formatted source a refused save would otherwise leave out."}
+		"and the formatted source validate or a refused save would otherwise leave out."}
 	return map[string]any{
 		keyType:                valObject,
 		"properties":           props,

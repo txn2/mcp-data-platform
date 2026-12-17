@@ -2007,6 +2007,9 @@ definitions:
       examples:
         additionalProperties: {}
         type: object
+      host:
+        description: Host is the additional host the operation is sent to (#3130).
+        type: string
       method:
         type: string
       note:
@@ -2053,10 +2056,17 @@ definitions:
         type: string
       decode:
         type: string
+      find:
+        description: Find (text) or Pattern (RE2) searches what select returned (#3118).
+        type: string
       headers:
         additionalProperties:
           type: string
         type: object
+      host:
+        description: Host is the additional host to send the call to (#3130); empty
+          is the base URL's.
+        type: string
       method:
         type: string
       operation_id:
@@ -2074,6 +2084,8 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      pattern:
+        type: string
       query_params:
         additionalProperties: {}
         type: object
@@ -2132,6 +2144,19 @@ definitions:
           from Error: Hint is informational, the call still succeeded.
         type: string
       items_merged:
+        type: integer
+      matches:
+        description: |-
+          Matches replace the body when the call sent find or pattern (#3118);
+          [] when nothing matched.
+        items:
+          $ref: '#/definitions/bodyfind.Match'
+        type: array
+      matches_note:
+        description: MatchesNote says the cap left matches out.
+        type: string
+      matches_total:
+        description: MatchesTotal counts every match, those past the cap included.
         type: integer
       next_arguments:
         allOf:
@@ -4027,6 +4052,15 @@ definitions:
         example: 2
         type: integer
     type: object
+  apphttp.secretConnectionsRequest:
+    properties:
+      connections:
+        example:
+        - zendesk-api
+        items:
+          type: string
+        type: array
+    type: object
   apphttp.sessionsResponse:
     properties:
       sessions:
@@ -4240,6 +4274,14 @@ definitions:
           applied, which a rollback never reverts.
         example: 0
         type: integer
+      secret_connections:
+        description: |-
+          SecretConnections are the connections the secrets its scripts store
+          may be sent through (#3116), set by its owner or an administrator;
+          empty lets its scripts store none.
+        items:
+          type: string
+        type: array
       updated_at:
         type: string
     type: object
@@ -4861,6 +4903,20 @@ definitions:
         description: Pending is the versions a release would apply.
         items:
           type: integer
+        type: array
+    type: object
+  appsecret.Panel:
+    properties:
+      connections:
+        items:
+          type: string
+        type: array
+      prefix:
+        example: app/support/
+        type: string
+      secrets:
+        items:
+          $ref: '#/definitions/secretstore.AppSecret'
         type: array
     type: object
   appsvc.AppRef:
@@ -6243,6 +6299,25 @@ definitions:
           type: string
         type: array
     type: object
+  bodyfind.Match:
+    properties:
+      context:
+        description: |-
+          Context is the field's text around the match, the match included, at
+          most ContextChars characters.
+        type: string
+      match:
+        description: Text is what matched.
+        type: string
+      offset:
+        description: Offset is where the match starts in the field's text, in characters.
+        type: integer
+      path:
+        description: |-
+          Path is the field the match is in, as a JSONPath: $ for a body that is
+          one string, $.items[3].body_html for a field of an object in a list.
+        type: string
+    type: object
   botcheck.Input:
     properties:
       challenge_ttl_seconds:
@@ -6654,6 +6729,11 @@ definitions:
           Accessibility runs the accessibility rule set on the page as drawn,
           after its steps (#3076).
         type: boolean
+      allow_writes:
+        description: |-
+          AllowWrites runs the page's writes to its own application endpoints
+          as the caller, on the site's default environment only (#3113).
+        type: boolean
       clip:
         $ref: '#/definitions/headless.Rect'
       clip_selector:
@@ -6714,6 +6794,14 @@ definitions:
       cut_off:
         description: CutOff is true for a full page longer than is captured.
         type: boolean
+      drawn_at:
+        description: |-
+          DrawnAt is the address the page was drawn at (#3126): the
+          environment's own, so the page's location is a visitor's there. Empty
+          for an environment with no address, drawn at a host of the renderer's
+          own.
+        example: https://city-news--dev.pages.example.com/blog/launch/
+        type: string
       environment:
         example: dev
         type: string
@@ -6767,6 +6855,11 @@ definitions:
       scroll_y:
         example: 2310
         type: integer
+      settled:
+        description: |-
+          Settled is false when the page was still busy at the deadline and was
+          taken as it stood then, at any size (#3112).
+        type: boolean
       site:
         example: city-news
         type: string
@@ -6785,6 +6878,14 @@ definitions:
         description: Width and Height are the picture's, in pixels.
         example: 390
         type: integer
+      writes:
+        description: |-
+          Writes is each write the page made with allow_writes (#3113): the
+          endpoint and the status it answered, at every size drawn; [] without
+          allow_writes, when every write is refused.
+        items:
+          $ref: '#/definitions/tilepage.Write'
+        type: array
     type: object
   capturehttp.Picture:
     properties:
@@ -9567,6 +9668,11 @@ definitions:
   gatewayhttp.invokeRequest:
     properties:
       body: {}
+      find:
+        description: |-
+          Find (literal text) or Pattern (an RE2 expression) searches what
+          select returned (#3118): matches then take the body's place.
+        type: string
       headers:
         additionalProperties:
           type: string
@@ -9583,6 +9689,8 @@ definitions:
           A REST caller reaching a paginated upstream would otherwise have
           to reimplement the follow loop that the gateway already owns.
       path:
+        type: string
+      pattern:
         type: string
       query_params:
         additionalProperties: {}
@@ -12917,6 +13025,13 @@ definitions:
         type: integer
       status:
         type: string
+      status_changed_at:
+        type: string
+      status_changed_by:
+        description: |-
+          StatusChangedBy and StatusChangedAt are who last set the status and
+          when (#3109); empty on a post nobody has moved.
+        type: string
       status_reason:
         type: string
       status_release:
@@ -12985,6 +13100,13 @@ definitions:
       sessions:
         type: integer
       status:
+        type: string
+      status_changed_at:
+        type: string
+      status_changed_by:
+        description: |-
+          StatusChangedBy and StatusChangedAt are who last set the status and
+          when (#3109); empty on a post nobody has moved.
         type: string
       status_reason:
         type: string
@@ -20138,6 +20260,32 @@ definitions:
           $ref: '#/definitions/secretstore.Secret'
         type: array
     type: object
+  secretstore.AppSecret:
+    properties:
+      kind:
+        enum:
+        - value
+        - totp
+        type: string
+      name:
+        description: 'Name is what a placeholder writes: app/<application>/<secret>.'
+        example: app/support/ticket-key
+        type: string
+      person:
+        description: Person is whom it was stored for, "" for the application's own.
+        example: lee@example.com
+        type: string
+      secret:
+        description: Secret is the name the application's script gave it.
+        example: ticket-key
+        type: string
+      set_at:
+        type: string
+      set_by:
+        description: SetBy and SetAt are who stored the value now held, and when.
+        example: lee@example.com
+        type: string
+    type: object
   secretstore.CurrentCode:
     properties:
       code:
@@ -20803,6 +20951,47 @@ definitions:
         example: open
         type: string
     type: object
+  site.Certificate:
+    properties:
+      addresses:
+        description: |-
+          Addresses are what the name resolved to; Expected, the addresses the
+          platform answers on, when they differ.
+        items:
+          type: string
+        type: array
+      checked_at:
+        type: string
+      days_left:
+        type: integer
+      expected:
+        items:
+          type: string
+        type: array
+      issuer:
+        description: Issuer names the authority that issued the certificate.
+        example: Let's Encrypt (R11)
+        type: string
+      last_error:
+        description: |-
+          LastError is why the last check could not read a certificate that
+          covers the name; a certificate read before it is kept beside it.
+        type: string
+      not_after:
+        description: |-
+          NotAfter is when the certificate expires; DaysLeft is the whole days
+          until then, as of the read.
+        type: string
+      state:
+        enum:
+        - issued
+        - expiring
+        - expired
+        - not_served
+        - private
+        example: issued
+        type: string
+    type: object
   site.ContentFailure:
     properties:
       file:
@@ -20886,6 +21075,12 @@ definitions:
           ApplicationID and Application name the application whose endpoints the
           hostname serves.
         type: string
+      certificate:
+        allOf:
+        - $ref: '#/definitions/site.Certificate'
+        description: |-
+          Certificate is what the platform last read of the certificate the name
+          serves (#3114), absent until its first check.
       created_at:
         type: string
       created_by:
@@ -21428,6 +21623,12 @@ definitions:
     properties:
       application:
         type: string
+      certificate:
+        allOf:
+        - $ref: '#/definitions/site.Certificate'
+        description: |-
+          Certificate is what a domain's last certificate check read (#3114);
+          absent on a pages address and before a domain's first check.
       created_at:
         type: string
       created_by:
@@ -21827,6 +22028,21 @@ definitions:
       value:
         type: string
     type: object
+  sitecert.CheckResult:
+    properties:
+      certificate:
+        $ref: '#/definitions/site.Certificate'
+      checked:
+        description: |-
+          Checked is false when the last check was asked for less than a minute
+          ago: the last result is answered, and NextCheckAt says when another
+          is taken.
+        type: boolean
+      hostname:
+        type: string
+      next_check_at:
+        type: string
+    type: object
   siteconfig.Settings:
     properties:
       crawl_max_bytes:
@@ -21905,6 +22121,12 @@ definitions:
         type: string
       approval:
         $ref: '#/definitions/approval.Request'
+      certificate:
+        allOf:
+        - $ref: '#/definitions/site.Certificate'
+        description: |-
+          Certificate is what the platform last read of the certificate the name
+          serves (#3114), absent until its first check.
       created_at:
         type: string
       created_by:
@@ -23213,6 +23435,12 @@ definitions:
         type: string
       approval:
         $ref: '#/definitions/approval.Request'
+      certificate:
+        allOf:
+        - $ref: '#/definitions/site.Certificate'
+        description: |-
+          Certificate is what the platform last read of the certificate the name
+          serves (#3114), absent until its first check.
       created_at:
         type: string
       created_by:
@@ -24730,6 +24958,18 @@ definitions:
       thread_id:
         type: string
     type: object
+  tilepage.Write:
+    properties:
+      endpoint:
+        example: /endpoints/save-preferences
+        type: string
+      method:
+        example: POST
+        type: string
+      status:
+        example: 200
+        type: integer
+    type: object
   toolkit.ConnectionHealthWire:
     properties:
       last_error:
@@ -25418,6 +25658,13 @@ definitions:
         description: SecretEncoding is empty for the secret as written, or base64.
         example: base64
         type: string
+      secret_setter:
+        description: |-
+          SecretSetter names the one person who sets a mailbox source's
+          password from their Profile page, in place of secret (#3129). The
+          source cannot be enabled until they have.
+        example: lee@example.com
+        type: string
       signature_header:
         example: X-Signature
         type: string
@@ -25472,6 +25719,18 @@ definitions:
         type: string
       secret_set:
         type: boolean
+      secret_set_at:
+        type: string
+      secret_set_by:
+        example: lee@example.com
+        type: string
+      secret_setter:
+        description: |-
+          SecretSetter is the person who sets a mailbox source's password
+          (#3129); SecretSetBy and SecretSetAt are who set the one held now,
+          and when. None is ever the password.
+        example: lee@example.com
+        type: string
       signature_header:
         type: string
       signed:
@@ -25592,7 +25851,10 @@ definitions:
         description: |-
           Reread is the latest re-read of one of a mailbox source's folders
           (#3096): who started it, the folder and day, its state and its counts
-          by reason. Absent until one has been asked for.
+          by reason. A mailbox source always carries it, null until one has been
+          asked for (#3122), so a caller can tell "never re-read" from a platform
+          with no re-read; any other source leaves it out.
+        x-nullable: true
       source:
         $ref: '#/definitions/webhookapi.SourceView'
       status:
@@ -26177,6 +26439,43 @@ definitions:
           Unreadable are the messages the mail client could not read the
           server's answer about.
         type: integer
+    type: object
+  whpassword.Card:
+    properties:
+      enabled:
+        type: boolean
+      host:
+        example: imap.example.com
+        type: string
+      set:
+        description: |-
+          Set, SetBy and SetAt are whether a password is held, who set it and
+          when; never the password.
+        type: boolean
+      set_at:
+        type: string
+      set_by:
+        example: lee@example.com
+        type: string
+      source:
+        example: team-inbox
+        type: string
+      username:
+        example: lee@example.com
+        type: string
+    type: object
+  whpassword.cardsResponse:
+    properties:
+      cards:
+        items:
+          $ref: '#/definitions/whpassword.Card'
+        type: array
+    type: object
+  whpassword.passwordRequest:
+    properties:
+      password:
+        example: app-password
+        type: string
     type: object
   whpgstate.State:
     properties:
@@ -34112,9 +34411,14 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/platformfeedback.StatusChange'
+      produces:
+      - application/json
       responses:
-        "204":
-          description: No Content
+        "200":
+          description: 'The post as stored: status, status_release, status_reason,
+            status_changed_by and status_changed_at, as GET answers it'
+          schema:
+            $ref: '#/definitions/platformfeedback.Detail'
         "400":
           description: Bad Request
           schema:
@@ -36820,8 +37124,9 @@ paths:
   /admin/sites/domains:
     get:
       description: 'Each hostname the deployment answers on for a site or an application:
-        a site''s own address and every domain added. A system administrator adds
-        an ingress rule for each.'
+        a site''s own address and every domain added, each domain with the certificate
+        it serves as last checked (#3114). A system administrator adds an ingress
+        rule for each.'
       produces:
       - application/json
       responses:
@@ -37686,7 +37991,8 @@ paths:
         hour, hours owed a compaction, the oldest hour held, and the last 50 rejected
         requests (never their bodies). A mailbox source also has each folder''s watermark
         and counts (`imap`), its attachment repair, and its latest re-read of a folder
-        (`reread`, #3096) with its state and counts by reason.'
+        (`reread`, #3096) with its state and counts by reason, or `reread: null` when
+        none has run (#3122); any other source has no `reread` key.'
       parameters:
       - description: Source name
         in: path
@@ -38034,7 +38340,7 @@ paths:
 
         The body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.
 
-        `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.
+        `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. `find` (text) or `pattern` (RE2) searches what select returned: `matches` then take the body's place, each with `path`, `offset`, `match` and up to 300 characters of `context`, at most 50, with `matches_total` and `matches_note` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.
 
         A `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.
 
@@ -38060,7 +38366,7 @@ paths:
           schema:
             $ref: '#/definitions/apigateway.InvokeOutput'
         "400":
-          description: Request failed validation, or select could not be applied
+          description: Request failed validation, or select or find could not be applied
           schema:
             $ref: '#/definitions/gatewayhttp.errorEnvelope'
         "401":
@@ -38117,7 +38423,7 @@ paths:
 
         Forwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served `private`.
 
-        `paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select` is refused too: the body is not read here.
+        `paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select`, `find` and `pattern` are refused too: the body is not read here.
       parameters:
       - description: Name of the configured upstream connection
         in: path
@@ -38139,7 +38445,8 @@ paths:
           schema:
             type: file
         "400":
-          description: Request failed validation, or paginate or select was set
+          description: Request failed validation, or paginate, select, find or pattern
+            was set
           schema:
             $ref: '#/definitions/gatewayhttp.errorEnvelope'
         "401":
@@ -40001,6 +40308,138 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Roll an application back
+      tags:
+      - Applications
+  /portal/applications/{app}/secret-connections:
+    put:
+      consumes:
+      - application/json
+      description: Replaces the list of connections the application's secrets may
+        be filled into (at most 20). A script cannot widen it; a secret already stored
+        is sent only through the list as it stands at each request. An empty list
+        stops every use and every new secret_put. For the owner and administrators.
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: The connections
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/apphttp.secretConnectionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appsecret.Panel'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Declare the connections an application's secrets may be sent through
+      tags:
+      - Applications
+  /portal/applications/{app}/secrets:
+    get:
+      description: 'The secrets the application''s scripts stored with platform.secret_put
+        (#3116): each one''s name (app/<application>/<name>), the person it was stored
+        for (empty for the application''s own), who set it and when. Never a value:
+        nobody reads one back. With the prefix its names start with and the connections
+        it declares they may be sent through. For the owner and administrators.'
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appsecret.Panel'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List an application's secrets
+      tags:
+      - Applications
+  /portal/applications/{app}/secrets/{secret}:
+    delete:
+      description: Removes the secret NAME (the name its script gave it) stored for
+        a person (?person=) or, without one, the application's own. Runs that use
+        it fail until it is stored again. For the owner and administrators.
+      parameters:
+      - description: Application name or id
+        in: path
+        name: app
+        required: true
+        type: string
+      - description: The secret's name in the application
+        in: path
+        name: secret
+        required: true
+        type: string
+      - description: Whom it was stored for; the application's own when absent
+        in: query
+        name: person
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appsecret.Panel'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Delete an application secret
       tags:
       - Applications
   /portal/applications/{app}/variables:
@@ -46197,6 +46636,76 @@ paths:
       summary: Get my insight stats
       tags:
       - Knowledge
+  /portal/mailbox-passwords:
+    get:
+      description: 'The mailbox sources an administrator named the signed-in person
+        to set the password of (#3129): each one''s name, mailbox, server, whether
+        it is enabled, and whether a password is set, by whom and when. Never the
+        password.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/whpassword.cardsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List the mailbox passwords I set
+      tags:
+      - Webhooks
+  /portal/mailbox-passwords/{name}:
+    put:
+      consumes:
+      - application/json
+      description: 'Sets or replaces the password of mailbox source NAME, for the
+        one person its administrator named to set it (#3129). The password is encrypted
+        and never shown again, to them or to an administrator; the answer says only
+        that it is set, by whom and when. Nothing else on the source changes: an enabled
+        source reads with it at its next check, and one waiting for it stays off until
+        an administrator enables it.'
+      parameters:
+      - description: Source name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: The password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/whpassword.passwordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/whpassword.Card'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set a mailbox password
+      tags:
+      - Webhooks
   /portal/me:
     get:
       description: Returns the authenticated user's profile including roles, persona,
@@ -51608,6 +52117,45 @@ paths:
       summary: Change a domain's access or role
       tags:
       - Sites
+  /portal/sites/{site}/domains/{hostname}/check:
+    post:
+      description: 'Reads the certificate the domain serves now (#3114): one TLS handshake
+        to the name on port 443, sending the name and nothing else. A name that resolves
+        to a private, loopback or link-local address gets no connection and is answered
+        as such. A second check within a minute of the last answers the last result,
+        with checked false and next_check_at. For whoever may edit the site.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: Hostname
+        in: path
+        name: hostname
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitecert.CheckResult'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check a domain's certificate again
+      tags:
+      - Sites
   /portal/sites/{site}/environments/{name}:
     delete:
       description: Removes an environment between dev and prod (#2630). Refused while
@@ -51736,8 +52284,13 @@ paths:
         lists every file the page loaded with its status and the file each image chose,
         query values and reference tokens left out. accessibility runs the accessibility
         rules on the page as drawn and lists what they find, at most 100 problems
-        with totals by impact. The page''s application endpoints run with every write
-        refused, and a form''s page or an endpoint read at the platform''s own address
+        with totals by impact. The page is loaded at the environment''s own address,
+        which drawn_at gives (empty for an environment with no address); a page still
+        busy after 45 seconds is drawn as it stood, with settled false. The page''s
+        application endpoints run with every write refused unless allow_writes is
+        set on the site''s default environment, dev: then its writes to its own application''s
+        endpoints run as the caller and writes lists each with its method, endpoint
+        and status. A form''s page or an endpoint read at the platform''s own address
         is loaded the same way, as no one; every other platform route is listed in
         failed with the reason it was not loaded. A caller may capture 10 pages a
         minute.'

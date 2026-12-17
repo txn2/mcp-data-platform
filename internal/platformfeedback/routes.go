@@ -180,7 +180,8 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 // @Accept       json
 // @Param        id    path  string        true  "Post id"
 // @Param        body  body  StatusChange  true  "The status"
-// @Success      204
+// @Produce      json
+// @Success      200  {object}  Detail  "The post as stored: status, status_release, status_reason, status_changed_by and status_changed_at, as GET answers it"
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
@@ -192,7 +193,14 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body is not a status")
 		return
 	}
-	h.done(w, r, h.svc.SetStatus(r.Context(), r.PathValue("id"), in, h.author(r)))
+	id := r.PathValue("id")
+	if err := h.svc.SetStatus(r.Context(), id, in, h.author(r)); err != nil {
+		h.done(w, r, err)
+		return
+	}
+	// The answer is the post as a following GET reads it (#3109), so the page
+	// and an agent see what was stored without a second request.
+	h.get(w, r)
 }
 
 // prompts handles GET /api/v1/admin/platform-feedback/prompts.

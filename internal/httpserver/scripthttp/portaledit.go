@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbehavior"
@@ -184,13 +185,16 @@ func (h *Handler) landEdit(
 	}
 	// The recordings the saved tests name are kept past the retention sweep,
 	// and the version's handlers are told who saved it.
-	h.gate().Saved(r.Context(), after, scriptsave.Caller{Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: user.Roles})
+	h.gate().Saved(r.Context(), after, scriptsave.Caller{
+		Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: user.Roles,
+		Resources: draftResourceClaims(user),
+	})
 	if shared == nil {
 		shared = []scriptshare.Match{}
 	}
 	httpjson.WriteJSON(w, http.StatusOK, sourceResponse{
 		Applied:    true,
-		Message:    script.SavedMessage(after),
+		Message:    appenv.SavedMessage(r.Context(), h.deps.Environments, after),
 		SharedCode: shared,
 	})
 }
@@ -210,7 +214,11 @@ func editAuthor(user *PortalIdentity) script.Author {
 // saveCaller is who saves through the portal: their address, and the
 // authority a run of the version they save presents (#2080).
 func saveCaller(user *PortalIdentity) scriptsave.Caller {
-	return scriptsave.Caller{Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: editAuthor(user).Roles}
+	return scriptsave.Caller{
+		Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: editAuthor(user).Roles,
+		// The claims the editor's draft reads its res: loads under (#3103).
+		Resources: draftResourceClaims(user),
+	}
 }
 
 // writeEditError maps an edit failure to a status. A version conflict is the

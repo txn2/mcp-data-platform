@@ -1,0 +1,3 @@
+# internal/bodydecode/
+
+**`internal/bodydecode/`**: How the API gateway reads a response body (moved out of `pkg/toolkits/apigateway` to keep that package within its size budget). `JSON` and `XML` parse a body and never lose it: a body that does not parse comes back as text with a note saying why (the JSON note only when the caller pinned `decode=json`, #1763; the XML note steers a document past the tree limits to `api_export`). `MediaType` and `IsXML` read a Content-Type, and `SuccessContentTypes` lists what an OpenAPI operation's 2xx responses (or `default`, when there is no 2xx) declare. Which mode applies to a call stays in the gateway's `responseDecoder`.

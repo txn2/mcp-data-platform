@@ -419,6 +419,36 @@ func TestBuild_CallLimits(t *testing.T) {
 	assert.Nil(t, none.CallLimits)
 }
 
+// TestBuild_Hosts is #3130 in list_connections: an API connection with
+// additional hosts is listed under hosts, in the summary and the detail too;
+// one without is not, nor is a hidden one, and the entry gains no key.
+func TestBuild_Hosts(t *testing.T) {
+	tk := &listerTK{
+		kind: "api",
+		conns: []toolkit.ConnectionDetail{
+			{Name: "payments", AdditionalHosts: []string{"payouts.example.com", "disputes.example.com"}},
+			{Name: "crm"},
+			{Name: "hidden", AdditionalHosts: []string{"x.example.com"}},
+		},
+	}
+	out := Build(context.Background(), []registry.Toolkit{tk}, Deps{
+		Permit: func(_, name string) bool { return name != "hidden" },
+	})
+	want := []ConnectionHosts{{Kind: "api", Connection: "payments", AdditionalHosts: []string{"payouts.example.com", "disputes.example.com"}}}
+	assert.Equal(t, want, out.Hosts)
+	assert.Equal(t, want, Summarize(out, nil).Hosts)
+	detail, ok := Detail(out, "payments", nil)
+	require.True(t, ok)
+	assert.Equal(t, want, detail.Hosts)
+	crm, ok := Detail(out, "crm", nil)
+	require.True(t, ok)
+	assert.Nil(t, crm.Hosts)
+
+	raw, err := json.Marshal(out.Connections[0])
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "hosts", "the entry an older release advertised closed gains no key")
+}
+
 // rowlessStore is a fakeStore that names the connections served with no row.
 type rowlessStore struct {
 	fakeStore

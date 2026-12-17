@@ -105,12 +105,14 @@ func Named(body string) []string {
 }
 
 // Undeclared returns the reference strings body names that declared does not
-// list, in the order Named finds them. Each declared entry is trimmed first, as
-// a declaration is recorded.
+// list, in the order Named finds them. Each declared entry is trimmed and
+// written in the canonical form first, as a declaration is recorded and as
+// Named returns what the body names, so a reference declared under the
+// deployment's scheme matches the body naming it either way (#3104).
 func Undeclared(body string, declared []string) []string {
 	listed := make(map[string]bool, len(declared))
 	for _, d := range declared {
-		listed[strings.TrimSpace(d)] = true
+		listed[refscheme.Canon(strings.TrimSpace(d))] = true
 	}
 	var out []string
 	for _, uri := range Named(withoutAssetLinks(body)) {
@@ -181,6 +183,24 @@ func refAt(s string) string {
 		}
 	}
 	return ""
+}
+
+// shownRefAt is refAt that also reads a reference written under the
+// deployment's display scheme, as written (#3104): a page exported before
+// exports were made canonical names a resource as acme://, and its download
+// anchor is rewritten as the canonical spelling's is.
+func shownRefAt(s string) string {
+	if ref := refAt(s); ref != "" || !refscheme.Rewrites() {
+		return ref
+	}
+	if !strings.HasPrefix(s, refscheme.Scheme()+":") || refAt(refscheme.Canon(s)) == "" {
+		return ""
+	}
+	end := strings.IndexAny(s, uriTerminators)
+	if end < 0 {
+		end = len(s)
+	}
+	return strings.TrimRight(s[:end], uriTrailing)
 }
 
 var (
@@ -362,7 +382,7 @@ func RewriteDownloadAnchors(body string, replace func(ref string) (string, bool)
 		var b strings.Builder
 		last := 0
 		for _, loc := range hrefValue.FindAllStringIndex(tag, -1) {
-			uri := refAt(tag[loc[1]:])
+			uri := shownRefAt(tag[loc[1]:])
 			if uri == "" {
 				continue
 			}

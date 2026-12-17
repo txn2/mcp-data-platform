@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptcontract"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexamples"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
@@ -244,13 +245,16 @@ func (m *memStore) List(_ context.Context, filter script.ListFilter) ([]script.S
 		}
 		out = append(out, *sc)
 	}
+	if filter.Limit > 0 && len(out) > filter.Limit {
+		out = out[:filter.Limit]
+	}
 	return out, nil
 }
 
 // Count models the real store's contract: the same predicate as List, with no
-// limit applied. The fake's List applies none either, so counting its rows is
-// the same answer.
+// limit applied.
 func (m *memStore) Count(ctx context.Context, filter script.ListFilter) (int, error) {
+	filter.Limit = 0
 	rows, err := m.List(ctx, filter)
 	return len(rows), err
 }
@@ -501,6 +505,31 @@ func TestCreate_NamesAreUniquePerOwner(t *testing.T) {
 
 	require.False(t, res.IsError, resultText(res))
 	assert.Len(t, store.scripts, 2)
+}
+
+// partEnvironments is the application holding every script of a test: dev
+// runs version 1 of it, prod none yet.
+type partEnvironments struct{ appenv.DraftResolver }
+
+func (partEnvironments) EnvironmentsOf(context.Context, string) ([]appenv.Script, error) {
+	return []appenv.Script{{OK: true, Environment: "dev", Version: 1}, {OK: true, Environment: "prod", Last: true, ReleasedOnly: true}}, nil
+}
+
+// TestUpdate_APartSaysWhatEachEnvironmentRuns is #3105: an update of an
+// application part answers that the saved version does not run, naming the
+// version each environment runs.
+func TestUpdate_APartSaysWhatEachEnvironmentRuns(t *testing.T) {
+	store := newMemStore()
+	h := New(Config{Store: store, Environments: partEnvironments{}})
+	createDaily(t, h)
+
+	res := call(t, h, authorCtx(), manageScriptInput{
+		Command: cmdUpdate, Name: "daily", Source: tested(inMain("print(\"changed\")\n")),
+	})
+	require.False(t, res.IsError, resultText(res))
+	msg, _ := resultFields(t, res)["message"].(string)
+	assert.Contains(t, msg, "Saved as version 2, which is not running")
+	assert.Contains(t, msg, "dev runs version 1 and prod runs none of its versions")
 }
 
 // TestUpdate_AppliesToTheLiveRowAndAdvancesTheVersion pins the one-edit-path

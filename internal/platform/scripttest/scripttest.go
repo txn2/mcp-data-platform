@@ -348,6 +348,7 @@ func testingModule(recording string, out *produced, setRun *starlark.Builtin, db
 		}),
 		"answer":   starlark.NewBuiltin("testing.answer", out.declared.answerBuiltin),
 		"answers":  starlark.NewBuiltin("testing.answers", out.declared.answersBuiltin),
+		"sample":   starlark.NewBuiltin("testing.sample", out.declared.sampleBuiltin),
 		"set_run":  setRun,
 		"database": databaseBuiltin(dbs),
 		"steps":    starlark.NewBuiltin("testing.steps", out.steps.builtin),

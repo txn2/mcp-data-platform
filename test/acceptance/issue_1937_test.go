@@ -56,7 +56,7 @@ func TestIssue1937_ASaveStoresTheFormattedSource(t *testing.T) {
 	name := fmt.Sprintf("acc-1937-%d", time.Now().UnixNano())
 	t.Cleanup(func() { _, _, _ = c.callRaw("manage_script", map[string]any{"command": "delete", "name": name}) })
 
-	checked := c.call("manage_script", map[string]any{"command": "validate", "name": name, "source": untidy1937})
+	checked := c.call("manage_script", map[string]any{"command": "validate", "name": name, "source": untidy1937, "verbose": true})
 	if checked["formatted_source"] != tidy1937 {
 		t.Errorf("validate formatted_source:\n%v", checked["formatted_source"])
 	}

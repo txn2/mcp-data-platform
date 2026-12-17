@@ -11022,6 +11022,9 @@
                 "consumes": [
                     "application/json"
                 ],
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "Platform feedback"
                 ],
@@ -11045,8 +11048,11 @@
                     }
                 ],
                 "responses": {
-                    "204": {
-                        "description": "No Content"
+                    "200": {
+                        "description": "The post as stored: status, status_release, status_reason, status_changed_by and status_changed_at, as GET answers it",
+                        "schema": {
+                            "$ref": "#/definitions/platformfeedback.Detail"
+                        }
                     },
                     "400": {
                         "description": "Bad Request",
@@ -15072,7 +15078,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Each hostname the deployment answers on for a site or an application: a site's own address and every domain added. A system administrator adds an ingress rule for each.",
+                "description": "Each hostname the deployment answers on for a site or an application: a site's own address and every domain added, each domain with the certificate it serves as last checked (#3114). A system administrator adds an ingress rule for each.",
                 "produces": [
                     "application/json"
                 ],
@@ -16359,7 +16365,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies). A mailbox source also has each folder's watermark and counts (`imap`), its attachment repair, and its latest re-read of a folder (`reread`, #3096) with its state and counts by reason.",
+                "description": "Returns one source and its status: request counts by outcome for the last hour and day, when it last received an event, the last compacted hour, hours owed a compaction, the oldest hour held, and the last 50 rejected requests (never their bodies). A mailbox source also has each folder's watermark and counts (`imap`), its attachment repair, and its latest re-read of a folder (`reread`, #3096) with its state and counts by reason, or `reread: null` when none has run (#3122); any other source has no `reread` key.",
                 "produces": [
                     "application/json"
                 ],
@@ -16845,7 +16851,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in `status` inside the body \u2014 a 404 from the upstream arrives as HTTP 200 with `\"status\": 404`. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.\n\n`select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.\n\nA `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
+                "description": "Forwards a request to the named upstream connection and returns the enveloped result. This is the REST equivalent of the api_invoke_endpoint MCP tool, for non-MCP clients (NiFi, Airflow, curl).\n\nThe HTTP status of THIS response reports the platform's own outcome only. When the platform performed the call, the response is 200 and the upstream's own status code is in `status` inside the body \u2014 a 404 from the upstream arrives as HTTP 200 with `\"status\": 404`. That split lets a client route on \"the gateway is broken\" (502, 504) separately from \"the upstream is unhappy\".\n\nThe body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.\n\n`select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. `find` (text) or `pattern` (RE2) searches what select returned: `matches` then take the body's place, each with `path`, `offset`, `match` and up to 300 characters of `context`, at most 50, with `matches_total` and `matches_note` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.\n\nA `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.\n\nBrowse connections and copy a ready-made call at /portal/apis.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16882,7 +16888,7 @@
                         }
                     },
                     "400": {
-                        "description": "Request failed validation, or select could not be applied",
+                        "description": "Request failed validation, or select or find could not be applied",
                         "schema": {
                             "$ref": "#/definitions/gatewayhttp.errorEnvelope"
                         }
@@ -16954,7 +16960,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Same call as /invoke, but the upstream body is streamed straight to the client instead of being buffered into a JSON envelope (issue #535). Use it for large or binary bodies.\n\nUnlike /invoke, this route puts the UPSTREAM's status code on the HTTP status line, because the response is committed the moment the first byte is streamed. The platform-level codes below apply only to a call that fails before any byte is sent.\n\nForwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served `private`.\n\n`paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select` is refused too: the body is not read here.",
+                "description": "Same call as /invoke, but the upstream body is streamed straight to the client instead of being buffered into a JSON envelope (issue #535). Use it for large or binary bodies.\n\nUnlike /invoke, this route puts the UPSTREAM's status code on the HTTP status line, because the response is committed the moment the first byte is streamed. The platform-level codes below apply only to a call that fails before any byte is sent.\n\nForwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served `private`.\n\n`paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select`, `find` and `pattern` are refused too: the body is not read here.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16991,7 +16997,7 @@
                         }
                     },
                     "400": {
-                        "description": "Request failed validation, or paginate or select was set",
+                        "description": "Request failed validation, or paginate, select, find or pattern was set",
                         "schema": {
                             "$ref": "#/definitions/gatewayhttp.errorEnvelope"
                         }
@@ -19774,6 +19780,202 @@
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/applications/{app}/secret-connections": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the list of connections the application's secrets may be filled into (at most 20). A script cannot widen it; a secret already stored is sent only through the list as it stands at each request. An empty list stops every use and every new secret_put. For the owner and administrators.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "Declare the connections an application's secrets may be sent through",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The connections",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.secretConnectionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/appsecret.Panel"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/applications/{app}/secrets": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The secrets the application's scripts stored with platform.secret_put (#3116): each one's name (app/<application>/<name>), the person it was stored for (empty for the application's own), who set it and when. Never a value: nobody reads one back. With the prefix its names start with and the connections it declares they may be sent through. For the owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "List an application's secrets",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/appsecret.Panel"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/applications/{app}/secrets/{secret}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the secret NAME (the name its script gave it) stored for a person (?person=) or, without one, the application's own. Runs that use it fail until it is stored again. For the owner and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Applications"
+                ],
+                "summary": "Delete an application secret",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application name or id",
+                        "name": "app",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The secret's name in the application",
+                        "name": "secret",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Whom it was stored for; the application's own when absent",
+                        "name": "person",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/appsecret.Panel"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -28923,6 +29125,107 @@
                 }
             }
         },
+        "/portal/mailbox-passwords": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The mailbox sources an administrator named the signed-in person to set the password of (#3129): each one's name, mailbox, server, whether it is enabled, and whether a password is set, by whom and when. Never the password.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "List the mailbox passwords I set",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whpassword.cardsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/mailbox-passwords/{name}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets or replaces the password of mailbox source NAME, for the one person its administrator named to set it (#3129). The password is encrypted and never shown again, to them or to an administrator; the answer says only that it is set, by whom and when. Nothing else on the source changes: an enabled source reads with it at its next check, and one waiting for it stays off until an administrator enables it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "Set a mailbox password",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Source name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/whpassword.passwordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/whpassword.Card"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/me": {
             "get": {
                 "security": [
@@ -36928,6 +37231,62 @@
                 }
             }
         },
+        "/portal/sites/{site}/domains/{hostname}/check": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads the certificate the domain serves now (#3114): one TLS handshake to the name on port 443, sending the name and nothing else. A name that resolves to a private, loopback or link-local address gets no connection and is answered as such. A second check within a minute of the last answers the last result, with checked false and next_check_at. For whoever may edit the site.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Check a domain's certificate again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Hostname",
+                        "name": "hostname",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitecert.CheckResult"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/environments/{name}": {
             "put": {
                 "security": [
@@ -37072,7 +37431,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page's application endpoints run with every write refused, and a form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
+                "description": "Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused unless allow_writes is set on the site's default environment, dev: then its writes to its own application's endpoints run as the caller and writes lists each with its method, endpoint and status. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.",
                 "consumes": [
                     "application/json"
                 ],
@@ -46723,6 +47082,10 @@
                     "type": "object",
                     "additionalProperties": {}
                 },
+                "host": {
+                    "description": "Host is the additional host the operation is sent to (#3130).",
+                    "type": "string"
+                },
                 "method": {
                     "type": "string"
                 },
@@ -46787,11 +47150,19 @@
                 "decode": {
                     "type": "string"
                 },
+                "find": {
+                    "description": "Find (text) or Pattern (RE2) searches what select returned (#3118).",
+                    "type": "string"
+                },
                 "headers": {
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "host": {
+                    "description": "Host is the additional host to send the call to (#3130); empty is the base URL's.",
+                    "type": "string"
                 },
                 "method": {
                     "type": "string"
@@ -46815,6 +47186,9 @@
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "pattern": {
+                    "type": "string"
                 },
                 "query_params": {
                     "type": "object",
@@ -46879,6 +47253,21 @@
                     "type": "string"
                 },
                 "items_merged": {
+                    "type": "integer"
+                },
+                "matches": {
+                    "description": "Matches replace the body when the call sent find or pattern (#3118);\n[] when nothing matched.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/bodyfind.Match"
+                    }
+                },
+                "matches_note": {
+                    "description": "MatchesNote says the cap left matches out.",
+                    "type": "string"
+                },
+                "matches_total": {
+                    "description": "MatchesTotal counts every match, those past the cap included.",
                     "type": "integer"
                 },
                 "next_arguments": {
@@ -49427,6 +49816,20 @@
                 }
             }
         },
+        "apphttp.secretConnectionsRequest": {
+            "type": "object",
+            "properties": {
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "zendesk-api"
+                    ]
+                }
+            }
+        },
         "apphttp.sessionsResponse": {
             "type": "object",
             "properties": {
@@ -49681,6 +50084,13 @@
                     "description": "SchemaAdoptedVersion is the migration version the schema had applied\nwhen it was added to the application (#2539): migrations no release\napplied, which a rollback never reverts.",
                     "type": "integer",
                     "example": 0
+                },
+                "secret_connections": {
+                    "description": "SecretConnections are the connections the secrets its scripts store\nmay be sent through (#3116), set by its owner or an administrator;\nempty lets its scripts store none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "updated_at": {
                     "type": "string"
@@ -50462,6 +50872,27 @@
                     "type": "array",
                     "items": {
                         "type": "integer"
+                    }
+                }
+            }
+        },
+        "appsecret.Panel": {
+            "type": "object",
+            "properties": {
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "app/support/"
+                },
+                "secrets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/secretstore.AppSecret"
                     }
                 }
             }
@@ -52148,6 +52579,27 @@
                 }
             }
         },
+        "bodyfind.Match": {
+            "type": "object",
+            "properties": {
+                "context": {
+                    "description": "Context is the field's text around the match, the match included, at\nmost ContextChars characters.",
+                    "type": "string"
+                },
+                "match": {
+                    "description": "Text is what matched.",
+                    "type": "string"
+                },
+                "offset": {
+                    "description": "Offset is where the match starts in the field's text, in characters.",
+                    "type": "integer"
+                },
+                "path": {
+                    "description": "Path is the field the match is in, as a JSONPath: $ for a body that is\none string, $.items[3].body_html for a field of an object in a list.",
+                    "type": "string"
+                }
+            }
+        },
         "botcheck.Input": {
             "type": "object",
             "properties": {
@@ -52654,6 +53106,10 @@
                     "description": "Accessibility runs the accessibility rule set on the page as drawn,\nafter its steps (#3076).",
                     "type": "boolean"
                 },
+                "allow_writes": {
+                    "description": "AllowWrites runs the page's writes to its own application endpoints\nas the caller, on the site's default environment only (#3113).",
+                    "type": "boolean"
+                },
                 "clip": {
                     "$ref": "#/definitions/headless.Rect"
                 },
@@ -52728,6 +53184,11 @@
                     "description": "CutOff is true for a full page longer than is captured.",
                     "type": "boolean"
                 },
+                "drawn_at": {
+                    "description": "DrawnAt is the address the page was drawn at (#3126): the\nenvironment's own, so the page's location is a visitor's there. Empty\nfor an environment with no address, drawn at a host of the renderer's\nown.",
+                    "type": "string",
+                    "example": "https://city-news--dev.pages.example.com/blog/launch/"
+                },
                 "environment": {
                     "type": "string",
                     "example": "dev"
@@ -52795,6 +53256,10 @@
                     "type": "integer",
                     "example": 2310
                 },
+                "settled": {
+                    "description": "Settled is false when the page was still busy at the deadline and was\ntaken as it stood then, at any size (#3112).",
+                    "type": "boolean"
+                },
                 "site": {
                     "type": "string",
                     "example": "city-news"
@@ -52816,6 +53281,13 @@
                     "description": "Width and Height are the picture's, in pixels.",
                     "type": "integer",
                     "example": 390
+                },
+                "writes": {
+                    "description": "Writes is each write the page made with allow_writes (#3113): the\nendpoint and the status it answered, at every size drawn; [] without\nallow_writes, when every write is refused.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/tilepage.Write"
+                    }
                 }
             }
         },
@@ -56417,6 +56889,10 @@
             "type": "object",
             "properties": {
                 "body": {},
+                "find": {
+                    "description": "Find (literal text) or Pattern (an RE2 expression) searches what\nselect returned (#3118): matches then take the body's place.",
+                    "type": "string"
+                },
                 "headers": {
                     "type": "object",
                     "additionalProperties": {
@@ -56435,6 +56911,9 @@
                     ]
                 },
                 "path": {
+                    "type": "string"
+                },
+                "pattern": {
                     "type": "string"
                 },
                 "query_params": {
@@ -60849,6 +61328,13 @@
                 "status": {
                     "type": "string"
                 },
+                "status_changed_at": {
+                    "type": "string"
+                },
+                "status_changed_by": {
+                    "description": "StatusChangedBy and StatusChangedAt are who last set the status and\nwhen (#3109); empty on a post nobody has moved.",
+                    "type": "string"
+                },
                 "status_reason": {
                     "type": "string"
                 },
@@ -60935,6 +61421,13 @@
                     "type": "integer"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "status_changed_at": {
+                    "type": "string"
+                },
+                "status_changed_by": {
+                    "description": "StatusChangedBy and StatusChangedAt are who last set the status and\nwhen (#3109); empty on a post nobody has moved.",
                     "type": "string"
                 },
                 "status_reason": {
@@ -69554,6 +70047,41 @@
                 }
             }
         },
+        "secretstore.AppSecret": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "value",
+                        "totp"
+                    ]
+                },
+                "name": {
+                    "description": "Name is what a placeholder writes: app/<application>/<secret>.",
+                    "type": "string",
+                    "example": "app/support/ticket-key"
+                },
+                "person": {
+                    "description": "Person is whom it was stored for, \"\" for the application's own.",
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
+                "secret": {
+                    "description": "Secret is the name the application's script gave it.",
+                    "type": "string",
+                    "example": "ticket-key"
+                },
+                "set_at": {
+                    "type": "string"
+                },
+                "set_by": {
+                    "description": "SetBy and SetAt are who stored the value now held, and when.",
+                    "type": "string",
+                    "example": "lee@example.com"
+                }
+            }
+        },
         "secretstore.CurrentCode": {
             "type": "object",
             "properties": {
@@ -70377,6 +70905,54 @@
                 }
             }
         },
+        "site.Certificate": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "description": "Addresses are what the name resolved to; Expected, the addresses the\nplatform answers on, when they differ.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "checked_at": {
+                    "type": "string"
+                },
+                "days_left": {
+                    "type": "integer"
+                },
+                "expected": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "issuer": {
+                    "description": "Issuer names the authority that issued the certificate.",
+                    "type": "string",
+                    "example": "Let's Encrypt (R11)"
+                },
+                "last_error": {
+                    "description": "LastError is why the last check could not read a certificate that\ncovers the name; a certificate read before it is kept beside it.",
+                    "type": "string"
+                },
+                "not_after": {
+                    "description": "NotAfter is when the certificate expires; DaysLeft is the whole days\nuntil then, as of the read.",
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "issued",
+                        "expiring",
+                        "expired",
+                        "not_served",
+                        "private"
+                    ],
+                    "example": "issued"
+                }
+            }
+        },
         "site.ContentFailure": {
             "type": "object",
             "properties": {
@@ -70482,6 +71058,14 @@
                 "application_id": {
                     "description": "ApplicationID and Application name the application whose endpoints the\nhostname serves.",
                     "type": "string"
+                },
+                "certificate": {
+                    "description": "Certificate is what the platform last read of the certificate the name\nserves (#3114), absent until its first check.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Certificate"
+                        }
+                    ]
                 },
                 "created_at": {
                     "type": "string"
@@ -71127,6 +71711,14 @@
                 "application": {
                     "type": "string"
                 },
+                "certificate": {
+                    "description": "Certificate is what a domain's last certificate check read (#3114);\nabsent on a pages address and before a domain's first check.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Certificate"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -71618,6 +72210,24 @@
                 }
             }
         },
+        "sitecert.CheckResult": {
+            "type": "object",
+            "properties": {
+                "certificate": {
+                    "$ref": "#/definitions/site.Certificate"
+                },
+                "checked": {
+                    "description": "Checked is false when the last check was asked for less than a minute\nago: the last result is answered, and NextCheckAt says when another\nis taken.",
+                    "type": "boolean"
+                },
+                "hostname": {
+                    "type": "string"
+                },
+                "next_check_at": {
+                    "type": "string"
+                }
+            }
+        },
         "siteconfig.Settings": {
             "type": "object",
             "properties": {
@@ -71699,6 +72309,14 @@
                 },
                 "approval": {
                     "$ref": "#/definitions/approval.Request"
+                },
+                "certificate": {
+                    "description": "Certificate is what the platform last read of the certificate the name\nserves (#3114), absent until its first check.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Certificate"
+                        }
+                    ]
                 },
                 "created_at": {
                     "type": "string"
@@ -73308,6 +73926,14 @@
                 },
                 "approval": {
                     "$ref": "#/definitions/approval.Request"
+                },
+                "certificate": {
+                    "description": "Certificate is what the platform last read of the certificate the name\nserves (#3114), absent until its first check.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/site.Certificate"
+                        }
+                    ]
                 },
                 "created_at": {
                     "type": "string"
@@ -75184,6 +75810,23 @@
                 }
             }
         },
+        "tilepage.Write": {
+            "type": "object",
+            "properties": {
+                "endpoint": {
+                    "type": "string",
+                    "example": "/endpoints/save-preferences"
+                },
+                "method": {
+                    "type": "string",
+                    "example": "POST"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 200
+                }
+            }
+        },
         "toolkit.ConnectionHealthWire": {
             "type": "object",
             "properties": {
@@ -76104,6 +76747,11 @@
                     "type": "string",
                     "example": "base64"
                 },
+                "secret_setter": {
+                    "description": "SecretSetter names the one person who sets a mailbox source's\npassword from their Profile page, in place of secret (#3129). The\nsource cannot be enabled until they have.",
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
                 "signature_header": {
                     "type": "string",
                     "example": "X-Signature"
@@ -76174,6 +76822,18 @@
                 },
                 "secret_set": {
                     "type": "boolean"
+                },
+                "secret_set_at": {
+                    "type": "string"
+                },
+                "secret_set_by": {
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
+                "secret_setter": {
+                    "description": "SecretSetter is the person who sets a mailbox source's password\n(#3129); SecretSetBy and SecretSetAt are who set the one held now,\nand when. None is ever the password.",
+                    "type": "string",
+                    "example": "lee@example.com"
                 },
                 "signature_header": {
                     "type": "string"
@@ -76318,12 +76978,13 @@
                     ]
                 },
                 "reread": {
-                    "description": "Reread is the latest re-read of one of a mailbox source's folders\n(#3096): who started it, the folder and day, its state and its counts\nby reason. Absent until one has been asked for.",
+                    "description": "Reread is the latest re-read of one of a mailbox source's folders\n(#3096): who started it, the folder and day, its state and its counts\nby reason. A mailbox source always carries it, null until one has been\nasked for (#3122), so a caller can tell \"never re-read\" from a platform\nwith no re-read; any other source leaves it out.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/whimap.Reread"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "source": {
                     "$ref": "#/definitions/webhookapi.SourceView"
@@ -77060,6 +77721,57 @@
                 "unreadable": {
                     "description": "Unreadable are the messages the mail client could not read the\nserver's answer about.",
                     "type": "integer"
+                }
+            }
+        },
+        "whpassword.Card": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "host": {
+                    "type": "string",
+                    "example": "imap.example.com"
+                },
+                "set": {
+                    "description": "Set, SetBy and SetAt are whether a password is held, who set it and\nwhen; never the password.",
+                    "type": "boolean"
+                },
+                "set_at": {
+                    "type": "string"
+                },
+                "set_by": {
+                    "type": "string",
+                    "example": "lee@example.com"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "team-inbox"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "lee@example.com"
+                }
+            }
+        },
+        "whpassword.cardsResponse": {
+            "type": "object",
+            "properties": {
+                "cards": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/whpassword.Card"
+                    }
+                }
+            }
+        },
+        "whpassword.passwordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "app-password"
                 }
             }
         },

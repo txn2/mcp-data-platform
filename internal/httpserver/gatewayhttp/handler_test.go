@@ -191,6 +191,11 @@ func TestDecodeInvokeRequest(t *testing.T) {
 			body:    `{"method":"GET","path":"/v1/things","select":"data[].id"}`,
 			wantReq: &invokeRequest{Method: "GET", Path: "/v1/things", Select: "data[].id"},
 		},
+		{
+			name:    "find and pattern bind",
+			body:    `{"method":"GET","path":"/v1/things","find":"XK-4410","pattern":"[A-Z]+"}`,
+			wantReq: &invokeRequest{Method: "GET", Path: "/v1/things", Find: "XK-4410", Pattern: "[A-Z]+"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -211,6 +216,15 @@ func TestBuildInvokeArgs_Select(t *testing.T) {
 	args := buildInvokeArgs("crm", &invokeRequest{Method: "GET", Path: "/v1/things", Select: "data[].id"})
 	assert.Equal(t, "data[].id", args["select"])
 	assert.NotContains(t, buildInvokeArgs("crm", &invokeRequest{Method: "GET", Path: "/v1/things"}), "select")
+}
+
+func TestBuildInvokeArgs_Find(t *testing.T) {
+	args := buildInvokeArgs("crm", &invokeRequest{Method: "GET", Path: "/v1/things", Find: "XK", Pattern: "X+"})
+	assert.Equal(t, "XK", args["find"])
+	assert.Equal(t, "X+", args["pattern"])
+	plain := buildInvokeArgs("crm", &invokeRequest{Method: "GET", Path: "/v1/things"})
+	assert.NotContains(t, plain, "find")
+	assert.NotContains(t, plain, "pattern")
 }
 
 func TestDecodeInvokeRequest_BodySizeLimit(t *testing.T) {
@@ -251,6 +265,11 @@ func TestClassifyToolError(t *testing.T) {
 		{
 			name:       "a select error on a page of a walk → 400",
 			payload:    `{"error":"page 2: select: the response is not JSON, 'connection refused'"}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "a find error is the caller's → 400",
+			payload:    `{"error":"find: pattern does not compile: error parsing regexp: missing closing ): ` + "`(`" + `"}`,
 			wantStatus: http.StatusBadRequest,
 		},
 		{

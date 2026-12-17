@@ -28,6 +28,12 @@ export interface WebhookForm {
   preset: string;
   mode: WebhookAuthMode;
   secret: string;
+  /** A mailbox's password: entered now, or set by the person named (#3129). */
+  passwordBy: "admin" | "person";
+  /** The person who sets a mailbox's password. */
+  secretSetter: string;
+  /** Whether the stored source holds a password; a new one holds none. */
+  passwordSet: boolean;
   rotationOverlapHours: string;
   algorithm: string;
   signatureHeader: string;
@@ -73,6 +79,9 @@ export const EMPTY_FORM: WebhookForm = {
   preset: "",
   mode: "hmac",
   secret: "",
+  passwordBy: "admin",
+  secretSetter: "",
+  passwordSet: false,
   rotationOverlapHours: "24",
   algorithm: "sha256",
   signatureHeader: "",
@@ -145,6 +154,9 @@ function authFields(a: WebhookSource["auth"]): Partial<WebhookForm> {
     tokenPath: a.token_path ?? "",
     header: a.header ?? "",
     username: a.username ?? "",
+    secretSetter: a.secret_setter ?? "",
+    passwordBy: a.secret_setter ? "person" : "admin",
+    passwordSet: a.secret_set,
   };
 }
 
@@ -208,12 +220,18 @@ function str(v: string): string | undefined {
   return t === "" ? undefined : t;
 }
 
+/** waitsForPassword is a new mailbox whose named person has yet to set its
+ * password: it is saved off (#3129). */
+export function waitsForPassword(f: WebhookForm, creating: boolean): boolean {
+  return f.input === "imap" && f.passwordBy === "person" && f.secret === "" && (creating || !f.passwordSet);
+}
+
 /** toInput renders the form as the request body. creating says whether the
  * name, connection and persona are sent: they are fixed once a source exists. */
 export function toInput(f: WebhookForm, creating: boolean): WebhookSourceInput {
   const config: WebhookConfig = configOf(f);
   const input: WebhookSourceInput = {
-    enabled: f.enabled,
+    enabled: f.enabled && !waitsForPassword(f, creating),
     auth: authOf(f),
     config,
   };
@@ -293,6 +311,9 @@ function authOf(f: WebhookForm): WebhookSourceInput["auth"] {
   const secret = f.secret === "" ? undefined : f.secret;
   if (f.input === "form" || f.input === "postgres") return { mode: "" };
   if (f.input === "imap") {
+    if (f.passwordBy === "person") {
+      return { mode: "imap", secret, username: str(f.username), secret_setter: str(f.secretSetter) };
+    }
     return { mode: "imap", secret, username: str(f.username) };
   }
   const preset = WEBHOOK_PRESETS[f.preset];
@@ -393,7 +414,9 @@ function createProblems(f: WebhookForm): string[] {
     out.push("The name new is reserved.");
   }
   if (f.connection === "") out.push("Choose the connection the source's table is created on.");
-  if (f.secret === "" && f.input !== "postgres") {
+  if (f.input === "imap" && f.passwordBy === "person") {
+    if (!/^[^\s@]+@[^\s@]+$/.test(f.secretSetter.trim())) out.push("Enter the email address of the person who sets the password.");
+  } else if (f.secret === "" && f.input !== "postgres") {
     out.push(f.input === "imap" ? "Enter the mailbox's password." : "Enter the secret the sender uses.");
   }
   return out;

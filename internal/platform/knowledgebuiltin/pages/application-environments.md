@@ -27,7 +27,9 @@ An environment is four things the application holds:
 
 - **A release.** A release lands in the first environment; `promote` moves it
   one environment on. Each environment runs the script and asset versions its
-  own release pins.
+  own release pins, so saving a part's script runs nothing new until a
+  release holds it; the save's answer names the version each environment
+  runs.
 - **Its variables.** `NAME=value` per environment, with an application-wide
   default for the ones that do not differ. A script reads them with
   `platform.env("NAME")`; a change applies to the next run, no release needed.
@@ -74,6 +76,9 @@ a variable; the code reads the variable and never names a system itself.
   application's page and returned by `variables`; write `{{secret:<name>}}` and
   the gateway fills the stored secret when a request carrying it is sent
   through a connection the secret allows, and removes it from what comes back.
+- A key each person enters in the application's own form is not a variable
+  either: the application stores it
+  (mcp:knowledge_page:platform-application-secrets).
 
 Set them with `manage_application set_variable variable=PAYMENTS_CONNECTION
 value=payments-sandbox environment=dev`, and `environment` left out for the

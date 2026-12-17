@@ -1062,8 +1062,8 @@ func TestApplicationAddresses_AnswersWhereItIs(t *testing.T) {
 	now := time.Now()
 	mock.ExpectQuery("SELECT .+ FROM applications WHERE name").WillReturnRows(sqlmock.NewRows([]string{
 		"id", "name", "description", "owner_email", "connection", "schema_name", "current_release",
-		"created_by", "created_at", "updated_at", "schema_adopted_version", "schema_added_by", "schema_added_at", "contract_version",
-	}).AddRow("app_1", "shop", "", "jane@example.com", "", "", 0, "jane@example.com", now, now, 0, "", nil, 0))
+		"created_by", "created_at", "updated_at", "schema_adopted_version", "schema_added_by", "schema_added_at", "contract_version", "secret_connections",
+	}).AddRow("app_1", "shop", "", "jane@example.com", "", "", 0, "jane@example.com", now, now, 0, "", nil, 0, "{}"))
 	mock.ExpectQuery("SELECT kind, part_id").WillReturnRows(sqlmock.NewRows([]string{"kind", "part_id", "added_by", "added_at", "release_mode"}))
 	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}))
 	mock.ExpectQuery("ORDER BY d.hostname").WillReturnRows(sqlmock.NewRows([]string{

@@ -22,11 +22,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetypecheck"
 
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	sgpostgres "github.com/txn2/mcp-data-platform/pkg/searchgate/postgres"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
 
+	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecontent"
 
@@ -131,6 +133,8 @@ type Runtime struct {
 	// Routing is the Site routing integration's statuses (#2659); its Service
 	// is set where the deployment has integrations.
 	Routing *siterouting.Lookup
+	// Certificates reads the certificate each domain serves (#3114).
+	Certificates *sitecert.Service
 }
 
 // Refresh reads the saved settings into the configuration in force. A
@@ -243,7 +247,8 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	capturegate.Shared().SetPerMinute(d.Config.CapturesPerMinute)
 	teams := &siteteam.Service{Sites: svc, Store: store}
 	branches := &sitebranch.Service{Sites: svc, Store: store}
-	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches}
+	certs := &sitecert.Service{Store: store, Checker: &sitecert.Checker{}, DB: d.DB, PortalHost: svc.PortalHost, BaseURL: d.PortalURL}
+	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches, Certificates: certs}
 	if d.Lander != nil {
 		tool.Exports = &sitetool.Exports{Service: svc, Lander: d.Lander}
 	}
@@ -275,6 +280,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
 		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches, Exports: tool.Exports,
+		Certificates: certs,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {
@@ -556,4 +562,13 @@ func partContract(apps *appstore.Store) sitecontract.Parts {
 		}
 		return a.Name, a.ContractVersion, true
 	}
+}
+
+// TellManagersThrough has a site's managers told through n when a domain's
+// certificate nears expiry (#3114); a nil n tells no one.
+func (rt *Runtime) TellManagersThrough(n *notification.Enqueuer) {
+	if rt == nil || rt.Certificates == nil || n == nil {
+		return
+	}
+	rt.Certificates.Notifier = n
 }

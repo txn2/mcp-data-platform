@@ -104,7 +104,7 @@ def main():
 - `platform.query` runs one statement in a `READ ONLY` transaction that is always rolled back. A statement that writes fails there.
 - `platform.execute` runs one statement and commits it in a transaction of its own.
 - A list is bound as one array parameter: write `= ANY(:ids)`, not `IN :ids`.
-- Each value is read by the type PostgreSQL gives its parameter: a number or a string is parsed as that type (pass a `numeric` as a string to keep every digit), `json` and `jsonb` take any value, an array type takes a list, `bytea` takes base64, and `None` is NULL.
+- Each value is read by the type PostgreSQL gives its parameter: a number or a string is parsed as that type (pass a `numeric` as a string to keep every digit), `json` and `jsonb` take a dict or a list as that document and a string of JSON text (what `json.encode` returns) as that text, so `jsonb_to_recordset(CAST(:rows AS jsonb))` inserts many rows from one parameter, an array type takes a list, `bytea` takes base64, and `None` is NULL.
 - A dollar-quoted string (`$$ ... $$`), a string literal, a quoted identifier and a comment are left as written.
 
 The statements do not cross the MCP server: the script host calls the connection's pool directly, so a request an endpoint answers pays no tool call, middleware pass or audit row per statement. In a draft run, `platform.execute` on an application database is a write and is refused unless the draft allows writes, like any other write. A recording keeps each statement and its answer, and a script test answers from the recording with the database stopped.
@@ -134,7 +134,7 @@ An order and its line items commit together or not at all: when a line item viol
 
 - `isolation` is `read_committed`, `repeatable_read` or `serializable`. `read_only=True` opens a `READ ONLY` transaction, the only kind a `read_only` connection opens.
 - The first statement that fails ends the transaction, as PostgreSQL does, unless it ran inside a [savepoint](#savepoints). Every later call on `tx` fails saying so.
-- `retry=True` runs `fn` again when the transaction fails with a serialization failure (SQLSTATE `40001`) or a deadlock (`40P01`), and on nothing else: three tries in all, with a short jittered pause between them. Because `fn` may run more than once, a retried `fn` reads and writes only through `tx`: `platform.call`, `platform.query`, `platform.execute`, `platform.batch`, `platform.query_iter`, `platform.copy_in`, `platform.copy_out`, `platform.export`, `platform.publish_data`, `platform.notify`, `platform.publish`, `platform.save_state` and `platform.mint_token` are refused inside it.
+- `retry=True` runs `fn` again when the transaction fails with a serialization failure (SQLSTATE `40001`) or a deadlock (`40P01`), and on nothing else: three tries in all, with a short jittered pause between them. Because `fn` may run more than once, a retried `fn` reads and writes only through `tx`: `platform.call`, `platform.query`, `platform.execute`, `platform.batch`, `platform.query_iter`, `platform.copy_in`, `platform.copy_out`, `platform.export`, `platform.publish_data`, `platform.notify`, `platform.publish`, `platform.save_state`, `platform.mint_token`, `platform.secret_put` and `platform.secret_delete` are refused inside it.
 - Transactions do not nest. While one is open, `platform.query` and `platform.execute` on its connection are refused, since they would run on another pooled connection and wait on the transaction's own locks.
 - A `tx` is used only inside `fn`.
 

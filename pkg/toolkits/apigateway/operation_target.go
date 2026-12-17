@@ -80,6 +80,11 @@ func resolveOperationTarget(c *conn, a operationAddressing) (method, path string
 	if subErr != nil {
 		return "", "", subErr
 	}
+	// An operation whose servers entry names an additional host is sent
+	// there (#3130), as a whole URL the caller's host resolution reads.
+	if host := c.cfg.hosts().ServerHost(match.op.Servers); host != "" {
+		return match.method, c.cfg.hosts().AbsoluteOn(host, concrete), nil
+	}
 	return match.method, concrete, nil
 }
 
@@ -149,13 +154,20 @@ func substituteSegment(seg string, params map[string]string, used map[string]boo
 		if val == "" {
 			return "", nil, fmt.Errorf("apigateway: path parameter %q is empty; provide a non-empty value", name)
 		}
-		out.WriteString(seg[copied:m[holeStart]])
-		out.WriteString(url.PathEscape(val))
+		_, _ = out.WriteString(seg[copied:m[holeStart]])
+		_, _ = out.WriteString(escapePathParam(val))
 		copied = m[holeEnd]
 		used[name] = true
 	}
-	out.WriteString(seg[copied:])
+	_, _ = out.WriteString(seg[copied:])
 	return out.String(), missing, nil
+}
+
+// escapePathParam escapes one path_params value as one segment, its "@" as
+// "%40" too: the gateway refuses a raw "@" in a path, and "%40" cannot move
+// the host (#3123).
+func escapePathParam(val string) string {
+	return strings.ReplaceAll(url.PathEscape(val), "@", "%40")
 }
 
 // Offsets into one FindAllStringSubmatchIndex match for

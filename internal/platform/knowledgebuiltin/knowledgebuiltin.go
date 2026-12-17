@@ -88,6 +88,7 @@ const (
 	slugLaunch        = "platform-site-launch-checklist"
 	slugPublicApps    = "platform-public-applications"
 	slugAppEnvs       = "platform-application-environments"
+	slugAppSecrets    = "platform-application-secrets"
 	// The PostgreSQL design pages (#2448).
 	slugPGWrites    = "platform-postgres-write-patterns"
 	slugPGIntegrity = "platform-postgres-integrity"
@@ -168,7 +169,14 @@ var pageMetas = []pageMeta{
 		slug:    slugAppEnvs,
 		summary: "Running one application in dev and prod, each with its own data (#2709): an environment's release, variables, schema and the site environments that call it; connections and keys from platform.env per environment and shared defaults; unqualified SQL and migrations that name no role; sites calling the environment of their name; what promote and rollback move; bringing an older application over with prepare; and every refusal with its fix.",
 		tags:    []string{tagApplications, "environments", "application database", tagSites, "releases"},
-		related: []string{slugApps, slugAppDB, slugSites, slugWriting},
+		related: []string{slugApps, slugAppDB, slugSites, slugWriting, slugAppSecrets},
+	},
+	{
+		file:    "application-secrets.md",
+		slug:    slugAppSecrets,
+		summary: "Keys and tokens an application's people enter, stored by its script with platform.secret_put (#3116): the app/<application>/<name> name a {{secret:...}} placeholder writes, the connections the application declares they may be sent through, a secret kept for one person or the application's own, secret_exists and secret_delete, the Secrets panel, what never holds the value, and every refusal with its fix.",
+		tags:    []string{tagApplications, "secrets", tagEndpoints, "forms"},
+		related: []string{slugApps, slugAppEnvs, slugWriting},
 	},
 	{
 		file:    "public-applications.md",

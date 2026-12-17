@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
-import type { DomainBody, DomainMode, DomainResult } from "./sites";
+import type { CertificateCheck, DomainBody, DomainMode, DomainResult } from "./sites";
 
 // A site's domains: adding one, its access (#2619), its role among its
 // environment's domains (#2687) and removing it. Re-exported by ./sites.
@@ -66,3 +66,13 @@ export function useRemoveSiteDomain(site: string) {
   });
 }
 
+
+/** Checks the certificate a domain serves again (#3114); held to once a minute by the platform. */
+export function useCheckDomainCertificate(site: string) {
+  const invalidate = useInvalidateSites();
+  return useMutation({
+    mutationFn: (hostname: string) =>
+      apiFetch<CertificateCheck>(`${one(site)}/domains/${encodeURIComponent(hostname)}/check`, { method: "POST" }),
+    onSuccess: invalidate,
+  });
+}

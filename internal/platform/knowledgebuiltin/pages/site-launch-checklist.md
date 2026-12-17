@@ -308,6 +308,10 @@ Tell them so; do not report the site as accessible on a rule set alone.
   limit (mcp:knowledge_page:platform-building-a-website).
 - A platform form framed on the site needs the site's public origin in the
   binding's `allowed_origins`; check the form draws in a capture of the page.
+- Check a form's save through the real page on `dev`: `manage_site
+  command=capture allow_writes=true` with steps that fill and click it runs the
+  page's writes to its own endpoints as you, and `writes` lists each with its
+  status.
 - Tell the person who receives each submission and where they find it.
 
 ## Serving

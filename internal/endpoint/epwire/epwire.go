@@ -16,6 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appsecret"
+	"github.com/txn2/mcp-data-platform/internal/secretset"
+
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
@@ -91,6 +94,10 @@ type Endpoints struct {
 	Identity *appidentity.Service
 	// IdentityCaller is who an application endpoint runs as, over Identity.
 	IdentityCaller ephttp.AppIdentity
+	// AppSecrets keeps the secrets applications' scripts store (#3116): it
+	// answers platform.secret_put in every run and the application page's
+	// Secrets panel.
+	AppSecrets *appsecret.Service
 }
 
 // Deps is what the script wiring hands over.
@@ -190,6 +197,8 @@ func Build(deps Deps) *Endpoints {
 		e.Identity.Port = u.Port()
 	}
 	apps := appstore.New(deps.DB)
+	e.AppSecrets = &appsecret.Service{Apps: apps, Secrets: secrets, Setter: secretset.Setter{Audit: deps.Audit, Source: middleware.SourceScript}} // a script member, never an agent call
+	tokens.SetAppSecrets(e.AppSecrets)
 	e.IdentityCaller = appidentity.EndpointIdentity{Service: e.Identity, AppName: func(ctx context.Context, id string) string {
 		if a, err := apps.Get(ctx, id); err == nil && a != nil {
 			return a.Name

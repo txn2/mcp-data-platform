@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteDeployment, SiteRelease } from "@/api/portal/hooks/sites";
+import type { Certificate, DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob, SiteDeployment, SiteRelease } from "@/api/portal/hooks/sites";
 import { BRANCHES, resetSiteBranches, siteBranchHandlers } from "./siteBranches";
 import { siteFileHandlers, resetSiteFiles } from "./siteFiles";
 import { siteOpsHandlers } from "./siteOps";
@@ -65,6 +65,17 @@ const domain = (hostname: string, site: string, environment: string, isPublic = 
 
 type MockDomain = Site["domains"][number];
 
+// The certificates the marketing site's domains serve (#3114).
+const certIssued: Certificate = { state: "issued", issuer: "Let's Encrypt (R11)", not_after: "2027-03-03T08:14:00Z", days_left: 77, addresses: ["198.51.100.4"], checked_at: at };
+const certExpiring: Certificate = {
+  state: "expiring", issuer: "Let's Encrypt (R10)", not_after: "2026-12-22T08:14:00Z", days_left: 6, addresses: ["198.51.100.4"], checked_at: at,
+  last_error: "the certificate authority refused the renewal: the CAA record for example.com allows only another certificate authority",
+};
+const certNotServed: Certificate = {
+  state: "not_served", addresses: ["203.0.113.9"], expected: ["198.51.100.4"], checked_at: at,
+  last_error: "the TLS handshake failed: the server offered no certificate for go.example.com",
+};
+
 // roleRefusal applies a role to d as the server does (#2687), or names why it
 // refuses: a redirect needs a primary, a primary never redirects, and a
 // primary others redirect to is not given up.
@@ -98,7 +109,7 @@ function makeSites(): Site[] {
       "marketing", "Company website", "jane.doe@example.com",
       // dev keeps its last 3, stage the deployment's default, prod every release it served (#2602).
       [env("dev", 12, false, false, 3, 3), env("stage", 11, false, true, undefined, 1), env("prod", 9, true, false, 0, 2)],
-      [domain("go.example.com", "marketing", "stage"), { ...domain("example.com", "marketing", "prod", true), primary: true }, { ...domain("www.example.com", "marketing", "prod"), mode: "redirect" as DomainMode, redirects_to: "example.com" }],
+      [{ ...domain("go.example.com", "marketing", "stage"), certificate: certNotServed }, { ...domain("example.com", "marketing", "prod", true), primary: true, certificate: certIssued }, { ...domain("www.example.com", "marketing", "prod"), mode: "redirect" as DomainMode, redirects_to: "example.com", certificate: certExpiring }],
       admin,
     ),
   ].map((st) => ({
@@ -508,6 +519,18 @@ export const siteHandlers = [
     Object.assign(s, withAddresses(s));
     return HttpResponse.json({ ...d, status: "done" });
   }),
+  // Check again (#3114): a second within a minute answers the last result.
+  http.post(`${base}/:site/domains/:hostname/check`, ({ params }) => {
+    const s = find(params.site as string);
+    const d = s?.domains.find((x) => x.hostname === params.hostname);
+    if (!s || !d) return HttpResponse.json({ detail: "no such domain" }, { status: 404 });
+    const now = new Date();
+    if (d.certificate && now.getTime() - new Date(d.certificate.checked_at).getTime() < 60_000) {
+      return HttpResponse.json({ hostname: d.hostname, certificate: d.certificate, checked: false, next_check_at: new Date(new Date(d.certificate.checked_at).getTime() + 60_000).toISOString() });
+    }
+    d.certificate = { ...(d.certificate ?? { state: "not_served", addresses: ["203.0.113.9"], expected: ["198.51.100.4"] }), checked_at: now.toISOString() };
+    return HttpResponse.json({ hostname: d.hostname, certificate: d.certificate, checked: true });
+  }),
   http.delete(`${base}/:site/domains/:hostname`, ({ params }) => {
     const s = find(params.site as string);
     const d = s?.domains.find((x) => x.hostname === params.hostname);
@@ -627,8 +650,8 @@ export const siteHandlers = [
   http.get("/api/v1/admin/sites/domains", () =>
     HttpResponse.json({
       addresses: [
-        { hostname: "example.com", kind: "domain", site: "marketing", environment: "prod", primary: true, mode: "serve", created_by: "jane.doe@example.com", created_at: at },
-        { hostname: "www.example.com", kind: "domain", site: "marketing", environment: "prod", mode: "redirect", redirects_to: "example.com", created_by: "jane.doe@example.com", created_at: at },
+        { hostname: "example.com", kind: "domain", site: "marketing", environment: "prod", primary: true, mode: "serve", created_by: "jane.doe@example.com", created_at: at, certificate: certIssued },
+        { hostname: "www.example.com", kind: "domain", site: "marketing", environment: "prod", mode: "redirect", redirects_to: "example.com", created_by: "jane.doe@example.com", created_at: at, certificate: certExpiring },
         { hostname: "marketing.pages.example.net", kind: "site_address", site: "marketing", environment: "dev", created_by: "jane.doe@example.com", created_at: at },
         { hostname: "shop.example.com", kind: "application", application: "shop", created_by: "sarah.chen@example.com", created_at: at },
       ],

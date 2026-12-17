@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/branchhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/certhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/exporthttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
@@ -23,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/siteshared"
@@ -96,6 +98,7 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	exporthttp.Register(mux, exporthttp.Deps{Exports: func() exporthttp.Exporter { return exporthttp.Of(a.d.Runtime.Exports) }, Who: a.teamCaller, Fail: fail})
 	typecheckhttp.Register(mux, typecheckhttp.Deps{Site: a.typecheckSite, Queue: a.d.Runtime.Typechecks, Releases: a.svc(), Fail: fail})
 	capturehttp.Register(mux, capturehttp.Deps{Capturer: a.d.Runtime.Captures, Fail: fail, Who: a.actorOf})
+	certhttp.Register(mux, certhttp.Deps{Certificates: func() *sitecert.Service { return a.d.Runtime.Certificates }, Service: a.svc(), Belongs: a.belongs, Who: a.teamCaller, Fail: fail})
 	if b := a.d.Runtime.Branches; b != nil {
 		branchhttp.Register(mux, branchhttp.Deps{Branches: b, Fail: fail, Who: a.teamCaller})
 	}
@@ -640,11 +643,12 @@ func (a *portalAPI) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.withRouting(r.Context(), c, v))
 }
 
-// withRouting adds the Site routing script's status to a site's domains and
-// pages addresses (#2659), and the DNS instructions for someone who manages it
-// (#3045): one read, on a site's own page, never the list.
+// withRouting adds the routing script's status (#2659) and each domain's
+// certificate (#3114) to a site's domains and pages addresses, and the DNS
+// instructions for someone who manages it (#3045): never on the list.
 func (a *portalAPI) withRouting(ctx context.Context, c *caller, v SiteView) SiteView {
 	v.Domains, v.PagesRouting = a.d.Runtime.Routing.Site(ctx, c.actor.Admin, &v.Site, v.Domains)
+	v.Domains = a.d.Runtime.Certificates.DecorateFor(ctx, v.Domains, v.Permissions.Manage)
 	if v.Permissions.Manage {
 		v.DNSInstructions = a.svc().DNSInstructions()
 	}

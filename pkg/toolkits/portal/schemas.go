@@ -158,7 +158,7 @@ func withCapture(props map[string]any) {
 	}
 	var resource map[string]any
 	_ = json.Unmarshal([]byte(toolkit.ResourceDestinationSchema), &resource) //nolint:errcheck // a constant of this module
-	resource[schemaDescription] = "export: the managed resource the file is filed as; you must be able to write to the folder. Default: your own library, in exports/, named after the asset with .pdf or .html."
+	resource[schemaDescription] = "export: the managed resource the file is filed as; you must be able to write to the folder. Default: your own library, in exports/, named after the asset with .pdf or .html. capture: also file the one picture there (named after the asset with its format's extension by default); the same address again writes its next version."
 	props["resource"] = resource
 }
 

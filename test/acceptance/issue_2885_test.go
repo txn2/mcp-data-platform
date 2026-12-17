@@ -426,7 +426,8 @@ func TestIssue2885_DemandRanksAndClosedItemsAnswer(t *testing.T) {
 		{map[string]any{"status": "done", "release": "v9.9.9-acc2885"}, "platform_feedback_shipped", "v9.9.9-acc2885"},
 		{map[string]any{"status": "declined", "reason": "acc-2885: one destination per export keeps retries simple"}, "platform_feedback_declined", "one destination per export"},
 	} {
-		if s := c.restJSON(http.MethodPut, issue2885Posts+"/"+item+"/status", step.body); s != http.StatusNoContent {
+		// The route answers the report as stored (#3109).
+		if s := c.restJSON(http.MethodPut, issue2885Posts+"/"+item+"/status", step.body); s != http.StatusOK {
 			t.Fatalf("closing the item %v answered %d", step.body, s)
 		}
 		refused, text, _ := issue2885Improve(t, observed, proposal, "One export instead of three")

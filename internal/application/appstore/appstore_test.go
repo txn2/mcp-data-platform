@@ -28,13 +28,13 @@ func newMock(t *testing.T) (*Store, sqlmock.Sqlmock) {
 
 var appCols = []string{
 	"id", "name", "description", "owner_email", "connection", "schema_name", "current_release",
-	"created_by", "created_at", "updated_at", "schema_adopted_version", "schema_added_by", "schema_added_at", "contract_version",
+	"created_by", "created_at", "updated_at", "schema_adopted_version", "schema_added_by", "schema_added_at", "contract_version", "secret_connections",
 }
 
 // appRow is application app_1, shop, at release current.
 func appRow(current int) *sqlmock.Rows {
 	return sqlmock.NewRows(appCols).AddRow("app_1", "shop", "", "jane@example.com", "orders", "shop", current, "jane@example.com", now, now,
-		2, "jane@example.com", now, 0)
+		2, "jane@example.com", now, 0, "{zendesk-api}")
 }
 
 func partRows(parts ...[2]string) *sqlmock.Rows {
@@ -457,4 +457,23 @@ func TestDraftIn(t *testing.T) {
 	mock.ExpectQuery("FROM applications WHERE name").WillReturnError(errors.New("down"))
 	_, _, err = in(ctx, "x", "jane@example.com", false)
 	require.ErrorContains(t, err, "reading application")
+}
+
+// TestSecretConnections reads and writes the connections an application's
+// secrets may be sent through (#3116).
+func TestSecretConnections(t *testing.T) {
+	s, mock := newMock(t)
+	mock.ExpectQuery("FROM applications WHERE id").WillReturnRows(appRow(0))
+	mock.ExpectQuery("SELECT kind, part_id").WillReturnRows(partRows())
+	mock.ExpectQuery("FROM application_environments").WillReturnRows(sqlmock.NewRows([]string{"name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}))
+	a, err := s.Get(context.Background(), "app_1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"zendesk-api"}, a.SecretConnections)
+
+	mock.ExpectExec("UPDATE applications SET secret_connections").WithArgs("app_1", "{}").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.SetSecretConnections(context.Background(), "app_1", nil), "none is stored as an empty list")
+	mock.ExpectExec("UPDATE applications SET secret_connections").WillReturnResult(sqlmock.NewResult(0, 0))
+	require.ErrorIs(t, s.SetSecretConnections(context.Background(), "none", []string{"a"}), application.ErrNotFound)
+	mock.ExpectExec("UPDATE applications SET secret_connections").WillReturnError(errors.New("down"))
+	require.ErrorContains(t, s.SetSecretConnections(context.Background(), "app_1", []string{"a"}), "down")
 }

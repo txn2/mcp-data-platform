@@ -282,6 +282,10 @@ type actionRule struct {
 	// alone cannot answer. A verb listed here is classified by its rule
 	// instead of by reads.
 	split map[string]actionRule
+	// writesWith names the read verbs that write when a second argument is
+	// given at all, whatever its value: manage_asset capture draws and stores
+	// nothing, and with resource it files the picture (#3131).
+	writesWith map[string]string
 }
 
 // HelpVerb is the command or action internal/toolhelp answers on every tool
@@ -303,6 +307,9 @@ func (r actionRule) classify(tool string, args map[string]any) Decision {
 	}
 	if sub, ok := r.split[action]; ok {
 		return sub.classify(call, args)
+	}
+	if arg, ok := r.writesWith[action]; ok && args[arg] != nil {
+		return Decision{Writes: true, Call: call + " " + arg, Declared: true}
 	}
 	return Decision{Writes: !r.reads[action], Call: call, Declared: true}
 }
@@ -335,7 +342,8 @@ var actionTools = map[string]actionRule{
 		"locate", "get_content", "outline", "stats", "diff",
 		"list_shares", "list_collections", "get_collection",
 		"list_recents", "list_favorites", "list_trash", "list_views", "run_view",
-		// capture draws the asset and stores nothing (#2980).
+		// capture draws the asset and stores nothing (#2980), unless it is
+		// given a resource to file the picture in (#3131): writesWith.
 		"capture",
 	), writes: set(
 		"update", "delete", "revert", "patch", "share", "revoke_share",
@@ -344,7 +352,7 @@ var actionTools = map[string]actionRule{
 		"restore", "verify", "unverify", "publish_version", "unpublish",
 		// export files the asset as a managed resource (#3001).
 		"export",
-	)},
+	), writesWith: map[string]string{"capture": "resource"}},
 	// manage_table: the tables registered over a managed file.
 	"manage_table": {arg: "action", reads: set("list", "check"), writes: set("register", "unregister")},
 	// manage_resource: get reads what is filed at an address and list reports
@@ -386,18 +394,23 @@ var actionTools = map[string]actionRule{
 	// links, relations and pages persists.
 	"manage_project": {arg: "command", reads: set(
 		"list", "get", "items", "knowledge", "read_page", "fields", "projects_of",
-	), writes: set("create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page")},
+	), writes: set("create", "update", "delete", "set_member", "remove_member", "link", "unlink", "relate", "unrelate", "add_page", "update_page")},
 	// manage_site (#2518): publish writes a release, promote and rollback
 	// move what an environment serves, crawl publishes a copied site, and
 	// set_domain changes who a domain answers (#2619). typecheck queues a
 	// stored check of a release (#2793), and capture may file its picture as a
 	// managed resource (#2949), as export files a release's zip (#3093).
-	"manage_site": {arg: "command", reads: set(
-		"get", "list", "releases", "deployments", "domains", "imports", "build_report", "symbolicate",
-		// A branch compared with its original (#2893).
-		"branch_check",
-	), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch", "branch_copy",
-		"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture", "export")},
+	"manage_site": {
+		arg: "command", reads: set(
+			"get", "list", "releases", "deployments", "domains", "imports", "build_report", "symbolicate",
+			// A branch compared with its original (#2893).
+			"branch_check",
+		), writes: set("create", "update", "delete", "set_environment", "publish", "promote", "rollback", "release_branch", "close_branch", "branch_copy",
+			"add_domain", "set_domain", "remove_domain", "crawl", "grant", "revoke", "remove_environment", "typecheck", "capture", "export"),
+		// domains lists; with hostname it checks that domain's certificate
+		// again and stores what it found (#3114).
+		writesWith: map[string]string{"domains": "hostname"},
+	},
 	// manage_approval (#2437, #2494): submit files a request and decide
 	// decides one; list and get read.
 	"manage_approval": {arg: "command", reads: set("list", "get"), writes: set("submit", "decide")},

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -153,4 +154,45 @@ func TestSavingAgainAfterTheFileChangedIsABehaviorChange(t *testing.T) {
 	record(t, st, "run_1", "", weekly)
 	res = g.Check(context.Background(), Request{Existing: plain, Name: "flow", Source: weekly + replays, Caller: jane})
 	assert.Empty(t, res.Replayed)
+}
+
+// idLibrary is a library whose user scope is keyed by the user's subject, as
+// a deployment's are: Jane's file is under her id, not her address.
+type idLibrary struct{ pageLibrary }
+
+var idPage = &resource.Resource{
+	ID: "res_idpage", Scope: resource.ScopeUser, ScopeID: "u-jane", Path: "templates",
+	Filename: "invoice.html", URI: "mcp://user/u-jane/templates/invoice.html", S3Key: "v2", SizeBytes: 22,
+	UploaderEmail: "jane@example.com",
+}
+
+func (idLibrary) GetByURI(_ context.Context, uri string) (*resource.Resource, error) {
+	if uri == idPage.URI {
+		return idPage, nil
+	}
+	return nil, fmt.Errorf("scanning: %w", sql.ErrNoRows)
+}
+
+// TestASaveReadsTheSaversOwnLibraryByUserID is #3103: a file in the saver's
+// own library, addressed by their user id, saves with the claims a draft run
+// reads it under; another user is refused without being told whether it
+// exists, and the refusal names the forms a load takes.
+func TestASaveReadsTheSaversOwnLibraryByUserID(t *testing.T) {
+	src := strings.ReplaceAll(loadsThePage, pageModule, "res:user/u-jane/templates/invoice.html")
+	g := &Gate{Recordings: &store{}, Resources: scriptsrc.New(idLibrary{}, pageBlobs{}, "b", "")}
+
+	janeSession := jane
+	janeSession.Resources = new(resource.BuildClaims("u-jane", "jane@example.com", "", nil, false))
+	res := g.Check(context.Background(), Request{Name: "invoice", Source: src, Caller: janeSession})
+	require.Empty(t, res.Refusal)
+	assert.Equal(t, script.ResourcePin{ResourceID: "res_idpage", Version: 2}, res.ResourcePins["res:user/u-jane/templates/invoice.html"])
+
+	bob := Caller{Email: "bob@example.com", Resources: new(resource.BuildClaims("u-bob", "bob@example.com", "", nil, false))}
+	res = g.Check(context.Background(), Request{Name: "invoice", Source: src, Caller: bob})
+	assert.Contains(t, res.Refusal, scriptsrc.ErrNotFound.Error(), "the refusal does not say the file exists")
+	assert.Contains(t, res.Refusal, "res:user/<user id>/<path>")
+
+	missing := strings.ReplaceAll(src, "invoice.html", "absent.html")
+	res = g.Check(context.Background(), Request{Name: "invoice", Source: missing, Caller: janeSession})
+	assert.Contains(t, res.Refusal, scriptsrc.ErrNotFound.Error(), "a missing file reads as an unreadable one")
 }

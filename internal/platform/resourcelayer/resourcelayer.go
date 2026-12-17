@@ -31,11 +31,13 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/url"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	s3client "github.com/txn2/mcp-s3/pkg/client"
 
 	"github.com/txn2/mcp-data-platform/internal/docread"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pdftext"
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceindex"
@@ -347,6 +349,10 @@ func (h *Handle) URIScheme() string {
 	return h.uriScheme
 }
 
+// maxLoggedURI bounds a resource address in a log line: it can carry a name an
+// outside sender chose, of any length.
+const maxLoggedURI = 200
+
 // Register registers a managed resource with the given MCP server so it appears
 // in the SDK's native resource list and triggers notifications/resources/list_changed.
 // The SDK handler is a fallback only — the resources middleware normally
@@ -358,7 +364,19 @@ func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
 			"handle_nil", h == nil, "server_nil", server == nil, "res_nil", res == nil)
 		return
 	}
-	slog.Debug("resourcelayer.Register: registering with SDK", "uri", res.URI, "name", res.DisplayName)
+	// A URI the SDK would refuse must not reach AddResource: it panics there, in
+	// the goroutine that filed the resource, which exits the whole replica
+	// (#3119). The address can carry a name an outside sender chose (a mailbox
+	// attachment), so a resource stored under one is left out of the SDK's
+	// native list instead; the resources middleware still serves it by URI.
+	// Contributed in #3120.
+	if _, err := url.Parse(res.URI); err != nil {
+		slog.Warn("resourcelayer.Register: skipping a resource whose URI the SDK would refuse",
+			"uri", logsan.Excerpt(res.URI, maxLoggedURI))
+		return
+	}
+	slog.Debug("resourcelayer.Register: registering with SDK",
+		"uri", logsan.Excerpt(res.URI, maxLoggedURI), "name", logsan.Excerpt(res.DisplayName, maxLoggedURI))
 	server.AddResource(&mcp.Resource{
 		URI:         res.URI,
 		Name:        res.DisplayName,
@@ -369,7 +387,8 @@ func (h *Handle) Register(server *mcp.Server, res *resource.Resource) {
 		// before this runs. If we get here, the middleware fell through (auth
 		// failure or config issue). Return a placeholder instead of nil to
 		// avoid the SDK's "nil information" error.
-		slog.Warn("managed resource: SDK fallback handler called (middleware did not intercept)", "uri", req.Params.URI)
+		slog.Warn("managed resource: SDK fallback handler called (middleware did not intercept)",
+			"uri", logsan.Excerpt(req.Params.URI, maxLoggedURI))
 		return &mcp.ReadResourceResult{
 			Contents: []*mcp.ResourceContents{{
 				URI:      req.Params.URI,

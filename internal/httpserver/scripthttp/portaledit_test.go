@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -352,4 +353,29 @@ func TestPortalValidateSource_ReportsTheGates(t *testing.T) {
 	require.Len(t, body.Findings, 1)
 	assert.Equal(t, "missing-docstring", body.Findings[0].Rule)
 	assert.Equal(t, 1, body.Findings[0].Line)
+}
+
+// partEnvironments is an application holding the edited script: dev and prod
+// each run version 3 of it.
+type partEnvironments struct{}
+
+func (partEnvironments) EnvironmentsOf(context.Context, string) ([]appenv.Script, error) {
+	return []appenv.Script{{OK: true, Environment: "dev", Version: 3}, {OK: true, Environment: "prod", Version: 3, Last: true, ReleasedOnly: true}}, nil
+}
+
+// TestPortalSetSource_APartSaysWhatEachEnvironmentRuns is #3105 in the
+// editor: the save answers the text manage_script answers, naming what each
+// environment runs, never that the new version runs now.
+func TestPortalSetSource_APartSaysWhatEachEnvironmentRuns(t *testing.T) {
+	store := newEditStore()
+	deps := editDeps(store, carol)
+	deps.Environments = partEnvironments{}
+	rec := servePortalRequest(t, deps, http.MethodPut, sourcePath, editedBody)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var body sourceResponse
+	decodeInto(t, rec, &body)
+	assert.Contains(t, body.Message, "which is not running")
+	assert.Contains(t, body.Message, "dev runs version 3 and prod runs version 3")
+	assert.NotContains(t, body.Message, "what runs now")
 }

@@ -32,6 +32,9 @@ type Issuer struct {
 
 	// decrypter answers platform.decrypt (SetDecrypter); nil refuses it.
 	decrypter atomic.Pointer[Decrypter]
+	// secrets answers platform.secret_put, secret_delete and secret_exists
+	// (SetAppSecrets); nil refuses them.
+	secrets atomic.Pointer[AppSecrets]
 }
 
 // Bind is the Caller for one run: where it mints and verifies, and the roles
@@ -66,8 +69,11 @@ func (b *bound) now() time.Time {
 // CallTool answers platform.mint_token, platform.verify_token and
 // platform.decrypt.
 func (b *bound) CallTool(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
-	if name == CapabilityDecrypt {
+	switch name {
+	case CapabilityDecrypt:
 		return b.decrypt(ctx, args)
+	case CapabilitySecretPut, CapabilitySecretDelete, CapabilitySecretExists:
+		return b.appSecret(ctx, name, args)
 	}
 	secret, _ := args["secret"].(string)
 	value, err := b.issuer.Keys(ctx, secret, b.persona, b.admin)

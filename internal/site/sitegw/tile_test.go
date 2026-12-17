@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -185,4 +186,46 @@ func TestTile_ACaptureIsDrawnAsThePersonAsking(t *testing.T) {
 	assert.Equal(t, []*eprun.Caller{{UserID: "sub-pat", Email: "pat@example.com", AuthType: eprun.AuthTypeSiteCapture, Persona: personaUser}, nil}, callers)
 	assert.Equal(t, http.StatusMethodNotAllowed, ask(nil, http.MethodPost))
 	assert.Len(t, callers, 2)
+}
+
+// TestCaptureWrite_RunsAsThePersonCapturing holds #3113: a write a captured
+// page makes to its environment's own endpoint runs as the person capturing,
+// marked as a capture, with the cookies withheld and the run free to write;
+// a write anywhere else, with nobody signed in, or under a context that still
+// refuses writes is not run.
+func TestCaptureWrite_RunsAsThePersonCapturing(t *testing.T) {
+	tp := tileWithPages(t)
+	var callers []*eprun.Caller
+	tp.h.gateway.deps.Pages.Server = &pageServer{fn: func(w http.ResponseWriter, r *http.Request, route ephttp.PageRoute) {
+		c, err := route.Caller(r)
+		require.NoError(t, err)
+		assert.False(t, scriptsession.NoWrites(r.Context()))
+		assert.True(t, route.CookiesWithheld)
+		callers = append(callers, c)
+		w.WriteHeader(http.StatusCreated)
+	}}
+	pat := &epform.Viewer{UserID: "sub-pat", Email: "pat@example.com", Persona: personaUser}
+	write := func(ctx context.Context, path string, viewer *epform.Viewer) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "http://tile.invalid"+path, strings.NewReader(`{"theme":"dark"}`))
+		rec := httptest.NewRecorder()
+		tp.h.gateway.CaptureWrite(rec, req, tp.route, viewer)
+		return rec
+	}
+	rec := write(context.Background(), prefixEP+"save", pat)
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	assert.Equal(t, noStore, rec.Header().Get(hdrCache))
+	assert.Equal(t, []*eprun.Caller{{UserID: "sub-pat", Email: "pat@example.com", AuthType: eprun.AuthTypeSiteCapture, Persona: personaUser}}, callers)
+
+	assert.Equal(t, http.StatusNotFound, write(context.Background(), "/api/v1/sites", pat).Code)
+	assert.Equal(t, http.StatusNotFound, write(context.Background(), prefixEP+"_preview/save", pat).Code)
+	assert.Equal(t, http.StatusNotFound, write(context.Background(), prefixEP+"_preview", pat).Code)
+	assert.Equal(t, http.StatusUnauthorized, write(context.Background(), prefixEP+"save", nil).Code)
+	assert.Equal(t, http.StatusMethodNotAllowed, write(scriptsession.WithNoWrites(context.Background()), prefixEP+"save", pat).Code)
+	assert.Len(t, callers, 1, "nothing else ran")
+
+	alone := *tp.route
+	alone.PartOf = ""
+	rec = httptest.NewRecorder()
+	tp.h.gateway.CaptureWrite(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://tile.invalid"+prefixEP+"save", http.NoBody), &alone, pat)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "a site that is no application's part has no endpoints")
 }

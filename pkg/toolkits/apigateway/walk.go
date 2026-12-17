@@ -90,6 +90,12 @@ func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) err
 	if in.Paginate.In == pagewalk.InBody && !methodsAllowingBody[strings.ToUpper(strings.TrimSpace(in.Method))] {
 		return nil, fmt.Errorf("apigateway: paginate.in is \"body\", but a %s request sends no body", strings.ToUpper(in.Method))
 	}
+	// A walk on one of the connection's additional hosts reads its next
+	// links against that host, so it stays there (#3130).
+	base, err := inv.cfg.hosts().BaseFor(in.Host)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // hostlist starts it with this toolkit's "apigateway: " prefix; wrapping would state it twice
+	}
 	var authorizeTarget func(pagewalk.Target) error
 	if authorize != nil {
 		authorizeTarget = func(t pagewalk.Target) error { return authorize(withTarget(in, t)) }
@@ -97,7 +103,7 @@ func newPageWalk(inv invocation, in InvokeInput, authorize func(InvokeInput) err
 	return pagewalk.New(pagewalk.Options{ //nolint:wrapcheck // the block's own validation text is the message
 		Paginate: *in.Paginate,
 		Address: pagewalk.AddressSpec{
-			BaseURL: inv.cfg.BaseURL, Path: in.Path, Query: in.Query, Body: in.Body,
+			BaseURL: base, Path: in.Path, Query: in.Query, Body: in.Body,
 			WalkBodyURL: inv.cfg.Handler == HandlerInternal, ValidatePath: validatePath,
 		},
 		Requester: &pageRequester{inv: inv, base: in},

@@ -173,7 +173,8 @@ func (s *Service) checkDatabase(ctx context.Context, src whsource.Source) error 
 // folders, so a source the poller could never read is refused when it is
 // saved rather than failing every poll.
 func (s *Service) checkMailbox(ctx context.Context, src whsource.Source) error {
-	if !src.IsIMAP() || s.deps.Mailbox == nil {
+	// A source waiting for its password opens no connection (#3129).
+	if !src.IsIMAP() || src.WaitsForPassword() || s.deps.Mailbox == nil {
 		return nil
 	}
 	if err := s.deps.Mailbox.Check(ctx, src); err != nil {
@@ -393,6 +394,10 @@ func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.S
 	}
 	auth := u.Auth
 	auth.Secret, auth.PreviousSecret, auth.PreviousUntil = cur.Auth.Secret, cur.Auth.PreviousSecret, cur.Auth.PreviousUntil
+	if u.Auth.Secret == "" {
+		// Who set the password kept is kept with it (#3129).
+		auth.SecretSetBy, auth.SecretSetAt = cur.Auth.SecretSetBy, cur.Auth.SecretSetAt
+	}
 	next.Auth = auth.Rotate(u.Auth.Secret, u.RotationOverlap, s.deps.Now())
 	if err := s.checkEncryption(next.WithDefaults().Auth.Mode, u.Auth.Secret); err != nil {
 		return whsource.Source{}, err

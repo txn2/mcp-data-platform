@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/bodyfind"
 	"github.com/txn2/mcp-data-platform/internal/bodyselect"
 )
 
@@ -43,6 +44,8 @@ func rawRefusal(in InvokeInput) string {
 		return "paginate is not available on the raw passthrough route; call api_invoke_endpoint through the enveloped route or api_export"
 	case in.Select != "":
 		return bodyselect.ErrorPrefix + "not available on the raw passthrough route, which streams the body unread; use the enveloped route or api_export"
+	case in.Find != "" || in.Pattern != "":
+		return bodyfind.ErrorPrefix + "not available on the raw passthrough route, which streams the body unread; use the enveloped route"
 	}
 	return ""
 }
@@ -72,9 +75,27 @@ func (p execParams) applySelect(out *InvokeOutput, dec decoded, raw []byte) erro
 	if err != nil {
 		return afterAnswer(out.Status, err)
 	}
-	out.Body, out.SelectedBytes, out.selectedPerItem, out.Hint = got.Value, &got.Bytes, got.PerItem, got.Note()
-	out.SelectNote = p.selector.MissingNote()
+	out.Body, out.SelectedBytes, out.selectedPerItem = got.Value, &got.Bytes, got.PerItem
+	if got.Value == nil {
+		out.Body = json.RawMessage("null") // a field that holds null is answered, not left out (#3122)
+	}
+	// The empty-result hint says a missing name gives null; where every name
+	// select read is in the response, the null is the field's own.
+	if out.SelectNote = p.selector.MissingNote(); out.SelectNote != "" {
+		out.Hint = got.Note()
+	}
 	return nil
+}
+
+// applyFind puts the matches of the call's find or pattern in place of the
+// body (#3118), before the answer is fitted, so the cut cannot lose one.
+func applyFind(out *InvokeOutput, finder *bodyfind.Finder) {
+	if finder == nil {
+		return
+	}
+	found := finder.Search(out.Body)
+	out.Body = nil
+	out.Matches, out.MatchesTotal, out.MatchesNote = found.Matches, found.Total, found.Note()
 }
 
 // afterAnswer says that the call select failed on was made: sending it again

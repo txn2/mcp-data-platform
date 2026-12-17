@@ -78,6 +78,11 @@ func Bind(sql string, params *starlark.Dict) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("parameter %q: %w", name, err)
 		}
+		if _, list := v.([]any); list && wrappedAfterIn(sql, i, next) {
+			// IN (:name) already has its parentheses: the list's own pair would
+			// make IN (('a', 'b')), a row the engine refuses (#3107).
+			literal = literal[1 : len(literal)-1]
+		}
 		out.WriteString(literal)
 		used[name] = true
 		i = next
@@ -175,6 +180,19 @@ func scanQuoted(sql string, i int, quote byte) (text string, next int) {
 		return sql[i : j+1], j + 1
 	}
 	return sql[i:], len(sql)
+}
+
+// wrappedAfterIn reports whether the placeholder spanning [start, end) is the
+// only thing inside a pair of parentheses that follows IN: `IN (:name)`. The
+// statement already wrote the list's parentheses there, so a bound list adds
+// none of its own (#3107). `IN :name` and `IN (:a, :b)` are not this form.
+func wrappedAfterIn(sql string, start, end int) bool {
+	before := strings.TrimRight(sql[:start], " \t\r\n")
+	if !strings.HasSuffix(before, "(") {
+		return false
+	}
+	after := strings.TrimLeft(sql[end:], " \t\r\n")
+	return strings.HasPrefix(after, ")") && precededByIn(sql, start)
 }
 
 // placeholderAt reports the placeholder name starting at i and the index just

@@ -61,8 +61,8 @@ func Validate(s Source) error {
 			return err
 		}
 	case InputIMAP:
-		if s.Auth.Secret == "" {
-			return invalid("auth.secret is required: the mailbox's password")
+		if err := validatePassword(s); err != nil {
+			return err
 		}
 		if err := validateIMAP(s.Config.IMAP, s.Auth); err != nil {
 			return err
@@ -79,6 +79,27 @@ func Validate(s Source) error {
 		return invalid("config.input must be http, imap or postgres")
 	}
 	return validateConfig(s.Config)
+}
+
+// maxSetterLength bounds the address of the person who sets a password.
+const maxSetterLength = 254
+
+// validatePassword checks a mailbox source has its password, or names the
+// person who sets it and is not enabled until they have (#3129).
+func validatePassword(s Source) error {
+	setter := s.Auth.SecretSetter
+	if setter != "" && (len(setter) > maxSetterLength || strings.Count(setter, "@") != 1 || strings.ContainsAny(setter, " \t\r\n<>,;")) {
+		return invalid("auth.secret_setter must be one person's email address")
+	}
+	switch {
+	case s.Auth.Secret != "":
+		return nil
+	case setter == "":
+		return invalid("auth.secret is required: the mailbox's password, or name the person who sets it as auth.secret_setter")
+	case s.Enabled:
+		return invalid("%s has no password. %s sets it from their Profile page, or an administrator enters it in Edit.", s.Name, setter)
+	}
+	return nil
 }
 
 // reservedName is the address the portal creates a source at,

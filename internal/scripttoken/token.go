@@ -92,6 +92,12 @@ func Key(secret string) []byte {
 type Binding struct {
 	Endpoint string
 	ScriptID string
+	// Application, Script, Person and Actor are whose secrets
+	// platform.secret_put stores (#3116), and are never part of a token: the
+	// application a draft names, the run's script whatever binds it, the
+	// person an endpoint request came from ("" for none) and whom the run
+	// acts for.
+	Application, Script, Person, Actor string
 }
 
 // own is the binding a token minted here carries when the script names no

@@ -57,7 +57,7 @@ func TestMountPortalAPI_RealDB(t *testing.T) {
 	require.NotNil(t, p.PortalShareStore(), "portal share store must be wired from the real DB")
 
 	mux := http.NewServeMux()
-	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true))
+	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true, nil))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/portal/assets", http.NoBody)
 	w := httptest.NewRecorder()
@@ -83,7 +83,7 @@ func TestMountAssetRefRoute_RealDB(t *testing.T) {
 	p := newRealDBPlatform(t)
 
 	mux := http.NewServeMux()
-	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true))
+	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true, nil))
 	// The SPA is mounted the way the composition root mounts it, so the
 	// pattern that shadowed the route is present in this mux too.
 	mux.Handle("/portal/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -111,7 +111,7 @@ func TestMountScriptPortalAPI_RealDB(t *testing.T) {
 	p := newRealDBPlatform(t)
 
 	mux := http.NewServeMux()
-	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true))
+	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true, nil))
 
 	// The pattern the mux matched is what proves these routes exist: every
 	// /api/v1/portal/ path is answered by the portal subtree handler otherwise,
