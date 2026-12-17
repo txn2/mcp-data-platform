@@ -196,6 +196,7 @@ func (t *Toolkit) BrowseOperation(ctx context.Context, connection, operationID, 
 		}
 	}
 	out := buildEndpointSchemaOutput(match)
+	out.Host = c.cfg.hosts().ServerHost(match.op.Servers)
 	out.SavedExamples = t.savedExamples(ctx, connection, out.OperationID)
 	return &out, nil
 }

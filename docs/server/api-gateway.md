@@ -46,6 +46,8 @@ OpenAPI specs that describe each upstream are stored separately in **API catalog
 
   resolves `/points/{latitude},{longitude}` to `/points/37.41,-94.70`. The same applies to `/gridpoints/{office}/{gridX},{gridY}/forecast` and to a literal suffix such as `/files/{name}.json`.
 
+  Each `path_params` value is one path segment, whatever it holds (#3123). `/`, `?`, `#` and `@` are sent escaped, so `{"email": "ana@example.com"}` on `/v1/members/{email}` reaches the upstream as `/v1/members/ana%40example.com`, and a value cannot add a segment, a query or a host. A path written by hand still refuses a raw `@` and `//`.
+
   When the same `operation_id` is defined by more than one component spec in the catalog, pass `spec` to disambiguate; the error names the candidate specs.
 
   The response carries `resolved_path`: the concrete path the call was addressed to, after the catalog's base-path prefix and the `path_params` substitution. It is reported only for `operation_id` addressing, and it is the fastest way to tell a wrong path from a genuinely failing upstream when a call returns an unexpected 4xx.
@@ -164,12 +166,45 @@ The functions are the ones the JMESPath specification defines. Whole numbers kee
 - **With `paginate`** the expression is applied to each page's whole body before the pages are merged, and must give a list: the same expression works with and without `paginate`. `items` still names the page's list, which decides where the walk ends. `items_merged` counts what was merged, and `body_bytes` the pages read.
 - **With `api_export`** the file holds what the expression gives, as JSON. The response is read whole for it, so it must be within the connection's `max_response_bytes`; without `select` an export has no such limit. An answer that is not a 2xx is written as it is, as any export of one is.
 - **When the selection itself is past the budget** it is cut as any list is. `next_arguments` reads on from it, with the same `select`, when the expression gives one value for each item of the response's list. An expression that filters, sorts or reorders does not, and `hint` says so.
-- **An expression that gives nothing.** A name that is not in the response gives null, and a null is left out of a list. `hint` says when the result is null or an empty list.
+- **An expression that gives nothing.** A name that is not in the response gives null, and a null is left out of a list. `select_note` names each name that is not in the response, and `hint` then says the result is null or an empty list. A field the response carries as null is answered `"body": null`, with neither.
 - **A field the response does not have** (#3090). When a field the expression reads is missing from every object it was read from, on every page of a walk, `select_note` names it and the closest key those objects have: the same name in another case, then the same name with `_` and `-` removed, then a key at an edit distance of at most 2. `items[].{created: created_at}` over items that carry `createdAt` comes back with every item, `created` null in each, and `"select_note": "created_at is not in the response; did you mean createdAt?"`. With no close key the note says only that the field is not in the response, and one note names at most 10 fields. A field present in some objects, or present everywhere as `null`, is not named. It is a note, not an error: the selection is returned as it is. The note names keys of the response the caller just received and fields of the expression, never a value. `api_invoke_endpoint`, `api_export` and the [REST route](#rest-gateway-for-non-mcp-clients) carry it; `graphql_query` takes no `select`.
 
 An expression that does not parse is refused with the parser's message and the character it is at, and nothing is sent upstream. `select` is refused the same way with `decode: "text"`, on the raw passthrough route, and on a call a [transform](../scripts/call-handlers.md) covers: a transform masks fields by where they are in the whole response, which a selection changes.
 
 One expression is at most 4096 characters, nested at most 100 deep. One evaluation is limited in the steps it takes and the memory it builds, and its result to the connection's `max_response_bytes`; one past a limit is an error. No error repeats a value from the response. A stored secret the upstream echoes is [redacted](#a-secret-in-the-request) before `select` reads the body.
+
+## Searching a response
+
+A response can hold the one value a task needs inside a field too long for the context budget: a page body, a log, a document's text. `find` (plain text) or `pattern` (an [RE2](https://github.com/google/re2/wiki/Syntax) expression) on `api_invoke_endpoint` searches the response and answers with what matched instead of the body (#3118):
+
+```json
+{
+  "connection": "docs",
+  "operation_id": "getPage",
+  "path_params": { "id": "4410" },
+  "find": "XK-4410"
+}
+```
+
+```json
+{
+  "status": 200,
+  "body_bytes": 81920,
+  "matches": [
+    { "path": "$.content", "offset": 61204, "match": "XK-4410", "context": "...the part numbered XK-4410 ships in..." }
+  ],
+  "matches_total": 1
+}
+```
+
+Each match names the field it is in as a JSON path (`$.items[3].notes`), the character offset in that field's text, the text matched and up to 300 characters around it. Keys of an object are searched in order of their names. A search runs after [`select`](#selecting-fields-from-a-response), so a selection narrows what is searched, and before the answer is fitted to the context budget, so a field of any size within the connection's `max_response_bytes` is searched whole. A [walked](#walking-a-paginated-operation) call searches the merged list, so a match's path counts items across every page: `$[54].id`. A text body is searched as one field, `$`.
+
+- **No match** answers `"matches": []`.
+- **At most 50 matches** are returned. `matches_total` is how many there were, and `matches_note` says when only the first 50 are returned.
+- **`find` and `pattern` together**, a pattern that does not compile, and a pattern that matches empty text are refused before anything is sent.
+- **A call a [transform](../scripts/call-handlers.md) covers** refuses both, since the text around a match can hold a field the transform masks. The raw passthrough route refuses both too.
+
+The [REST route](#rest-gateway-for-non-mcp-clients) takes `find` and `pattern` the same way, and answers a refused one with `400`.
 
 ## Landing a response in a managed resource
 
@@ -436,6 +471,29 @@ curl -X PUT \
   }' \
   https://platform.example.com/api/v1/admin/connection-instances/api/vendor
 ```
+
+### Additional hosts
+
+Some vendors serve one API from several hosts that take the same sign-in: payouts on one, disputes on another. `additional_hosts` lists those hosts, so one connection with one stored secret reaches all of them (#3130):
+
+```json
+{
+  "base_url": "https://invoices.vendor.example.com/v1",
+  "auth_mode": "oauth",
+  "additional_hosts": ["payouts.vendor.example.com", "disputes.vendor.example.com"]
+}
+```
+
+A call reaches an additional host by writing its `path` as a whole URL, `https://payouts.vendor.example.com/v1/payouts`, or by passing `host` beside a path. An operation whose catalog `servers` entry names a listed host is sent there by `operation_id`, and the API page's call example shows that host. `list_connections` names each connection's additional hosts under `hosts`.
+
+- **Exact hostnames only**, up to 10. A wildcard, a scheme, a path, a user name, a port, the base URL's host and a host listed twice are refused when the connection is saved, as is any list on a connection whose `base_url` is not https or whose `handler` is `internal`.
+- **Every host uses the base URL's scheme, port and path.** A whole URL with another scheme or port, a user name or password, or a path that does not start with the base URL's path is refused before anything is sent.
+- **Any other host is refused** and the message names the hosts the connection may call. The connection's authentication is sent to no host off the list.
+- **Private addresses.** A private, loopback, link-local or internal host is refused when the connection is saved unless the base URL's host is one too, and while the base URL's host is public a listed host that resolves to a private address is refused when the call connects.
+- **Redirects** from any host are not followed, so the authentication cannot reach a host through one.
+- **Route rules** read the path relative to the base URL's path, the same on every host.
+
+In the portal the connection editor lists them under **Additional hosts**, below the base URL, with **Add host** and a remove button on each.
 
 ### Trust level
 
@@ -1068,7 +1126,8 @@ Request body (the `connection` is taken from the URL and overrides any value in 
   "body":            null,
   "timeout_seconds": 30,
   "paginate":        { "items": "data", "cursor_param": "cursor", "max_pages": 10 },
-  "select":          "data[].{id: id, name: name}"
+  "select":          "data[].{id: id, name: name}",
+  "find":            "XK-4410"
 }
 ```
 
@@ -1086,9 +1145,10 @@ expression that does not parse, or that the response does not take, answers
 `400`. `/invoke-raw` refuses it, since it streams the body unread.
 
 The remaining `api_invoke_endpoint` parameters are MCP-tool-only and are not
-bound on this route: `operation_id`, `path_params`, `spec` and `decode`. A REST
-caller addresses an operation by `method` and `path`, which the operation
-browser hands it ready-made.
+bound on this route: `operation_id`, `path_params`, `spec`, `decode` and `host`.
+A REST caller addresses an operation by `method` and `path`, which the operation
+browser hands it ready-made; a `path` written as a whole URL on one of the
+connection's [additional hosts](#additional-hosts) reaches that host here too.
 
 Response: HTTP 200 with the toolkit's [`InvokeOutput`](https://github.com/txn2/mcp-data-platform/blob/main/pkg/toolkits/apigateway/invoke.go) shape. The upstream HTTP status is returned in `status`, not in the platform's response code:
 

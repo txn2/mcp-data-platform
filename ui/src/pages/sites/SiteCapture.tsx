@@ -107,12 +107,15 @@ export function CaptureDialog({ site, env, onClose }: { site: Site; env: SiteEnv
   const [look, setLook] = useState<Look>(OPENING_LOOK);
   const [size, setSize] = useState<ScreenSize>(OPENING_SCREEN);
   const [reports, setReports] = useState<Reports>(OPENING_REPORTS);
+  const [writes, setWrites] = useState(false);
+  // Only the site's default environment lets a capture write (#3113).
+  const dev = env.name === "dev";
   // A picture of one element or area is a part of the page, never all of it.
   const whole = look.subject === "page";
   const refused = screens === "width" ? screenError(size) : "";
   const submit = () => {
     if (refused) return;
-    capture.mutate({ path: path.trim() || "/", ...screensBody(screens, size), full_page: full && whole, ...lookBody(look), ...reportsBody(reports) });
+    capture.mutate({ path: path.trim() || "/", ...screensBody(screens, size), full_page: full && whole, ...lookBody(look), ...reportsBody(reports), ...(dev && writes ? { allow_writes: true } : {}) });
   };
   const beside = picturesOf(capture.data ?? null).some((p) => p.accessibility);
   return (
@@ -143,6 +146,15 @@ export function CaptureDialog({ site, env, onClose }: { site: Site; env: SiteEnv
               Full page
             </label>
           </div>
+          {dev && (
+            <div className="space-y-0.5">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={writes} onChange={(e) => setWrites(e.target.checked)} />
+                Allow writes
+              </label>
+              <p className="text-xs text-muted-foreground">Saves the page makes go to this environment&apos;s own endpoints, as you.</p>
+            </div>
+          )}
           <details open className="border-t pt-3">
             <summary className="cursor-pointer text-sm">Steps and picture</summary>
             <div className="mt-3 space-y-3">
@@ -174,7 +186,7 @@ function Outcome({ site, env, capture }: { site: string; env: string; capture: R
   if (capture.error) return <Failure text={errorText(capture.error, "The page could not be captured")} testId="capture-refused" />;
   if (!capture.data) return null;
   const sent = capture.variables;
-  return <Captured site={site} env={env} shot={capture.data} sized={sizedBy(sent)} kept={Boolean(sent?.keep_scroll)} />;
+  return <Captured site={site} env={env} shot={capture.data} sized={sizedBy(sent)} kept={Boolean(sent?.keep_scroll)} wrote={Boolean(sent?.allow_writes)} />;
 }
 
 /** sizedBy reports whether a capture asked for a picture of its own size: a part of the page, a width, or an output width. */
@@ -193,12 +205,13 @@ function pendingLine(sent: CaptureBody | undefined): string {
 // Captured is what was drawn: what was found, each picture with the files
 // its page loaded, and what the accessibility rules found beside them (below
 // them on a narrow screen).
-function Captured({ site, env, shot, sized, kept }: { site: string; env: string; shot: SiteCapture; sized: boolean; kept: boolean }) {
+function Captured({ site, env, shot, sized, kept, wrote }: { site: string; env: string; shot: SiteCapture; sized: boolean; kept: boolean; wrote: boolean }) {
   const pictures = picturesOf(shot);
   return (
     <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]" data-testid="captured">
       <div className="min-w-0 space-y-3">
         <Findings shot={shot} />
+        <Drawn shot={shot} wrote={wrote} />
         {pictures.map((p, i, all) => {
           const part = all.slice(0, i + 1).filter((o) => o.size === p.size).length;
           return <Picture key={`${p.size}-${p.y}`} site={site} env={env} path={shot.path} shot={p} part={part} sized={sized} kept={kept} several={all.length > 1} />;
@@ -232,6 +245,51 @@ function Picture({ sized, several, kept, ...p }: PictureProps & { sized: boolean
       <CaptureActions {...p} />
       {shot.loaded && shot.y === 0 && <LoadedFiles loaded={shot.loaded} />}
     </div>
+  );
+}
+
+/** Unsettled is the note a capture carries for a page still busy at its deadline (#3112). */
+export function unsettledNote(shot: Pick<SiteCapture, "settled" | "notes">): string {
+  if (shot.settled !== false) return "";
+  return shot.notes.find((n) => n.includes("had not settled")) ?? "The page had not settled: this picture is the page as it stood.";
+}
+
+/** Drawn is where the page was drawn (#3126), whether it settled (#3112) and the writes it made (#3113). */
+function Drawn({ shot, wrote }: { shot: SiteCapture; wrote: boolean }) {
+  const unsettled = unsettledNote(shot);
+  const writes = shot.writes ?? [];
+  return (
+    <>
+      {unsettled && (
+        <Alert variant="warning" data-testid="capture-unsettled">
+          <AlertDescription>{unsettled}</AlertDescription>
+        </Alert>
+      )}
+      {shot.drawn_at && (
+        <p className="break-all text-xs text-muted-foreground" data-testid="capture-drawn-at">
+          Drawn at <span className="font-mono">{shot.drawn_at}</span>
+        </p>
+      )}
+      {wrote && (
+        <div className="space-y-1 text-sm" data-testid="capture-writes">
+          <p className="font-medium">Writes</p>
+          {writes.length === 0 ? (
+            <p className="text-xs text-muted-foreground">The page made no write.</p>
+          ) : (
+            <ul className="space-y-0.5">
+              {writes.map((w, i) => (
+                <li key={`${w.method}-${w.endpoint}-${i}`} className="break-all">
+                  <span className="font-mono">
+                    {w.method} {w.endpoint}
+                  </span>{" "}
+                  {w.status}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

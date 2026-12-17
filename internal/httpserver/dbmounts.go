@@ -59,6 +59,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/userkeywire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/versionhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/waitingwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/webhookwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgebuiltin"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
@@ -88,7 +89,7 @@ import (
 // portal application is actually served at /portal/. Passed in rather than read
 // here for the same reason mountPortalUI takes it: it is a property of the
 // build, and a test needs to state it.
-func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydelivery.Handle, uiAvailable bool) error {
+func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydelivery.Handle, uiAvailable bool, webhooks *webhookwire.Webhooks) error {
 	if p == nil || portalDisabled(p) {
 		return nil
 	}
@@ -245,6 +246,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	mountPromptVersionPortalAPI(mux, p, wrap, isAdmin)
 	mountScriptPortalAPI(mux, p, wrap, isAdmin)
 	applicationwire.Mount(mux, p, wrap, isAdmin, savegatewire.Gate(p))                                                              // applications (#2411, #2412)
+	webhooks.MountPortal(mux, p, wrap)                                                                                              // mailbox passwords (#3129)
 	projectwire.Mount(mux, p, projectwire.Deps{Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail}) // projects (#2892)
 	// The operation browser a caller reads before composing a gateway call
 	// (#1478). Read-only: it names operations and invokes none.
@@ -394,6 +396,8 @@ func scriptDeps(p *platform.Platform) (scripthttp.Deps, bool) {
 		Produced: producedview.New(
 			producedby.NewPostgres(p.DB()), p.PortalAssetStore(), p.ResourceStore(), p.PortalCollectionStore(), store),
 		Gate: savegatewire.Gate(p),
+		// What each environment of a part's application runs after a save (#3105).
+		Environments: savegatewire.Environments(p),
 	}
 	if auditStore := p.Audit().Store(); auditStore != nil {
 		deps.Audit = auditStore

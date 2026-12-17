@@ -187,7 +187,7 @@ func (r *runner) execute(ctx context.Context, run *script.Run, sc *script.Script
 	if err != nil {
 		return *terminal(err.Error(), runstate.CausePlatform)
 	}
-	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: sc.ID}, v.AuthorRoles)
+	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: sc.ID, Script: sc.ID, Actor: v.Author}, v.AuthorRoles)
 	if opts.Libraries, err = r.librariesFor(ctx, v); err != nil {
 		return *retryable("reading the files the version loads failed: " + err.Error())
 	}

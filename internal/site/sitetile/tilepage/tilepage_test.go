@@ -3,6 +3,7 @@ package tilepage
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -361,4 +362,69 @@ func TestCapture_SaysWhyAnEndpointFailed(t *testing.T) {
 		assert.Equal(t, reason, f.Reason, path)
 		assert.NotContains(t, string(f.Body), "api_invoke_endpoint", path)
 	}
+}
+
+func (g *gateway) CaptureWrite(w http.ResponseWriter, r *http.Request, route *site.Route, viewer *epform.Viewer) {
+	body, _ := io.ReadAll(r.Body)
+	g.asked = append(g.asked, "write:"+r.Method+":"+r.URL.RequestURI()+":"+string(body)+":"+r.Header.Get("Content-Type")+":"+r.Header.Get("Origin"))
+	g.routes, g.owners = append(g.routes, route), append(g.owners, viewer)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_, _ = w.Write([]byte(`{"saved":true}`))
+}
+
+// TestCapture_LoadsThePageAtItsEnvironmentsHost holds #3126: the page is
+// loaded at the host of the environment's address, never the platform's, and
+// one with no address at the renderer's own.
+func TestCapture_LoadsThePageAtItsEnvironmentsHost(t *testing.T) {
+	rel := Release{Server: newGateway(), PlatformHost: "platform.example.com"}
+	route := &site.Route{SiteID: "s1"}
+	at := func(origin string) string {
+		return rel.Capture(context.Background(), route, nil, View{Address: "/", Origin: origin}, CaptureRoutes{}).Host
+	}
+	assert.Equal(t, "shop.example.com", at("https://shop.example.com"))
+	assert.Equal(t, "shop--dev.pages.example.com:8443", at("http://shop--dev.pages.example.com:8443"))
+	assert.Empty(t, at(""), "an environment with no address")
+	assert.Empty(t, at("https://platform.example.com"), "never the platform's own")
+}
+
+// TestCapture_WritesRunAsTheViewerAndAreListed holds #3113: with Writes, a
+// write to the environment's own endpoint runs through the gateway's
+// CaptureWrite as the viewer, with its body, and is listed with its status,
+// never its body; any other path, and a capture with nobody signed in, are
+// declined.
+func TestCapture_WritesRunAsTheViewerAndAreListed(t *testing.T) {
+	g := newGateway()
+	viewer := &epform.Viewer{UserID: "u1", Email: "pat@example.com"}
+	route := &site.Route{SiteID: "s1"}
+	writes := &Writes{Ctx: context.Background()}
+	ctx := scriptsession.WithNoWrites(context.Background())
+	p := (Release{Server: g}).Capture(ctx, route, viewer, View{Address: "/", Origin: "http://shop.example.com", Writes: writes}, CaptureRoutes{})
+	require.NotNil(t, p.Write)
+
+	u, _ := url.Parse("https://shop.example.com/endpoints/save-preferences/../save-preferences?x=1")
+	f, ok := p.Write(http.MethodPost, u, http.Header{"Content-Type": {"application/json"}, "Cookie": {"no"}, "Origin": {"https://shop.example.com"}}, []byte(`{"theme":"dark"}`))
+	require.True(t, ok)
+	assert.Equal(t, http.StatusCreated, f.Status)
+	assert.JSONEq(t, `{"saved":true}`, string(f.Body))
+	assert.Equal(t, []string{"write:POST:/endpoints/save-preferences?x=1:{\"theme\":\"dark\"}:application/json:http://shop.example.com"}, g.asked)
+	assert.Equal(t, []*epform.Viewer{viewer}, g.owners)
+	assert.Equal(t, []Write{{Method: http.MethodPost, Endpoint: "/endpoints/save-preferences", Status: http.StatusCreated}}, writes.Made())
+
+	u2, _ := url.Parse("https://shop.example.com/endpoints/notes/")
+	_, ok = p.Write(http.MethodPut, u2, nil, nil)
+	require.True(t, ok)
+	assert.Equal(t, Write{Method: http.MethodPut, Endpoint: "/endpoints/notes/", Status: http.StatusCreated}, writes.Made()[1], "the root of an endpoint keeps its slash")
+	for _, path := range []string{"/api/v1/anything", "/endpoints/_preview/x", "/environments/prod/endpoints/x", "/endpoints/../api/v1/x", "/endpoints/_preview"} {
+		u, _ := url.Parse("https://shop.example.com" + path)
+		_, ok := p.Write(http.MethodPost, u, nil, nil)
+		assert.False(t, ok, path)
+	}
+	nobody := (Release{Server: g}).Capture(ctx, route, nil, View{Address: "/", Writes: writes}, CaptureRoutes{})
+	_, ok = nobody.Write(http.MethodPost, u, nil, nil)
+	assert.False(t, ok, "nobody signed in")
+	assert.Len(t, writes.Made(), 2)
+
+	none := (Release{Server: g}).Capture(ctx, route, viewer, View{Address: "/"}, CaptureRoutes{})
+	assert.Nil(t, none.Write, "without Writes every write is refused")
 }

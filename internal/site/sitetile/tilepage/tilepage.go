@@ -91,6 +91,9 @@ type Server interface {
 	// SiteOf is the site a hostname serves, and whether the platform
 	// answers the hostname at all.
 	SiteOf(ctx context.Context, host string) (siteID string, served bool)
+	// CaptureWrite answers a write a captured page makes to its
+	// environment's own application endpoint, as viewer (#3113).
+	CaptureWrite(w http.ResponseWriter, r *http.Request, route *site.Route, viewer *epform.Viewer)
 }
 
 // Releases reads a site, an environment's route and a release.
@@ -196,6 +199,9 @@ type tile struct {
 	// address, nil for a tile (#3074); origin is the address it is drawn as.
 	capture *CaptureRoutes
 	origin  string
+	// writes runs the page's writes to its own endpoints, nil refusing them
+	// (#3113).
+	writes *Writes
 }
 
 // serve is the release's answer to the path and query of u.

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
+import type { Certificate } from "@/api/portal/hooks/siteDomainTypes";
 
 // The administrators' side of Sites (#2559): every site address and domain on
 // the deployment, which a system administrator adds ingress rules for, and the
@@ -17,6 +18,8 @@ export interface DeploymentAddress {
   redirects_to?: string;
   created_by: string;
   created_at: string;
+  /** The certificate a domain last served (#3114); absent until its first check. */
+  certificate?: Certificate;
 }
 
 export interface DeploymentAddresses {

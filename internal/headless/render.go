@@ -103,7 +103,12 @@ var freezeAnimations = []step{
 // that ends is shown ended, and one that never does is removed, which shows
 // the element as it is styled without it. With the timeline stopped each stays
 // where it is put.
-const snapAnimations = `(()=>{for(const a of document.getAnimations()){try{const t=a.effect&&a.effect.getComputedTiming();if(t&&Number.isFinite(t.endTime)){a.currentTime=t.endTime}else{a.cancel()}}catch(e){}}})()`
+//
+// An SVG's SMIL animations are not in getAnimations, and the stopped timeline
+// does not hold them (#3112): each SVG's are paused at their start, so the
+// picture is the same each time it is taken.
+const snapAnimations = `(()=>{for(const a of document.getAnimations()){try{const t=a.effect&&a.effect.getComputedTiming();if(t&&Number.isFinite(t.endTime)){a.currentTime=t.endTime}else{a.cancel()}}catch(e){}}` +
+	`for(const s of document.getElementsByTagName("svg")){try{if(s.pauseAnimations){s.pauseAnimations();s.setCurrentTime(0)}}catch(e){}}})()`
 
 // snapWorld names the isolated world snapAnimations runs in, which reaches a
 // sandboxed frame's animations the page's own world cannot.
@@ -210,6 +215,24 @@ type Page struct {
 	// Accessibility has a Shot run the accessibility rule set on the page,
 	// once its picture is taken (#3076).
 	Accessibility bool
+
+	// Host, when set, is the host (with its port, if it has one) the page is
+	// loaded at over https in place of a fresh host of the renderer's own
+	// (#3126): a site environment's own address, so the page's location,
+	// document.domain and relative addresses are a visitor's there. Nothing is
+	// fetched from it: every request to it is answered by Files, as the
+	// renderer's own host is, and the dead proxy refuses what is not.
+	Host string
+	// SettleWithin, when set, bounds the wait for the page to settle: its
+	// readiness and quiet (#3112). A page still busy then is taken as it
+	// stands, and a Shot reports it as not settled, in place of failing at the
+	// render's own deadline with no picture. Zero waits until ctx ends.
+	SettleWithin time.Duration
+	// Write, when set, is asked to answer a request on the page's own origin
+	// that would change something (#3113), with the request's body; ok false
+	// refuses it as every write is refused without Write. It is never asked
+	// for a request to another host.
+	Write func(method string, u *url.URL, header http.Header, body []byte) (File, bool)
 }
 
 // ErrIncomplete marks a render whose document named a public file it needs
@@ -288,6 +311,9 @@ type render struct {
 	changed chan struct{}
 	// left is where the page's steps left it scrolled, nil before any ran.
 	left *[2]float64
+	// unsettled is true for a page taken as it stood when SettleWithin
+	// passed (#3112).
+	unsettled bool
 }
 
 // Render draws p and returns the screenshot as a PNG.
@@ -319,7 +345,7 @@ func (r *Renderer) draw(ctx context.Context, p Page, capture func(*render, conte
 // drawNoting is draw, noting what the page's requests were answered with in
 // noted when it is set.
 func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture func(*render, context.Context, string) ([]byte, error)) (out []byte, err error) {
-	rs := &render{r: r, page: p, host: originHost(), sessions: map[string]bool{}, changed: make(chan struct{}, 1), drawn: noted}
+	rs := &render{r: r, page: p, host: pageHost(p), sessions: map[string]bool{}, changed: make(chan struct{}, 1), drawn: noted}
 	c, err := dial(ctx, r.local, r.endpoint, rs.onEvent)
 	if err != nil {
 		return nil, err
@@ -346,13 +372,16 @@ func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture
 	if err := rs.navigate(ctx, session); err != nil {
 		return nil, err
 	}
-	if err := rs.settle(ctx, session); err != nil {
+	if err := rs.settleWithin(ctx, session); err != nil {
 		return nil, err
 	}
 	if err := rs.drawnWhole(ctx, session); err != nil {
 		return nil, err
 	}
 	rs.snap(ctx)
+	if rs.unsettled {
+		rs.stopFrames(ctx, session)
+	}
 	return capture(rs, ctx, session)
 }
 
@@ -360,6 +389,19 @@ func (r *Renderer) drawNoting(ctx context.Context, p Page, noted *drawn, capture
 // renders -- and no document naming another -- share an origin.
 func originHost() string {
 	return "t-" + strings.ToLower(rand.Text()) + originSuffix
+}
+
+// pageHost is the host p is loaded at: its own Host when that is a host and
+// nothing else, otherwise a fresh one of the renderer's own.
+func pageHost(p Page) string {
+	if p.Host == "" {
+		return originHost()
+	}
+	u, err := url.Parse(pageScheme + p.Host)
+	if err != nil || u.Host != p.Host || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return originHost()
+	}
+	return strings.ToLower(p.Host)
 }
 
 // openPage creates the page in its browser context and arms it before it
@@ -471,6 +513,36 @@ func (rs *render) settle(ctx context.Context, session string) error {
 	}
 	rs.awaitQuiet(ctx)
 	return rs.awaitReady(ctx, session)
+}
+
+// settleWithin settles the page within SettleWithin when it is set: a page
+// still busy then, with the render's own deadline not yet passed, is marked
+// unsettled and taken as it stands (#3112). Any other failure fails the
+// render, as before.
+func (rs *render) settleWithin(ctx context.Context, session string) error {
+	if rs.page.SettleWithin <= 0 {
+		return rs.settle(ctx, session)
+	}
+	sctx, cancel := context.WithTimeout(ctx, rs.page.SettleWithin)
+	defer cancel()
+	err := rs.settle(sctx, session)
+	if err != nil && sctx.Err() != nil && ctx.Err() == nil {
+		rs.unsettled = true
+		return nil
+	}
+	return err
+}
+
+// stopFrames ends the animation frame loops of a page that never settled
+// (#3112), in the page's own world where its scripts asked for them: a loop
+// that redraws every frame keeps the renderer busy past the picture's own
+// deadline. The page is drawn as the loop last left it.
+const stopFrames = `(()=>{const none=function(){return 0};try{window.requestAnimationFrame=none;window.webkitRequestAnimationFrame=none}catch(e){}})()`
+
+// stopFrames evaluates stopFrames in the page; a page it cannot reach is
+// drawn as it runs.
+func (rs *render) stopFrames(ctx context.Context, session string) {
+	_ = rs.c.call(ctx, session, "Runtime.evaluate", map[string]any{keyExpression: stopFrames}, nil) //nolint:errcheck // best effort, as snap
 }
 
 // awaitQuiet returns once no request has been outstanding for Quiet, after

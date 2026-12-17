@@ -213,8 +213,8 @@ func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whi
 		return res.URI, res.ID, nil
 	}
 	res, err := h.w.Create(ctx, resource.NewResource{
-		Scope: scope, ScopeID: scopeID, Path: f.Folder, Filename: f.Name,
-		DisplayName: f.Name,
+		Scope: scope, ScopeID: scopeID, Path: f.Folder, Filename: f.Name, OriginalFilename: f.Given,
+		DisplayName: givenOr(f),
 		Description: "An attachment of a message the " + src.Name + " source read from its mailbox.",
 		Tags:        []string{"webhook", "mail", src.Name},
 		Content:     bytes.NewReader(f.Data),
@@ -226,6 +226,15 @@ func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whi
 		return "", "", err //nolint:wrapcheck // the writer's message names the resource
 	}
 	return res.URI, res.ID, nil
+}
+
+// givenOr is the title an attachment's resource is given: the name it
+// arrived with, or the name it is filed under when it arrived with none.
+func givenOr(f whimap.File) string {
+	if strings.TrimSpace(f.Given) != "" {
+		return f.Given
+	}
+	return f.Name
 }
 
 // formFiles saves a form's files (#2333) where an imap source saves its

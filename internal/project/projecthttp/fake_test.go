@@ -345,3 +345,16 @@ func (m *memRepo) ProjectsOfItems(ctx context.Context, kind string, items []stri
 	}
 	return out, nil
 }
+
+func (p *memPages) Update(_ context.Context, _ string, edit project.PageWrite) error {
+	for i, pg := range p.pages {
+		if pg.ID == edit.PageID {
+			if pg.Version != edit.Base {
+				return project.ErrPageMoved
+			}
+			p.pages[i].Body, p.pages[i].UpdatedBy, p.pages[i].Version = edit.Body, edit.By, pg.Version+1
+			return nil
+		}
+	}
+	return project.ErrNotFound
+}

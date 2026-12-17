@@ -304,6 +304,16 @@ describe("NotificationChannelsCard status line", () => {
     expect(line.textContent).toContain("Last error: upstream answered HTTP 403: not_in_channel");
   });
 
+  it("focuses the new channel's name, and Cancel gives focus back to Add channel (#3110)", () => {
+    render(<NotificationChannelsCard isReadOnly={false} />);
+    const add = screen.getByTestId("channel-new");
+    add.focus();
+    fireEvent.click(add);
+    expect(screen.getByLabelText(/^Name/)).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByTestId("channel-new")).toHaveFocus();
+  });
+
   it("shows nothing until the status has loaded", () => {
     render(<NotificationChannelsCard isReadOnly={false} />);
     expect(screen.queryByTestId("channel-status-ops-alerts")).toBeNull();

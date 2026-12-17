@@ -43,17 +43,8 @@ export function MailboxGroup({ form, creating, set }: { form: WebhookForm; creat
             placeholder={m.tls === "starttls" ? "143" : "993"}
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ConfigField label="Username" required value={form.username} onChange={set("username")} />
-          <ConfigField
-            label={creating ? "Password" : "New password"}
-            required={creating}
-            sensitive
-            value={form.secret}
-            onChange={set("secret")}
-            help={creating ? "Never shown again after it is saved." : "Leave empty to keep the stored password."}
-          />
-        </div>
+        <ConfigField label="Username" required value={form.username} onChange={set("username")} />
+        <PasswordChoice form={form} creating={creating} set={set} />
         <PEMTextarea
           label="Certificate authorities to trust"
           value={m.caBundle}
@@ -117,6 +108,59 @@ export function MailboxGroup({ form, creating, set }: { form: WebhookForm; creat
         </div>
       </ConfigGroup>
     </>
+  );
+}
+
+/** PasswordChoice is who gives the mailbox its password (#3129): the
+ * administrator now, or one named person from their Profile page. */
+function PasswordChoice({ form, creating, set }: { form: WebhookForm; creating: boolean; set: Setter }) {
+  const byPerson = form.passwordBy === "person";
+  const options = [
+    { value: "admin", label: "Enter it now" },
+    { value: "person", label: "A person sets it" },
+  ] as const;
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <span className="text-xs font-medium" id="mailbox-password-by">
+          Password
+        </span>
+        <div role="radiogroup" aria-labelledby="mailbox-password-by" className="inline-flex rounded-md border p-0.5">
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={form.passwordBy === o.value}
+              onClick={() => set("passwordBy")(o.value)}
+              className={`rounded px-3 py-1 text-xs ${form.passwordBy === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {byPerson && (
+        <ConfigField
+          label="Person who sets the password"
+          required
+          value={form.secretSetter}
+          onChange={set("secretSetter")}
+          placeholder="lee@example.com"
+          help="They see a Mailbox password card on their Profile page. They can set or replace the password, nothing else on this source."
+        />
+      )}
+      {(!byPerson || !creating) && (
+        <ConfigField
+          label={creating ? "Password" : "New password"}
+          required={creating}
+          sensitive
+          value={form.secret}
+          onChange={set("secret")}
+          help={creating ? "Never shown again after it is saved." : "Leave empty to keep the stored password."}
+        />
+      )}
+    </div>
   );
 }
 

@@ -152,6 +152,11 @@ export interface WebhookAuthView extends WebhookAuthSenderFields {
   header_format?: string;
   header?: string;
   username?: string;
+  /** The one person who sets a mailbox source's password from their Profile page (#3129). */
+  secret_setter?: string;
+  /** Who set the password held now, and when; never the password. */
+  secret_set_by?: string;
+  secret_set_at?: string;
 }
 
 export interface WebhookConfig {
@@ -264,8 +269,8 @@ export interface WebhookSourceDetail {
   attachment_repair?: WebhookAttachmentRepair;
   /** A postgres source's listener; absent for any other source. */
   postgres?: WebhookListener;
-  /** A mailbox source's latest re-read of a folder (#3096); absent until one is asked for. */
-  reread?: WebhookReread;
+  /** A mailbox source's latest re-read of a folder (#3096); null until one is asked for (#3122), absent on any other source. */
+  reread?: WebhookReread | null;
 }
 
 /** WebhookRereadCounts are what a re-read did with each message it read, by reason (#3096). */
@@ -327,6 +332,8 @@ export interface WebhookAuthInput extends WebhookAuthSenderFields {
   header_format?: string;
   header?: string;
   username?: string;
+  /** Names the person who sets a mailbox source's password in place of secret (#3129). */
+  secret_setter?: string;
 }
 
 export interface WebhookSourceInput {

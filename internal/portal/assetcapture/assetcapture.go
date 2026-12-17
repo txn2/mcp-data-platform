@@ -36,7 +36,9 @@ import (
 )
 
 const (
-	drawTimeout = 45 * time.Second
+	// pictureTimeout is how long a picture is given once its page has
+	// settled, or was taken as it stood at the deadline (#3112).
+	pictureTimeout = 15 * time.Second
 	// MaxSlides is how many slides one capture draws with slide=all.
 	MaxSlides = 20
 	// slidesPath is where the capture step reports how many slides a deck
@@ -116,6 +118,9 @@ type Result struct {
 	Pictures []Picture `json:"pictures"`
 	// CutOff is true for a full page longer than is captured.
 	CutOff bool `json:"cut_off,omitempty"`
+	// Settled is false when a page was still busy at the deadline and was
+	// taken as it stood then (#3112).
+	Settled bool `json:"settled"`
 	// Notes says what was not drawn.
 	Notes []string `json:"notes"`
 }
@@ -225,7 +230,7 @@ func (j job) run(ctx context.Context, size string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Result{Size: size, Slides: slides, Pictures: []Picture{pic.Picture}, Notes: []string{}}
+	out := &Result{Size: size, Slides: slides, Pictures: []Picture{pic.Picture}, Notes: []string{}, Settled: !pic.shot.Unsettled}
 	switch {
 	case slides > 0 && j.req.FullPage:
 		out.Notes = append(out.Notes, `This asset is a slide deck, so its first slide was drawn. Draw every slide with slide "all".`)
@@ -255,6 +260,7 @@ func (j job) rest(ctx context.Context, out *Result) error {
 			return err
 		}
 		out.Pictures = append(out.Pictures, pic.Picture)
+		out.Settled = out.Settled && !pic.shot.Unsettled
 	}
 	if out.Slides > MaxSlides {
 		out.Notes = append(out.Notes, fmt.Sprintf("The deck has %d slides; the first %d were drawn. Draw a later one with slide set to its number.", out.Slides, MaxSlides))
@@ -291,7 +297,7 @@ type screen struct {
 // draw draws one screen of the document, a deck at slide n, and reports how
 // many slides the deck has (0 for a page that is no deck).
 func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
-	ctx, cancel := context.WithTimeout(ctx, drawTimeout)
+	ctx, cancel := context.WithTimeout(ctx, sitecapture.DrawTimeout+pictureTimeout)
 	defer cancel()
 	var mu sync.Mutex
 	slides := 0
@@ -322,6 +328,8 @@ func (j job) draw(ctx context.Context, n int) (drawn, int, error) {
 		page.PartHeight, page.FullHeight = sitecapture.PartHeight, sitecapture.PartHeight*sitecapture.MaxPictures
 	}
 	j.req.Look.Apply(&page)
+	// A page still busy at the deadline is taken as it stands (#3112).
+	page.SettleWithin = sitecapture.DrawTimeout
 	shot, err := j.with.Shot(ctx, page)
 	if err != nil {
 		return drawn{}, 0, drawFailed(ctx, err)
@@ -380,6 +388,9 @@ func picture(shot *headless.Shot, sc screen, undeclared []string) Picture {
 	if len(undeclared) > 0 {
 		note("The asset names %d reference(s) it does not declare; declare each with references on save_asset or manage_asset update.", len(undeclared))
 	}
+	if shot.Unsettled {
+		p.Notes = append(p.Notes, sitecapture.UnsettledNote)
+	}
 	p.Notes = append(p.Notes, sitecapture.ReportNotes(shot)...)
 	return p
 }
@@ -395,7 +406,7 @@ func drawFailed(ctx context.Context, err error) error {
 		return refused("%s", asked.Msg)
 	}
 	if ctx.Err() != nil {
-		return refused("The asset did not finish drawing in %d seconds.", int(drawTimeout/time.Second))
+		return refused("The asset did not finish drawing in %d seconds.", int((sitecapture.DrawTimeout+pictureTimeout)/time.Second))
 	}
 	return refused("The asset could not be drawn as a page.")
 }

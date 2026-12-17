@@ -37,5 +37,6 @@ pages-and-sites.md internal/site/ internal/application/appidentity/ internal/end
 public-applications.md internal/application/appidentity/ internal/endpoint/eprun/cookies.go internal/endpoint/epbinding/route.go internal/endpoint/epbinding/pageorigins.go internal/endpoint/ephttp/ internal/scripttoken/ internal/site/sitegw/gateway.go
 sites-from-source.md internal/site/sitebuild/ internal/site/sitewire/ internal/site/siteenv/jobs.go internal/site/sitegw/media.go internal/unarchive/ internal/platform/resourceupload/
 application-environments.md internal/application/appsvc/envschema.go internal/application/appsvc/environments.go internal/application/appprepare/ internal/schemaref/ internal/pglint/qualified.go internal/pglint/roles.go pkg/toolkits/postgres/apps.go internal/appdbdrift/clone.go internal/site/sitegw/pages.go internal/platform/scriptsave/scriptsave.go internal/application/apptool/
+application-secrets.md internal/application/appsecret/ internal/secretstore/app.go internal/scripttoken/appsecret.go internal/secretref/secretref.go internal/application/apphttp/secrets.go
 why-assets-live-in-the-platform.md pkg/toolkits/portal/toolkit.go pkg/platform/instructions/instructions.go
 site-launch-checklist.md internal/site/headers.go internal/site/sitegw/access.go internal/site/sitecapture/ internal/site/siterender/

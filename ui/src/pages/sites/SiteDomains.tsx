@@ -3,6 +3,7 @@ import {
   DEV_ENVIRONMENT,
   placeChoices,
   useAddSiteDomain,
+  useCheckDomainCertificate,
   useRemoveSiteDomain,
   useRetryRouting,
   type Routing,
@@ -23,6 +24,7 @@ import { envNameProblem } from "./envName";
 import { ConfirmPublic, MakeDomainPrivateDialog, MakeDomainPublicDialog } from "./SiteDomainAccess";
 import { DNSInstructions } from "./DNSInstructions";
 import { RoutingCell } from "./RoutingCell";
+import { CertificateCell, heldNote } from "./CertificateCell";
 import { DomainRoleChoice, RoleButtons, RoleCell, roleBody, type AddRole } from "./SiteDomainRole";
 import { AddressAccess, AddressLink } from "./SiteParts";
 import { bareAddress, envAddress, errorText, hostUrl, orderedEnvironments, when } from "./siteFormat";
@@ -48,6 +50,7 @@ export function SiteDomainsTab({ site }: { site: Site }) {
   const pagesRouting = site.pages_routing;
   const domainsRouted = site.domains.some((d) => d.routing);
   const retry = useRetryRouting(site.name);
+  const check = useCheckDomainCertificate(site.name);
   return (
     <>
       {withAddress.length > 0 && (
@@ -115,13 +118,14 @@ export function SiteDomainsTab({ site }: { site: Site }) {
                 </Alert>
               )}
               <Table>
-                <TableHeader>
+                <TableHeader className="max-md:hidden">
                   <TableRow>
                     <TableHead>Domain</TableHead>
                     <TableHead>Serves</TableHead>
                     <TableHead>Role</TableHead>
                     <TableHead>Access</TableHead>
                     {domainsRouted && <TableHead>Routing</TableHead>}
+                    <TableHead>Certificate</TableHead>
                     <TableHead>Added</TableHead>
                     {canEdit && <TableHead />}
                   </TableRow>
@@ -137,6 +141,7 @@ export function SiteDomainsTab({ site }: { site: Site }) {
                       onRetry={() => retry.mutate()}
                       retrying={retry.isPending}
                       retryError={retry.error?.message}
+                      check={check}
                       onRemove={() => setRemoving(d)}
                       onPublic={() => setOpening(d)}
                       onPrivate={() => setClosing(d)}
@@ -205,6 +210,7 @@ function DomainRow({
   onRetry,
   retrying,
   retryError,
+  check,
   onRemove,
   onPublic,
   onPrivate,
@@ -217,14 +223,15 @@ function DomainRow({
   onRetry: () => void;
   retrying: boolean;
   retryError?: string;
+  check: CertificateCheckMutation;
   onRemove: () => void;
   onPublic: () => void;
   onPrivate: () => void;
   onRoleError: (msg: string | null) => void;
 }) {
   return (
-    <TableRow>
-      <TableCell className="break-all">
+    <TableRow className={PHONE_CARD}>
+      <TableCell className="break-all max-md:font-medium">
         <AddressLink href={hostUrl(site, d.hostname)} text={d.hostname} />
       </TableCell>
       <TableCell>{d.environment}</TableCell>
@@ -235,7 +242,10 @@ function DomainRow({
         <AddressAccess isPublic={d.public} />
       </TableCell>
       {routed && <TableCell className="min-w-64">{d.routing && <RoutingCell routing={d.routing} onRetry={onRetry} retrying={retrying} retryError={retryError} />}</TableCell>}
-      <TableCell>
+      <TableCell className="min-w-56 max-md:min-w-0">
+        <DomainCertificate domain={d} canEdit={canEdit} check={check} />
+      </TableCell>
+      <TableCell className="max-md:hidden">
         <div>{when(d.created_at)}</div>
         <div className="text-xs text-muted-foreground">{d.created_by}</div>
       </TableCell>
@@ -263,6 +273,27 @@ function DomainRow({
         </TableCell>
       )}
     </TableRow>
+  );
+}
+
+type CertificateCheckMutation = ReturnType<typeof useCheckDomainCertificate>;
+
+// On a phone each domain is a card rather than a row (#3114).
+const PHONE_CARD = "max-md:mb-3 max-md:flex max-md:flex-col max-md:gap-1 max-md:rounded-md max-md:border max-md:p-3 max-md:[&>td]:whitespace-normal max-md:[&>td]:p-0";
+
+// DomainCertificate is a domain's certificate cell, with Check again for whoever can edit the site.
+function DomainCertificate({ domain: d, canEdit, check }: { domain: SiteDomain; canEdit: boolean; check: CertificateCheckMutation }) {
+  const mine = check.variables === d.hostname;
+  const answer = mine && check.data && !check.data.checked ? heldNote(check.data) : undefined;
+  const failed = mine && check.error ? errorText(check.error, "The certificate could not be checked") : undefined;
+  return (
+    <CertificateCell
+      certificate={d.certificate}
+      checking={mine && check.isPending}
+      onCheck={canEdit ? () => check.mutate(d.hostname) : undefined}
+      held={answer}
+      error={failed}
+    />
   );
 }
 

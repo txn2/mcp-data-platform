@@ -127,7 +127,7 @@ func Redact(text, replacement string) (string, bool) {
 // grammar accepts, and the documentation's literal forms that write <name>:
 // each names a secret and never holds its value (#3084). Braces around
 // anything else are read as any other text.
-var placeholders = regexp.MustCompile(`\{\{(?:secret|totp):(?:` + secretref.NamePattern + `|<name>)\}\}`)
+var placeholders = regexp.MustCompile(`\{\{(?:secret|totp):(?:` + secretref.PlaceholderNamePattern + `|<name>)\}\}`)
 
 // shapeText is text as the credential shapes read it: each well-formed
 // placeholder becomes a space, so its own characters ("secret:" and a name)

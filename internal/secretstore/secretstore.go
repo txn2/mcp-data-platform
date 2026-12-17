@@ -172,6 +172,8 @@ type Store struct {
 	// for the next period (WithClock).
 	now   func() time.Time
 	sleep func(ctx context.Context, d time.Duration) error
+	// apps tells a call which application run it is in (WithAppRuns).
+	apps AppRuns
 }
 
 // NewStore creates a store. enc may be nil, which stores no value.
@@ -237,9 +239,10 @@ func scanMeta(row scanner, extra ...any) (Secret, error) {
 	return s, nil
 }
 
-// List returns every secret in name order, without values.
+// List returns every secret an administrator stored, in name order, without
+// values: an application's own (#3116) are listed on the application.
 func (s *Store) List(ctx context.Context) ([]Secret, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+metaColumns+` FROM gateway_secrets ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+metaColumns+` FROM gateway_secrets WHERE application = '' ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("listing secrets: %w", err)
 	}
@@ -260,7 +263,7 @@ func (s *Store) List(ctx context.Context) ([]Secret, error) {
 
 // Get returns one secret without its value, or ErrNotFound.
 func (s *Store) Get(ctx context.Context, name string) (Secret, error) {
-	sec, err := scanMeta(s.db.QueryRowContext(ctx, `SELECT `+metaColumns+` FROM gateway_secrets WHERE name = $1`, name))
+	sec, err := scanMeta(s.db.QueryRowContext(ctx, `SELECT `+metaColumns+` FROM gateway_secrets WHERE name = $1 AND application = ''`, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Secret{}, ErrNotFound
 	}
@@ -355,7 +358,7 @@ func nonNil(list []string) []string {
 
 // Delete removes a secret, or returns ErrNotFound.
 func (s *Store) Delete(ctx context.Context, name string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM gateway_secrets WHERE name = $1`, name)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM gateway_secrets WHERE name = $1 AND application = ''`, name)
 	if err != nil {
 		return fmt.Errorf("deleting secret %q: %w", name, err)
 	}
@@ -468,7 +471,7 @@ func (s *Store) Values(ctx context.Context) ([]string, error) {
 // withValue reads a secret and its decrypted value.
 func (s *Store) withValue(ctx context.Context, name string) (Secret, string, error) {
 	var stored string
-	sec, err := scanMeta(s.db.QueryRowContext(ctx, `SELECT `+metaColumns+`, value FROM gateway_secrets WHERE name = $1`, name), &stored)
+	sec, err := scanMeta(s.db.QueryRowContext(ctx, `SELECT `+metaColumns+`, value FROM gateway_secrets WHERE name = $1 AND application = ''`, name), &stored)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Secret{}, "", ErrNotFound
 	}

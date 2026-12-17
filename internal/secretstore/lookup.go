@@ -41,31 +41,44 @@ func (s *Store) Lookup(ctx context.Context, connection, persona string) secretre
 			return v, nil
 		}
 		name, wantCode := secretref.IsTOTPName(qualified)
-		sec, value, err := s.withValue(ctx, name)
-		if errors.Is(err, ErrNotFound) {
-			return "", fmt.Errorf("secret %q does not exist; an administrator stores secrets under Admin > Secrets, and a placeholder is never sent as written", name)
+		var value string
+		var err error
+		if app, secret, ok := secretref.AppName(name); ok {
+			value, err = s.appFill(ctx, app, secret, connection, wantCode)
+		} else {
+			value, err = s.fill(ctx, name, connection, persona, wantCode)
 		}
 		if err != nil {
 			return "", err
 		}
-		if err := kindMatches(sec, wantCode); err != nil {
-			return "", err
-		}
-		if persona != "" && s.admin != nil && s.admin(persona) {
-			sec.AllowPersonas = nil
-		}
-		if err := Allowed(sec, connection, persona); err != nil {
-			return "", err
-		}
-		if wantCode {
-			secretref.FromContext(ctx).Add(name, value)
-			if value, err = s.issueCode(ctx, sec, value); err != nil {
-				return "", err
-			}
-		}
 		seen[qualified] = value
 		return value, nil
 	}
+}
+
+// fill answers a placeholder naming an administrator's secret.
+func (s *Store) fill(ctx context.Context, name, connection, persona string, wantCode bool) (string, error) {
+	sec, value, err := s.withValue(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		return "", fmt.Errorf("secret %q does not exist; an administrator stores secrets under Admin > Secrets, and a placeholder is never sent as written", name)
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := kindMatches(sec, wantCode); err != nil {
+		return "", err
+	}
+	if persona != "" && s.admin != nil && s.admin(persona) {
+		sec.AllowPersonas = nil
+	}
+	if err := Allowed(sec, connection, persona); err != nil {
+		return "", err
+	}
+	if !wantCode {
+		return value, nil
+	}
+	secretref.FromContext(ctx).Add(name, value)
+	return s.issueCode(ctx, sec, value)
 }
 
 // kindMatches refuses a placeholder of the other kind: {{secret:<name>}}

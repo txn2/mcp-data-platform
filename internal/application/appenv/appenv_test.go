@@ -147,3 +147,10 @@ func TestForDraft(t *testing.T) {
 	_, _, err = ForDraft(ctx, &drafts{err: errors.New("down")}, "s1", "")
 	require.ErrorIs(t, err, ErrRead, "a draft never runs without variables it could not read")
 }
+
+type lister struct {
+	envs []Script
+	err  error
+}
+
+func (l lister) EnvironmentsOf(context.Context, string) ([]Script, error) { return l.envs, l.err }

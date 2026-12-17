@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CertificateCell } from "./CertificateCell";
 import { DNSInstructions } from "./DNSInstructions";
 import { DOMAIN_NOTE } from "./SiteDomains";
 import { errorText, orderedEnvironments, when } from "./siteFormat";
@@ -65,6 +66,7 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
                   <TableRow>
                     <TableHead>Domain</TableHead>
                     <TableHead>Serves</TableHead>
+                    <TableHead>Certificate</TableHead>
                     <TableHead>Added</TableHead>
                     <TableHead />
                   </TableRow>
@@ -87,6 +89,7 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
                           {roleNote(a)}
                         </p>
                       </TableCell>
+                      <TableCell className="min-w-56">{a.kind !== "site_address" && <CertificateCell certificate={a.certificate} />}</TableCell>
                       <TableCell>
                         <div>{when(a.created_at)}</div>
                         <div className="text-xs text-muted-foreground">{a.created_by}</div>

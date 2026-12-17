@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/connchoicehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/handlerhttp"
@@ -34,6 +35,10 @@ import (
 type Deps struct {
 	Scripts  script.Store
 	Versions script.VersionStore
+	// Environments lists the environments of the application holding a
+	// script, so a save of a part says what each one runs (#3105). Nil
+	// answers every save as a script outside an application.
+	Environments appenv.Lister
 	// Schedules is the cadence store. Nil leaves the schedule routes unmounted,
 	// which is the honest shape for a deployment that cannot keep a schedule.
 	Schedules script.ScheduleStore

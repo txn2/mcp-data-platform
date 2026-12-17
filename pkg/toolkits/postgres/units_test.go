@@ -412,3 +412,32 @@ func TestJSONValue_IntegersAreInt64(t *testing.T) {
 	assert.Equal(t, int64(7), jsonValue(int32(7), "int4"))
 	assert.Equal(t, []any{int64(1), nil}, jsonValue([]any{int32(1), nil}, "_int4"))
 }
+
+// TestEncodeArgs_JSONText is #3124: a string that is JSON text is sent as that
+// text, so CAST(:items AS jsonb) reads the array a script's json.encode made,
+// not a JSON string holding it; a list or object is sent as its document; a
+// string that is not JSON stays the JSON string it is.
+func TestEncodeArgs_JSONText(t *testing.T) {
+	types := fakeTypes()
+	for name, tc := range map[string]struct {
+		arg  any
+		want string
+	}{
+		"encoded array":   {`[{"sku":"A1"},{"sku":"B2"}]`, `[{"sku":"A1"},{"sku":"B2"}]`},
+		"encoded object":  {`{"a": 1}`, `{"a": 1}`},
+		"encoded number":  {`12`, `12`},
+		"encoded string":  {`"abc"`, `"abc"`},
+		"plain word":      {"abc", `"abc"`},
+		"broken document": {`[{"sku":`, `"[{\"sku\":"`},
+		"list":            {[]any{"a", 1.0}, `["a",1]`},
+		"dict":            {map[string]any{"k": "v"}, `{"k":"v"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, ti := range []typeInfo{types[oidJSONB], {name: "json", display: "json"}} {
+				got, err := encodeArgs([]any{tc.arg}, []typeInfo{ti})
+				require.NoError(t, err)
+				assert.Equal(t, []any{tc.want}, got)
+			}
+		})
+	}
+}

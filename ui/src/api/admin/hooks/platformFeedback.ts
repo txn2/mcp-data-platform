@@ -52,6 +52,9 @@ export interface PlatformFeedbackItem {
   status_release?: string;
   /** Why a declined item was declined. */
   status_reason?: string;
+  /** Who last set the status, and when (#3109). */
+  status_changed_by?: string;
+  status_changed_at?: string;
   report_count: number;
   /** How many distinct personas and sessions reported it. */
   personas: number;
@@ -206,12 +209,27 @@ export function usePlatformFeedbackPost(id: string) {
   });
 }
 
+// useSetPlatformFeedbackStatus sets a post's status. The route answers the post
+// as stored (#3109), so the open post and every loaded list row show the answer
+// at once, without waiting on a read. The lists on screen are then read again:
+// which posts a status filter holds, and the counts beside it, are the
+// server's to compute.
 export function useSetPlatformFeedbackStatus(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (change: PlatformFeedbackStatusChange) =>
-      noContent(`${POSTS_PATH}/${encodeURIComponent(id)}/status`, "PUT", change),
-    onSuccess: () => qc.invalidateQueries({ queryKey: POSTS }),
+      apiFetch<PlatformFeedbackDetail>(`${POSTS_PATH}/${encodeURIComponent(id)}/status`, {
+        method: "PUT",
+        body: JSON.stringify(change),
+      }),
+    onSuccess: (stored) => {
+      qc.setQueryData([...POSTS, "post", id], stored);
+      const { reports: _reports, deliveries: _deliveries, ...item } = stored;
+      qc.setQueriesData<PlatformFeedbackList>({ queryKey: [...POSTS, "list"] }, (page) =>
+        page && { ...page, posts: page.posts.map((p) => (p.id === id ? { ...p, ...item } : p)) },
+      );
+      void qc.invalidateQueries({ queryKey: [...POSTS, "list"] });
+    },
   });
 }
 

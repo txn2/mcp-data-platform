@@ -62,6 +62,9 @@ type Shot struct {
 	// Accessibility is what the rule set found on the page, for a page that
 	// asks (Page.Accessibility); nil otherwise.
 	Accessibility *Accessibility
+	// Unsettled is true for a page still busy when Page.SettleWithin passed,
+	// taken as it stood then (#3112).
+	Unsettled bool
 }
 
 // Part is one picture of a page drawn as several.
@@ -91,6 +94,7 @@ func (r *Renderer) Shot(ctx context.Context, p Page) (*Shot, error) {
 	}
 	out := &Shot{ContentType: "image/" + formatPNG}
 	img, err := r.drawNoting(ctx, p, noted, func(rs *render, ctx context.Context, session string) ([]byte, error) {
+		out.Unsettled = rs.unsettled
 		img, err := rs.shoot(ctx, session, out)
 		if err != nil {
 			return nil, err

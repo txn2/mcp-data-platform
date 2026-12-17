@@ -736,9 +736,9 @@ are the platform's, the same on every deployment and for every script.
 arguments as `key = value`, double-quoted strings, the items of a multi-line
 list or dict one per line, every comment kept), so what `get` returns is what
 runs and a diff between two versions shows only what changed. A save of source
-already in that format stores it byte for byte. `validate` returns the
-formatted source beside its findings, and a save's response says when it
-reformatted what was sent.
+already in that format stores it byte for byte. `validate` with
+`verbose=true` returns the formatted source beside its findings, and a save's
+response says when it reformatted what was sent.
 
 **`main()`.** A script's work is in `def main():`, which the platform calls
 after the script loads. The top level holds functions, constants written as
@@ -836,6 +836,7 @@ the gates hold the example to every rule a save applies.
 | `testing.answer(tool, args, answer)` | the answer a call gets, declared by the test: a call to `tool` whose arguments include every key and value in `args` is answered with `answer`, or with `error="..."` fails instead |
 | `testing.answer(tool, args, answer, times=n)` | the same answer for `n` matching calls (1 to 1000), so a flow that makes nine alike declares it once (#2116) |
 | `testing.answers(tool, args, [a1, a2, ...])` | successive matching calls answered in order, one each: how a test polls a job until its third answer says done |
+| `testing.sample(tool, action)` | an answer the tool's contract already holds, every field the tool always answers set to the empty value of its type, so a test changes only the fields it reads and passes it to `testing.answer`; an unknown tool or action is refused naming the ones that declare an answer (#3115) |
 | `testing.set_run(state=, params=, variables=, environment=)` | what `run.state`, `run.params`, `platform.env()` and `platform.environment()` read for the rest of the test, in place of the recording's. `params` binds as a run's values do; `variables` is the whole set of variables, each value a string; `environment` is a name, as `"prod"` (#3077) |
 | `testing.steps()` | the interpreter steps the test has spent so far, the coverage instrumentation's own left out (#3010): `assert.lt(testing.steps(), 50000)` fails a test whose function's cost grows past its bound |
 | `testing.outputs()` | what the execution produced so far, written nowhere (an appended output as one output, page by page as it is written): `exports` (each with `name`, `format`, `destination`, `key`, `columns`, `rows`, `row_count`, `body`), `publishes`, `notifies` (each notify call's arguments), `calls` (every tool call, with `declared` true when a declared answer answered it), `state`, `result`, `log` |
@@ -921,10 +922,19 @@ asserts on what would have been written.
   `save_asset`, `trino_execute` and `notify` (which `platform.notify` and
   `platform.publish` call) do. An answer lacking a field the tool always
   returns, carrying a field of another type, or carrying a key a nested object
-  never has fails the test naming the field, so a test cannot rely on a shape
-  the tool never returns. The top level admits keys the answer does not name,
-  because the platform adds its own there. A tool that declares nothing is not
-  checked, and the test's result says so in its `notes`.
+  never has fails the test naming every such field in one message, so a test
+  cannot rely on a shape the tool never returns. The message names
+  `testing.sample` and the `error=` form. The top level admits keys the answer
+  does not name, because the platform adds its own there. A tool that declares
+  nothing is not checked, and the test's result says so in its `notes`.
+- `testing.sample("manage_asset", "get")` is an answer that check already
+  passes (#3115): every field the tool always answers, each empty. Change the
+  fields the script reads and declare it:
+  `a = testing.sample("manage_asset", "get")`, `a["name"] = "Q3 revenue"`,
+  `testing.answer("manage_asset", {"action": "get"}, a)`. The second argument
+  is the value the tool's calls are told apart by (`action` for the `manage_*`
+  tools, `format` for `trino_execute`); a tool with one answer for every call
+  (`save_asset`) takes none.
 - An answer carrying `rows` is altered by the check below the way a recorded
   query result is, so a test whose only data is a declared answer is still
   held to reading it.
@@ -1150,8 +1160,8 @@ save passes every gate again, a change made to a version that is no longer the
 saved one is dropped, and `discard_pending=true` drops it. A refusal lists every
 gate that could be checked, not only the first.
 
-A refusal leaves the formatted source out unless
-`verbose=true`; its findings' line numbers refer to that formatted source.
+A refusal, and `validate`, leave the formatted source out unless
+`verbose=true` (#3106); findings' line numbers refer to that formatted source.
 
 A `diff`, and the diff a `patch` answers with, show a changed line longer than
 400 characters as the span that changed with its surroundings elided, and a

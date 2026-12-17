@@ -65,7 +65,8 @@ func (f *fakes) Shot(ctx context.Context, p headless.Page) (*headless.Shot, erro
 
 func (f *fakes) page(_ context.Context, r *site.Route, v *epform.Viewer, view tilepage.View) headless.Page {
 	f.routes, f.viewers, f.views = append(f.routes, r), append(f.viewers, v), append(f.views, view)
-	return headless.Page{}
+	u, _ := url.Parse(view.Origin)
+	return headless.Page{Host: u.Host}
 }
 
 func newFakes() (*fakes, *Service) {
@@ -200,7 +201,7 @@ func TestCapture_Refusals(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(as("x"))
 	cancel()
-	assert.Contains(t, refusal(t, drawFailed(ctx, "/slow", errors.New("x"))), "/slow did not finish drawing in 45 seconds.")
+	assert.Contains(t, refusal(t, drawFailed(ctx, "/slow", errors.New("x"))), "/slow did not finish drawing in 60 seconds.")
 }
 
 func TestCapture_TenAMinuteEach(t *testing.T) {

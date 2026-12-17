@@ -8,8 +8,9 @@ import (
 )
 
 // Domain maps one hostname to a site environment or to an application. It
-// routes as soon as it is added: the platform does not check DNS, certificates
-// or who owns the name, and whoever runs the deployment adds its ingress.
+// routes as soon as it is added: the platform does not check DNS or who owns
+// the name, and whoever runs the deployment adds its ingress. It reads the
+// certificate the name serves, and shows it, without issuing one (#3114).
 type Domain struct {
 	Hostname    string `json:"hostname" example:"www.example.com"`
 	SiteID      string `json:"site_id,omitempty"`
@@ -43,6 +44,9 @@ type Domain struct {
 	// Routing is the Site routing script's status for the hostname (#2659),
 	// absent when no script is chosen.
 	Routing *Routing `json:"routing,omitempty"`
+	// Certificate is what the platform last read of the certificate the name
+	// serves (#3114), absent until its first check.
+	Certificate *Certificate `json:"certificate,omitempty"`
 }
 
 // The modes of a domain (#2687).
@@ -200,4 +204,86 @@ type EnvironmentStatus struct {
 	RedirectTo string
 	// KeepPath appends the request's cleaned path and query to RedirectTo.
 	KeepPath bool
+}
+
+// The states of a domain's certificate (#3114), as the platform last read it.
+const (
+	// CertIssued is a certificate that covers the domain and is not near expiry.
+	CertIssued = "issued"
+	// CertExpiring is one within CertWarnDays of expiry.
+	CertExpiring = "expiring"
+	// CertExpired is one past its expiry.
+	CertExpired = "expired"
+	// CertNotServed is a name that serves no certificate for itself: it
+	// resolves elsewhere, refuses the handshake or serves another name's.
+	CertNotServed = "not_served"
+	// CertPrivate is a name that resolves to a private, loopback or
+	// link-local address, which the platform does not connect to.
+	CertPrivate = "private"
+)
+
+// CertWarnDays is how close to expiry a certificate is shown with a warning
+// and its site's managers are told; CertLastWarnDays is the second notice.
+const (
+	CertWarnDays     = 14
+	CertLastWarnDays = 3
+)
+
+// day is one day, the unit expiry is counted in.
+const day = 24 * time.Hour
+
+// Certificate is what the platform last read of the certificate a domain
+// serves (#3114): one TLS handshake to the name on port 443, no request sent.
+// Only the issuer, the expiry, the error and the addresses are kept.
+type Certificate struct {
+	State string `json:"state" enums:"issued,expiring,expired,not_served,private" example:"issued"`
+	// Issuer names the authority that issued the certificate.
+	Issuer string `json:"issuer,omitempty" example:"Let's Encrypt (R11)"`
+	// NotAfter is when the certificate expires; DaysLeft is the whole days
+	// until then, as of the read.
+	NotAfter *time.Time `json:"not_after,omitempty"`
+	DaysLeft *int       `json:"days_left,omitempty"`
+	// LastError is why the last check could not read a certificate that
+	// covers the name; a certificate read before it is kept beside it.
+	LastError string `json:"last_error,omitempty"`
+	// Addresses are what the name resolved to; Expected, the addresses the
+	// platform answers on, when they differ.
+	Addresses []string  `json:"addresses"`
+	Expected  []string  `json:"expected,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+	// RequestedAt is when someone last asked for a check; another is taken
+	// at most once a CertRecheckAfter.
+	RequestedAt *time.Time `json:"-"`
+}
+
+// CertRecheckAfter is how soon after one "Check again" another is taken.
+const CertRecheckAfter = time.Minute
+
+// StateAt is the state of an issued certificate expiring at notAfter, as of
+// now.
+func StateAt(notAfter, now time.Time) string {
+	switch left := notAfter.Sub(now); {
+	case left <= 0:
+		return CertExpired
+	case left <= CertWarnDays*day:
+		return CertExpiring
+	default:
+		return CertIssued
+	}
+}
+
+// Read is c as of now: an issued certificate's state and days left follow
+// the clock, so a read between checks still shows one entering its warning.
+func (c Certificate) Read(now time.Time) Certificate {
+	if c.Addresses == nil {
+		c.Addresses = []string{}
+	}
+	if c.NotAfter == nil || c.State == CertNotServed || c.State == CertPrivate {
+		c.DaysLeft = nil
+		return c
+	}
+	c.State = StateAt(*c.NotAfter, now)
+	days := int(c.NotAfter.Sub(now) / (24 * time.Hour))
+	c.DaysLeft = &days
+	return c
 }

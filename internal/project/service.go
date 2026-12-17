@@ -91,6 +91,18 @@ type Pages interface {
 	// Read is one page of projectID's, an error when the page is not that
 	// project's.
 	Read(ctx context.Context, projectID, pageID string) (*Page, error)
+	// Update writes the edit's body as the page's next version, made against
+	// its base version: ErrPageMoved when the page was saved since (#3128).
+	Update(ctx context.Context, projectID string, w PageWrite) error
+}
+
+// PageWrite is one write of a project page's next version (#3128): the page,
+// its whole new body, the version it was made against and who made it.
+type PageWrite struct {
+	PageID string
+	Body   string
+	Base   int
+	By     string
 }
 
 // Item is a linked item as a reader who may open it sees it: its name, where

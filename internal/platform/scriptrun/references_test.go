@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
 
 const logoURI = "mcp://global/brand/logo.svg"
@@ -199,4 +201,28 @@ platform.export(name="r", rows="<p>ok</p>", format="html")`},
 			}
 		})
 	}
+}
+
+// TestExport_DisplaySchemeReferencesAreStoredCanonical: a script that names a
+// resource and declares it under the deployment's scheme writes the body and
+// the declaration canonical, and reports nothing undeclared (#3104).
+func TestExport_DisplaySchemeReferencesAreStoredCanonical(t *testing.T) {
+	require.NoError(t, refscheme.Configure("acme", ""))
+	t.Cleanup(func() { _ = refscheme.Configure("", "") })
+
+	caller := &registeringCaller{}
+	exporter := &recordingExporter{}
+	result, err := registerRun(t, `LOGO = "acme://global/brand/logo.svg"
+out = platform.export(name="report", rows="<img src='" + LOGO + "'><img src='acme://global/brand/mark.png'>", format="html", references=[LOGO])
+`, caller, exporter, WritesMade)
+	require.NoError(t, err)
+	require.Len(t, exporter.requests, 1)
+	assert.Equal(t, []string{logoURI}, exporter.requests[0].References)
+	require.NotNil(t, exporter.requests[0].Body)
+	assert.Equal(t, "<img src='"+logoURI+"'><img src='mcp://global/brand/mark.png'>", *exporter.requests[0].Body)
+	require.Len(t, caller.calls, 1)
+	assert.Equal(t, []any{logoURI}, caller.calls[0].args["references"])
+	require.Len(t, result.Exports, 1)
+	assert.Equal(t, []string{"mcp://global/brand/mark.png"}, result.Exports[0].UndeclaredReferences,
+		"only the one the script did not declare is reported")
 }

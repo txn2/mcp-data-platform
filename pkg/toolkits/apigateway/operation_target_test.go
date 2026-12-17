@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 )
 
 // --- unit: substitutePathParams ---
@@ -45,6 +47,21 @@ func TestSubstitutePathParams(t *testing.T) {
 			want:     "/v1/files/a%20b%2Fc",
 		},
 		{
+			// #3123: an email address in path_params is sent with its
+			// "@" escaped, so the finished path passes the gateway's
+			// refusal of a raw "@".
+			name:     "@ in a value is escaped as %40",
+			template: "/v1/members/{email}",
+			params:   map[string]string{"email": "ana@example.com"},
+			want:     "/v1/members/ana%40example.com",
+		},
+		{
+			name:     "/ ? # in a value stay one segment",
+			template: "/v1/files/{name}",
+			params:   map[string]string{"name": "a/b?c#d@e"},
+			want:     "/v1/files/a%2Fb%3Fc%23d%40e",
+		},
+		{
 			name:     "missing required parameter errors",
 			template: "/v1/users/{id}",
 			params:   nil,
@@ -79,6 +96,22 @@ func TestSubstitutePathParams(t *testing.T) {
 				t.Errorf("got %q; want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// TestSubstitutePathParams_EscapedAtPassesCallerPathCheck proves the
+// escaped value passes the same check that refuses a raw "@" written into
+// path, and that the raw form is still refused (#3123).
+func TestSubstitutePathParams_EscapedAtPassesCallerPathCheck(t *testing.T) {
+	got, err := substitutePathParams("/v1/members/{email}", map[string]string{"email": "ana@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pathtemplate.ValidateCallerPath(got); err != nil {
+		t.Fatalf("escaped path %q refused: %v", got, err)
+	}
+	if err := pathtemplate.ValidateCallerPath("/v1/members/ana@example.com"); err == nil {
+		t.Fatal("a raw @ in path must stay refused")
 	}
 }
 

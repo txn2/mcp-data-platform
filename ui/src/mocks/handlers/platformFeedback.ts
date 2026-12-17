@@ -255,7 +255,9 @@ export const platformFeedbackHandlers = [
     p.status = ch.status;
     p.status_release = ch.status === "done" ? release : undefined;
     p.status_reason = ch.status === "declined" ? reason : undefined;
-    return new HttpResponse(null, { status: 204 });
+    p.status_changed_by = "admin@example.com";
+    p.status_changed_at = new Date().toISOString();
+    return HttpResponse.json(p);
   }),
   http.post(`${ADMIN_BASE}/platform-feedback/:id/resend`, async ({ params, request }) => {
     const p = posts.find((x) => x.id === params.id);

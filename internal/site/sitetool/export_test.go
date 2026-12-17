@@ -147,6 +147,10 @@ func TestExport_TheZipHoldsTheReleaseByteForByte(t *testing.T) {
 	assert.Len(t, zipped, 5)
 	assert.EqualValues(t, 4, out["files"], "files counts the release's files; the redirect map is written back as one")
 	assert.True(t, lander.checked[0].CreateOnly, "an export never replaces a file")
+	res, ok := out["resource"].(map[string]any)
+	require.True(t, ok)
+	assert.Contains(t, res["message"], "to export again, give another filename", "#3102")
+	assert.NotContains(t, res["message"], "same path again", "never an invitation to the export it refuses (#3102)")
 }
 
 // An export names the release by number as well, files the source apart under

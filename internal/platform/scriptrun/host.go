@@ -118,8 +118,8 @@ const (
 var Capabilities = []string{
 	CapabilityQuery, CapabilityExecute, CapabilityExport, CapabilityPublishData, CapabilityCall, CapabilitySaveState,
 	CapabilityCheckpoint, CapabilityRemainingMS, scriptenv.CapabilityEnv, scriptenv.CapabilityEnvironment, scriptpace.SleepCapability, CapabilityNotify, CapabilityPublish, scriptlive.CapabilityProgress, scriptlive.CapabilityResult,
-	scripttoken.CapabilityMint, scripttoken.CapabilityVerify, scripttoken.CapabilityDecrypt, scripttx.CapabilityTransaction, scripttx.CapabilityBatch,
-	scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn, scripttx.CapabilityCopyOut, scripttx.CapabilityMaintain, scriptres.CapabilityRead, scriptscan.Capability,
+	scripttoken.CapabilityMint, scripttoken.CapabilityVerify, scripttoken.CapabilityDecrypt, scripttoken.CapabilitySecretPut, scripttoken.CapabilitySecretDelete, scripttoken.CapabilitySecretExists,
+	scripttx.CapabilityTransaction, scripttx.CapabilityBatch, scripttx.CapabilityQueryIter, scripttx.CapabilityCopyIn, scripttx.CapabilityCopyOut, scripttx.CapabilityMaintain, scriptres.CapabilityRead, scriptscan.Capability,
 	scriptdecide.CapabilityAllow, scriptdecide.CapabilityDeny, scriptdecide.CapabilityRequireApproval, scriptdecide.CapabilityCount,
 }
 
@@ -1075,6 +1075,7 @@ func (h *hostState) exportRequest(b *starlark.Builtin, args starlark.Tuple, kwar
 	if req.References, err = referenceList(b, references, req.Body != nil, resolved); err != nil {
 		return ExportRequest{}, err
 	}
+	req.Body = exportrefs.Canon(req.Body, req.References, resolved.IsPortal())
 	if req.Tags, req.Metadata, err = exportmeta.Describe(tags, metadata, resolved.IsPortal()); err != nil {
 		return ExportRequest{}, argErr(b, err)
 	}

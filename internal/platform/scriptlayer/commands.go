@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appenv"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/libraryuse"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -19,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexamples"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/listanswer"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -106,6 +108,8 @@ func (h *Handle) saveCaller(ctx context.Context) scriptsave.Caller {
 	caller := scriptsave.Caller{Email: resolveEmail(ctx), Admin: h.isAdminPersona(ctx), Roles: callerAuthor(ctx).Roles}
 	if pc := middleware.GetPlatformContext(ctx); pc != nil {
 		caller.Persona = pc.PersonaName
+		// The claims run_draft reads its res: loads under (#3103).
+		caller.Resources = new(resourcewrite.CallerClaims(ctx))
 	}
 	return caller
 }
@@ -285,7 +289,8 @@ func (h *Handle) persist(ctx context.Context, before, after *script.Script, extr
 		}
 	}
 	addDescriptionNotice(out, after)
-	out[fieldMessage] = script.SavedMessage(after)
+	lister, _ := h.environments.(appenv.Lister)
+	out[fieldMessage] = appenv.SavedMessage(ctx, lister, after)
 	return jsonResult(out)
 }
 
@@ -440,7 +445,8 @@ func scriptFields(sc *script.Script) map[string]any {
 // command=get_content (#2027).
 func (h *Handle) handleList(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
 	filter := script.ListFilter{
-		Status: input.Status, Search: input.Search, Limit: input.Limit,
+		OwnerEmail: input.OwnerEmail,
+		Status:     input.Status, Search: input.Search, Limit: input.Limit,
 		Category: derefOr(input.Category), Tags: input.Tags, Library: input.Library,
 	}
 	ids, narrows, err := input.IDs(ctx, linkfilter.KindAutomation)
@@ -457,15 +463,16 @@ func (h *Handle) handleList(ctx context.Context, input manageScriptInput) (*mcp.
 	}
 	items := make([]map[string]any, 0, len(scripts))
 	for i := range scripts {
-		sc := &scripts[i]
-		items = append(items, map[string]any{
-			fieldName: sc.Name, "display_name": sc.DisplayName, "description": sc.Description,
-			fieldOwner: sc.OwnerEmail, fieldStatus: sc.Status,
-			fieldVersion:  sc.Version,
-			fieldCategory: sc.Category, fieldTags: sc.Tags, fieldLibrary: sc.Library,
-		})
+		items = append(items, listanswer.Row(&scripts[i], input.Brief))
 	}
-	return jsonResult(map[string]any{"scripts": items, fieldCount: len(items)})
+	out := map[string]any{"scripts": items, fieldCount: len(items)}
+	if len(items) > 0 && len(items) >= listanswer.Cap(input.Limit) {
+		// A count that fails leaves the list without a total it cannot state.
+		if total, err := h.store.Count(ctx, filter); err == nil {
+			listanswer.AddTotal(out, len(items), total)
+		}
+	}
+	return jsonResult(out)
 }
 
 // refusedReport renders a validation refusal: the reason, plus the findings an

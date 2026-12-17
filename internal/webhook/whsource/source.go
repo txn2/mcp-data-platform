@@ -190,6 +190,21 @@ type Auth struct {
 
 	// Basic.
 	Username string `json:"username,omitempty"`
+
+	// SecretSetter is the one person who sets a mailbox source's password
+	// from their own Profile page (#3129), "" when an administrator enters
+	// it. SecretSetBy and SecretSetAt are who set the password held now, and
+	// when; neither is ever the password.
+	SecretSetter string    `json:"secret_setter,omitempty"`
+	SecretSetBy  string    `json:"secret_set_by,omitempty"`
+	SecretSetAt  time.Time `json:"secret_set_at,omitzero"`
+}
+
+// WaitsForPassword reports whether s is a mailbox source with no password
+// yet, which the person its administrator named sets (#3129). It is not
+// checked and opens no connection until then.
+func (s Source) WaitsForPassword() bool {
+	return s.IsIMAP() && s.Auth.Secret == ""
 }
 
 // Config is everything about a source other than its authentication.

@@ -95,7 +95,7 @@ func TestListAndGet(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	s, mock := newMock(t, nil)
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT ` + metaColumns + ` FROM gateway_secrets ORDER BY name`)).WillReturnRows(metaRow(now))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT ` + metaColumns + ` FROM gateway_secrets WHERE application = '' ORDER BY name`)).WillReturnRows(metaRow(now))
 	list, err := s.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, list, 1)

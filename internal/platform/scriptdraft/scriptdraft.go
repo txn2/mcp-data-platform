@@ -454,7 +454,7 @@ func (r *Runner) options(ctx context.Context, req Request, runID string, caller 
 	opts.Live = req.Long.Live
 	// A draft is not an endpoint request, even a draft of a handler: a token
 	// it mints is bound to the script, under the drafting person's persona.
-	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: draftScriptID(req)}, req.Identity.Roles)
+	opts.Tokens = r.tokens.Bind(scripttoken.Binding{ScriptID: draftScriptID(req), Script: draftScriptID(req), Application: req.Application, Actor: req.Identity.Email}, req.Identity.Roles)
 	// A draft reports which functions spent its steps (#3010).
 	opts.Profile = scriptprofile.New(req.Name)
 	return opts, nil

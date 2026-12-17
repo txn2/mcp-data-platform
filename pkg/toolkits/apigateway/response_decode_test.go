@@ -185,21 +185,6 @@ func TestDecodeSchemaEnumMatchesTheConstants(t *testing.T) {
 	assert.Equal(t, []string{DecodeAuto, DecodeJSON, DecodeXML, DecodeText}, schema.Properties.Decode.Enum)
 }
 
-func TestIsXMLMediaType(t *testing.T) {
-	for _, mt := range []string{"text/xml", "application/xml", "application/soap+xml", "application/atom+xml"} {
-		assert.True(t, isXMLMediaType(mt), mt)
-	}
-	for _, mt := range []string{"", "application/json", "text/plain", "text/html", "application/xml-dtd"} {
-		assert.False(t, isXMLMediaType(mt), mt)
-	}
-}
-
-func TestParseMediaType(t *testing.T) {
-	assert.Equal(t, "text/xml", parseMediaType("Text/XML; charset=utf-8"))
-	assert.Equal(t, "", parseMediaType(""))
-	assert.Equal(t, "", parseMediaType("not a media type at all ;;;"))
-}
-
 // specWithResponse builds a one-operation catalog whose success response
 // declares the given media types.
 func specWithResponse(t *testing.T, path, method, status string, mediaTypes ...string) map[string]*specState {

@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 )
 
@@ -172,25 +173,33 @@ func (q FormQuery) Rewrite(content []byte, contentType, base, assetID string, re
 //
 // A reference with an empty URI or token contributes nothing: it could only
 // match everywhere or resolve to nothing.
+//
+// A reference is matched as stored and under the deployment's display scheme
+// (#3104): a script's body is exported as it built it, so a page written
+// before exports were canonicalized may name a resource as acme:// while the
+// declaration is stored as mcp://.
 func replacements(base, assetID string, refs []Ref, query FormQuery) []string {
-	ordered := make([]Ref, 0, len(refs))
+	type pair struct{ old, new string }
+	var all []pair
 	for _, ref := range refs {
 		if ref.URI == "" || ref.RefToken == "" {
 			continue
 		}
-		ordered = append(ordered, ref)
-	}
-	sort.SliceStable(ordered, func(i, j int) bool {
-		return len(ordered[i].URI) > len(ordered[j].URI)
-	})
-
-	pairs := make([]string, 0, len(ordered)*2)
-	for _, ref := range ordered {
+		target := URL(base, assetID, ref.RefToken)
 		if ref.TargetKind.Endpoint() {
-			pairs = append(pairs, ref.URI, endpointURL(base, ref.TargetKind, ref.TargetID, query))
-			continue
+			target = endpointURL(base, ref.TargetKind, ref.TargetID, query)
 		}
-		pairs = append(pairs, ref.URI, URL(base, assetID, ref.RefToken))
+		all = append(all, pair{ref.URI, target})
+		if shown := refscheme.Display(ref.URI); shown != ref.URI {
+			all = append(all, pair{shown, target})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		return len(all[i].old) > len(all[j].old)
+	})
+	pairs := make([]string, 0, len(all))
+	for _, p := range all {
+		pairs = append(pairs, p.old, p.new)
 	}
 	return pairs
 }
@@ -230,6 +239,9 @@ func downloads(content, contentType, base, assetID string, refs []Ref) string {
 	}
 	return contentrefs.RewriteDownloadAnchors(content, func(uri string) (string, bool) {
 		token, ok := tokens[uri]
+		if !ok {
+			token, ok = tokens[refscheme.Canon(uri)]
+		}
 		if !ok {
 			return "", false
 		}

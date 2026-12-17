@@ -95,6 +95,14 @@ func WithRunAs(ctx context.Context, app, connection string) context.Context {
 	return context.WithValue(ctx, runAsKey{}, knownRunAs{app: app, connection: connection})
 }
 
+// RunAsApplication is the id of the application WithRunAs recorded on ctx,
+// "" for none: the application a run belongs to, whose secrets it fills
+// (#3116).
+func RunAsApplication(ctx context.Context) string {
+	known, _ := ctx.Value(runAsKey{}).(knownRunAs)
+	return known.app
+}
+
 // runAs is the application whose run role the session's statements on
 // connection log in as: the one WithRunAs recorded, else asked once per
 // connection.

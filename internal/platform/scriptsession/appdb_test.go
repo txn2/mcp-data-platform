@@ -273,7 +273,10 @@ func TestAppDBCaller_FailureKeepsDetailInTheEnvelopeOnly(t *testing.T) {
 	const secret = "secret@example.com"
 	db := &fakeAppDB{err: &postgres.FailedError{
 		Code: postgres.CodeStatementFailed, Summary: "appdb: statement failed with SQLSTATE 23505 (unique_violation)",
-		Statement: &postgres.StatementError{SQLState: "23505", Detail: "Key (email)=(" + secret + ") already exists.", Constraint: "c_email"},
+		Statement: &postgres.StatementError{
+			SQLState: "23505", Message: `duplicate key value violates unique constraint "c_email"`,
+			Detail: "Key (email)=(" + secret + ") already exists.", Constraint: "c_email",
+		},
 	}}
 	install(t, db, nil)
 	c := newAppDBCaller(context.Background())
@@ -282,6 +285,9 @@ func TestAppDBCaller_FailureKeepsDetailInTheEnvelopeOnly(t *testing.T) {
 	require.ErrorAs(t, err, &refusal)
 	assert.NotContains(t, refusal.Error(), secret)
 	assert.Contains(t, refusal.Error(), "23505")
+	// The server's message stands beside the SQLSTATE (#3124).
+	assert.Contains(t, refusal.Error(), `violates unique constraint "c_email"`)
+	assert.Equal(t, refusal.Error(), refusal.Envelope["message"])
 	pg, ok := refusal.Envelope["postgres"].(map[string]any)
 	require.True(t, ok)
 	assert.Contains(t, pg["detail"], secret)
@@ -767,4 +773,19 @@ func TestAppDBCaller_ASessionThatPersistsNothingRollsItsCommitsBack(t *testing.T
 	assert.True(t, db.txs[0].rolledBack)
 	assert.False(t, db.txs[0].committed)
 	assert.False(t, NoWrites(context.Background()))
+}
+
+// TestAppDBCaller_FailureWithoutMessageIsTheSummary is a failure the server
+// gave no message for: the script reads the summary alone (#3124).
+func TestAppDBCaller_FailureWithoutMessageIsTheSummary(t *testing.T) {
+	db := &fakeAppDB{err: &postgres.FailedError{
+		Code: postgres.CodeStatementFailed, Summary: "appdb: statement failed with SQLSTATE 22023",
+		Statement: &postgres.StatementError{SQLState: "22023"},
+	}}
+	install(t, db, nil)
+	c := newAppDBCaller(context.Background())
+	_, err := c.call(context.Background(), AppDBExecute, map[string]any{"connection": "shop", "sql": "INSERT ..."})
+	var refusal *RefusalError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, "appdb: statement failed with SQLSTATE 22023", refusal.Error())
 }

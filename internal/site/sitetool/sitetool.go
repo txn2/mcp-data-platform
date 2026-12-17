@@ -27,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
@@ -182,6 +183,9 @@ type Input struct {
 	Sizes    []string                     `json:"sizes,omitempty"`
 	FullPage bool                         `json:"full_page,omitempty"`
 	Resource *toolkit.ResourceDestination `json:"resource,omitempty"`
+	// AllowWrites is capture's on dev: the page's writes to its own
+	// application endpoints run as the caller (#3113).
+	AllowWrites bool `json:"allow_writes,omitempty"`
 	// BranchOf makes create start a branch of that site, from its prod, dev or
 	// empty (#2893).
 	BranchOf string `json:"branch_of,omitempty"`
@@ -246,6 +250,9 @@ type Tool struct {
 	// Exports files a release's zip (#3093); nil where the deployment has no
 	// resource library.
 	Exports *Exports
+	// Certificates reads and checks the certificate each domain serves
+	// (#3114); nil shows none.
+	Certificates *sitecert.Service
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -465,7 +472,7 @@ func schema() map[string]any {
 			},
 			keyScope:   str("publish with folder, export: the library's scope (user, persona, global; default user)."),
 			"scope_id": str("publish with folder, export: the persona name or user subject."),
-			"hostname": str("add_domain, set_domain, remove_domain: the hostname."),
+			"hostname": str("add_domain, set_domain, remove_domain: the hostname. domains: check the certificate this domain serves again and answer it (at most once a minute; each domain's certificate state is in the list either way)."),
 			"primary": map[string]any{keyType: typBool, keyDesc: "add_domain, set_domain: true makes this domain its environment's primary, the canonical hostname " +
 				"the environment's redirect domains send visitors to; the previous primary stops being primary and keeps serving. A primary always serves."},
 			"mode": map[string]any{keyType: typString, "enum": []string{"serve", "redirect"}, keyDesc: "add_domain, set_domain: serve (the default) serves the release " +
@@ -695,14 +702,8 @@ func (t *Tool) handlers() map[string]handler {
 		CmdRemoveDomain: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			return map[string]any{keyRemoved: in.Hostname}, t.ops().RemoveDomain(ctx, a, in.Hostname)
 		},
-		CmdDomains: func(ctx context.Context, a sitesvc.Actor, _ Input) (any, error) {
-			list, err := s.Store.Domains(ctx)
-			if err != nil {
-				return nil, err //nolint:wrapcheck // the caller's message
-			}
-			return map[string]any{"domains": t.Routing.Domains(ctx, a.Admin, list)}, nil
-		},
-		CmdCrawl: t.crawl,
+		CmdDomains: t.domains,
+		CmdCrawl:   t.crawl,
 		CmdGrant: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			if in.Project != "" {
 				return t.teamGrant(ctx, a, in)
@@ -1184,4 +1185,54 @@ func (t *Tool) setDomain(ctx context.Context, a sitesvc.Actor, in Input) (any, e
 		return nil, err //nolint:wrapcheck // the caller's message
 	}
 	return res, nil
+}
+
+// domains lists every domain with its routing status and the certificate it
+// serves (#3114). With hostname it checks that domain's certificate again, for
+// someone who may manage it, and answers the check.
+func (t *Tool) domains(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
+	if in.Hostname != "" && t.Certificates != nil {
+		d, err := sitecert.Managed(ctx, t.Service, a, in.Hostname)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the caller's message
+		}
+		return t.Certificates.CheckAgain(ctx, d.Hostname) //nolint:wrapcheck // the caller's message
+	}
+	list, err := t.Service.Store.Domains(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller's message
+	}
+	return map[string]any{"domains": t.certified(ctx, a, t.Routing.Domains(ctx, a.Admin, list))}, nil
+}
+
+// certified adds each domain's certificate where the caller may edit its
+// site: what a name resolves to can be an address inside the network, which
+// is the site's managers' and the administrators' to read, not everyone's
+// who may list hostnames.
+func (t *Tool) certified(ctx context.Context, a sitesvc.Actor, list []site.Domain) []site.Domain {
+	out := t.Certificates.Decorate(ctx, list)
+	if a.Admin {
+		return out
+	}
+	may := map[string]bool{}
+	for i := range out {
+		if out[i].Certificate == nil {
+			continue
+		}
+		id := out[i].SiteID
+		ok, seen := may[id]
+		if !seen {
+			ok = id != "" && t.mayEdit(ctx, a, id)
+			may[id] = ok
+		}
+		if !ok {
+			out[i].Certificate = nil
+		}
+	}
+	return out
+}
+
+func (t *Tool) mayEdit(ctx context.Context, a sitesvc.Actor, siteID string) bool {
+	st, err := t.Service.Store.Get(ctx, siteID)
+	return err == nil && t.Service.MayEdit(ctx, a, st) == nil
 }

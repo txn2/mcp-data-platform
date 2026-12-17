@@ -1158,3 +1158,116 @@ func (s *Store) UseHandoff(ctx context.Context, codeHash string, expires time.Ti
 	}
 	return n == 1, nil
 }
+
+// Certificates reads the certificate state of each named hostname that has
+// been checked (#3114), keyed by hostname.
+func (s *Store) Certificates(ctx context.Context, hosts []string) (map[string]*site.Certificate, error) {
+	out := map[string]*site.Certificate{}
+	if len(hosts) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT hostname, state, issuer, not_after, last_error, addresses, expected, checked_at, requested_at
+		  FROM site_domain_certificates WHERE hostname = ANY($1)`, pq.Array(hosts))
+	if err != nil {
+		return nil, fmt.Errorf("read certificates: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var host string
+		c := &site.Certificate{}
+		var notAfter, requested sql.NullTime
+		if err := rows.Scan(&host, &c.State, &c.Issuer, &notAfter, &c.LastError, pq.Array(&c.Addresses),
+			pq.Array(&c.Expected), &c.CheckedAt, &requested); err != nil {
+			return nil, fmt.Errorf("read certificates: %w", err)
+		}
+		c.NotAfter, c.RequestedAt = timeOrNil(notAfter), timeOrNil(requested)
+		out[host] = c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read certificates: %w", err)
+	}
+	return out, nil
+}
+
+// timeOrNil is t's time, nil when it is null.
+func timeOrNil(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	v := t.Time
+	return &v
+}
+
+// PutCertificate records a check of host. A new expiry clears the notice
+// last sent, so a renewed certificate is warned about again when it nears
+// its own. A domain removed meanwhile records nothing.
+func (s *Store) PutCertificate(ctx context.Context, host string, c site.Certificate) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO site_domain_certificates (hostname, state, issuer, not_after, last_error, addresses, expected, checked_at, requested_at)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 WHERE EXISTS (SELECT 1 FROM site_domains WHERE hostname = $1)
+		ON CONFLICT (hostname) DO UPDATE SET
+		       state = EXCLUDED.state, issuer = EXCLUDED.issuer, not_after = EXCLUDED.not_after,
+		       last_error = EXCLUDED.last_error, addresses = EXCLUDED.addresses, expected = EXCLUDED.expected,
+		       checked_at = EXCLUDED.checked_at,
+		       requested_at = COALESCE(EXCLUDED.requested_at, site_domain_certificates.requested_at),
+		       warned_days = CASE WHEN site_domain_certificates.not_after IS NOT DISTINCT FROM EXCLUDED.not_after
+		                          THEN site_domain_certificates.warned_days END`,
+		host, c.State, c.Issuer, c.NotAfter, c.LastError, pq.Array(nonNilStrings(c.Addresses)),
+		pq.Array(nonNilStrings(c.Expected)), c.CheckedAt, c.RequestedAt)
+	if err != nil {
+		return fmt.Errorf("record certificate: %w", err)
+	}
+	return nil
+}
+
+// nonNilStrings is s, or an empty list for nil: the columns are NOT NULL.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// DueCertificates is up to limit hostnames whose certificate was last read
+// before cutoff, or never, the longest waiting first.
+func (s *Store) DueCertificates(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT d.hostname FROM site_domains d
+		  LEFT JOIN site_domain_certificates c ON c.hostname = d.hostname
+		 WHERE c.checked_at IS NULL OR c.checked_at < $1
+		 ORDER BY c.checked_at NULLS FIRST, d.hostname LIMIT $2`, cutoff, limit)
+	if err != nil {
+		return nil, fmt.Errorf("due certificates: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, fmt.Errorf("due certificates: %w", err)
+		}
+		out = append(out, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("due certificates: %w", err)
+	}
+	return out, nil
+}
+
+// ClaimCertificateWarning records that the notice for days before expiry was
+// sent for host's certificate expiring at notAfter, true only for the one
+// caller that records it: a notice is sent once, by one replica.
+func (s *Store) ClaimCertificateWarning(ctx context.Context, host string, notAfter time.Time, days int) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE site_domain_certificates SET warned_days = $3
+		 WHERE hostname = $1 AND not_after = $2 AND (warned_days IS NULL OR warned_days > $3)`, host, notAfter, days)
+	if err != nil {
+		return false, fmt.Errorf("claim certificate warning: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("claim certificate warning: %w", err)
+	}
+	return n == 1, nil
+}

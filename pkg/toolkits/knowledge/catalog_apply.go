@@ -256,7 +256,7 @@ func (t *Toolkit) applyResult(ctx context.Context, cs Changeset, ref catalog.Ref
 	}
 	if ref.Kind != "" {
 		if meta, err := t.curator.metadata(ctx, ref); err == nil {
-			result["resulting_state"] = metadataToMap(meta)
+			result["resulting_state"] = t.curator.resultingState(ctx, ref, meta, written.changes)
 		}
 	}
 	if len(written.created) > 0 {

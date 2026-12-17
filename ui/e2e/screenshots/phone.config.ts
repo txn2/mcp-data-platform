@@ -46,7 +46,11 @@ export default defineConfig({
     // default :8080 (the acceptance runner's stack) that answered 401, which
     // signs the portal out as "Your session has expired" and read as a page
     // with no navigation (#2857). Here it fails as it does with no platform.
-    command: `VITE_API_TARGET=http://127.0.0.1:9 VITE_MSW=true npm run dev -- --port ${PORT}`,
+    // dev:e2e starts Vite with V8's fast API calls off: Node 26 aborted the
+    // server mid-suite ("Lazy deopt after a fast API call with return value
+    // is unsupported", in Buffer.byteLength sending a 3.5 MB module), and every
+    // page after it failed to connect.
+    command: `VITE_API_TARGET=http://127.0.0.1:9 VITE_MSW=true npm run dev:e2e -- --port ${PORT}`,
     port: PORT,
     reuseExistingServer: true,
     timeout: 60_000,

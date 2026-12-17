@@ -42,6 +42,9 @@ type Body struct {
 	Size     string   `json:"size" example:"phone"`
 	Sizes    []string `json:"sizes,omitempty"`
 	FullPage bool     `json:"full_page"`
+	// AllowWrites runs the page's writes to its own application endpoints
+	// as the caller, on the site's default environment only (#3113).
+	AllowWrites bool `json:"allow_writes,omitempty"`
 	// Look is the color scheme, the clip, the picture's width and format,
 	// and the steps taken on the page first (#3029).
 	sitecapture.Look
@@ -141,7 +144,7 @@ func (d Deps) removeAccount(w http.ResponseWriter, r *http.Request) {
 // capture handles POST /api/v1/portal/sites/{site}/environments/{name}/capture.
 //
 // @Summary      Capture a page of a site environment
-// @Description  Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page's application endpoints run with every write refused, and a form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.
+// @Description  Draws a page as the caller sees it and returns its picture, with the files that did not load and whether the page is wider than the screen. size is phone (390 px), tablet (820 px) or desktop (1280 px, the default); sizes, in its place, draws the page once at each size listed; width (320 to 2560) and height (480 to 2000, default 800), in place of both, draw it at a screen of that many CSS pixels. full_page captures the whole page: one longer than 5000 px comes as several pictures in pictures, at most 20 in all, each with the y it starts at, and it is refused with clip or clip_selector. An environment that signs people in through its application is drawn as the account the caller confirmed there (capture-account), while it is signed in, and is refused otherwise with the address to sign in at. color_scheme draws it light or dark; clip_selector or clip crops the picture to an element or a region; output_width, format (png, jpeg, webp) and quality set the picture; steps (at most 10 of fill, click and wait_for) are taken on the page before the picture, and a fill's text is never stored or logged. A step or clip_selector that matches nothing is refused naming it. keep_scroll draws the screen where the steps leave the page, and scroll_y is always where they left it. loaded lists every file the page loaded with its status and the file each image chose, query values and reference tokens left out. accessibility runs the accessibility rules on the page as drawn and lists what they find, at most 100 problems with totals by impact. The page is loaded at the environment's own address, which drawn_at gives (empty for an environment with no address); a page still busy after 45 seconds is drawn as it stood, with settled false. The page's application endpoints run with every write refused unless allow_writes is set on the site's default environment, dev: then its writes to its own application's endpoints run as the caller and writes lists each with its method, endpoint and status. A form's page or an endpoint read at the platform's own address is loaded the same way, as no one; every other platform route is listed in failed with the reason it was not loaded. A caller may capture 10 pages a minute.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
@@ -168,6 +171,7 @@ func (d Deps) capture(w http.ResponseWriter, r *http.Request) {
 	}
 	got, err := d.Capturer.Capture(r.Context(), actor, sitecapture.Request{
 		Site: r.PathValue("site"), Environment: r.PathValue("name"), Path: in.Path, Size: in.Size, Sizes: in.Sizes, FullPage: in.FullPage, Look: in.Look,
+		AllowWrites: in.AllowWrites,
 	})
 	if err != nil {
 		d.Fail(w, r, err)

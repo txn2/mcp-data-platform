@@ -801,7 +801,7 @@ const (
 func predeclared(host *hostState) starlark.StringDict {
 	minted := scripttoken.Recorded(&host.opts.OnCall)
 	clock := host.clock()
-	tokens := scripttoken.Host{Ctx: host.ctx, Testing: host.opts.Test != nil, Replay: host.opts.Caller, Live: host.opts.Tokens, Record: host.opts.OnCall, Minted: minted.Add}
+	tokens := scripttoken.Host{Ctx: host.ctx, Testing: host.opts.Test != nil, Replay: host.opts.Caller, Live: host.opts.Tokens, Record: host.opts.OnCall, Minted: minted.Add, RefuseWrites: host.opts.Writes == WritesRefused}
 	scans := scriptscan.Host{Ctx: host.ctx, Testing: host.opts.Test != nil, Calls: host.opts.Caller, Scanner: host.opts.Scanner, Record: host.opts.OnCall}
 	env := starlark.StringDict{
 		platformName: &starlarkstruct.Module{
@@ -826,9 +826,6 @@ func predeclared(host *hostState) starlark.StringDict {
 				"sleep":            starlark.NewBuiltin(scriptpace.SleepCapability, host.guarded(clock.Sleep)),
 				"notify":           starlark.NewBuiltin(CapabilityNotify, host.guarded(host.notify)),
 				"publish":          starlark.NewBuiltin(CapabilityPublish, host.guarded(host.publish)),
-				"mint_token":       starlark.NewBuiltin(scripttoken.CapabilityMint, host.guarded(tokens.Mint)),
-				"verify_token":     starlark.NewBuiltin(scripttoken.CapabilityVerify, host.guarded(tokens.Verify)),
-				"decrypt":          starlark.NewBuiltin(scripttoken.CapabilityDecrypt, host.guarded(tokens.Decrypt)),
 				"read_resource":    starlark.NewBuiltin(scriptres.CapabilityRead, host.guarded(scriptres.Read(host.invokeRaw))),
 				"scan":             starlark.NewBuiltin(scriptscan.Capability, host.guarded(scans.Scan)),
 				"allow":            starlark.NewBuiltin(scriptdecide.CapabilityAllow, scriptdecide.Allow),
@@ -851,6 +848,8 @@ func predeclared(host *hostState) starlark.StringDict {
 		TestingName:       scriptdialect.TestOnly(TestingName),
 		AssertName:        scriptdialect.TestOnly(AssertName),
 	}
+	platform, _ := env[platformName].(*starlarkstruct.Module) // built just above
+	maps.Copy(platform.Members, tokens.Members(host.guarded)) // tokens, decrypt and secrets (#3116)
 	if host.opts.Test != nil {
 		maps.Copy(env, host.opts.Test.Env)
 	}

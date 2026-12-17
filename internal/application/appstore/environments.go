@@ -337,6 +337,38 @@ func (s *Store) ForScript(ctx context.Context, scriptID, env string) (*appenv.Sc
 	return out, nil
 }
 
+// EnvironmentsOf is every environment of the application holding scriptID,
+// first to last, each with the version its release pins of the script, 0 for
+// none (#3105). A script no application holds has none.
+func (s *Store) EnvironmentsOf(ctx context.Context, scriptID string) ([]appenv.Script, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT e.name, COALESCE(e.released_only, false), COALESCE(pin.version, 0),
+		       e.position = MAX(e.position) OVER ()
+		  FROM application_parts p
+		  JOIN application_environments e ON e.application_id = p.application_id
+		  LEFT JOIN application_release_pins pin
+		    ON pin.application_id = p.application_id AND pin.number = e.release
+		   AND pin.kind = 'script' AND pin.part_id = p.part_id
+		 WHERE p.kind = 'script' AND p.part_id = $1
+		 ORDER BY e.position`, scriptID)
+	if err != nil {
+		return nil, fmt.Errorf("list script environments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []appenv.Script{}
+	for rows.Next() {
+		e := appenv.Script{OK: true}
+		if err := rows.Scan(&e.Environment, &e.ReleasedOnly, &e.Version, &e.Last); err != nil {
+			return nil, fmt.Errorf("read script environment: %w", err)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list script environments: %w", err)
+	}
+	return out, nil
+}
+
 // ForApplication resolves env ("" for the last, appenv.First for the first)
 // of an application, with its variables over the defaults, for a draft of a
 // script that is not yet its part (#3068).

@@ -50,6 +50,9 @@ type Host struct {
 	// Minted is told each token a run's mint issued, nil when nothing keeps
 	// them: the run's recording replaces it in every later call (#2558).
 	Minted func(token string)
+	// RefuseWrites is a draft that may write nothing: platform.secret_put
+	// and platform.secret_delete are refused (#3116).
+	RefuseWrites bool
 }
 
 // Mint is platform.mint_token(claims, ttl, secret, endpoints=None,
@@ -162,12 +165,17 @@ func (h Host) call(tool string, args map[string]any) (map[string]any, error) {
 // recordedArgs is a call's arguments as a recording keeps them: a verify's
 // token replaced by RecordedToken.
 func recordedArgs(tool string, args map[string]any) map[string]any {
-	if tool != CapabilityVerify {
+	key, stand := keyToken, RecordedToken
+	switch tool {
+	case CapabilityVerify:
+	case CapabilitySecretPut:
+		key, stand = keySecretValue, RecordedSecret
+	default:
 		return args
 	}
 	kept := maps.Clone(args)
-	if _, ok := kept[keyToken]; ok {
-		kept[keyToken] = RecordedToken
+	if _, ok := kept[key]; ok {
+		kept[key] = stand
 	}
 	return kept
 }

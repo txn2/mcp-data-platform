@@ -1,0 +1,3 @@
+# internal/secretset/
+
+**`internal/secretset/`**: The one write-only setter by which someone who is not an administrator stores a secret (#3116, #3129): an application's script storing a value a person entered (platform.secret_put) and the person an administrator named setting a mailbox's password. It checks the value (non-empty, at most 64 KiB, UTF-8 without NUL), hands it to a Target that seals it with the platform's rest key set, answers a Receipt (set, set_by, set_at) and writes one audit row naming the target's kind and name, never the value. A new surface that stores a secret for a non-administrator goes through it rather than writing its own.

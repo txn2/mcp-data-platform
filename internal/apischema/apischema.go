@@ -108,6 +108,26 @@ const selectSchemaProperty = `
       "description": "Optional JMESPath expression (jmespath.org), at most 4096 characters, applied on the server to the parsed response before anything is returned, cut or exported, so only the fields you name come back: \"entries[].{name: name, type: \\\".tag\\\", size: size}\". A name with characters other than letters, digits and _ is written in double quotes, text in single quotes ('open'), and a JSON value in backticks. With paginate it is applied to each page's whole body before the pages are merged, and must give a list. It applies to a 2xx JSON answer, or one read as an XML tree; any other body is an error, and an answer that is not a 2xx is returned as it is. An expression that does not parse is refused with nothing sent. A field no object of the response has is named in select_note, with the closest key it does have."
     },`
 
+// hostSchemaProperty is the `host` parameter api_invoke_endpoint and
+// api_export take (#3130).
+const hostSchemaProperty = `
+    "host": {
+      "type": "string",
+      "description": "Optional: one of the connection's additional hosts (list_connections shows them) to send the call to, with its authentication. Empty sends it to the base URL's host. A path written as a whole URL names its host instead. Any other host is refused."
+    },`
+
+// findSchemaProperties are the `find` and `pattern` parameters of
+// api_invoke_endpoint (#3118).
+const findSchemaProperties = `
+    "find": {
+      "type": "string",
+      "description": "Optional text to search the response for, matched exactly. It is applied after select and before the answer is cut, so a match deep inside one long field is found: every string of the response, each number and boolean as written, or a body that is text as one field. The answer then returns matches instead of the body: each with path (the field's JSONPath), offset (in characters), match, and context (up to 300 characters around it); at most 50, with matches_total and matches_note when there are more; no match is matches: []. Send find or pattern, not both."
+    },
+    "pattern": {
+      "type": "string",
+      "description": "Optional RE2 regular expression to search the response for, answered the same way as find. A pattern that does not compile, or matches empty text, is refused with nothing sent."
+    },`
+
 // Export is the JSON Schema for the api_export tool
 // input. Mirrors Invoke for connection/method/path/
 // query/headers/body and adds the portal-asset metadata fields
@@ -132,7 +152,7 @@ var Export = json.RawMessage(`{
       "type": "object",
       "description": "Values for the {placeholder} holes in the resolved operation's path template, e.g. {\"id\": \"123\"} for /v1/users/{id}. One segment may carry more than one placeholder or mix a placeholder with literal text (/points/{latitude},{longitude}, /files/{name}.json); name each placeholder separately. Only valid with operation_id. Every template placeholder must have a value; each value is URL-escaped in place.",
       "additionalProperties": {"type": "string"}
-    },
+    },` + hostSchemaProperty + `
     "spec": {
       "type": "string",
       "description": "Optional component spec name, used only with operation_id to disambiguate when the same operation_id is defined by more than one spec in the connection's catalog."
@@ -144,7 +164,7 @@ var Export = json.RawMessage(`{
     },
     "path": {
       "type": "string",
-      "description": "Request path joined to the connection's base URL. Required unless operation_id is supplied. Must start with \"/\"."
+      "description": "Request path joined to the connection's base URL. Required unless operation_id is supplied. Must start with \"/\", or be a whole https URL on one of the connection's hosts (list_connections shows them), whose path starts with the base URL's path."
     },
     "query_params": {
       "type": "object",
@@ -215,7 +235,7 @@ var Invoke = json.RawMessage(`{
       "type": "object",
       "description": "Values for the {placeholder} holes in the resolved operation's path template, e.g. {\"id\": \"123\"} for /v1/users/{id}. One segment may carry more than one placeholder or mix a placeholder with literal text (/points/{latitude},{longitude}, /files/{name}.json); name each placeholder separately. Only valid with operation_id. Every template placeholder must have a value; each value is URL-escaped in place.",
       "additionalProperties": {"type": "string"}
-    },
+    },` + hostSchemaProperty + `
     "spec": {
       "type": "string",
       "description": "Optional component spec name, used only with operation_id to disambiguate when the same operation_id is defined by more than one spec in the connection's catalog. The ambiguity error names the candidate specs."
@@ -227,7 +247,7 @@ var Invoke = json.RawMessage(`{
     },
     "path": {
       "type": "string",
-      "description": "Request path joined to the connection's base URL. Examples: \"/v1/users/123\", \"/api/items\". Required unless operation_id is supplied. Must start with \"/\". When you use method+path you substitute any path parameters yourself."
+      "description": "Request path joined to the connection's base URL. Examples: \"/v1/users/123\", \"/api/items\". Required unless operation_id is supplied. Must start with \"/\", or be a whole https URL on one of the connection's hosts (list_connections shows them), whose path starts with the base URL's path. When you use method+path you substitute any path parameters yourself."
     },
     "query_params": {
       "type": "object",
@@ -252,6 +272,6 @@ var Invoke = json.RawMessage(`{
       "minimum": 1,
       "maximum": 600,
       "description": "Optional per-call timeout override in seconds. Capped to 600 (10 minutes). Defaults to the connection's call_timeout."
-    },` + selectSchemaProperty + paginateSchemaProperty + `
+    },` + selectSchemaProperty + findSchemaProperties + paginateSchemaProperty + `
   }
 }`)

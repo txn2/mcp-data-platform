@@ -4,6 +4,8 @@ import { useAuthStore } from "@/stores/auth";
 
 const account = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock("@/api/admin/hooks", () => ({ useAccount: () => account }));
+// The Mailbox password cards read their own route (#3129); none here.
+vi.mock("./MailboxPasswordCards", () => ({ MailboxPasswordCards: () => null }));
 
 import { ProfilePage } from "./ProfilePage";
 

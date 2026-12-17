@@ -22,6 +22,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/bodyfind"
 	"github.com/txn2/mcp-data-platform/internal/bodyselect"
 	"github.com/txn2/mcp-data-platform/internal/inprocess"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -154,6 +155,10 @@ type invokeRequest struct {
 	// answer, or to each page of a walk (#3014): body is then what it gives,
 	// and selected_bytes its size.
 	Select string `json:"select,omitempty"`
+	// Find (literal text) or Pattern (an RE2 expression) searches what
+	// select returned (#3118): matches then take the body's place.
+	Find    string `json:"find,omitempty"`
+	Pattern string `json:"pattern,omitempty"`
 }
 
 // errorEnvelope matches the JSON body the apigateway toolkit emits
@@ -174,7 +179,7 @@ type errorEnvelope struct {
 // @Description
 // @Description  The body is returned whole. This route is never held to the context budget an MCP client's tool results are fitted to (`tools.result_budget`); the only size limit it meets is the connection's `max_response_bytes`, and a response past it fails with 413 rather than arriving cut.
 // @Description
-// @Description  `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made.
+// @Description  `select` is a JMESPath expression applied to the parsed body of a 2xx answer: `body` is then what it gives, `body_bytes` the size read and `selected_bytes` the size kept. A field the expression reads that no object of the response has is named in `select_note`, with the closest key the response does have; the note names keys, never values. An expression that does not parse answers 400 with nothing sent upstream; one the response does not take answers 400 after the request was made. `find` (text) or `pattern` (RE2) searches what select returned: `matches` then take the body's place, each with `path`, `offset`, `match` and up to 300 characters of `context`, at most 50, with `matches_total` and `matches_note` when there are more. Both at once, or a pattern that does not compile or matches empty text, answers 400 with nothing sent.
 // @Description
 // @Description  A `connection` key in the body is ignored; the connection is taken from the URL. `operation_id`, `path_params`, `spec` and `decode` are MCP-tool parameters and are not bound on this route.
 // @Description
@@ -185,7 +190,7 @@ type errorEnvelope struct {
 // @Param        connection  path  string         true  "Name of the configured upstream connection"
 // @Param        body        body  invokeRequest  true  "Request to forward upstream"
 // @Success      200  {object}  apigateway.InvokeOutput  "The platform performed the call; the upstream's status is in the body"
-// @Failure      400  {object}  errorEnvelope  "Request failed validation, or select could not be applied"
+// @Failure      400  {object}  errorEnvelope  "Request failed validation, or select or find could not be applied"
 // @Failure      401  {object}  errorEnvelope  "No credential, or the credential was rejected"
 // @Failure      403  {object}  errorEnvelope  "Persona or route policy denied the call"
 // @Failure      404  {object}  errorEnvelope  "The named connection is not registered"
@@ -249,14 +254,14 @@ func (h *handler) invoke(w http.ResponseWriter, r *http.Request) {
 // @Description
 // @Description  Forwarded upstream headers: Content-Length, Content-Encoding, Content-Range, Cache-Control, ETag, Last-Modified. Content-Type and Content-Disposition are derived by the platform's content contract rather than passed through, and a response with no upstream Cache-Control is served `private`.
 // @Description
-// @Description  `paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select` is refused too: the body is not read here.
+// @Description  `paginate` is refused on this route: a walk merges JSON pages and there is nothing to merge in a byte stream. `select`, `find` and `pattern` are refused too: the body is not read here.
 // @Tags         Gateway
 // @Accept       json
 // @Produce      octet-stream
 // @Param        connection  path  string         true  "Name of the configured upstream connection"
 // @Param        body        body  invokeRequest  true  "Request to forward upstream"
 // @Success      200  {file}  binary  "The upstream body, streamed; the status line is the upstream's own"
-// @Failure      400  {object}  errorEnvelope  "Request failed validation, or paginate or select was set"
+// @Failure      400  {object}  errorEnvelope  "Request failed validation, or paginate, select, find or pattern was set"
 // @Failure      401  {object}  errorEnvelope  "No credential, or the credential was rejected"
 // @Failure      403  {object}  errorEnvelope  "Persona or route policy denied the call"
 // @Failure      404  {object}  errorEnvelope  "The named connection is not registered"
@@ -415,6 +420,12 @@ func buildInvokeArgs(connection string, req *invokeRequest) map[string]any {
 	if req.Select != "" {
 		args["select"] = req.Select
 	}
+	if req.Find != "" {
+		args["find"] = req.Find
+	}
+	if req.Pattern != "" {
+		args["pattern"] = req.Pattern
+	}
 	return args
 }
 
@@ -553,9 +564,9 @@ func classifyToolError(payload string) (status int, message string) {
 		msg = env.Error
 	}
 	lower := strings.ToLower(msg)
-	// A select error repeats the caller's expression, whose words say nothing
-	// about what went wrong.
-	if strings.Contains(msg, bodyselect.ErrorPrefix) {
+	// A select or find error repeats the caller's expression, whose words
+	// say nothing about what went wrong.
+	if strings.Contains(msg, bodyselect.ErrorPrefix) || strings.HasPrefix(msg, bodyfind.ErrorPrefix) {
 		return http.StatusBadRequest, msg
 	}
 	if status, ok := classifyMemoryRejection(lower); ok {

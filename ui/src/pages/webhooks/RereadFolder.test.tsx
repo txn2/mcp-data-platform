@@ -120,4 +120,9 @@ describe("the latest re-read", () => {
     const { container } = render(<RereadCard />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("shows nothing for a mailbox source that answers reread: null (#3122)", () => {
+    const { container } = render(<RereadCard reread={null} />);
+    expect(container).toBeEmptyDOMElement();
+  });
 });

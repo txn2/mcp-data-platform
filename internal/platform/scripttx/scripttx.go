@@ -58,7 +58,7 @@ var OutsideEffects = map[string]bool{
 	"platform.call": true, "platform.query": true, "platform.execute": true, CapabilityBatch: true,
 	CapabilityQueryIter: true, CapabilityCopyIn: true, CapabilityCopyOut: true, CapabilityMaintain: true,
 	"platform.export": true, "platform.publish_data": true, "platform.notify": true, "platform.publish": true,
-	"platform.save_state": true, "platform.mint_token": true,
+	"platform.save_state": true, "platform.mint_token": true, "platform.secret_put": true, "platform.secret_delete": true,
 }
 
 // Host is the two members as a run binds them. One Host serves one run and

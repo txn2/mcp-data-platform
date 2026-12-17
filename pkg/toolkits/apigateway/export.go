@@ -240,6 +240,7 @@ type exportInput struct {
 	OperationID      string            `json:"operation_id,omitempty"`
 	Spec             string            `json:"spec,omitempty"`
 	PathParams       map[string]string `json:"path_params,omitempty"`
+	Host             string            `json:"host,omitempty"`
 	Query            map[string]any    `json:"query_params"`
 	Headers          map[string]string `json:"headers"`
 	Body             any               `json:"body"`
@@ -393,6 +394,10 @@ func (t *Toolkit) handleExport(ctx context.Context, _ *mcp.CallToolRequest, in e
 	}.resolve(c)
 	if addrErr != nil {
 		return toolkit.ErrorResult(addrErr.Error()), nil, nil
+	}
+	var hostErr error
+	if in.Host, endpointPath, hostErr = c.cfg.hosts().Resolve(in.Host, endpointPath); hostErr != nil {
+		return toolkit.ErrorResult(hostErr.Error()), nil, nil
 	}
 	in.Method, in.Path = method, endpointPath
 	ctx = withOperation(ctx, c, InvokeInput{Method: method, Path: endpointPath}, in.OperationID)
@@ -1022,6 +1027,7 @@ func exportInvokeInput(in exportInput) InvokeInput {
 		Connection:     in.Connection,
 		Method:         in.Method,
 		Path:           in.Path,
+		Host:           in.Host,
 		Query:          in.Query,
 		Headers:        in.Headers,
 		Body:           in.Body,

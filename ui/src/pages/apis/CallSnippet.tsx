@@ -137,6 +137,19 @@ export function curlSnippet(origin: string, connection: string, detail: APIOpera
   ].join("\n");
 }
 
+// onHost is the base URL with its host replaced by the operation's own, when
+// the catalog sends it to one of the connection's additional hosts (#3130).
+export function onHost(baseURL: string | undefined, host: string | undefined): string {
+  if (!baseURL || !host) return baseURL ?? "";
+  try {
+    const u = new URL(baseURL);
+    u.hostname = host.includes(":") ? `[${host}]` : host;
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return baseURL;
+  }
+}
+
 interface CallSnippetProps {
   connection: string;
   baseURL?: string;
@@ -177,7 +190,7 @@ export function CallSnippet({ connection, baseURL, detail, origin }: CallSnippet
       <p className="text-[11px] text-muted-foreground">
         The gateway performs{" "}
         <code className="font-mono">
-          {detail.method} {baseURL ?? ""}
+          {detail.method} {onHost(baseURL, detail.host)}
           {detail.path}
         </code>{" "}
         with the connection's own credential, which never leaves the platform.

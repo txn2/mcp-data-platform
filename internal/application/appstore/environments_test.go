@@ -205,3 +205,33 @@ func TestEnvironmentReadFailures(t *testing.T) {
 	require.ErrorContains(t, s.SetEnvironmentRelease(ctx, "app_1", application.Move{Environment: "prod", Number: 1, Expect: 0, By: "a"}), "make release current")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+// EnvironmentsOf lists a part's environments first to last with each pin
+// (#3105), and reports a failed read.
+func TestEnvironmentsOf(t *testing.T) {
+	s, mock := newMock(t)
+	ctx := context.Background()
+	mock.ExpectQuery("FROM application_parts p").WithArgs("s1").WillReturnRows(
+		sqlmock.NewRows([]string{"name", "released_only", "version", "last"}).AddRow("dev", false, 3, false).AddRow("prod", true, 0, true))
+	got, err := s.EnvironmentsOf(ctx, "s1")
+	require.NoError(t, err)
+	assert.Equal(t, []appenv.Script{
+		{OK: true, Environment: "dev", Version: 3},
+		{OK: true, Environment: "prod", ReleasedOnly: true, Last: true},
+	}, got)
+
+	mock.ExpectQuery("FROM application_parts p").WillReturnRows(sqlmock.NewRows([]string{"name", "released_only", "version", "last"}))
+	got, err = s.EnvironmentsOf(ctx, "s2")
+	require.NoError(t, err)
+	assert.Equal(t, []appenv.Script{}, got)
+
+	mock.ExpectQuery("FROM application_parts p").WillReturnError(errDown)
+	_, err = s.EnvironmentsOf(ctx, "s1")
+	require.ErrorIs(t, err, errDown)
+
+	mock.ExpectQuery("FROM application_parts p").WillReturnRows(
+		sqlmock.NewRows([]string{"name", "released_only", "version", "last"}).AddRow("dev", false, "x", false))
+	_, err = s.EnvironmentsOf(ctx, "s1")
+	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

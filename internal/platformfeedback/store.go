@@ -50,7 +50,11 @@ type Item struct {
 	// StatusReason why a declined one was declined.
 	StatusRelease string `json:"status_release,omitempty"`
 	StatusReason  string `json:"status_reason,omitempty"`
-	ReportCount   int    `json:"report_count"`
+	// StatusChangedBy and StatusChangedAt are who last set the status and
+	// when (#3109); empty on a post nobody has moved.
+	StatusChangedBy string     `json:"status_changed_by,omitempty"`
+	StatusChangedAt *time.Time `json:"status_changed_at,omitempty"`
+	ReportCount     int        `json:"report_count"`
 	// Personas and Sessions are how many distinct personas and sessions
 	// reported the post (#2885): how widely it is wanted.
 	Personas       int       `json:"personas"`
@@ -211,7 +215,8 @@ type ListFilter struct {
 // platform_feedback f with its per-post report counts r.
 const itemColumns = `f.id, f.kind, f.trying_to, f.blocked_by, f.tool, f.suggestion, f.observed, f.proposal, f.benefit,
 		       f.benefit_kind, f.status, f.status_release, f.status_reason, f.report_count,
-		       COALESCE(r.personas, 0), COALESCE(r.sessions, 0), f.created_at, f.last_reported_at`
+		       COALESCE(r.personas, 0), COALESCE(r.sessions, 0), f.created_at, f.last_reported_at,
+		       f.status_changed_by, f.status_changed_at`
 
 // reportCounts joins each post's distinct personas and sessions.
 const reportCounts = `LEFT JOIN (SELECT feedback_id, COUNT(DISTINCT persona) AS personas,
@@ -226,7 +231,7 @@ func scanItem(row rowScanner, it *Item, extra ...any) error {
 	dest := append([]any{
 		&it.ID, &it.Kind, &it.TryingTo, &it.BlockedBy, &it.Tool, &it.Suggestion, &it.Observed,
 		&it.Proposal, &it.Benefit, &it.BenefitKind, &it.Status, &it.StatusRelease, &it.StatusReason, &it.ReportCount,
-		&it.Personas, &it.Sessions, &it.CreatedAt, &it.LastReportedAt,
+		&it.Personas, &it.Sessions, &it.CreatedAt, &it.LastReportedAt, &it.StatusChangedBy, &it.StatusChangedAt,
 	}, extra...)
 	return row.Scan(dest...) //nolint:wrapcheck // callers name the read
 }

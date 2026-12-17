@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { CatalogEmbeddingHealthBanner } from "./badges";
 import { SpecList } from "./SpecList";
 import { SpecModal } from "./SpecModal";
+import { useFormInView } from "@/lib/useFormInView";
 
 // refreshOutcome says what a refresh found (#2483): nothing new, a change
 // applied, or one waiting for review in the spec's Changes.
@@ -37,6 +38,8 @@ export function SpecsManager({ catalogID, isReadOnly }: { catalogID: string; isR
   const [refreshCounter, setRefreshCounter] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const specOpen = adding || editing !== null;
+  const specFormRef = useFormInView(specOpen, { scroll: false });
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -236,20 +239,22 @@ export function SpecsManager({ catalogID, isReadOnly }: { catalogID: string; isR
         />
       </div>
 
-      {(adding || editing) && (
-        <SpecModal
-          catalogID={catalogID}
-          existingSpecName={editing ?? undefined}
-          onClose={() => {
-            setAdding(false);
-            setEditing(null);
-          }}
-          onSaved={() => {
-            setAdding(false);
-            setEditing(null);
-            setRefreshCounter((n) => n + 1);
-          }}
-        />
+      {specOpen && (
+        <div ref={specFormRef}>
+          <SpecModal
+            catalogID={catalogID}
+            existingSpecName={editing ?? undefined}
+            onClose={() => {
+              setAdding(false);
+              setEditing(null);
+            }}
+            onSaved={() => {
+              setAdding(false);
+              setEditing(null);
+              setRefreshCounter((n) => n + 1);
+            }}
+          />
+        </div>
       )}
 
       <ConfirmDialog

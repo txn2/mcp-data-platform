@@ -171,3 +171,24 @@ func TestBackToPage_LeavesOtherAnswers(t *testing.T) {
 	assert.Equal(t, f, BackToPage(f, "https://a.example", "https://t.render.invalid"))
 	assert.Equal(t, f, BackToPage(f, "", "x"))
 }
+
+// TestAsPage_TheEnvironmentsOwnHost holds #3126: a page loaded at its
+// environment's host over https sends that origin, which is put back to the
+// environment's own (an http one in a dev deployment); another host keeps its
+// own, and the renderer's own host is still the environment's.
+func TestAsPage_TheEnvironmentsOwnHost(t *testing.T) {
+	origin := "http://shop--dev.pages.example:8080"
+	sent := func(o string) string { return AsPage(http.Header{"Origin": {o}}, origin).Get("Origin") }
+	assert.Equal(t, origin, sent("https://shop--dev.pages.example:8080"))
+	assert.Equal(t, origin, sent("https://t-1.render.invalid"))
+	assert.Equal(t, "https://other.example", sent("https://other.example"))
+	assert.Equal(t, "null", sent("null"))
+	assert.Equal(t, "https://shop--dev.pages.example", AsPage(http.Header{"Origin": {"https://shop--dev.pages.example"}}, "").Get("Origin"))
+}
+
+func TestPageHost(t *testing.T) {
+	assert.Equal(t, "shop.example.com:8443", pageHost("http://shop.example.com:8443", "platform.example.com"))
+	assert.Empty(t, pageHost("https://PLATFORM.example.com", "platform.example.com"))
+	assert.Empty(t, pageHost("", "platform.example.com"))
+	assert.Empty(t, pageHost("%zz", "platform.example.com"))
+}

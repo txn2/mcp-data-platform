@@ -105,23 +105,25 @@ func (t *Toolkit) handleCapture(ctx context.Context, input manageAssetInput) (*m
 	if input.Slide != nil {
 		req.Slide, req.All = input.Slide.n, input.Slide.all
 	}
-	got, err := assetcapture.Default().Capture(ctx, req)
-	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
+	got, filed, refusal := assetcapture.Filing{Lander: t.exportLander, Asset: asset.Name}.Capture(ctx, assetcapture.Default(), req, input.Resource)
+	if refusal != "" {
+		return toolkit.ErrorResult(refusal), nil, nil
 	}
-	return captureResult(asset.ID, got), nil, nil
+	return captureResult(captured{AssetID: asset.ID, Result: got, Resource: filed}), nil, nil
 }
 
 // captured is what capture answers beside its pictures.
 type captured struct {
 	AssetID string `json:"asset_id"`
 	*assetcapture.Result
+	// Resource is where the picture was filed, with resource (#3131).
+	Resource *toolkit.ResourceLanding `json:"resource,omitempty"`
 }
 
 // captureResult is the capture's answer: what was found, then each picture.
-func captureResult(assetID string, got *assetcapture.Result) *mcp.CallToolResult {
-	res, _, _ := toolkit.JSONResultTyped(captured{AssetID: assetID, Result: got})
-	for _, p := range got.Pictures {
+func captureResult(out captured) *mcp.CallToolResult {
+	res, _, _ := toolkit.JSONResultTyped(out)
+	for _, p := range out.Pictures {
 		res.Content = append(res.Content, &mcp.ImageContent{Data: p.Image, MIMEType: p.ContentType})
 	}
 	return res

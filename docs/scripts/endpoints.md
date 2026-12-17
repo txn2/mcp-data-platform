@@ -778,7 +778,11 @@ does not hold the script (#3031). On a site environment's own address,
 `/botcheck/challenge` resolves where that address's `/endpoints/` calls run: the
 application environment of the site environment's name. The site's address also
 serves `/botcheck/solver.js`, so a site page loads the solver and fetches its
-challenge from its own origin and needs no `allowed_origins` entry for either. On
+challenge from its own origin and needs no `allowed_origins` entry for either. An
+application's page origin, `<application>.<pages domain>`, serves both too (#3125),
+its challenge resolved where that origin's `/endpoints/` run, the application's
+last environment; a challenge there for another application's endpoint answers 404,
+as for one that does not exist. On
 the platform's address, `PlatformBotCheck.answer(name, {environment: "dev"})`
 fetches the challenge for that environment. A proof-of-work challenge
 is signed, bound to the one endpoint, the environment it was issued for and the

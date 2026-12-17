@@ -162,3 +162,9 @@ func ForRun(ctx context.Context, r Resolver, run *script.Run) (name string, vars
 	}
 	return res.Environment, res.Variables, nil
 }
+
+// Lister lists every environment of the application holding a script, first
+// to last, each with the version its release pins of the script (#3105).
+type Lister interface {
+	EnvironmentsOf(ctx context.Context, scriptID string) ([]Script, error)
+}

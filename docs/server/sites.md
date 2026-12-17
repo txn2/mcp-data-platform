@@ -624,6 +624,29 @@ captures a minute for one person (`sites.captures_per_minute`), drawn one at a t
 capture (`manage_asset action=capture`, #2980) counts against the same ten and waits
 its turn on the same replica.
 
+The page is loaded at the environment's own address (#3126), the main address for
+the main environment and `<site>--<env>` for the others, always over https and still
+served from the platform: `location`, `document.domain` and relative URLs are what a
+visitor there has. The answer's `drawn_at` is the address it was drawn at. An
+environment with no address is drawn at a host of the renderer's own, `drawn_at` is
+empty, and a note says so.
+
+A page is given 45 seconds to settle at each size. A page still busy then, an
+animation or a script that never stops, is drawn as it stands: its animation-frame
+loops are stopped, the picture is taken, `settled` is `false` and a note says so
+(#3112). CSS animations and SVG SMIL animations are paused at their start or end
+before every picture.
+
+On the site's default environment, `dev`, `allow_writes: true` lets the page's
+writes to its own application's endpoints (`/endpoints/<name>` on the page's
+address) run as the person capturing, as their own call there would run, and audited
+as their endpoint call (#3113): a step that clicks a form's save writes the row the
+endpoint writes. `writes` lists each write with its `method`, `endpoint` and
+`status`, never what it sent; it is `[]` without `allow_writes`. Every other write is
+still refused: one to another host, to the platform's address, or to another
+application's endpoint. `allow_writes` on any other environment is refused, and a
+capture drawn as nobody signed in to the platform is refused it too.
+
 A page at the platform's own address loads what a visitor's browser loads there
 (#3074): a form's page (`/forms/<form>`) and a GET or HEAD of an endpoint
 (`/endpoints/...`) are answered in process, with every write refused as above, and
@@ -696,7 +719,12 @@ is the caller's own: it is not stored, logged, kept in the call's audit row or
 repeated in an error. Steps run on a page the caller may already capture, with the
 same refusal of every write, so they reach nothing the capture did not.
 `manage_asset action=capture` takes the same arguments, and `full_page`, for an HTML
-asset, and the portal's Capture takes them as `POST .../capture` does.
+asset, and the portal's Capture takes them as `POST .../capture` does. Its `resource`
+(#3131) files the one picture there, named after the asset with its format's
+extension by default; the same address again writes the file's next version. A
+capture of several pictures (`slide=all`, `full_page`) is refused a resource. From a
+script, a capture with `resource` is a write, so a draft refuses it unless it allows
+writes.
 
 In the portal's **Capture**, **Size** offers **Width**, with a width and an optional
 height; **Also report** asks for the scroll position, the files loaded and the
@@ -1550,6 +1578,43 @@ the gateway answers the redirect.
 A `<site>--<env>` no certificate can be issued for (a two-character site's, #2611)
 is left out.
 
+### Certificates
+
+The platform checks the certificate each domain serves (#3114), so an expiring or
+missing one is seen before visitors see a browser warning. A check is one TLS
+handshake to the domain on port 443 that sends the name and nothing else: no
+request, no credentials. It runs when a domain is added, every 12 hours on one
+replica, and when someone asks with **Check again**. The domain's state is one of:
+
+| State | Shown as | Means |
+|---|---|---|
+| `issued` | Issued, with the issuer and expiry | A certificate that covers the name and verifies |
+| `expiring` | Expires in N days | Within 14 days of expiry |
+| `expired` | Expired | Past its expiry |
+| `not_served` | Not yet served | No certificate for this name: the handshake failed, the certificate is for other names or does not verify, or the name does not resolve. The error says which, and the addresses the name resolves to are shown beside the platform's own when they differ |
+| `private` | Not checked | The name resolves to a private, loopback, link-local or shared address, or is an internal name (`localhost`, `*.internal`, `*.svc.cluster.local`). The platform connects to no such address, so nothing is checked |
+
+A domain never checked shows Waiting for the first check. Only the state, the
+issuer, the expiry, the last error and the addresses are kept, in
+`site_domain_certificates`; a check that cannot reach the name keeps the last issuer
+and expiry beside the new error. The error is one of a fixed set of sentences or the
+server's own TLS alert, and never names the platform's own or its resolver's addresses.
+
+Check again is for whoever can edit the site (an application's domain, an
+administrator). A second one within a minute of the last answers the last result
+with `checked: false` and `next_check_at`, without connecting. Everyone who can see
+the site sees the column on its Domains tab, and Admin > Domains shows it for every
+domain. The addresses a name resolves to can be inside the network, so they are
+shown only to whoever can edit the site and to administrators, and `manage_site
+domains` carries a domain's certificate only to them.
+
+When a site domain's certificate comes within 14 days of expiry, and again at 3
+days, the site's owner and each person given manage on it get one platform
+notification, *A certificate on `<site>` expires in N days*, with the last error and
+a link to the site's domains. Each notice is sent once for a given certificate: a
+renewed one starts over. An application's domain sends none; Admin > Domains shows
+it.
+
 ## manage_site
 
 | Command | What it does |
@@ -1566,9 +1631,9 @@ is left out.
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
 | `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910) |
 | `revoke` | `email`, `persona` or `project` |
-| `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
+| `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists every domain with its [certificate](#certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
-| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
+| `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path`, `size` or `sizes`, `full_page`, `resource`, `allow_writes` (dev only), and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `export` | Files a zip of a release in the caller's library and answers its `reference` and `download_link`: `environment` or `release`, `rendered` (default `true`; `false` for the source), `path`, `filename`. Needs edit access. See [Exporting a release](#exporting-a-release) |
 | `get`, `list`, `releases`, `deployments` | Read; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
@@ -1586,7 +1651,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, and `pictures`, each with its own `image`, when there are several |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, allow_writes?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, `drawn_at`, `settled` and `writes`, and `pictures`, each with its own `image`, when there are several |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/capture-account` | The application account the caller's captures are drawn as (#3006): `{needed, confirmed, email, name, issuer, confirmed_at?, signed_in, address}`, `address` being where to sign in and confirm it |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}/capture-account` | Forgets the account the caller confirmed |
 | `DELETE /api/v1/portal/sites/{site}/environments/{name}` | Removes an environment between dev and prod |
@@ -1595,6 +1660,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/traffic?range=&environment=` | The site's traffic |
 | `POST /api/v1/portal/sites/{site}/domains` | `{hostname, environment, public?, reason?, before?, after?}`. Answers the domain with `status` (`done` or `awaiting_approval`) and `approval?` |
 | `PUT /api/v1/portal/sites/{site}/domains/{hostname}` | `{public, reason?}`: makes one domain public or private. Answers as above |
+| `POST /api/v1/portal/sites/{site}/domains/{hostname}/check` | Checks the domain's [certificate](#certificates) again, for whoever can edit the site. Answers `{hostname, certificate, checked, next_check_at?}`; `checked` is false within a minute of the last check |
 | `PUT /api/v1/portal/sites/{site}/main-environment` | `{environment}`; `""` gives the main address to none. Owner and administrators |
 | `GET /api/v1/portal/sites/{site}/access` | `{owner_email, grants, personas}`: each grant's `email` or `persona`, `level` and `environments`, and every persona a share can name |
 | `PUT /api/v1/portal/sites/{site}/access` | `{email? or persona?, level, environments?, notify?}` |
@@ -1811,6 +1877,14 @@ manage_site command=promote site=cool-site to=prod                             #
 
 `cool-site.<pages_domain>` and `cool-site--prod.<pages_domain>` still ask for a
 sign-in; only `cool-site.example.com` answers anyone.
+
+## Upgrading to v1.188.0 (migration 000315)
+
+Nothing to do. Migration 000315 adds `site_domain_certificates`, empty; the
+domains are checked from start-up, 100 a pass every ten minutes, and each every 12
+hours after. The platform makes outbound TLS handshakes on port 443 to each
+domain's public addresses: a network policy that limits the platform's egress
+needs to allow them for the column to show more than Not yet served.
 
 ## Upgrading to v1.185.0 (migration 000311)
 

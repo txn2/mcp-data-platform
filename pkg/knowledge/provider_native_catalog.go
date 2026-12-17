@@ -76,6 +76,10 @@ type datasetDocument struct {
 	*catalog.Dataset
 	Upstream   []catalog.Hop `json:"upstream"`
 	Downstream []catalog.Hop `json:"downstream"`
+	// UpstreamTotal and DownstreamTotal are how many edges the walk reached
+	// each way; at most maxLineageEdges of them are listed (#3111).
+	UpstreamTotal   int `json:"upstream_total"`
+	DownstreamTotal int `json:"downstream_total"`
 	// QueryAvailability is the query engine's answer for a table: the table to
 	// query, the connection it is reachable on, and the estimated row count.
 	// Nil for a dataset no query engine serves or when the lookup did not
@@ -279,6 +283,9 @@ func retiredNote(r *semantic.RetiredCopy) string {
 // datasetDoc is the document of a dataset. One whose curation was withheld
 // says nothing of its lineage or where it can be queried either.
 func (p *NativeCatalogProvider) datasetDoc(ctx context.Context, d *catalog.Dataset, retired *semantic.RetiredCopy, caller Caller) (*Document, error) {
+	if parts := datasetPartsOf(ctx); !parts.whole() {
+		return p.partialDoc(ctx, d, retired, caller, parts)
+	}
 	content := datasetDocument{Dataset: d, Upstream: []catalog.Hop{}, Downstream: []catalog.Hop{}}
 	if retired == nil || !retired.Withheld {
 		var err error
@@ -302,6 +309,40 @@ func (p *NativeCatalogProvider) datasetDoc(ctx context.Context, d *catalog.Datas
 		doc.Verifiable = &query.Verifiable{URN: d.Reference, QueryTable: a.QueryTable, Connection: a.Connection}
 	}
 	return doc, nil
+}
+
+// partialDoc is the document of only the parts of a dataset a fetch asked for
+// (#3111). Lineage is walked only when it is asked for, and not for a retired
+// entry whose curation was withheld; where the table is queryable is not part
+// of a partial record.
+func (p *NativeCatalogProvider) partialDoc(ctx context.Context, d *catalog.Dataset, retired *semantic.RetiredCopy, caller Caller, parts datasetParts) (*Document, error) {
+	lineage := datasetDocument{Upstream: []catalog.Hop{}, Downstream: []catalog.Hop{}}
+	if parts.has(PartLineage) && (retired == nil || !retired.Withheld) {
+		var err error
+		if lineage, err = p.withLineage(ctx, d, caller); err != nil {
+			return nil, err
+		}
+	}
+	content, err := parts.partial(d, lineage)
+	if err != nil {
+		return nil, err
+	}
+	if retired != nil {
+		content["retired_copy"] = retired
+	}
+	body := ""
+	if parts.has(PartDescription) {
+		body = d.Aspects.Description
+	}
+	return &Document{
+		Reference:  d.Reference,
+		Source:     SourceCatalog,
+		Title:      d.Name,
+		Body:       body,
+		Content:    content,
+		EntityURNs: []string{d.Reference},
+		Note:       retiredNote(retired),
+	}, nil
 }
 
 // resolveAvailability asks the query side whether and where a table is
@@ -351,7 +392,8 @@ func (p *NativeCatalogProvider) withLineage(ctx context.Context, d *catalog.Data
 	if err != nil {
 		return doc, fmt.Errorf("reading lineage: %w", err)
 	}
-	doc.Upstream, doc.Downstream = p.visibleHops(up, caller), p.visibleHops(down, caller)
+	doc.Upstream, doc.UpstreamTotal = capHops(p.visibleHops(up, caller))
+	doc.Downstream, doc.DownstreamTotal = capHops(p.visibleHops(down, caller))
 	return doc, nil
 }
 

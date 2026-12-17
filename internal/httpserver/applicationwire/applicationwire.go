@@ -87,8 +87,17 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 	d.Audit = p.Audit().Logger()
 	register(mux, wrap, d, routes{
 		isAdmin: isAdmin, audit: p.Audit().Logger(), databases: src.choices,
-		viewAsset: assetViewer(p.PortalShareStore()), endpoints: endpointsOf(p),
+		viewAsset: assetViewer(p.PortalShareStore()), endpoints: endpointsOf(p), secrets: secretsOf(p.Endpoints()),
 	})
+}
+
+// secretsOf is the Secrets panel's service, nil without endpoints: a typed
+// nil would answer the panel's routes with a panic.
+func secretsOf(e *epwire.Endpoints) apphttp.Secrets {
+	if e != nil && e.AppSecrets != nil {
+		return e.AppSecrets
+	}
+	return nil
 }
 
 // endpointsOf is, by environment, the endpoints an application's environments
@@ -143,6 +152,7 @@ type routes struct {
 	databases func(*http.Request, application.Actor) []apphttp.DatabaseChoice
 	viewAsset appsvc.AssetViewer
 	endpoints func(context.Context, *application.Application) map[string][]epaddr.Endpoint
+	secrets   apphttp.Secrets
 }
 
 // assetViewer reports whether the portal caller on ctx opens an asset, by
@@ -180,7 +190,7 @@ func register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, d appwir
 	}
 	apphttp.Register(mux, wrap, apphttp.Config{
 		Service: svc, Bundles: appwire.Bundler(svc, d), Actor: Actor(r.isAdmin), Audit: r.audit, Databases: r.databases,
-		ViewAsset: r.viewAsset, Endpoints: r.endpoints, Renamer: appwire.Renamer(svc, d),
+		ViewAsset: r.viewAsset, Endpoints: r.endpoints, Renamer: appwire.Renamer(svc, d), Secrets: r.secrets,
 	})
 }
 

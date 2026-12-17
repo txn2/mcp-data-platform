@@ -1,3 +1,4 @@
+import type { ApplicationSecretsPanel } from "@/api/portal/hooks/applicationSecrets";
 import { http, HttpResponse } from "msw";
 import type {
   Application,
@@ -681,7 +682,46 @@ export const applicationHandlers = [
     );
     return HttpResponse.json({ variables: variables[d.application.id] });
   }),
+
+  // An application's secrets (#3116): listed, never a value.
+  http.get(`${BASE}/:app/secrets`, ({ params }) => {
+    const d = find(String(params.app));
+    if (!d) return notFound(String(params.app));
+    return HttpResponse.json(secretsOf(d.application.id, d.application.name));
+  }),
+
+  http.delete(`${BASE}/:app/secrets/:secret`, ({ params, request }) => {
+    const d = find(String(params.app));
+    if (!d) return notFound(String(params.app));
+    const person = new URL(request.url).searchParams.get("person") ?? "";
+    const panel = secretsOf(d.application.id, d.application.name);
+    panel.secrets = panel.secrets.filter((s) => !(s.secret === params.secret && s.person === person));
+    return HttpResponse.json(panel);
+  }),
+
+  http.put(`${BASE}/:app/secret-connections`, async ({ params, request }) => {
+    const d = find(String(params.app));
+    if (!d) return notFound(String(params.app));
+    const body = (await request.json()) as { connections: string[] };
+    const panel = secretsOf(d.application.id, d.application.name);
+    panel.connections = body.connections;
+    return HttpResponse.json(panel);
+  }),
 ];
+
+const secretPanels: Record<string, ApplicationSecretsPanel> = {};
+
+/** secretsOf is an application's Secrets panel, one stored per person and one of its own. */
+function secretsOf(id: string, name: string): ApplicationSecretsPanel {
+  return (secretPanels[id] ??= {
+    prefix: `app/${name}/`,
+    connections: ["zendesk-api"],
+    secrets: [
+      { name: `app/${name}/ticket-key`, secret: "ticket-key", person: "lee@example.com", kind: "value", set_by: "lee@example.com", set_at: now() },
+      { name: `app/${name}/sync-token`, secret: "sync-token", person: "", kind: "value", set_by: "admin@example.com", set_at: now() },
+    ],
+  });
+}
 
 /** renameProblem is why the mock refuses a rename, "" when it does not. */
 function renameProblem(d: ApplicationDetail, to: string): string {

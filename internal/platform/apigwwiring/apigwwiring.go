@@ -15,6 +15,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/application/appsecret"
+	"github.com/txn2/mcp-data-platform/internal/application/appstore"
+
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
@@ -143,7 +146,8 @@ func Secrets(source ToolkitSource, db *sql.DB, enc secretstore.Encryptor, admin 
 	if db == nil {
 		return
 	}
-	store := secretstore.NewStore(db, enc).WithAdmin(admin)
+	// An application's own secret is filled only in its runs (#3116).
+	store := secretstore.NewStore(db, enc).WithAdmin(admin).WithAppRuns(appsecret.Runs{Apps: appstore.New(db)})
 	for _, api := range Toolkits(source) {
 		api.SetSecrets(store)
 	}

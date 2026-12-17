@@ -66,8 +66,8 @@ func bindValues(ctx context.Context, sql string, params any) (boundStatement, er
 // lets one JSON spelling serve every type that reads it:
 //
 //   - a number, a string or a bool is its text
-//   - json and jsonb take any value, encoded as JSON (an object, a list, a
-//     string "abc" as the JSON string "abc")
+//   - json and jsonb take a list or an object as that document, a string of
+//     JSON text as that text (json.encode output, #3124), any other string as JSON
 //   - an array type takes a list, written as an array literal, or a string the
 //     caller already wrote as one
 //   - bytea takes base64, the form the result returns it in
@@ -92,7 +92,7 @@ func encodeArg(a any, ti typeInfo) (any, error) {
 	}
 	switch {
 	case ti.name == "json" || ti.name == "jsonb":
-		return jsonText(a)
+		return jsonArg(a)
 	case ti.name == "bytea":
 		s, ok := a.(string)
 		if !ok {
@@ -314,6 +314,13 @@ func scalarText(a any) (any, error) {
 			return "true", nil
 		}
 		return "false", nil
+	}
+	return jsonText(a)
+}
+
+func jsonArg(a any) (string, error) {
+	if s, ok := a.(string); ok && json.Valid([]byte(s)) {
+		return s, nil
 	}
 	return jsonText(a)
 }

@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -36,6 +38,7 @@ const (
 	CmdKnowledge    = "knowledge"
 	CmdReadPage     = "read_page"
 	CmdAddPage      = "add_page"
+	CmdUpdatePage   = "update_page"
 	CmdFields       = "fields"
 	CmdProjectsOf   = "projects_of"
 )
@@ -43,7 +46,7 @@ const (
 // Commands is every command, in the order the schema lists them.
 var Commands = []string{
 	CmdList, CmdGet, CmdCreate, CmdUpdate, CmdDelete, CmdSetMember, CmdRemoveMember,
-	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdFields, CmdProjectsOf,
+	CmdItems, CmdLink, CmdUnlink, CmdRelate, CmdUnrelate, CmdKnowledge, CmdReadPage, CmdAddPage, CmdUpdatePage, CmdFields, CmdProjectsOf,
 }
 
 // Input is the tool's arguments.
@@ -66,6 +69,10 @@ type Input struct {
 	Page        string            `json:"page,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Body        string            `json:"body,omitempty"`
+	// Edits and BaseVersion are update_page's anchored changes and the
+	// version they were made against (#3128).
+	Edits       []textpatch.Edit `json:"edits,omitempty"`
+	BaseVersion int              `json:"base_version,omitempty"`
 	// IncludeSubProjects lists the items of every sub-project too (#2987).
 	IncludeSubProjects bool `json:"include_sub_projects,omitempty"`
 	// Items links or unlinks many items in one call (#3002), in place of
@@ -123,6 +130,8 @@ const description = "Projects: a team's place for a piece of work and everything
 	"get also returns uses: what the linked automations and applications use (webhook sources their handlers name, " +
 	"connections their sources call, tables their runs read) that the project does not link, each named only when you " +
 	"may open it and counted otherwise. Only an administrator links a webhook source. " +
+	"Pages: knowledge lists them, read_page reads one (the brief when no page is named), add_page adds one, update_page " +
+	"changes one (body, or edits anchored in the current text as manage_asset patch takes them, with base_version). " +
 	"Start with list, then get for the brief and the linked work by kind."
 
 // The JSON Schema words the input schema is written in.
@@ -132,6 +141,17 @@ const (
 	kEnum        = "enum"
 	tString      = "string"
 )
+
+// editsSchema is update_page's edits: the textpatch grammar manage_asset patch
+// takes, described for this command.
+func editsSchema() map[string]any {
+	e := map[string]any{}
+	if base, ok := textpatch.PropertiesMap()[textpatch.FieldEdits].(map[string]any); ok {
+		maps.Copy(e, base)
+	}
+	e[kDescription] = "update_page: anchored changes to the page's current markdown, in place of body, in the grammar manage_asset patch takes. Every edit resolves or nothing is written."
+	return e
+}
 
 func schema() map[string]any {
 	str := func(desc string) map[string]any { return map[string]any{kType: tString, kDescription: desc} }
@@ -168,14 +188,19 @@ func schema() map[string]any {
 					},
 				},
 			},
-			"scope":    map[string]any{kType: tString, kEnum: folderScopes, kDescription: "link, unlink with kind=resource_folder: the library item's plain path is in, as manage_resource takes it."},
-			"scope_id": str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
-			"other":    str("relate, unrelate: the other project's id."),
-			"label":    str("relate: how the projects are related, e.g. \"same client\"."),
-			"query":    str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
-			"page":     str("read_page: the page's id; the brief when omitted. add_page: the parent page's id."),
-			"title":    str("add_page: the page's title."),
-			"body":     str("add_page: the page's markdown."),
+			"scope":              map[string]any{kType: tString, kEnum: folderScopes, kDescription: "link, unlink with kind=resource_folder: the library item's plain path is in, as manage_resource takes it."},
+			"scope_id":           str("link, unlink with kind=resource_folder: the persona's name (scope=persona) or user's id (scope=user)."),
+			"other":              str("relate, unrelate: the other project's id."),
+			"label":              str("relate: how the projects are related, e.g. \"same client\"."),
+			"query":              str("list: projects whose name or description holds this. items: items whose name or facts hold this."),
+			"page":               str("read_page, update_page: the page's id; the brief when omitted. add_page: the parent page's id."),
+			"title":              str("add_page: the page's title."),
+			"body":               str("add_page: the page's markdown. update_page: the whole new markdown, in place of edits."),
+			textpatch.FieldEdits: editsSchema(),
+			"base_version": map[string]any{
+				kType: "integer", "minimum": 1,
+				kDescription: "update_page: the version read_page answered; a page saved since is refused and nothing is written.",
+			},
 			"include_sub_projects": map[string]any{
 				kType: "boolean", kDescription: "items: also the items linked to every sub-project below, each labeled with its project.",
 			},
@@ -272,6 +297,9 @@ func (t *Tool) handlers() map[string]handler {
 		CmdAddPage: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			id, err := s.AddPage(ctx, a, in.Project, project.PageInput{Title: in.Title, Body: in.Body, ParentPageID: in.Page})
 			return keyed("page_id", id, err)
+		},
+		CmdUpdatePage: func(ctx context.Context, a project.Actor, in Input) (any, error) {
+			return s.UpdatePage(ctx, a, in.Project, in.Page, project.PageEdit{Body: in.Body, Edits: in.Edits, BaseVersion: in.BaseVersion})
 		},
 		CmdFields: func(ctx context.Context, _ project.Actor, _ Input) (any, error) {
 			f, err := s.Fields(ctx)

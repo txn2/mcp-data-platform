@@ -24,6 +24,12 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
+// The JSON Schema type names the checks compare a value's kind with.
+const (
+	typeInteger = "integer"
+	typeNull    = "null"
+)
+
 // Set is the answer contracts a deployment's tools declare.
 type Set struct {
 	byTool map[string][]toolkit.AnswerContract
@@ -52,7 +58,19 @@ func (s *Set) Check(tool string, args, answer map[string]any) (checked bool, err
 	if len(found) == 0 {
 		return true, nil
 	}
-	return true, fmt.Errorf("the answer declared for %s %s; the tool never answers that way", describe(c, args), strings.Join(found, ", "))
+	return true, fmt.Errorf("the answer declared for %s %s; the tool never answers that way. %s",
+		describe(c, args), strings.Join(found, ", "), startFrom(c, args))
+}
+
+// startFrom says how to write an answer the contract holds (#3115): from
+// testing.sample of the same call, or as a failure with error=.
+func startFrom(c toolkit.AnswerContract, args map[string]any) string {
+	call := fmt.Sprintf("%q", c.Tool)
+	if v, _ := args[c.Arg].(string); c.Arg != "" && v != "" {
+		call += fmt.Sprintf(", %q", v)
+	}
+	return fmt.Sprintf("Start from testing.sample(%s) and change only the fields the test reads, "+
+		"or declare a failure with error= instead of an answer.", call)
 }
 
 func (s *Set) contractFor(tool string, args map[string]any) (toolkit.AnswerContract, bool) {
@@ -141,7 +159,7 @@ func closed(s *jsonschema.Schema) bool {
 // admits reports whether a value of kind is one of kinds; a whole number is
 // also a number.
 func admits(kinds []string, kind string) bool {
-	return slices.Contains(kinds, kind) || (kind == "integer" && slices.Contains(kinds, "number"))
+	return slices.Contains(kinds, kind) || (kind == typeInteger && slices.Contains(kinds, "number"))
 }
 
 func typesOf(s *jsonschema.Schema) []string {
@@ -155,14 +173,14 @@ func typesOf(s *jsonschema.Schema) []string {
 func kindOf(v any) string {
 	switch v := v.(type) {
 	case nil:
-		return "null"
+		return typeNull
 	case bool:
 		return "boolean"
 	case string:
 		return "string"
 	case float64:
 		if v == math.Trunc(v) {
-			return "integer"
+			return typeInteger
 		}
 		return "number"
 	case []any:
@@ -198,15 +216,5 @@ type Live struct {
 
 // Check is Set.Check over the registry's toolkits now and Extra.
 func (l Live) Check(tool string, args, answer map[string]any) (bool, error) {
-	var kits []registry.Toolkit
-	if l.Kits != nil {
-		kits = l.Kits.All()
-	}
-	all := slices.Clone(l.Extra)
-	for _, k := range kits {
-		if c, ok := k.(toolkit.AnswerContractor); ok {
-			all = append(all, c.AnswerContracts()...)
-		}
-	}
-	return New(all...).Check(tool, args, answer)
+	return l.set().Check(tool, args, answer)
 }

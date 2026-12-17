@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import type { MailboxPasswordCard } from "@/api/portal/hooks/mailboxPasswords";
 import type { WebhookSource, WebhookSourceInput, WebhookStatusRange } from "@/api/admin/types";
 import { mockWebhookFolders, mockWebhookOverview, mockWebhookSources, mockWebhookStatus } from "../data/webhooks";
 
@@ -10,6 +11,7 @@ import { mockWebhookFolders, mockWebhookOverview, mockWebhookSources, mockWebhoo
 //   PUT    /webhooks/sources/:name    (update)
 //   DELETE /webhooks/sources/:name    (delete)
 //   POST   /webhooks/sources/:name/reread (re-read a mailbox folder, #3096)
+//   GET    /portal/mailbox-passwords, PUT .../:name (the Profile card, #3129)
 
 const ADMIN_BASE = "/api/v1/admin";
 const sources = [...mockWebhookSources];
@@ -161,4 +163,26 @@ export const webhookHandlers = [
     sources.splice(i, 1);
     return new HttpResponse(null, { status: 204 });
   }),
+
+  // The mailbox sources the signed-in person sets the password for (#3129).
+  http.get(`/api/v1/portal/mailbox-passwords`, () => HttpResponse.json({ cards: mailboxCards })),
+
+  http.put(`/api/v1/portal/mailbox-passwords/:name`, async ({ params, request }) => {
+    const card = mailboxCards.find((c) => c.source === params.name);
+    if (!card) {
+      return HttpResponse.json(
+        { detail: `You are no longer the person who sets the password for ${String(params.name)}. Ask an administrator.` },
+        { status: 403 },
+      );
+    }
+    const body = (await request.json()) as { password?: string };
+    if (!body.password) return HttpResponse.json({ detail: "a password is required" }, { status: 400 });
+    Object.assign(card, { set: true, set_by: "admin@example.com", set_at: new Date().toISOString() });
+    return HttpResponse.json(card);
+  }),
+];
+
+/** mailboxCards is the one mailbox source the mock signed-in person sets the password for. */
+const mailboxCards: MailboxPasswordCard[] = [
+  { source: "team-inbox", username: "inbox@example.com", host: "imap.example.com", enabled: false, set: false },
 ];

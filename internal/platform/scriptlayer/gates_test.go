@@ -84,13 +84,14 @@ func TestGates_CreateRefusesAFindingAndNamesIt(t *testing.T) {
 }
 
 // validate reports the gates' findings without saving, with the formatted
-// source beside them, and ok says whether a save would go through.
+// source beside them only when verbose (#3106), and ok says whether a save
+// would go through.
 func TestGates_ValidateReportsWithoutSaving(t *testing.T) {
 	h, store := newHandle()
 	res := call(t, h, authorCtx(), manageScriptInput{Command: cmdValidate, Source: "def main():\n    print(1)\n"})
 	fields := resultFields(t, res)
 	assert.Equal(t, false, fields["ok"])
-	assert.Equal(t, "def main():\n    print(1)\n", fields["formatted_source"])
+	assert.NotContains(t, fields, "formatted_source", "validate leaves the source out unless verbose (#3106)")
 	findings, _ := fields["findings"].([]any)
 	require.Len(t, findings, 1)
 	f, _ := findings[0].(map[string]any)
@@ -98,7 +99,7 @@ func TestGates_ValidateReportsWithoutSaving(t *testing.T) {
 	assert.EqualValues(t, 1, f["line"])
 	assert.Empty(t, store.scripts)
 
-	res = call(t, h, authorCtx(), manageScriptInput{Command: cmdValidate, Source: untidy})
+	res = call(t, h, authorCtx(), manageScriptInput{Command: cmdValidate, Source: untidy, Verbose: true})
 	fields = resultFields(t, res)
 	assert.Equal(t, true, fields["ok"])
 	assert.Equal(t, tidy, fields["formatted_source"])

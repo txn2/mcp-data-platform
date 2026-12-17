@@ -303,7 +303,7 @@ A dataset and its columns carry every kind of curation; curated queries, inciden
 }
 ```
 
-Source insights move to `applied` status with a reference to the changeset. `catalog_changes` counts the aspects written; several changes to one aspect of one entity (two tags) are one write. `resulting_state` is a fresh read of the entity's description, tags, glossary terms and owners. `created_ids` lists what the apply created: the id of each incident and context document, which a later `resolve_incident` or `update_context_document` names, and the reference of each glossary term it created.
+Source insights move to `applied` status with a reference to the changeset. `catalog_changes` counts the aspects written; several changes to one aspect of one entity (two tags) are one write. `resulting_state` is a fresh read of the entity's description, tags, glossary terms and owners; for a dataset it also carries `columns`, each column the apply wrote with its description, tags and glossary terms, and `incidents`, the dataset's incidents when the apply raised or resolved one. `created_ids` lists what the apply created: the id of each incident and context document, which a later `resolve_incident` or `update_context_document` names, and the reference of each glossary term it created.
 
 `revertible` is `true` for every catalog changeset except one that created a prompt, which a rollback does not delete.
 

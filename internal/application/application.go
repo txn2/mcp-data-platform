@@ -91,11 +91,15 @@ type Application struct {
 	// ContractVersion is the contract its front ends call (#2679), raised by
 	// hand when a release breaks it; 0 declares none, and every front end is
 	// compatible.
-	ContractVersion int       `json:"contract_version" example:"3"`
-	CreatedBy       string    `json:"created_by" example:"jane@example.com"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
-	Parts           []Part    `json:"parts"`
+	ContractVersion int `json:"contract_version" example:"3"`
+	// SecretConnections are the connections the secrets its scripts store
+	// may be sent through (#3116), set by its owner or an administrator;
+	// empty lets its scripts store none.
+	SecretConnections []string  `json:"secret_connections"`
+	CreatedBy         string    `json:"created_by" example:"jane@example.com"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+	Parts             []Part    `json:"parts"`
 	// Environments are where the application runs, in promotion order: a
 	// release lands in the first, a promote copies an environment's release
 	// to the next, and the last is what /endpoints/<name> and every handler

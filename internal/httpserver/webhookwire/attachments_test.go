@@ -41,6 +41,23 @@ func TestPutFile_CreatesThenReplaces(t *testing.T) {
 	assert.Equal(t, []string{"new"}, w.replaced, "the same message read again is a new version, not a second file")
 }
 
+// TestPutFile_KeepsTheNameItArrivedWith (#3119): an attachment filed under its
+// name made safe keeps the name it arrived with as its given name and title;
+// one that arrived with none is titled by the name it is filed under.
+func TestPutFile_KeepsTheNameItArrivedWith(t *testing.T) {
+	h, w := newWindowResources(fakeByURI{err: sql.ErrNoRows})
+	_, _, err := h.PutFile(ctx, inbox, whimap.File{Folder: "f", Name: "top-10-on-fb.png", Given: "Top 10% on FB.png", ContentType: "image/png", Data: []byte("p")})
+	require.NoError(t, err)
+	_, _, err = h.PutFile(ctx, inbox, whimap.File{Folder: "f", Name: "attachment", Given: " ", ContentType: "text/plain", Data: []byte("t")})
+	require.NoError(t, err)
+	require.Len(t, w.created, 2)
+	assert.Equal(t, "top-10-on-fb.png", w.created[0].Filename)
+	assert.Equal(t, "Top 10% on FB.png", w.created[0].OriginalFilename)
+	assert.Equal(t, "Top-10-on-FB.png", w.created[0].GivenName(), "#3026: the given name recorded is the address's spelling")
+	assert.Equal(t, "Top 10% on FB.png", w.created[0].DisplayName)
+	assert.Equal(t, "attachment", w.created[1].DisplayName)
+}
+
 // TestPutFile_TheSameBytesWriteNothing: reading a message again saves no
 // second copy of an attachment, as a resource or as a version (#3038).
 func TestPutFile_TheSameBytesWriteNothing(t *testing.T) {

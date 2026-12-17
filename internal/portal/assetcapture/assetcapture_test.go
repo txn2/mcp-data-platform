@@ -142,7 +142,7 @@ func TestCapture_Refusals(t *testing.T) {
 	assert.EqualError(t, err, "The asset could not be drawn as a page.")
 	done, cancel := context.WithCancel(ctx)
 	cancel()
-	assert.EqualError(t, drawFailed(done, errors.New("x")), "The asset did not finish drawing in 45 seconds.")
+	assert.EqualError(t, drawFailed(done, errors.New("x")), "The asset did not finish drawing in 60 seconds.")
 	var r *sitesvc.RefusedError
 	assert.ErrorAs(t, err, &r)
 	assert.NotNil(t, Default())

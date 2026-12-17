@@ -98,6 +98,12 @@ var KnowledgePages = []KnowledgePage{
 			"environment of their name, what promote moves, and prepare for an application built before.",
 	},
 	{
+		Slug:      "platform-application-secrets",
+		Reference: knowledgePageRefPrefix + "platform-application-secrets",
+		Summary: "A key a person enters in an application's form, stored with platform.secret_put as " +
+			"{{secret:app/<application>/<name>}}, for them or the application, sent only through the connections it declares and never read back.",
+	},
+	{
 		Slug:      "platform-public-applications",
 		Reference: knowledgePageRefPrefix + "platform-public-applications",
 		Summary: "An application for visitors with no platform account, a shop: pages rendered as files, one " +

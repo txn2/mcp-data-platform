@@ -163,7 +163,9 @@ func (c CaptureRoutes) ServeAs(ctx context.Context, target string, header http.H
 
 // AsPage is header with the Origin of the page's own requests replaced by
 // origin, the address the page is captured as (#3074): what a browser opening
-// the page there sends. The page itself is loaded at a host of the renderer's
+// the page there sends. A page is loaded at its environment's own host
+// (#3126), always over https, so an environment reached over http has its
+// scheme put back; one with no address is loaded at a host of the renderer's
 // own, which no endpoint lists. A request from another origin, a frame of
 // another host, keeps its own.
 //
@@ -173,10 +175,17 @@ func AsPage(header http.Header, origin string) http.Header {
 	if out == nil {
 		out = http.Header{}
 	}
-	if origin != "" && headless.IsPageOrigin(out.Get("Origin")) {
+	if sent := out.Get("Origin"); origin != "" && (headless.IsPageOrigin(sent) || sameHost(sent, origin)) {
 		out.Set("Origin", origin)
 	}
 	return out
+}
+
+// sameHost reports whether two origins name one host and port.
+func sameHost(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && ua.Host != "" && strings.EqualFold(ua.Host, ub.Host)
 }
 
 // BackToPage is f as the page reads it: an answer that allows origin, the

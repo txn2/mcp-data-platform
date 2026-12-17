@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.starlark.net/starlarkstruct"
 
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -126,4 +127,16 @@ func TestCapabilities_IncludeSaveState(t *testing.T) {
 	report := Validate(`platform.save_stat({})`)
 	assert.False(t, report.OK, "a misspelled member is refused, naming the real set")
 	assert.Contains(t, report.Findings[0].Hint, CapabilitySaveState)
+}
+
+// TestCapabilitiesNameEveryPlatformMember: validate refuses a platform member
+// Capabilities does not list, so a member the module binds but the list lacks
+// is one no saved script can call (#3116's secret_put).
+func TestCapabilitiesNameEveryPlatformMember(t *testing.T) {
+	bound := predeclared(&hostState{ctx: context.Background(), opts: Options{RunID: "dpx_1"}})
+	platform, ok := bound[platformName].(*starlarkstruct.Module)
+	require.True(t, ok)
+	for name := range platform.Members {
+		assert.Contains(t, Capabilities, "platform."+name, "platform.%s is bound but validate refuses it", name)
+	}
 }

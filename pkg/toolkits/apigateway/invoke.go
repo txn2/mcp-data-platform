@@ -20,6 +20,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/txn2/mcp-data-platform/internal/apiresponse"
+	"github.com/txn2/mcp-data-platform/internal/bodyfind"
 	"github.com/txn2/mcp-data-platform/internal/bodyselect"
 	"github.com/txn2/mcp-data-platform/internal/formdata"
 	"github.com/txn2/mcp-data-platform/internal/inlinefit"
@@ -91,12 +92,14 @@ var methodsAllowingBody = map[string]bool{
 // downstream processing, so every field below Method/Path sees the
 // concrete values regardless of which form the caller used.
 type InvokeInput struct {
-	Connection     string            `json:"connection"`
-	Method         string            `json:"method,omitempty"`
-	Path           string            `json:"path,omitempty"`
-	OperationID    string            `json:"operation_id,omitempty"`
-	Spec           string            `json:"spec,omitempty"`
-	PathParams     map[string]string `json:"path_params,omitempty"`
+	Connection  string            `json:"connection"`
+	Method      string            `json:"method,omitempty"`
+	Path        string            `json:"path,omitempty"`
+	OperationID string            `json:"operation_id,omitempty"`
+	Spec        string            `json:"spec,omitempty"`
+	PathParams  map[string]string `json:"path_params,omitempty"`
+	// Host is the additional host to send the call to (#3130); empty is the base URL's.
+	Host           string            `json:"host,omitempty"`
 	Query          map[string]any    `json:"query_params,omitempty"`
 	Headers        map[string]string `json:"headers,omitempty"`
 	Body           any               `json:"body,omitempty"`
@@ -109,6 +112,9 @@ type InvokeInput struct {
 	// Select is a JMESPath expression applied to the parsed body of a 2xx
 	// answer, or to each page of a walk, before the result is fitted (#3014).
 	Select string `json:"select,omitempty"`
+	// Find (text) or Pattern (RE2) searches what select returned (#3118).
+	Find    string `json:"find,omitempty"`
+	Pattern string `json:"pattern,omitempty"`
 }
 
 // InvokeOutput is the structured result returned to the model and to
@@ -163,6 +169,13 @@ type InvokeOutput struct {
 	// that none of them has, with the closest key they do have (#3090). The
 	// selection is returned as it is; the note names keys, never values.
 	SelectNote string `json:"select_note,omitempty"`
+	// Matches replace the body when the call sent find or pattern (#3118);
+	// [] when nothing matched.
+	Matches []bodyfind.Match `json:"matches,omitzero"`
+	// MatchesTotal counts every match, those past the cap included.
+	MatchesTotal int `json:"matches_total,omitempty"`
+	// MatchesNote says the cap left matches out.
+	MatchesNote string `json:"matches_note,omitempty"`
 	// selectedPerItem is set when the selection holds one value for each item
 	// of the list the body carries, so a call that reads on from a cut body
 	// reads the items after it. It reaches FitResult on the result's _meta.
@@ -243,6 +256,8 @@ type invocation struct {
 	refuseOverCap bool
 	// selector is the call's select, compiled; nil when it sent none.
 	selector *bodyselect.Selector
+	// finder is the call's compiled find or pattern; nil when it sent neither.
+	finder *bodyfind.Finder
 }
 
 // catalogView is the parsed OpenAPI catalog a request is built against:
@@ -450,7 +465,11 @@ func buildFilledRequest(ctx context.Context, cfg Config, auth Authenticator, cat
 	// has already passed, and any shape it refuses would have been refused
 	// there. TestTheWirePathIsAPrefixOfTheAddressedPath holds that.
 	sop := resolveSOAPOperation(cat.specs, method, in.Path)
-	reqURL, err := buildURL(cfg.BaseURL, wirePath(sop, in.Path), in.Query)
+	base, err := cfg.hosts().BaseFor(in.Host)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // hostlist starts it with this toolkit's "apigateway: " prefix; wrapping would state it twice
+	}
+	reqURL, err := buildURL(base, wirePath(sop, in.Path), in.Query)
 	if err != nil {
 		return nil, err
 	}

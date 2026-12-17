@@ -73,6 +73,8 @@ type Config struct {
 	// Renamer renames applications (#2875); nil refuses a rename and leaves
 	// its preview unmounted.
 	Renamer *apprename.Renamer
+	// Secrets is the Secrets panel (#3116); nil leaves it unmounted.
+	Secrets Secrets
 }
 
 // DatabasesPath is the route the New application dialog fills its
@@ -134,6 +136,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	h.mountEnvironments(mux, wrap)
 	h.mountIdentity(mux, wrap)
 	h.mountRename(mux, wrap)
+	h.mountSecrets(mux, wrap)
 	if cfg.Databases != nil {
 		mux.Handle("GET "+DatabasesPath, wrap(http.HandlerFunc(h.databases)))
 	}

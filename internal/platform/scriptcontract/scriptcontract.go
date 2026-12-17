@@ -20,8 +20,8 @@ THE SHAPE OF A SCRIPT, AND WHAT A SAVE CHECKS
   at the top level (a call, a loop, a read of run.params) is refused on save.
   Every save stores the source in one canonical format, so what get returns
   is what runs: keyword arguments as key = value, double-quoted strings, and
-  the items of a multi-line list or dict one per line. validate returns that
-  formatted_source; findings' line numbers refer to it.
+  the items of a multi-line list or dict one per line. Findings' line
+  numbers refer to it; validate verbose=true returns it as formatted_source.
   A save is refused while any of these holds, each finding naming its rule,
   its line and the fix:
     entry-point / top-level-work   main with parameters, or work at the top
@@ -107,8 +107,8 @@ WHAT IS AVAILABLE
       changes state -- INSERT, UPDATE, DELETE, CREATE, DROP -- through
       trino_execute, and return its answer as platform.call would. Values
       bind exactly as in platform.query: :name placeholders quoted by type, a
-      list as IN :name, and a table a register= made by its record, so free
-      text reaches a table as
+      list as IN :name or IN (:name), and a table a register= made by its
+      record, so free text reaches a table as
         out = platform.export("tickets", rows, format = "jsonl",
                               destination = "resources", key = "tickets.jsonl",
                               register = {"connection": "scratch"})
@@ -485,6 +485,8 @@ WHAT IS AVAILABLE
       verify that accepts it.
   platform.decrypt(form, payload)  A stored form submission's values,
       sensitive fields decrypted (see FORMS).
+  platform.secret_put, secret_delete, secret_exists  An application's own
+      secrets: see platform-application-secrets.
   platform.read_resource(ref)  A managed resource (mcp://... or
       mcp:resource:<id>) read as the run, up to 8 MiB: .bytes, .sha256,
       .content_type, .size, .filename, .uri. The S3 tools refuse the
@@ -856,10 +858,9 @@ TESTS, AND WHAT A SAVE RUNS
     def test_files_the_extract():
         """The recorded draft's rows are filed as one resource."""
         testing.replay("dpx_0123abcd")
-        testing.answer("manage_resource", {"action": "create", "filename": "daily.csv"}, {
-            "resource_id": "r1", "reference": "mcp:resource:r1", "uri": "mcp://resources/r1/daily.csv",
-            "filename": "daily.csv", "display_name": "daily.csv", "scope": "user", "path": "",
-            "content_type": "text/csv", "size_bytes": 24, "message": "Created."})
+        made = testing.sample("manage_resource", "create")
+        made["resource_id"] = "r1"
+        testing.answer("manage_resource", {"action": "create", "filename": "daily.csv"}, made)
         main()
         out = testing.outputs()
         assert.eq(out.calls[1].args["content"], "region,n\neast,1\nwest,2\n")
@@ -868,8 +869,10 @@ TESTS, AND WHAT A SAVE RUNS
   declares that (manage_resource, manage_table, manage_asset, save_asset and
   trino_execute do): an answer lacking a field the tool always returns, a
   field of another type, or a nested key the tool never returns fails the
-  test naming the field. Where the tool declares nothing the answer is not
-  checked, and the test result says so in its notes. testing.set_run(state=,
+  test naming every such field. testing.sample(tool, action) is a valid
+  answer with every field empty (as above). Where the tool declares nothing
+  the answer is not checked, and the test result says so in its notes.
+  testing.set_run(state=,
   params=, remaining_ms=, variables=, environment=) sets what run.state,
   run.params, platform.remaining_ms(), platform.env() and
   platform.environment() read for the rest of the test, to reach a branch

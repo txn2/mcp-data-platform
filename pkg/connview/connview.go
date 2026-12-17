@@ -97,6 +97,9 @@ type Entry struct {
 	// output's call_limits rather than on the entry: an older release
 	// advertised the entry closed (#2209).
 	maxConcurrentCalls int
+	// additionalHosts are reported under the output's hosts, for the same
+	// reason (#3130).
+	additionalHosts []string
 	// KnowledgePageCount is the total number of knowledge pages that reference this
 	// connection; KnowledgePages carries a bounded sample of them (#634).
 	KnowledgePageCount int             `json:"knowledge_page_count,omitempty"`
@@ -117,6 +120,10 @@ type Output struct {
 	// before fanning out calls that would queue behind each other. Omitted
 	// when none is limited.
 	CallLimits []CallLimit `json:"call_limits,omitempty"`
+	// Hosts are the listed API connections whose calls may go to hosts
+	// besides their base URL's (#3130): a path written as a whole URL on one
+	// of them, or host, sends the call there. Omitted when none has any.
+	Hosts []ConnectionHosts `json:"hosts,omitempty"`
 	// Form is FormSummary for every connection in a few fields, or FormDetail
 	// for one connection in full (#2813); Note says how to get the detail.
 	Form string `json:"form,omitempty"`
@@ -133,6 +140,25 @@ type CallLimit struct {
 	Kind               string `json:"kind"`
 	Connection         string `json:"connection"`
 	MaxConcurrentCalls int    `json:"max_concurrent_calls"`
+}
+
+// ConnectionHosts is one API connection's additional hosts.
+type ConnectionHosts struct {
+	Kind            string   `json:"kind"`
+	Connection      string   `json:"connection"`
+	AdditionalHosts []string `json:"additional_hosts"`
+}
+
+// connectionHosts lists the connections among entries that have additional
+// hosts.
+func connectionHosts(entries []Entry) []ConnectionHosts {
+	var out []ConnectionHosts
+	for _, e := range entries {
+		if len(e.additionalHosts) > 0 {
+			out = append(out, ConnectionHosts{Kind: e.Kind, Connection: e.Name, AdditionalHosts: e.additionalHosts})
+		}
+	}
+	return out
 }
 
 // callLimits lists the limited connections among entries.
@@ -248,7 +274,7 @@ func Build(ctx context.Context, toolkits []registry.Toolkit, deps Deps) Output {
 	entries, withheld = dropDeleted(entries, seen, held, deps.Stored, withheld)
 	enrichWithKnowledge(ctx, deps.Pages, entries)
 	enrichWithEntryPages(ctx, toolkits, entries)
-	return Output{Connections: entries, Count: len(entries), Withheld: withheld, CallLimits: callLimits(entries)}
+	return Output{Connections: entries, Count: len(entries), Withheld: withheld, CallLimits: callLimits(entries), Hosts: connectionHosts(entries)}
 }
 
 // withheldEntry marks a connection this process serves that the permit hid, so
@@ -376,6 +402,7 @@ func appendFromLister(
 			Health:             conn.Health.Wire(),
 			ReadOnly:           conn.ReadOnly,
 			maxConcurrentCalls: conn.MaxConcurrentCalls,
+			additionalHosts:    conn.AdditionalHosts,
 		}
 		entries = append(entries, e)
 	}

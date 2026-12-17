@@ -20,6 +20,7 @@ import {
 } from "./notificationChannelForm";
 import { SettingsCard } from "./panels";
 import { useUnsavedChangesGuard } from "@/lib/navigationGuard";
+import { useFormInView } from "@/lib/useFormInView";
 
 // The notification-channels section (#1720).
 //
@@ -45,6 +46,7 @@ export function NotificationChannelsCard({ isReadOnly }: { isReadOnly: boolean }
   // changed is whether the open editor holds an edit not yet saved.
   const [changed, setChanged] = useState(false);
   useUnsavedChangesGuard(editing !== null && changed);
+  const editorRef = useFormInView(editing !== null);
 
   const channels = data?.channels ?? [];
   const kinds = useMemo(() => data?.kinds ?? Object.keys(kindLabel), [data]);
@@ -128,22 +130,24 @@ export function NotificationChannelsCard({ isReadOnly }: { isReadOnly: boolean }
       />
 
       {editing !== null && (
-        <NotificationChannelEditor
-          form={form}
-          kinds={kinds}
-          isNew={editing === ""}
-          isReadOnly={isReadOnly}
-          saving={save.isPending}
-          testing={test.isPending}
-          deleting={remove.isPending}
-          saveError={saveError}
-          testResult={testResult}
-          onChange={change}
-          onSave={handleSave}
-          onTest={handleTest}
-          onDelete={handleDelete}
-          onCancel={close}
-        />
+        <div ref={editorRef} className="scroll-mt-4">
+          <NotificationChannelEditor
+            form={form}
+            kinds={kinds}
+            isNew={editing === ""}
+            isReadOnly={isReadOnly}
+            saving={save.isPending}
+            testing={test.isPending}
+            deleting={remove.isPending}
+            saveError={saveError}
+            testResult={testResult}
+            onChange={change}
+            onSave={handleSave}
+            onTest={handleTest}
+            onDelete={handleDelete}
+            onCancel={close}
+          />
+        </div>
       )}
     </SettingsCard>
   );

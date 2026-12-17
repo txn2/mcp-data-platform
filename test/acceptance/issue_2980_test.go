@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"image/png"
+	_ "image/jpeg" // decodes a jpeg capture
+	_ "image/png"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	_ "golang.org/x/image/webp" // decodes a webp capture
 )
 
 // Acceptance for #2980: an agent looks at an asset it saved, as a person
@@ -51,9 +53,11 @@ func captureWith2980(t *testing.T, c *client, tool string, args map[string]any) 
 		if !ok {
 			continue
 		}
-		img, err := png.Decode(bytes.NewReader(pic.Data))
-		if err != nil || pic.MIMEType != "image/png" {
-			t.Fatalf("a picture is %s: %v", pic.MIMEType, err)
+		// Each picture is in the format it declares: png unless the call
+		// asked for jpeg or webp.
+		img, format, err := image.Decode(bytes.NewReader(pic.Data))
+		if err != nil || pic.MIMEType != "image/"+format {
+			t.Fatalf("a picture declared %s is %q: %v", pic.MIMEType, format, err)
 		}
 		got.pics = append(got.pics, img)
 	}

@@ -25,6 +25,13 @@ type Contracts interface {
 	Check(tool string, args, answer map[string]any) (checked bool, err error)
 }
 
+// Sampler gives an answer its tool's contract holds, to start a declared
+// answer from (#3115, internal/toolanswer). A Contracts that is not one has no
+// sample to give.
+type Sampler interface {
+	Sample(tool, action string) (map[string]any, error)
+}
+
 // declared is the answers one test declared with testing.answer (#1953). It
 // is consulted before the recording, in the order the answers were declared,
 // and each answers as many calls as it was declared for (times=, #2116): the
@@ -197,6 +204,30 @@ func (d *declared) answersBuiltin(_ *starlark.Thread, b *starlark.Builtin, args 
 	}
 	d.answers = append(d.answers, declaredNow...)
 	return starlark.None, nil
+}
+
+// sampleBuiltin is testing.sample(tool, action=""): an answer to that call
+// that the tool's contract holds, every field the tool always answers set to
+// the empty value of its type, for a test to change only what it reads and
+// declare with testing.answer (#3115).
+func (d *declared) sampleBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var tool, action string
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "tool", &tool, "action?", &action); err != nil {
+		return nil, err //nolint:wrapcheck // the interpreter's message names the builtin
+	}
+	s, ok := d.contracts.(Sampler)
+	if !ok {
+		return nil, fmt.Errorf("in %s: no tool declares its answers here, so there is no sample to start from", b.Name())
+	}
+	out, err := s.Sample(tool, action)
+	if err != nil {
+		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+	}
+	v, err := starlarkconv.ToStarlark(out)
+	if err != nil {
+		return nil, fmt.Errorf("in %s: %w", b.Name(), err)
+	}
+	return v, nil
 }
 
 // declaredFailure is the failure testing.answer's error= declares, as the

@@ -177,3 +177,36 @@ func TestBindSQL_ATableRecordBindsAsItsName(t *testing.T) {
 		})
 	}
 }
+
+// TestBindSQL_InParenthesizedList is #3107: IN (:name) and IN :name bound to a
+// list render the same statement, and a single value inside IN (:name) is
+// unchanged.
+func TestBindSQL_InParenthesizedList(t *testing.T) {
+	regions := bound("rs", []any{"west", "north"})
+	cases := []struct {
+		name string
+		sql  string
+		args []binding
+		want string
+	}{
+		{"bare", "WHERE r IN :rs", []binding{regions}, "WHERE r IN ('west', 'north')"},
+		{"wrapped", "WHERE r IN (:rs)", []binding{regions}, "WHERE r IN ('west', 'north')"},
+		{"wrapped with spaces", "WHERE r in ( :rs\n)", []binding{regions}, "WHERE r in ( 'west', 'north'\n)"},
+		{"not in", "WHERE r NOT IN (:rs)", []binding{regions}, "WHERE r NOT IN ('west', 'north')"},
+		{"single value", "WHERE r IN (:r)", []binding{bound("r", "west")}, "WHERE r IN ('west')"},
+		{"one of several", "WHERE r IN (:a, :rs)", []binding{bound("a", "x"), regions}, "WHERE r IN ('x', ('west', 'north'))"},
+		{"not after IN", "WHERE f((:rs))", []binding{regions}, "WHERE f((('west', 'north')))"},
+		{"join word", "WHERE r JOIN (:rs)", []binding{regions}, "WHERE r JOIN (('west', 'north'))"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Bind(tc.sql, params(t, tc.args...))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+	_, bareErr := Bind("WHERE r IN :rs", params(t, bound("rs", []any{})))
+	_, wrappedErr := Bind("WHERE r IN (:rs)", params(t, bound("rs", []any{})))
+	require.Error(t, bareErr)
+	assert.Equal(t, bareErr, wrappedErr, "an empty list is answered the same in both forms")
+}

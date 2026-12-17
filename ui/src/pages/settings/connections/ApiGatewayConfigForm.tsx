@@ -16,6 +16,7 @@ import {
 import { SensitiveKeyValueEditor } from "./keyvalue";
 import { TLSMaterialEditor } from "./TlsMaterialEditor";
 import { APICatalogPicker, LegacyOpenAPISpecBanner } from "./ApiCatalogPicker";
+import { AdditionalHosts } from "./AdditionalHosts";
 
 const TRUST_LEVELS = [
   { value: "untrusted", label: "Untrusted (default)" },
@@ -47,6 +48,8 @@ export function ApiGatewayConfigForm({
         mono
         required
       />
+
+      <AdditionalHosts config={config} onChange={onChange} />
 
       <ApiGatewayAuthFields
         config={config}

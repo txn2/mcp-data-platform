@@ -302,6 +302,9 @@ func (p *Pages) serve(w http.ResponseWriter, r *http.Request, appName string) {
 		return
 	}
 	w.Header().Set(hdrNosniff, nosniff)
+	if p.botCheck(w, r, entry) {
+		return
+	}
 	switch {
 	case appidentity.Handles(r.URL.Path):
 		p.serveAppSignIn(w, r, entry)
@@ -320,6 +323,24 @@ func (p *Pages) serve(w http.ResponseWriter, r *http.Request, appName string) {
 	default:
 		p.endpoint(w, r, entry.app, appName, strings.TrimSuffix(r.URL.Path, pathSep))
 	}
+}
+
+// botCheck answers the bot check's two routes on an application's page origin
+// (#3125), as a site environment's address answers them (#3031): the solver
+// script, and a challenge for an endpoint of this application, resolved where
+// this origin's /endpoints/ calls resolve. A challenge for another
+// application's endpoint answers as one that does not exist. It reports
+// whether it answered.
+func (p *Pages) botCheck(w http.ResponseWriter, r *http.Request, entry *appEntry) bool {
+	switch r.URL.Path {
+	case pathSolver:
+		ephttp.ServeSolver(w, r)
+	case pathChallenge:
+		p.Server.ServeChallenge(w, r, ephttp.PageRoute{Application: entry.app.ID})
+	default:
+		return false
+	}
+	return true
 }
 
 func (p *Pages) endpoint(w http.ResponseWriter, r *http.Request, a *application.Application, name, rest string) {

@@ -425,6 +425,22 @@ func TestAnEditAddingTheApplicationsSchemaIsRefused(t *testing.T) {
 	assert.NotContains(t, res.Refusal, "names the schema", "a new script belongs to no application yet")
 }
 
+// An edit adding schema-qualified names on three lines is refused once,
+// naming every line (#3117).
+func TestAnEditAddingSeveralSchemaNamesIsRefusedOnce(t *testing.T) {
+	st := &store{}
+	record(t, st, "run_1", "", weekly)
+	existing := &script.Script{ID: "s1", Name: "weekly", OwnerEmail: "jane@example.com", Source: weekly + replays}
+	g := &Gate{Recordings: st, AppSchemas: func(context.Context, string) []string { return []string{"crm"} }}
+	adds := weekly + replays + "\nA = \"SELECT * FROM crm.contacts\"\n\nB = \"SELECT * FROM crm.contacts\"\n\nC = \"SELECT * FROM crm.deals\"\n"
+	res := g.Check(context.Background(), Request{Existing: existing, Name: "weekly", Source: adds, Caller: jane})
+	require.True(t, res.Refused())
+	assert.Regexp(t, `^3 names carry the application's schema: line \d+ names crm\.contacts \(write contacts\); `+
+		`line \d+ names crm\.contacts \(write contacts\); line \d+ names crm\.deals \(write deals\)\. `+
+		`Inside an application write each name without its schema: each environment's runs read their own schema`, res.Refusal)
+	assert.Equal(t, "", schemaRefusal(nil))
+}
+
 // A save whose source is rewritten replays its recorded runs with the same
 // rewrite (#2709): prepare removes an application's schema qualifier from a
 // script's SQL, and the run recorded with the qualified statement replays,

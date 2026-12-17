@@ -63,3 +63,22 @@ func TestSiteSolver(t *testing.T) {
 	assert.NotContains(t, sr.send(http.MethodGet, publicEnvHost, pathSolver).Body.String(), "PlatformBotCheck",
 		"a site that is part of no application serves its own files there")
 }
+
+// An application's page origin answers the bot check's two routes as a site
+// environment's address does (#3125): the solver, and a challenge for this
+// application's endpoints, resolved where the origin's /endpoints/ calls run.
+// Neither is run as the application's root endpoint.
+func TestPageOriginBotCheck(t *testing.T) {
+	ph := newPageHarness()
+	rec := ph.get(hostShop, pathSolver)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "PlatformBotCheck")
+	assert.Equal(t, "text/javascript; charset=utf-8", rec.Header().Get("Content-Type"))
+
+	ph.get(hostShop, pathChallenge+"?endpoint=enquiry")
+	assert.Equal(t, []ephttp.PageRoute{{Application: "app_" + appShop}}, ph.server.challenges,
+		"the challenge is bound to this origin's application, which refuses another's endpoint")
+	assert.Empty(t, ph.server.routes, "neither route runs an endpoint")
+
+	assert.Equal(t, http.StatusNotFound, ph.get("nope.pages.example.com", pathSolver).Code, "no application, no bot check")
+}

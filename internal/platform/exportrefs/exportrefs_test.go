@@ -8,6 +8,7 @@ import (
 	"go.starlark.net/syntax"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/exportrefs"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
 
 func TestParse(t *testing.T) {
@@ -122,4 +123,20 @@ html = "<img src='" + LOGO + "'><img src='mcp://global/brand/mark.png'>"
 platform.export(name="r", rows=html, format="html", references=[LOGO])`)
 	assert.Equal(t, []exportrefs.Literal{{URI: "mcp://global/brand/mark.png", Line: 2}},
 		exportrefs.InSource(file, "export", "call"))
+}
+
+func TestCanonWritesTheBodyAndReferencesCanonical(t *testing.T) {
+	require.NoError(t, refscheme.Configure("acme", ""))
+	t.Cleanup(func() { _ = refscheme.Configure("", "") })
+	refs := []string{"acme://global/a.png", "mcp://global/b.png"}
+	in := "<img src='acme://global/a.png'>"
+	body := exportrefs.Canon(&in, refs, true)
+	require.NotNil(t, body)
+	assert.Equal(t, "<img src='mcp://global/a.png'>", *body)
+	assert.Equal(t, []string{"mcp://global/a.png", "mcp://global/b.png"}, refs)
+
+	rows := []string{"acme://global/c.png"}
+	assert.Same(t, &in, exportrefs.Canon(&in, rows, false), "a body that is not a portal document's is left as it is")
+	assert.Equal(t, "acme://global/c.png", rows[0])
+	assert.Nil(t, exportrefs.Canon(nil, nil, true))
 }

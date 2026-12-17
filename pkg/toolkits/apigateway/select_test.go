@@ -399,3 +399,21 @@ func TestSelect_HostileExpressionsStop(t *testing.T) {
 		}
 	}
 }
+
+// TestSelect_AFieldThatHoldsNull: select of a field the response carries as
+// null answers body null, written out, with no hint that the name may be
+// missing (#3122).
+func TestSelect_AFieldThatHoldsNull(t *testing.T) {
+	url, _ := answering(t, 200, "application/json", `{"reread":null,"name":"inbox"}`)
+	tk := buildExportTestToolkit(t, url, nil)
+	in := selecting("reread")
+	in.Connection, in.Method, in.Path = "crm", "GET", "/plain"
+	res, out := invokeWalkCall(t, tk, in)
+	raw, err := json.Marshal(out)
+	if res.IsError || err != nil || !strings.Contains(string(raw), `"body":null`) {
+		t.Fatalf("answer = %s; want body null written out", raw)
+	}
+	if out.Hint != "" || out.SelectNote != "" {
+		t.Errorf("hint %q, select_note %q; want neither", out.Hint, out.SelectNote)
+	}
+}

@@ -39,6 +39,9 @@ type DeploymentAddress struct {
 	RedirectsTo string `json:"redirects_to,omitempty"`
 	CreatedBy   string `json:"created_by"`
 	CreatedAt   string `json:"created_at"`
+	// Certificate is what a domain's last certificate check read (#3114);
+	// absent on a pages address and before a domain's first check.
+	Certificate *site.Certificate `json:"certificate,omitempty"`
 }
 
 // AddressList is every site address and domain on the deployment.
@@ -72,7 +75,7 @@ func of(d *site.Domain) DeploymentAddress {
 	}
 	out := DeploymentAddress{
 		Hostname: d.Hostname, Kind: kind, Site: d.Site, Environment: d.Environment, Application: d.Application,
-		CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC().Format(TimeLayout),
+		CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC().Format(TimeLayout), Certificate: d.Certificate,
 	}
 	if d.SiteID != "" {
 		out.Primary, out.Mode, out.RedirectsTo = d.Primary, cmp.Or(d.Mode, site.DomainServe), d.RedirectsTo

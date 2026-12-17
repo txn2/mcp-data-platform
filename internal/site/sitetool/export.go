@@ -365,6 +365,7 @@ func contentFolders(st *site.Site) []string {
 func (e *Exports) finish(ctx context.Context, out *Exported) {
 	links, served := e.bound()
 	out.Message = fmt.Sprintf("Release %d is filed as %s in %s.", out.Release, out.Resource.Filename, out.Resource.Path)
+	out.Resource.Message = ExportedMessage(out.Resource)
 	if served != nil {
 		n, err := served.CountMounting(ctx, out.Resource.ResourceID, 1)
 		switch {
@@ -389,6 +390,15 @@ func (e *Exports) finish(ctx context.Context, out *Exported) {
 	at := link.ExpiresAt
 	out.DownloadLink, out.DownloadLinkExpiresAt = link.URL, &at
 	out.Message += " download_link downloads it once, within an hour."
+}
+
+// ExportedMessage is what an export says of the file it filed (#3102). The
+// lander's own sentence invites a second write to the same path, which
+// replaces the file; an export never replaces one, and refuses a name already
+// taken, so the answer says a later export takes another name.
+func ExportedMessage(r *toolkit.ResourceLanding) string {
+	return fmt.Sprintf("Created the managed resource %s (%d bytes). An export never replaces a file: "+
+		"to export again, give another filename.", r.URI, r.SizeBytes)
 }
 
 // exportSchema adds export's arguments to the tool's; path is capture's too.

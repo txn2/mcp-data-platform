@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whlayout"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
 // EventType is the event_type of every message an imap source files.
@@ -70,11 +71,17 @@ type Attachment struct {
 	Skipped     string `json:"skipped,omitempty"`
 }
 
-// File is one attachment to save: the library folder it goes in, its name,
-// type and bytes.
+// File is one attachment to save: the library folder it goes in, the name it
+// is filed under, the name it arrived with, its type and bytes.
 type File struct {
-	Folder      string
-	Name        string
+	Folder string
+	// Name is the file's name in its folder: the attachment's name made safe
+	// as an upload's is (resource.SanitizeFilename, #3119), so the address is
+	// one every reader of it can parse.
+	Name string
+	// Given is the name the attachment arrived with, as its sender wrote it:
+	// what a download offers it as and what the resource is titled.
+	Given       string
 	ContentType string
 	Data        []byte
 }
@@ -220,6 +227,8 @@ func reason(err error) string {
 		return "the message reached the source's max_total_bytes"
 	case errors.Is(err, imapmail.ErrTooManyParts):
 		return "the message has more parts than are read of one"
+	case errors.Is(err, errTypeNotStored):
+		return "files of this type are not stored"
 	}
 	return "it could not be read"
 }
@@ -235,16 +244,24 @@ func (m *message) filer(ctx context.Context, files Files, p *Payload, arrived ti
 	names := newFileNames()
 	return func(a imapmail.Attachment, data []byte, skipped error) error {
 		out := Attachment{Name: a.Name, ContentType: a.ContentType, Size: a.Size}
-		name := names.next(a.Name)
+		// The name is taken before anything is skipped, so one left out does not
+		// move the others' addresses. A refused type never takes one, which is
+		// as stable, since the refusal depends on the name alone.
+		var name string
+		stored, err := storedName(a.Name)
+		if err == nil {
+			name = names.next(stored)
+		} else if skipped == nil {
+			skipped = err
+		}
 		if skipped != nil {
 			out.Skipped = reason(skipped)
 			p.Attachments = append(p.Attachments, out)
 			return nil
 		}
-		var err error
-		out.URI, out.ResourceID, err = files.PutFile(ctx, m.src, File{Folder: folder, Name: name, ContentType: a.ContentType, Data: data})
+		out.URI, out.ResourceID, err = files.PutFile(ctx, m.src, File{Folder: folder, Name: name, Given: a.Name, ContentType: a.ContentType, Data: data})
 		if err != nil {
-			return fmt.Errorf("saving attachment %d of message uid %d: %w", a.Index, m.env.UID, &unnamedError{err: err, name: name})
+			return fmt.Errorf("saving attachment %d of message uid %d: %w", a.Index, m.env.UID, &unnamedError{err: err, name: name, given: a.Name})
 		}
 		p.Attachments = append(p.Attachments, out)
 		return nil
@@ -253,10 +270,12 @@ func (m *message) filer(ctx context.Context, files Files, p *Payload, arrived ti
 
 // unnamedError is a failure to save an attachment, without the attachment's
 // name in its text: the poll's error is logged and shown on the source's page,
-// and the name is the sender's (#3038).
+// and the name is the sender's (#3038). Both the name it is filed under and
+// the name it arrived with are taken out (#3119).
 type unnamedError struct {
-	err  error
-	name string
+	err   error
+	name  string
+	given string
 }
 
 // minNameToHide is the shortest name taken out of an error: a shorter one says
@@ -265,13 +284,74 @@ const minNameToHide = 4
 
 func (e *unnamedError) Error() string {
 	const instead = "(its name)"
-	if len(e.name) < minNameToHide {
+	var pairs []string
+	// The longer name first, so a name inside the other is not replaced in
+	// part before the whole is.
+	for _, n := range longestFirst(e.given, e.name) {
+		if len(n) >= minNameToHide {
+			pairs = append(pairs, n, instead, url.PathEscape(n), instead)
+		}
+	}
+	if len(pairs) == 0 {
 		return e.err.Error()
 	}
-	return strings.NewReplacer(e.name, instead, url.PathEscape(e.name), instead).Replace(e.err.Error())
+	return strings.NewReplacer(pairs...).Replace(e.err.Error())
+}
+
+// longestFirst is a and b, the longer first.
+func longestFirst(a, b string) []string {
+	if len(b) > len(a) {
+		return []string{b, a}
+	}
+	return []string{a, b}
 }
 
 func (e *unnamedError) Unwrap() error { return e.err }
+
+// errTypeNotStored is an attachment whose extension the platform refuses to
+// store, as it refuses the same file uploaded (resource.DeniedExtensions).
+var errTypeNotStored = errors.New("the file's type is not stored")
+
+// unnamedFile is the name an attachment is filed under when nothing of the
+// name it arrived with is left once made safe, or it had none.
+const unnamedFile = "attachment"
+
+// storedName is the name an attachment is filed under (#3119): the name it
+// arrived with made safe exactly as an upload's is (resource.SanitizeFilename:
+// lowercase, no path, no space, nothing but letters, digits, dots, hyphens and
+// underscores), so the address is one url.Parse and every reader accept,
+// whatever a sender wrote. A name with no stem left keeps its extension after
+// unnamedFile; a name with nothing left is unnamedFile. An extension on
+// resource.DeniedExtensions is refused, as an upload of it is.
+func storedName(sent string) (string, error) {
+	name, ok := sanitized(sent)
+	switch {
+	case !ok && deniedType(sent):
+		return "", errTypeNotStored
+	case !ok:
+		return unnamedFile, nil
+	case strings.TrimSuffix(name, path.Ext(name)) == "":
+		return unnamedFile + name, nil
+	}
+	return name, nil
+}
+
+// sanitized is sent as resource.SanitizeFilename makes it, and whether it
+// could: a name it refuses is filed under another, so its reason is not kept.
+func sanitized(sent string) (string, bool) {
+	name, err := resource.SanitizeFilename(sent)
+	return name, err == nil
+}
+
+// deniedType reports whether SanitizeFilename refused sent for its extension
+// rather than for having nothing left: the name made safe with one more
+// character, so the extension no longer matches, ends in an extension on
+// resource.DeniedExtensions once the character is taken off again.
+func deniedType(sent string) bool {
+	const probe = "_"
+	name, err := resource.SanitizeFilename(sent + probe)
+	return err == nil && resource.DeniedExtensions[path.Ext(strings.TrimSuffix(name, probe))]
+}
 
 // AttachmentsFolder is the library folder every attachment a source saved
 // sits under, removed with the source.

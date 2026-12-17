@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/application/appsecret"
 	"github.com/txn2/mcp-data-platform/internal/auditredact"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -498,7 +499,7 @@ func (r *Runner) invoke(ctx context.Context, t *Target, sessionID string, call *
 	// spends its single use.
 	if scriptsession.NoWrites(ctx) {
 		opts.Tokens = nil
-	} else if tokens := r.Tokens.Bind(scripttoken.Binding{Endpoint: t.Binding.Name}, t.Version.AuthorRoles); tokens != nil {
+	} else if tokens := r.Tokens.Bind(scripttoken.Binding{Endpoint: t.Binding.Name, Application: t.stamp.Application, Script: t.Script.ID, Person: personOf(call.caller), Actor: t.Version.Author}, t.Version.AuthorRoles); tokens != nil {
 		watch = &secretWatch{Caller: tokens}
 		opts.Tokens = watch
 	}
@@ -623,6 +624,15 @@ func (r *Runner) connect(ctx context.Context, t *Target, sessionID string, reque
 		return nil, nil, fmt.Errorf("opening the request's session: %w", err)
 	}
 	return caller, cleanup, nil
+}
+
+// personOf is whom an endpoint request is for, the secrets a run stores for
+// a person (#3116): the caller's address, "" on a public endpoint.
+func personOf(c *Caller) string {
+	if c == nil {
+		return ""
+	}
+	return appsecret.PersonOf(c.Email)
 }
 
 // endpointClaims is the caller an endpoint request's statements claim to run
