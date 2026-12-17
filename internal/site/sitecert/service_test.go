@@ -286,6 +286,9 @@ func TestExpected(t *testing.T) {
 	assert.Equal(t, time.UTC, (&Service{}).now().Location(), "a check answers checked_at as a read does")
 	local := time.Date(2026, 12, 16, 16, 18, 49, 0, time.FixedZone("PST", -8*3600))
 	assert.Equal(t, "2026-12-17T00:18:49Z", (&Service{Now: func() time.Time { return local }}).now().Format(time.RFC3339))
+	fine := time.Date(2026, 12, 17, 4, 44, 35, 569688609, time.UTC)
+	assert.Equal(t, "2026-12-17T04:44:35.569689Z", (&Service{Now: func() time.Time { return fine }}).now().Format(time.RFC3339Nano),
+		"to the microsecond, rounded as the database stores it")
 }
 
 // The schedule runs on the replica that takes the lock, and is skipped on the

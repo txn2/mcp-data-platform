@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:e2e": "node --no-turbo-fast-api-calls node_modules/vite/bin/vite.js",
+    "dev:e2e": "node --no-turbo-fast-api-calls node_modules/vite/bin/vite.js --bypass-lock",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

@@ -36,7 +36,8 @@ export default defineConfig({
     // dev:e2e starts Vite with V8's fast API calls off: Node 26 aborted the
     // server mid-suite ("Lazy deopt after a fast API call with return value
     // is unsupported", in Buffer.byteLength sending a 3.5 MB module), and every
-    // page after it failed to connect.
+    // page after it failed to connect. --bypass-lock (Vite 8.4) lets it start
+    // beside the dev stack's own Vite, which the acceptance criteria run with.
     command: `VITE_MSW=true npm run dev:e2e -- --port ${PORT}`,
     port: PORT,
     reuseExistingServer: true,

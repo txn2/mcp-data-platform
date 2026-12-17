@@ -74,10 +74,13 @@ type Service struct {
 // now is in UTC, as every stored read is, so a check's answer and the next
 // read of it name the same instant the same way.
 func (s *Service) now() time.Time {
+	at := time.Now()
 	if s.Now != nil {
-		return s.Now().UTC()
+		at = s.Now()
 	}
-	return time.Now().UTC()
+	// In UTC and to the microsecond, rounded as the database stores it, so a
+	// check answers checked_at as a later read of it does.
+	return at.UTC().Round(time.Microsecond)
 }
 
 // Decorate attaches each domain's certificate, as of now. A domain never

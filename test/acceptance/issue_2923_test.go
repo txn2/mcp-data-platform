@@ -72,7 +72,7 @@ func TestIssue2923_TheListCountsStatusesAndNamesEveryTool(t *testing.T) {
 	}
 	open, _ := facets["open"].(float64)
 	done, _ := facets["done"].(float64)
-	if code := c.restJSON(http.MethodPut, issue2885Posts+"/"+ids[0]+"/status", map[string]any{"status": "done", "release": "v1.176.0"}); code != http.StatusNoContent {
+	if code := c.restJSON(http.MethodPut, issue2885Posts+"/"+ids[0]+"/status", map[string]any{"status": "done", "release": "v1.176.0"}); code != http.StatusOK { // the report as stored (#3109)
 		t.Fatalf("marking a post shipped answered %d", code)
 	}
 	posts, facets := issue2923List(t, c, "status=open&tool="+tools[0])
