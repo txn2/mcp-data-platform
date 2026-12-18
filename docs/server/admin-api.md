@@ -1943,6 +1943,40 @@ turns scanning off, and a `0` for either number is its default. Returns `400`
 for an address that is not a host and a port, a timeout outside 1 to 60 seconds
 or a size over 100 MiB, and the same answer as the GET otherwise.
 
+## Resource Settings Endpoints
+
+How large a zip download of resources may be (#3153). A folder's zip holds
+every file beneath it, up to 100,000 files; this bounds it by size. The settings are
+stored in the database whatever the operating mode.
+
+### Get Resource Settings
+
+```
+GET /api/v1/admin/settings/resources
+```
+
+**Response (`200 OK`):** `zip_max_bytes` is `0` until a limit is saved, which
+means the default, `default_zip_max_bytes` (10 GiB).
+
+```json
+{
+  "zip_max_bytes": 26843545600,
+  "default_zip_max_bytes": 10737418240,
+  "updated_by": "admin@example.com",
+  "updated_at": "2026-12-17T09:00:00Z"
+}
+```
+
+### Save Resource Settings
+
+```
+PUT /api/v1/admin/settings/resources
+```
+
+The body is `zip_max_bytes`; `0` returns to the default. Returns `400` for a
+size outside 1 MiB to 1 TiB and the same answer as the GET otherwise. A zip
+link made after the save is held to the new limit; one already made is not.
+
 ## Catalog Endpoints
 
 The [platform catalog](catalog.md)'s scan of every connection: its settings,

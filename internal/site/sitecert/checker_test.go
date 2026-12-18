@@ -110,12 +110,12 @@ func TestCheckIssued(t *testing.T) {
 	ca := newCA(t, []string{"shop.example.com"}, testNow.Add(90*24*time.Hour))
 	dial, dials := tlsServer(t, ca.cert)
 	c := &Checker{Resolver: public("203.0.113.10"), Dial: dial, Roots: ca.pool}
-	got := c.Check(context.Background(), "shop.example.com", []string{"203.0.113.10"}, nil, testNow)
+	got := c.Check(context.Background(), "shop.example.com", nil, testNow)
 	assert.Equal(t, site.CertIssued, got.State)
 	assert.Equal(t, "Acme Test CA (Acme R1)", got.Issuer)
 	assert.Empty(t, got.LastError)
 	assert.Equal(t, []string{"203.0.113.10"}, got.Addresses)
-	assert.Nil(t, got.Expected, "the expected address is not repeated when the name resolves to it")
+	assert.Nil(t, got.Expected, "the check itself never compares addresses (#3137)")
 	assert.Equal(t, int32(1), dials.Load())
 	read := got.Read(testNow)
 	assert.Equal(t, 90, *read.DaysLeft)
@@ -125,12 +125,12 @@ func TestCheckExpiringAndExpired(t *testing.T) {
 	ca := newCA(t, []string{"www.example.org"}, testNow.Add(6*24*time.Hour+time.Hour))
 	dial, _ := tlsServer(t, ca.cert)
 	c := &Checker{Resolver: public("203.0.113.10"), Dial: dial, Roots: ca.pool}
-	got := c.Check(context.Background(), "www.example.org", nil, nil, testNow)
+	got := c.Check(context.Background(), "www.example.org", nil, testNow)
 	assert.Equal(t, site.CertExpiring, got.State)
 	assert.Equal(t, 6, *got.Read(testNow).DaysLeft)
 
 	later := testNow.Add(10 * 24 * time.Hour)
-	got = c.Check(context.Background(), "www.example.org", nil, nil, later)
+	got = c.Check(context.Background(), "www.example.org", nil, later)
 	assert.Equal(t, site.CertExpired, got.State)
 	assert.Contains(t, got.LastError, "expired on")
 }
@@ -139,17 +139,17 @@ func TestCheckUntrustedAndWrongName(t *testing.T) {
 	ca := newCA(t, []string{"shop.example.com"}, testNow.Add(90*24*time.Hour))
 	dial, _ := tlsServer(t, ca.cert)
 	c := &Checker{Resolver: public("203.0.113.10"), Dial: dial, Roots: x509.NewCertPool()}
-	got := c.Check(context.Background(), "shop.example.com", nil, nil, testNow)
+	got := c.Check(context.Background(), "shop.example.com", nil, testNow)
 	assert.Equal(t, site.CertIssued, got.State)
 	assert.Equal(t, "the certificate is not signed by a trusted authority", got.LastError)
 
-	// Another name's certificate: the domain is not yet served, and the
-	// addresses found are shown beside the expected one.
-	got = c.Check(context.Background(), "new.example.com", []string{"198.51.100.4"}, nil, testNow)
+	// Another name's certificate: the domain is not yet served; where it
+	// resolves is kept, and the comparison is the read's (Service.pointAt).
+	got = c.Check(context.Background(), "new.example.com", nil, testNow)
 	assert.Equal(t, site.CertNotServed, got.State)
 	assert.Equal(t, "the certificate served is for shop.example.com, not new.example.com", got.LastError)
 	assert.Equal(t, []string{"203.0.113.10"}, got.Addresses)
-	assert.Equal(t, []string{"198.51.100.4"}, got.Expected)
+	assert.Nil(t, got.Expected)
 	assert.Empty(t, got.Issuer)
 }
 
@@ -160,12 +160,12 @@ func TestCheckNeverConnectsToAPrivateAddress(t *testing.T) {
 	dial, dials := tlsServer(t, ca.cert)
 	for _, addrs := range [][]string{{"10.0.4.12"}, {"127.0.0.1"}, {"169.254.169.254"}, {"::1"}, {"203.0.113.10", "192.168.1.5"}, {"100.64.0.1"}} {
 		c := &Checker{Resolver: public(addrs...), Dial: dial, Roots: ca.pool}
-		got := c.Check(context.Background(), "intranet.example.com", nil, nil, testNow)
+		got := c.Check(context.Background(), "intranet.example.com", nil, testNow)
 		assert.Equal(t, site.CertPrivate, got.State, addrs)
 		assert.NotEmpty(t, got.Addresses)
 	}
 	r := public("203.0.113.10")
-	got := (&Checker{Resolver: r, Dial: dial}).Check(context.Background(), "issue3114.localhost", nil, nil, testNow)
+	got := (&Checker{Resolver: r, Dial: dial}).Check(context.Background(), "issue3114.localhost", nil, testNow)
 	assert.Equal(t, site.CertPrivate, got.State)
 	assert.Equal(t, int32(0), r.calls.Load(), "an internal name is not even resolved")
 	assert.Equal(t, int32(0), dials.Load(), "no connection was made")
@@ -176,11 +176,11 @@ func TestCheckUnreachable(t *testing.T) {
 	prev := &site.Certificate{State: site.CertExpiring, Issuer: "Let's Encrypt (R10)", NotAfter: &notAfter}
 
 	gone := &fakeResolver{err: &net.DNSError{Err: "no such host", Name: "x", Server: "10.0.0.10:53", IsNotFound: true}}
-	got := (&Checker{Resolver: gone}).Check(context.Background(), "shop.example.com", nil, nil, testNow)
+	got := (&Checker{Resolver: gone}).Check(context.Background(), "shop.example.com", nil, testNow)
 	assert.Equal(t, site.CertNotServed, got.State)
 	assert.Equal(t, "the name does not resolve", got.LastError, "the resolver's own address is not repeated")
 
-	got = (&Checker{Resolver: &fakeResolver{err: errors.New("lookup on 10.0.0.10:53: timeout")}}).Check(context.Background(), "shop.example.com", nil, prev, testNow)
+	got = (&Checker{Resolver: &fakeResolver{err: errors.New("lookup on 10.0.0.10:53: timeout")}}).Check(context.Background(), "shop.example.com", prev, testNow)
 	assert.Equal(t, "the name could not be resolved", got.LastError)
 	assert.Equal(t, site.CertExpiring, got.State, "the certificate read before is kept beside the error")
 	assert.Equal(t, "Let's Encrypt (R10)", got.Issuer)
@@ -188,7 +188,7 @@ func TestCheckUnreachable(t *testing.T) {
 	refuse := func(context.Context, string, string) (net.Conn, error) {
 		return nil, errors.New("dial tcp 10.1.2.3:4->203.0.113.10:443: refused")
 	}
-	got = (&Checker{Resolver: public("203.0.113.10"), Dial: refuse}).Check(context.Background(), "shop.example.com", nil, nil, testNow)
+	got = (&Checker{Resolver: public("203.0.113.10"), Dial: refuse}).Check(context.Background(), "shop.example.com", nil, testNow)
 	assert.Equal(t, "nothing answered on port 443", got.LastError)
 
 	// A server that answers without TLS.
@@ -209,7 +209,7 @@ func TestCheckUnreachable(t *testing.T) {
 		var d net.Dialer
 		return d.DialContext(ctx, network, ln.Addr().String())
 	}
-	got = (&Checker{Resolver: public("203.0.113.10"), Dial: plain, Timeout: 5 * time.Second}).Check(context.Background(), "shop.example.com", nil, nil, testNow)
+	got = (&Checker{Resolver: public("203.0.113.10"), Dial: plain, Timeout: 5 * time.Second}).Check(context.Background(), "shop.example.com", nil, testNow)
 	assert.Equal(t, site.CertNotServed, got.State)
 	assert.Equal(t, "the TLS handshake failed", got.LastError)
 }

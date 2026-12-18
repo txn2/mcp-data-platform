@@ -122,9 +122,10 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	linkfilter.Install(listFilter(svc, reg, isAdmin))
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
 	(&projecttool.Tool{
-		Service:  svc,
-		Actor:    func(ctx context.Context) project.Actor { a, _ := actorOf(ctx, reg, isAdmin); return a },
-		External: external,
+		Service:    svc,
+		Actor:      func(ctx context.Context) project.Actor { a, _ := actorOf(ctx, reg, isAdmin); return a },
+		External:   external,
+		PortalBase: p.Config().Portal.PublicBaseURL,
 	}).Register(p.MCPServer())
 	api := &projecthttp.API{
 		Service: svc,

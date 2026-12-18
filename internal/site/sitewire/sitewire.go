@@ -49,6 +49,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitecontract"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepaths"
 	"github.com/txn2/mcp-data-platform/internal/site/siteprune"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -107,6 +108,9 @@ type Runtime struct {
 	// Exports files a release's zip in a library (#3093), for manage_site
 	// export and the portal's Download release; nil with no library.
 	Exports *sitetool.Exports
+	// Paths checks a list of paths against an environment (#3150); its
+	// Router is the gateway's, set where the gateway is built.
+	Paths *sitepaths.Checker
 	// Prune is the release sweep (#2602), run on a schedule by the serving
 	// layer and on an administrator's request.
 	Prune *siteprune.Runner
@@ -157,8 +161,7 @@ func (rt *Runtime) Refresh(ctx context.Context) error {
 
 // Save checks and stores the settings and applies them on this replica at once;
 // the others read them within their refresh interval. A save that leaves the
-// DNS instructions out keeps the ones saved (#3045): a client that writes the
-// other settings never reverts them to the configuration file's.
+// DNS instructions or the Domain addresses out keeps the ones saved.
 func (rt *Runtime) Save(ctx context.Context, s siteconfig.Settings, by string) error {
 	next := rt.Config.With(s)
 	if err := next.Check(rt.PortalURL, rt.CookieDomain); err != nil {
@@ -167,34 +170,43 @@ func (rt *Runtime) Save(ctx context.Context, s siteconfig.Settings, by string) e
 		}
 		return &sitesvc.RefusedError{Msg: err.Error()}
 	}
-	dns, err := rt.dnsToSave(ctx, s.DNSInstructions)
-	if err != nil {
+	if err := rt.keepSaved(ctx, &s); err != nil {
 		return err
 	}
-	s.DNSInstructions = dns
 	if err := rt.Settings.Set(ctx, s, by); err != nil {
 		return fmt.Errorf("saving the sites settings: %w", err)
 	}
 	return rt.Refresh(ctx)
 }
 
-// dnsToSave is the DNS instructions a save stores: the ones given, with blank
-// text as none, or the ones already saved when the save leaves them out.
-func (rt *Runtime) dnsToSave(ctx context.Context, given *string) (*string, error) {
-	if given != nil {
-		if strings.TrimSpace(*given) == "" {
-			return new(string), nil
-		}
-		return given, nil
+// keepSaved fills in what a save leaves out with what is already saved: the
+// DNS instructions (#3045), with blank text as none, and the Domain addresses
+// (#3137), each address in its canonical form. A client that writes the
+// other settings never reverts them to the configuration file's.
+func (rt *Runtime) keepSaved(ctx context.Context, s *siteconfig.Settings) error {
+	if s.DNSInstructions != nil && strings.TrimSpace(*s.DNSInstructions) == "" {
+		s.DNSInstructions = new(string)
+	}
+	if s.DomainAddresses != nil {
+		s.DomainAddresses = sitecert.CanonicalAddresses(s.DomainAddresses)
+	}
+	if s.DNSInstructions != nil && s.DomainAddresses != nil {
+		return nil
 	}
 	stored, err := rt.Settings.Get(ctx)
 	if errors.Is(err, settingsjson.ErrNotFound) {
-		return nil, nil //nolint:nilnil // nothing saved: the configuration file's stay in force
+		return nil // nothing saved: the configuration file's stay in force
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading the sites settings: %w", err)
+		return fmt.Errorf("reading the sites settings: %w", err)
 	}
-	return stored.Value.DNSInstructions, nil
+	if s.DNSInstructions == nil {
+		s.DNSInstructions = stored.Value.DNSInstructions
+	}
+	if s.DomainAddresses == nil {
+		s.DomainAddresses = stored.Value.DomainAddresses
+	}
+	return nil
 }
 
 // Contracts reads what a site part serves and the contract a release
@@ -247,8 +259,12 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	capturegate.Shared().SetPerMinute(d.Config.CapturesPerMinute)
 	teams := &siteteam.Service{Sites: svc, Store: store}
 	branches := &sitebranch.Service{Sites: svc, Store: store}
-	certs := &sitecert.Service{Store: store, Checker: &sitecert.Checker{}, DB: d.DB, PortalHost: svc.PortalHost, BaseURL: d.PortalURL}
-	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches, Certificates: certs}
+	certs := &sitecert.Service{
+		Store: store, Checker: &sitecert.Checker{}, DB: d.DB, BaseURL: d.PortalURL,
+		Addresses: func() []string { return live.Get().DomainAddresses },
+	}
+	paths := &sitepaths.Checker{Sites: svc}
+	tool := &sitetool.Tool{Service: svc, PortalURL: d.PortalURL, Routing: routing, Captures: captures, Lander: d.Lander, Teams: teams, Branches: branches, Certificates: certs, Paths: paths}
 	if d.Lander != nil {
 		tool.Exports = &sitetool.Exports{Service: svc, Lander: d.Lander}
 	}
@@ -280,7 +296,7 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Prune:   pruner(d, store, svc, live),
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
 		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches, Exports: tool.Exports,
-		Certificates: certs,
+		Certificates: certs, Paths: paths,
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {

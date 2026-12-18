@@ -246,6 +246,23 @@ func (s *Store) SetEnvironmentRules(ctx context.Context, applicationID, name str
 	return nil
 }
 
+// SetEnvironmentSchema makes the environment run in held's schema and
+// stores held's run role, in one transaction (#3151).
+func (s *Store) SetEnvironmentSchema(ctx context.Context, applicationID, name string, held application.HeldSchema, by string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE application_environments
+			   SET schema_name = $3, updated_by = $4, updated_at = NOW()
+			 WHERE application_id = $1 AND name = $2`, applicationID, name, held.Schema, by)
+		if err != nil {
+			return fmt.Errorf("set environment schema: %w", err)
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return appenv.ErrNoEnvironment
+		}
+		return putRunRole(ctx, tx, applicationID, held)
+	})
+}
+
 // Variables is the application's variables, defaults first.
 func (s *Store) Variables(ctx context.Context, applicationID string) ([]application.Variable, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT environment, name, value, updated_by, updated_at

@@ -62,4 +62,6 @@ type AccessList struct {
 	// Personas are every persona an environment can be shared with, for the
 	// Share dialog.
 	Personas []string `json:"personas"`
+	// NotSignedIn are the granted addresses no one has signed in at yet (#3139).
+	NotSignedIn []string `json:"not_signed_in"`
 }

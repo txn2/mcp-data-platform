@@ -3,11 +3,13 @@ package portal
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
+	"github.com/txn2/mcp-data-platform/internal/portal/extractanswer"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -22,40 +24,28 @@ type ResourceExtractor interface {
 	ExtractArchive(
 		ctx context.Context, req ArchiveExtraction, claims resource.Claims,
 	) (*ExtractedArchive, error)
+	// MeasureArchive reads how many members an extraction would write and
+	// their size, before anything is written, refusing what the extraction
+	// would refuse (#3141).
+	MeasureArchive(ctx context.Context, req ArchiveExtraction, claims resource.Claims) (ArchiveMeasure, error)
 }
+
+// ArchiveMeasure is how large an extraction would be (#3141).
+type ArchiveMeasure = extractanswer.Measure
 
 // ArchiveExtraction is what manage_resource extract asks of the extractor.
-type ArchiveExtraction struct {
-	ArchiveID     string
-	Scope         string
-	ScopeID       string
-	Path          string
-	Members       string
-	Filename      string
-	Replace       bool
-	Description   string
-	Tags          []string
-	ChangeSummary string
-	// Index is how search indexes every member (#2111).
-	Index string
-	// Types is the type members are filed under by extension (#3025).
-	Types map[string]string
-}
+type ArchiveExtraction = extractanswer.Request
 
 // ExtractedMember is one member written: its name in the archive, and the
-// resource it landed as, in the result shape every resource landing reports.
-type ExtractedMember struct {
-	Member string `json:"member"`
-	toolkit.ResourceLanding
-}
+// resource it landed as.
+type ExtractedMember = extractanswer.Member
 
 // ExtractedArchive is what an extraction wrote. On a failure part way through,
 // Members are the ones written before it.
-type ExtractedArchive struct {
-	Format  string
-	Members []ExtractedMember
-	Skipped []string
-}
+type ExtractedArchive = extractanswer.Archive
+
+// extractOutput is what an extraction reports.
+type extractOutput = extractanswer.Output
 
 // SetResourceExtractor binds the extractor behind manage_resource extract.
 // Without it the action reports that the deployment cannot extract archives.
@@ -68,25 +58,14 @@ func (t *Toolkit) SetResourceExtractor(x ResourceExtractor) {
 const resourceExtractUnavailable = "This deployment cannot extract archives: it needs a managed-resource " +
 	"library whose storage can be read by range. Nothing was written."
 
-// extractOutput is what an extraction reports: the archive it read, and each
-// member it wrote as the resource the next call takes.
-type extractOutput struct {
-	// Archive is the mcp:resource:<id> reference of the archive read.
-	Archive string `json:"archive"`
-	Format  string `json:"format"`
-	// Members are the files written, in archive order, each with its
-	// reference, uri, version and what the write did to tables over it.
-	Members []ExtractedMember `json:"members"`
-	// Skipped are entries that are not regular files, for which nothing was
-	// written.
-	Skipped []string `json:"skipped,omitempty"`
-	Message string   `json:"message"`
-}
-
-// handleExtractResource writes an archive's members out as managed resources.
+// handleExtractResource writes an archive's members, or a bucket prefix's
+// objects, out as managed resources, or reads a background extract's job.
 func (t *Toolkit) handleExtractResource(
 	ctx context.Context, input manageResourceInput,
 ) (*mcp.CallToolResult, any, error) {
+	if job := strings.TrimSpace(input.Job); job != "" {
+		return extractanswer.ReadJob(ctx, exportasync.RunnerOf(t.background), ManageResourceToolName, job), nil, nil
+	}
 	if input.FromBucket != nil {
 		return t.handleExtractPrefix(ctx, input)
 	}
@@ -97,17 +76,31 @@ func (t *Toolkit) handleExtractResource(
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	out, err := t.resourceExtractor.ExtractArchive(ctx, req, refClaims(ctx))
-	if err != nil {
-		return toolkit.ErrorResult(extractFailure(err, out)), nil, nil
+	claims := refClaims(ctx)
+	x := extractanswer.Call{Archive: strings.TrimSpace(input.Reference), Folder: strings.TrimSpace(input.Path)}
+	return t.extractOrStart(ctx, input, x, func() (ArchiveMeasure, error) {
+		return t.resourceExtractor.MeasureArchive(ctx, req, claims)
+	}, func(ctx context.Context, x extractanswer.Call) *mcp.CallToolResult {
+		out, err := t.resourceExtractor.ExtractArchive(ctx, req, claims)
+		return extractanswer.Answer(x, out, err)
+	}), nil, nil
+}
+
+// extractOrStart runs an extract (#3141): summarized for a model client
+// unless summary says otherwise, and past the background sizes a job.
+func (t *Toolkit) extractOrStart(ctx context.Context, input manageResourceInput, x extractanswer.Call,
+	measure func() (ArchiveMeasure, error), run func(context.Context, extractanswer.Call) *mcp.CallToolResult,
+) *mcp.CallToolResult {
+	model := mcpcontext.ResultBudget(ctx) > 0
+	x.Summary, x.Tool = model, ManageResourceToolName
+	if input.Summary != nil {
+		x.Summary, x.Asked = *input.Summary, *input.Summary
 	}
-	return toolkit.JSONResultTyped(extractOutput{
-		Archive: strings.TrimSpace(input.Reference),
-		Format:  out.Format,
-		Members: out.Members,
-		Skipped: out.Skipped,
-		Message: extractMessage(out),
-	})
+	var runner exportasync.Runner
+	if model {
+		runner = exportasync.RunnerOf(t.background)
+	}
+	return extractanswer.Extract(ctx, runner, x, measure, run)
 }
 
 // extractionOf validates the arguments an extract needs and builds the request.
@@ -144,41 +137,4 @@ func extractionOf(input manageResourceInput) (ArchiveExtraction, error) {
 		Index:         input.Index,
 		Types:         input.ContentTypesByExtension,
 	}, nil
-}
-
-// extractMessage says what the extraction wrote.
-func extractMessage(out *ExtractedArchive) string {
-	created, revised := 0, 0
-	var changes []string
-	for _, m := range out.Members {
-		if m.Created {
-			created++
-		} else {
-			revised++
-		}
-		changes = append(changes, m.TableChanges...)
-	}
-	msg := fmt.Sprintf("Extracted %d files from the %s archive: %d created, %d recorded as the next version "+
-		"of the file already at their address. Register a member as a table with manage_table action=register "+
-		"on its reference; with follow left on, extracting to the same address again moves the table to the "+
-		"new version.", len(out.Members), out.Format, created, revised)
-	if len(out.Skipped) > 0 {
-		msg += " Skipped because they are links or devices rather than files: " +
-			strings.Join(out.Skipped, ", ") + "."
-	}
-	return strings.Join(append([]string{msg}, changes...), " ")
-}
-
-// extractFailure is the error an extraction answers, naming the members it had
-// already written when it stopped part way through.
-func extractFailure(err error, out *ExtractedArchive) string {
-	if out == nil || len(out.Members) == 0 {
-		return err.Error() + ". Nothing was written."
-	}
-	written := make([]string, 0, len(out.Members))
-	for _, m := range out.Members {
-		written = append(written, fmt.Sprintf("%s as %s (%s, version %d)", m.Member, m.URI, m.Reference, m.Version))
-	}
-	return fmt.Sprintf("%s. The extraction stopped there; the member being written when it failed was not "+
-		"stored, and these %d were written before it: %s.", err.Error(), len(written), strings.Join(written, "; "))
 }

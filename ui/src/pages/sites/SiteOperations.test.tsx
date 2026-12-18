@@ -128,9 +128,12 @@ describe("the Take offline and Redirect dialogs", () => {
 });
 
 describe("the More menu, Rename and Remove (#2630)", () => {
-  it("has no menu on dev, and no Rename or Remove on prod", async () => {
+  it("has only Check addresses on dev (#3150), and no Rename or Remove on prod", async () => {
     const { rerender } = renderWithQuery(<EnvironmentMenu env={env("dev")} onAct={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "More for dev" })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More for dev" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByText("Check addresses")).toBeInTheDocument();
+    expect(screen.queryByText("Take offline")).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     rerender(<EnvironmentMenu env={env("prod")} onAct={vi.fn()} />);
     fireEvent.pointerDown(screen.getByRole("button", { name: "More for prod" }), { button: 0, ctrlKey: false });
     expect(await screen.findByText("Take offline")).toBeInTheDocument();

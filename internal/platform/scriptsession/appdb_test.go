@@ -30,6 +30,8 @@ type fakeAppDB struct {
 	// cursors are the cursors opened, and copied the copy_in calls.
 	cursors []*fakeCursor
 	copied  []postgres.CopyIn
+	// streamed is what a copy_in from a resource read from its source.
+	streamed []byte
 	// maintained are the maintenance statements run, applyPersonas the
 	// connection's schema_apply_personas, maintainErr what a maintenance
 	// statement fails with.
@@ -78,6 +80,9 @@ func (f *fakeAppDB) OpenCursor(ctx context.Context, s postgres.Statement, _ int)
 func (f *fakeAppDB) CopyIn(ctx context.Context, in postgres.CopyIn) (int64, error) {
 	f.ids = append(f.ids, postgres.IdentityOf(ctx))
 	f.copied = append(f.copied, in)
+	if in.Source != nil {
+		f.streamed, _ = io.ReadAll(in.Source)
+	}
 	return int64(len(in.Rows)), f.err
 }
 

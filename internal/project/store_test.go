@@ -22,10 +22,10 @@ func mockStore(t *testing.T) (*Store, sqlmock.Sqlmock) {
 	return NewStore(db), mock
 }
 
-var projectCols = []string{"id", "name", "description", "status", "parent_id", "brief_page_id", "created_by", "created_at", "updated_at"}
+var projectCols = []string{"id", "name", "description", "status", "parent_id", "brief_page_id", "created_by", "created_at", "updated_at", "page_order", "pinned_page_id"}
 
 func projectRow() *sqlmock.Rows {
-	return sqlmock.NewRows(projectCols).AddRow("prj_1", "Acme", "d", StatusActive, "", "kp_1", "priya@example.com", time.Now(), time.Now())
+	return sqlmock.NewRows(projectCols).AddRow("prj_1", "Acme", "d", StatusActive, "", "kp_1", "priya@example.com", time.Now(), time.Now(), "{kp_9}", "kp_9")
 }
 
 func TestStore_ProjectRecord(t *testing.T) {
@@ -42,6 +42,8 @@ func TestStore_ProjectRecord(t *testing.T) {
 	p, err := s.Get(ctx, "prj_1")
 	require.NoError(t, err)
 	assert.Equal(t, "Acme", p.Name)
+	assert.Equal(t, []string{"kp_9"}, p.PageOrder)
+	assert.Equal(t, "kp_9", p.PinnedPage)
 	mock.ExpectQuery("FROM projects WHERE id").WillReturnRows(sqlmock.NewRows(projectCols))
 	_, err = s.Get(ctx, "prj_x")
 	require.ErrorIs(t, err, ErrNotFound)
@@ -76,6 +78,12 @@ func TestStore_ProjectRecord(t *testing.T) {
 	require.ErrorIs(t, s.Update(ctx, p), ErrNotFound)
 	mock.ExpectExec("UPDATE projects SET brief_page_id").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.SetBrief(ctx, "prj_1", "kp_1"))
+	mock.ExpectExec("UPDATE projects SET page_order").WithArgs("prj_1", pq.Array([]string{"kp_2"}), "kp_2").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.SetPageArrangement(ctx, "prj_1", []string{"kp_2"}, "kp_2"))
+	mock.ExpectExec("UPDATE projects SET page_order").WillReturnResult(sqlmock.NewResult(0, 0))
+	require.ErrorIs(t, s.SetPageArrangement(ctx, "prj_x", nil, ""), ErrNotFound)
+	mock.ExpectExec("UPDATE projects SET page_order").WillReturnError(errors.New("down"))
+	require.ErrorContains(t, s.SetPageArrangement(ctx, "prj_1", nil, ""), "record page order")
 
 	mock.ExpectQuery("SELECT EXISTS").WillReturnRows(sqlmock.NewRows([]string{"e"}).AddRow(false))
 	kids, err := s.HasChildren(ctx, "prj_1")

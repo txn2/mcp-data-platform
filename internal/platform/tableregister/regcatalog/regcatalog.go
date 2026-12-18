@@ -65,19 +65,23 @@ func New(inner tableregister.Store, cat Writer, instance func(bound string) stri
 	return &Store{Store: inner, catalog: cat, instance: instance, peers: peers}
 }
 
-// Insert records the registration, then catalogs its table.
+// Insert records the registration, then catalogs its table. One waiting on
+// its first conversion has no table yet; it is cataloged when it moves onto
+// the converted file.
 func (s *Store) Insert(ctx context.Context, r tableregister.Registration) error {
 	if err := s.Store.Insert(ctx, r); err != nil {
 		return err //nolint:wrapcheck // the decorated store's error, unchanged
 	}
-	s.catalogTable(ctx, r)
+	if r.Created() {
+		s.catalogTable(ctx, r)
+	}
 	return nil
 }
 
 // Relocate moves the registration, then records the columns the table now
 // declares.
-func (s *Store) Relocate(ctx context.Context, id, location, format string, columns []tableregister.Column) error {
-	if err := s.Store.Relocate(ctx, id, location, format, columns); err != nil {
+func (s *Store) Relocate(ctx context.Context, id string, moved tableregister.Registration) error {
+	if err := s.Store.Relocate(ctx, id, moved); err != nil {
 		return err //nolint:wrapcheck // the decorated store's error, unchanged
 	}
 	r, err := s.Get(ctx, id)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/namesort"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 )
 
 // The kinds of address.
@@ -47,9 +48,10 @@ type DeploymentAddress struct {
 // AddressList is every site address and domain on the deployment.
 type AddressList struct {
 	Addresses []DeploymentAddress `json:"addresses"`
-	// DNSInstructions is which DNS record a domain needs, in Markdown, as
-	// saved under Admin > Settings > Sites (#3045); absent when none is.
-	DNSInstructions string `json:"dns_instructions,omitempty"`
+	// Managers is the DNS instructions saved under Admin > Settings > Sites
+	// (#3045), filled in for each domain not served yet (#3136), and the
+	// Domain addresses (#3137); absent when none are saved.
+	sitedns.Managers
 }
 
 // List is every domain and, with a pages domain, every site's addresses on

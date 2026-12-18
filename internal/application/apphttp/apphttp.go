@@ -453,7 +453,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		h.answer(w, nil, err)
 		return
 	}
-	parts := h.cfg.Service.Describe(r.Context(), actor, st.Application.Parts, h.cfg.ViewAsset)
+	parts := h.cfg.Service.MarkWaiting(r.Context(), st.Application, h.cfg.Service.Describe(r.Context(), actor, st.Application.Parts, h.cfg.ViewAsset))
 	rels, err := h.cfg.Service.Store.Releases(r.Context(), st.Application.ID)
 	h.answer(w, detail{Status: st, Parts: parts, Releases: rels, Endpoints: h.endpoints(r.Context(), st.Application)}, err)
 }
@@ -474,7 +474,7 @@ func (h *handler) endpoints(ctx context.Context, a *application.Application) map
 // @Param        app   path   string  true   "Application name or id"
 // @Param        q     query  string  false  "Text the name contains"
 // @Param        kind  query  string  false  "script, asset or source"
-// @Success      200  {object}  appsvc.Candidates
+// @Success      200  {object}  appcandidates.Candidates
 // @Tags         Applications
 // @Produce      json
 // @Failure      401  {object}  httpjson.ProblemDetail

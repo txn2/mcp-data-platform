@@ -65,7 +65,13 @@ type Config struct {
 	// (#3045), in Markdown: only the deployment's administrator knows its
 	// load balancer, CDN or ingress. People who manage a site, and their
 	// agents, read it, so it holds no secret. Empty shows none.
-	DNSInstructions string      `yaml:"dns_instructions"`
+	DNSInstructions string `yaml:"dns_instructions"`
+	// DomainAddresses are the IPv4 and IPv6 addresses site domains point at
+	// (#3137): the certificate check compares a domain that is not served
+	// with them, and the DNS instructions name them as {{address4}} and
+	// {{address6}} (#3136). Empty compares with nothing; the portal's own
+	// hostname is never taken for them.
+	DomainAddresses []string    `yaml:"domain_addresses"`
 	MaxFiles        int         `yaml:"max_release_files"`
 	MaxFileBytes    int64       `yaml:"max_file_bytes"`
 	MaxReleaseBytes int64       `yaml:"max_release_bytes"`
@@ -323,6 +329,24 @@ func (c Config) Limits() Config {
 // in the words the settings page shows.
 var ErrDNSInstructionsTooLong = errors.New("DNS instructions can be at most 4,000 characters")
 
+// MaxDomainAddresses bounds the Domain addresses (#3137).
+const MaxDomainAddresses = 16
+
+// ValidateDomainAddresses refuses a Domain address that is not an IPv4 or
+// IPv6 address, in the words the settings page shows, and more than
+// MaxDomainAddresses of them.
+func ValidateDomainAddresses(list []string) error {
+	if len(list) > MaxDomainAddresses {
+		return fmt.Errorf("sites.domain_addresses: at most %d addresses", MaxDomainAddresses)
+	}
+	for _, v := range list {
+		if _, err := netip.ParseAddr(strings.TrimSpace(v)); err != nil {
+			return fmt.Errorf("sites.domain_addresses: %q is not an IP address. Enter an IPv4 or IPv6 address, not a hostname", v)
+		}
+	}
+	return nil
+}
+
 // Check is Validate over the portal's address as configured.
 func (c Config) Check(portalURL, cookieDomain string) error {
 	host := ""
@@ -339,8 +363,8 @@ func (c Config) Validate(portalHost, cookieDomain string) error {
 	if err := c.Releases.validate(); err != nil {
 		return err
 	}
-	if utf8.RuneCountInString(c.DNSInstructions) > MaxDNSInstructions {
-		return fmt.Errorf("sites.dns_instructions: %w", ErrDNSInstructionsTooLong)
+	if err := c.validateDNS(); err != nil {
+		return err
 	}
 	for _, cidr := range c.Identity.AllowPrivateCIDRs {
 		if _, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err != nil {
@@ -359,4 +383,13 @@ func (c Config) Validate(portalHost, cookieDomain string) error {
 		}
 	}
 	return nil
+}
+
+// validateDNS refuses DNS instructions over the limit (#3045) and a Domain
+// address that is not an IP address (#3137).
+func (c Config) validateDNS() error {
+	if utf8.RuneCountInString(c.DNSInstructions) > MaxDNSInstructions {
+		return fmt.Errorf("sites.dns_instructions: %w", ErrDNSInstructionsTooLong)
+	}
+	return ValidateDomainAddresses(c.DomainAddresses)
 }

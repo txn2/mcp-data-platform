@@ -13,21 +13,20 @@ import { Failure } from "./SiteParts";
 import { bareAddress, errorText } from "./siteFormat";
 
 // The operations on an environment beside promoting and rolling back
-// (#2630, #2631, #2632): take it offline, redirect it, rename it, remove it.
+// (#2630, #2631, #2632): take it offline, redirect it, rename it, remove it;
+// and Check addresses, on every environment (#3150).
 // dev has none of them; prod is taken offline or redirected, and only the
 // environments between them are renamed or removed.
 
-export type MenuAction = "offline" | "redirect" | "rename" | "remove";
+export type MenuAction = "check" | "offline" | "redirect" | "rename" | "remove";
 
 /** Whether an environment is one between dev and prod. */
 function between(name: string): boolean {
   return name !== DEV_ENVIRONMENT && name !== PROD_ENVIRONMENT;
 }
 
-/** The More menu on an environment's card; none on dev. */
+/** The More menu on an environment's card; on dev only Check addresses (#3150). */
 export function EnvironmentMenu({ env, onAct }: { env: SiteEnvironment; onAct: (a: MenuAction) => void }) {
-  if (env.name === DEV_ENVIRONMENT) return null;
-  const status = statusOf(env);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -37,6 +36,21 @@ export function EnvironmentMenu({ env, onAct }: { env: SiteEnvironment; onAct: (
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={env.release === 0} onSelect={() => onAct("check")}>
+          Check addresses
+        </DropdownMenuItem>
+        {env.name !== DEV_ENVIRONMENT && <EnvironmentMoves env={env} onAct={onAct} />}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The menu's items that change an environment; dev has none. */
+function EnvironmentMoves({ env, onAct }: { env: SiteEnvironment; onAct: (a: MenuAction) => void }) {
+  const status = statusOf(env);
+  return (
+    <>
+        <DropdownMenuSeparator />
         {status !== "offline" && <DropdownMenuItem onSelect={() => onAct("offline")}>Take offline</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => onAct("redirect")}>{status === "redirect" ? "Change redirect" : "Redirect"}</DropdownMenuItem>
         {between(env.name) ? (
@@ -50,8 +64,7 @@ export function EnvironmentMenu({ env, onAct }: { env: SiteEnvironment; onAct: (
         ) : (
           <DropdownMenuLabel className="max-w-56 text-xs font-normal text-muted-foreground">Every site has dev and prod, so prod can't be renamed or removed.</DropdownMenuLabel>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </>
   );
 }
 

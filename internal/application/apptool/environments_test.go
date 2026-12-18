@@ -51,6 +51,12 @@ func (e *envs) SetEnvironmentRelease(_ context.Context, id string, m application
 	return nil
 }
 
+func (e *envs) SetEnvironmentSchema(_ context.Context, id, name string, held application.HeldSchema, _ string) error {
+	env, _, _ := e.app(id).EnvironmentNamed(name)
+	env.Schema = held.Schema
+	return nil
+}
+
 func (e *envs) SetEnvironmentRules(_ context.Context, id, name string, r application.EnvironmentRules, _ string) error {
 	env, _, _ := e.app(id).EnvironmentNamed(name)
 	if r.WhoMayRelease != nil {

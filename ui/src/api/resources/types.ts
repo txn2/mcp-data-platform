@@ -122,6 +122,9 @@ export interface Folder {
   // subfolders is how many folders are directly inside this one, on a level
   // read (useFolderLevel, #2837); absent on the whole-tree read.
   subfolders?: number;
+  // bytes is the size of the files beneath the folder at every depth, added
+  // up, on a level read (#3153).
+  bytes?: number;
 }
 
 // Person is one person's resources, as the administrator's People folder

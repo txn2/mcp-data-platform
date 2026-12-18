@@ -420,8 +420,10 @@ func TestIssue2616_NoSQLStatementReachesAPlatformBucket(t *testing.T) {
 				_, _, _ = c.callRaw("trino_execute", map[string]any{"connection": scratchResourceConnection, "sql": "DROP TABLE IF EXISTS scratch_resources.uploads." + table, "purpose": purpose})
 				continue
 			}
-			if !strings.Contains(text, "managed-resources") && !strings.Contains(text, "one quoted string") {
-				t.Errorf("%s: %s was refused without naming the bucket or the unreadable location: %s", who, route, firstRunes(text, 300))
+			// The refusal says what the location holds, never the bucket's
+			// name (#3140).
+			if !strings.Contains(text, refusal2616) && !strings.Contains(text, "one quoted string") {
+				t.Errorf("%s: %s was refused without saying what the location holds or that it is unreadable: %s", who, route, firstRunes(text, 300))
 			}
 		}
 		_, text, _ := c.callRaw("trino_query", map[string]any{"connection": scratchResourceConnection, "sql": "SELECT line FROM scratch_resources.uploads." + table, "purpose": purpose})

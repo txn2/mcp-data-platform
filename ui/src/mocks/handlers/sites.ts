@@ -3,6 +3,7 @@ import type { Certificate, DomainMode, Site, SiteEnvironment, SiteGrant, SiteJob
 import { BRANCHES, resetSiteBranches, siteBranchHandlers } from "./siteBranches";
 import { siteFileHandlers, resetSiteFiles } from "./siteFiles";
 import { siteOpsHandlers } from "./siteOps";
+import { domainAddresses, domainDNS, resetSiteDNS, setDomainAddresses, signedIn, siteDNSHandlers } from "./siteDNS";
 import { siteTypecheckHandlers } from "./siteTypecheck";
 
 // Sites (#2559, #2604): the routes the portal's Sites section reads and writes,
@@ -273,6 +274,7 @@ export function resetSitesMock() {
   grants = makeGrants();
   jobs.clear();
   dns.text = DNS_TEXT;
+  resetSiteDNS();
   resetSiteFiles();
 }
 
@@ -379,7 +381,9 @@ export const siteHandlers = [
   }),
   http.get(`${base}/:site`, ({ params }) => {
     const s = find(params.site as string) ?? (params.site === "ab" ? twoCharSite() : undefined);
-    return s ? HttpResponse.json({ ...withAddresses(s), ...(s.permissions.manage && dns.text ? { dns_instructions: dns.text } : {}) }) : missing();
+    if (!s) return missing();
+    const manage = s.permissions.manage && dns.text ? { dns_instructions: dns.text, domain_dns: domainDNS(dns.text, s.domains) } : {};
+    return HttpResponse.json({ ...withAddresses(s), ...manage, ...(s.permissions.manage ? { domain_addresses: domainAddresses() } : {}) });
   }),
   http.patch(`${base}/:site`, async ({ params, request }) => {
     const s = find(params.site as string);
@@ -544,14 +548,19 @@ export const siteHandlers = [
   http.get(`${base}/:site/access`, ({ params }) => {
     const s = find(params.site as string);
     if (!s) return missing();
-    return HttpResponse.json({ owner_email: s.owner_email, grants: grants[s.name] ?? [], personas: PERSONAS });
+    const list = grants[s.name] ?? [];
+    const notSignedIn = [...new Set(list.filter((g) => g.email && !signedIn(g.email)).map((g) => g.email))];
+    return HttpResponse.json({ owner_email: s.owner_email, grants: list, personas: PERSONAS, not_signed_in: notSignedIn });
   }),
   http.put(`${base}/:site/access`, async ({ params, request }) => {
     const b = (await request.json()) as { email?: string; persona?: string; level: SiteGrant["level"]; environments?: string[] };
     const key = params.site as string;
     const g = grant({ email: b.email ?? "", persona: b.persona ?? "", level: b.level, environments: b.environments ?? [], granted_by: "admin@example.com" });
     grants[key] = [...(grants[key] ?? []).filter((x) => (g.persona ? x.persona !== g.persona : x.email !== g.email)), g];
-    return HttpResponse.json(g);
+    if (!g.email) return HttpResponse.json(g);
+    const known = signedIn(g.email);
+    const note = `${g.email} has not signed in to the platform yet. The grant is saved and takes effect the first time that address signs in. Check the spelling if you expected someone who already uses the platform.`;
+    return HttpResponse.json({ ...g, account_exists: known, ...(known ? {} : { note }) });
   }),
   http.delete(`${base}/:site/access`, ({ params, request }) => {
     const q = new URL(request.url).searchParams;
@@ -656,15 +665,18 @@ export const siteHandlers = [
         { hostname: "shop.example.com", kind: "application", application: "shop", created_by: "sarah.chen@example.com", created_at: at },
       ],
       ...(dns.text ? { dns_instructions: dns.text } : {}),
+      domain_addresses: domainAddresses(),
     }),
   ),
   http.post("/api/v1/admin/sites/domains", () => HttpResponse.json({}, { status: 201 })),
   http.delete("/api/v1/admin/sites/domains/:hostname", () => new HttpResponse(null, { status: 204 })),
   http.get("/api/v1/admin/settings/sites", () =>
-    HttpResponse.json({ pages_domain: "pages.example.net", dns_instructions: dns.text, ...LIMITS, releases_keep: retention.keep_default, releases_mode: retention.mode, updated_by: "sarah.chen@example.com", updated_at: at }),
+    HttpResponse.json({ pages_domain: "pages.example.net", dns_instructions: dns.text, domain_addresses: domainAddresses(), ...LIMITS, releases_keep: retention.keep_default, releases_mode: retention.mode, updated_by: "sarah.chen@example.com", updated_at: at }),
   ),
   http.put("/api/v1/admin/settings/sites", async ({ request }) => {
-    const b = (await request.json()) as { pages_domain: string; dns_instructions?: string; releases_keep?: number; releases_mode?: "delete" | "report" };
+    const b = (await request.json()) as { pages_domain: string; dns_instructions?: string; domain_addresses?: string[]; releases_keep?: number; releases_mode?: "delete" | "report" };
+    const host = (b.domain_addresses ?? []).find((a) => /[g-z]/i.test(a));
+    if (host) return HttpResponse.json({ detail: `sites.domain_addresses: "${host}" is not an IP address. Enter an IPv4 or IPv6 address, not a hostname` }, { status: 422 });
     if (b.pages_domain.includes("portal.")) {
       return HttpResponse.json({ detail: "sites.pages_domain holds the portal's host, so a page could be served where the portal is" }, { status: 422 });
     }
@@ -675,6 +687,7 @@ export const siteHandlers = [
       return HttpResponse.json({ detail: "DNS instructions can be at most 4,000 characters" }, { status: 422 });
     }
     if (b.dns_instructions !== undefined) dns.text = b.dns_instructions;
+    if (b.domain_addresses !== undefined) setDomainAddresses(b.domain_addresses);
     if (b.releases_keep !== undefined) retention.keep_default = b.releases_keep;
     if (b.releases_mode) retention.mode = b.releases_mode;
     return HttpResponse.json({ ...b, updated_by: "admin@example.com", updated_at: at });
@@ -687,6 +700,7 @@ export const siteHandlers = [
   ...siteTypecheckHandlers,
   ...siteBranchHandlers(find, () => [...branchSites, ...sites], addBranch),
   ...siteOpsHandlers(find, () => sites.map((s) => s.name)),
+  ...siteDNSHandlers(() => dns.text),
   // A file a site serves from a mounted media folder goes only with force (#2591).
   http.delete("/api/v1/resources/:id", ({ params, request }) => {
     const served = String(params.id).startsWith("res-media-");

@@ -355,3 +355,53 @@ describe("ApplicationEnvironments sign-in (#2878)", () => {
     expect(screen.queryByTestId("environment-signin-dev")).not.toBeInTheDocument();
   });
 });
+
+// Moving an environment that shares its schema onto one of its own (#3151).
+describe("ApplicationEnvironments move to its own schema", () => {
+  beforeEach(() => Object.values(calls).forEach((f) => f.mockReset()));
+  const shared = () => {
+    const d = schemaDetail();
+    d.schema!.environments![0] = { environment: "dev", schema: "orders", migration_version: 6, pending: [], shared: "prod" };
+    d.schema!.environments![1] = { ...d.schema!.environments![1]!, schema: "orders", shared: "dev" };
+    return d;
+  };
+
+  it("offers the move on a sharing environment other than the last, to an administrator", () => {
+    render(<ApplicationEnvironments detail={shared()} isAdmin />);
+    expect(within(screen.getByTestId("environment-schema-dev")).getByRole("button", { name: "Move to its own schema" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("environment-schema-prod")).queryByRole("button")).not.toBeInTheDocument();
+    render(<ApplicationEnvironments detail={schemaDetail()} isAdmin />);
+    expect(screen.getAllByRole("button", { name: "Move to its own schema" })).toHaveLength(1);
+  });
+
+  it("shows no move to someone who does not administer it", () => {
+    render(<ApplicationEnvironments detail={shared()} isAdmin={false} />);
+    expect(screen.queryByRole("button", { name: "Move to its own schema" })).not.toBeInTheDocument();
+  });
+
+  it("says what the move does and sends own_schema", () => {
+    render(<ApplicationEnvironments detail={shared()} isAdmin />);
+    fireEvent.click(screen.getByRole("button", { name: "Move to its own schema" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Move dev to its own schema?" })).toBeInTheDocument();
+    expect(dialog.textContent).toContain(
+      "dev gets the schema orders_dev, built from the application's 6 migrations, with its own run role. The rows in orders stay there with prod. dev starts with empty tables.",
+    );
+    expect(dialog.textContent).toContain("A release or a script of dev that is running now is not affected; the next one uses the new schema.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move to its own schema" }));
+    expect(calls.rules).toHaveBeenCalledWith({ environment: "dev", own_schema: true }, expect.anything());
+  });
+
+  it("shows a refusal in the dialog", () => {
+    calls.rules.mockImplementation((_v: unknown, o: { onError: (e: unknown) => void }) =>
+      o.onError(new Error("dev was not moved: a job of dev is running (nightly-sync, started 2026-12-17 02:00 UTC). Move it when the job finishes")),
+    );
+    render(<ApplicationEnvironments detail={shared()} isAdmin />);
+    fireEvent.click(screen.getByRole("button", { name: "Move to its own schema" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move to its own schema" }));
+    const alert = within(dialog).getByRole("alert");
+    expect(alert.textContent).toContain("dev was not moved");
+    expect(alert.textContent).toContain("A job of dev is running (nightly-sync, started 2026-12-17 02:00 UTC). Move it when the job finishes.");
+  });
+});

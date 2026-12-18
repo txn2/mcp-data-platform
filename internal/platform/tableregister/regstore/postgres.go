@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/tablename"
+
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 
 	"github.com/lib/pq"
@@ -31,7 +33,8 @@ func NewPostgresStore(db *sql.DB) tableregister.Store {
 // expects them.
 const selectColumns = `id, source_kind, source_id, connection_name, catalog_name,
 	schema_name, table_name, location, columns, registered_by, registered_at, follow, repair, follow_error, format,
-	all_varchar`
+	all_varchar, headerless, columns_given, converted_key, row_count, conversion_state, conversion_read_bytes,
+	conversion_total_bytes, conversion_error, conversion_at, conversion_token`
 
 // uniqueViolation is the PostgreSQL SQLSTATE for a unique-constraint breach.
 const uniqueViolation = "23505"
@@ -44,11 +47,15 @@ func (s *postgresStore) Insert(ctx context.Context, r tableregister.Registration
 	}
 	const q = `INSERT INTO table_registrations
 		(id, source_kind, source_id, connection_name, catalog_name, schema_name,
-		 table_name, location, columns, registered_by, registered_at, follow, repair, format, all_varchar)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11, $12, $13, $14)`
+		 table_name, location, columns, registered_by, registered_at, follow, repair, format, all_varchar,
+		 headerless, columns_given, converted_key, row_count, conversion_state, conversion_total_bytes,
+		 conversion_token, conversion_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+		 $21, CASE WHEN $19 = '' THEN NULL ELSE NOW() END)`
 	_, err = s.db.ExecContext(ctx, q,
 		r.ID, r.SourceKind, r.SourceID, r.Connection, r.Catalog, r.Schema,
-		r.Table, r.Location, cols, r.RegisteredBy, r.Follow, r.Repair, r.FormatOrDefault(), r.AllVarchar)
+		r.Table, r.Location, cols, r.RegisteredBy, r.Follow, r.Repair, r.FormatOrDefault(), r.AllVarchar,
+		r.Headerless, r.ColumnsGiven, r.ConvertedKey, r.Rows, r.State, r.TotalBytes, r.Token)
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == uniqueViolation {
@@ -153,20 +160,56 @@ func (s *postgresStore) Delete(ctx context.Context, id string) error {
 }
 
 // Relocate moves a registration onto the directory a follow pointed its table
-// at, with the columns and the format read from the file there, and clears the
-// record of any earlier follow that failed.
-func (s *postgresStore) Relocate(ctx context.Context, id, location, format string, columns []tableregister.Column) error {
-	cols, err := json.Marshal(nonNilColumns(columns))
+// at, with the columns, the format and the converted file read from the file
+// there, and clears the record of any earlier follow that failed. A move a
+// conversion made (moved.Token set) is written only while the registration
+// still waits on that conversion: a later one took its place otherwise, and
+// the row is not found.
+func (s *postgresStore) Relocate(ctx context.Context, id string, moved tableregister.Registration) error {
+	cols, err := json.Marshal(nonNilColumns(moved.Columns))
 	if err != nil {
 		return fmt.Errorf("encoding registration columns: %w", err)
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE table_registrations SET location = $2, columns = $3, format = $4, follow_error = '' WHERE id = $1`,
-		id, location, cols, tableregister.Registration{Format: format}.FormatOrDefault())
+		`UPDATE table_registrations SET location = $2, columns = $3, format = $4, converted_key = $5, follow_error = '',
+		 row_count = $6, conversion_state = '', conversion_read_bytes = 0, conversion_total_bytes = 0,
+		 conversion_error = '', conversion_at = NULL, conversion_token = ''
+		 WHERE id = $1 AND ($7 = '' OR conversion_token = $7)`,
+		id, moved.Location, cols, moved.FormatOrDefault(), moved.ConvertedKey, moved.Rows, moved.Token)
 	if err != nil {
 		return fmt.Errorf("relocating registration: %w", err)
 	}
 	return oneRowOrNotFound(res)
+}
+
+// ClaimConversion makes a conversion the one the registration waits on.
+func (s *postgresStore) ClaimConversion(ctx context.Context, id, token string, total int64) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE table_registrations SET conversion_state = 'converting', conversion_token = $2,
+		 conversion_read_bytes = 0, conversion_total_bytes = $3, conversion_error = '', conversion_at = NOW()
+		 WHERE id = $1`, id, token, total)
+	if err != nil {
+		return fmt.Errorf("claiming the conversion: %w", err)
+	}
+	return oneRowOrNotFound(res)
+}
+
+// ReportConversion records how far the conversion named by c.Token is, or that
+// it failed, and reports false when the registration waits on it no more.
+func (s *postgresStore) ReportConversion(ctx context.Context, id string, c tableregister.Conversion) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE table_registrations SET conversion_state = $3, conversion_read_bytes = $4,
+		 conversion_total_bytes = $5, conversion_error = $6, conversion_at = NOW()
+		 WHERE id = $1 AND conversion_token = $2 AND conversion_state = 'converting'`,
+		id, c.Token, c.State, c.ReadBytes, c.TotalBytes, c.Error)
+	if err != nil {
+		return false, fmt.Errorf("reporting the conversion: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("reporting the conversion: %w", err)
+	}
+	return n == 1, nil
 }
 
 // RecordFollowFailure keeps why a follow did not move a registration.
@@ -200,13 +243,16 @@ func scanRow(sc rowScanner) (*tableregister.Registration, error) {
 	var (
 		reg  tableregister.Registration
 		cols []byte
+		at   sql.NullTime
 	)
 	if err := sc.Scan(&reg.ID, &reg.SourceKind, &reg.SourceID, &reg.Connection,
 		&reg.Catalog, &reg.Schema, &reg.Table, &reg.Location, &cols,
 		&reg.RegisteredBy, &reg.RegisteredAt, &reg.Follow, &reg.Repair, &reg.FollowError, &reg.Format,
-		&reg.AllVarchar); err != nil {
+		&reg.AllVarchar, &reg.Headerless, &reg.ColumnsGiven, &reg.ConvertedKey, &reg.Rows, &reg.State,
+		&reg.ReadBytes, &reg.TotalBytes, &reg.Error, &at, &reg.Token); err != nil {
 		return nil, err //nolint:wrapcheck // callers distinguish sql.ErrNoRows
 	}
+	reg.At = at.Time
 	if len(cols) > 0 {
 		if err := json.Unmarshal(cols, &reg.Columns); err != nil {
 			return nil, fmt.Errorf("decoding registration columns: %w", err)
@@ -295,7 +341,7 @@ func listPredicate(f tableregister.Filter) (where string, args []any) {
 	if f.SourceID != "" {
 		add("source_id = $%d", f.SourceID)
 	}
-	if p := tableregister.SlugifyTableName(f.Persona); p != "" {
+	if p := tablename.Slugify(f.Persona); p != "" {
 		add(`table_name LIKE $%d ESCAPE '`+likeEscape+`'`, escapeLike(p+"_")+"%")
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {

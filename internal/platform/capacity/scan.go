@@ -61,13 +61,15 @@ UNION ALL SELECT thumbnail_dark_s3_key FROM portal_assets WHERE s3_bucket IN (''
 UNION ALL SELECT s3_key FROM portal_asset_versions WHERE COALESCE(s3_bucket, '') IN ('', $1) AND s3_key <> ''
 UNION ALL SELECT thumbnail_s3_key FROM portal_collections WHERE COALESCE(thumbnail_s3_key, '') <> ''
 UNION ALL SELECT s3_key FROM script_tiles WHERE COALESCE(s3_key, '') <> ''
-UNION ALL SELECT tile_key FROM site_tiles WHERE tile_key <> ''`
+UNION ALL SELECT tile_key FROM site_tiles WHERE tile_key <> ''
+UNION ALL SELECT converted_key FROM table_registrations WHERE source_kind = 'asset' AND converted_key <> ''`
 
 	resourceRefsQuery = `SELECT s3_key FROM resources WHERE s3_key <> ''
 UNION ALL SELECT thumbnail_s3_key FROM resources WHERE COALESCE(thumbnail_s3_key, '') <> ''
 UNION ALL SELECT thumbnail_dark_s3_key FROM resources WHERE COALESCE(thumbnail_dark_s3_key, '') <> ''
 UNION ALL SELECT s3_key FROM resource_versions WHERE s3_key <> ''
-UNION ALL SELECT archive_key FROM map_regions WHERE COALESCE(archive_bucket, '') IN ('', $1) AND COALESCE(archive_key, '') <> ''`
+UNION ALL SELECT archive_key FROM map_regions WHERE COALESCE(archive_bucket, '') IN ('', $1) AND COALESCE(archive_key, '') <> ''
+UNION ALL SELECT converted_key FROM table_registrations WHERE source_kind = 'resource' AND converted_key <> ''`
 )
 
 // mapUploadsPrefix is where an operator puts a basemap archive by hand

@@ -15,6 +15,7 @@ vi.mock("@/lib/download", async (importActual) => ({
 import {
   copiedZipMessage,
   downloadZip,
+  isTooLarge,
   leftOutNotice,
   linkPath,
   selectionFileCount,
@@ -88,12 +89,15 @@ afterEach(() => {
 });
 
 describe("the helpers", () => {
-  it("counts the files of a selection and refuses more than a thousand", () => {
-    expect(selectionFileCount(picked)).toBe(6);
+  it("counts only the files picked one by one, and refuses more than a thousand of them", () => {
+    expect(selectionFileCount(picked)).toBe(3);
+    expect(selectionFileCount([folder("all", 25000)])).toBe(0);
     expect(tooManyMessage(1000)).toBeNull();
     expect(tooManyMessage(1240)).toBe(
-      "A download holds up to 1,000 files. This selection has 1,240. Select fewer, or download a folder at a time.",
+      "A download holds up to 1,000 files picked one by one. This selection has 1,240. Select fewer, or download their folder.",
     );
+    expect(isTooLarge("This folder comes to 15 GB, and a zip can hold up to 10 GB (Admin > Settings > Resources).")).toBe(true);
+    expect(isTooLarge("db down")).toBe(false);
   });
 
   it("asks for the selected files and folders in the folder in view", () => {
@@ -221,8 +225,9 @@ describe("useZipDownload", () => {
 
   it("starts nothing for too big a selection, and tells a running download apart", async () => {
     const show = vi.fn();
-    const big = [folder("all", 1240), file("r1", "a.csv")];
+    const big = Array.from({ length: 1001 }, (_, i) => file(`r${i}`, `f${i}.csv`));
     const download = fakeDownload({ busy: true, name: "a.csv", key: "r1" });
+    expect(renderHook(() => useZipDownload(root, "", [folder("all", 25000), file("r1", "a.csv")], download, show)).result.current.tooMany).toBeNull();
     stubFetch(() => json(link()));
     const { result } = renderHook(() => useZipDownload(root, "", big, download, show));
     act(() => result.current.start());
@@ -248,6 +253,25 @@ describe("useZipDownload", () => {
     const failing = renderHook(() => useZipDownload(root, "", picked, fakeDownload(), show));
     act(() => failing.result.current.copy("single_download"));
     await waitFor(() => expect(show).toHaveBeenCalledWith("The link couldn't be made: db down"));
+    expect(failing.result.current.tooMany).toBeNull();
+  });
+
+  it("zips one picked folder as itself, and holds a refusal of its size until the selection changes", async () => {
+    const show = vi.fn();
+    const refusal = "This folder comes to 15 GB, and a zip can hold up to 10 GB (Admin > Settings > Resources).";
+    stubFetch(() => json({ error: refusal }, 400));
+    const one = [folder("2026-q3/raw", 25000)];
+    const download = fakeDownload();
+    const { result, rerender } = renderHook(({ sel }) => useZipDownload(root, "2026-q3", sel, download, show), {
+      initialProps: { sel: one },
+    });
+    act(() => result.current.start());
+    expect(download.run).toHaveBeenCalledWith("raw.zip", expect.any(Function), ZIP_KEY);
+    act(() => result.current.copy("6h"));
+    await waitFor(() => expect(result.current.tooMany).toBe(refusal));
+    expect(JSON.parse(String(calls[0]!.init?.body))).toMatchObject({ path: "2026-q3/raw", folders: ["2026-q3/raw"] });
+    rerender({ sel: [folder("2026-q3/raw/day-1", 40)] });
+    expect(result.current.tooMany).toBeNull();
   });
 });
 
@@ -275,6 +299,22 @@ const actions: PaneActions = {
 };
 
 describe("the controls", () => {
+  it("offers Download and Copy link for one folder, with its size, and says why a folder too large is refused", () => {
+    const zip = controls();
+    const big = { ...folder("2026-q3/raw", 25000), bytes: 3 * 2 ** 30 };
+    const view = render(<PreviewPane picked={[big]} root={root} path="2026-q3" here={0} canWrite={false} actions={{ ...actions, zip }} />);
+    expect(screen.getByText(/25,000 files · 3 GB|25000 files · 3 GB/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("download"));
+    expect(zip.start).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /copy link/i })).toBeInTheDocument();
+    view.unmount();
+
+    const tooMany = "This folder comes to 15 GB, and a zip can hold up to 10 GB (Admin > Settings > Resources).";
+    render(<PreviewPane picked={[big]} root={root} path="2026-q3" here={0} canWrite={false} actions={{ ...actions, zip: controls({ tooMany }) }} />);
+    expect(screen.getByTestId("zip-too-many")).toHaveTextContent(tooMany);
+    expect(screen.getByTestId("download")).toBeDisabled();
+  });
+
   it("offers Download in the selection bar for two or more items", () => {
     const zip = controls();
     const bar = (count: number) =>

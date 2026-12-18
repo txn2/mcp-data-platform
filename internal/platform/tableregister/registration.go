@@ -19,111 +19,49 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/tablecsv"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/fileread"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 )
 
-// Source kinds a registration can be built from. They are the two things a
-// person can put a file into the platform through.
+// Source kinds a registration can be built from; see regrecord.
 const (
-	// KindResource is a managed resource: a file a person uploaded.
-	KindResource = "resource"
-	// KindAsset is a portal asset: a file the platform wrote, typically a
-	// trino_export or a script's output.
-	KindAsset = "asset"
-	// KindWebhook is an inbound webhook source (#1870). Its table is a view
-	// over every window the source has landed, not a table over one file, and
-	// it is created and removed with the source rather than through a
-	// registration.
-	KindWebhook = "webhook"
+	KindResource = regrecord.KindResource
+	KindAsset    = regrecord.KindAsset
+	KindWebhook  = regrecord.KindWebhook
+)
+
+// The formats a registration reads a file in; see fileread.
+const (
+	FormatCSV       = fileread.FormatCSV
+	FormatJSONLines = fileread.FormatJSONLines
+	FormatParquet   = fileread.FormatParquet
 )
 
 // Column is one column a registered table declares; see tablecsv.Column.
 type Column = tablecsv.Column
 
-// Registration records that a source object's directory is readable as a table
-// on a connection.
-type Registration struct {
-	ID           string    `json:"id"`
-	SourceKind   string    `json:"source_kind"`
-	SourceID     string    `json:"source_id"`
-	Connection   string    `json:"connection"`
-	Catalog      string    `json:"catalog"`
-	Schema       string    `json:"schema"`
-	Table        string    `json:"table"`
-	Location     string    `json:"location"`
-	Columns      []Column  `json:"columns"`
-	RegisteredBy string    `json:"registered_by"`
-	RegisteredAt time.Time `json:"registered_at"`
-	// Follow means the registration is moved to the source's new head
-	// directory when a revision or version is written (#1536). It is what a
-	// registration gets unless the caller pins it: a person or an agent that
-	// replaces a file expects the table over it to read the new contents.
-	// Pinned -- follow off -- is the choice for a report that must keep
-	// returning the rows it was registered over until somebody decides
-	// otherwise.
-	Follow bool `json:"follow"`
-	// Repair means the registration corrects its file: a version of the source
-	// carrying a defect a reader cannot see past, of a kind the platform can
-	// correct, is saved corrected as the file's next version and the table is
-	// moved onto that version (#1577). Off -- the default, and what a
-	// registration made without asking gets -- such a version leaves the
-	// registration where it was with the reason recorded on it, because nobody
-	// asked for the file to be rewritten.
-	//
-	// It is on the record because the follow has nothing else to act on: the
-	// choice was made once, at a registration, and the versions it applies to
-	// arrive afterwards. It does nothing for a registration that is not
-	// following, which never meets a new version at all.
-	Repair bool `json:"repair"`
-	// FollowError is why the last follow did not move the registration, and is
-	// empty while it is where the file is. It is kept on the record because a
-	// follow never fails the write that triggered it, so the listing has to be
-	// able to say what is behind and why without the log of that write.
-	FollowError string `json:"follow_error,omitempty"`
-	// Format names the reader the table is declared with: "csv", "jsonl" for
-	// a JSON-lines file, whose values come back exactly (#1820), or "parquet"
-	// (#1833). It is decided by the file, not by the caller, and it is on the
-	// record because the CREATE TABLE is written again at every follow and
-	// when a failed follow puts a table back.
-	Format string `json:"format"`
-	// AllVarchar marks a JSON-lines registration made before its columns were
-	// typed (#1833), when every column was declared VARCHAR. A follow keeps
-	// the rule, so a query written against the table keeps working whatever
-	// the next version of the file holds; registering the file again under
-	// the same name makes a typed registration in its place.
-	AllVarchar bool `json:"all_varchar,omitempty"`
-}
+// Registration records that a source object's directory is readable as a
+// table on a connection; see regrecord.
+type Registration = regrecord.Registration
 
-// The formats a registration reads a file in.
+// Conversion is where a conversion to Parquet stands; see regrecord.
+type Conversion = regrecord.Conversion
+
+// The states of a conversion; see regrecord.
 const (
-	// FormatCSV is Trino's Hive CSV reader: line-based, so a line break
-	// inside a value cannot survive it, and a null reads as an empty string.
-	FormatCSV = "csv"
-	// FormatJSONLines is Trino's Hive JSON reader over one object per line,
-	// which carries every string exactly and keeps a null a null.
-	FormatJSONLines = "jsonl"
-	// FormatParquet is Trino's Parquet reader. The file declares its own
-	// columns and types in its footer, which is all a registration reads.
-	FormatParquet = "parquet"
+	StateConverting = regrecord.StateConverting
+	StateFailed     = regrecord.StateFailed
 )
 
-// FormatOrDefault is the registration's format, reading a record written
-// before formats existed as the CSV it was.
-func (r Registration) FormatOrDefault() string {
-	return formatOrDefault(r.Format)
-}
+// LocationURI renders the external location a directory in a bucket is
+// addressed by.
+func LocationURI(bucket, dir string) string { return regrecord.LocationURI(bucket, dir) }
 
-// formatOrDefault reads an unset format as FormatCSV.
-func formatOrDefault(format string) string {
-	if format == "" {
-		return FormatCSV
-	}
-	return format
-}
+// DirectoryOf returns the directory portion of an object key, with its
+// trailing slash, or "" for a key with none.
+func DirectoryOf(key string) string { return regrecord.DirectoryOf(key) }
 
 // Result is one completed registration: the record, the source it was built
 // over, and what a correction of that source changed.
@@ -150,104 +88,15 @@ type Result struct {
 	// per table that no longer exists. Empty when every other table is still
 	// there, and always empty for a registration that replaced nothing.
 	Siblings []FollowOutcome `json:"siblings,omitempty"`
+	// Warnings are what the registration noticed and did nothing about: a
+	// first line that reads like a row when header was left out (#3146).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
-// RepairReport is what saving a corrected version of a file changed, which
-// version it was saved as, and what that version did to the other tables
-// registered over the file.
-type RepairReport struct {
-	tablecsv.NormalizeReport
-	Version int `json:"version"`
-	// Followed is what writing the corrected version did to every OTHER
-	// registration over the file (#1536): a following one was moved onto it,
-	// a pinned one is now behind it. The registration the correction was made
-	// for is not among them, being current by construction.
-	Followed []FollowOutcome `json:"followed,omitempty"`
-}
+// RepairReport is what saving a corrected version of a file changed; see
+// regrecord.
+type RepairReport = regrecord.RepairReport
 
-// Summary renders the correction as the sentence a person whose file changed
-// is told, in both surfaces, followed by what it did to the other tables over
-// the file.
-func (r *RepairReport) Summary() string {
-	if r == nil {
-		return ""
-	}
-	s := "Saved version " + strconv.Itoa(r.Version) + " of this file, which " + repairSummary(r.NormalizeReport) +
-		". The file as it was uploaded is still there as the version before it."
-	if lines := Sentences(r.Followed); len(lines) > 0 {
-		s += " " + strings.Join(lines, " ")
-	}
-	return s
-}
-
-// repairSummary says what a correction did, in the terms the person who
-// uploaded the file would use. It is also the change summary the version trail
-// records, so the version panel and the registration message agree.
-func repairSummary(report tablecsv.NormalizeReport) string {
-	parts := make([]string, 0, 3)
-	if report.FromLineEndings != "" {
-		parts = append(parts, "rewrote the "+report.FromLineEndings+" line endings as newlines")
-	}
-	if report.RowsRepaired > 0 {
-		parts = append(parts, "put "+plural(report.RowsRepaired, "row", "rows")+" back onto one line")
-	}
-	if report.FromEncoding != "" {
-		parts = append(parts, "converted the text from "+report.FromEncoding+" to UTF-8")
-	}
-	if len(parts) == 0 {
-		return "rewrote it as a plain UTF-8 CSV"
-	}
-	return tablecsv.JoinAnd(parts)
-}
-
-// QualifiedName is the table as a query names it.
-func (r Registration) QualifiedName() string {
-	return r.Catalog + "." + r.Schema + "." + r.Table
-}
-
-// IsStale reports whether the registration still points at the source's
-// current content.
-//
-// A resource revision and an asset version both write a new object under a new
-// directory and move the head key to it. The table keeps serving the directory
-// it was registered against, which is the revision that was current then --
-// correct SQL over the wrong bytes, and nothing about the table says so. This
-// compares the recorded location against the directory of the head key the
-// source carries now; re-registering targets the current head.
-//
-// An overwrite in place is not staleness: replacing the object at the same key
-// changes what the table returns on the next query, with no re-registration,
-// which is what makes a repeating vendor drop a re-upload rather than a chore.
-func (r Registration) IsStale(bucket, currentHeadKey string) bool {
-	if r.SourceKind == KindWebhook {
-		return false
-	}
-	dir := DirectoryOf(currentHeadKey)
-	if dir == "" {
-		return true
-	}
-	return r.Location != LocationURI(bucket, dir)
-}
-
-// LocationURI renders the external location a directory in a bucket is
-// addressed by.
-func LocationURI(bucket, dir string) string {
-	return "s3://" + bucket + "/" + dir
-}
-
-// DirectoryOf returns the directory portion of an object key, with its
-// trailing slash. A key with no directory yields the empty string, which no
-// registration can be built on.
-func DirectoryOf(key string) string {
-	idx := strings.LastIndex(key, "/")
-	if idx < 0 {
-		return ""
-	}
-	return key[:idx+1]
-}
-
-// Store persists registrations.
-//
 // Insert is expected to fail when the name is already claimed; the registrar
 // turns that into a refusal naming the holder rather than silently replacing a
 // table someone else registered.
@@ -275,7 +124,15 @@ type Store interface {
 	// columns the file there declares, and clears the failure of any earlier
 	// follow. It is the store half of a follow (#1536): the table was already
 	// moved by the DDL, and the row has to say what the table now reads.
-	Relocate(ctx context.Context, id, location, format string, columns []Column) error
+	// With moved.Token set it writes only while the registration still waits
+	// on that conversion, and is ErrNotFound once a later one took its place.
+	Relocate(ctx context.Context, id string, moved Registration) error
+	// ClaimConversion makes the conversion named by token the one the
+	// registration waits on, at no bytes read of total; an earlier one stops
+	// at its next report. ReportConversion records how far that one is, or
+	// that it failed, and is false once the registration waits on it no more.
+	ClaimConversion(ctx context.Context, id, token string, total int64) error
+	ReportConversion(ctx context.Context, id string, c Conversion) (bool, error)
 	// RecordFollowFailure keeps why a follow did not move a registration, so
 	// a listing reports it behind the file with the reason.
 	RecordFollowFailure(ctx context.Context, id, reason string) error
@@ -471,12 +328,4 @@ func (e *refusal) Error() string { return e.reason }
 // Is reports the sentinels a surface matches on.
 func (e *refusal) Is(target error) bool {
 	return target == ErrRefused || (e.repairable && target == ErrNeedsRepair)
-}
-
-// plural renders a count with the form it reads with ("1 row", "2 rows").
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
 }

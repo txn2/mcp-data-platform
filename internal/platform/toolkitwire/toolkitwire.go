@@ -261,3 +261,22 @@ func AppDBReach(toolkits *registry.Registry, personas *persona.Registry, stored 
 ) func(ctx context.Context, actor application.Actor) ([]string, error) {
 	return apprunrole.Reach(toolkits, personas, stored)
 }
+
+// rangeReader is a store's ranged read, which the managed-resource client
+// offers.
+type rangeReader interface {
+	GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) (body []byte, size int64, err error)
+}
+
+// ResourceStreams installs what a script's copy_in from a managed resource
+// reads it with (#3148): the resource store the reference resolves in and the
+// object client, read by range. A deployment with no managed resources, or a
+// client with no ranged read, installs nothing; installed says which.
+func ResourceStreams(store scriptsession.ResourceLookup, client any, bucket string) (installed bool) {
+	ranges, ok := client.(rangeReader)
+	if !ok || store == nil {
+		return false
+	}
+	scriptsession.InstallResourceStreams(scriptsession.ResourceStreams{Store: store, Ranges: ranges, Bucket: bucket})
+	return true
+}

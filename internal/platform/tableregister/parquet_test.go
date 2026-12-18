@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"strings"
 	"testing"
 
@@ -220,42 +219,6 @@ func TestFollowSource_ALegacyJSONLinesRegistrationStaysVarchar(t *testing.T) {
 	assert.False(t, out[0].Followed)
 	assert.Contains(t, out[0].Reason, `the value of "tags" is a nested object or list`)
 	assert.Contains(t, out[0].Reason, "register the file again under the same name")
-}
-
-func TestFormatOf_Parquet(t *testing.T) {
-	assert.Equal(t, FormatParquet, formatOf(tableparquet.ContentType, "k/x.bin"))
-	assert.Equal(t, FormatParquet, formatOf("application/x-parquet", "k/x"))
-	assert.Equal(t, FormatParquet, formatOf("", "k/x.PARQUET"))
-	assert.Equal(t, FormatParquet, formatOf("application/octet-stream", "k/x.parquet"))
-	assert.Equal(t, FormatParquet, formatOf("text/plain", "k/x.parquet"),
-		"a file named .parquet whose bytes are text is taken as Parquet and refused by its magic")
-}
-
-// TestRangeReader_ReadsAtAnOffset pins the ReaderAt the footer is read
-// through: a short read at the end is io.EOF, and the first store failure is
-// kept so a refusal and a failed read are told apart.
-func TestRangeReader_ReadsAtAnOffset(t *testing.T) {
-	objects := &fakeObjects{body: []byte("0123456789")}
-	r := &rangeReader{ctx: context.Background(), objects: objects, bucket: "b", key: "k"}
-
-	buf := make([]byte, 4)
-	n, err := r.ReadAt(buf, 2)
-	require.NoError(t, err)
-	assert.Equal(t, "2345", string(buf[:n]))
-
-	n, err = r.ReadAt(buf, 8)
-	assert.Equal(t, 2, n)
-	assert.ErrorIs(t, err, io.EOF)
-
-	n, err = r.ReadAt(nil, 0)
-	assert.Zero(t, n)
-	assert.NoError(t, err)
-
-	objects.getErr = errors.New("connection reset")
-	_, err = r.ReadAt(buf, 0)
-	require.Error(t, err)
-	_, _ = r.ReadAt(buf, 0)
-	assert.EqualError(t, r.err, "connection reset", "the first failure is the one kept")
 }
 
 func TestSampleJoinSQL_FollowsTheFormat(t *testing.T) {

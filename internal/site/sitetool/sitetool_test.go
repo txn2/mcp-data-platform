@@ -833,8 +833,9 @@ func TestHandle_EveryCommandDispatches(t *testing.T) {
 
 	// The build reads are exercised on a compiled site by TestBuildCommands.
 	covered[CmdImports], covered[CmdBuildReport], covered[CmdSymbolicate], covered[CmdTypecheck] = true, true, true, true
-	covered[CmdCapture] = true // TestCapture, with a renderer
-	covered[CmdExport] = true  // TestExport_*, with a library to file the zip in
+	covered[CmdCapture] = true    // TestCapture, with a renderer
+	covered[CmdExport] = true     // TestExport_*, with a library to file the zip in
+	covered[CmdCheckPaths] = true // TestCheckPaths_*, with a gateway's checker
 	// TestHandle_Branches, with a store that holds branches.
 	covered[CmdBranchCheck], covered[CmdBranchCopy], covered[CmdReleaseBranch], covered[CmdCloseBranch] = true, true, true, true
 	for _, cmd := range Commands {
@@ -859,7 +860,7 @@ func TestHandle_SitesTurnedOffRefusesEveryCommand(t *testing.T) {
 }
 
 // reads is the commands that change nothing.
-var reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate, CmdBranchCheck}
+var reads = []string{CmdGet, CmdList, CmdReleases, CmdDeployments, CmdDomains, CmdImports, CmdBuildReport, CmdSymbolicate, CmdBranchCheck, CmdCheckPaths}
 
 func TestHandle_WritesAreRefusedInsideAScriptRunExceptPublish(t *testing.T) {
 	run := ctxAs(adminEmail, true, middleware.SourceScript)
@@ -885,8 +886,8 @@ func TestHandle_PublishAndReadsAreAllowedInsideAScriptRun(t *testing.T) {
 	assert.Equal(t, site.EnvDev, published["environment"])
 	for _, cmd := range reads {
 		t.Run(cmd, func(t *testing.T) {
-			if cmd == CmdImports || cmd == CmdSymbolicate || cmd == CmdBranchCheck {
-				// They need a build file, a trace and a branch; what matters is that a run may ask.
+			if cmd == CmdImports || cmd == CmdSymbolicate || cmd == CmdBranchCheck || cmd == CmdCheckPaths {
+				// They need a build file, a trace, a branch and a gateway; what matters is that a run may ask.
 				assert.NotContains(t, refusal(t, f, run, Input{Command: cmd, Site: siteName}), "inside a script run")
 				return
 			}
@@ -1661,5 +1662,25 @@ func TestDNSInstructions(t *testing.T) {
 	res, err := siteenv.New(f.tool.Service).AddDomain(context.Background(), actor, req)
 	require.NoError(t, err)
 	assert.True(t, res.Public)
-	assert.Equal(t, text, res.DNSInstructions)
+	assert.Equal(t, text, res.Instructions)
+}
+
+// #3136: add_domain answers the instructions filled in for the domain it adds,
+// and the prompt; get answers both for each domain not served yet.
+func TestDNSInstructionsFilledForTheDomain(t *testing.T) {
+	f := newFixture()
+	owner := ctxAs("owner@example.com", false, "")
+	call(t, f, owner, Input{Command: CmdCreate, Name: siteName})
+	f.tool.Service.Config.DNSInstructions = "Create an A record named {{name}} in {{zone}}."
+	added := call(t, f, owner, Input{Command: CmdAddDomain, Hostname: "shop.client.example", Site: siteName, Environment: "prod"})
+	assert.Equal(t, "Create an A record named shop in client.example.", added["dns_instructions"])
+	assert.Contains(t, added["dns_prompt"], "the zone client.example")
+
+	got := call(t, f, owner, Input{Command: CmdGet, Site: siteName})
+	assert.Equal(t, "Create an A record named the name in your domain.", got["dns_instructions"], "no domain: plain words")
+	per, ok := got["domain_dns"].(map[string]any)
+	require.True(t, ok, "%v", got["domain_dns"])
+	shop, ok := per["shop.client.example"].(map[string]any)
+	require.True(t, ok, "%v", per)
+	assert.Equal(t, "Create an A record named shop in client.example.", shop["dns_instructions"])
 }

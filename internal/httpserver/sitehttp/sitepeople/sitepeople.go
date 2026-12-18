@@ -40,3 +40,18 @@ func Checks(reg *persona.Registry, users func() user.Store) (external func(conte
 	}
 	return external, exists
 }
+
+// SignedIn reports whether someone has signed in at email (#3139): the
+// directory holds the address and has seen it sign in (last_seen_at). A person an
+// administrator added who has never signed in has not. users is read at each
+// call, as Checks's is.
+func SignedIn(users func() user.Store) func(context.Context, string) bool {
+	return func(ctx context.Context, email string) bool {
+		dir := users()
+		if dir == nil {
+			return false
+		}
+		u, err := dir.Get(ctx, email)
+		return err == nil && u != nil && u.LastSeenAt != nil
+	}
+}

@@ -244,7 +244,9 @@ func TestIssue2069_TheDeckTileAndPDFComplete(t *testing.T) {
 
 // TestIssue2069_ACSVPastTheRegistrationCeilingIsRefusedNamingIt: a CSV
 // replaced in storage with one past the ceiling (the dev stack's 250 MB, its
-// upload ceiling, #1634) is refused naming the ceiling, from its size alone.
+// upload ceiling, #1634) is refused naming the ceiling. Since #3147 a CSV over
+// the bound read whole is converted, and the conversion is what stops at the
+// upload ceiling (decision 6), so the refusal names it and says to split.
 func TestIssue2069_ACSVPastTheRegistrationCeilingIsRefusedNamingIt(t *testing.T) {
 	c := connect(t)
 	stamp := issue1833Stamp()
@@ -256,7 +258,7 @@ func TestIssue2069_ACSVPastTheRegistrationCeilingIsRefusedNamingIt(t *testing.T)
 	key, _ := res["s3_key"].(string)
 	big := bytes.Repeat([]byte("1,10\n"), (260<<20)/5)
 	issue2069PutResource(t, key, append([]byte("store_id,units\n"), big...))
-	issue1833Refused(t, c, "mcp:resource:"+id, "acc_2069_"+stamp, "250 MB", "Parquet file registers at any size")
+	issue1833Refused(t, c, "mcp:resource:"+id, "acc_2069_"+stamp, "250 MB", "split it")
 }
 
 // issue2069Config is a deployment that sets no upload ceiling: the dev stack's

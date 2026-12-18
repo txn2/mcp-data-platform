@@ -41,14 +41,14 @@ func buildFolderLevel(filter Filter, parent string) (query string, args []any) {
 	// as long.
 	query = `
 		SELECT child, SUM(n) AS count, MAX(changed) AS updated_at,
-		       COUNT(*) FILTER (WHERE grand <> '') AS subfolders
+		       COUNT(*) FILTER (WHERE grand <> '') AS subfolders, SUM(b) AS bytes
 		  FROM (
 			SELECT split_part(rest, '/', 1) AS child, split_part(rest, '/', 2) AS grand,
-			       SUM(n) AS n, MAX(changed) AS changed
+			       SUM(n) AS n, MAX(changed) AS changed, SUM(b) AS b
 			  FROM (
-				SELECT ` + rest + ` AS rest, 1 AS n, updated_at AS changed FROM resources WHERE ` + where + `
+				SELECT ` + rest + ` AS rest, 1 AS n, updated_at AS changed, size_bytes AS b FROM resources WHERE ` + where + `
 				UNION ALL
-				SELECT ` + rest + `, 0, created_at FROM resource_folders WHERE ` + stored + `
+				SELECT ` + rest + `, 0, created_at, 0 FROM resource_folders WHERE ` + stored + `
 			  ) AS held
 			 GROUP BY 1, 2
 		  ) AS level
@@ -79,11 +79,12 @@ func (s *postgresStore) FolderLevel(ctx context.Context, filter Filter, parent s
 			child      string
 			count, sub int
 			changed    sql.NullTime
+			size       int64
 		)
-		if err := rows.Scan(&child, &count, &changed, &sub); err != nil {
+		if err := rows.Scan(&child, &count, &changed, &sub, &size); err != nil {
 			return nil, fmt.Errorf("scanning folder level row: %w", err)
 		}
-		lv.add(child, count, changed, sub)
+		lv.add(child, count, changed, sub, size)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating folder level rows: %w", err)
@@ -99,8 +100,9 @@ type levelBuilder struct {
 	children []Folder
 }
 
-func (lv *levelBuilder) add(child string, count int, changed sql.NullTime, sub int) {
+func (lv *levelBuilder) add(child string, count int, changed sql.NullTime, sub int, size int64) {
 	lv.self.Count += count
+	lv.self.Bytes = addBytes(lv.self.Bytes, size)
 	if changed.Valid && (lv.self.UpdatedAt == nil || changed.Time.After(*lv.self.UpdatedAt)) {
 		t := changed.Time
 		lv.self.UpdatedAt = &t
@@ -109,12 +111,21 @@ func (lv *levelBuilder) add(child string, count int, changed sql.NullTime, sub i
 		lv.selfSeen = true
 		return
 	}
-	f := Folder{Path: joinFolder(lv.parent, child), Count: count, Subfolders: &sub}
+	f := Folder{Path: joinFolder(lv.parent, child), Count: count, Subfolders: &sub, Bytes: &size}
 	if changed.Valid {
 		t := changed.Time
 		f.UpdatedAt = &t
 	}
 	lv.children = append(lv.children, f)
+}
+
+// addBytes is total, which may be unset, with size added.
+func addBytes(total *int64, size int64) *int64 {
+	sum := size
+	if total != nil {
+		sum += *total
+	}
+	return &sum
 }
 
 func (lv *levelBuilder) folders() []Folder {

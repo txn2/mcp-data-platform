@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/siteaccount"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -737,20 +738,20 @@ func (a *portalAPI) access(w http.ResponseWriter, r *http.Request) {
 	if a.d.Personas != nil {
 		personas = append(personas, a.d.Personas()...)
 	}
-	writeJSON(w, http.StatusOK, AccessList{Owner: st.OwnerEmail, Grants: grants, Personas: personas})
+	writeJSON(w, http.StatusOK, AccessList{Owner: st.OwnerEmail, Grants: grants, Personas: personas, NotSignedIn: siteaccount.NotSignedIn(r.Context(), a.svc().SignedIn, grants)})
 }
 
 // grant handles PUT /api/v1/portal/sites/{site}/access. The email is in the
 // body, not the path: the API gateway refuses a path holding "@" (#2578).
 //
 // @Summary      Give someone access
-// @Description  Adds a person (email) or a persona, or changes their grant. A view grant names the private environments it opens (none is every one); a persona is always view and is matched against the viewer's persona on every request. Anyone who manages the site shares view access; only its owner and administrators add or change someone who manages it, and that person must be internal.
+// @Description  Adds a person (email) or a persona, or changes their grant. A view grant names the private environments it opens (none is every one); a persona is always view and is matched against the viewer's persona on every request. Anyone who manages the site shares view access; only its owner and administrators add or change someone who manages it, and that person must be internal. A grant to a person answers account_exists, and a note when no one has signed in at the address yet (#3139); it is never refused for that.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
 // @Param        site  path      string     true  "Site name or id"
 // @Param        body  body      GrantBody  true  "Who, and at what level"
-// @Success      200   {object}  site.Grant
+// @Success      200   {object}  siteaccount.Result
 // @Failure      403   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
 // @Failure      422   {object}  httpjson.ProblemDetail
@@ -779,7 +780,7 @@ func (a *portalAPI) grant(w http.ResponseWriter, r *http.Request) {
 	if in.Notify && g.Email != "" {
 		a.share(r.Context(), c, r.PathValue(paramSite), g)
 	}
-	writeJSON(w, http.StatusOK, g)
+	writeJSON(w, http.StatusOK, siteaccount.Answer(r.Context(), a.svc().SignedIn, g))
 }
 
 // share emails someone the site's address. It is a courtesy on top of the

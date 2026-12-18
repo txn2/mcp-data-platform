@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +172,54 @@ func TestWriteStopsOnCancel(t *testing.T) {
 	}}
 	if err := Write(ctx2, io.Discard, []Entry{e}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("mid-entry err = %v", err)
+	}
+}
+
+// seqOf yields entries, then last when it is set.
+func seqOf(entries []Entry, last error) iter.Seq2[Entry, error] {
+	return func(yield func(Entry, error) bool) {
+		for _, e := range entries {
+			if !yield(e, nil) {
+				return
+			}
+		}
+		if last != nil {
+			yield(Entry{}, last)
+		}
+	}
+}
+
+// TestWriteSeq: entries stream into one zip as they come (#3153); a bad or
+// repeated name, an entry with nothing to open, an error from the sequence
+// and a canceled context each stop it.
+func TestWriteSeq(t *testing.T) {
+	var buf bytes.Buffer
+	if err := WriteSeq(context.Background(), &buf, seqOf([]Entry{entry("a/b.txt", "one"), entry(`c\d.txt`, "two")}, nil)); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(zr.File) != 2 || zr.File[1].Name != "c/d.txt" {
+		t.Fatalf("entries = %v", zr.File)
+	}
+	for name, entries := range map[string][]Entry{
+		"repeated":    {entry("a.txt", "1"), entry("./a.txt", "3")},
+		"unsafe":      {entry("../x", "1")},
+		"nothing":     {{Name: "x"}},
+		"open failed": {{Name: "x", Open: func() (io.ReadCloser, error) { return nil, errors.New("gone") }}},
+	} {
+		if WriteSeq(context.Background(), io.Discard, seqOf(entries, nil)) == nil {
+			t.Errorf("%s: written", name)
+		}
+	}
+	if err := WriteSeq(context.Background(), io.Discard, seqOf(nil, errors.New("listing failed"))); err == nil || !strings.Contains(err.Error(), "listing failed") {
+		t.Errorf("a sequence's error: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := WriteSeq(ctx, io.Discard, seqOf([]Entry{entry("a", "1")}, nil)); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: %v", err)
 	}
 }

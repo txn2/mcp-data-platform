@@ -2958,6 +2958,50 @@ definitions:
       source:
         type: string
     type: object
+  appcandidates.AppRef:
+    properties:
+      id:
+        example: app_01J9...
+        type: string
+      name:
+        example: billing
+        type: string
+    type: object
+  appcandidates.Candidate:
+    properties:
+      application:
+        allOf:
+        - $ref: '#/definitions/appcandidates.AppRef'
+        description: |-
+          Application is the application the part already belongs to, which
+          refuses it here; nil for none.
+      content_type:
+        type: string
+      id:
+        example: 5b0c...
+        type: string
+      kind:
+        example: script
+        type: string
+      name:
+        example: Monthly revenue close
+        type: string
+      owner_email:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  appcandidates.Candidates:
+    properties:
+      candidates:
+        items:
+          $ref: '#/definitions/appcandidates.Candidate'
+        type: array
+      counts:
+        additionalProperties:
+          type: integer
+        type: object
+    type: object
   appdbapi.driftResponse:
     properties:
       connection:
@@ -4367,6 +4411,8 @@ definitions:
     type: object
   application.EnvironmentRules:
     properties:
+      own_schema:
+        type: boolean
       released_only:
         type: boolean
       who_may_release:
@@ -4555,6 +4601,18 @@ definitions:
       pending:
         example: 1
         type: integer
+    type: object
+  appoutbox.Wait:
+    properties:
+      environment:
+        example: prod
+        type: string
+      released:
+        description: Released is whether that environment has run a release yet.
+        type: boolean
+      table:
+        example: orders_prod.signups_outbox
+        type: string
     type: object
   appprepare.Counts:
     properties:
@@ -4919,50 +4977,6 @@ definitions:
           $ref: '#/definitions/secretstore.AppSecret'
         type: array
     type: object
-  appsvc.AppRef:
-    properties:
-      id:
-        example: app_01J9...
-        type: string
-      name:
-        example: billing
-        type: string
-    type: object
-  appsvc.Candidate:
-    properties:
-      application:
-        allOf:
-        - $ref: '#/definitions/appsvc.AppRef'
-        description: |-
-          Application is the application the part already belongs to, which
-          refuses it here; nil for none.
-      content_type:
-        type: string
-      id:
-        example: 5b0c...
-        type: string
-      kind:
-        example: script
-        type: string
-      name:
-        example: Monthly revenue close
-        type: string
-      owner_email:
-        type: string
-      updated_at:
-        type: string
-    type: object
-  appsvc.Candidates:
-    properties:
-      candidates:
-        items:
-          $ref: '#/definitions/appsvc.Candidate'
-        type: array
-      counts:
-        additionalProperties:
-          type: integer
-        type: object
-    type: object
   appsvc.EnvironmentSchema:
     properties:
       environment:
@@ -5051,6 +5065,12 @@ definitions:
         type: string
       updated_at:
         type: string
+      waiting:
+        allOf:
+        - $ref: '#/definitions/appoutbox.Wait'
+        description: |-
+          Waiting is what a webhook source saved disabled waits for: the outbox
+          table its environment's release creates (#3152); nil for any other.
     type: object
   appsvc.Promoted:
     properties:
@@ -8303,6 +8323,20 @@ definitions:
       redirect_uri:
         type: string
       state:
+        type: string
+    type: object
+  dnshttp.PreviewBody:
+    properties:
+      domain_addresses:
+        example:
+        - 198.51.100.20
+        items:
+          type: string
+        type: array
+      hostname:
+        example: shop.example.com
+        type: string
+      text:
         type: string
     type: object
   draftview.Response:
@@ -11861,6 +11895,17 @@ definitions:
       version:
         example: 3
         type: integer
+    type: object
+  pathcheckhttp.Request:
+    properties:
+      paths:
+        example:
+        - /
+        - /about/
+        - /old/pricing.html
+        items:
+          type: string
+        type: array
     type: object
   people.Address:
     properties:
@@ -16054,6 +16099,16 @@ definitions:
         type: string
       parent_page_id:
         type: string
+      portal_url:
+        description: |-
+          PortalURL is where a person reads the page inside its project
+          (#3143), answered by manage_project.
+        type: string
+      summary:
+        description: |-
+          Summary is the page's description, what a search of the page list
+          matches besides the title (#3145).
+        type: string
       title:
         type: string
       updated_at:
@@ -16062,6 +16117,15 @@ definitions:
         type: string
       version:
         type: integer
+    type: object
+  project.PageArrangement:
+    properties:
+      order:
+        items:
+          type: string
+        type: array
+      pinned:
+        type: string
     type: object
   project.Project:
     properties:
@@ -16082,8 +16146,26 @@ definitions:
       name:
         example: Acme website
         type: string
+      page_order:
+        description: |-
+          PageOrder is the order a lead set for the knowledge pages linked to
+          the project, by page id; empty lists them by title (#3145).
+        items:
+          type: string
+        type: array
       parent_id:
         example: prj_3a90...
+        type: string
+      pinned_page:
+        description: |-
+          PinnedPage is the page a lead pinned to the top of the project's page
+          list for every member, "" for none (#3145).
+        type: string
+      portal_url:
+        description: |-
+          PortalURL is where a person opens the project, on this deployment's
+          portal (#3143): manage_project answers it; the portal's own routes
+          leave it out.
         type: string
       status:
         example: active
@@ -16151,6 +16233,13 @@ definitions:
       name:
         example: Acme website
         type: string
+      page_order:
+        description: |-
+          PageOrder is the order a lead set for the knowledge pages linked to
+          the project, by page id; empty lists them by title (#3145).
+        items:
+          type: string
+        type: array
       parent:
         description: |-
           Parent is the parent's name, "" when it has none or the reader does
@@ -16158,6 +16247,17 @@ definitions:
         type: string
       parent_id:
         example: prj_3a90...
+        type: string
+      pinned_page:
+        description: |-
+          PinnedPage is the page a lead pinned to the top of the project's page
+          list for every member, "" for none (#3145).
+        type: string
+      portal_url:
+        description: |-
+          PortalURL is where a person opens the project, on this deployment's
+          portal (#3143): manage_project answers it; the portal's own routes
+          leave it out.
         type: string
       role:
         example: lead
@@ -16236,10 +16336,28 @@ definitions:
       name:
         example: Acme website
         type: string
+      page_order:
+        description: |-
+          PageOrder is the order a lead set for the knowledge pages linked to
+          the project, by page id; empty lists them by title (#3145).
+        items:
+          type: string
+        type: array
       parent:
         $ref: '#/definitions/project.Ref'
       parent_id:
         example: prj_3a90...
+        type: string
+      pinned_page:
+        description: |-
+          PinnedPage is the page a lead pinned to the top of the project's page
+          list for every member, "" for none (#3145).
+        type: string
+      portal_url:
+        description: |-
+          PortalURL is where a person opens the project, on this deployment's
+          portal (#3143): manage_project answers it; the portal's own routes
+          leave it out.
         type: string
       related:
         items:
@@ -16736,6 +16854,13 @@ definitions:
     type: object
   resource.Folder:
     properties:
+      bytes:
+        description: |-
+          Bytes is the size of the files beneath the folder at every depth,
+          added up: what a zip of the folder holds (#3153). A level read
+          reports it; the whole-tree read leaves it out.
+        example: 3435973837
+        type: integer
       count:
         description: Count is the resources filed at this path and beneath it.
         example: 12
@@ -17411,6 +17536,34 @@ definitions:
       url:
         example: https://data.example.com/api/v1/resources/zips/AQ...Q/2026-q3.zip
         type: string
+    type: object
+  resourcedownload.ResourceSettings:
+    properties:
+      zip_max_bytes:
+        description: |-
+          ZipMaxBytes is the largest a zip may be, in bytes: the files of a
+          folder's download link added up. 0 is the default, 10 GiB.
+        example: 10737418240
+        type: integer
+    type: object
+  resourcedownload.SettingsResponse:
+    properties:
+      default_zip_max_bytes:
+        description: DefaultZipMaxBytes is the limit in force when zip_max_bytes is
+          0.
+        example: 10737418240
+        type: integer
+      updated_at:
+        type: string
+      updated_by:
+        example: admin@example.com
+        type: string
+      zip_max_bytes:
+        description: |-
+          ZipMaxBytes is the largest a zip may be, in bytes: the files of a
+          folder's download link added up. 0 is the default, 10 GiB.
+        example: 10737418240
+        type: integer
     type: object
   resourceindex.PolicyCounts:
     properties:
@@ -21607,6 +21760,37 @@ definitions:
         example: answered 404
         type: string
     type: object
+  siteaccount.Result:
+    properties:
+      account_exists:
+        example: false
+        type: boolean
+      created_at:
+        type: string
+      email:
+        example: pat@client.example
+        type: string
+      environments:
+        description: |-
+          Environments are the private environments a view grant opens; none is
+          every private environment. A manage grant is site-wide.
+        items:
+          type: string
+        type: array
+      granted_by:
+        example: jane@example.com
+        type: string
+      level:
+        example: view
+        type: string
+      note:
+        example: jo@example.org has not signed in to the platform yet. The grant is
+          saved and takes effect the first time that address signs in.
+        type: string
+      persona:
+        example: finance-team
+        type: string
+    type: object
   siteaddr.AddressList:
     properties:
       addresses:
@@ -21614,10 +21798,15 @@ definitions:
           $ref: '#/definitions/siteaddr.DeploymentAddress'
         type: array
       dns_instructions:
-        description: |-
-          DNSInstructions is which DNS record a domain needs, in Markdown, as
-          saved under Admin > Settings > Sites (#3045); absent when none is.
         type: string
+      domain_addresses:
+        items:
+          type: string
+        type: array
+      domain_dns:
+        additionalProperties:
+          $ref: '#/definitions/sitedns.Guide'
+        type: object
     type: object
   siteaddr.DeploymentAddress:
     properties:
@@ -22060,6 +22249,17 @@ definitions:
           when there is none.
         example: For www.example.com, create a CNAME to edge.example.net.
         type: string
+      domain_addresses:
+        description: |-
+          DomainAddresses are the IPv4 and IPv6 addresses site domains point at
+          (#3137); nil keeps what is in force and [] clears it. Read back, it is
+          always a list.
+        example:
+        - 198.51.100.20
+        - 2001:db8::20
+        items:
+          type: string
+        type: array
       identity_private_cidrs:
         description: |-
           IdentityPrivateCIDRs are the private ranges an application's identity
@@ -22109,6 +22309,15 @@ definitions:
         example: 24
         type: integer
     type: object
+  sitedns.Guide:
+    properties:
+      dns_instructions:
+        example: In the DNS for **example.org**, create an A record named shop.
+        type: string
+      dns_prompt:
+        example: Please change the DNS for the zone example.org...
+        type: string
+    type: object
   siteenv.DomainResult:
     properties:
       application:
@@ -22134,11 +22343,10 @@ definitions:
       decided_by:
         type: string
       dns_instructions:
-        description: |-
-          DNSInstructions is which DNS record the domain needs, in Markdown, as
-          the deployment's administrator wrote it (#3045). Only adding a domain
-          answers it, and it is absent when none is saved.
-        example: For www.example.com, create a CNAME to edge.example.net.
+        example: In the DNS for **example.org**, create an A record named shop.
+        type: string
+      dns_prompt:
+        example: Please change the DNS for the zone example.org...
         type: string
       environment:
         example: prod
@@ -22218,6 +22426,12 @@ definitions:
       grants:
         items:
           $ref: '#/definitions/site.Grant'
+        type: array
+      not_signed_in:
+        description: NotSignedIn are the granted addresses no one has signed in at
+          yet (#3139).
+        items:
+          type: string
         type: array
       owner_email:
         type: string
@@ -22927,6 +23141,17 @@ definitions:
           when there is none.
         example: For www.example.com, create a CNAME to edge.example.net.
         type: string
+      domain_addresses:
+        description: |-
+          DomainAddresses are the IPv4 and IPv6 addresses site domains point at
+          (#3137); nil keeps what is in force and [] clears it. Read back, it is
+          always a list.
+        example:
+        - 198.51.100.20
+        - 2001:db8::20
+        items:
+          type: string
+        type: array
       identity_private_cidrs:
         description: |-
           IdentityPrivateCIDRs are the private ranges an application's identity
@@ -23047,11 +23272,15 @@ definitions:
       description:
         type: string
       dns_instructions:
-        description: |-
-          DNSInstructions is which DNS record a domain of this site needs, in
-          Markdown (#3045): only for someone who manages the site, on the site's
-          own page and never the Sites list. Absent when none is saved.
         type: string
+      domain_addresses:
+        items:
+          type: string
+        type: array
+      domain_dns:
+        additionalProperties:
+          $ref: '#/definitions/sitedns.Guide'
+        type: object
       domains:
         items:
           $ref: '#/definitions/site.Domain'
@@ -23133,6 +23362,56 @@ definitions:
       site:
         description: Site, when set, sweeps that site alone, by name.
         type: string
+    type: object
+  sitepaths.Answer:
+    properties:
+      content_type:
+        example: text/html; charset=utf-8
+        type: string
+      from:
+        description: |-
+          From is where a served file comes from: release, rewrite or media; a
+          not found from the release is its not-found page.
+        example: release
+        type: string
+      path:
+        example: /old/pricing.html
+        type: string
+      result:
+        example: redirect
+        type: string
+      status:
+        example: 301
+        type: integer
+      target:
+        example: /pricing/
+        type: string
+    type: object
+  sitepaths.Check:
+    properties:
+      checked:
+        example: 2184
+        type: integer
+      counts:
+        additionalProperties:
+          type: integer
+        type: object
+      environment:
+        example: prod
+        type: string
+      not_pages:
+        description: |-
+          NotPages is each path whose answer is anything but a page, in the order
+          given.
+        items:
+          $ref: '#/definitions/sitepaths.Answer'
+        type: array
+      note:
+        description: Note says what an environment's status does to every path.
+        type: string
+      release:
+        example: 42
+        type: integer
     type: object
   siteprune.Report:
     properties:
@@ -23446,11 +23725,10 @@ definitions:
       created_by:
         type: string
       dns_instructions:
-        description: |-
-          DNSInstructions is which DNS record the domain needs, in Markdown, as
-          the deployment's administrator wrote it (#3045). Only adding a domain
-          answers it, and it is absent when none is saved.
-        example: For www.example.com, create a CNAME to edge.example.net.
+        example: In the DNS for **example.org**, create an A record named shop.
+        type: string
+      dns_prompt:
+        example: Please change the DNS for the zone example.org...
         type: string
       environment:
         example: prod
@@ -24330,6 +24608,13 @@ definitions:
       used_percent:
         $ref: '#/definitions/levelalert.Thresholds'
     type: object
+  tablecsv.Column:
+    properties:
+      name:
+        type: string
+      type:
+        type: string
+    type: object
   tablehttp.ConnectionChoice:
     properties:
       catalog:
@@ -24343,6 +24628,10 @@ definitions:
     type: object
   tablehttp.registerRequest:
     properties:
+      columns:
+        items:
+          type: string
+        type: array
       connection:
         type: string
       follow:
@@ -24350,6 +24639,11 @@ definitions:
           Follow, when false, pins the table to the version of the file it is
           registered over (#1536). Absent or true, the table is moved onto each
           new revision or version of the file as it is written.
+        type: boolean
+      header:
+        description: |-
+          Header, when false, reads a CSV with no header line, every line a row;
+          Columns names its columns in order, each "name" or "name TYPE" (#3146).
         type: boolean
       repair:
         description: |-
@@ -24376,9 +24670,29 @@ definitions:
         type: string
       columns:
         items:
-          $ref: '#/definitions/tableregister.Column'
+          $ref: '#/definitions/tablecsv.Column'
         type: array
+      columns_given:
+        type: boolean
       connection:
+        type: string
+      conversion:
+        type: string
+      conversion_error:
+        description: Error is why the last one failed.
+        type: string
+      converted:
+        description: |-
+          Converted means the table reads a Parquet copy of the CSV (#3147).
+          Conversion says where a conversion of it stands: how far a running one
+          has read and when the table is there, or why the last one failed; the
+          record's state, read_bytes and total_bytes say the same as fields.
+        type: boolean
+      converted_key:
+        description: |-
+          ConvertedKey is the Parquet file a CSV was converted to (#3147), which
+          the table reads; empty for a table over the file itself. It is removed
+          with the registration and replaced by each follow.
         type: string
       follow:
         description: |-
@@ -24405,12 +24719,22 @@ definitions:
           record because the CREATE TABLE is written again at every follow and
           when a failed follow puts a table back.
         type: string
+      headerless:
+        description: |-
+          Headerless means the CSV's first line is a row, not its header
+          (#3146). ColumnsGiven means the columns are the names the caller gave
+          rather than the file's, so a follow keeps them. Both are kept because
+          every follow reads the next version the way the registration did.
+        type: boolean
       id:
         type: string
       location:
         type: string
       query_table:
         type: string
+      read_bytes:
+        description: ReadBytes of TotalBytes is how far it has read the stored file.
+        type: integer
       registered_at:
         type: string
       registered_by:
@@ -24437,6 +24761,11 @@ definitions:
           the registration that made the correction: it describes what happened
           just now, not a property of the record.
         type: string
+      rows:
+        description: |-
+          Rows is how many rows the last conversion wrote; zero for a table over
+          the file itself.
+        type: integer
       sample_sql:
         type: string
       schema:
@@ -24447,8 +24776,22 @@ definitions:
         type: string
       stale:
         type: boolean
+      state:
+        description: |-
+          State is StateConverting while one runs, StateFailed when the last one
+          stopped, and empty when the table reads what the record says.
+        type: string
       table:
         type: string
+      total_bytes:
+        type: integer
+      warnings:
+        description: |-
+          Warnings is what a register noticed and did not refuse, such as a first
+          line that reads like a row (#3146).
+        items:
+          type: string
+        type: array
     type: object
   tablehttp.scratchSource:
     properties:
@@ -24506,9 +24849,29 @@ definitions:
         type: string
       columns:
         items:
-          $ref: '#/definitions/tableregister.Column'
+          $ref: '#/definitions/tablecsv.Column'
         type: array
+      columns_given:
+        type: boolean
       connection:
+        type: string
+      conversion:
+        type: string
+      conversion_error:
+        description: Error is why the last one failed.
+        type: string
+      converted:
+        description: |-
+          Converted means the table reads a Parquet copy of the CSV (#3147).
+          Conversion says where a conversion of it stands: how far a running one
+          has read and when the table is there, or why the last one failed; the
+          record's state, read_bytes and total_bytes say the same as fields.
+        type: boolean
+      converted_key:
+        description: |-
+          ConvertedKey is the Parquet file a CSV was converted to (#3147), which
+          the table reads; empty for a table over the file itself. It is removed
+          with the registration and replaced by each follow.
         type: string
       follow:
         description: |-
@@ -24535,12 +24898,22 @@ definitions:
           record because the CREATE TABLE is written again at every follow and
           when a failed follow puts a table back.
         type: string
+      headerless:
+        description: |-
+          Headerless means the CSV's first line is a row, not its header
+          (#3146). ColumnsGiven means the columns are the names the caller gave
+          rather than the file's, so a follow keeps them. Both are kept because
+          every follow reads the next version the way the registration did.
+        type: boolean
       id:
         type: string
       location:
         type: string
       query_table:
         type: string
+      read_bytes:
+        description: ReadBytes of TotalBytes is how far it has read the stored file.
+        type: integer
       registered_at:
         type: string
       registered_by:
@@ -24567,6 +24940,11 @@ definitions:
           the registration that made the correction: it describes what happened
           just now, not a property of the record.
         type: string
+      rows:
+        description: |-
+          Rows is how many rows the last conversion wrote; zero for a table over
+          the file itself.
+        type: integer
       sample_sql:
         type: string
       schema:
@@ -24579,8 +24957,22 @@ definitions:
         type: string
       stale:
         type: boolean
+      state:
+        description: |-
+          State is StateConverting while one runs, StateFailed when the last one
+          stopped, and empty when the table reads what the record says.
+        type: string
       table:
         type: string
+      total_bytes:
+        type: integer
+      warnings:
+        description: |-
+          Warnings is what a register noticed and did not refuse, such as a first
+          line that reads like a row (#3146).
+        items:
+          type: string
+        type: array
     type: object
   tablereconcile.Drifted:
     properties:
@@ -24683,13 +25075,6 @@ definitions:
       kind:
         type: string
     type: object
-  tableregister.Column:
-    properties:
-      name:
-        type: string
-      type:
-        type: string
-    type: object
   tableregister.Registration:
     properties:
       all_varchar:
@@ -24704,9 +25089,20 @@ definitions:
         type: string
       columns:
         items:
-          $ref: '#/definitions/tableregister.Column'
+          $ref: '#/definitions/tablecsv.Column'
         type: array
+      columns_given:
+        type: boolean
       connection:
+        type: string
+      conversion_error:
+        description: Error is why the last one failed.
+        type: string
+      converted_key:
+        description: |-
+          ConvertedKey is the Parquet file a CSV was converted to (#3147), which
+          the table reads; empty for a table over the file itself. It is removed
+          with the registration and replaced by each follow.
         type: string
       follow:
         description: |-
@@ -24733,10 +25129,20 @@ definitions:
           record because the CREATE TABLE is written again at every follow and
           when a failed follow puts a table back.
         type: string
+      headerless:
+        description: |-
+          Headerless means the CSV's first line is a row, not its header
+          (#3146). ColumnsGiven means the columns are the names the caller gave
+          rather than the file's, so a follow keeps them. Both are kept because
+          every follow reads the next version the way the registration did.
+        type: boolean
       id:
         type: string
       location:
         type: string
+      read_bytes:
+        description: ReadBytes of TotalBytes is how far it has read the stored file.
+        type: integer
       registered_at:
         type: string
       registered_by:
@@ -24756,14 +25162,26 @@ definitions:
           arrive afterwards. It does nothing for a registration that is not
           following, which never meets a new version at all.
         type: boolean
+      rows:
+        description: |-
+          Rows is how many rows the last conversion wrote; zero for a table over
+          the file itself.
+        type: integer
       schema:
         type: string
       source_id:
         type: string
       source_kind:
         type: string
+      state:
+        description: |-
+          State is StateConverting while one runs, StateFailed when the last one
+          stopped, and empty when the table reads what the record says.
+        type: string
       table:
         type: string
+      total_bytes:
+        type: integer
     type: object
   tablesapi.RegistrationList:
     properties:
@@ -36729,6 +37147,62 @@ paths:
       summary: Set the platform feedback settings
       tags:
       - Settings
+  /admin/settings/resources:
+    get:
+      description: 'Returns how large a zip download may be (#3153): a folder''s Download
+        or download link holds every file under it at any count, up to zip_max_bytes
+        added up. 0 is the default, default_zip_max_bytes.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resourcedownload.SettingsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get the Resources settings
+      tags:
+      - Settings
+    put:
+      consumes:
+      - application/json
+      description: Replaces how large a zip download may be (#3153). zip_max_bytes
+        is 0 for the default (10 GiB) or from 1 MiB to 1 TiB. It applies to the next
+        link on every replica.
+      parameters:
+      - description: The settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/resourcedownload.ResourceSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resourcedownload.SettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Set the Resources settings
+      tags:
+      - Settings
   /admin/settings/review-queue-alert:
     get:
       description: Returns the knowledge review-queue staleness alert configuration.
@@ -37121,6 +37595,47 @@ paths:
       summary: Update webhook alert settings
       tags:
       - Settings
+  /admin/sites/dns-instructions:
+    post:
+      consumes:
+      - application/json
+      description: 'The DNS instructions filled in for a hostname (#3136), and the
+        prompt for a DNS provider''s assistant: the saved instructions and Domain
+        addresses, or the text and addresses given, as Admin > Domains'' Add domain
+        dialog and the settings page''s preview show them. Nothing is saved. A hostname
+        that is not valid yet fills the placeholders with plain words and has no prompt.'
+      parameters:
+      - description: The hostname, and optionally unsaved text and addresses
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dnshttp.PreviewBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitedns.Guide'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Fill DNS instructions for a hostname
+      tags:
+      - Sites
   /admin/sites/domains:
     get:
       description: 'Each hostname the deployment answers on for a site or an application:
@@ -39199,7 +39714,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/appsvc.Candidates'
+            $ref: '#/definitions/appcandidates.Candidates'
         "401":
           description: Unauthorized
           schema:
@@ -39397,8 +39912,12 @@ paths:
       description: 'Sets who_may_release (anyone who manages the application, agents
         and scripts included, or people: an agent''s release, promote or rollback
         into the environment is refused, for a person to carry out here) and released_only
-        (the environment runs only the script versions its release holds). A field
-        left out is left alone. For administrators.'
+        (the environment runs only the script versions its release holds). own_schema
+        true moves an environment that shares its schema onto <schema>_<env> of its
+        own, built from the application''s migrations with no rows; the rows stay
+        in the shared schema with the last environment, which is never moved, and
+        the move is refused while a job of the environment runs (#3151). A field left
+        out is left alone. For administrators.'
       parameters:
       - description: Application name or id
         in: path
@@ -42633,6 +43152,11 @@ paths:
       responses:
         "201":
           description: Created
+          schema:
+            $ref: '#/definitions/tablehttp.registrationView'
+        "202":
+          description: 'a CSV converted to Parquet: the registration, in state converting,
+            before its table exists'
           schema:
             $ref: '#/definitions/tablehttp.registrationView'
         "400":
@@ -47676,6 +48200,52 @@ paths:
       summary: Add a team member or change their role
       tags:
       - Projects
+  /portal/projects/{id}/page-arrangement:
+    put:
+      consumes:
+      - application/json
+      description: 'Sets how the knowledge pages linked to a project are listed on
+        its Knowledge tab, for every member (Lead, #3145): order is the page ids in
+        the order a lead set (empty lists them by title), pinned the one page shown
+        first ("" for none). The order keeps only pages linked to the project; the
+        pinned page is one linked to it.'
+      parameters:
+      - description: Project id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The arrangement
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/project.PageArrangement'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/project.Project'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Arrange a project's page list
+      tags:
+      - Projects
   /portal/projects/{id}/relations:
     post:
       consumes:
@@ -51436,7 +52006,9 @@ paths:
         grant names the private environments it opens (none is every one); a persona
         is always view and is matched against the viewer's persona on every request.
         Anyone who manages the site shares view access; only its owner and administrators
-        add or change someone who manages it, and that person must be internal.
+        add or change someone who manages it, and that person must be internal. A
+        grant to a person answers account_exists, and a note when no one has signed
+        in at the address yet (#3139); it is never refused for that.
       parameters:
       - description: Site name or id
         in: path
@@ -51455,7 +52027,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/site.Grant'
+            $ref: '#/definitions/siteaccount.Result'
         "403":
           description: Forbidden
           schema:
@@ -51979,6 +52551,44 @@ paths:
       summary: A site's history
       tags:
       - Sites
+  /portal/sites/{site}/dns-instructions:
+    get:
+      description: The administrator's DNS instructions filled in for the hostname
+        given (#3136), as the Add domain dialog shows them while a person types, and
+        the prompt for a DNS provider's assistant. A hostname that is not valid yet
+        fills the placeholders with plain words and has no prompt. For someone who
+        manages the site; empty when no instructions are saved.
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: The hostname being added
+        in: query
+        name: hostname
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitedns.Guide'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: DNS instructions for a domain
+      tags:
+      - Sites
   /portal/sites/{site}/domains:
     post:
       consumes:
@@ -52410,6 +53020,58 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: The application account the caller's captures are drawn as
+      tags:
+      - Sites
+  /portal/sites/{site}/environments/{name}/check-paths:
+    post:
+      consumes:
+      - application/json
+      description: 'Answers what a request for each path would get from the environment
+        (#3150): a page, another file, a redirect with its status and target, or not
+        found, decided by the routing the environment serves (its release or content
+        render, _redirects, mounted folders and not-found page). No page is fetched
+        and no body returned. Up to 5,000 paths; blank lines and lines starting with
+        # are skipped. For whoever can see the environment.'
+      parameters:
+      - description: Site name or id
+        in: path
+        name: site
+        required: true
+        type: string
+      - description: Environment
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: The paths
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/pathcheckhttp.Request'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/sitepaths.Check'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check a list of paths against an environment
       tags:
       - Sites
   /portal/sites/{site}/environments/{name}/tile:
@@ -55941,6 +56603,11 @@ paths:
           description: Created
           schema:
             $ref: '#/definitions/tablehttp.registrationView'
+        "202":
+          description: 'a CSV converted to Parquet: the registration, in state converting,
+            before its table exists'
+          schema:
+            $ref: '#/definitions/tablehttp.registrationView'
         "400":
           description: Bad Request
           schema:
@@ -56917,12 +57584,14 @@ paths:
       consumes:
       - application/json
       description: 'Returns one short-lived link anybody holding it can download a
-        zip from with no sign-in (#3089): the selected files and every file beneath
-        the selected folders, up to 1,000. A file is in it only when the caller could
-        get a download link to it alone; any other selected file is listed in left_out.
-        The link holds the files and their content as they are now: a file added to
-        a folder later is never in it. expires is single_download (the default), which
-        ends after the first download or an hour, or 6h.'
+        zip from with no sign-in (#3089): the selected files, up to 1,000, and every
+        file beneath the selected folders, up to 100,000 (#3153). The files added
+        up may be at most the zip limit in Admin > Settings > Resources (10 GiB by
+        default); past it the refusal names their size and the limit. A file is in
+        it only when the caller could get a download link to it alone; any other selected
+        file is listed in left_out. The link holds the files and their content as
+        they are now: a file added to a folder later is never in it. expires is single_download
+        (the default), which ends after the first download or an hour, or 6h.'
       parameters:
       - description: The selection
         in: body

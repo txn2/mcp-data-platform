@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import {
   useAddDeploymentDomain,
   useDeploymentAddresses,
+  useDNSPreview,
   useRemoveDeploymentDomain,
   type DeploymentAddress,
 } from "@/api/admin/hooks";
@@ -17,7 +18,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CertificateCell } from "./CertificateCell";
-import { DNSInstructions } from "./DNSInstructions";
+import { useDebounced } from "@/lib/useDebounced";
+import { DNSInstructions, RowDNS, hostnameProblem, isHostname } from "./DNSInstructions";
 import { DOMAIN_NOTE } from "./SiteDomains";
 import { errorText, orderedEnvironments, when } from "./siteFormat";
 
@@ -89,7 +91,10 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
                           {roleNote(a)}
                         </p>
                       </TableCell>
-                      <TableCell className="min-w-56">{a.kind !== "site_address" && <CertificateCell certificate={a.certificate} />}</TableCell>
+                      <TableCell className="min-w-56">
+                        {a.kind !== "site_address" && <CertificateCell certificate={a.certificate} addressesHint={!data?.domain_addresses?.length} />}
+                        <RowDNS guide={data?.domain_dns?.[a.hostname]} />
+                      </TableCell>
                       <TableCell>
                         <div>{when(a.created_at)}</div>
                         <div className="text-xs text-muted-foreground">{a.created_by}</div>
@@ -145,6 +150,11 @@ export function AdminDomainsPage({ onNavigate }: { onNavigate: (path: string) =>
 function AdminAddDomainDialog({ dns, onClose }: { dns?: string; onClose: () => void }) {
   const add = useAddDeploymentDomain();
   const [hostname, setHostname] = useState("");
+  const typed = useDebounced(hostname.trim(), 300);
+  const hostError = hostnameProblem(typed);
+  const filled = useDNSPreview({ hostname: typed }, !!dns && isHostname(typed));
+  // The instructions filled in for the hostname once it is one; the plain-words text until then.
+  const guide = isHostname(typed) && typed === hostname.trim() && !filled.isPlaceholderData ? filled.data : undefined;
   const [target, setTarget] = useState<DomainTarget>({ serves: "site", site: "", environment: "", application: "" });
   const [failure, setFailure] = useState<string | null>(null);
   const body = target.serves === "site" ? { site: target.site, environment: target.environment } : { application: target.application };
@@ -168,11 +178,12 @@ function AdminAddDomainDialog({ dns, onClose }: { dns?: string; onClose: () => v
           )}
           <div className="space-y-1">
             <Label htmlFor="admin-domain">Domain</Label>
-            <Input id="admin-domain" placeholder="shop.example.com" value={hostname} onChange={(e) => setHostname(e.target.value)} />
+            <Input id="admin-domain" placeholder="shop.example.com" value={hostname} onChange={(e) => setHostname(e.target.value)} aria-invalid={!!hostError} />
+            {hostError && <p className="text-xs text-destructive">{hostError}</p>}
             <p className="text-xs text-muted-foreground">Not the portal's own hostname, anything under the pages domain, or anything under the portal session's domain.</p>
           </div>
           <ServesPicker target={target} onChange={setTarget} />
-          <DNSInstructions text={dns} />
+          <DNSInstructions text={dns} guide={guide} />
           <p className="text-xs text-muted-foreground">{DOMAIN_NOTE} A domain answers with its environment's access.</p>
         </div>
         <DialogFooter>
@@ -276,3 +287,4 @@ function roleNote(a: DeploymentAddress): string {
   if (a.mode === "redirect" && a.redirects_to) return ` · 301 to ${a.redirects_to}`;
   return "";
 }
+

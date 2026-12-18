@@ -6,6 +6,7 @@ package tablelookup
 
 import (
 	"context"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
@@ -100,18 +101,24 @@ func hitTable(reg tableregister.Registration, subject knowledge.TableSubject) kn
 		names = append(names, c.Name)
 		typed = append(typed, knowledge.HitColumn{Name: c.Name, Type: c.Type})
 	}
+	sample := tableregister.SampleJoinSQL(reg)
+	if !reg.Created() {
+		sample = "" // waiting on its first conversion, there is no table yet
+	}
 	return knowledge.HitTable{
 		RegistrationID: reg.ID,
 		Connection:     reg.Connection,
 		Table:          reg.QualifiedName(),
 		Columns:        names,
 		ColumnTypes:    typed,
-		Sample:         tableregister.SampleJoinSQL(reg),
+		Sample:         sample,
 		Stale:          reg.IsStale(subject.Bucket, subject.HeadKey),
 		Follow:         reg.Follow,
 		Repair:         reg.Repair,
 		FollowError:    reg.FollowError,
 		Format:         reg.FormatOrDefault(),
+		State:          reg.Conversion.Now(time.Now()).State,
+		Conversion:     reg.Sentence(time.Now()),
 	}
 }
 

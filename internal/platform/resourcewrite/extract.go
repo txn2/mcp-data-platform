@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -187,12 +188,58 @@ func (e *Extractor) extractMembers(
 			return err
 		}
 		out.Members = append(out.Members, ExtractedMember{Member: p.member.Name, Landing: *landed})
+		// A background extract's progress, read by a status call (#3141);
+		// nothing for one answered inline.
+		exportasync.Report(ctx, len(out.Members), len(plans))
 		return nil
 	})
 	if err != nil {
 		return out, fmt.Errorf("extracting %s: %w", archive.URI, markRefusal(err))
 	}
 	return out, nil
+}
+
+// MeasureOpenLimit is the stored size from which an archive is measured by its
+// size alone, without opening it: it is large enough to run in the background
+// whatever it holds (#3141).
+const MeasureOpenLimit int64 = 1 << 30
+
+// Measure is how large an extraction would be, read before anything is
+// written (#3141).
+type Measure struct {
+	// Members is how many files the selection holds, or -1 for an archive
+	// measured by its stored size alone.
+	Members int
+	// Bytes is their declared size added up; a member whose format declares
+	// none (gzip) counts at the archive's own size.
+	Bytes int64
+}
+
+// MeasureArchive reads what an extraction of req would write: the caller's
+// authority over the archive, its format and its selection are checked as
+// the extraction checks them, and a refusal is the extraction's own.
+func (e *Extractor) MeasureArchive(ctx context.Context, req Extraction, claims resource.Claims) (Measure, error) {
+	archive, err := e.lander.w.Get(ctx, req.ArchiveID, claims)
+	if err != nil {
+		return Measure{}, err
+	}
+	if archive.SizeBytes >= MeasureOpenLimit {
+		return Measure{Members: -1, Bytes: archive.SizeBytes}, nil
+	}
+	src := unarchive.Source{Name: archive.Filename, Size: archive.SizeBytes, Fetch: e.fetch(archive.S3Key)}
+	a, err := unarchive.Open(ctx, src, strings.TrimSpace(req.Members), e.limits)
+	if err != nil {
+		return Measure{}, refusal(archive, err)
+	}
+	m := Measure{Members: len(a.Members())}
+	for _, member := range a.Members() {
+		if member.Size < 0 {
+			m.Bytes += archive.SizeBytes
+			continue
+		}
+		m.Bytes += member.Size
+	}
+	return m, nil
 }
 
 // fetch reads the archive's object through the range reader.

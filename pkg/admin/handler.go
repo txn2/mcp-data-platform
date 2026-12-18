@@ -43,6 +43,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/platform/personastore"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
+	"github.com/txn2/mcp-data-platform/pkg/ratelimit"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalogindex"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/gateway/enrichment"
@@ -177,8 +178,11 @@ type Deps struct {
 	// PublicBaseURL is the deployment's externally reachable base URL, used to
 	// build the absolute reference URLs rewritten into served content.
 	PublicBaseURL string
-	S3Client      portal.S3Client
-	S3Bucket      string
+	// ClientIPs reads a request's client address over server.trusted_proxies
+	// (#3135), for the OAuth callback's log line. nil reads the direct peer.
+	ClientIPs *ratelimit.Resolver
+	S3Client  portal.S3Client
+	S3Bucket  string
 	// S3Prefix is portal.s3_prefix, the prefix asset objects the admin routes
 	// write are stored under (#1903).
 	S3Prefix        string

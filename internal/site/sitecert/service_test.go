@@ -140,7 +140,7 @@ func service(t *testing.T, notAfter time.Time) fixture {
 	store, spy := newMem(), &spyNotifier{}
 	return fixture{svc: &Service{
 		Store: store, Checker: &Checker{Resolver: public("203.0.113.10"), Dial: dial, Roots: ca.pool},
-		Notifier: spy, PortalHost: "portal.example.com", BaseURL: "https://portal.example.com/", Now: func() time.Time { return now },
+		Notifier: spy, BaseURL: "https://portal.example.com/", Now: func() time.Time { return now },
 	}, store: store, spy: spy, now: &now}
 }
 
@@ -153,7 +153,7 @@ func TestCheckAgainIsHeldToOnceAMinute(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, res.Checked)
 	assert.Equal(t, site.CertIssued, res.Certificate.State)
-	assert.Nil(t, store.certs["www.example.org"].Expected, "the name resolves where the portal does")
+	assert.Nil(t, store.certs["www.example.org"].Expected, "an issued certificate is never compared")
 
 	*now = now.Add(30 * time.Second)
 	res, err = s.CheckAgain(context.Background(), "www.example.org")
@@ -275,13 +275,46 @@ func TestCheckSoon(t *testing.T) {
 	none.CheckSoon("x.example.com")
 }
 
-func TestExpected(t *testing.T) {
-	s := &Service{Checker: &Checker{Resolver: public("10.0.0.5")}, PortalHost: "portal.example.com"}
-	assert.Nil(t, s.expected(context.Background()), "an internal address is no expectation")
-	s.PortalHost = "portal.localhost"
-	assert.Nil(t, s.expected(context.Background()))
-	s.PortalHost = ""
-	assert.Nil(t, s.expected(context.Background()))
+// #3137: where a domain should point is the Domain addresses saved, never a
+// guess; an issued or expiring certificate never carries the comparison, and
+// a domain resolving to one of the addresses needs none.
+func TestPointAt(t *testing.T) {
+	saved := []string{"2001:0db8::20", "198.51.100.20", "not an address", "198.51.100.20"}
+	s := &Service{Addresses: func() []string { return saved }}
+	away := []string{"203.0.113.9"}
+	for _, state := range []string{site.CertIssued, site.CertExpiring, site.CertPrivate} {
+		got := s.pointAt(site.Certificate{State: state, Addresses: away, Expected: []string{"192.0.2.1"}})
+		assert.Nil(t, got.Expected, state)
+	}
+	for _, state := range []string{site.CertNotServed, site.CertExpired} {
+		got := s.pointAt(site.Certificate{State: state, Addresses: away})
+		assert.Equal(t, []string{"198.51.100.20", "2001:db8::20"}, got.Expected, state)
+		got = s.pointAt(site.Certificate{State: state, Addresses: []string{"198.51.100.20"}})
+		assert.Nil(t, got.Expected, "resolves to a saved address: %s", state)
+	}
+	saved = nil
+	assert.Nil(t, s.pointAt(site.Certificate{State: site.CertNotServed, Addresses: away}).Expected, "none saved compares with nothing")
+	assert.Nil(t, (&Service{}).pointAt(site.Certificate{State: site.CertNotServed, Addresses: away}).Expected)
+	assert.Equal(t, []string{}, CanonicalAddresses(nil))
+}
+
+// Decorate and Check again read the comparison as of the setting now, so a
+// record stored before #3137 with an expected address loses it when issued.
+func TestDecorateComparesWithTheAddressesNow(t *testing.T) {
+	f := service(t, testNow.Add(90*24*time.Hour))
+	f.store.certs["new.example.com"] = &site.Certificate{State: site.CertNotServed, Addresses: []string{"203.0.113.9"}, CheckedAt: testNow}
+	f.store.certs["www.example.org"] = &site.Certificate{
+		State: site.CertIssued, Addresses: []string{"203.0.113.10"}, Expected: []string{"198.51.100.4"},
+		NotAfter: new(testNow.Add(90 * 24 * time.Hour)), CheckedAt: testNow,
+	}
+	domains := []site.Domain{{Hostname: "new.example.com"}, {Hostname: "www.example.org"}}
+	got := f.svc.Decorate(context.Background(), domains)
+	assert.Nil(t, got[0].Certificate.Expected, "no addresses saved")
+	assert.Nil(t, got[1].Certificate.Expected)
+	f.svc.Addresses = func() []string { return []string{"198.51.100.20"} }
+	got = f.svc.Decorate(context.Background(), domains)
+	assert.Equal(t, []string{"198.51.100.20"}, got[0].Certificate.Expected)
+	assert.Nil(t, got[1].Certificate.Expected, "an issued certificate proves where it is served")
 	assert.WithinDuration(t, time.Now(), (&Service{}).now(), time.Minute)
 	assert.Equal(t, time.UTC, (&Service{}).now().Location(), "a check answers checked_at as a read does")
 	local := time.Date(2026, 12, 16, 16, 18, 49, 0, time.FixedZone("PST", -8*3600))

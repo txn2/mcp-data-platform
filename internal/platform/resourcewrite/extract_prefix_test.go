@@ -11,6 +11,7 @@ import (
 	s3client "github.com/txn2/mcp-s3/pkg/client"
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 )
@@ -160,4 +161,25 @@ func TestExtractPrefixRefusesBeforeWritingAnything(t *testing.T) {
 		require.ErrorContains(t, err, "the object store answered")
 		assert.Empty(t, out.Members)
 	})
+}
+
+// TestMeasurePrefix: a prefix is measured by its listing, refusing what the
+// extraction would, and an extraction from it reports its progress (#3141).
+func TestMeasurePrefix(t *testing.T) {
+	ctx := context.Background()
+	xf := newPrefixFixture(t, unarchive.Limits{}, media())
+	m, err := xf.extractor.MeasurePrefix(ctx, prefixReq())
+	require.NoError(t, err)
+	assert.Equal(t, resourcewrite.Measure{Members: 2, Bytes: int64(len(`<svg xmlns="http://www.w3.org/2000/svg"/>`) + len("a,b\n1,2\n"))}, m)
+
+	b := media()
+	limited := newPrefixFixture(t, unarchive.Limits{MaxMembers: 1}, b)
+	_, err = limited.extractor.MeasurePrefix(ctx, prefixReq())
+	require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
+	assert.Zero(t, b.reads, "measuring reads no object")
+
+	cell := &exportasync.Cell{}
+	_, err = xf.extractor.ExtractPrefix(exportasync.WithProgress(ctx, cell), prefixReq(), analyst())
+	require.NoError(t, err)
+	assert.Equal(t, exportasync.Progress{PagesFetched: 2, ItemsMerged: 2}, cell.Load())
 }

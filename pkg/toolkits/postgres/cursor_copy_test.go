@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -259,4 +260,33 @@ func TestCopyRefusesAValueItsTypeDoesNotTake(t *testing.T) {
 	assert.Contains(t, refused.Error(), "row 1")
 	_, err = tk.CopyOut(ctx, Statement{Connection: "db", SQL: "SELECT n FROM f WHERE blob = $1", Params: []any{"not base64!"}}, CopyFormatCSV, &bytes.Buffer{}, 0)
 	require.ErrorAs(t, err, &refused)
+}
+
+// TestCopyInFromAFile: a copy_in from a file (#3148) is refused beside rows,
+// or past copy_max_bytes by its known size, the refusal naming the limit and
+// the connection; after the copy, past the byte or row bound is refused.
+func TestCopyInFromAFile(t *testing.T) {
+	c := &conn{cfg: bulkConfig()}
+	c.cfg.ConnectionName = "shop"
+	file := CopyIn{Table: "t", Columns: []string{"a"}, Source: strings.NewReader("1\n")}
+	require.NoError(t, c.checkCopyIn(file))
+
+	both := file
+	both.Rows = [][]any{{"1"}}
+	require.ErrorContains(t, c.checkCopyIn(both), "copy_in takes rows or a resource, not both")
+	big := file
+	big.SourceBytes = 65
+	require.ErrorContains(t, c.checkCopyIn(big), `the file is 65 bytes, more than copy_max_bytes (64) on connection "shop"; an administrator raises it, up to`)
+
+	n, err := c.copiedFrom(false, 3, nil)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), n)
+	var refused *RefusedError
+	_, err = c.copiedFrom(true, 0, errors.New("copy aborted"))
+	require.ErrorAs(t, err, &refused)
+	assert.Contains(t, err.Error(), "the file is more than copy_max_bytes (64)")
+	_, err = c.copiedFrom(false, 4, nil)
+	require.ErrorContains(t, err, `the file holds 4 rows, more than copy_max_rows (3) on connection "shop"; nothing was kept`)
+	_, err = c.copiedFrom(false, 0, errors.New("23505"))
+	require.EqualError(t, err, "23505")
 }

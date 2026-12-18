@@ -26,6 +26,8 @@ type memStore struct {
 	runRoles map[string]application.RunRole
 	failSet  error
 	vars     map[string][]application.Variable
+	// failEnvSchema fails SetEnvironmentSchema.
+	failEnvSchema error
 }
 
 func newMem() *memStore {

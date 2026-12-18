@@ -24,6 +24,7 @@ export const SETTINGS_SECTIONS = [
   { id: "sites", label: "Sites", group: "Content" },
   { id: "embed-hosts", label: "Embed hosts", group: "Content" },
   { id: "projects", label: "Projects", group: "Content" },
+  { id: "resources", label: "Resources", group: "Content" },
   { id: "bot-checks", label: "Bot checks", group: "Endpoints" },
   { id: "integrations", label: "Integrations", group: "Deployment" },
   { id: "references", label: "References", group: "Deployment" },

@@ -792,3 +792,39 @@ platform.transaction("shop", body, retry = True)
 `, caller, scriptrun.WritesMade)
 	require.Error(t, err, "a failed page fails the run inside a transaction too")
 }
+
+// TestCopyInFromAResource: copy_in names a resource with format, header and
+// gzip in place of rows (#3148), in a transaction as outside one; rows and a
+// resource together, neither, the reading arguments without a resource and a
+// gzip that is not a bool are refused before anything is called.
+func TestCopyInFromAResource(t *testing.T) {
+	caller := &txCaller{}
+	_, err := run(t, `
+platform.copy_in("shop", "items", ["sku", "qty"], resource = "mcp:resource:r1", header = True, gzip = True)
+platform.transaction("shop", lambda tx: tx.copy_in("items", ["sku"], resource = "mcp:resource:r2", format = "csv", gzip = None))
+`, caller, scriptrun.WritesMade)
+	require.NoError(t, err)
+	first := caller.calls[0].args
+	assert.Equal(t, "mcp:resource:r1", first["resource"])
+	assert.Equal(t, true, first["header"])
+	assert.Equal(t, true, first["gzip"])
+	assert.NotContains(t, first, "rows")
+	assert.NotContains(t, first, "format")
+	in := caller.calls[2].args
+	assert.Equal(t, "csv", in["format"])
+	assert.Equal(t, false, in["header"])
+	assert.NotContains(t, in, "gzip", "gzip None leaves the reader to tell from the file")
+	assert.Equal(t, "tx1", in["transaction"])
+
+	_, err = run(t, `platform.copy_in("shop", "items", ["sku"], [["a"]], gzip = None)`, &txCaller{}, scriptrun.WritesMade)
+	require.NoError(t, err, "gzip None with rows is no reading argument")
+	for src, want := range map[string]string{
+		`platform.copy_in("shop", "items", ["sku"])`:                                         "takes rows, or a resource",
+		`platform.copy_in("shop", "items", ["sku"], [["a"]], resource = "mcp:resource:r1")`:  "rows or a resource, not both",
+		`platform.copy_in("shop", "items", ["sku"], [["a"]], header = True)`:                 "pass resource with them",
+		`platform.copy_in("shop", "items", ["sku"], resource = "mcp:resource:r1", gzip = 1)`: "gzip is a int",
+	} {
+		_, err := run(t, src, &txCaller{}, scriptrun.WritesMade)
+		require.ErrorContains(t, err, want, src)
+	}
+}

@@ -140,7 +140,11 @@ SELECT id, payload FROM outbox WHERE source_table = current_schema() || '.refund
 
 A webhook source is not copied per environment. An outbox source names one
 outbox table (`orders.outbox`), so the rows a dev schema's outbox receives are
-not filed as events by it.
+not filed as events by it. An environment's tables appear with its first
+release, so a source for an environment not yet released is saved disabled:
+its outbox is not read until it is enabled, and the release that creates the
+table enables a source that is a part of the application. Until then the
+application's page shows it waiting for that release.
 
 ## 4. Migrations
 
@@ -159,8 +163,9 @@ CREATE INDEX refunds_order ON refunds (order_id);
 
 The run role's grants come from the platform: after a release or a promote
 applies migrations to an environment's schema, that environment's run role is
-granted `USAGE` on the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on
-every table, sequence and routine in it, and nothing elsewhere. A migration
+granted `USAGE` on the schema, `SELECT`, `INSERT`, `UPDATE` and `DELETE` on
+every table and sequence in it and `EXECUTE` on every function and procedure
+in it, and nothing elsewhere. A migration
 that creates, alters, drops or grants to a role, `PUBLIC` included (`CREATE
 ROLE`, `GRANT ... TO`, `ALTER DEFAULT PRIVILEGES`, a `REVOKE ... FROM` a named
 role), or names a name qualified by its own schema, in a statement or in a
@@ -168,8 +173,10 @@ function's body, is refused when it is added. A role statement a `DO` block
 passes to `EXECUTE` as a string is read the same way, and one it builds at
 run time (`EXECUTE format('GRANT ... TO %I', ...)`) is refused, since it
 cannot be read. `REVOKE ... FROM PUBLIC` is
-accepted, and is what `security_definer_public_execute` asks of a `SECURITY
-DEFINER` function. A function that must keep its schema pins it with `SET
+accepted, and is all `security_definer_public_execute` asks of a `SECURITY
+DEFINER` function: write `REVOKE EXECUTE ON FUNCTION close_order(bigint) FROM
+PUBLIC` in the same migration and grant it to no one, since the run role keeps
+`EXECUTE` and the application's scripts still call it. A function that must keep its schema pins it with `SET
 search_path FROM CURRENT`: a migration runs with its schema then `pg_temp` on
 the search path, so the function keeps its schema with `pg_temp` last, and an
 environment's copy keeps the environment's schema. Leave `search_path` alone in
@@ -270,9 +277,13 @@ environment with a schema of its own takes one reviewed change first:
 3. **Release to prod** as any change is released.
 4. **Add dev.** `add_environment environment=dev`. Its schema is built from
    prod's structure at prod's migration version, with no rows. When the
-   upgrade already gave the application a `dev` sharing its schema (section
-   5), remove the dev site part, remove `dev`, then add it; the site part goes
-   back in step 6.
+   application already has a `dev` sharing prod's schema (the page shows
+   `shared with prod`), move it instead: `set_environment environment=dev
+   own_schema=true`, or **Move to its own schema** on the environment. The
+   rows stay in the shared schema with prod, dev starts with empty tables,
+   and a move waits while a job of dev is running. The last environment never
+   moves. Adding a schema part to an application that already has
+   environments gives each one but the last a schema of its own at once.
 5. **Set dev's variables**: the per-environment values of section 2.
 6. **Add the dev site part**, `shop-web/dev`, when the application has a site.
 7. **Test** in dev: its site, its endpoints at

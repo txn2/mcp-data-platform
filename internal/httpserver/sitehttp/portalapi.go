@@ -13,7 +13,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/branchhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/certhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/dnshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/exporthttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/pathcheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
@@ -25,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/siteshared"
@@ -98,7 +101,9 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	exporthttp.Register(mux, exporthttp.Deps{Exports: func() exporthttp.Exporter { return exporthttp.Of(a.d.Runtime.Exports) }, Who: a.teamCaller, Fail: fail})
 	typecheckhttp.Register(mux, typecheckhttp.Deps{Site: a.typecheckSite, Queue: a.d.Runtime.Typechecks, Releases: a.svc(), Fail: fail})
 	capturehttp.Register(mux, capturehttp.Deps{Capturer: a.d.Runtime.Captures, Fail: fail, Who: a.actorOf})
+	dnshttp.Register(mux, dnshttp.Deps{Service: a.svc(), Who: a.teamCaller, Fail: fail})
 	certhttp.Register(mux, certhttp.Deps{Certificates: func() *sitecert.Service { return a.d.Runtime.Certificates }, Service: a.svc(), Belongs: a.belongs, Who: a.teamCaller, Fail: fail})
+	pathcheckhttp.Register(mux, pathcheckhttp.Deps{Checker: a.d.Runtime.Paths, Fail: fail, Who: a.actorOf})
 	if b := a.d.Runtime.Branches; b != nil {
 		branchhttp.Register(mux, branchhttp.Deps{Branches: b, Fail: fail, Who: a.teamCaller})
 	}
@@ -650,7 +655,7 @@ func (a *portalAPI) withRouting(ctx context.Context, c *caller, v SiteView) Site
 	v.Domains, v.PagesRouting = a.d.Runtime.Routing.Site(ctx, c.actor.Admin, &v.Site, v.Domains)
 	v.Domains = a.d.Runtime.Certificates.DecorateFor(ctx, v.Domains, v.Permissions.Manage)
 	if v.Permissions.Manage {
-		v.DNSInstructions = a.svc().DNSInstructions()
+		v.Managers = sitedns.ForManagers(a.svc().DNSFor, a.d.Runtime.Live.Get().DomainAddresses, v.Domains)
 	}
 	return v
 }

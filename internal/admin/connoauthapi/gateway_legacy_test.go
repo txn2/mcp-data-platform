@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
+	"github.com/txn2/mcp-data-platform/pkg/ratelimit"
 	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
 )
 
@@ -453,30 +455,38 @@ func TestTrimOAuthBody(t *testing.T) {
 	assert.Contains(t, hostile, "invalid_grant", "sanitizing must strip the control characters, not the diagnostic")
 }
 
-// TestClientIP verifies clientIP honors X-Forwarded-For (first hop only)
-// and falls back to RemoteAddr when no proxy header is present.
-// Without this header awareness, every request behind an ingress logs
-// the ingress controller's IP — useless for forensics.
-func TestClientIP(t *testing.T) {
+// TestGatewayOAuthCallbackLogsTheTrustedClientIP: the callback's client_ip is
+// the address the trusted-proxy resolver reads (#3135). A left-most
+// X-Forwarded-For entry is whatever the caller sent, so it is never logged:
+// without trusted proxies the log names the direct peer, and behind one it
+// names the right-most entry that proxy did not add.
+func TestGatewayOAuthCallbackLogsTheTrustedClientIP(t *testing.T) {
+	trusted, err := ratelimit.NewResolver([]string{"10.0.0.0/8"})
+	require.NoError(t, err)
 	cases := []struct {
-		name string
-		xff  string
-		ra   string
-		want string
+		name     string
+		resolver *ratelimit.Resolver
+		xff      string
+		want     string
 	}{
-		{"no XFF falls back to RemoteAddr", "", "10.0.0.5:54321", "10.0.0.5:54321"},
-		{"single-IP XFF returned trimmed", "  203.0.113.7  ", "10.0.0.1:1", "203.0.113.7"},
-		{"multi-hop XFF returns first hop only", "203.0.113.7, 10.0.0.1, 10.0.0.2", "10.0.0.1:1", "203.0.113.7"},
-		{"multi-hop XFF first hop trimmed", "  203.0.113.7  , 10.0.0.1", "10.0.0.1:1", "203.0.113.7"},
+		{"no trusted proxies: the peer", nil, "1.2.3.4", "10.0.0.1"},
+		{"a trusted proxy that appends: the real client", trusted, "1.2.3.4, 198.51.100.9", "198.51.100.9"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", http.NoBody)
-			r.RemoteAddr = tc.ra
-			if tc.xff != "" {
-				r.Header.Set("X-Forwarded-For", tc.xff)
-			}
-			assert.Equal(t, tc.want, clientIP(r))
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+
+			h := testMux(Config{Connections: &mockConnectionStore{}, ClientIPs: tc.resolver})
+			r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/oauth/callback", http.NoBody)
+			r.RemoteAddr = "10.0.0.1:443"
+			r.Header.Set("X-Forwarded-For", tc.xff)
+			h.ServeHTTP(httptest.NewRecorder(), r)
+
+			assert.Contains(t, logs.String(), `"client_ip":"`+tc.want+`"`)
+			assert.NotContains(t, logs.String(), "1.2.3.4")
 		})
 	}
 }

@@ -51,6 +51,7 @@ function serve(): SentRequest[] {
 const row = (host: string) => screen.getByText(host).closest("tr")!;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   cleanup();
 });
@@ -62,6 +63,9 @@ describe("the Domains tab's Certificate column (#3114)", () => {
   });
 
   it("shows each state the way the domain serves it", () => {
+    // "2 hours ago" reads as yesterday between midnight and 2 a.m., so the clock is held at noon.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0));
     renderWithQuery(
       <SiteDomainsTab
         site={site([
@@ -83,7 +87,7 @@ describe("the Domains tab's Certificate column (#3114)", () => {
     expect(expiring.getByText("Expires in 6 days")).toBeInTheDocument();
     expect(expiring.getByText("the renewal was refused")).toBeInTheDocument();
 
-    expect(within(row("go.example.com")).getByText("Resolves to 203.0.113.9; the platform serves from 198.51.100.4.")).toBeInTheDocument();
+    expect(within(row("go.example.com")).getByText("Resolves to 203.0.113.9. Site domains point at 198.51.100.4.")).toBeInTheDocument();
     const priv = within(row("intranet.example.com"));
     expect(priv.getByText("Not checked")).toBeInTheDocument();
     expect(priv.getByText(/Resolves to a private address \(10\.0\.4\.12\)\. The platform does not connect/)).toBeInTheDocument();

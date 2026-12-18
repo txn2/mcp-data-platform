@@ -98,6 +98,9 @@ type Tool struct {
 	// External reports whether an address belongs to a person of an external
 	// persona, refused on a team; nil refuses none.
 	External func(ctx context.Context, email string) bool
+	// PortalBase is the deployment's public portal address; "" answers no
+	// portal_url (#3143).
+	PortalBase string
 }
 
 // Register adds manage_project to the server.
@@ -132,6 +135,7 @@ const description = "Projects: a team's place for a piece of work and everything
 	"may open it and counted otherwise. Only an administrator links a webhook source. " +
 	"Pages: knowledge lists them, read_page reads one (the brief when no page is named), add_page adds one, update_page " +
 	"changes one (body, or edits anchored in the current text as manage_asset patch takes them, with base_version). " +
+	"Answers carry portal_url, the address a person opens the project or page at. " +
 	"Start with list, then get for the brief and the linked work by kind."
 
 // The JSON Schema words the input schema is written in.
@@ -163,7 +167,7 @@ func schema() map[string]any {
 			"project":    str("The project's id (every command but list, create, fields and projects_of)."),
 			"name":       str("create, update: the project's name."),
 			kDescription: str("create, update: what the project is for."),
-			"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived}, kDescription: "update: archive or reopen. list: the status listed (active when omitted, \"any\" for both)."},
+			"status":     map[string]any{kType: tString, kEnum: []string{project.StatusActive, project.StatusArchived, project.StatusAny}, kDescription: "update: archive or reopen (active or archived). list: the status listed (active when omitted, \"any\" for both)."},
 			"parent":     str("create, update: the parent project's id; update with \"\" makes it top level. list: only the parent's sub-projects."),
 			"fields": map[string]any{
 				kType: "object", "additionalProperties": map[string]any{kType: tString},
@@ -223,7 +227,7 @@ func (t *Tool) Handle(ctx context.Context, in Input) (*mcp.CallToolResult, any, 
 	if err != nil {
 		return errorResult(Message(err, in.Project))
 	}
-	return jsonResult(v)
+	return jsonResult(t.withPortalURLs(in.Project, v))
 }
 
 type handler func(ctx context.Context, actor project.Actor, in Input) (any, error)
@@ -289,14 +293,14 @@ func (t *Tool) handlers() map[string]handler {
 		},
 		CmdKnowledge: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			pages, err := s.Knowledge(ctx, a, in.Project)
-			return keyed("pages", pages, err)
+			return keyed("pages", t.withPortalURLs(in.Project, pages), err)
 		},
 		CmdReadPage: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return s.ReadPage(ctx, a, in.Project, in.Page)
 		},
 		CmdAddPage: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			id, err := s.AddPage(ctx, a, in.Project, project.PageInput{Title: in.Title, Body: in.Body, ParentPageID: in.Page})
-			return keyed("page_id", id, err)
+			return t.addedPage(in.Project, id, err)
 		},
 		CmdUpdatePage: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			return s.UpdatePage(ctx, a, in.Project, in.Page, project.PageEdit{Body: in.Body, Edits: in.Edits, BaseVersion: in.BaseVersion})

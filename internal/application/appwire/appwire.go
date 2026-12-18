@@ -133,9 +133,14 @@ func Service(d Deps) *appsvc.Service {
 		// one (#2491).
 		HasConnection: hasConnection(d.Toolkits),
 		Roles:         liveRoles{reg: d.Toolkits},
-		Reach:         d.Reach,
-		Members:       members(d.Toolkits),
-		Diagrams:      diagramDeps(d),
+		// A move off a shared schema waits for the environment's running
+		// jobs (#3151); a release enables an outbox source waiting for the
+		// table it creates (#3152).
+		RunningJob: runningJob(d.DB),
+		Outboxes:   outboxes{db: d.DB, reg: d.Toolkits},
+		Reach:      d.Reach,
+		Members:    members(d.Toolkits),
+		Diagrams:   diagramDeps(d),
 	}
 	if d.Sealer != nil {
 		svc.Sealer = d.Sealer

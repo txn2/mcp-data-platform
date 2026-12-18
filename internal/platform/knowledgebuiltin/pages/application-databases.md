@@ -172,6 +172,14 @@ them in the transaction, committed with it. A row is a list in `columns`'
 order or a dict keyed by column; values bind by each column's type as a
 parameter does. It runs as the persona's role with the caller's claims set.
 
+In place of `rows`, `resource="mcp:resource:<id>"` loads a CSV file from
+Resources, streamed into COPY and never held as values: `header=True` skips
+its first line, `gzip=True` or `False` says whether it is gzipped (`None`
+looks), and `format` is `"csv"`. `copy_max_bytes` and `copy_max_rows` bound
+the file; past either the copy is refused naming the limit and none of its
+rows is kept. `tx.copy_in(table, columns, resource=...)` after a
+`tx.execute("DELETE FROM ...")` replaces a table's rows in one commit.
+
 `platform.copy_out(connection, name, sql, params={}, format="csv",
 timeout_seconds=0, on_error="raise")` writes every row of a query as an output
 named `name`, CSV with a header or COPY's text format (`format="text"`, stored

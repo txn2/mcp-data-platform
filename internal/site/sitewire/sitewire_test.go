@@ -522,7 +522,7 @@ func TestRefresh(t *testing.T) {
 
 func TestSave(t *testing.T) {
 	ctx := context.Background()
-	saved := siteconfig.Settings{PagesDomain: "saved.example.net", MaxFiles: 7, DNSInstructions: new(string)}
+	saved := siteconfig.Settings{PagesDomain: "saved.example.net", MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: []string{}}
 
 	t.Run("stores and applies on this replica", func(t *testing.T) {
 		rt, mock := newDB(t)
@@ -542,6 +542,10 @@ func TestSave(t *testing.T) {
 		{name: "not a DNS name", settings: siteconfig.Settings{PagesDomain: "*.example.net"}, want: "sites.pages_domain:"},
 		{name: "holding the portal", settings: siteconfig.Settings{PagesDomain: "example.com"}, want: "holds the portal's host"},
 		{name: "under the session cookie's domain", settings: siteconfig.Settings{PagesDomain: "pages.example.org"}, cookieDomain: ".example.org", want: "session cookie's domain"},
+		{
+			name: "a hostname as a Domain address", settings: siteconfig.Settings{DomainAddresses: []string{"198.51.100.20", "shop.example.com"}},
+			want: `"shop.example.com" is not an IP address. Enter an IPv4 or IPv6 address, not a hostname`,
+		},
 		{
 			name: "DNS instructions over the limit", settings: siteconfig.Settings{DNSInstructions: new(strings.Repeat("x", siteconfig.MaxDNSInstructions+1))},
 			want: "DNS instructions can be at most 4,000 characters",
@@ -667,7 +671,7 @@ func TestSave_DNSInstructions(t *testing.T) {
 		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		expectSettings(mock, wrote)
-		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: given}, "a"))
+		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: given, DomainAddresses: []string{}}, "a"))
 		require.NoError(t, mock.ExpectationsWereMet())
 		return wrote.DNSInstructions
 	}
@@ -690,4 +694,28 @@ func TestSave_DNSInstructions(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(settingsQuery)).WillReturnError(errors.New("db down"))
 	require.ErrorContains(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7}, "a"), "reading the sites settings")
 	assert.NoError(t, mock.ExpectationsWereMet(), "and writes nothing")
+}
+
+// #3137: a save that leaves the Domain addresses out keeps the saved ones; a
+// list given is stored in canonical form, each once, sorted.
+func TestSave_DomainAddresses(t *testing.T) {
+	ctx := context.Background()
+	save := func(t *testing.T, given []string, before func(sqlmock.Sqlmock)) []string {
+		t.Helper()
+		rt, mock := newDB(t)
+		if before != nil {
+			before(mock)
+		}
+		var wrote siteconfig.Settings
+		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a").
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		expectSettings(mock, wrote)
+		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: given}, "a"))
+		require.NoError(t, mock.ExpectationsWereMet())
+		return wrote.DomainAddresses
+	}
+	assert.Equal(t, []string{"198.51.100.20", "2001:db8::20"}, save(t, []string{" 2001:0db8:0:0:0:0:0:20", "198.51.100.20", "198.51.100.20"}, nil))
+	assert.Equal(t, []string{}, save(t, []string{}, nil), "[] clears")
+	stored := siteconfig.Settings{DomainAddresses: []string{"198.51.100.20"}}
+	assert.Equal(t, []string{"198.51.100.20"}, save(t, nil, func(m sqlmock.Sqlmock) { expectSettings(m, stored) }), "left out keeps what is saved")
 }

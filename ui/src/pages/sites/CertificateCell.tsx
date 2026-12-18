@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { formatSince } from "@/components/inbox/waitingText";
 
 // CertificateCell is the certificate a domain serves (#3114), as the platform
-// last read it: its state, issuer and expiry, what went wrong, the addresses
-// the name resolves to beside the platform's own, and when it was checked.
+// last read it: its state, issuer and expiry, what went wrong, where a name
+// not served resolves beside the Domain addresses saved, and when it was checked.
 // Check again is offered where onCheck is given.
 
 type Variant = "success" | "warning" | "danger" | "muted" | "info";
@@ -52,9 +52,35 @@ function problem(c: Certificate): string {
   return c.last_error ?? "";
 }
 
+// addressesLine says where a name that is not served, or whose certificate
+// expired, resolves (#3137), and the Domain addresses beside it when the
+// server found it resolves to none of them. An issued certificate was served
+// where the name resolves, so it says nothing of addresses.
 function addressesLine(c: Certificate): string {
-  if (!c.expected?.length || c.addresses.length === 0) return "";
-  return `Resolves to ${c.addresses.join(", ")}; the platform serves from ${c.expected.join(", ")}.`;
+  if ((c.state !== "not_served" && c.state !== "expired") || c.addresses.length === 0) return "";
+  const where = `Resolves to ${c.addresses.join(", ")}.`;
+  return c.expected?.length ? `${where} Site domains point at ${orList(c.expected)}.` : where;
+}
+
+const unserved = (c?: Certificate) => c?.state === "not_served" || c?.state === "expired";
+
+function orList(list: string[]): string {
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} or ${list[list.length - 1]}`;
+}
+
+const SETTINGS_PATH = `${(import.meta.env.BASE_URL || "/").replace(/\/$/, "")}/admin/settings/sites`;
+
+// SetAddresses is an administrator's way to the setting, on a not-served
+// domain while no Domain addresses are saved, so nothing is compared.
+function SetAddresses() {
+  return (
+    <div className="text-xs text-muted-foreground">
+      No Domain addresses are saved to compare with.{" "}
+      <a href={SETTINGS_PATH} className="text-primary underline underline-offset-2">
+        Set Domain addresses
+      </a>
+    </div>
+  );
 }
 
 function checkedLine(c: Certificate): string {
@@ -95,12 +121,15 @@ export function CertificateCell({
   onCheck,
   held,
   error,
+  addressesHint = false,
 }: {
   certificate?: Certificate;
   checking?: boolean;
   onCheck?: () => void;
   held?: string;
   error?: string;
+  /** Offers an administrator the Domain addresses setting when none are saved (#3137). */
+  addressesHint?: boolean;
 }) {
   const badge = badgeOf(certificate, checking);
   const lines = [...linesOf(certificate, checking), { text: held ?? "", tone: MUTED }, { text: error ?? "", tone: RED }].filter((l) => l.text);
@@ -114,6 +143,7 @@ export function CertificateCell({
           {l.text}
         </div>
       ))}
+      {addressesHint && unserved(certificate) && <SetAddresses />}
       {onCheck && (
         <div>
           <Button size="sm" variant="outline" onClick={onCheck} disabled={checking}>

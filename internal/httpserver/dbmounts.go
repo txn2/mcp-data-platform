@@ -127,6 +127,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	embeds := embedwire.New(p.DB(), p.Config().Portal.Embeds)
 	embedwire.Mount(mux, embeds, p.DB(), adminAuthIfEnabled(p), adminEmail)
 	filescan.RegisterSettings(mux, adminAuthIfEnabled(p), filescan.New(p.DB(), p.Config().FileScan), adminEmail)
+	resourcedownload.RegisterSettings(mux, adminAuthIfEnabled(p), resourcedownload.NewSettings(p.DB()), adminEmail) // zip limit (#3153)
 
 	deps := portal.Deps{
 		AssetStore:                  p.PortalAssetStore(),
@@ -417,6 +418,7 @@ func mountDownloadLinks(mux *http.ServeMux, p *platform.Platform) *resourcedownl
 		Master: browserSessionSigningKey(p), Base: p.Config().Portal.PublicBaseURL,
 		Store: p.ResourceStore(), Objects: p.ResourceS3Client(), Bucket: p.Config().Resources.Managed.S3Bucket,
 		Uses: resourcedownload.NewUses(p.DB()), ZipLinks: resourcedownload.NewZipLinks(p.DB()),
+		Settings: resourcedownload.NewSettings(p.DB()),
 	})
 	if s == nil {
 		return nil
@@ -538,8 +540,8 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 			link, err := downloads.Mint(res, expires)
 			return link.URL, link.ExpiresAt, err //nolint:wrapcheck // the minter's sentence is the refusal
 		}
-		deps.ZipLink = func(ctx context.Context, by, name string, folder resource.ScopeFilter, path string, files []*resource.Resource, expires string) (string, time.Time, error) {
-			link, err := downloads.MintZip(ctx, resourcedownload.Zip{Name: name, Folder: folder, Path: path, Files: files, By: by}, expires)
+		deps.ZipLink = func(ctx context.Context, by, name string, folder resource.ScopeFilter, path string, files []*resource.Resource, whole bool, expires string) (string, time.Time, error) {
+			link, err := downloads.MintZip(ctx, resourcedownload.Zip{Name: name, Folder: folder, Path: path, Files: files, By: by, Whole: whole}, expires)
 			return link.URL, link.ExpiresAt, err //nolint:wrapcheck // as above
 		}
 	}

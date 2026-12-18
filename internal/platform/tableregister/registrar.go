@@ -9,8 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/tablename"
+
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/platform/tablecsv"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/convjob"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/fileread"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -73,6 +78,14 @@ type Request struct {
 	// leaves it behind the file and says so. The surfaces default it to on;
 	// the registrar takes the resolved choice.
 	Follow bool
+	// Header says whether a CSV's first line names its columns (#3146). Nil
+	// is true, as before; false reads every line as a row.
+	Header *bool
+	// Columns names a CSV's columns in order, each "name" or "name TYPE",
+	// in place of the names its first line gives or col1, col2 and so on for
+	// a file with no header line. A type other than VARCHAR is held by
+	// converting the file to Parquet (#3147).
+	Columns []string
 }
 
 // Deps is what a Registrar needs.
@@ -103,6 +116,10 @@ type Deps struct {
 	Connections func() []string
 	NewID       func() (string, error)
 	MaxBytes    int64
+	// MaxConvertBytes bounds the CSV a conversion to Parquet reads,
+	// decompressed (#3147): the deployment's max_upload_bytes. Zero is
+	// DefaultMaxConvertBytes.
+	MaxConvertBytes int64
 }
 
 // DefaultMaxBytes bounds the CSV or JSON-lines file the registrar reads whole
@@ -121,6 +138,7 @@ const (
 // Registrar registers and unregisters tables over stored objects.
 type Registrar struct {
 	deps Deps
+	jobs *convjob.Runner
 }
 
 // New creates a Registrar. A nil Store or Trino executor makes every call
@@ -130,7 +148,7 @@ func New(deps Deps) *Registrar {
 	if deps.MaxBytes <= 0 {
 		deps.MaxBytes = DefaultMaxBytes
 	}
-	return &Registrar{deps: deps}
+	return &Registrar{deps: deps, jobs: convjob.New(0, 0, 0)}
 }
 
 // ErrUnavailable means the deployment has no registration mechanism wired.
@@ -195,6 +213,26 @@ func (r *Registrar) registerTable(ctx context.Context, caller Caller, src Source
 	}
 
 	a := attempt{caller: caller, req: req, p: p}
+	if p.reg.State == StateConverting {
+		return r.startRegistration(ctx, a)
+	}
+	res, err := r.createTable(ctx, a)
+	if err != nil {
+		// A file converted for this registration belongs to no table now.
+		r.removeConverted(ctx, p.src.Kind, p.reg.Location, p.reg.ConvertedKey)
+		return nil, err
+	}
+	// The table this one replaced read a converted file of its own, which
+	// nothing reads any more.
+	if p.existing != nil && p.existing.ConvertedKey != p.reg.ConvertedKey {
+		r.removeConverted(ctx, p.existing.SourceKind, p.existing.Location, p.existing.ConvertedKey)
+	}
+	return res, nil
+}
+
+// createTable runs a planned registration's DDL and records it.
+func (r *Registrar) createTable(ctx context.Context, a attempt) (*Result, error) {
+	caller, req, p := a.caller, a.req, a.p
 	ddl := BuildDDL(p.reg, p.existing != nil)
 	ran, execErr := r.runDDL(ctx, req.Connection, ddl)
 	if execErr != nil {
@@ -233,13 +271,8 @@ func (r *Registrar) registerTable(ctx context.Context, caller Caller, src Source
 			return nil, repairedFailure(p.repair, failedf("replacing the previous registration", err))
 		}
 	}
-	if err := r.deps.Store.Insert(ctx, p.reg); err != nil {
-		// A name another registration of the same file recorded while this one
-		// ran is theirs, and so is the table under it: only a registration of
-		// the same file can have replaced this one's table (#2131).
-		if !errors.Is(err, ErrNameTaken) {
-			r.rollBackTable(ctx, a, err)
-		}
+	if err := r.record(ctx, a); err != nil {
+		r.unrecorded(ctx, a, err)
 		return nil, repairedFailure(p.repair, failedf("recording the registration", err))
 	}
 	// A correction moved the file's head, which is the same move every other
@@ -249,7 +282,7 @@ func (r *Registrar) registerTable(ctx context.Context, caller Caller, src Source
 	if p.repair != nil {
 		p.repair.Followed = r.followOthers(ctx, p.src, p.repair.Version, p.reg.ID)
 	}
-	res := &Result{Registration: p.reg, Source: p.src, Correction: p.repair}
+	res := &Result{Registration: p.reg, Source: p.src, Correction: p.repair, Warnings: p.warnings}
 	// A replacement ran DROP TABLE, so the other tables on the connection are
 	// checked afterwards (#1546), except the one just created.
 	if p.existing != nil {
@@ -269,6 +302,10 @@ type planned struct {
 	reg      Registration
 	existing *Registration
 	repair   *RepairReport
+	// warnings are what reading the file noticed, and shape how a CSV
+	// converted to Parquet is read (#3146, #3147).
+	warnings []string
+	shape    fileread.Shape
 }
 
 // plan works out everything a registration is made of and refuses on anything
@@ -296,14 +333,25 @@ func (r *Registrar) plan(ctx context.Context, caller Caller, src Source, req Req
 		Follow:       req.Follow,
 		Repair:       req.Repair,
 	}}
+	shape, err := fileread.ShapeOf(req.Header, req.Columns)
+	if err != nil {
+		return p, csvRefusal(err)
+	}
 	if err := r.claim(ctx, caller, req, p); err != nil {
 		return p, err
 	}
-	c, err := r.contentFor(ctx, p.src)
+	c, err := r.contentFor(ctx, p.src, shape)
 	if err != nil {
 		return p, err
 	}
 	p.reg.Format = c.format
+	if err := shape.For(c.format); err != nil {
+		return p, csvRefusal(err)
+	}
+	p.reg.Headerless, p.reg.ColumnsGiven = shape.Headerless, len(shape.Given) > 0
+	if c.convert {
+		return p, r.describeConverted(ctx, p, shape, c.size)
+	}
 	// Only a CSV is corrected. A JSON-lines file carries every value exactly,
 	// so what can be wrong with one is the shape of a line, which describe
 	// refuses by line number; there is nothing to rewrite on its owner's
@@ -316,7 +364,51 @@ func (r *Registrar) plan(ctx context.Context, caller Caller, src Source, req Req
 			return p, err
 		}
 	}
-	return p, r.describe(ctx, p.src, c, &p.reg)
+	warning, err := r.describe(ctx, p.src, c, shape, &p.reg)
+	if warning != "" {
+		p.warnings = append(p.warnings, warning)
+	}
+	return p, err
+}
+
+// describeConverted describes a registration over a CSV converted to Parquet
+// (#3147): the table reads its own converted file, which a conversion run apart
+// from the request writes, and until it does the registration waits on it.
+//
+// Its first record is read now, so a file refused at its first line, or one
+// whose first line reads like a row, is answered at once.
+func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fileread.Shape, size int64) error {
+	if DirectoryOf(p.src.HeadKey) == "" {
+		return refusedf("this file is not stored under a directory of its own, so no table can be pointed at it")
+	}
+	// A plain CSV's size is what a conversion would read: past the bound it
+	// is refused now, not after the conversion reads that far.
+	if !tablecsv.IsGzipName(p.src.HeadKey) && size > r.maxConvertBytes() {
+		return csvRefusal(fileread.TooLarge(r.maxConvertBytes()))
+	}
+	record, err := r.head(ctx, p.src)
+	if err == nil {
+		_, err = csvColumns(shape, record)
+	}
+	if err != nil {
+		return err
+	}
+	if warning := fileread.Warning(shape, record); warning != "" {
+		p.warnings = append(p.warnings, warning)
+	}
+	id, err := r.newID()
+	if err != nil {
+		return err
+	}
+	token, err := r.newID()
+	if err != nil {
+		return err
+	}
+	key := fileread.KeyFor(p.src.HeadKey, id)
+	p.reg.ID, p.reg.Format, p.shape = id, FormatParquet, shape
+	p.reg.Location, p.reg.ConvertedKey = LocationURI(p.src.Bucket, DirectoryOf(key)), key
+	p.reg.Conversion = Conversion{State: StateConverting, TotalBytes: size, Token: token, At: time.Now()}
+	return nil
 }
 
 // claim settles where the registration lands and what it is called, refusing a
@@ -425,7 +517,7 @@ func (r *Registrar) saveCorrected(
 		}
 		return nil, nil, failedf("correcting the file", err)
 	}
-	revised, err := r.deps.Revisers[src.Kind].Revise(ctx, *src, caller, corrected, repairSummary(report))
+	revised, err := r.deps.Revisers[src.Kind].Revise(ctx, *src, caller, corrected, regrecord.RepairSummary(report))
 	if err != nil {
 		return nil, nil, failedf("saving a corrected version of the file", err)
 	}
@@ -436,18 +528,18 @@ func (r *Registrar) saveCorrected(
 
 // describe fills in what only the file decides: the directory the table reads
 // and the columns it declares.
-func (r *Registrar) describe(ctx context.Context, src Source, c content, reg *Registration) error {
+func (r *Registrar) describe(ctx context.Context, src Source, c content, shape fileread.Shape, reg *Registration) (string, error) {
 	location, err := r.locationFor(ctx, src)
 	if err != nil {
-		return err
+		return "", err
 	}
-	columns, err := c.columnsOf()
+	columns, warning, err := c.columnsOf(shape)
 	if err != nil {
-		return err
+		return "", err
 	}
 	reg.Location, reg.Columns = location, columns
 	reg.ID, err = r.newID()
-	return err
+	return warning, err
 }
 
 // repairedFailure keeps a correction visible when what it was made for failed
@@ -610,14 +702,20 @@ type content struct {
 	format  string
 	body    []byte
 	columns []Column
+	// convert means a CSV is converted to Parquet rather than read in place
+	// (#3147), and body is empty: the conversion streams the file, of size.
+	convert bool
+	size    int64
 }
 
-// columnsOf returns the columns the content declares.
-func (c content) columnsOf() ([]Column, error) {
+// columnsOf returns the columns the content declares, read as shape says for
+// a CSV, and the warning a first line that reads like a row earns.
+func (c content) columnsOf(shape fileread.Shape) (cols []Column, warning string, err error) {
 	if c.format == FormatParquet {
-		return c.columns, nil
+		return c.columns, "", nil
 	}
-	return readColumns(c.format, c.body)
+	cols, warning, err = fileread.BodyColumns(c.format, c.body, shape)
+	return cols, warning, csvRefusal(err)
 }
 
 // contentFor reads what a registration is built over, in the format the file
@@ -626,8 +724,8 @@ func (c content) columnsOf() ([]Column, error) {
 // A CSV or JSON-lines file is read whole, within the deployment's read cap. A
 // Parquet file is not: its footer is read by range, so it registers at any
 // size (#1833).
-func (r *Registrar) contentFor(ctx context.Context, src Source) (content, error) {
-	format := formatOf(src.ContentType, src.HeadKey)
+func (r *Registrar) contentFor(ctx context.Context, src Source, shape fileread.Shape) (content, error) {
+	format := fileread.FormatOf(src.ContentType, src.HeadKey)
 	if format == "" {
 		return content{}, ErrNotTabular
 	}
@@ -636,16 +734,24 @@ func (r *Registrar) contentFor(ctx context.Context, src Source) (content, error)
 		return content{}, ErrUnavailable
 	}
 	if format == FormatParquet {
-		cols, err := parquetColumns(ctx, objects, src)
-		return content{format: format, columns: cols}, err
+		cols, err := fileread.ParquetColumns(ctx, objects, src.Bucket, src.HeadKey)
+		return content{format: format, columns: cols}, readRefusal(err)
 	}
 	// The size is learned by a ranged read first, so a file over the bound is
 	// refused without being read into memory (#2069). A store that cannot
 	// answer the probe is read whole and measured after, as before.
-	ra := &rangeReader{ctx: ctx, objects: objects, bucket: src.Bucket, key: src.HeadKey}
-	if size, err := ra.size(); err == nil && size > r.deps.MaxBytes {
+	size, sizeErr := fileread.Size(ctx, objects, src.Bucket, src.HeadKey)
+	if format == FormatCSV && (sizeErr == nil || tablecsv.IsGzipName(src.HeadKey)) && r.needsConversion(src, size, shape) {
+		return content{format: format, convert: true, size: size}, nil
+	}
+	if sizeErr == nil && size > r.deps.MaxBytes {
 		return content{}, r.tooLarge()
 	}
+	return r.readWhole(ctx, objects, src, format)
+}
+
+// readWhole reads a CSV or JSON-lines file whole, within the read cap.
+func (r *Registrar) readWhole(ctx context.Context, objects ObjectReader, src Source, format string) (content, error) {
 	body, _, err := objects.GetObject(ctx, src.Bucket, src.HeadKey)
 	if err != nil {
 		return content{}, failedf("reading the file", err)
@@ -659,53 +765,9 @@ func (r *Registrar) contentFor(ctx context.Context, src Source) (content, error)
 // tooLarge refuses a CSV or JSON-lines file over the bound, naming the bound
 // and the format that has none.
 func (r *Registrar) tooLarge() error {
-	return refusedf("the file is larger than the %d MB a CSV or JSON-lines registration reads; "+
-		"a Parquet file registers at any size", r.deps.MaxBytes>>20)
-}
-
-// formatOf reports the format a source is registered in, or "" when it is
-// neither. The stored content type decides it; the key's extension is the
-// fallback for a record written before detection, or one whose type was never
-// set, or set only to something generic.
-//
-// One exception runs the other way. A JSON-lines file holding one record is
-// one JSON object on one line, and detection names that application/json;
-// under a .jsonl or .ndjson name it is the JSON-lines file its name says, and
-// the day a scheduled export has one row is not the day its table stops
-// registering (#1820).
-func formatOf(declared, key string) string {
-	named := formatNamed(key)
-	ct := strings.ToLower(strings.TrimSpace(declared))
-	if base, _, found := strings.Cut(ct, ";"); found {
-		ct = strings.TrimSpace(base)
-	}
-	switch {
-	case ct == "" || ct == contenttype.OctetStream || ct == "text/plain":
-		return named
-	case strings.Contains(ct, "csv"):
-		return FormatCSV
-	case contenttype.Normalize(ct) == contenttype.NDJSON:
-		return FormatJSONLines
-	case contenttype.Normalize(ct) == contenttype.JSON && named == FormatJSONLines:
-		return FormatJSONLines
-	case contenttype.Normalize(ct) == contenttype.Parquet:
-		return FormatParquet
-	}
-	return ""
-}
-
-// formatNamed reports the format a key's extension names, or "" for none.
-func formatNamed(key string) string {
-	lower := strings.ToLower(key)
-	switch {
-	case strings.HasSuffix(lower, ".csv"):
-		return FormatCSV
-	case strings.HasSuffix(lower, ".jsonl"), strings.HasSuffix(lower, ".ndjson"):
-		return FormatJSONLines
-	case strings.HasSuffix(lower, ".parquet"):
-		return FormatParquet
-	}
-	return ""
+	return refusedf("the file is larger than the %d MB a JSON-lines registration reads; "+
+		"a CSV is converted to Parquet at any size up to the upload limit, and a Parquet file registers at any size",
+		r.deps.MaxBytes>>20)
 }
 
 // tableNameFor derives the name the table takes.
@@ -715,15 +777,15 @@ func tableNameFor(caller Caller, src Source, req Request) string {
 		// The filename is what a person recognizes the file by, and it is what
 		// they would have typed.
 		raw = fileNameOf(src.HeadKey)
-		if SlugifyTableName(raw) == "" {
+		if tablename.Slugify(raw) == "" {
 			raw = src.Name
 		}
 	}
-	slug := SlugifyTableName(raw)
+	slug := tablename.Slugify(raw)
 	if slug == "" {
 		return ""
 	}
-	return PrefixedTableName(caller.Persona, slug)
+	return tablename.Prefixed(caller.Persona, slug)
 }
 
 // fileNameOf returns the last segment of an object key.
@@ -807,6 +869,9 @@ type attempt struct {
 	caller Caller
 	req    Request
 	p      *planned
+	// held means the registration's own record was written before its table,
+	// waiting on a conversion, and is completed rather than inserted.
+	held bool
 }
 
 // cleanupTimeout bounds the reconciliation a failed registration does. The
@@ -822,6 +887,21 @@ const cleanupTimeout = 30 * time.Second
 // work that has to outlive it; a deadline goes back on for the reason above.
 func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+}
+
+// unrecorded settles the table of a registration whose record could not be
+// written. A name another registration of the same file recorded while this
+// one ran is theirs, and so is the table under it: only a registration of the
+// same file can have replaced this one's table (#2131). A later conversion of
+// the same registration took its place: the table is that one's. Any other
+// failure rolls the table back.
+func (r *Registrar) unrecorded(ctx context.Context, a attempt, err error) {
+	if a.held && r.superseded(ctx, err, a.p.reg) {
+		return
+	}
+	if !errors.Is(err, ErrNameTaken) {
+		r.rollBackTable(ctx, a, err)
+	}
 }
 
 // rollBackTable removes the table a registration just created when the row
@@ -890,6 +970,7 @@ func (r *Registrar) Unregister(ctx context.Context, caller Caller, id, source st
 	if err := r.deps.Store.Delete(ctx, reg.ID); err != nil {
 		return failedf("removing the registration", err)
 	}
+	r.removeConverted(ctx, reg.SourceKind, reg.Location, reg.ConvertedKey)
 	// The DROP may have taken a name-prefix sibling with it (#1546); the
 	// registrations left on the connection are checked and the listing says
 	// so. An unregister answers nothing but its own outcome, so the record is
@@ -954,6 +1035,7 @@ func (r *Registrar) UnregisterAllForSource(ctx context.Context, kind, sourceID s
 			slog.WarnContext(ctx, "table registration: removing the record of a deleted source failed",
 				"registration", logsan.SanitizeForLog(reg.ID), logFieldError, logsan.SanitizeForLog(err.Error()))
 		}
+		r.removeConverted(ctx, reg.SourceKind, reg.Location, reg.ConvertedKey)
 		dropped[reg.Connection] = reg.QualifiedName()
 	}
 	for connection, table := range dropped {

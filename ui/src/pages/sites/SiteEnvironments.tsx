@@ -459,6 +459,9 @@ function ViewerActions({ env, onAct }: { env: SiteEnvironment; onAct: (d: EnvDia
       <Button size="sm" variant="outline" onClick={() => onAct({ kind: "capture", env })}>
         Capture
       </Button>
+      <Button size="sm" variant="ghost" onClick={() => onAct({ kind: "check", env })}>
+        Check addresses
+      </Button>
     </div>
   );
 }

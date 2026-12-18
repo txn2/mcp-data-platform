@@ -126,6 +126,12 @@ test("access panel: the portal grants and revokes with the email out of the path
   await dialog.getByRole("button", { name: "Share" }).click();
   const sent = await put;
   expect(sent.postDataJSON()).toMatchObject({ email, level: "view", environments: expect.arrayContaining(["dev"]) });
+  // No one has signed in at this address, so Share says the grant waits for
+  // its first sign-in and stays open until Done (#3139).
+  const note = page.getByRole("dialog").getByTestId("share-not-signed-in");
+  await expect(note).toContainText(email);
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const row = page.getByRole("row", { name: new RegExp(email) });
   await expect(row).toBeVisible();

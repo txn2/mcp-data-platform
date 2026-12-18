@@ -17,7 +17,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/admin"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
-	"github.com/txn2/mcp-data-platform/pkg/portal/s3adapter"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	trinotoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
@@ -33,82 +32,6 @@ func TestNewRegistrationID(t *testing.T) {
 	second, err := newRegistrationID()
 	require.NoError(t, err)
 	assert.NotEqual(t, first, second)
-}
-
-// --- objectReaderAdapter ---
-
-// fakeBlobs stands in for the shared S3 adapter.
-type fakeBlobs struct {
-	body      []byte
-	entries   []s3adapter.ObjectEntry
-	truncated bool
-	err       error
-}
-
-func (f *fakeBlobs) GetObject(context.Context, string, string) (body []byte, contentType string, err error) {
-	if f.err != nil {
-		return nil, "", f.err
-	}
-	return f.body, "text/csv", nil
-}
-
-func (f *fakeBlobs) GetObjectRange(
-	_ context.Context, _, _ string, offset, length int64,
-) (body []byte, size int64, err error) {
-	if f.err != nil {
-		return nil, 0, f.err
-	}
-	end := min(offset+length, int64(len(f.body)))
-	return f.body[offset:end], int64(len(f.body)), nil
-}
-
-func (f *fakeBlobs) ListDirectory(
-	context.Context, string, string,
-) (entries []s3adapter.ObjectEntry, truncated bool, err error) {
-	return f.entries, f.truncated, f.err
-}
-
-// TestObjectReaderAdapter is the whole of the impedance between the shared S3
-// adapter's listing shape and the registrar's, including the truncation flag,
-// which must never be read as "nothing else is there".
-func TestObjectReaderAdapter(t *testing.T) {
-	blobs := &fakeBlobs{
-		body: []byte("a,b\n"),
-		entries: []s3adapter.ObjectEntry{
-			{Key: "d/content.csv", Size: 128},
-			{Key: "d/notes.txt", Size: 12},
-		},
-	}
-	adapter := objectReaderAdapter{client: blobs}
-
-	body, ct, err := adapter.GetObject(context.Background(), "b", "d/content.csv")
-	require.NoError(t, err)
-	assert.Equal(t, "a,b\n", string(body))
-	assert.Equal(t, "text/csv", ct)
-
-	got, truncated, err := adapter.ListDirectory(context.Background(), "b", "d/")
-	require.NoError(t, err)
-	assert.False(t, truncated)
-	assert.Equal(t, []tableregister.ObjectEntry{
-		{Key: "d/content.csv", Size: 128},
-		{Key: "d/notes.txt", Size: 12},
-	}, got)
-
-	blobs.truncated = true
-	_, truncated, err = adapter.ListDirectory(context.Background(), "b", "d/")
-	require.NoError(t, err)
-	assert.True(t, truncated, "a page boundary is reported, never read as the end")
-}
-
-func TestObjectReaderAdapter_Errors(t *testing.T) {
-	boom := errors.New("s3 unreachable")
-	adapter := objectReaderAdapter{client: &fakeBlobs{err: boom}}
-
-	_, _, err := adapter.GetObject(context.Background(), "b", "k")
-	assert.ErrorIs(t, err, boom)
-
-	_, _, err = adapter.ListDirectory(context.Background(), "b", "d/")
-	assert.ErrorIs(t, err, boom)
 }
 
 // TestTableSourceHooks_UnwiredIsNil so a delete on a deployment that cannot
@@ -305,9 +228,9 @@ func TestConnectionVisibility_WithNothingToEnumerateShowsNothing(t *testing.T) {
 }
 
 // registrationMaxBytes is the CSV or JSON-lines file a registration reads
-// whole: its own setting, else a deployment's own upload ceiling so one that
-// raised it keeps registering what it stores (#1634), else 100 MB, which stays
-// put although the upload default rose to 1 GiB (#2069).
+// whole: its own setting, else 100 MB, which stays put although the upload
+// default rose to 1 GiB (#2069). A raised upload ceiling no longer raises it:
+// a CSV over it is converted, streamed, up to the upload ceiling (#3147).
 func TestRegistrationMaxBytes(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -315,7 +238,7 @@ func TestRegistrationMaxBytes(t *testing.T) {
 		want         int64
 	}{
 		{name: "its own setting wins", upload: 262144000, regs: 50 << 20, want: 50 << 20},
-		{name: "a raised upload ceiling is what a registration reads by", upload: 262144000, want: 262144000},
+		{name: "a raised upload ceiling does not raise what a registration reads whole", upload: 262144000, want: tableregister.DefaultMaxBytes},
 		{name: "a deployment that configures nothing reads 100 MB, not the 1 GiB upload default", want: tableregister.DefaultMaxBytes},
 		{name: "negative values select the default", upload: -1, regs: -1, want: tableregister.DefaultMaxBytes},
 	}
@@ -331,6 +254,16 @@ func TestRegistrationMaxBytes(t *testing.T) {
 		"the default registration read is smaller than the default upload")
 	assert.EqualValues(t, tableregister.DefaultMaxBytes, registrationMaxBytes(nil),
 		"a nil config cannot make a registration read by zero")
+}
+
+// convertMaxBytes bounds a conversion's CSV read by the upload ceiling
+// (#3147, decision 6), the upload default when none is set.
+func TestConvertMaxBytes(t *testing.T) {
+	cfg := &platform.Config{}
+	assert.EqualValues(t, resource.MaxUploadBytes, convertMaxBytes(cfg))
+	assert.EqualValues(t, resource.MaxUploadBytes, convertMaxBytes(nil))
+	cfg.Resources.Managed.MaxUploadBytes = 262144000
+	assert.EqualValues(t, 262144000, convertMaxBytes(cfg))
 }
 
 // TestTableAdminConfig: the listing is always offered; the reconcile only

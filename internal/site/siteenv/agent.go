@@ -345,7 +345,7 @@ func (o Ops) AddDomain(ctx context.Context, actor sitesvc.Actor, req sitesvc.Dom
 func (o Ops) openAdded(ctx context.Context, actor sitesvc.Actor, host, reason string) (*DomainResult, error) {
 	res, err := o.SetDomainAccess(ctx, actor, host, true, reason)
 	if res != nil {
-		res.DNSInstructions = o.DNSInstructions()
+		res.Guide = o.DNSFor(host)
 	}
 	return res, err
 }

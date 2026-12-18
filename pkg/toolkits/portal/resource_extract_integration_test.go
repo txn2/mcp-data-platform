@@ -69,14 +69,23 @@ func newExtractSystem(t *testing.T) *extractSystem {
 // held to the same field mapping by its own test.
 type testExtractor struct{ x *resourcewrite.Extractor }
 
-func (e testExtractor) ExtractArchive(
-	ctx context.Context, req ArchiveExtraction, claims resource.Claims,
-) (*ExtractedArchive, error) {
-	out, err := e.x.ExtractArchive(ctx, resourcewrite.Extraction{
+func testExtraction(req ArchiveExtraction) resourcewrite.Extraction {
+	return resourcewrite.Extraction{
 		ArchiveID: req.ArchiveID, Scope: req.Scope, ScopeID: req.ScopeID, Path: req.Path, Members: req.Members,
 		Filename: req.Filename, Replace: req.Replace, Description: req.Description, Tags: req.Tags,
 		ChangeSummary: req.ChangeSummary,
-	}, claims)
+	}
+}
+
+func (e testExtractor) MeasureArchive(ctx context.Context, req ArchiveExtraction, claims resource.Claims) (ArchiveMeasure, error) {
+	m, err := e.x.MeasureArchive(ctx, testExtraction(req), claims)
+	return ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err //nolint:wrapcheck // the extractor's own sentence
+}
+
+func (e testExtractor) ExtractArchive(
+	ctx context.Context, req ArchiveExtraction, claims resource.Claims,
+) (*ExtractedArchive, error) {
+	out, err := e.x.ExtractArchive(ctx, testExtraction(req), claims)
 	if out == nil {
 		return nil, err //nolint:wrapcheck // the extractor's own sentence, as the platform's adapter passes it
 	}

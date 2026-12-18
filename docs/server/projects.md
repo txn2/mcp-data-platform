@@ -88,8 +88,9 @@ A project's knowledge pages are ordinary knowledge pages that also carry the pro
 The **Knowledge** tab lists the pages beside the one being read (#3048):
 
 - The brief is first, and the project's other pages follow, each under the page it was placed in. A page with pages under it has a chevron that folds them away.
-- **Linked pages** are the knowledge pages linked to the project that are not its own. Only those the reader can open are listed.
-- **Find a page** narrows both lists by title.
+- **Linked pages** are the knowledge pages linked to the project that are not its own. Only those the reader can open are listed. They are listed A–Z, or in an order a Lead sets: a Lead's **Order** control switches between **A–Z** and **By the order set**, and the menu on a linked page offers **Pin to the top**, **Move up**, **Move down** and **Unlink**. The pinned page and the order are the same for every member of the team (#3145).
+- Titles wrap onto as many lines as they need, so pages whose titles share a beginning read apart.
+- **Find a page** narrows both lists by title and description. A page found by its description shows the matching words under its title, and a search that finds nothing says it looks in titles and descriptions.
 - On a phone the list folds into one button that names the page being read.
 
 A link in a page to a knowledge page, an asset or a resource opens where the page was, with the project's header, tabs and page list still there. It works as it does in the brief on the Overview: **Back** and the browser's Back return one page at a time, the trail lists the pages opened, and its first entry is the page the reader started from, whichever page that was. Reloading, or sending someone the address, shows the same page and trail. A link to any other portal page opens that page, and its Back returns to the page being read. A Member or Lead can **Edit** one of the project's own pages wherever they reached it, and saving returns to it with the trail as it was.
@@ -125,11 +126,11 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 
 ## The tool
 
-`manage_project` takes a `command`:
+`manage_project` takes a `command`. Its answers carry `portal_url`, the address on the deployment's portal (`portal.public_base_url`) a person opens the project or page at: `create`, `get` and `update` give the project's, `add_page`, `read_page`, `update_page` and `knowledge` each page's, which opens inside its project (`/portal/projects/<id>/knowledge/<page>`). `fetch` of a knowledge page and a knowledge page's search hit answer the same `portal_url` (#3143). With no `public_base_url` the field is left out.
 
 | Command | Does |
 |---------|------|
-| `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any`) |
+| `list` | The projects you are on the team of (`query`, `status`: `active`, `archived` or `any` for both; `update` takes only `active` or `archived`, #3144) |
 | `get` | One project with its role, fields, team, sub-projects, related projects, brief, linked work and `uses` |
 | `create` | `name`, `description`, `parent`, `fields` |
 | `update` | `name`, `description`, `status`, `parent` (empty moves it to the top), `fields` |
@@ -155,6 +156,7 @@ A field value that holds a credential is refused, naming the field: a PEM key, a
 | `POST`, `DELETE /api/v1/portal/projects/{id}/links` | Link or unlink an item |
 | `POST /api/v1/portal/projects/{id}/relations`, `DELETE .../relations/{other}` | Relate or unrelate a project |
 | `GET`, `POST /api/v1/portal/projects/{id}/knowledge`, `GET .../knowledge/{page}` | The project's pages. A `POST` with `parent_page_id` places the page under another of the project's own; any other id is refused (#3048) |
+| `PUT /api/v1/portal/projects/{id}/page-arrangement` | A Lead's order of the linked pages and the one pinned to the top, `{order, pinned}`; an empty `order` lists them A–Z, and the pinned page is one linked to the project (#3145). The project answers them as `page_order` and `pinned_page` |
 | `GET /api/v1/portal/project-fields` | The defined fields; to an administrator each with `uses`, the projects holding a value |
 | `GET /api/v1/portal/item-projects?kind=&item=` | The projects that link one item; `items=a,b,c` (at most 500) answers each item's projects at once, for list rows |
 | `GET /api/v1/portal/project-counts?kind=&sub=` | For each active project the caller is on, how many items of the kind they can open in it; `sub=0` leaves out sub-projects' items (#2990) |

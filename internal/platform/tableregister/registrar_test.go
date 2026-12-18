@@ -219,6 +219,9 @@ type memStore struct {
 	deleteErr   error
 	relocateErr error
 	byNameErr   error
+	// claimErr and reportErr fail the writes a conversion makes (#3147).
+	claimErr  error
+	reportErr error
 	// onInsert runs just before Insert answers, which is how a test arranges
 	// the request to be canceled by the time the row is written.
 	onInsert func()
@@ -392,19 +395,51 @@ func (m *memStore) Delete(_ context.Context, id string) error {
 
 // Relocate models the store half of a follow: the row moves and any earlier
 // failure is cleared, or the id is not there.
-func (m *memStore) Relocate(_ context.Context, id, location, format string, columns []Column) error {
+func (m *memStore) Relocate(_ context.Context, id string, moved Registration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.relocateErr != nil {
 		return m.relocateErr
 	}
 	r, ok := m.rows[id]
+	if !ok || (moved.Token != "" && r.Token != moved.Token) {
+		return ErrNotFound
+	}
+	r.Location, r.Format, r.Columns, r.FollowError = moved.Location, moved.Format, moved.Columns, ""
+	r.ConvertedKey, r.Rows, r.Conversion = moved.ConvertedKey, moved.Rows, Conversion{}
+	m.rows[id] = r
+	return nil
+}
+
+func (m *memStore) ClaimConversion(_ context.Context, id, token string, total int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.claimErr != nil {
+		return m.claimErr
+	}
+	r, ok := m.rows[id]
 	if !ok {
 		return ErrNotFound
 	}
-	r.Location, r.Format, r.Columns, r.FollowError = location, format, columns, ""
+	r.Conversion = Conversion{State: StateConverting, Token: token, TotalBytes: total, At: time.Now()}
 	m.rows[id] = r
 	return nil
+}
+
+func (m *memStore) ReportConversion(_ context.Context, id string, c Conversion) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.reportErr != nil {
+		return false, m.reportErr
+	}
+	r, ok := m.rows[id]
+	if !ok || r.Token != c.Token || r.State != StateConverting {
+		return false, nil
+	}
+	c.At = time.Now()
+	r.Conversion = c
+	m.rows[id] = r
+	return true, nil
 }
 
 func (m *memStore) RecordFollowFailure(_ context.Context, id, reason string) error {
@@ -1108,7 +1143,7 @@ func TestColumnsFor_ReadFailures(t *testing.T) {
 		MaxBytes: 8,
 		NewID:    func() (string, error) { return "reg_a", nil },
 	})
-	_, err = big.reg.Register(context.Background(), testCaller(), testSource(), Request{Connection: "scratch"})
+	_, err = big.reg.Register(context.Background(), testCaller(), jsonlSource(), Request{Connection: "scratch"})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "larger than")
@@ -2027,7 +2062,7 @@ func TestRegister_ReadsByTheBoundItWasGiven(t *testing.T) {
 			MaxBytes: 250 << 20,
 			NewID:    func() (string, error) { return "reg_over", nil },
 		})
-		_, err := h.reg.Register(context.Background(), testCaller(), testSource(), Request{Connection: "scratch"})
+		_, err := h.reg.Register(context.Background(), testCaller(), jsonlSource(), Request{Connection: "scratch"})
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrRefused)
 		assert.Contains(t, err.Error(), "250 MB",
@@ -2158,9 +2193,10 @@ func TestRegister_AShortRecordDoesNotWithdrawTheCorrection(t *testing.T) {
 	assert.Len(t, h2.store.rows, 1)
 }
 
-// Issue #2069: a CSV over the bound is refused from its size alone, before the
-// file is read into memory, and the refusal names the format with no bound.
-func TestRegister_OversizeCSVIsRefusedBeforeItIsRead(t *testing.T) {
+// Issue #2069: a JSON-lines file over the bound is refused from its size alone,
+// before the file is read into memory, and the refusal names the format with
+// no bound. A CSV over it is converted instead (#3147).
+func TestRegister_OversizeJSONLinesIsRefusedBeforeItIsRead(t *testing.T) {
 	h := newHarness(t, func(h *harness) { h.objects.body = make([]byte, 3<<20) })
 	h.reg = New(Deps{
 		Store: h.store, Trino: h.trino,
@@ -2168,7 +2204,7 @@ func TestRegister_OversizeCSVIsRefusedBeforeItIsRead(t *testing.T) {
 		MaxBytes: 2 << 20,
 		NewID:    func() (string, error) { return "reg_over", nil },
 	})
-	_, err := h.reg.Register(context.Background(), testCaller(), testSource(), Request{Connection: "scratch"})
+	_, err := h.reg.Register(context.Background(), testCaller(), jsonlSource(), Request{Connection: "scratch"})
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "2 MB")
 	assert.Contains(t, err.Error(), "Parquet file registers at any size")

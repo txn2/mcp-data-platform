@@ -127,7 +127,7 @@ export function useAddEnvironment(app: string) {
 
 /** useSetEnvironmentRules changes who may release into an environment and what runs in it (#2938). */
 export function useSetEnvironmentRules(app: string) {
-  return useApplicationWrite(({ environment, ...rules }: { environment: string; who_may_release?: WhoMayRelease; released_only?: boolean }) =>
+  return useApplicationWrite(({ environment, ...rules }: { environment: string; who_may_release?: WhoMayRelease; released_only?: boolean; own_schema?: true }) =>
     apiFetch<Application>(envPath(app, environment), { method: "PATCH", body: JSON.stringify(rules) }),
   );
 }

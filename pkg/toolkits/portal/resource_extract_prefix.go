@@ -3,11 +3,11 @@ package portal
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/extractanswer"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -19,46 +19,25 @@ import (
 // half: the arguments and the answer.
 
 // BucketSource names the objects under a prefix of a bucket on a connection.
-type BucketSource struct {
-	Connection string `json:"connection"`
-	Bucket     string `json:"bucket"`
-	Prefix     string `json:"prefix,omitempty"`
-}
+type BucketSource = extractanswer.BucketSource
 
 // PrefixExtraction is what manage_resource extract with from_bucket asks of the
-// extractor: an archive extraction whose members are the objects under a
-// prefix.
-type PrefixExtraction struct {
-	Source        BucketSource
-	Scope         string
-	ScopeID       string
-	Path          string
-	Replace       bool
-	Description   string
-	Tags          []string
-	ChangeSummary string
-	Index         string
-}
+// extractor.
+type PrefixExtraction = extractanswer.PrefixRequest
 
 // PrefixExtractor writes the objects under a bucket prefix out as managed
 // resources. A failure part way through returns what was written before it.
 type PrefixExtractor interface {
 	ExtractPrefix(ctx context.Context, req PrefixExtraction, claims resource.Claims) (*ExtractedArchive, error)
+	// MeasurePrefix lists the prefix and answers how many objects it holds
+	// and their size, refusing what the extraction would (#3141).
+	MeasurePrefix(ctx context.Context, req PrefixExtraction) (ArchiveMeasure, error)
 }
 
 // SetPrefixExtractor binds the extractor behind extract with from_bucket.
 // Without it the action reports that the deployment cannot read a bucket.
 func (t *Toolkit) SetPrefixExtractor(x PrefixExtractor) {
 	t.prefixExtractor = x
-}
-
-// prefixExtractOutput is what an extraction from a bucket prefix reports.
-type prefixExtractOutput struct {
-	// Source is the bucket prefix read: s3://bucket/prefix on connection.
-	Source  string            `json:"source"`
-	Members []ExtractedMember `json:"members"`
-	Count   int               `json:"count"`
-	Message string            `json:"message"`
 }
 
 func (t *Toolkit) handleExtractPrefix(ctx context.Context, input manageResourceInput) (*mcp.CallToolResult, any, error) {
@@ -70,15 +49,14 @@ func (t *Toolkit) handleExtractPrefix(ctx context.Context, input manageResourceI
 	if err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	out, err := t.prefixExtractor.ExtractPrefix(ctx, req, refClaims(ctx))
-	if err != nil {
-		return toolkit.ErrorResult(extractFailure(err, out)), nil, nil
-	}
-	source := fmt.Sprintf("s3://%s/%s on connection %s", req.Source.Bucket, req.Source.Prefix, req.Source.Connection)
-	return toolkit.JSONResultTyped(prefixExtractOutput{
-		Source: source, Members: out.Members, Count: len(out.Members),
-		Message: strings.Replace(extractMessage(out), "from the "+out.Format+" archive", "from "+source, 1),
-	})
+	claims := refClaims(ctx)
+	x := extractanswer.Call{Source: extractanswer.SourceOf(req.Source), Folder: strings.TrimSpace(input.Path)}
+	return t.extractOrStart(ctx, input, x, func() (ArchiveMeasure, error) {
+		return t.prefixExtractor.MeasurePrefix(ctx, req)
+	}, func(ctx context.Context, x extractanswer.Call) *mcp.CallToolResult {
+		out, err := t.prefixExtractor.ExtractPrefix(ctx, req, claims)
+		return extractanswer.PrefixAnswer(x, out, err)
+	}), nil, nil
 }
 
 // prefixExtractionOf validates the arguments an extract from a bucket needs.

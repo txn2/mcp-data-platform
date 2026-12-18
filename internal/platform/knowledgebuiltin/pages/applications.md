@@ -9,6 +9,11 @@ with platform tools alone. Its customers are platform users; a shop for the
 public, whose visitors have no account, is
 mcp:knowledge_page:platform-public-applications.
 
+Files an application makes belong in Resources (`manage_resource`) and its rows
+in its application database or a registered table; `s3_list` and `s3_object`
+are for buckets that live outside the platform, such as a partner's delivery
+bucket, never a way around a refusal.
+
 ```mermaid
 flowchart LR
   S["manage_schema<br/>migrations"] --> D[("application database<br/>products, inventory,<br/>orders, order_lines")]

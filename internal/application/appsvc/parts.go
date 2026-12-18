@@ -1,13 +1,12 @@
 package appsvc
 
 import (
-	"cmp"
 	"context"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
+	"github.com/txn2/mcp-data-platform/internal/application/appoutbox"
 	"github.com/txn2/mcp-data-platform/internal/application/scriptparts"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -69,9 +68,12 @@ type PartView struct {
 	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
 	// RequestsLastDay is how many requests a webhook source accepted in the
 	// last 24 hours; told to administrators, who manage sources.
-	RequestsLastDay *int64    `json:"requests_last_day,omitempty"`
-	AddedBy         string    `json:"added_by"`
-	AddedAt         time.Time `json:"added_at"`
+	RequestsLastDay *int64 `json:"requests_last_day,omitempty"`
+	// Waiting is what a webhook source saved disabled waits for: the outbox
+	// table its environment's release creates (#3152); nil for any other.
+	Waiting *appoutbox.Wait `json:"waiting,omitempty"`
+	AddedBy string          `json:"added_by"`
+	AddedAt time.Time       `json:"added_at"`
 }
 
 // Describe reads each of an application's parts for the actor: a script
@@ -169,199 +171,28 @@ func (s *Service) describeSource(ctx context.Context, actor application.Actor, v
 	}
 }
 
-// MaxCandidates bounds the candidates listed of each kind.
-const MaxCandidates = 50
-
-// Candidate is one script, asset, webhook source or site environment the
-// actor may add.
-type Candidate struct {
-	Kind        string     `json:"kind" example:"script"`
-	ID          string     `json:"id" example:"5b0c..."`
-	Name        string     `json:"name" example:"Monthly revenue close"`
-	OwnerEmail  string     `json:"owner_email,omitempty"`
-	ContentType string     `json:"content_type,omitempty"`
-	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
-	// Application is the application the part already belongs to, which
-	// refuses it here; nil for none.
-	Application *AppRef `json:"application,omitempty"`
-}
-
-// AppRef names an application.
-type AppRef struct {
-	ID   string `json:"id" example:"app_01J9..."`
-	Name string `json:"name" example:"billing"`
-}
-
-// Candidates is a search for parts to add, with how many of each kind
-// matched.
-type Candidates struct {
-	Candidates []Candidate    `json:"candidates"`
-	Counts     map[string]int `json:"counts"`
-}
-
-// CandidateLister lists the scripts and assets a search reads.
-type CandidateLister interface {
-	ListScripts(ctx context.Context, filter script.ListFilter) ([]script.Script, error)
-	ListAssets(ctx context.Context, filter portaldomain.AssetFilter) ([]portaldomain.Asset, int, error)
-	// ListSources lists webhook source names matching query.
-	ListSources(ctx context.Context, query string, limit int) ([]string, error)
+// MarkWaiting fills each webhook source part of a that waits for its outbox
+// table with what it waits for (#3152).
+func (s *Service) MarkWaiting(ctx context.Context, a *application.Application, parts []PartView) []PartView {
+	waits := appoutbox.Waits(ctx, s.Outboxes, a, func(e *application.Environment) string { return envSchema(a, e) })
+	for i := range parts {
+		if parts[i].Kind == application.KindSource {
+			parts[i].Waiting = waits[parts[i].ID]
+		}
+	}
+	return parts
 }
 
 // FindCandidates lists the parts the actor may add to an application whose
-// name matches query, by the rules AddPart applies: their own scripts, assets
-// and site environments (every one for an administrator) and, for an
-// administrator, webhook sources. A part already in this application is left out; one in another
-// application is listed with that application, which refuses it. kind
-// narrows the list but not the counts.
-func (s *Service) FindCandidates(ctx context.Context, actor application.Actor, ref, query, kind string) (*Candidates, error) {
+// name matches query, by the rules AddPart applies (appcandidates).
+func (s *Service) FindCandidates(ctx context.Context, actor application.Actor, ref, query, kind string) (*appcandidates.Candidates, error) {
 	a, err := s.editable(ctx, actor, ref)
 	if err != nil {
 		return nil, err
 	}
-	if s.Lister == nil {
-		return &Candidates{Candidates: []Candidate{}, Counts: map[string]int{}}, nil
+	var sites appcandidates.SiteLister
+	if s.Sites != nil {
+		sites = s.Sites
 	}
-	held, err := s.holders(ctx)
-	if err != nil {
-		return nil, err
-	}
-	query = strings.TrimSpace(query)
-	all := []Candidate{}
-	for _, read := range []func(context.Context, application.Actor, string) ([]Candidate, error){
-		s.scriptCandidates, s.assetCandidates, s.sourceCandidates, s.siteCandidates,
-	} {
-		found, err := read(ctx, actor, query)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, found...)
-	}
-	return arrange(all, held, a.ID, kind), nil
-}
-
-// arrange leaves out this application's parts, marks another's, counts every
-// kind and keeps the kind asked for.
-func arrange(all []Candidate, held map[[2]string]AppRef, appID, kind string) *Candidates {
-	out := &Candidates{Candidates: []Candidate{}, Counts: map[string]int{}}
-	for _, c := range all {
-		owner, inApp := held[[2]string{c.Kind, c.ID}]
-		if inApp && owner.ID == appID {
-			continue
-		}
-		if inApp {
-			c.Application = &owner
-		}
-		out.Counts[c.Kind]++
-		if kind == "" || kind == c.Kind {
-			out.Candidates = append(out.Candidates, c)
-		}
-	}
-	return out
-}
-
-// holders maps each part to the application it belongs to.
-func (s *Service) holders(ctx context.Context) (map[[2]string]AppRef, error) {
-	apps, err := s.Store.List(ctx)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
-	}
-	held := map[[2]string]AppRef{}
-	for _, a := range apps {
-		for _, p := range a.Parts {
-			held[[2]string{p.Kind, p.ID}] = AppRef{ID: a.ID, Name: a.Name}
-		}
-	}
-	return held, nil
-}
-
-func (s *Service) scriptCandidates(ctx context.Context, actor application.Actor, query string) ([]Candidate, error) {
-	f := script.ListFilter{Search: query, Limit: MaxCandidates}
-	if !actor.Admin {
-		f.OwnerEmail = actor.Email
-	}
-	scripts, err := s.Lister.ListScripts(ctx, f)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
-	}
-	out := make([]Candidate, 0, len(scripts))
-	for i := range scripts {
-		sc := &scripts[i]
-		updated := sc.UpdatedAt
-		out = append(out, Candidate{Kind: application.KindScript, ID: sc.ID, Name: scriptparts.Name(sc), OwnerEmail: sc.OwnerEmail, UpdatedAt: &updated})
-	}
-	return out, nil
-}
-
-func (s *Service) assetCandidates(ctx context.Context, actor application.Actor, query string) ([]Candidate, error) {
-	f := portaldomain.AssetFilter{Search: query, Limit: MaxCandidates}
-	if !actor.Admin {
-		f.Owners = []string{actor.Email}
-	}
-	assets, _, err := s.Lister.ListAssets(ctx, f)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
-	}
-	out := make([]Candidate, 0, len(assets))
-	for i := range assets {
-		as := &assets[i]
-		if as.DeletedAt != nil {
-			continue
-		}
-		updated := as.UpdatedAt
-		out = append(out, Candidate{
-			Kind: application.KindAsset, ID: as.ID, Name: as.Name, OwnerEmail: as.OwnerEmail,
-			ContentType: as.ContentType, UpdatedAt: &updated,
-		})
-	}
-	return out, nil
-}
-
-func (s *Service) sourceCandidates(ctx context.Context, actor application.Actor, query string) ([]Candidate, error) {
-	if !actor.Admin {
-		return nil, nil
-	}
-	names, err := s.Lister.ListSources(ctx, query, MaxCandidates)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
-	}
-	slices.Sort(names)
-	out := make([]Candidate, 0, len(names))
-	for _, n := range names {
-		out = append(out, Candidate{Kind: application.KindSource, ID: n, Name: n})
-	}
-	return out, nil
-}
-
-// siteCandidates lists, by site and then environment, the site environments
-// whose "<site>/<environment>" holds query that the actor may add, by the rule
-// mayAddSite applies: the environments of their own sites, every site's for an
-// administrator, none where the deployment has no sites (#2613).
-func (s *Service) siteCandidates(ctx context.Context, actor application.Actor, query string) ([]Candidate, error) {
-	if s.Sites == nil {
-		return nil, nil
-	}
-	envs, err := s.Sites.SiteEnvironments(ctx)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // a store failure is the request's failure
-	}
-	slices.SortFunc(envs, func(a, b application.SiteEnvironment) int {
-		return cmp.Or(strings.Compare(a.Site, b.Site), strings.Compare(a.Environment, b.Environment))
-	})
-	query = strings.ToLower(query)
-	out := []Candidate{}
-	for _, e := range envs {
-		id := application.SitePartID(e.Site, e.Environment)
-		if (!actor.Admin && !strings.EqualFold(e.Owner, actor.Email)) || !strings.Contains(strings.ToLower(id), query) {
-			continue
-		}
-		c := Candidate{Kind: application.KindSite, ID: id, Name: id, OwnerEmail: e.Owner}
-		if !e.UpdatedAt.IsZero() {
-			at := e.UpdatedAt
-			c.UpdatedAt = &at
-		}
-		if out = append(out, c); len(out) == MaxCandidates {
-			break
-		}
-	}
-	return out, nil
+	return appcandidates.Finder{Lister: s.Lister, Sites: sites, Apps: s.Store.List}.Find(ctx, actor, a.ID, query, kind) //nolint:wrapcheck // read by identity
 }

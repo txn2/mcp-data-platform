@@ -5,20 +5,26 @@ import type { ResourceRoot } from "../scopes";
 import type { Entry } from "./model";
 
 // Download and Copy link for several selected items (#3089): one zip of the
-// selected files and of everything in the selected folders.
+// selected files and of everything in the selected folders. A folder adds
+// every file beneath it at any count, bounded by the zip's size (#3153).
 
-/** The most files one download holds. */
+/** The most files picked one by one that one download holds. */
 export const MAX_ZIP_FILES = 1000;
 
-/** How many files a selection holds: its files, and every file in its folders. */
+/** How many files a selection picks one by one; a folder's files are not counted. */
 export function selectionFileCount(picked: Entry[]): number {
-  return picked.reduce((n, e) => n + (e.kind === "file" ? 1 : e.count), 0);
+  return picked.reduce((n, e) => n + (e.kind === "file" ? 1 : 0), 0);
 }
 
 /** Why a selection cannot be downloaded as one zip, or null when it can. */
 export function tooManyMessage(count: number): string | null {
   if (count <= MAX_ZIP_FILES) return null;
-  return `A download holds up to ${MAX_ZIP_FILES.toLocaleString("en-US")} files. This selection has ${count.toLocaleString("en-US")}. Select fewer, or download a folder at a time.`;
+  return `A download holds up to ${MAX_ZIP_FILES.toLocaleString("en-US")} files picked one by one. This selection has ${count.toLocaleString("en-US")}. Select fewer, or download their folder.`;
+}
+
+/** Whether a refusal is the zip's size limit, which the same selection will meet again. */
+export function isTooLarge(message: string): boolean {
+  return message.includes("a zip can hold up to");
 }
 
 /** The zip's name: the folder in view's, as the platform names it. */
@@ -86,6 +92,7 @@ export function downloadZip(
   selection: ZipSelection,
   picked: Entry[],
   onNotice: (n: ZipNotice | null) => void,
+  onRefused?: (message: string) => void,
 ): DownloadJob {
   return async (report) => {
     report({ phase: "preparing" });
@@ -93,7 +100,9 @@ export function downloadZip(
     try {
       link = await fetchZipLink({ ...selection, expires: "single_download" });
     } catch (err) {
-      return err instanceof Error ? err.message : failureMessage(null);
+      const message = err instanceof Error ? err.message : failureMessage(null);
+      if (isTooLarge(message)) onRefused?.(message);
+      return message;
     }
     onNotice(leftOutNotice(link, picked));
     const got = await fetchWithProgress(() => fetch(linkPath(link.url), { credentials: "omit" }), report, true);

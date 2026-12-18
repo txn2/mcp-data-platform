@@ -84,6 +84,9 @@ func Connect(ctx context.Context, server *mcp.Server, label string) (*SessionCal
 // *RefusalError, so the engine can pace a rate-limit refusal; the error's text
 // is the result's own either way.
 func (c *SessionCaller) CallTool(ctx context.Context, name string, args map[string]any) (map[string]any, error) {
+	if fromResource(name, args) {
+		return c.copyInResource(ctx, args)
+	}
 	if IsAppDBCall(name) {
 		return c.appdb.call(ctx, name, args)
 	}

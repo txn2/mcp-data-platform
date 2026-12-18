@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError } from "@/api/portal/client";
-import { atLeast, useProjectKnowledge, useProjectPage, type ProjectItem, type ProjectPage, type ProjectView } from "@/api/portal/hooks/projects";
+import { useArrangePages, type PageArrangement } from "@/api/portal/hooks/projectPages";
+import { atLeast, useProjectKnowledge, useProjectPage, useUnlinkItem, type ProjectItem, type ProjectPage, type ProjectView } from "@/api/portal/hooks/projects";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useInPlace, type InPlace } from "./inPlace";
 import { NewPageDialog } from "./NewPageDialog";
 import { CannotOpen, OpenedInPlace, OpenedKnowledgePage, PageEditor, PageText, PageTitle, UNOPENED } from "./OpenedInPlace";
+import type { Arranging } from "./LinkedPages";
 import { PageList } from "./PageList";
 import { formatDate } from "./projectFormat";
 
@@ -38,6 +40,7 @@ export function ProjectKnowledge({
   const base = `/projects/${encodeURIComponent(view.id)}/knowledge`;
   const pageAt = (id: string) => addressOf(base, id);
   const place = useInPlace(pageAt(page), location, onNavigate);
+  const arranging = useArranging(view);
 
   return (
     <div className="grid gap-4 md:grid-cols-[270px_minmax(0,1fr)] md:items-start">
@@ -48,6 +51,8 @@ export function ProjectKnowledge({
         loading={pages.isLoading}
         onOpen={(id) => onNavigate(pageAt(id))}
         onNew={atLeast(view, "member") ? () => setAdding(true) : undefined}
+        arrangement={arranging.arrangement}
+        arranging={arranging.lead}
       />
       <div className="min-w-0">
         {place.trail.length > 0 ? (
@@ -67,6 +72,19 @@ export function ProjectKnowledge({
       {adding && <NewPageDialog project={view.id} pages={own} onClose={() => setAdding(false)} onCreated={(id) => onNavigate(`${pageAt(id)}/edit`)} />}
     </div>
   );
+}
+
+/** useArranging is how the project's linked pages are listed and, for a lead, the calls that change it (#3145). */
+function useArranging(view: ProjectView): { arrangement: PageArrangement; lead?: Arranging } {
+  const arrange = useArrangePages(view.id);
+  const unlink = useUnlinkItem(view.id);
+  const arrangement = useMemo(() => ({ order: view.page_order ?? [], pinned: view.pinned_page ?? "" }), [view.page_order, view.pinned_page]);
+  const lead: Arranging = {
+    arrangement,
+    onArrange: (a) => arrange.mutate(a),
+    onUnlink: (id) => unlink.mutate({ kind: "knowledge_page", item: id }),
+  };
+  return { arrangement, lead: atLeast(view, "lead") ? lead : undefined };
 }
 
 /** addressOf is a page's address on the Knowledge tab at base; "" is the tab itself. */

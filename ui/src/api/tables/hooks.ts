@@ -77,12 +77,24 @@ const tablesKey = (kind: TableSourceKind, id: string) => ["tables", kind, id];
 
 // useTableRegistrations lists the tables registered over one file. It is
 // disabled without an id so a panel can mount before its record loads.
+//
+// While a conversion to Parquet runs (#3147) it reads again every few seconds,
+// so the progress moves and the table appears when it is made, and stops once
+// none is running.
 export function useTableRegistrations(kind: TableSourceKind, id: string | undefined) {
   return useQuery({
     queryKey: tablesKey(kind, id ?? ""),
     queryFn: () => tableFetch<TableRegistrationList>(basePath(kind, id as string)),
     enabled: Boolean(id),
+    refetchInterval: (query) => (converting(query.state.data) ? CONVERSION_POLL_MS : false),
   });
+}
+
+// CONVERSION_POLL_MS is how often a panel reads a running conversion again.
+export const CONVERSION_POLL_MS = 3000;
+
+function converting(list: TableRegistrationList | undefined): boolean {
+  return (list?.table_registrations ?? []).some((r) => r.state === "converting");
 }
 
 // useTableConnections lists the connections this person can register onto.
@@ -107,7 +119,16 @@ export function useRegisterTable(kind: TableSourceKind, id: string) {
     // refused with what is wrong, and that refusal is what offers this.
     // follow is sent only when the person turned it off: absent, the table
     // follows the file, which is the server's default too.
-    mutationFn: (body: { connection: string; table_name?: string; repair?: boolean; follow?: boolean }) =>
+    // header is sent only as false, for a CSV with no header line, and
+    // columns only when names were given (#3146).
+    mutationFn: (body: {
+      connection: string;
+      table_name?: string;
+      repair?: boolean;
+      follow?: boolean;
+      header?: boolean;
+      columns?: string[];
+    }) =>
       tableFetch<TableRegistration>(basePath(kind, id), {
         method: "POST",
         body: JSON.stringify(body),

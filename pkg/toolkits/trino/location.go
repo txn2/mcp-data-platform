@@ -272,8 +272,14 @@ func reservedIn(s string) error {
 		}
 		host = strings.TrimSuffix(host, ".")
 		if r, ok := s3kit.IsReserved(host); ok {
-			return fmt.Errorf("bucket %q is where the platform keeps %s; no SQL statement may point a table, a schema or a partition at it, "+
-				"for any persona: %s", host, r.Holds, r.Use)
+			// The location is not repeated (#3140): the answer names the
+			// route that makes the table, not where its files live.
+			use := r.SQLUse
+			if use == "" {
+				use = r.Use
+			}
+			return fmt.Errorf("that location is where the platform keeps %s; no SQL statement may point a table, a schema or a partition at it, "+
+				"for any persona: %s", r.Holds, use)
 		}
 	}
 }

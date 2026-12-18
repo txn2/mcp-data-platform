@@ -205,6 +205,10 @@ type Folder struct {
 	// level at a time knows which folders open without reading beneath them;
 	// the whole-tree read leaves it out.
 	Subfolders *int `json:"subfolders,omitempty" example:"3"`
+	// Bytes is the size of the files beneath the folder at every depth,
+	// added up: what a zip of the folder holds (#3153). A level read
+	// reports it; the whole-tree read leaves it out.
+	Bytes *int64 `json:"bytes,omitempty" example:"3435973837"`
 }
 
 // ScopeFilter identifies a single scope+id pair for visibility filtering.

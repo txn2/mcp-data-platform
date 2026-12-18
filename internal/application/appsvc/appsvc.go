@@ -18,8 +18,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
 	"github.com/txn2/mcp-data-platform/internal/application/appdiagram"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
+	"github.com/txn2/mcp-data-platform/internal/application/appoutbox"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/application/scriptparts"
@@ -82,7 +84,7 @@ type Service struct {
 	// may be added (#2527); nil leaves out what each reads.
 	Schedules Schedules
 	Activity  SourceActivity
-	Lister    CandidateLister
+	Lister    appcandidates.CandidateLister
 	// Webhooks reads the webhook sources each script runs for (#2434); nil
 	// reads none.
 	Webhooks Webhooks
@@ -107,6 +109,13 @@ type Service struct {
 	// Environments keeps the applications' environments and variables
 	// (#2696); nil refuses every environment operation.
 	Environments application.EnvironmentStore
+	// RunningJob names a run of one of the application's scripts running
+	// in environment env, last when env is its last environment, "" for
+	// none (#3151); nil checks nothing.
+	RunningJob func(ctx context.Context, applicationID, env string) (string, error)
+	// Outboxes reads and enables the application's postgres outbox sources
+	// waiting for their table (#3152); nil reads none.
+	Outboxes appoutbox.Store
 }
 
 // Webhooks reads webhook handlers (scriptevents.PostgresStore).

@@ -12,6 +12,7 @@ import { AccessRequestsSettingsCard } from "./AccessRequestsSettingsCard";
 import { AppDBAlertCard } from "./AppDBAlertCard";
 import { EmbedHostsSettingsCard } from "./EmbedHostsSettingsCard";
 import { FileScannerSettingsCard } from "./FileScannerSettingsCard";
+import { ResourcesSettingsCard } from "./ResourcesSettingsCard";
 import { StorageSettingsCard } from "./StorageSettingsCard";
 import { WebhookAlertCard } from "./WebhookAlertCard";
 import { IntegrationsCard } from "./IntegrationsCard";
@@ -58,6 +59,7 @@ export const OTHER_SECTION_CARDS: Record<Exclude<SettingsSectionId, "email">, (i
   maps: () => <MapsCard />,
   sites: () => <SitesSettingsCard />,
   "embed-hosts": (ro) => <EmbedHostsSettingsCard isReadOnly={ro} />,
+  resources: (ro) => <ResourcesSettingsCard isReadOnly={ro} />,
   projects: (ro) => <ProjectFieldsCard isReadOnly={ro} />,
   "bot-checks": (ro) => <BotChecksSettingsCard isReadOnly={ro} />,
   "access-requests": (ro) => <AccessRequestsSettingsCard isReadOnly={ro} />,

@@ -7,6 +7,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 )
 
 // DomainRequest maps one hostname.
@@ -37,10 +38,8 @@ type DomainResult struct {
 	// public waits on Approvals; the domain is private meanwhile.
 	Status   string            `json:"status"`
 	Approval *approval.Request `json:"approval,omitempty"`
-	// DNSInstructions is which DNS record the domain needs, in Markdown, as
-	// the deployment's administrator wrote it (#3045). Only adding a domain
-	// answers it, and it is absent when none is saved.
-	DNSInstructions string `json:"dns_instructions,omitempty" example:"For www.example.com, create a CNAME to edge.example.net."`
+	// Guide is the DNS instructions filled in for the domain added (#3045, #3136), absent when none are saved.
+	sitedns.Guide
 }
 
 // AddDomain maps a hostname to one of a site's environments, creating the
@@ -65,7 +64,7 @@ func (s *Service) AddDomain(ctx context.Context, actor Actor, req DomainRequest)
 		}
 		d.Public = waits == nil
 	}
-	out := &DomainResult{Status: StatusDone, DNSInstructions: s.DNSInstructions()}
+	out := &DomainResult{Status: StatusDone, Guide: s.DNSFor(host)}
 	if out.Domain, err = s.storeDomain(ctx, d); err != nil {
 		return nil, err
 	}
@@ -78,10 +77,10 @@ func (s *Service) AddDomain(ctx context.Context, actor Actor, req DomainRequest)
 	return out, nil
 }
 
-// DNSInstructions is the administrator's text on which DNS record a domain
-// needs (#3045), "" for none. It is for people who manage a site and for
-// administrators: a caller answers it to nobody else.
-func (s *Service) DNSInstructions() string { return s.cfg().DNSInstructions }
+// DNSFor is the DNS instructions filled in for hostname (#3045, #3136), for site managers and administrators only.
+func (s *Service) DNSFor(hostname string) sitedns.Guide {
+	return sitedns.Fill(s.cfg().DNSInstructions, hostname, s.cfg().DomainAddresses)
+}
 
 // storeDomain stores a domain, has every replica route it, and reads it back.
 func (s *Service) storeDomain(ctx context.Context, d *site.Domain) (*site.Domain, error) {

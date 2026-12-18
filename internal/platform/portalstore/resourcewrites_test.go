@@ -95,6 +95,13 @@ type fakeExtraction struct {
 	err error
 }
 
+func (f *fakeExtraction) MeasureArchive(
+	_ context.Context, req resourcewrite.Extraction, _ resource.Claims,
+) (resourcewrite.Measure, error) {
+	f.got = req
+	return resourcewrite.Measure{Members: 600, Bytes: 7 << 20}, f.err
+}
+
 func (f *fakeExtraction) ExtractArchive(
 	_ context.Context, req resourcewrite.Extraction, _ resource.Claims,
 ) (*resourcewrite.Extracted, error) {
@@ -134,6 +141,12 @@ func TestExtractorAdapterCarriesEveryField(t *testing.T) {
 	out, err = extractorAdapter{x: f}.ExtractArchive(context.Background(), req, resource.Claims{})
 	assert.Nil(t, out)
 	assert.EqualError(t, err, "refused")
+
+	f.err = nil
+	m, err := extractorAdapter{x: f}.MeasureArchive(context.Background(), req, resource.Claims{})
+	require.NoError(t, err)
+	assert.Equal(t, portalkit.ArchiveMeasure{Members: 600, Bytes: 7 << 20}, m)
+	assert.Equal(t, "arch", f.got.ArchiveID, "the measure reads the same request")
 }
 
 func TestResourceSourcesOfNoHandleIsNil(t *testing.T) {
@@ -148,6 +161,11 @@ type fakePrefixExtraction struct {
 	got resourcewrite.PrefixExtraction
 	out *resourcewrite.Extracted
 	err error
+}
+
+func (f *fakePrefixExtraction) MeasurePrefix(_ context.Context, req resourcewrite.PrefixExtraction) (resourcewrite.Measure, error) {
+	f.got = req
+	return resourcewrite.Measure{Members: 700, Bytes: 9}, f.err
 }
 
 func (f *fakePrefixExtraction) ExtractPrefix(
@@ -171,6 +189,10 @@ func TestPrefixAdapterCarriesEveryField(t *testing.T) {
 		Source: portalkit.BucketSource{Connection: "assets", Bucket: "web-media", Prefix: "drop/"},
 		Scope:  "persona", ScopeID: "web", Path: "media", Replace: true, Description: "d", Tags: []string{"t"}, ChangeSummary: "c", Index: "none",
 	}
+	m, err := prefixAdapter{x: f}.MeasurePrefix(context.Background(), req)
+	require.ErrorIs(t, err, stop)
+	assert.Equal(t, portalkit.ArchiveMeasure{Members: 700, Bytes: 9}, m)
+	assert.Equal(t, "drop/", f.got.Source.Prefix)
 	out, err := prefixAdapter{x: f}.ExtractPrefix(context.Background(), req, resource.Claims{})
 	require.ErrorIs(t, err, stop)
 	assert.Equal(t, resourcewrite.PrefixExtraction{

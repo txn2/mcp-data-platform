@@ -126,14 +126,14 @@ func TestSettings_ReadsEachBoundAndFillsItsDefault(t *testing.T) {
 	assert.Equal(t, Settings{
 		PagesDomain: "pages.example.net", MaxFiles: 7, MaxFileBytes: 8, MaxReleaseBytes: 9,
 		CrawlMaxPages: 10, CrawlMaxBytes: 11, ReleasesKeep: intp(0), ReleasesMode: ModeReport,
-		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90), IdentityPrivateCIDRs: []string{},
+		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90), IdentityPrivateCIDRs: []string{}, DomainAddresses: []string{},
 	}, set.Settings(), "0 keeps every release and is read as 0, not as unset")
 
 	assert.Equal(t, Settings{
 		MaxFiles: DefaultMaxFiles, MaxFileBytes: DefaultMaxFileBytes, MaxReleaseBytes: DefaultMaxReleaseBytes,
 		CrawlMaxPages: DefaultCrawlPages, CrawlMaxBytes: DefaultCrawlBytes,
 		ReleasesKeep: intp(DefaultKeepReleases), ReleasesMode: ModeDelete,
-		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90), IdentityPrivateCIDRs: []string{},
+		TrafficEnabled: new(true), TrafficMinuteHours: intp(24), TrafficHourDays: intp(90), IdentityPrivateCIDRs: []string{}, DomainAddresses: []string{},
 	}, Config{}.Settings(), "an unset bound reads as its default")
 }
 
@@ -185,12 +185,12 @@ func TestWith_SavedSettingsReplaceTheFileAndLeaveTheRest(t *testing.T) {
 	want := saved
 	want.ReleasesKeep, want.ReleasesMode = intp(DefaultKeepReleases), ModeDelete
 	want.TrafficEnabled, want.TrafficMinuteHours, want.TrafficHourDays = new(true), intp(24), intp(90)
-	want.IdentityPrivateCIDRs = []string{}
+	want.IdentityPrivateCIDRs, want.DomainAddresses = []string{}, []string{}
 	assert.Equal(t, want, got.Settings(), "every saved value is in force, and a section saved before the release limit keeps the file's")
 
 	saved.ReleasesKeep, saved.ReleasesMode = intp(7), ModeReport
 	saved.TrafficEnabled, saved.TrafficMinuteHours, saved.TrafficHourDays = new(true), intp(24), intp(90)
-	saved.IdentityPrivateCIDRs = []string{}
+	saved.IdentityPrivateCIDRs, saved.DomainAddresses = []string{}, []string{"198.51.100.20"}
 	saved.DNSInstructions = new("a CNAME")
 	assert.Equal(t, saved, base.With(saved).Settings(), "a saved release limit and mode are in force")
 	assert.Equal(t, base.Cache, got.Cache, "the cache is not a saved setting")
@@ -241,4 +241,21 @@ func TestDNSInstructions(t *testing.T) {
 	err := Config{DNSInstructions: strings.Repeat("é", MaxDNSInstructions+1)}.Validate("", "")
 	require.ErrorIs(t, err, ErrDNSInstructionsTooLong)
 	assert.EqualError(t, err, "sites.dns_instructions: DNS instructions can be at most 4,000 characters")
+}
+
+// #3137: the Domain addresses are saved over the file's, kept when a save
+// leaves them out, read back as a list, and refused when one is a hostname.
+func TestDomainAddresses(t *testing.T) {
+	file := Config{DomainAddresses: []string{"198.51.100.20"}}
+	assert.Equal(t, []string{"198.51.100.20"}, file.With(Settings{}).DomainAddresses)
+	assert.Equal(t, []string{}, file.With(Settings{DomainAddresses: []string{}}).DomainAddresses)
+	assert.Equal(t, []string{}, Config{}.Settings().DomainAddresses, "read back as a list, never null")
+	require.NoError(t, Config{DomainAddresses: []string{"198.51.100.20", " 2001:db8::20 "}}.Validate("", ""))
+	assert.EqualError(t, Config{DomainAddresses: []string{"shop.example.com"}}.Validate("", ""),
+		`sites.domain_addresses: "shop.example.com" is not an IP address. Enter an IPv4 or IPv6 address, not a hostname`)
+	many := make([]string, MaxDomainAddresses+1)
+	for i := range many {
+		many[i] = "198.51.100.20"
+	}
+	assert.ErrorContains(t, Config{DomainAddresses: many}.Validate("", ""), "at most 16 addresses")
 }

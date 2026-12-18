@@ -82,6 +82,7 @@ internal/admin/connoauthapi -> pkg/authevents
 internal/admin/connoauthapi -> pkg/connoauth
 internal/admin/connoauthapi -> pkg/pkcestore
 internal/admin/connoauthapi -> pkg/platform
+internal/admin/connoauthapi -> pkg/ratelimit
 internal/admin/connoauthapi -> pkg/toolkits/apigateway
 internal/admin/connoauthapi -> pkg/toolkits/gateway
 internal/admin/endpointapi -> internal/botcheck
@@ -234,6 +235,10 @@ internal/application/appbundle -> pkg/resource
 internal/application/appbundle -> pkg/script
 internal/application/appbundle -> pkg/toolkit
 internal/application/appbundle -> pkg/toolkits/postgres
+internal/application/appcandidates -> internal/application
+internal/application/appcandidates -> internal/application/scriptparts
+internal/application/appcandidates -> internal/portal/portaldomain
+internal/application/appcandidates -> pkg/script
 internal/application/appdiagram -> internal/application
 internal/application/appdiagram -> internal/platform/scriptflow
 internal/application/appdiagram -> internal/platform/scriptflow/sqlread
@@ -267,6 +272,8 @@ internal/application/appidentity -> internal/logsan
 internal/application/appidentity -> internal/releasepolicy
 internal/application/appidentity -> pkg/oidcdiscovery
 internal/application/applisting -> internal/application
+internal/application/appoutbox -> internal/application
+internal/application/appoutbox -> internal/logsan
 internal/application/appprepare -> internal/application
 internal/application/appprepare -> internal/application/appschema
 internal/application/appprepare -> internal/pglex
@@ -306,9 +313,11 @@ internal/application/appsecret -> internal/secretstore
 internal/application/appstore -> internal/application
 internal/application/appstore -> internal/application/appenv
 internal/application/appsvc -> internal/application
+internal/application/appsvc -> internal/application/appcandidates
 internal/application/appsvc -> internal/application/appdiagram
 internal/application/appsvc -> internal/application/appidentity
 internal/application/appsvc -> internal/application/applisting
+internal/application/appsvc -> internal/application/appoutbox
 internal/application/appsvc -> internal/application/appprepare
 internal/application/appsvc -> internal/application/appschema
 internal/application/appsvc -> internal/application/scriptparts
@@ -619,6 +628,7 @@ internal/httpserver -> internal/httpserver/siteportalwire
 internal/httpserver -> internal/httpserver/sources
 internal/httpserver -> internal/httpserver/storagewire
 internal/httpserver -> internal/httpserver/tablehttp
+internal/httpserver -> internal/httpserver/tableobjects
 internal/httpserver -> internal/httpserver/tablesource
 internal/httpserver -> internal/httpserver/thumbwire
 internal/httpserver -> internal/httpserver/unsubhttp
@@ -646,6 +656,7 @@ internal/httpserver -> internal/platform/sessionview
 internal/httpserver -> internal/platform/tablelookup
 internal/httpserver -> internal/platform/tablereconcile
 internal/httpserver -> internal/platform/tableregister
+internal/httpserver -> internal/platform/tableregister/regcatalog
 internal/httpserver -> internal/platform/tableregister/regstore
 internal/httpserver -> internal/portal/assetrefs
 internal/httpserver -> internal/portal/contenturl
@@ -1240,7 +1251,9 @@ internal/httpserver/sitehttp -> internal/httpjson
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/branchhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/capturehttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/certhttp
+internal/httpserver/sitehttp -> internal/httpserver/sitehttp/dnshttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/exporthttp
+internal/httpserver/sitehttp -> internal/httpserver/sitehttp/pathcheckhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/sitepeople
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp -> internal/httpserver/sitehttp/typecheckhttp
@@ -1253,11 +1266,13 @@ internal/httpserver/sitehttp -> internal/releasepolicy
 internal/httpserver/sitehttp -> internal/reqlog
 internal/httpserver/sitehttp -> internal/selfcall
 internal/httpserver/sitehttp -> internal/site
+internal/httpserver/sitehttp -> internal/site/siteaccount
 internal/httpserver/sitehttp -> internal/site/siteaddr
 internal/httpserver/sitehttp -> internal/site/sitecache
 internal/httpserver/sitehttp -> internal/site/sitecert
 internal/httpserver/sitehttp -> internal/site/siteconfig
 internal/httpserver/sitehttp -> internal/site/sitecrawl
+internal/httpserver/sitehttp -> internal/site/sitedns
 internal/httpserver/sitehttp -> internal/site/siteenv
 internal/httpserver/sitehttp -> internal/site/sitegw
 internal/httpserver/sitehttp -> internal/site/siteprune
@@ -1295,11 +1310,21 @@ internal/httpserver/sitehttp/certhttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp/certhttp -> internal/site/sitecert
 internal/httpserver/sitehttp/certhttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/certhttp -> internal/wirejson
+internal/httpserver/sitehttp/dnshttp -> internal/httpjson
+internal/httpserver/sitehttp/dnshttp -> internal/httpserver/sitehttp/teamhttp
+internal/httpserver/sitehttp/dnshttp -> internal/site/siteconfig
+internal/httpserver/sitehttp/dnshttp -> internal/site/sitedns
+internal/httpserver/sitehttp/dnshttp -> internal/site/sitesvc
+internal/httpserver/sitehttp/dnshttp -> internal/wirejson
 internal/httpserver/sitehttp/exporthttp -> internal/httpjson
 internal/httpserver/sitehttp/exporthttp -> internal/httpserver/sitehttp/teamhttp
 internal/httpserver/sitehttp/exporthttp -> internal/site/sitesvc
 internal/httpserver/sitehttp/exporthttp -> internal/site/sitetool
 internal/httpserver/sitehttp/exporthttp -> internal/wirejson
+internal/httpserver/sitehttp/pathcheckhttp -> internal/httpjson
+internal/httpserver/sitehttp/pathcheckhttp -> internal/site/sitepaths
+internal/httpserver/sitehttp/pathcheckhttp -> internal/site/sitesvc
+internal/httpserver/sitehttp/pathcheckhttp -> internal/wirejson
 internal/httpserver/sitehttp/sitepeople -> pkg/persona
 internal/httpserver/sitehttp/sitepeople -> pkg/user
 internal/httpserver/sitehttp/teamhttp -> internal/httpjson
@@ -1353,6 +1378,8 @@ internal/httpserver/tablehttp -> internal/httpjson
 internal/httpserver/tablehttp -> internal/logsan
 internal/httpserver/tablehttp -> internal/platform/tableregister
 internal/httpserver/tablehttp -> pkg/portal
+internal/httpserver/tableobjects -> internal/platform/tableregister
+internal/httpserver/tableobjects -> pkg/portal/s3adapter
 internal/httpserver/tablesource -> internal/logsan
 internal/httpserver/tablesource -> internal/platform/tableregister
 internal/httpserver/tablesource -> internal/portal/portaldomain
@@ -1888,6 +1915,7 @@ internal/platform/platformstate -> pkg/registry
 internal/platform/platformstate -> pkg/semantic
 internal/platform/platformstate -> pkg/toolkit
 internal/platform/portalstore -> internal/bucketsource
+internal/platform/portalstore -> internal/exportasync
 internal/platform/portalstore -> internal/indexpolicy
 internal/platform/portalstore -> internal/objectobs
 internal/platform/portalstore -> internal/platform/assetindex
@@ -1966,7 +1994,9 @@ internal/platform/resourceaudit -> pkg/middleware
 internal/platform/resourceaudit -> pkg/resource
 internal/platform/resourcedownload -> internal/httpjson
 internal/platform/resourcedownload -> internal/logsan
+internal/platform/resourcedownload -> internal/platform/settingsjson
 internal/platform/resourcedownload -> internal/portal/contenturl
+internal/platform/resourcedownload -> internal/reqlog
 internal/platform/resourcedownload -> internal/zipout
 internal/platform/resourcedownload -> pkg/blobserve
 internal/platform/resourcedownload -> pkg/portal/shareguest
@@ -2001,6 +2031,7 @@ internal/platform/resourceupload -> pkg/portal/knowledgepage
 internal/platform/resourceupload -> pkg/resource
 internal/platform/resourceupload -> pkg/toolkit
 internal/platform/resourcewrite -> internal/bucketsource
+internal/platform/resourcewrite -> internal/exportasync
 internal/platform/resourcewrite -> internal/indexpolicy
 internal/platform/resourcewrite -> internal/opsobs
 internal/platform/resourcewrite -> internal/producedby
@@ -2392,10 +2423,12 @@ internal/platform/scriptsession -> internal/jsonwalk
 internal/platform/scriptsession -> internal/mcpobs
 internal/platform/scriptsession -> internal/pglex
 internal/platform/scriptsession -> internal/platform/callhandler
+internal/platform/scriptsession -> internal/platform/tablecsv
 internal/platform/scriptsession -> internal/producedby
 internal/platform/scriptsession -> internal/refscheme
 internal/platform/scriptsession -> internal/scriptcallsite
 internal/platform/scriptsession -> pkg/middleware
+internal/platform/scriptsession -> pkg/resource
 internal/platform/scriptsession -> pkg/toolkits/postgres
 internal/platform/scriptshare -> internal/platform/scriptdialect
 internal/platform/scriptsql -> internal/platform/starlarkconv
@@ -2560,10 +2593,11 @@ internal/platform/tablereconcile -> pkg/toolkits/trino
 internal/platform/tableregister -> internal/logsan
 internal/platform/tableregister -> internal/opsobs
 internal/platform/tableregister -> internal/platform/tablecsv
-internal/platform/tableregister -> internal/platform/tablejsonl
+internal/platform/tableregister -> internal/platform/tableregister/convjob
+internal/platform/tableregister -> internal/platform/tableregister/fileread
+internal/platform/tableregister -> internal/platform/tableregister/regrecord
 internal/platform/tableregister -> internal/platform/tableregister/srcdir
-internal/platform/tableregister -> internal/tableparquet
-internal/platform/tableregister -> internal/tabletype
+internal/platform/tableregister -> internal/platform/tableregister/tablename
 internal/platform/tableregister -> pkg/audit
 internal/platform/tableregister -> pkg/contenttype
 internal/platform/tableregister -> pkg/mcpcontext
@@ -2571,11 +2605,21 @@ internal/platform/tableregister -> pkg/middleware
 internal/platform/tableregister -> pkg/portal/knowledgepage
 internal/platform/tableregister -> pkg/toolkits/portal
 internal/platform/tableregister -> pkg/toolkits/trino
+internal/platform/tableregister/convjob -> internal/bgloop
+internal/platform/tableregister/fileread -> internal/logsan
+internal/platform/tableregister/fileread -> internal/platform/tablecsv
+internal/platform/tableregister/fileread -> internal/platform/tablejsonl
+internal/platform/tableregister/fileread -> internal/tableparquet
+internal/platform/tableregister/fileread -> internal/tabletype
+internal/platform/tableregister/fileread -> pkg/contenttype
 internal/platform/tableregister/regcatalog -> internal/logsan
 internal/platform/tableregister/regcatalog -> internal/platform/tableregister
 internal/platform/tableregister/regcatalog -> internal/refscheme
 internal/platform/tableregister/regcatalog -> pkg/catalog
+internal/platform/tableregister/regrecord -> internal/platform/tablecsv
+internal/platform/tableregister/regrecord -> internal/platform/tableregister/fileread
 internal/platform/tableregister/regstore -> internal/platform/tableregister
+internal/platform/tableregister/regstore -> internal/platform/tableregister/tablename
 internal/platform/taskwiring -> internal/exportasync
 internal/platform/taskwiring -> internal/mcptask
 internal/platform/taskwiring -> internal/platform/calltask
@@ -2762,6 +2806,9 @@ internal/portal/embedhosts -> internal/logsan
 internal/portal/externalfiles -> internal/httpjson
 internal/portal/externalfiles -> pkg/persona
 internal/portal/externalfiles -> pkg/resource
+internal/portal/extractanswer -> internal/exportasync
+internal/portal/extractanswer -> internal/platform/resourcedownload
+internal/portal/extractanswer -> pkg/toolkit
 internal/portal/feedbackapi -> internal/httpjson
 internal/portal/feedbackapi -> internal/logsan
 internal/portal/feedbackapi -> internal/portal/access
@@ -2837,6 +2884,7 @@ internal/portal/reachstore -> internal/portal/portaldomain
 internal/portal/resourcebatch -> internal/platform/resourcedownload
 internal/portal/resourcebatch -> internal/portal/assetbulk
 internal/portal/resourcebatch -> internal/refscheme
+internal/portal/resourcebatch -> internal/zipout
 internal/portal/resourcebatch -> pkg/resource
 internal/portal/resourcebatch -> pkg/toolkit
 internal/portal/resourceshare -> internal/httpjson
@@ -2902,6 +2950,7 @@ internal/project/projecthttp -> internal/project/projecttool
 internal/project/projecthttp -> internal/reqlog
 internal/project/projecttool -> internal/project
 internal/project/projecttool -> internal/wirejson
+internal/project/projecttool -> pkg/portal/knowledgepage
 internal/project/projecttool -> pkg/resource
 internal/project/projecttool -> pkg/textpatch
 internal/project/projecttool -> pkg/toolkit
@@ -2930,8 +2979,10 @@ internal/site -> internal/refscheme
 internal/site -> pkg/contenttype
 internal/site/siteaccess -> internal/approval
 internal/site/siteaccess -> internal/site
+internal/site/siteaccount -> internal/site
 internal/site/siteaddr -> internal/namesort
 internal/site/siteaddr -> internal/site
+internal/site/siteaddr -> internal/site/sitedns
 internal/site/sitebranch -> internal/site
 internal/site/sitebranch -> internal/site/sitebuild
 internal/site/sitebranch -> internal/site/siterender
@@ -2976,6 +3027,7 @@ internal/site/sitecrawl -> internal/site
 internal/site/sitecrawl -> internal/site/siteconfig
 internal/site/sitecrawl -> internal/site/siteenv
 internal/site/sitecrawl -> internal/site/sitesvc
+internal/site/sitedns -> internal/site
 internal/site/siteenv -> internal/approval
 internal/site/siteenv -> internal/logsan
 internal/site/siteenv -> internal/persondecide
@@ -3003,7 +3055,9 @@ internal/site/sitegw -> internal/site
 internal/site/sitegw -> internal/site/sitebuild
 internal/site/sitegw -> internal/site/sitecache
 internal/site/sitegw -> internal/site/siteconfig
+internal/site/sitegw -> internal/site/sitefingerprint
 internal/site/sitegw -> internal/site/sitelimit
+internal/site/sitegw -> internal/site/sitepaths
 internal/site/sitegw -> internal/site/siterender
 internal/site/sitegw -> internal/site/sitestatus
 internal/site/sitegw -> internal/site/sitesvc
@@ -3017,6 +3071,9 @@ internal/site/sitepatch -> pkg/contenttype
 internal/site/sitepatch -> pkg/textpatch
 internal/site/sitepath -> internal/site
 internal/site/sitepath -> internal/site/sitebuild
+internal/site/sitepaths -> internal/site
+internal/site/sitepaths -> internal/site/sitestatus
+internal/site/sitepaths -> internal/site/sitesvc
 internal/site/siteprune -> internal/advisorylock
 internal/site/siteprune -> internal/bgloop
 internal/site/siteprune -> internal/logsan
@@ -3052,6 +3109,7 @@ internal/site/sitesvc -> internal/site
 internal/site/sitesvc -> internal/site/siteaccess
 internal/site/sitesvc -> internal/site/sitebuild
 internal/site/sitesvc -> internal/site/siteconfig
+internal/site/sitesvc -> internal/site/sitedns
 internal/site/sitesvc -> internal/site/sitefolder
 internal/site/sitesvc -> internal/site/sitefs
 internal/site/sitesvc -> internal/site/sitepatch
@@ -3077,6 +3135,7 @@ internal/site/sitetool -> internal/project/linkfilter
 internal/site/sitetool -> internal/releasepolicy
 internal/site/sitetool -> internal/runrefusal
 internal/site/sitetool -> internal/site
+internal/site/sitetool -> internal/site/siteaccount
 internal/site/sitetool -> internal/site/sitebranch
 internal/site/sitetool -> internal/site/sitebuild
 internal/site/sitetool -> internal/site/sitebuild/pkgmap
@@ -3084,9 +3143,11 @@ internal/site/sitetool -> internal/site/sitebuild/sourcemap
 internal/site/sitetool -> internal/site/sitecapture
 internal/site/sitetool -> internal/site/sitecert
 internal/site/sitetool -> internal/site/sitecrawl
+internal/site/sitetool -> internal/site/sitedns
 internal/site/sitetool -> internal/site/siteenv
 internal/site/sitetool -> internal/site/sitefolder
 internal/site/sitetool -> internal/site/sitepatch
+internal/site/sitetool -> internal/site/sitepaths
 internal/site/sitetool -> internal/site/siterender
 internal/site/sitetool -> internal/site/siterouting
 internal/site/sitetool -> internal/site/sitesvc
@@ -3143,6 +3204,7 @@ internal/site/sitewire -> internal/site/sitecontent
 internal/site/sitewire -> internal/site/sitecontract
 internal/site/sitewire -> internal/site/sitecrawl
 internal/site/sitewire -> internal/site/sitegw
+internal/site/sitewire -> internal/site/sitepaths
 internal/site/sitewire -> internal/site/siteprune
 internal/site/sitewire -> internal/site/siterouting
 internal/site/sitewire -> internal/site/sitestore
@@ -3362,6 +3424,7 @@ pkg/admin -> pkg/platform/personastore
 pkg/admin -> pkg/portal
 pkg/admin -> pkg/prompt
 pkg/admin -> pkg/query
+pkg/admin -> pkg/ratelimit
 pkg/admin -> pkg/registry
 pkg/admin -> pkg/toolkit
 pkg/admin -> pkg/toolkits/apigateway/catalog
@@ -3771,6 +3834,7 @@ pkg/resource -> internal/producedby
 pkg/resource -> internal/thumbdue
 pkg/resource -> internal/thumbtypes
 pkg/resource -> internal/wirejson
+pkg/resource -> internal/zipout
 pkg/resource -> pkg/blobserve
 pkg/resource -> pkg/contenttype
 pkg/resource -> pkg/indexjobs
@@ -3914,6 +3978,7 @@ pkg/toolkits/memory -> pkg/query
 pkg/toolkits/memory -> pkg/registry
 pkg/toolkits/memory -> pkg/semantic
 pkg/toolkits/memory -> pkg/toolkit
+pkg/toolkits/portal -> internal/exportasync
 pkg/toolkits/portal -> internal/exporttrunc
 pkg/toolkits/portal -> internal/handlertransport
 pkg/toolkits/portal -> internal/httpjson
@@ -3934,6 +3999,7 @@ pkg/toolkits/portal -> internal/portal/assetstatus
 pkg/toolkits/portal -> internal/portal/assettags
 pkg/toolkits/portal -> internal/portal/assetverify
 pkg/toolkits/portal -> internal/portal/contentrefs
+pkg/toolkits/portal -> internal/portal/extractanswer
 pkg/toolkits/portal -> internal/portal/library
 pkg/toolkits/portal -> internal/portal/portaldomain
 pkg/toolkits/portal -> internal/portal/resourcebatch
@@ -3973,6 +4039,7 @@ pkg/toolkits/postgres -> internal/connprobe
 pkg/toolkits/postgres -> internal/connstate
 pkg/toolkits/postgres -> internal/logsan
 pkg/toolkits/postgres -> internal/personaname
+pkg/toolkits/postgres -> internal/pgcopy
 pkg/toolkits/postgres -> internal/pglex
 pkg/toolkits/postgres -> internal/pglint
 pkg/toolkits/postgres -> internal/pgtext

@@ -348,6 +348,48 @@ describe("the capture frame's style wait, run", () => {
     expect(posted()).toBe(1);
   });
 
+  // #3138: markmap-autoloader adds the script that draws only after load, so
+  // a capture taken before it ran is a picture of the background.
+  it("is not ready while a script added after load is still loading, and is once it has run", async () => {
+    vi.useFakeTimers();
+    const posted = captureHtml();
+    const script = document.createElement("script");
+    script.src = "https://cdn.example.com/markmap-view.js";
+    document.head.appendChild(script);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(posted()).toBe(0);
+    script.dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(posted()).toBe(1);
+  });
+
+  it("does not wait on a script the browser would never run", async () => {
+    vi.useFakeTimers();
+    const posted = captureHtml();
+    const data = document.createElement("script");
+    data.type = "application/json";
+    data.src = "https://cdn.example.com/data.json";
+    const legacy = document.createElement("script");
+    legacy.noModule = true;
+    legacy.src = "https://cdn.example.com/legacy.js";
+    document.head.append(data, legacy);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(posted()).toBe(1);
+  });
+
+  it("waits while the page is still adding elements", async () => {
+    vi.useFakeTimers();
+    const posted = captureHtml();
+    // A library drawing its nodes in batches, as a chart does on load.
+    for (let i = 0; i < 10; i++) {
+      document.body.appendChild(document.createElement("span"));
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(posted()).toBe(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(posted()).toBe(1);
+  });
+
   // The watcher's text is a template: a rel with more than one token is
   // matched as the browser reads it.
   it("waits on a stylesheet whose rel carries more than one token", async () => {

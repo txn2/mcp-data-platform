@@ -23,7 +23,9 @@ func registrationRows(rows ...[]driver.Value) *sqlmock.Rows {
 	out := sqlmock.NewRows([]string{
 		"id", "source_kind", "source_id", "connection_name", "catalog_name",
 		"schema_name", "table_name", "location", "columns", "registered_by", "registered_at",
-		"follow", "repair", "follow_error", "format", "all_varchar",
+		"follow", "repair", "follow_error", "format", "all_varchar", "headerless", "columns_given", "converted_key",
+		"row_count", "conversion_state", "conversion_read_bytes", "conversion_total_bytes", "conversion_error",
+		"conversion_at", "conversion_token",
 	})
 	for _, r := range rows {
 		out.AddRow(r...)
@@ -36,7 +38,8 @@ func assetRow(id, sourceID, table string) []driver.Value {
 		id, tableregister.KindAsset, sourceID, "scratch", "scratch", "uploads", table,
 		"s3://portal-assets/artifacts/u1/" + sourceID + "/",
 		[]byte(`[{"name":"store_id","type":"VARCHAR"}]`),
-		"alice@example.com", registeredAt, false, false, "", tableregister.FormatCSV, false,
+		"alice@example.com", registeredAt, false, false, "", tableregister.FormatCSV, false, false, false, "",
+		int64(0), "", int64(0), int64(0), "", nil, "",
 	}
 }
 
@@ -49,7 +52,8 @@ func TestPostgresStore_InsertAndScan(t *testing.T) {
 	mock.ExpectExec("INSERT INTO table_registrations").
 		WithArgs("reg_1", tableregister.KindAsset, "asset_1", "scratch", "scratch", "uploads",
 			"analyst_keys", "s3://b/d/", []byte(`[{"name":"id","type":"VARCHAR"}]`),
-			"alice@example.com", true, true, tableregister.FormatJSONLines, true).
+			"alice@example.com", true, true, tableregister.FormatJSONLines, true, true, true, "k.parquet",
+			int64(7), tableregister.StateConverting, int64(900), "tok").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	require.NoError(t, store.Insert(context.Background(), tableregister.Registration{
@@ -62,6 +66,13 @@ func TestPostgresStore_InsertAndScan(t *testing.T) {
 		Repair:       true,
 		Format:       tableregister.FormatJSONLines,
 		AllVarchar:   true,
+		Headerless:   true,
+		ColumnsGiven: true,
+		ConvertedKey: "k.parquet",
+		Rows:         7,
+		State:        tableregister.StateConverting,
+		TotalBytes:   900,
+		Token:        "tok",
 	}))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -77,7 +88,8 @@ func TestPostgresStore_InsertEncodesNoColumnsAsAnArray(t *testing.T) {
 	mock.ExpectExec("INSERT INTO table_registrations").
 		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			[]byte(`[]`), sqlmock.AnyArg(), false, false, tableregister.FormatCSV, false).
+			[]byte(`[]`), sqlmock.AnyArg(), false, false, tableregister.FormatCSV, false, false, false, "",
+			int64(0), "", int64(0), "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	require.NoError(t, NewPostgresStore(db).Insert(context.Background(), tableregister.Registration{ID: "reg_1"}),
@@ -93,23 +105,29 @@ func TestPostgresStore_Relocate(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close() //nolint:errcheck // test cleanup
 
-	mock.ExpectExec("UPDATE table_registrations SET location = \\$2, columns = \\$3, format = \\$4, follow_error = ''").
-		WithArgs("reg_1", "s3://b/v2/", []byte(`[{"name":"id","type":"VARCHAR"}]`), tableregister.FormatJSONLines).
+	mock.ExpectExec("UPDATE table_registrations SET location = \\$2, columns = \\$3, format = \\$4, converted_key = \\$5, follow_error = ''").
+		WithArgs("reg_1", "s3://b/v2/", []byte(`[{"name":"id","type":"VARCHAR"}]`), tableregister.FormatJSONLines, "", int64(12), "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE table_registrations SET location").
-		WithArgs("gone", "s3://b/v2/", []byte(`[]`), tableregister.FormatCSV).
+		WithArgs("gone", "s3://b/v2/", []byte(`[]`), tableregister.FormatCSV, "", int64(0), "").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	mock.ExpectExec("UPDATE table_registrations SET location").
-		WithArgs("reg_1", "s3://b/v3/", []byte(`[]`), tableregister.FormatCSV).
+		WithArgs("reg_1", "s3://b/v3/", []byte(`[]`), tableregister.FormatCSV, "b/k.parquet", int64(0), "").
 		WillReturnError(errors.New("connection reset"))
 
 	store := NewPostgresStore(db)
-	require.NoError(t, store.Relocate(context.Background(), "reg_1", "s3://b/v2/", tableregister.FormatJSONLines,
-		[]tableregister.Column{{Name: "id", Type: "VARCHAR"}}))
-	assert.ErrorIs(t, store.Relocate(context.Background(), "gone", "s3://b/v2/", "", nil), tableregister.ErrNotFound,
+	require.NoError(t, store.Relocate(context.Background(), "reg_1", tableregister.Registration{
+		Location: "s3://b/v2/",
+		Format:   tableregister.FormatJSONLines, Columns: []tableregister.Column{{Name: "id", Type: "VARCHAR"}},
+		Rows: 12,
+	}))
+	assert.ErrorIs(t, store.Relocate(context.Background(), "gone", tableregister.Registration{Location: "s3://b/v2/"}), tableregister.ErrNotFound,
 		"a move of a registration that is not there is reported, not swallowed")
-	assert.ErrorContains(t, store.Relocate(context.Background(), "reg_1", "s3://b/v3/", tableregister.FormatCSV, nil), "relocating registration")
+	assert.ErrorContains(t, store.Relocate(context.Background(), "reg_1", tableregister.Registration{
+		Location: "s3://b/v3/",
+		Format:   tableregister.FormatCSV, ConvertedKey: "b/k.parquet",
+	}), "relocating registration")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -145,6 +163,7 @@ func TestPostgresStore_ScansTheFollowState(t *testing.T) {
 
 	row := assetRow("reg_1", "asset_1", "analyst_keys")
 	row[11], row[12], row[13], row[15] = true, true, "the coordinator refused the statement", true
+	row[16], row[17], row[18] = true, true, "artifacts/u1/asset_1/_tables/reg_1/data.parquet"
 	mock.ExpectQuery("SELECT (.+) FROM table_registrations WHERE id").
 		WithArgs("reg_1").WillReturnRows(registrationRows(row))
 
@@ -154,6 +173,10 @@ func TestPostgresStore_ScansTheFollowState(t *testing.T) {
 	assert.True(t, got.Repair)
 	assert.Equal(t, "the coordinator refused the statement", got.FollowError)
 	assert.True(t, got.AllVarchar, "a JSON-lines registration made before typed columns keeps its rule")
+	assert.True(t, got.Headerless, "a CSV read with no header line is read so at every follow (#3146)")
+	assert.True(t, got.ColumnsGiven, "named columns are kept across versions (#3146)")
+	assert.Equal(t, "artifacts/u1/asset_1/_tables/reg_1/data.parquet", got.ConvertedKey,
+		"the converted file is known so it can be removed with the table (#3147)")
 }
 
 // TestPostgresStore_InsertNameCollision pins the race between the registrar's
@@ -443,6 +466,7 @@ func TestPostgresStore_ListReportsFailedReads(t *testing.T) {
 			WillReturnRows(registrationRows([]driver.Value{
 				"reg_1", tableregister.KindAsset, "asset_1", "scratch", "scratch", "uploads", "t",
 				"s3://b/d/", []byte("not json"), "alice@example.com", registeredAt, false, false, "", tableregister.FormatCSV, false,
+				false, false, "", int64(0), "", int64(0), int64(0), "", nil, "",
 			}))
 
 		_, _, err = NewPostgresStore(db).List(context.Background(), tableregister.Filter{AllConnections: true})
@@ -463,4 +487,62 @@ func TestListPredicate_FiltersBySourceAndPersona(t *testing.T) {
 	where, args = listPredicate(tableregister.Filter{AllConnections: true, Persona: "!!"})
 	assert.Empty(t, where, "a persona that slugs to nothing filters nothing")
 	assert.Empty(t, args)
+}
+
+// TestPostgresStore_Conversion: a claim makes a conversion the one the record
+// waits on, a report counts only for that one, and a conversion's state and
+// heartbeat are read back.
+func TestPostgresStore_Conversion(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close() //nolint:errcheck // test cleanup
+	ctx := context.Background()
+	store := NewPostgresStore(db)
+
+	mock.ExpectExec("UPDATE table_registrations SET conversion_state = 'converting', conversion_token = \\$2").
+		WithArgs("reg_1", "tok", int64(900)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE table_registrations SET conversion_state").
+		WithArgs("gone", "tok", int64(0)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("UPDATE table_registrations SET conversion_state").
+		WithArgs("reg_1", "tok", int64(0)).WillReturnError(errors.New("connection reset"))
+	require.NoError(t, store.ClaimConversion(ctx, "reg_1", "tok", 900))
+	require.ErrorIs(t, store.ClaimConversion(ctx, "gone", "tok", 0), tableregister.ErrNotFound)
+	require.ErrorContains(t, store.ClaimConversion(ctx, "reg_1", "tok", 0), "claiming the conversion")
+
+	report := tableregister.Conversion{State: tableregister.StateConverting, ReadBytes: 300, TotalBytes: 900, Token: "tok"}
+	mock.ExpectExec("WHERE id = \\$1 AND conversion_token = \\$2 AND conversion_state = 'converting'").
+		WithArgs("reg_1", "tok", tableregister.StateConverting, int64(300), int64(900), "").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE table_registrations SET conversion_state").
+		WithArgs("reg_1", "tok", tableregister.StateConverting, int64(300), int64(900), "").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("UPDATE table_registrations SET conversion_state").
+		WithArgs("reg_1", "tok", tableregister.StateConverting, int64(300), int64(900), "").
+		WillReturnError(errors.New("connection reset"))
+	mock.ExpectExec("UPDATE table_registrations SET conversion_state").
+		WithArgs("reg_1", "tok", tableregister.StateConverting, int64(300), int64(900), "").
+		WillReturnResult(sqlmock.NewErrorResult(errors.New("no count")))
+	ok, err := store.ReportConversion(ctx, "reg_1", report)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = store.ReportConversion(ctx, "reg_1", report)
+	require.NoError(t, err)
+	assert.False(t, ok, "a conversion another took the place of is no longer waited on")
+	_, err = store.ReportConversion(ctx, "reg_1", report)
+	require.ErrorContains(t, err, "reporting the conversion")
+	_, err = store.ReportConversion(ctx, "reg_1", report)
+	require.ErrorContains(t, err, "reporting the conversion")
+
+	at := registeredAt.Add(time.Minute)
+	row := assetRow("reg_1", "asset_1", "analyst_keys")
+	row[19], row[20], row[21], row[22], row[23], row[24], row[25] = int64(5), tableregister.StateConverting,
+		int64(300), int64(900), "", at, "tok"
+	mock.ExpectQuery("SELECT .* FROM table_registrations WHERE id").WithArgs("reg_1").
+		WillReturnRows(registrationRows(row))
+	got, err := store.Get(ctx, "reg_1")
+	require.NoError(t, err)
+	assert.Equal(t, tableregister.Conversion{State: tableregister.StateConverting, ReadBytes: 300, TotalBytes: 900, At: at, Token: "tok"},
+		got.Conversion)
+	assert.EqualValues(t, 5, got.Rows)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }

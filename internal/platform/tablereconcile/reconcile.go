@@ -112,7 +112,8 @@ func (c *Reconciler) Reconcile(ctx context.Context, connection string) (*Reconci
 		present[t.Name] = true
 	}
 	for _, r := range regs {
-		if !present[r.Table] && !truncated {
+		// A registration waiting on its first conversion has no table yet.
+		if !present[r.Table] && !truncated && r.Created() {
 			out.Missing = append(out.Missing, Missing{Registration: r, Provable: r.SourceKind != tableregister.KindWebhook})
 		}
 	}

@@ -44,6 +44,7 @@ stored file:
 manage_table action=register   reference=mcp:resource:... connection=scratch
 manage_table action=register   reference=mcp:resource:... connection=scratch follow=false
 manage_table action=register   reference=mcp:resource:... connection=scratch repair=true
+manage_table action=register   reference=mcp:resource:... connection=scratch header=false columns=["zip","city","state"]
 manage_table action=list       reference=mcp:asset:...
 manage_table action=unregister registration_id=...
 ```
@@ -61,6 +62,9 @@ rows until somebody registers it again. See
 adds: it saves a corrected version of a file that cannot be read as a table the
 way it is stored, and registers that. See
 [A CSV a query engine cannot read](#a-csv-a-query-engine-cannot-read).
+`header` and `columns` are how a CSV is read: the fourth call registers a file
+with no header line under three names. See
+[A CSV with no header line](#a-csv-with-no-header-line).
 
 A reference that names no file you may register - one that does not exist, one
 that was deleted, one belonging to somebody else - is answered the same way in
@@ -71,7 +75,7 @@ every case, so the tool cannot be used to find out which files exist.
 ```
 GET    /api/v1/table-connections
 GET    /api/v1/resources/{id}/tables
-POST   /api/v1/resources/{id}/tables       {"connection": "scratch", "table_name": "vendor_keys", "follow": true, "repair": false}
+POST   /api/v1/resources/{id}/tables       {"connection": "scratch", "table_name": "vendor_keys", "follow": true, "repair": false, "header": false, "columns": ["zip", "city", "state"]}
 DELETE /api/v1/resources/{id}/tables/{registrationID}
 GET    /api/v1/portal/assets/{id}/tables
 POST   /api/v1/portal/assets/{id}/tables
@@ -253,7 +257,7 @@ registration and shown as `format` wherever the registration is listed.
 | Column types | Every column `VARCHAR` | Inferred from every record (below) | The file's own (below) |
 | A line break inside a value | Refused unless `repair` is set, and repair joins the value's lines with single spaces | Carried exactly | Carried exactly |
 | A null | Reads back as an empty string | Reads back as NULL | Reads back as NULL |
-| What is read to register it | The whole file, within the read cap | The whole file, within the read cap | The footer only, by range, at any size |
+| What is read to register it | The whole file, within the read cap; past it, or gzipped, the file is converted (below) | The whole file, within the read cap | The footer only, by range, at any size |
 | Correction (`repair`) | Offered for the defects listed below | Never; a defect is refused by line number. `repair` is accepted and does nothing | Never; nothing to correct. `repair` is accepted and does nothing |
 
 JSON lines and Parquet are the formats for values that must come back exactly:
@@ -261,6 +265,73 @@ JSON lines and Parquet are the formats for values that must come back exactly:
 `format=jsonl` and `format=parquet`. A script can register the file it writes
 in the same call; see
 [From rows to a table a query can read](../scripts/running.md#from-rows-to-a-table-a-query-can-read).
+
+### A CSV with no header line
+
+A CSV's first line names its columns unless the registration says otherwise.
+`header` (default `true`) and `columns` say how it is read (#3146):
+
+| | `header` left out or `true` | `header: false` |
+|---|---|---|
+| The first line | The column names; not a row | A row |
+| `columns` left out | The header's names | `col1`, `col2`, ... |
+| `columns` given | Replace the header's names, in order | Name the columns, in order |
+
+`columns` names every column in order, one per field, each `name` or
+`name TYPE`. A type is one of `BOOLEAN`, `TINYINT`, `SMALLINT`, `INTEGER`,
+`BIGINT`, `REAL`, `DOUBLE`, `DECIMAL(p,s)`, `VARCHAR`, `DATE` or `TIMESTAMP`;
+without one a column is `VARCHAR`. A count that does not match the file's
+first line is refused, and so are two names one apart by case. A CSV table can
+only declare `VARCHAR`, so a typed column has the file
+[converted](#a-large-or-gzipped-csv) whatever its size.
+
+When `header` is left out and the first line looks like data -- its first
+value, or half its values, is a number, a date, a URL or an email address --
+the file is still registered with that line as its header, and the answer
+carries a warning in `warnings` (and in the portal, beside the new table)
+naming `header: false`. The warning never changes how the file is read. The
+choice is kept on the registration, so a following table reads every later
+version the same way.
+
+In the portal, *First line is a header* is the same choice; turned off, a
+*Column names* field takes the names, comma-separated.
+
+### A large or gzipped CSV
+
+A CSV over `table_registration_max_bytes` (100 MB by default), any `.csv.gz`,
+and any CSV given typed `columns` is converted to Parquet as it registers
+(#3147). The file is read a 4 MiB block at a time, decompressed when it is
+gzipped, and written a row group at a time into
+`<the file's directory>/_tables/<registration id>/data.parquet`, uploaded as it
+is written; nothing holds the whole file.
+
+The conversion runs in the background. Register answers at once with the
+registration's `state: converting`, the file's `total_bytes`, and a
+`conversion` sentence; the REST route answers `202 Accepted`. While it runs,
+`manage_table list`, a fetch of the file and the Tables panel report
+`read_bytes` of `total_bytes`, and the panel shows a progress bar and says the
+person can leave the page. When it finishes the table reads the copy, the
+registration answers `converted: true` and the `rows` it wrote, and the portal
+says *Read from a Parquet copy, rebuilt with each new version of the file.*
+
+- A conversion runs for at most 6 hours, and a replica runs at most 2 at once.
+- Registering the same file again cancels the conversion in flight and starts
+  a new one.
+- A conversion that stops reporting progress for 2 minutes, because its
+  replica restarted, reads as `failed` saying so; the panel offers
+  **Register again**. A conversion is never resumed.
+- A new version of a file that is followed shows the same progress while the
+  table keeps reading the previous version's copy.
+
+- The conversion reads at most `max_upload_bytes` of CSV, counted after
+  decompression; a file past it is refused naming the number.
+- A `.csv.gz` whose bytes are not gzip is refused.
+- A line with the wrong number of fields, or a value its typed column cannot
+  hold, is refused by its line number, and no copy is left behind.
+- A table that follows the file converts each new version into that version's
+  own directory and removes the copy it read before. A version small enough to
+  read whole, with no typed columns, is read in place again.
+- Unregistering the table, or deleting the file, removes the copy.
 
 ### JSON lines
 

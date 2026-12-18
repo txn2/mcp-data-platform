@@ -360,8 +360,9 @@ func (s *Service) RemoveEnvironment(ctx context.Context, actor application.Actor
 }
 
 // SetEnvironmentRules changes who may release into env and whether it runs
-// released versions alone (#2938). Where only people release, an agent
-// loosens neither.
+// released versions alone (#2938), and moves env off a shared schema onto
+// one of its own (#3151). Where only people release, an agent loosens
+// neither.
 func (s *Service) SetEnvironmentRules(ctx context.Context, actor application.Actor, ref, env string, r application.EnvironmentRules) (*application.Application, error) {
 	if !actor.Admin {
 		return nil, errEnvNeedsAdmin
@@ -381,21 +382,46 @@ func (s *Service) SetEnvironmentRules(ctx context.Context, actor application.Act
 	if err != nil {
 		return nil, err
 	}
+	// A rule an agent may not loosen is refused before a move, so a call is
+	// done whole or not at all.
 	if loosens(e, r) {
 		if err := approved(actor, a, e); err != nil {
 			return nil, err
 		}
 	}
-	if err := store.SetEnvironmentRules(ctx, a.ID, env, r, actor.Email); err != nil {
-		return nil, err //nolint:wrapcheck // read by identity
+	if err := s.applyRules(ctx, actor, store, ruleChange{app: a, env: env, rules: r}); err != nil {
+		return nil, err
 	}
 	return s.Find(ctx, a.ID)
 }
 
+// ruleChange is the rules one call sets on one environment of an application.
+type ruleChange struct {
+	app   *application.Application
+	env   string
+	rules application.EnvironmentRules
+}
+
+// applyRules moves c.env onto its own schema when asked, then records c.rules.
+func (s *Service) applyRules(ctx context.Context, actor application.Actor, store application.EnvironmentStore, c ruleChange) error {
+	if c.rules.OwnSchema != nil {
+		if err := s.moveToOwnSchema(ctx, actor, store, c.app, c.env); err != nil {
+			return err
+		}
+	}
+	if c.rules.WhoMayRelease == nil && c.rules.ReleasedOnly == nil {
+		return nil
+	}
+	return store.SetEnvironmentRules(ctx, c.app.ID, c.env, c.rules, actor.Email) //nolint:wrapcheck // read by identity
+}
+
 // checkRules refuses rules that set nothing, or a choice there is not.
 func checkRules(r application.EnvironmentRules) error {
-	if r.WhoMayRelease == nil && r.ReleasedOnly == nil {
-		return refused("name who_may_release (anyone or people), released_only (true or false), or both")
+	if r.WhoMayRelease == nil && r.ReleasedOnly == nil && r.OwnSchema == nil {
+		return refused("name who_may_release (anyone or people), released_only (true or false), own_schema (true), or several")
+	}
+	if r.OwnSchema != nil && !*r.OwnSchema {
+		return refused("own_schema is true or left out: an environment is moved onto a schema of its own, never back onto a shared one")
 	}
 	if r.WhoMayRelease != nil {
 		if err := releasepolicy.Check(*r.WhoMayRelease); err != nil {

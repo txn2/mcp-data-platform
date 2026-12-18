@@ -41,6 +41,8 @@ export function SiteAccessTab({ site }: { site: Site }) {
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const managers = data.grants.filter((g) => g.level === "manage");
   const shares = data.grants.filter((g) => g.level === "view");
+  // The granted addresses no one has signed in at yet (#3139).
+  const waiting = new Set(data.not_signed_in ?? []);
   return (
     <>
       <Failure text={failure} />
@@ -80,7 +82,10 @@ export function SiteAccessTab({ site }: { site: Site }) {
                 </TableRow>
                 {managers.map((g) => (
                   <TableRow key={g.email}>
-                    <TableCell className="break-all font-medium">{g.email}</TableCell>
+                    <TableCell className="break-all">
+                      <div className="font-medium">{g.email}</div>
+                      {waiting.has(g.email) && <div className="text-xs text-muted-foreground">{NOT_SIGNED_IN}</div>}
+                    </TableCell>
                     <TableCell>
                       <Badge variant="muted">Can manage</Badge>
                     </TableCell>
@@ -108,6 +113,7 @@ export function SiteAccessTab({ site }: { site: Site }) {
       <SharedWith
         site={site}
         shares={shares}
+        waiting={waiting}
         teamShares={teamShares}
         onShare={() => setSharing("people")}
         onChange={setChanging}
@@ -160,6 +166,7 @@ function EnvBadges({ envs }: { envs: string[] }) {
 function SharedWith({
   site,
   shares,
+  waiting,
   teamShares,
   onShare,
   onChange,
@@ -169,6 +176,7 @@ function SharedWith({
 }: {
   site: Site;
   shares: SiteGrant[];
+  waiting: Set<string>;
   teamShares: TeamGrant[];
   onShare: () => void;
   onChange: (g: SiteGrant) => void;
@@ -218,7 +226,7 @@ function SharedWith({
                   <TeamGrantRow key={g.project_id} grant={g} envCell canRemove onRemove={() => onRemoveTeam(g)} />
                 ))}
                 {shares.map((g) => (
-                  <ShareRow key={grantName(g)} grant={g} onChange={() => onChange(g)} onRemove={() => onRemove(g.persona ? { persona: g.persona } : { email: g.email })} />
+                  <ShareRow key={grantName(g)} grant={g} waiting={!!g.email && waiting.has(g.email)} onChange={() => onChange(g)} onRemove={() => onRemove(g.persona ? { persona: g.persona } : { email: g.email })} />
                 ))}
                 {internal.length > 0 && (
                   <TableRow>
@@ -265,13 +273,16 @@ function Who({ icon, name, kind, external }: { icon: "person" | "persona" | "int
   );
 }
 
-function ShareRow({ grant: g, onChange, onRemove }: { grant: SiteGrant; onChange: () => void; onRemove: () => void }) {
+/** What a person's row says under an address no one has signed in at yet (#3139). */
+export const NOT_SIGNED_IN = "Not signed in yet";
+
+function ShareRow({ grant: g, waiting, onChange, onRemove }: { grant: SiteGrant; waiting: boolean; onChange: () => void; onRemove: () => void }) {
   const { data } = useDirectoryUsers(g.email, !!g.email);
   const external = !!g.email && data?.users.some((u) => u.email.toLowerCase() === g.email && u.external);
   return (
     <TableRow>
       <TableCell>
-        <Who icon={g.persona ? "persona" : "person"} name={grantName(g)} kind={g.persona ? "Persona" : "Person"} external={external} />
+        <Who icon={g.persona ? "persona" : "person"} name={grantName(g)} kind={g.persona ? "Persona" : waiting ? NOT_SIGNED_IN : "Person"} external={external} />
       </TableCell>
       <TableCell>
         <EnvBadges envs={g.environments} />

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -15,17 +16,33 @@ import (
 )
 
 // fakeExtractor records the request it was handed and answers what the test
-// set.
+// set. A background job extracts on its own goroutine while the test may call
+// again, so the record is taken under mu.
 type fakeExtractor struct {
-	got    ArchiveExtraction
-	claims resource.Claims
-	out    *ExtractedArchive
-	err    error
+	mu      sync.Mutex
+	got     ArchiveExtraction
+	claims  resource.Claims
+	out     *ExtractedArchive
+	err     error
+	measure ArchiveMeasure
+	merr    error
+	// measured counts the measures asked for.
+	measured int
+}
+
+func (f *fakeExtractor) MeasureArchive(_ context.Context, req ArchiveExtraction, _ resource.Claims) (ArchiveMeasure, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = req
+	f.measured++
+	return f.measure, f.merr
 }
 
 func (f *fakeExtractor) ExtractArchive(
 	_ context.Context, req ArchiveExtraction, claims resource.Claims,
 ) (*ExtractedArchive, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.got, f.claims = req, claims
 	return f.out, f.err
 }

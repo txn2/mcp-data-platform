@@ -102,7 +102,7 @@ describe("Sites settings: DNS instructions (#3045)", () => {
     expect(await screen.findByText(/DNS instructions can be at most 4,000 characters/)).toBeInTheDocument();
     fireEvent.change(within(field).getByLabelText("DNS instructions"), { target: { value: TEXT } });
     fireEvent.click(within(field).getByRole("button", { name: "Preview" }));
-    expect(within(field).getByText("CNAME").tagName).toBe("STRONG");
+    expect((await within(field).findByText("CNAME")).tagName).toBe("STRONG");
     fireEvent.click(screen.getByRole("button", { name: /Save/ }));
     await waitFor(() => expect(sent.filter((r) => r.method === "PUT").pop()?.body).toMatchObject({ dns_instructions: TEXT }));
   });

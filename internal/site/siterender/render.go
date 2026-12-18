@@ -187,6 +187,9 @@ type run struct {
 	strays, templates []string
 	// unrendered are the outputs that still hold Liquid markup (#2977).
 	unrendered []Warning
+	// clashes are the for_each pages whose collection hides the pages'
+	// field of the same name (#3149).
+	clashes []Warning
 }
 
 // ReadTemplate gives the engine a template file of the tree.
@@ -390,11 +393,11 @@ func (r *run) expand(p *page) ([]instance, error) {
 	if source == "" {
 		return []instance{{page: p}}, nil
 	}
-	values, err := r.values(source)
+	values, err := r.values(p, source)
 	if err != nil {
 		return nil, err
 	}
-	whole := []string{sourceInput(source)}
+	whole := []string{r.sourceInput(source)}
 	if size := intOf(p.meta["per_page"]); size > 0 {
 		return paginate(p, values, size, whole), nil
 	}
@@ -407,8 +410,21 @@ func (r *run) expand(p *page) ([]instance, error) {
 
 func isTaxonomy(source string) bool { return source == fieldTags || source == fieldCategories }
 
-func sourceInput(source string) string {
-	if isTaxonomy(source) {
+// walksTaxonomy reports a for_each over the pages' tags or categories: a
+// collection of the same name wins over the taxonomy (#3149).
+func (r *run) walksTaxonomy(source string) bool {
+	return isTaxonomy(source) && !r.hasCollection(source)
+}
+
+// hasCollection reports a folder of records by that name, in the tree or
+// mounted as content.
+func (r *run) hasCollection(name string) bool {
+	_, ok := r.data[name]
+	return ok || r.isContent(name)
+}
+
+func (r *run) sourceInput(source string) string {
+	if r.walksTaxonomy(source) {
 		return inputPages
 	}
 	return inputData + source
@@ -458,9 +474,12 @@ func next(n, total int) any {
 }
 
 // values is what for_each walks: a taxonomy or a collection.
-func (r *run) values(source string) ([]any, error) {
-	if isTaxonomy(source) {
+func (r *run) values(p *page, source string) ([]any, error) {
+	if r.walksTaxonomy(source) {
 		return r.taxonomy(source), nil
+	}
+	if isTaxonomy(source) {
+		r.noteTaxonomyClash(p, source)
 	}
 	c, ok := r.data[source]
 	if !ok && r.opts.Content != nil {

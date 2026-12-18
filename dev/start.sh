@@ -48,6 +48,12 @@ trap cleanup EXIT INT TERM
 
 fail() {
   echo -e "${RED}FAIL: $1${NC}" >&2
+  # What the containers did during this start (#3134): a container that
+  # stopped names itself, its signal and its exit code here.
+  if [ -s "${DEV_EVENTS_LOG:-}" ]; then
+    echo "The container events of this start ($DEV_EVENTS_LOG), last 40:" >&2
+    tail -n 40 "$DEV_EVENTS_LOG" >&2
+  fi
   exit 1
 }
 
@@ -410,6 +416,16 @@ fi
 # ─── Start Docker services ──────────────────────────────────────────
 
 echo -e "${BOLD}Starting Docker services${NC}"
+# Record every container event of the project from here until the stack is
+# ready (#3134): SeaweedFS once stopped mid-start on a CI shard with nothing
+# in its own log saying why, and an event names the container, the signal
+# (kill) and the exit code (die). release-acceptance.sh points this into the
+# uploaded artifact.
+DEV_EVENTS_LOG="${DEV_EVENTS_LOG:-build/dev/docker-events.log}"
+mkdir -p "$(dirname "$DEV_EVENTS_LOG")"
+docker compose -f dev/docker-compose.yml events --json > "$DEV_EVENTS_LOG" 2>&1 &
+EVENTS_PID=$!
+PIDS+=("$EVENTS_PID")
 pull_images || fail "pulling the dev stack's images failed five times; see the lines above"
 # Bring up Postgres first so we can ensure auxiliary databases (keycloak)
 # exist before dependent services boot. The fixture init script handles
@@ -1567,6 +1583,8 @@ echo -e "  UI files  → Vite hot-reloads automatically"
 echo ""
 echo -e "  Scrolled away? Re-print the login any time with ${BOLD}make dev-info${NC}"
 echo ""
+# Ready: the start's events are kept in the file, and recording stops.
+kill "$EVENTS_PID" 2>/dev/null || true
 # The whole start's seconds, which runs with and without DEV_JVM_LAST are
 # compared by (#2857).
 echo -e "  Stack started in ${SECONDS}s${DEV_JVM_LAST:+ (DEV_JVM_LAST=1)}."

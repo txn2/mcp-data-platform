@@ -304,6 +304,8 @@ func (p *NativeCatalogProvider) datasetDoc(ctx context.Context, d *catalog.Datas
 		EntityURNs: []string{d.Reference},
 		References: sourceRefs(d),
 		Note:       retiredNote(retired),
+		// A registered table's source (#3140).
+		RegisteredOver: knowledgepage.ResourceRef(d.SchemaResourceID),
 	}
 	if a := content.QueryAvailability; a != nil && a.Available {
 		doc.Verifiable = &query.Verifiable{URN: d.Reference, QueryTable: a.QueryTable, Connection: a.Connection}

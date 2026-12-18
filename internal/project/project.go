@@ -131,6 +131,16 @@ type Project struct {
 	CreatedBy   string    `json:"created_by" example:"priya@example.com"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// PageOrder is the order a lead set for the knowledge pages linked to
+	// the project, by page id; empty lists them by title (#3145).
+	PageOrder []string `json:"page_order"`
+	// PinnedPage is the page a lead pinned to the top of the project's page
+	// list for every member, "" for none (#3145).
+	PinnedPage string `json:"pinned_page,omitempty"`
+	// PortalURL is where a person opens the project, on this deployment's
+	// portal (#3143): manage_project answers it; the portal's own routes
+	// leave it out.
+	PortalURL string `json:"portal_url,omitempty"`
 }
 
 // Member is one entry of a project's team: a person or a persona.

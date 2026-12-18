@@ -22,7 +22,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuthStore } from "@/stores/auth";
 import { envNameProblem } from "./envName";
 import { ConfirmPublic, MakeDomainPrivateDialog, MakeDomainPublicDialog } from "./SiteDomainAccess";
-import { DNSInstructions } from "./DNSInstructions";
+import { useSiteDNSFor } from "@/api/portal/hooks/siteDNS";
+import { useDebounced } from "@/lib/useDebounced";
+import { DNSInstructions, RowDNS, hostnameProblem, isHostname } from "./DNSInstructions";
 import { RoutingCell } from "./RoutingCell";
 import { CertificateCell, heldNote } from "./CertificateCell";
 import { DomainRoleChoice, RoleButtons, RoleCell, roleBody, type AddRole } from "./SiteDomainRole";
@@ -243,7 +245,8 @@ function DomainRow({
       </TableCell>
       {routed && <TableCell className="min-w-64">{d.routing && <RoutingCell routing={d.routing} onRetry={onRetry} retrying={retrying} retryError={retryError} />}</TableCell>}
       <TableCell className="min-w-56 max-md:min-w-0">
-        <DomainCertificate domain={d} canEdit={canEdit} check={check} />
+        <DomainCertificate domain={d} canEdit={canEdit} check={check} hint={canEdit && !site.domain_addresses?.length} />
+        <RowDNS guide={site.domain_dns?.[d.hostname]} />
       </TableCell>
       <TableCell className="max-md:hidden">
         <div>{when(d.created_at)}</div>
@@ -282,7 +285,8 @@ type CertificateCheckMutation = ReturnType<typeof useCheckDomainCertificate>;
 const PHONE_CARD = "max-md:mb-3 max-md:flex max-md:flex-col max-md:gap-1 max-md:rounded-md max-md:border max-md:p-3 max-md:[&>td]:whitespace-normal max-md:[&>td]:p-0";
 
 // DomainCertificate is a domain's certificate cell, with Check again for whoever can edit the site.
-function DomainCertificate({ domain: d, canEdit, check }: { domain: SiteDomain; canEdit: boolean; check: CertificateCheckMutation }) {
+function DomainCertificate({ domain: d, canEdit, check, hint }: { domain: SiteDomain; canEdit: boolean; check: CertificateCheckMutation; hint: boolean }) {
+  const isAdmin = useAuthStore((st) => st.isAdmin());
   const mine = check.variables === d.hostname;
   const answer = mine && check.data && !check.data.checked ? heldNote(check.data) : undefined;
   const failed = mine && check.error ? errorText(check.error, "The certificate could not be checked") : undefined;
@@ -293,6 +297,7 @@ function DomainCertificate({ domain: d, canEdit, check }: { domain: SiteDomain; 
       onCheck={canEdit ? () => check.mutate(d.hostname) : undefined}
       held={answer}
       error={failed}
+      addressesHint={hint && isAdmin}
     />
   );
 }
@@ -328,6 +333,8 @@ function useAddDomainForm(site: Site, onClose: () => void) {
   const [after, setAfter] = useState(choices[0] ?? "");
   const gated = !creating && !!site.environments.find((e) => e.name === choice)?.requires_approval;
   const host = hostname.trim();
+  const typed = useDebounced(host, 300);
+  const filled = useSiteDNSFor(site.name, typed, !!site.dns_instructions && isHostname(typed)).data;
   const submit = (reason?: string) => {
     setFailure(null);
     const place = creating && choices.length > 1 ? { after } : {};
@@ -338,6 +345,9 @@ function useAddDomainForm(site: Site, onClose: () => void) {
     add, existing, hostname, setHostname, choice, setChoice, name, setName, isPublic, setPublic, confirming, setConfirming, role, setRole,
     failure, creating, environment, choices, after, setAfter, asks: gated && !isAdmin, host, submit,
     problem: creating ? envNameProblem(site.name, environment) : "",
+    hostError: hostnameProblem(typed),
+    // The instructions filled in for the hostname once it is one; the plain-words text until then.
+    dns: isHostname(typed) && typed === host ? filled : undefined,
   };
 }
 
@@ -359,7 +369,8 @@ export function AddDomainDialog({ site, onClose }: { site: Site; onClose: () => 
           <Refused failure={failure} />
           <div className="space-y-1">
             <Label htmlFor="domain-host">Domain</Label>
-            <Input id="domain-host" placeholder="www.example.com" value={hostname} onChange={(e) => setHostname(e.target.value)} autoFocus />
+            <Input id="domain-host" placeholder="www.example.com" value={hostname} onChange={(e) => setHostname(e.target.value)} autoFocus aria-invalid={!!f.hostError} />
+            {f.hostError && <p className="text-xs text-destructive">{f.hostError}</p>}
             <p className="text-xs text-muted-foreground">Not the portal's own hostname or anything under the pages domain. A domain beside the portal (portal.example.com, site.example.com) is fine.</p>
           </div>
           <div className="space-y-1">
@@ -384,7 +395,7 @@ export function AddDomainDialog({ site, onClose }: { site: Site; onClose: () => 
           )}
           <DomainRoleChoice site={site} environment={creating ? "" : environment} role={f.role} onRole={f.setRole} />
           <DomainAccessChoice site={site} hostname={host || "this domain"} environment={environment} isPublic={isPublic} onPublic={setPublic} gated={f.asks} />
-          <DNSInstructions text={site.dns_instructions} />
+          <DNSInstructions text={site.dns_instructions} guide={f.dns} />
           <p className="text-xs text-muted-foreground">{DOMAIN_NOTE}</p>
         </div>
         <DialogFooter>

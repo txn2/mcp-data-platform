@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
-import type { Certificate } from "@/api/portal/hooks/siteDomainTypes";
+import type { Certificate, DNSGuide } from "@/api/portal/hooks/siteDomainTypes";
 
 // The administrators' side of Sites (#2559): every site address and domain on
 // the deployment, which a system administrator adds ingress rules for, and the
@@ -26,6 +26,10 @@ export interface DeploymentAddresses {
   addresses: DeploymentAddress[];
   /** Which DNS record a domain needs, in Markdown (#3045); absent when none is saved. */
   dns_instructions?: string;
+  /** The instructions filled in for each domain whose certificate is not issued yet (#3136). */
+  domain_dns?: Record<string, DNSGuide>;
+  /** The Domain addresses saved (#3137); [] when none are. */
+  domain_addresses?: string[];
 }
 
 export interface SiteSettings {
@@ -48,6 +52,8 @@ export interface SiteSettings {
   traffic_hour_days?: number;
   /** The private ranges an application's own identity provider may be on (#2878). */
   identity_private_cidrs?: string[];
+  /** The IPv4 and IPv6 addresses site domains point at (#3137); [] clears them. */
+  domain_addresses?: string[];
   updated_by?: string;
   updated_at?: string;
 }
@@ -134,5 +140,22 @@ export function useSiteRetention() {
   return useQuery({
     queryKey: ["admin", "sites", "retention"],
     queryFn: () => apiFetch<SiteRetention>("/sites/retention"),
+  });
+}
+
+/** What DNS instructions are filled in for a hostname (#3136): the saved text, or the text and addresses given before a save. */
+export interface DNSPreviewBody {
+  hostname: string;
+  text?: string;
+  domain_addresses?: string[];
+}
+
+export function useDNSPreview(body: DNSPreviewBody, enabled = true) {
+  return useQuery({
+    queryKey: ["admin", "sites", "dns-preview", body],
+    queryFn: () => apiFetch<DNSGuide>("/sites/dns-instructions", { method: "POST", body: JSON.stringify(body) }),
+    enabled,
+    placeholderData: (prev) => prev,
+    staleTime: 30_000,
   });
 }

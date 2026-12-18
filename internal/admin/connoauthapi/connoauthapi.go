@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
+	"github.com/txn2/mcp-data-platform/pkg/ratelimit"
 	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
 )
 
@@ -98,6 +99,10 @@ type Config struct {
 	// (portal.public_base_url). An authorization-code flow's redirect_uri is
 	// built on it when set (#2466); empty builds it from the request.
 	PublicBaseURL string
+	// ClientIPs reads the address a request came from (#3135): X-Forwarded-For
+	// only from a trusted proxy (server.trusted_proxies), its right-most
+	// untrusted entry. nil reads the direct peer, the safe default.
+	ClientIPs *ratelimit.Resolver
 }
 
 // RevocationClearer forgets a connection's open revocation. Satisfied by the
@@ -125,6 +130,9 @@ type handler struct {
 func Register(mux, publicMux *http.ServeMux, cfg Config) {
 	if !cfg.Mutable || cfg.Connections == nil {
 		return
+	}
+	if cfg.ClientIPs == nil {
+		cfg.ClientIPs, _ = ratelimit.NewResolver(nil)
 	}
 	h := &handler{cfg: cfg}
 	if cfg.Tokens != nil && len(cfg.Kinds) > 0 {

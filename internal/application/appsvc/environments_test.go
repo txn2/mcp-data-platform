@@ -91,6 +91,21 @@ func (m *memStore) SetEnvironmentRules(_ context.Context, id, name string, r app
 	return nil
 }
 
+func (m *memStore) SetEnvironmentSchema(_ context.Context, id, name string, held application.HeldSchema, _ string) error {
+	e, _, ok := m.apps[id].EnvironmentNamed(name)
+	if !ok {
+		return application.ErrNotFound
+	}
+	if m.failEnvSchema != nil {
+		return m.failEnvSchema
+	}
+	e.Schema = held.Schema
+	m.runRoles[id+"/"+held.Schema] = application.RunRole{
+		ApplicationID: id, Connection: held.Connection, Schema: held.Schema, Role: held.Role, SealedPassword: held.SealedPassword,
+	}
+	return nil
+}
+
 func (m *memStore) Variables(_ context.Context, id string) ([]application.Variable, error) {
 	return slices.Clone(m.vars[id]), nil
 }

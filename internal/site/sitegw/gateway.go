@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +31,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/sitefingerprint"
 	"github.com/txn2/mcp-data-platform/internal/site/sitelimit"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
@@ -460,83 +460,38 @@ func (g *Gateway) serveSite(w http.ResponseWriter, r *http.Request, route *site.
 
 func (g *Gateway) answer(w http.ResponseWriter, r *http.Request, route *site.Route, m *manifest, viewer *epform.Viewer) {
 	p := path.Clean(pathSep + r.URL.Path)
-	if g.hiddenMap(r, route, p, viewer) {
-		g.answerNotFound(w, r, route, m)
+	dir := strings.HasSuffix(r.URL.Path, pathSep)
+	failed := func(err error) { reqlog.Failed(r, "sites: reading a site's media failed", err) }
+	d, err := g.decide(r.Context(), route, m, pathAsk{path: p, dir: dir, hidden: g.hiddenMap(r, route, p, viewer)}, failed)
+	if err != nil {
+		g.unreadable(w, r, err)
 		return
 	}
-	if f, ok := g.fileAt(r, route, m, p); ok {
-		g.serveFile(w, r, route, f, http.StatusOK)
-		return
-	}
-	if g.serveMedia(w, r, route, p) || g.redirect(w, r, route, m, p) {
-		return
-	}
-	if p != pathSep && !strings.HasSuffix(r.URL.Path, pathSep) {
-		if _, ok := m.files[strings.TrimPrefix(p, pathSep)+pathSep+indexFile]; ok {
-			// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
-			http.Redirect(w, r, p+pathSep, http.StatusMovedPermanently) // #nosec G710 -- p is a path.Clean'd absolute path, and only a directory the manifest holds reaches this
+	if d.kind == decideMedia {
+		if g.serveMediaFile(w, r, route, d.media) {
 			return
 		}
+		d = afterMedia(route, m, p, dir) // unread, nothing written: on to redirects and not found
 	}
-	g.answerNotFound(w, r, route, m)
+	g.serveDecision(w, r, route, d)
 }
 
-// fileAt is the file a path names in the release, or a chunk from a release
-// before it (#2778).
-func (g *Gateway) fileAt(r *http.Request, route *site.Route, m *manifest, p string) (site.File, bool) {
-	if f, ok := m.resolve(p, strings.HasSuffix(r.URL.Path, pathSep)); ok {
-		return f, true
-	}
-	return g.earlierChunk(r.Context(), route, p)
-}
-
-// redirect answers a path a redirect rule matches, reporting whether one did.
-func (g *Gateway) redirect(w http.ResponseWriter, r *http.Request, route *site.Route, m *manifest, p string) bool {
-	target, status, ok := site.MatchRedirect(route.Release.Redirects, p)
-	if !ok {
-		return false
-	}
-	if status == http.StatusOK {
-		// A rewrite answers in place with the file the rule names, or falls
-		// through to the not-found answer when the release has none.
-		if !g.rewrite(w, r, route, m, target) {
-			g.answerNotFound(w, r, route, m)
+// serveDecision writes what decide decided for r.
+func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, route *site.Route, d decision) {
+	switch d.kind {
+	case decideFile:
+		g.serveFile(w, r, route, d.file, d.status)
+	case decideRedirect:
+		target := d.target
+		if r.URL.RawQuery != "" && !strings.Contains(target, "?") {
+			target += "?" + r.URL.RawQuery
 		}
-		return true
+		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+		http.Redirect(w, r, target, d.status) // #nosec G710 -- the target is a validated rule of this release's redirect map, or a path.Clean'd absolute path of a directory the manifest holds
+	default:
+		w.Header().Set(hdrType, plainText)
+		http.Error(w, "not found", http.StatusNotFound)
 	}
-	if r.URL.RawQuery != "" && !strings.Contains(target, "?") {
-		target += "?" + r.URL.RawQuery
-	}
-	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
-	http.Redirect(w, r, target, status) // #nosec G710 -- the target comes from this release's validated redirect rules
-	return true
-}
-
-// rewrite answers r with the release file target names, in place and with
-// 200, and reports whether the release holds one. The target's query string
-// is not a file's.
-func (g *Gateway) rewrite(w http.ResponseWriter, r *http.Request, route *site.Route, m *manifest, target string) bool {
-	name, _, _ := strings.Cut(target, "?")
-	f, ok := m.resolve(path.Clean(name), strings.HasSuffix(name, pathSep))
-	if ok {
-		g.serveFile(w, r, route, f, http.StatusOK)
-	}
-	return ok
-}
-
-// answerNotFound is the release's 404 page, or a plain not found.
-func (g *Gateway) answerNotFound(w http.ResponseWriter, r *http.Request, route *site.Route, m *manifest) {
-	if f, ok := m.files[notFound]; ok {
-		g.serveFile(w, r, route, f, http.StatusNotFound)
-		return
-	}
-	w.Header().Set(hdrType, plainText)
-	http.Error(w, "not found", http.StatusNotFound)
-}
-
-// resolve is the file a path names.
-func (m *manifest) resolve(p string, dir bool) (site.File, bool) {
-	return site.ResolvePath(m.files, p, dir)
 }
 
 // encoding is the stored form to send for the request's Accept-Encoding: "br",
@@ -603,7 +558,7 @@ func (g *Gateway) serveFile(w http.ResponseWriter, r *http.Request, route *site.
 	}
 	h.Set("ETag", `"`+f.SHA256+suffix(enc)+`"`)
 	chunk := strings.HasPrefix(pathSep+f.Path, chunkPrefix) && !strings.HasSuffix(f.Path, ".map")
-	h.Set(hdrCache, cacheFor(route, chunk || fingerprinted(path.Base(f.Path))))
+	h.Set(hdrCache, cacheFor(route, chunk || sitefingerprint.Has(path.Base(f.Path))))
 	content, err := g.open(r.Context(), route.SiteID, cacheKey, key, sizeOf(f, enc))
 	if err != nil {
 		g.unreadable(w, r, err)
@@ -739,61 +694,4 @@ func (g *Gateway) bytesFrom(ctx context.Context, from wholeReader, obj object, c
 type fetched struct {
 	body []byte
 	held bool
-}
-
-// minHashLen is the shortest name segment read as a content hash.
-const minHashLen = 8
-
-// fingerprinted reports whether a file's name carries a content hash, which is
-// what makes it safe to cache forever. A page never is: its address is what
-// people keep. A segment is a hash when it is hex with letters and digits
-// (site.3f2a9c1b.css), or mixes cases and digits (index-D1a2B3c4.js); a word
-// with a number in it or a date is not.
-func fingerprinted(base string) bool {
-	ext := path.Ext(base)
-	if ext == ".html" || ext == ".htm" {
-		return false
-	}
-	stem := strings.TrimSuffix(base, ext)
-	return slices.ContainsFunc(strings.FieldsFunc(stem, func(r rune) bool { return r == '.' || r == '-' }), hashSegment)
-}
-
-func hashSegment(s string) bool {
-	if len(s) < minHashLen {
-		return false
-	}
-	var seen hashRunes
-	for _, r := range s {
-		if !seen.add(r) {
-			return false
-		}
-	}
-	return seen.hashLike()
-}
-
-// hashRunes is which kinds of rune a name segment has held so far.
-type hashRunes struct {
-	digit, lower, upper, nonHex bool
-}
-
-// add records r, false for a rune no hash segment holds.
-func (h *hashRunes) add(r rune) bool {
-	switch {
-	case r >= '0' && r <= '9':
-		h.digit = true
-	case r >= 'a' && r <= 'z':
-		h.lower = true
-		h.nonHex = h.nonHex || r > 'f'
-	case r >= 'A' && r <= 'Z':
-		h.upper = true
-	case r != '_':
-		return false
-	}
-	return true
-}
-
-// hashLike is the shape a hash has: hex with letters and digits, or digits
-// with mixed case letters.
-func (h *hashRunes) hashLike() bool {
-	return h.digit && ((h.lower && !h.upper && !h.nonHex) || (h.lower && h.upper))
 }

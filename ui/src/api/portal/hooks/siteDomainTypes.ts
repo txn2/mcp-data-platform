@@ -41,7 +41,10 @@ export interface Certificate {
   last_error?: string;
   /** The addresses the name resolved to. */
   addresses: string[];
-  /** The platform's own addresses, present only when the name resolves elsewhere. */
+  /**
+   * The Domain addresses an administrator saved (#3137), present only on a
+   * certificate not served or expired whose name resolves to none of them.
+   */
   expected?: string[];
   checked_at: string;
 }
@@ -55,6 +58,16 @@ export interface CertificateCheck {
 }
 
 export type DomainMode = "serve" | "redirect";
+
+/**
+ * DNS instructions filled in for one hostname (#3136): the administrator's
+ * text with its placeholders filled, and the prompt for a DNS provider's
+ * assistant, absent until the hostname is valid. Both absent with none saved.
+ */
+export interface DNSGuide {
+  dns_instructions?: string;
+  dns_prompt?: string;
+}
 
 /** What adding a domain or changing its access did: done, or waiting on Approvals. */
 export interface DomainResult extends SiteDomain {

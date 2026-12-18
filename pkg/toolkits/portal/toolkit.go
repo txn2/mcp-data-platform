@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/exporttrunc"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
@@ -436,6 +437,10 @@ type Config struct {
 	// whose people an editor share holds to viewer, as in the portal (#2092,
 	// #2975). Nil treats no one as external.
 	ExternalRoles func(roles []string) bool
+
+	// Background is the runner a long extract runs on (#3141), read when a
+	// call needs it. Nil, or one answering nil, runs every extract in its call.
+	Background func() exportasync.Runner
 }
 
 // DirectoryReader looks people up in the known-users directory. The share
@@ -526,6 +531,7 @@ type Toolkit struct {
 	resourceExtractor ResourceExtractor
 	// prefixExtractor writes a bucket prefix out as managed resources (#2593).
 	prefixExtractor PrefixExtractor
+	background      func() exportasync.Runner
 
 	semanticProvider semantic.Provider
 	queryProvider    query.Provider
@@ -568,6 +574,7 @@ func New(cfg Config) *Toolkit {
 		sharingAllowed:    cfg.SharingAllowed,
 		historyAllowed:    cfg.HistoryAllowed,
 		externalRoles:     cfg.ExternalRoles,
+		background:        cfg.Background,
 	}
 	tk.actions = tk.buildActions()
 	tk.feedbackActions = tk.buildFeedbackActions()
@@ -728,7 +735,7 @@ const manageResourceToolDescription = "Manages files in the managed resource lib
 	"'copy' files a copy of a stored file in another folder or library, inside the platform and at any size, and " +
 	"'move' refiles it there keeping its id, history and references; the answer says when a site serves that folder. " +
 	"Both take several files with references, or filenames in a folder, up to 500, and list applied and skipped. " +
-	"'download_link' with references, filenames or a folder hands back one link to a zip of them, up to 1,000. " +
+	"'download_link' with references or filenames (up to 1,000) or a whole folder (any count, bounded by size) hands back one link to a zip of them. " +
 	"'create' files new content and reports the mcp:// uri to hand to save_asset's 'references' argument, " +
 	"plus the mcp:resource:<id> reference every other tool takes. Pass if_exists=replace to make the call " +
 	"idempotent: it records the next version of whatever is already at that path instead of refusing, so " +
@@ -744,6 +751,9 @@ const manageResourceToolDescription = "Manages files in the managed resource lib
 	"every asset referencing it serves the new content without being re-saved and every citation and prompt " +
 	"attachment pointing at it keeps resolving. The replacement is recorded in the file's version history " +
 	"with you as its author and the version before it stays restorable. " +
+	"To change part of a text file (a script's source, a CSV, a page), edit it in place with manage_asset " +
+	"patch by its mcp:resource:<id> reference, sending only the anchored edits, and read it with manage_asset " +
+	"locate and get_content; resend the whole file with replace_content only when most of it changes. " +
 	"Pass the file as text in 'content', or base64-encoded in 'content_base64' for a binary file such as an " +
 	"image or a PDF. 'content_type' is required for create and is not detected for you: SVG, HTML, JSX and " +
 	"Markdown all read as plain text to a byte sniffer. A replacement keeps the type the resource already " +

@@ -2,6 +2,7 @@ package pglint
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -228,4 +229,25 @@ func TestLintSecurity_FromCurrentIsPinned(t *testing.T) {
 	if !slices.Contains(rulesOf(unpinned), ruleDefinerSearchPath) {
 		t.Errorf("a definer with no SET search_path was not reported: %v", rulesOf(unpinned))
 	}
+}
+
+// The definer warning's safe form saves when written as given: the revoke
+// alone, which names no role the review refuses, and no grant (#3142).
+func TestLintSecurity_DefinerSafeFormSavesAsGiven(t *testing.T) {
+	up := "CREATE FUNCTION close_order(id bigint) RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path FROM CURRENT AS $$SELECT id$$"
+	got, _ := Lint(up, target17)
+	var safe string
+	for _, f := range got {
+		if f.Rule == ruleDefinerPublic {
+			safe = f.Safe
+		}
+	}
+	require.NotEmpty(t, safe)
+	assert.NotContains(t, safe, "GRANT", "the advice asks for no grant the review refuses")
+	assert.Contains(t, safe, "run role EXECUTE")
+	statement, _, ok := strings.Cut(safe, " in the same migration")
+	require.True(t, ok, safe)
+	assert.Equal(t, "REVOKE EXECUTE ON FUNCTION close_order FROM PUBLIC", statement)
+	after, _ := Lint(up+";\n"+statement, target17)
+	assert.Empty(t, after, "the safe form leaves no finding, refusal or warning")
 }

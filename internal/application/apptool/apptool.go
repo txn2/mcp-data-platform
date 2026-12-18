@@ -105,6 +105,9 @@ type Input struct {
 	// whether it runs only what its release holds (#2938).
 	WhoMayRelease string `json:"who_may_release,omitempty"`
 	ReleasedOnly  *bool  `json:"released_only,omitempty"`
+	// OwnSchema moves an environment sharing its schema onto one of its own
+	// (#3151).
+	OwnSchema *bool `json:"own_schema,omitempty"`
 	// Variable and Value are set_variable's NAME=value.
 	Variable string `json:"variable,omitempty"`
 	Value    string `json:"value,omitempty"`
@@ -260,6 +263,7 @@ func baseSchema() map[string]any {
 			"after":           str("add_environment: the environment the new one follows; omitted puts it first. It cannot follow the last."),
 			releasepolicy.Key: map[string]any{keyType: typString, keyEnum: releasepolicy.Choices(), keyDesc: "add_environment (anyone when omitted), set_environment: " + releasepolicy.Description},
 			"released_only":   map[string]any{keyType: typBool, keyDesc: "add_environment, set_environment: only the script versions its release holds run there, on a schedule, at an endpoint or by hand. An agent does not turn it off where who_may_release is people."},
+			"own_schema":      map[string]any{keyType: typBool, keyDesc: "set_environment (true): move an environment that shares its schema onto <schema>_<env> of its own, built from the migrations with no rows; the rows stay with the last environment, which never moves. Refused while a job of the environment runs."},
 			keyVariable:       str("set_variable, delete_variable: the variable's NAME (uppercase letters, digits and underscores)."),
 			"value":           str("set_variable: the value, plain text up to 8 KiB; {{secret:<name>}} references a stored secret."),
 			"release":         num("export: the release to export; the current release when omitted."),

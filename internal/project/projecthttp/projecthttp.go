@@ -73,6 +73,7 @@ func (a *API) Register(mux *http.ServeMux, wrap, adminWrap func(http.Handler) ht
 	route("GET "+base+"/{id}/knowledge", a.knowledge)
 	route("POST "+base+"/{id}/knowledge", a.addPage)
 	route("GET "+base+"/{id}/knowledge/{page}", a.readPage)
+	route("PUT "+base+"/{id}/page-arrangement", a.arrangePages)
 	route("GET /api/v1/portal/project-fields", a.fields)
 	route("GET /api/v1/portal/item-projects", a.projectsOf)
 	route("GET /api/v1/portal/project-counts", a.counts)

@@ -247,6 +247,9 @@ type Hit struct {
 	// not failed. Nil for a source with no file behind it, a file nobody
 	// registered, and one whose every registration carries a follow error.
 	Table *HitTable `json:"table,omitempty"`
+	// PortalURL is where a person opens what the hit names on this
+	// deployment's portal (#3143), for a source that knows it.
+	PortalURL string `json:"portal_url,omitempty"`
 }
 
 // HitTable is one registration over a file, projected for the caller who wants
@@ -293,6 +296,13 @@ type HitTable struct {
 	// Format is the reader the table is declared with: csv, jsonl for a
 	// JSON-lines file, whose values come back exactly (#1820), or parquet.
 	Format string `json:"format,omitempty"`
+	// State is where a conversion of the file to Parquet stands (#3147):
+	// "converting" while one runs, "failed" when it stopped, empty when the
+	// table reads what it says. Conversion says how far it is and when the
+	// table is there, or why it failed. A registration converting for the
+	// first time has no table to query yet.
+	State      string `json:"state,omitempty"`
+	Conversion string `json:"conversion,omitempty"`
 }
 
 // HitColumn is one column of a registered table, with its declared type.

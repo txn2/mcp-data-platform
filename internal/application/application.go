@@ -194,9 +194,12 @@ func VariablesFor(vars []Variable, env string) map[string]string {
 
 // EnvironmentRules is a change to who may release into an environment and
 // whether it runs released versions alone (#2938); a nil field is left alone.
+// OwnSchema true moves an environment that shares its schema onto one of its
+// own (#3151); the store never reads it.
 type EnvironmentRules struct {
 	WhoMayRelease *string `json:"who_may_release,omitempty" enums:"anyone,people"`
 	ReleasedOnly  *bool   `json:"released_only,omitempty"`
+	OwnSchema     *bool   `json:"own_schema,omitempty"`
 }
 
 // EnvironmentStore keeps an application's environments and variables
@@ -213,6 +216,9 @@ type EnvironmentStore interface {
 	SetEnvironmentRelease(ctx context.Context, applicationID string, m Move) error
 	// SetEnvironmentRules changes who may release into it and what it runs.
 	SetEnvironmentRules(ctx context.Context, applicationID, name string, r EnvironmentRules, by string) error
+	// SetEnvironmentSchema makes the environment run in held's schema and
+	// stores held's run role (#3151).
+	SetEnvironmentSchema(ctx context.Context, applicationID, name string, held HeldSchema, by string) error
 	Variables(ctx context.Context, applicationID string) ([]Variable, error)
 	SetVariable(ctx context.Context, applicationID string, v Variable) error
 	DeleteVariable(ctx context.Context, applicationID, environment, name string) error

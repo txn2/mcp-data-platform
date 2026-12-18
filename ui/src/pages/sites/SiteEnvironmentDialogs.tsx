@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/stores/auth";
 import { CaptureDialog } from "./SiteCapture";
+import { CheckPathsDialog } from "./SiteCheckPaths";
 import { EnvironmentFolders, FoldersWaiting, SharedCaching } from "./SiteEnvironmentFolders";
 import { folderSaves, ownFoldersOf } from "./siteFolders";
 import { AddDomainDialog } from "./SiteDomains";
@@ -32,7 +33,7 @@ import { JobDialog } from "./SitePublishJob";
 import { ShareDialog } from "./SiteShare";
 import { bareAddress, errorText, orderedEnvironments } from "./siteFormat";
 
-type EnvKind = "capture" | "promote" | "rollback" | "share" | "settings" | "move" | "offline" | "redirect" | "rename" | "remove";
+type EnvKind = "capture" | "check" | "promote" | "rollback" | "share" | "settings" | "move" | "offline" | "redirect" | "rename" | "remove";
 
 export type EnvDialog =
   | { kind: EnvKind; env: SiteEnvironment }
@@ -63,6 +64,7 @@ function EnvironmentDialog({ site, dialog, onClose }: { site: Site; dialog: { ki
   const { env } = dialog;
   const dialogs: Record<EnvKind, () => ReactElement> = {
     capture: () => <CaptureDialog site={site} env={env} onClose={onClose} />,
+    check: () => <CheckPathsDialog site={site} env={env} onClose={onClose} />,
     offline: () => <TakeOfflineDialog site={site} env={env} onClose={onClose} />,
     redirect: () => <RedirectDialog site={site} env={env} onClose={onClose} />,
     rename: () => <RenameDialog site={site} env={env} onClose={onClose} />,
