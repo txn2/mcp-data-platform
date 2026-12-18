@@ -14493,6 +14493,92 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/settings/resources": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns how large a zip download may be (#3153): a folder's Download or download link holds every file under it at any count, up to zip_max_bytes added up. 0 is the default, default_zip_max_bytes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Get the Resources settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resourcedownload.SettingsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces how large a zip download may be (#3153). zip_max_bytes is 0 for the default (10 GiB) or from 1 MiB to 1 TiB. It applies to the next link on every replica.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Set the Resources settings",
+                "parameters": [
+                    {
+                        "description": "The settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/resourcedownload.ResourceSettings"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resourcedownload.SettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/settings/review-queue-alert": {
             "get": {
                 "security": [
@@ -15069,6 +15155,66 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/settingsapi.problemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/sites/dns-instructions": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The DNS instructions filled in for a hostname (#3136), and the prompt for a DNS provider's assistant: the saved instructions and Domain addresses, or the text and addresses given, as Admin \u003e Domains' Add domain dialog and the settings page's preview show them. Nothing is saved. A hostname that is not valid yet fills the placeholders with plain words and has no prompt.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Fill DNS instructions for a hostname",
+                "parameters": [
+                    {
+                        "description": "The hostname, and optionally unsaved text and addresses",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dnshttp.PreviewBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitedns.Guide"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -18196,7 +18342,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/appsvc.Candidates"
+                            "$ref": "#/definitions/appcandidates.Candidates"
                         }
                     },
                     "401": {
@@ -18460,7 +18606,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets who_may_release (anyone who manages the application, agents and scripts included, or people: an agent's release, promote or rollback into the environment is refused, for a person to carry out here) and released_only (the environment runs only the script versions its release holds). A field left out is left alone. For administrators.",
+                "description": "Sets who_may_release (anyone who manages the application, agents and scripts included, or people: an agent's release, promote or rollback into the environment is refused, for a person to carry out here) and released_only (the environment runs only the script versions its release holds). own_schema true moves an environment that shares its schema onto \u003cschema\u003e_\u003cenv\u003e of its own, built from the application's migrations with no rows; the rows stay in the shared schema with the last environment, which is never moved, and the move is refused while a job of the environment runs (#3151). A field left out is left alone. For administrators.",
                 "consumes": [
                     "application/json"
                 ],
@@ -23571,6 +23717,12 @@ const docTemplate = `{
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/tablehttp.registrationView"
+                        }
+                    },
+                    "202": {
+                        "description": "a CSV converted to Parquet: the registration, in state converting, before its table exists",
                         "schema": {
                             "$ref": "#/definitions/tablehttp.registrationView"
                         }
@@ -30700,6 +30852,73 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/page-arrangement": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets how the knowledge pages linked to a project are listed on its Knowledge tab, for every member (Lead, #3145): order is the page ids in the order a lead set (empty lists them by title), pinned the one page shown first (\"\" for none). The order keeps only pages linked to the project; the pinned page is one linked to it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Arrange a project's page list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The arrangement",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/project.PageArrangement"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/project.Project"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/relations": {
             "post": {
                 "security": [
@@ -36172,7 +36391,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds a person (email) or a persona, or changes their grant. A view grant names the private environments it opens (none is every one); a persona is always view and is matched against the viewer's persona on every request. Anyone who manages the site shares view access; only its owner and administrators add or change someone who manages it, and that person must be internal.",
+                "description": "Adds a person (email) or a persona, or changes their grant. A view grant names the private environments it opens (none is every one); a persona is always view and is matched against the viewer's persona on every request. Anyone who manages the site shares view access; only its owner and administrators add or change someone who manages it, and that person must be internal. A grant to a person answers account_exists, and a note when no one has signed in at the address yet (#3139); it is never refused for that.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36205,7 +36424,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/site.Grant"
+                            "$ref": "#/definitions/siteaccount.Result"
                         }
                     },
                     "403": {
@@ -37042,6 +37261,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/sites/{site}/dns-instructions": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The administrator's DNS instructions filled in for the hostname given (#3136), as the Add domain dialog shows them while a person types, and the prompt for a DNS provider's assistant. A hostname that is not valid yet fills the placeholders with plain words and has no prompt. For someone who manages the site; empty when no instructions are saved.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "DNS instructions for a domain",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The hostname being added",
+                        "name": "hostname",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitedns.Guide"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/sites/{site}/domains": {
             "post": {
                 "security": [
@@ -37604,6 +37878,80 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/sites/{site}/environments/{name}/check-paths": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Answers what a request for each path would get from the environment (#3150): a page, another file, a redirect with its status and target, or not found, decided by the routing the environment serves (its release or content render, _redirects, mounted folders and not-found page). No page is fetched and no body returned. Up to 5,000 paths; blank lines and lines starting with # are skipped. For whoever can see the environment.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Sites"
+                ],
+                "summary": "Check a list of paths against an environment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site name or id",
+                        "name": "site",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The paths",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pathcheckhttp.Request"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/sitepaths.Check"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -42781,7 +43129,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns one short-lived link anybody holding it can download a zip from with no sign-in (#3089): the selected files and every file beneath the selected folders, up to 1,000. A file is in it only when the caller could get a download link to it alone; any other selected file is listed in left_out. The link holds the files and their content as they are now: a file added to a folder later is never in it. expires is single_download (the default), which ends after the first download or an hour, or 6h.",
+                "description": "Returns one short-lived link anybody holding it can download a zip from with no sign-in (#3089): the selected files, up to 1,000, and every file beneath the selected folders, up to 100,000 (#3153). The files added up may be at most the zip limit in Admin \u003e Settings \u003e Resources (10 GiB by default); past it the refusal names their size and the limit. A file is in it only when the caller could get a download link to it alone; any other selected file is listed in left_out. The link holds the files and their content as they are now: a file added to a folder later is never in it. expires is single_download (the default), which ends after the first download or an hour, or 6h.",
                 "consumes": [
                     "application/json"
                 ],
@@ -43780,6 +44128,12 @@ const docTemplate = `{
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/tablehttp.registrationView"
+                        }
+                    },
+                    "202": {
+                        "description": "a CSV converted to Parquet: the registration, in state converting, before its table exists",
                         "schema": {
                             "$ref": "#/definitions/tablehttp.registrationView"
                         }
@@ -48358,6 +48712,70 @@ const docTemplate = `{
                 }
             }
         },
+        "appcandidates.AppRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "app_01J9..."
+                },
+                "name": {
+                    "type": "string",
+                    "example": "billing"
+                }
+            }
+        },
+        "appcandidates.Candidate": {
+            "type": "object",
+            "properties": {
+                "application": {
+                    "description": "Application is the application the part already belongs to, which\nrefuses it here; nil for none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/appcandidates.AppRef"
+                        }
+                    ]
+                },
+                "content_type": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "5b0c..."
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "script"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Monthly revenue close"
+                },
+                "owner_email": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "appcandidates.Candidates": {
+            "type": "object",
+            "properties": {
+                "candidates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/appcandidates.Candidate"
+                    }
+                },
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
         "appdbapi.driftResponse": {
             "type": "object",
             "properties": {
@@ -50191,6 +50609,9 @@ const docTemplate = `{
         "application.EnvironmentRules": {
             "type": "object",
             "properties": {
+                "own_schema": {
+                    "type": "boolean"
+                },
                 "released_only": {
                     "type": "boolean"
                 },
@@ -50436,6 +50857,23 @@ const docTemplate = `{
                 "pending": {
                     "type": "integer",
                     "example": 1
+                }
+            }
+        },
+        "appoutbox.Wait": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "released": {
+                    "description": "Released is whether that environment has run a release yet.",
+                    "type": "boolean"
+                },
+                "table": {
+                    "type": "string",
+                    "example": "orders_prod.signups_outbox"
                 }
             }
         },
@@ -50903,70 +51341,6 @@ const docTemplate = `{
                 }
             }
         },
-        "appsvc.AppRef": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string",
-                    "example": "app_01J9..."
-                },
-                "name": {
-                    "type": "string",
-                    "example": "billing"
-                }
-            }
-        },
-        "appsvc.Candidate": {
-            "type": "object",
-            "properties": {
-                "application": {
-                    "description": "Application is the application the part already belongs to, which\nrefuses it here; nil for none.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/appsvc.AppRef"
-                        }
-                    ]
-                },
-                "content_type": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string",
-                    "example": "5b0c..."
-                },
-                "kind": {
-                    "type": "string",
-                    "example": "script"
-                },
-                "name": {
-                    "type": "string",
-                    "example": "Monthly revenue close"
-                },
-                "owner_email": {
-                    "type": "string"
-                },
-                "updated_at": {
-                    "type": "string"
-                }
-            }
-        },
-        "appsvc.Candidates": {
-            "type": "object",
-            "properties": {
-                "candidates": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/appsvc.Candidate"
-                    }
-                },
-                "counts": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "integer"
-                    }
-                }
-            }
-        },
         "appsvc.EnvironmentSchema": {
             "type": "object",
             "properties": {
@@ -51075,6 +51449,14 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "waiting": {
+                    "description": "Waiting is what a webhook source saved disabled waits for: the outbox\ntable its environment's release creates (#3152); nil for any other.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/appoutbox.Wait"
+                        }
+                    ]
                 }
             }
         },
@@ -55082,6 +55464,27 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "dnshttp.PreviewBody": {
+            "type": "object",
+            "properties": {
+                "domain_addresses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "198.51.100.20"
+                    ]
+                },
+                "hostname": {
+                    "type": "string",
+                    "example": "shop.example.com"
+                },
+                "text": {
                     "type": "string"
                 }
             }
@@ -59742,6 +60145,22 @@ const docTemplate = `{
                 "version": {
                     "type": "integer",
                     "example": 3
+                }
+            }
+        },
+        "pathcheckhttp.Request": {
+            "type": "object",
+            "properties": {
+                "paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "/",
+                        "/about/",
+                        "/old/pricing.html"
+                    ]
                 }
             }
         },
@@ -65024,6 +65443,14 @@ const docTemplate = `{
                 "parent_page_id": {
                     "type": "string"
                 },
+                "portal_url": {
+                    "description": "PortalURL is where a person reads the page inside its project\n(#3143), answered by manage_project.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is the page's description, what a search of the page list\nmatches besides the title (#3145).",
+                    "type": "string"
+                },
                 "title": {
                     "type": "string"
                 },
@@ -65035,6 +65462,20 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "project.PageArrangement": {
+            "type": "object",
+            "properties": {
+                "order": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pinned": {
+                    "type": "string"
                 }
             }
         },
@@ -65064,9 +65505,24 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Acme website"
                 },
+                "page_order": {
+                    "description": "PageOrder is the order a lead set for the knowledge pages linked to\nthe project, by page id; empty lists them by title (#3145).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "parent_id": {
                     "type": "string",
                     "example": "prj_3a90..."
+                },
+                "pinned_page": {
+                    "description": "PinnedPage is the page a lead pinned to the top of the project's page\nlist for every member, \"\" for none (#3145).",
+                    "type": "string"
+                },
+                "portal_url": {
+                    "description": "PortalURL is where a person opens the project, on this deployment's\nportal (#3143): manage_project answers it; the portal's own routes\nleave it out.",
+                    "type": "string"
                 },
                 "status": {
                     "type": "string",
@@ -65162,6 +65618,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Acme website"
                 },
+                "page_order": {
+                    "description": "PageOrder is the order a lead set for the knowledge pages linked to\nthe project, by page id; empty lists them by title (#3145).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "parent": {
                     "description": "Parent is the parent's name, \"\" when it has none or the reader does\nnot see it.",
                     "type": "string"
@@ -65169,6 +65632,14 @@ const docTemplate = `{
                 "parent_id": {
                     "type": "string",
                     "example": "prj_3a90..."
+                },
+                "pinned_page": {
+                    "description": "PinnedPage is the page a lead pinned to the top of the project's page\nlist for every member, \"\" for none (#3145).",
+                    "type": "string"
+                },
+                "portal_url": {
+                    "description": "PortalURL is where a person opens the project, on this deployment's\nportal (#3143): manage_project answers it; the portal's own routes\nleave it out.",
+                    "type": "string"
                 },
                 "role": {
                     "type": "string",
@@ -65280,12 +65751,27 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Acme website"
                 },
+                "page_order": {
+                    "description": "PageOrder is the order a lead set for the knowledge pages linked to\nthe project, by page id; empty lists them by title (#3145).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "parent": {
                     "$ref": "#/definitions/project.Ref"
                 },
                 "parent_id": {
                     "type": "string",
                     "example": "prj_3a90..."
+                },
+                "pinned_page": {
+                    "description": "PinnedPage is the page a lead pinned to the top of the project's page\nlist for every member, \"\" for none (#3145).",
+                    "type": "string"
+                },
+                "portal_url": {
+                    "description": "PortalURL is where a person opens the project, on this deployment's\nportal (#3143): manage_project answers it; the portal's own routes\nleave it out.",
+                    "type": "string"
                 },
                 "related": {
                     "type": "array",
@@ -65960,6 +66446,11 @@ const docTemplate = `{
         "resource.Folder": {
             "type": "object",
             "properties": {
+                "bytes": {
+                    "description": "Bytes is the size of the files beneath the folder at every depth,\nadded up: what a zip of the folder holds (#3153). A level read\nreports it; the whole-tree read leaves it out.",
+                    "type": "integer",
+                    "example": 3435973837
+                },
                 "count": {
                     "description": "Count is the resources filed at this path and beneath it.",
                     "type": "integer",
@@ -66706,6 +67197,38 @@ const docTemplate = `{
                 "url": {
                     "type": "string",
                     "example": "https://data.example.com/api/v1/resources/zips/AQ...Q/2026-q3.zip"
+                }
+            }
+        },
+        "resourcedownload.ResourceSettings": {
+            "type": "object",
+            "properties": {
+                "zip_max_bytes": {
+                    "description": "ZipMaxBytes is the largest a zip may be, in bytes: the files of a\nfolder's download link added up. 0 is the default, 10 GiB.",
+                    "type": "integer",
+                    "example": 10737418240
+                }
+            }
+        },
+        "resourcedownload.SettingsResponse": {
+            "type": "object",
+            "properties": {
+                "default_zip_max_bytes": {
+                    "description": "DefaultZipMaxBytes is the limit in force when zip_max_bytes is 0.",
+                    "type": "integer",
+                    "example": 10737418240
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "zip_max_bytes": {
+                    "description": "ZipMaxBytes is the largest a zip may be, in bytes: the files of a\nfolder's download link added up. 0 is the default, 10 GiB.",
+                    "type": "integer",
+                    "example": 10737418240
                 }
             }
         },
@@ -71696,6 +72219,45 @@ const docTemplate = `{
                 }
             }
         },
+        "siteaccount.Result": {
+            "type": "object",
+            "properties": {
+                "account_exists": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "pat@client.example"
+                },
+                "environments": {
+                    "description": "Environments are the private environments a view grant opens; none is\nevery private environment. A manage grant is site-wide.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "granted_by": {
+                    "type": "string",
+                    "example": "jane@example.com"
+                },
+                "level": {
+                    "type": "string",
+                    "example": "view"
+                },
+                "note": {
+                    "type": "string",
+                    "example": "jo@example.org has not signed in to the platform yet. The grant is saved and takes effect the first time that address signs in."
+                },
+                "persona": {
+                    "type": "string",
+                    "example": "finance-team"
+                }
+            }
+        },
         "siteaddr.AddressList": {
             "type": "object",
             "properties": {
@@ -71706,8 +72268,19 @@ const docTemplate = `{
                     }
                 },
                 "dns_instructions": {
-                    "description": "DNSInstructions is which DNS record a domain needs, in Markdown, as\nsaved under Admin \u003e Settings \u003e Sites (#3045); absent when none is.",
                     "type": "string"
+                },
+                "domain_addresses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "domain_dns": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/sitedns.Guide"
+                    }
                 }
             }
         },
@@ -72250,6 +72823,17 @@ const docTemplate = `{
                     "type": "string",
                     "example": "For www.example.com, create a CNAME to edge.example.net."
                 },
+                "domain_addresses": {
+                    "description": "DomainAddresses are the IPv4 and IPv6 addresses site domains point at\n(#3137); nil keeps what is in force and [] clears it. Read back, it is\nalways a list.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "198.51.100.20",
+                        "2001:db8::20"
+                    ]
+                },
                 "identity_private_cidrs": {
                     "description": "IdentityPrivateCIDRs are the private ranges an application's identity\nprovider may be on (#2878); nil keeps the file's value.",
                     "type": "array",
@@ -72302,6 +72886,19 @@ const docTemplate = `{
                 }
             }
         },
+        "sitedns.Guide": {
+            "type": "object",
+            "properties": {
+                "dns_instructions": {
+                    "type": "string",
+                    "example": "In the DNS for **example.org**, create an A record named shop."
+                },
+                "dns_prompt": {
+                    "type": "string",
+                    "example": "Please change the DNS for the zone example.org..."
+                }
+            }
+        },
         "siteenv.DomainResult": {
             "type": "object",
             "properties": {
@@ -72334,9 +72931,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "dns_instructions": {
-                    "description": "DNSInstructions is which DNS record the domain needs, in Markdown, as\nthe deployment's administrator wrote it (#3045). Only adding a domain\nanswers it, and it is absent when none is saved.",
                     "type": "string",
-                    "example": "For www.example.com, create a CNAME to edge.example.net."
+                    "example": "In the DNS for **example.org**, create an A record named shop."
+                },
+                "dns_prompt": {
+                    "type": "string",
+                    "example": "Please change the DNS for the zone example.org..."
                 },
                 "environment": {
                     "type": "string",
@@ -72424,6 +73024,13 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/site.Grant"
+                    }
+                },
+                "not_signed_in": {
+                    "description": "NotSignedIn are the granted addresses no one has signed in at yet (#3139).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "owner_email": {
@@ -73307,6 +73914,17 @@ const docTemplate = `{
                     "type": "string",
                     "example": "For www.example.com, create a CNAME to edge.example.net."
                 },
+                "domain_addresses": {
+                    "description": "DomainAddresses are the IPv4 and IPv6 addresses site domains point at\n(#3137); nil keeps what is in force and [] clears it. Read back, it is\nalways a list.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "198.51.100.20",
+                        "2001:db8::20"
+                    ]
+                },
                 "identity_private_cidrs": {
                     "description": "IdentityPrivateCIDRs are the private ranges an application's identity\nprovider may be on (#2878); nil keeps the file's value.",
                     "type": "array",
@@ -73439,8 +74057,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "dns_instructions": {
-                    "description": "DNSInstructions is which DNS record a domain of this site needs, in\nMarkdown (#3045): only for someone who manages the site, on the site's\nown page and never the Sites list. Absent when none is saved.",
                     "type": "string"
+                },
+                "domain_addresses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "domain_dns": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/sitedns.Guide"
+                    }
                 },
                 "domains": {
                     "type": "array",
@@ -73533,6 +74162,70 @@ const docTemplate = `{
                 "site": {
                     "description": "Site, when set, sweeps that site alone, by name.",
                     "type": "string"
+                }
+            }
+        },
+        "sitepaths.Answer": {
+            "type": "object",
+            "properties": {
+                "content_type": {
+                    "type": "string",
+                    "example": "text/html; charset=utf-8"
+                },
+                "from": {
+                    "description": "From is where a served file comes from: release, rewrite or media; a\nnot found from the release is its not-found page.",
+                    "type": "string",
+                    "example": "release"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/old/pricing.html"
+                },
+                "result": {
+                    "type": "string",
+                    "example": "redirect"
+                },
+                "status": {
+                    "type": "integer",
+                    "example": 301
+                },
+                "target": {
+                    "type": "string",
+                    "example": "/pricing/"
+                }
+            }
+        },
+        "sitepaths.Check": {
+            "type": "object",
+            "properties": {
+                "checked": {
+                    "type": "integer",
+                    "example": 2184
+                },
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "environment": {
+                    "type": "string",
+                    "example": "prod"
+                },
+                "not_pages": {
+                    "description": "NotPages is each path whose answer is anything but a page, in the order\ngiven.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sitepaths.Answer"
+                    }
+                },
+                "note": {
+                    "description": "Note says what an environment's status does to every path.",
+                    "type": "string"
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 42
                 }
             }
         },
@@ -73948,9 +74641,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "dns_instructions": {
-                    "description": "DNSInstructions is which DNS record the domain needs, in Markdown, as\nthe deployment's administrator wrote it (#3045). Only adding a domain\nanswers it, and it is absent when none is saved.",
                     "type": "string",
-                    "example": "For www.example.com, create a CNAME to edge.example.net."
+                    "example": "In the DNS for **example.org**, create an A record named shop."
+                },
+                "dns_prompt": {
+                    "type": "string",
+                    "example": "Please change the DNS for the zone example.org..."
                 },
                 "environment": {
                     "type": "string",
@@ -75099,6 +75795,17 @@ const docTemplate = `{
                 }
             }
         },
+        "tablecsv.Column": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "tablehttp.ConnectionChoice": {
             "type": "object",
             "properties": {
@@ -75119,11 +75826,21 @@ const docTemplate = `{
         "tablehttp.registerRequest": {
             "type": "object",
             "properties": {
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "connection": {
                     "type": "string"
                 },
                 "follow": {
                     "description": "Follow, when false, pins the table to the version of the file it is\nregistered over (#1536). Absent or true, the table is moved onto each\nnew revision or version of the file as it is written.",
+                    "type": "boolean"
+                },
+                "header": {
+                    "description": "Header, when false, reads a CSV with no header line, every line a row;\nColumns names its columns in order, each \"name\" or \"name TYPE\" (#3146).",
                     "type": "boolean"
                 },
                 "repair": {
@@ -75149,10 +75866,28 @@ const docTemplate = `{
                 "columns": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tableregister.Column"
+                        "$ref": "#/definitions/tablecsv.Column"
                     }
                 },
+                "columns_given": {
+                    "type": "boolean"
+                },
                 "connection": {
+                    "type": "string"
+                },
+                "conversion": {
+                    "type": "string"
+                },
+                "conversion_error": {
+                    "description": "Error is why the last one failed.",
+                    "type": "string"
+                },
+                "converted": {
+                    "description": "Converted means the table reads a Parquet copy of the CSV (#3147).\nConversion says where a conversion of it stands: how far a running one\nhas read and when the table is there, or why the last one failed; the\nrecord's state, read_bytes and total_bytes say the same as fields.",
+                    "type": "boolean"
+                },
+                "converted_key": {
+                    "description": "ConvertedKey is the Parquet file a CSV was converted to (#3147), which\nthe table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
                     "type": "string"
                 },
                 "follow": {
@@ -75167,6 +75902,10 @@ const docTemplate = `{
                     "description": "Format names the reader the table is declared with: \"csv\", \"jsonl\" for\na JSON-lines file, whose values come back exactly (#1820), or \"parquet\"\n(#1833). It is decided by the file, not by the caller, and it is on the\nrecord because the CREATE TABLE is written again at every follow and\nwhen a failed follow puts a table back.",
                     "type": "string"
                 },
+                "headerless": {
+                    "description": "Headerless means the CSV's first line is a row, not its header\n(#3146). ColumnsGiven means the columns are the names the caller gave\nrather than the file's, so a follow keeps them. Both are kept because\nevery follow reads the next version the way the registration did.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -75175,6 +75914,10 @@ const docTemplate = `{
                 },
                 "query_table": {
                     "type": "string"
+                },
+                "read_bytes": {
+                    "description": "ReadBytes of TotalBytes is how far it has read the stored file.",
+                    "type": "integer"
                 },
                 "registered_at": {
                     "type": "string"
@@ -75189,6 +75932,10 @@ const docTemplate = `{
                 "repaired": {
                     "description": "Repaired says what a correction of the file changed before it could be\nregistered, and is absent when none was needed. It is only ever set on\nthe registration that made the correction: it describes what happened\njust now, not a property of the record.",
                     "type": "string"
+                },
+                "rows": {
+                    "description": "Rows is how many rows the last conversion wrote; zero for a table over\nthe file itself.",
+                    "type": "integer"
                 },
                 "sample_sql": {
                     "type": "string"
@@ -75205,8 +75952,22 @@ const docTemplate = `{
                 "stale": {
                     "type": "boolean"
                 },
+                "state": {
+                    "description": "State is StateConverting while one runs, StateFailed when the last one\nstopped, and empty when the table reads what the record says.",
+                    "type": "string"
+                },
                 "table": {
                     "type": "string"
+                },
+                "total_bytes": {
+                    "type": "integer"
+                },
+                "warnings": {
+                    "description": "Warnings is what a register noticed and did not refuse, such as a first\nline that reads like a row (#3146).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -75269,10 +76030,28 @@ const docTemplate = `{
                 "columns": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tableregister.Column"
+                        "$ref": "#/definitions/tablecsv.Column"
                     }
                 },
+                "columns_given": {
+                    "type": "boolean"
+                },
                 "connection": {
+                    "type": "string"
+                },
+                "conversion": {
+                    "type": "string"
+                },
+                "conversion_error": {
+                    "description": "Error is why the last one failed.",
+                    "type": "string"
+                },
+                "converted": {
+                    "description": "Converted means the table reads a Parquet copy of the CSV (#3147).\nConversion says where a conversion of it stands: how far a running one\nhas read and when the table is there, or why the last one failed; the\nrecord's state, read_bytes and total_bytes say the same as fields.",
+                    "type": "boolean"
+                },
+                "converted_key": {
+                    "description": "ConvertedKey is the Parquet file a CSV was converted to (#3147), which\nthe table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
                     "type": "string"
                 },
                 "follow": {
@@ -75287,6 +76066,10 @@ const docTemplate = `{
                     "description": "Format names the reader the table is declared with: \"csv\", \"jsonl\" for\na JSON-lines file, whose values come back exactly (#1820), or \"parquet\"\n(#1833). It is decided by the file, not by the caller, and it is on the\nrecord because the CREATE TABLE is written again at every follow and\nwhen a failed follow puts a table back.",
                     "type": "string"
                 },
+                "headerless": {
+                    "description": "Headerless means the CSV's first line is a row, not its header\n(#3146). ColumnsGiven means the columns are the names the caller gave\nrather than the file's, so a follow keeps them. Both are kept because\nevery follow reads the next version the way the registration did.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -75295,6 +76078,10 @@ const docTemplate = `{
                 },
                 "query_table": {
                     "type": "string"
+                },
+                "read_bytes": {
+                    "description": "ReadBytes of TotalBytes is how far it has read the stored file.",
+                    "type": "integer"
                 },
                 "registered_at": {
                     "type": "string"
@@ -75309,6 +76096,10 @@ const docTemplate = `{
                 "repaired": {
                     "description": "Repaired says what a correction of the file changed before it could be\nregistered, and is absent when none was needed. It is only ever set on\nthe registration that made the correction: it describes what happened\njust now, not a property of the record.",
                     "type": "string"
+                },
+                "rows": {
+                    "description": "Rows is how many rows the last conversion wrote; zero for a table over\nthe file itself.",
+                    "type": "integer"
                 },
                 "sample_sql": {
                     "type": "string"
@@ -75328,8 +76119,22 @@ const docTemplate = `{
                 "stale": {
                     "type": "boolean"
                 },
+                "state": {
+                    "description": "State is StateConverting while one runs, StateFailed when the last one\nstopped, and empty when the table reads what the record says.",
+                    "type": "string"
+                },
                 "table": {
                     "type": "string"
+                },
+                "total_bytes": {
+                    "type": "integer"
+                },
+                "warnings": {
+                    "description": "Warnings is what a register noticed and did not refuse, such as a first\nline that reads like a row (#3146).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -75473,17 +76278,6 @@ const docTemplate = `{
                 }
             }
         },
-        "tableregister.Column": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
         "tableregister.Registration": {
             "type": "object",
             "properties": {
@@ -75497,10 +76291,21 @@ const docTemplate = `{
                 "columns": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tableregister.Column"
+                        "$ref": "#/definitions/tablecsv.Column"
                     }
                 },
+                "columns_given": {
+                    "type": "boolean"
+                },
                 "connection": {
+                    "type": "string"
+                },
+                "conversion_error": {
+                    "description": "Error is why the last one failed.",
+                    "type": "string"
+                },
+                "converted_key": {
+                    "description": "ConvertedKey is the Parquet file a CSV was converted to (#3147), which\nthe table reads; empty for a table over the file itself. It is removed\nwith the registration and replaced by each follow.",
                     "type": "string"
                 },
                 "follow": {
@@ -75515,11 +76320,19 @@ const docTemplate = `{
                     "description": "Format names the reader the table is declared with: \"csv\", \"jsonl\" for\na JSON-lines file, whose values come back exactly (#1820), or \"parquet\"\n(#1833). It is decided by the file, not by the caller, and it is on the\nrecord because the CREATE TABLE is written again at every follow and\nwhen a failed follow puts a table back.",
                     "type": "string"
                 },
+                "headerless": {
+                    "description": "Headerless means the CSV's first line is a row, not its header\n(#3146). ColumnsGiven means the columns are the names the caller gave\nrather than the file's, so a follow keeps them. Both are kept because\nevery follow reads the next version the way the registration did.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
                 "location": {
                     "type": "string"
+                },
+                "read_bytes": {
+                    "description": "ReadBytes of TotalBytes is how far it has read the stored file.",
+                    "type": "integer"
                 },
                 "registered_at": {
                     "type": "string"
@@ -75531,6 +76344,10 @@ const docTemplate = `{
                     "description": "Repair means the registration corrects its file: a version of the source\ncarrying a defect a reader cannot see past, of a kind the platform can\ncorrect, is saved corrected as the file's next version and the table is\nmoved onto that version (#1577). Off -- the default, and what a\nregistration made without asking gets -- such a version leaves the\nregistration where it was with the reason recorded on it, because nobody\nasked for the file to be rewritten.\n\nIt is on the record because the follow has nothing else to act on: the\nchoice was made once, at a registration, and the versions it applies to\narrive afterwards. It does nothing for a registration that is not\nfollowing, which never meets a new version at all.",
                     "type": "boolean"
                 },
+                "rows": {
+                    "description": "Rows is how many rows the last conversion wrote; zero for a table over\nthe file itself.",
+                    "type": "integer"
+                },
                 "schema": {
                     "type": "string"
                 },
@@ -75540,8 +76357,15 @@ const docTemplate = `{
                 "source_kind": {
                     "type": "string"
                 },
+                "state": {
+                    "description": "State is StateConverting while one runs, StateFailed when the last one\nstopped, and empty when the table reads what the record says.",
+                    "type": "string"
+                },
                 "table": {
                     "type": "string"
+                },
+                "total_bytes": {
+                    "type": "integer"
                 }
             }
         },

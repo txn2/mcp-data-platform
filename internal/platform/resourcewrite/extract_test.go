@@ -3,6 +3,7 @@ package resourcewrite_test
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -357,4 +359,57 @@ func TestExtractFilesEveryMemberUnderTheIndexAskedFor(t *testing.T) {
 		assert.Equal(t, "none", res.IndexPolicy, m.Member)
 		assert.True(t, res.IndexPolicyExplicit, m.Member)
 	}
+}
+
+// TestMeasureArchive reads how large an extraction would be before anything
+// is written (#3141): a zip's members and their declared sizes, a gzip's one
+// member at the archive's own size, an archive stored past MeasureOpenLimit by
+// its size alone, and the extraction's own refusals.
+func TestMeasureArchive(t *testing.T) {
+	xf := newExtractFixture(t, unarchive.Limits{}, 0)
+	ctx := context.Background()
+	archive := xf.storeArchive(t, zipOf(t, member{"a.csv", "12345"}, member{"b/c.csv", "123"}, member{"d.txt", "1"}))
+	m, err := xf.extractor.MeasureArchive(ctx, resourcewrite.Extraction{ArchiveID: archive.ID, Path: "s"}, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, resourcewrite.Measure{Members: 3, Bytes: 9}, m)
+	m, err = xf.extractor.MeasureArchive(ctx, resourcewrite.Extraction{ArchiveID: archive.ID, Members: "*.csv"}, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, resourcewrite.Measure{Members: 2, Bytes: 8}, m, "the selection is what is measured")
+
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte("a,b\n1,2\n"))
+	require.NoError(t, zw.Close())
+	plain, err := xf.writer.Create(ctx, resource.NewResource{
+		Scope: resource.ScopeUser, ScopeID: authorSub, Path: "pipelines", Filename: "feed.csv.gz",
+		DisplayName: "Feed", Description: "A gzip", Tags: []string{}, Content: bytes.NewReader(gz.Bytes()), MIMEType: "application/gzip",
+	}, analyst())
+	require.NoError(t, err)
+	m, err = xf.extractor.MeasureArchive(ctx, resourcewrite.Extraction{ArchiveID: plain.ID}, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, resourcewrite.Measure{Members: 1, Bytes: plain.SizeBytes}, m)
+
+	xf.store.mu.Lock()
+	xf.store.resources[archive.ID].SizeBytes = 2 << 30
+	xf.store.mu.Unlock()
+	m, err = xf.extractor.MeasureArchive(ctx, resourcewrite.Extraction{ArchiveID: archive.ID}, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, resourcewrite.Measure{Members: -1, Bytes: 2 << 30}, m, "a large archive is not opened")
+
+	_, err = xf.extractor.MeasureArchive(ctx, resourcewrite.Extraction{ArchiveID: archive.ID}, resource.Claims{Sub: "someone-else"})
+	require.ErrorIs(t, err, resourcewrite.ErrNoSuchResource)
+	_, err = xf.extractor.MeasureArchive(ctx, resourcewrite.Extraction{ArchiveID: plain.ID, Members: "*.json"}, analyst())
+	require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
+}
+
+// TestABackgroundExtractReportsItsProgress: each member written moves the
+// progress a status call reads.
+func TestABackgroundExtractReportsItsProgress(t *testing.T) {
+	xf := newExtractFixture(t, unarchive.Limits{}, 0)
+	archive := xf.storeArchive(t, zipOf(t, member{"a.csv", "1"}, member{"b.csv", "2"}, member{"c.csv", "3"}))
+	cell := &exportasync.Cell{}
+	_, err := xf.extractor.ExtractArchive(exportasync.WithProgress(context.Background(), cell),
+		resourcewrite.Extraction{ArchiveID: archive.ID, Path: "staging"}, analyst())
+	require.NoError(t, err)
+	assert.Equal(t, exportasync.Progress{PagesFetched: 3, ItemsMerged: 3}, cell.Load())
 }

@@ -135,18 +135,54 @@ in it: the people who manage a site, and their assistants, read it.
 |---|---|
 | A site's **Domains** tab and its **Add domain** dialog | People who can manage the site, and administrators |
 | **Admin > Domains** and its **Add domain** dialog | Administrators |
-| `manage_site add_domain`, as `dns_instructions` with the domain it added, for a site or an application | Whoever added the domain |
-| `manage_site get` and `GET /api/v1/portal/sites/{site}`, as `dns_instructions` | People who can manage the site, and administrators |
+| `manage_site add_domain`, as `dns_instructions` and `dns_prompt` filled in for the domain it added, for a site or an application | Whoever added the domain |
+| `manage_site get` and `GET /api/v1/portal/sites/{site}`, as `dns_instructions`, and filled in for each domain not yet served in `domain_dns` | People who can manage the site, and administrators |
+| `GET /api/v1/portal/sites/{site}/dns-instructions?hostname=`, filled in for the hostname | People who can manage the site, and administrators |
+| `POST /api/v1/admin/sites/dns-instructions`, the saved text or the text sent, filled in for a hostname (the settings preview) | Administrators |
 
 Someone who can only view a site gets it from none of these, and the Sites list
 never carries it. With none saved the field is left out, and an administrator's
 pages link to the setting.
+
+**Placeholders** (#3136). The text is filled in for the domain being added, as the
+person types it into **Add domain**, on a domain's row until its certificate is
+issued, and in `manage_site`:
+
+| Placeholder | For `shop.example.org` | For `example.org` |
+|---|---|---|
+| `{{domain}}` | `shop.example.org` | `example.org` |
+| `{{zone}}` | `example.org` (the registrable domain, from the public suffix list) | `example.org` |
+| `{{name}}` | `shop` | `@` |
+| `{{www}}` | `www.shop.example.org` | `www.example.org` |
+| `{{address4}}`, `{{address6}}` | The first IPv4 and IPv6 [Domain address](#domain-addresses) | The same |
+
+Until the hostname is valid, the placeholders read as plain words ("your domain",
+"the name"), so nothing typed lands in the text before it is a hostname, which
+holds only letters, digits, dots and hyphens. Text with no placeholders is shown
+as it is. **Copy prompt** beside the instructions copies text for the DNS
+provider's assistant: the zone and record name, to delete any other A, AAAA or
+CNAME record of that name the instructions do not list, to leave MX and TXT
+records alone, to check any CAA record, and to report what it changed, followed by
+the filled instructions. It adds nothing else, so it never names a record the
+administrator did not write, and with no instructions saved there is no prompt.
 
 `sites.dns_instructions` seeds it. Once it is saved in the portal the saved text
 is used, and saving an empty one leaves it empty, through a restart too. A `PUT
 /api/v1/admin/settings/sites` that leaves `dns_instructions` out keeps what is
 saved. The portal shows the text through its Markdown renderer, so HTML and
 script in it do not run.
+
+### Domain addresses
+
+**Domain addresses**, under Admin > Settings > Sites, are the IPv4 and IPv6
+addresses site domains point at (#3137), at most 16. The [certificate
+check](#certificates) compares a domain that is not served, or whose certificate
+expired, with them, and the DNS instructions name them as `{{address4}}` and
+`{{address6}}`. With none saved no comparison is made: the platform never takes
+the portal's own hostname for them, since site domains can be served from another
+ingress or load balancer than the portal. A value that is not an IP address is
+refused; addresses are stored in canonical form. `sites.domain_addresses` seeds
+them, and a settings save that leaves `domain_addresses` out keeps what is saved.
 
 ## Addresses
 
@@ -184,9 +220,9 @@ naming the site at startup. Give each environment people use a domain.
 sites:
   enabled: true                  # default: on with a database and a portal bucket
   pages_domain: pages.example.net
-  dns_instructions: |            # which DNS record a domain needs, in Markdown, at most 4,000 characters (#3045)
-    For `www.example.com`, create a **CNAME** to `edge.example.net`.
-    For a bare domain, create an **A** record to `203.0.113.10`.
+  dns_instructions: |            # which DNS record a domain needs, in Markdown, at most 4,000 characters (#3045); placeholders (#3136)
+    In the DNS for {{zone}}, create an **A** record named `{{name}}` with the value `{{address4}}`.
+  domain_addresses: [203.0.113.10]  # the addresses site domains point at (#3137); none compares with nothing
   max_release_files: 20000
   max_file_bytes: 67108864       # 64 MiB
   max_release_bytes: 2147483648  # 2 GiB
@@ -947,7 +983,11 @@ A site with a `_layouts/` folder is rendered during publish, inside the platform
 with no build tool: `_layouts/` and `_includes/` hold Liquid templates, `_data/<collection>/`
 holds records as JSON, YAML or Markdown, and any `.html`, `.md`, `.xml`, `.json` or
 `.txt` file with front matter is a page. `for_each` generates one page per record or
-taxonomy value and `per_page` makes paged lists. On each output of a `for_each` page,
+taxonomy value and `per_page` makes paged lists. `for_each: tags` or `for_each: categories`
+walks the pages' field of that name, unless the site has a collection named `tags` or
+`categories` (a `_data` folder or a content folder): then the collection wins, and when
+pages also carry that field the publish lists a warning naming the page and the clash
+(#3149). To make a page per value of the pages' field, rename the collection. On each output of a `for_each` page,
 every string front matter value is rendered with that output's `item`, `paginator` and
 `site` before the layout reads `page`, and `page.permalink` is the output's address
 (#2977): `meta_title: "{{ item.name }} | Example"` reaches the layout as "Widget |
@@ -1591,8 +1631,14 @@ replica, and when someone asks with **Check again**. The domain's state is one o
 | `issued` | Issued, with the issuer and expiry | A certificate that covers the name and verifies |
 | `expiring` | Expires in N days | Within 14 days of expiry |
 | `expired` | Expired | Past its expiry |
-| `not_served` | Not yet served | No certificate for this name: the handshake failed, the certificate is for other names or does not verify, or the name does not resolve. The error says which, and the addresses the name resolves to are shown beside the platform's own when they differ |
+| `not_served` | Not yet served | No certificate for this name: the handshake failed, the certificate is for other names or does not verify, or the name does not resolve. The error says which, and where the name resolves; beside it the [Domain addresses](#domain-addresses), only when they are saved and the name resolves to none of them |
 | `private` | Not checked | The name resolves to a private, loopback, link-local or shared address, or is an internal name (`localhost`, `*.internal`, `*.svc.cluster.local`). The platform connects to no such address, so nothing is checked |
+
+An `issued` or `expiring` certificate never carries an address comparison: the
+handshake at the address the name resolves to proves the platform serves it
+there. An `expired` one names where the name resolves, and the Domain addresses
+in the same way as `not_served`. `manage_site domains` answers `expected` only
+then.
 
 A domain never checked shows Waiting for the first check. Only the state, the
 issuer, the expiry, the last error and the addresses are kept, in
@@ -1620,6 +1666,7 @@ it.
 | Command | What it does |
 |---|---|
 | `create` | A site with `dev` and `prod`, `prod` holding the main address. `branch_of` starts it as a [branch](#branches) of another site, `from` that site's `prod` (the default), `dev` or `empty` |
+| `check_paths` | What a request for each path gets from an `environment` (default `dev`), by the routing it serves (its release or content pages, `_redirects`, mounted folders and not-found page), with no page fetched (#3150). `paths` (up to 5,000; a URL counts as its path) or `paths_ref`, a text resource with one path per line (blank lines and `#` lines skipped). Answers `checked`, `counts` by result (`page`, `file`, `redirect`, `not_found`, `endpoint`, `offline`, `unreadable`, `invalid`) and `not_pages`: each path that is not a page with its `status`, a redirect's `target` and `from` (`release`, `rewrite` or `media`). For whoever can see the environment; a private source map answers `not_found` to someone who does not manage the site |
 | `branch_check` | Compares a branch with its original: `changes` (each `path`, what happened `there` and how the branch holds it `here`) and `missing_pages` (each `page` with the `redirect_to` suggested), at most 500 of each with the totals |
 | `branch_copy` | Copies the original's changes into a branch's `dev` as one release (#3083): `paths`, or `all_unchanged: true` for every file the branch did not change, and `replace: true` for a file the branch changed too. A path the original did not change is refused. Needs manage access to both sites |
 | `release_branch` | Releases a branch into its original's `dev`: `release` (default the one the branch's `dev` serves) and `note`. The branch is read-only after |
@@ -1629,7 +1676,7 @@ it.
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
 | `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release). A file takes `content` or `content_ref`, a managed resource's bytes (#3095) |
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
-| `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910) |
+| `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910). A grant to an `email` answers `account_exists`, and when no one has signed in at that address yet a `note` that the grant takes effect at its first sign-in (#3139); it is never refused for that, and the portal's Share dialog shows the same note |
 | `revoke` | `email`, `persona` or `project` |
 | `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists every domain with its [certificate](#certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
@@ -1662,8 +1709,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `PUT /api/v1/portal/sites/{site}/domains/{hostname}` | `{public, reason?}`: makes one domain public or private. Answers as above |
 | `POST /api/v1/portal/sites/{site}/domains/{hostname}/check` | Checks the domain's [certificate](#certificates) again, for whoever can edit the site. Answers `{hostname, certificate, checked, next_check_at?}`; `checked` is false within a minute of the last check |
 | `PUT /api/v1/portal/sites/{site}/main-environment` | `{environment}`; `""` gives the main address to none. Owner and administrators |
-| `GET /api/v1/portal/sites/{site}/access` | `{owner_email, grants, personas}`: each grant's `email` or `persona`, `level` and `environments`, and every persona a share can name |
-| `PUT /api/v1/portal/sites/{site}/access` | `{email? or persona?, level, environments?, notify?}` |
+| `GET /api/v1/portal/sites/{site}/access` | `{owner_email, grants, personas, not_signed_in}`: each grant's `email` or `persona`, `level` and `environments`, every persona a share can name, and the granted addresses no one has signed in at yet, which the Access tab marks *Not signed in yet* (#3139) |
+| `PUT /api/v1/portal/sites/{site}/access` | `{email? or persona?, level, environments?, notify?}`; a grant to an email answers `account_exists`, and a `note` when no one has signed in at it yet (#3139) |
 | `DELETE /api/v1/portal/sites/{site}/access?email=` or `?persona=` | Removes the grant; applies on the next request |
 | `GET /api/v1/portal/sites/{site}/team-grants` | `{grants, projects}`: the site's grants to project teams, and the projects it is linked to that the caller can grant (#2910) |
 | `PUT`, `DELETE /api/v1/portal/sites/{site}/team-grants/{project}` | `{level, environments?}` grants the project's team; `DELETE` removes it |
@@ -1674,6 +1721,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
 | `POST /api/v1/portal/sites/{site}/branches` | `{name, description, from}`: starts a branch. `201` with the new site, its `release`, `address` and `folders_left_out`; `403` for someone who does not manage the site |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/check-paths` | `{paths}`: what `check_paths` answers, for whoever can see the environment (#3150). In the portal, **Check addresses** in an environment's **More** menu on the Environments tab, with a pasted list or a text resource, and Download CSV of every path |
 | `POST /api/v1/portal/sites/{site}/branch/copy` | `{paths?, all_unchanged?, replace?}`: what `branch_copy` does; answers `{branch, original, original_release, release, copied, removed, address}` |
 | `POST /api/v1/portal/sites/{site}/branch/redirects` | `{redirects: [{page, to}]}`, at most 500: publishes them into the branch's `dev` |
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |

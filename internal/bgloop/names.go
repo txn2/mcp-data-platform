@@ -133,6 +133,10 @@ const (
 	// NameSiteCertificates reads the certificate each site domain serves,
 	// every 12 hours (#3114).
 	NameSiteCertificates = "site_certificates"
+	// NameTableConversions records a running CSV-to-Parquet conversion's
+	// progress every few seconds, and stops it once nothing waits on it
+	// (#3147).
+	NameTableConversions = "table_conversions"
 
 	// LISTEN connections (Listen). The two pglisten channels report under
 	// "listen_" + their channel name.

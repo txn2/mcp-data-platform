@@ -63,9 +63,11 @@ go/sql-injection pkg/audit/postgres/store.go:201
 # then from 498 to 496 when #1895 built codeExchangeClient on the outbound
 # chain, then from 496 to 513 when #3016 added the guard refusing a stored
 # secret's placeholder in the OAuth client (18 lines above) and dropped the
-# client_id log attribute (one line above); same sink, same exchange,
+# client_id log attribute (one line above), then from 513 to 492 when
+# #3135 replaced the left-most X-Forwarded-For clientIP helper (21 lines
+# above) with the trusted-proxy resolver; same sink, same exchange,
 # unchanged.
-go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:513
+go/request-forgery internal/admin/connoauthapi/gateway_legacy.go:492
 
 # weak-sensitive-data-hashing on the OAuth signing-key kid derivation
 # (#897). KeyID hashes the HMAC signing key with SHA-256 and truncates to

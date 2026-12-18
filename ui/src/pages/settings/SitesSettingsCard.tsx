@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { Textarea } from "@/components/ui/textarea";
 import { Globe } from "lucide-react";
 import { useSaveSiteSettings, useSiteSettings, type SiteSettings } from "@/api/admin/hooks";
-import { SegmentedControl } from "@/components/patterns/SegmentedControl";
-import { MarkdownRenderer } from "@/components/renderers/MarkdownRenderer";
 import { ConfigField } from "./connections/fields";
 import { keepValid, ReleasesFields } from "./SitesRetention";
 import { SettingsCard } from "./panels";
+import { addressProblem, DNSField, DomainAddressesField, savedAddresses } from "./SitesDNSFields";
 import { ErrorBanner, SaveButton, SaveFeedbackBanners, UpdatedByMeta } from "./settingsChrome";
 
 const MIB = 1 << 20;
@@ -29,6 +27,8 @@ interface Draft {
   hourDays: string;
   /** Private provider addresses (#2878): one range a line. */
   providerRanges: string;
+  /** The addresses site domains point at (#3137), one a row. */
+  addresses: string[];
 }
 
 function draftOf(s: SiteSettings): Draft {
@@ -45,6 +45,7 @@ function draftOf(s: SiteSettings): Draft {
     minuteHours: String(s.traffic_minute_hours ?? 24),
     hourDays: String(s.traffic_hour_days ?? 90),
     providerRanges: (s.identity_private_cidrs ?? []).join("\n"),
+    addresses: s.domain_addresses ?? [],
   };
 }
 
@@ -66,7 +67,7 @@ export function SitesSettingsCard() {
   };
   const dirty = isDirty(draft, data);
   // An emptied or non-numeric "Releases kept" is not saved as 0 (every release) or dropped.
-  const savable = dirty && !!draft && keepValid(draft.keep);
+  const savable = dirty && savableDraft(draft);
   const submit = () => {
     if (draft && data && keepValid(draft.keep)) save.mutate(toSettings(draft, data), { onSuccess: () => setSaved(true) });
   };
@@ -87,6 +88,11 @@ export function SitesSettingsCard() {
       {isLoading || !draft ? <p className="text-sm text-muted-foreground">Loading…</p> : <Fields draft={draft} set={set} />}
     </SettingsCard>
   );
+}
+
+// savableDraft refuses an emptied "Releases kept" and a Domain address that is not one.
+function savableDraft(draft: Draft | null): boolean {
+  return !!draft && keepValid(draft.keep) && draft.addresses.every((a) => !addressProblem(a));
 }
 
 function isDirty(draft: Draft | null, data?: SiteSettings): boolean {
@@ -111,51 +117,8 @@ function toSettings(d: Draft, data: SiteSettings): SiteSettings {
       .split("\n")
       .map((r) => r.trim())
       .filter(Boolean),
+    domain_addresses: savedAddresses(d.addresses),
   };
-}
-
-type DNSView = "write" | "preview";
-
-// DNSField is the DNS instructions, written as Markdown and previewed as the
-// people who add a domain read them (#3045).
-function DNSField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [view, setView] = useState<DNSView>("write");
-  return (
-    <div className="space-y-1" data-testid="dns-instructions">
-      <div className="flex items-end justify-between gap-2">
-        <label htmlFor="dns-instructions" className="block text-xs font-medium">
-          DNS instructions
-        </label>
-        <SegmentedControl<DNSView>
-          label="DNS instructions view"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "write", label: "Write", text: "Write" },
-            { value: "preview", label: "Preview", text: "Preview" },
-          ]}
-        />
-      </div>
-      {view === "write" ? (
-        <Textarea
-          id="dns-instructions"
-          rows={7}
-          className="font-mono"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      ) : (
-        <div className="min-h-40 rounded-md border px-3 py-2">
-          {value.trim() ? <MarkdownRenderer content={value} bare /> : <p className="text-sm italic text-muted-foreground">Nothing to preview</p>}
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground">
-        Shown to people who manage a site, and to their AI assistants, when they add a domain. Say which record to create for a subdomain
-        (www.example.com) and for a bare domain (example.com, where many DNS providers do not allow a CNAME), and who to contact. Do not put
-        secrets here.
-      </p>
-    </div>
-  );
 }
 
 function Fields({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(k: K) => (v: Draft[K]) => void }) {
@@ -169,7 +132,8 @@ function Fields({ draft, set }: { draft: Draft; set: <K extends keyof Draft>(k: 
         mono
         help={`A site's own address is <site>.${domain} and application pages are at <application>.${domain}. A system administrator adds the DNS and ingress for them. Use a registrable domain of its own, not a sibling of the portal's hostname.`}
       />
-      <DNSField value={draft.dns} onChange={set("dns")} />
+      <DNSField value={draft.dns} onChange={set("dns")} addresses={savedAddresses(draft.addresses).filter((a) => !addressProblem(a))} />
+      <DomainAddressesField rows={draft.addresses} onChange={set("addresses")} />
       <div className="grid gap-4 sm:grid-cols-2">
         <ConfigField label="Most files in a release" type="number" value={draft.files} onChange={set("files")} />
         <ConfigField label="Largest file (MiB)" type="number" value={draft.fileMiB} onChange={set("fileMiB")} />

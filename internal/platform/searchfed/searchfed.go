@@ -86,6 +86,10 @@ type Config struct {
 	// index disabled) leaves the catalog ranked by its own word search alone.
 	CatalogIndex knowledge.CatalogIndexSearcher
 
+	// PortalBaseURL is the deployment's public portal address, for the
+	// portal_url a knowledge page hit and fetch carry (#3143).
+	PortalBaseURL string
+
 	// Source stores federated into the corpus. Each is gated on being non-nil and
 	// implementing the relevant searcher interface, so a source that is absent (or
 	// whose implementation is not searchable) contributes no provider.
@@ -286,6 +290,7 @@ func appendPortalStoreProviders(cfg Config, providers []knowledge.Provider) []kn
 	if s, ok := cfg.KnowledgePageStore.(knowledge.PageSearcher); ok {
 		pages := knowledge.NewKnowledgePagesProvider(s)
 		pages.SetReferenceOpener(pageReferenceOpener(cfg))
+		pages.SetPortalBase(cfg.PortalBaseURL)
 		providers = append(providers, pages)
 	}
 	// Prompts are searchable and fetchable through the postgres prompt store

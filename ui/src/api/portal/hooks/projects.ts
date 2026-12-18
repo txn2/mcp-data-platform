@@ -1,9 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
-import {
-  apiFetch as adminFetch,
-  apiFetchRaw as adminFetchRaw,
-} from "@/api/admin/client";
+import { apiFetch as adminFetch, apiFetchRaw as adminFetchRaw } from "@/api/admin/client";
 import { compareOrdinal } from "@/lib/sortByName";
 
 // Projects (#2892): a team's place for a piece of work and everything made
@@ -40,6 +37,8 @@ export interface Project {
   created_by: string;
   created_at: string;
   updated_at: string;
+  page_order?: string[]; // a lead's order of the linked pages, [] for A–Z (#3145)
+  pinned_page?: string; // the linked page a lead pinned first (#3145)
 }
 
 export interface ProjectSummary extends Project {
@@ -94,6 +93,7 @@ export interface ProjectRef {
 export interface ProjectPage {
   id: string;
   title: string;
+  summary?: string; // the description Find a page matches too (#3145)
   body?: string;
   parent_page_id?: string;
   updated_by?: string;

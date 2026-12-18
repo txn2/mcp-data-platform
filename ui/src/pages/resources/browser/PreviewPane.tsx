@@ -201,13 +201,19 @@ function OneFolder({
           <Fact label="Location" mono>
             {displayPath(root, entry.path)}
           </Fact>
-          <Fact label="Contains">{plural(entry.count, "file")}</Fact>
+          <Fact label="Contains">
+            {plural(entry.count, "file")}
+            {entry.bytes !== undefined && ` · ${formatBytes(entry.bytes)}`}
+          </Fact>
           <Fact label="Modified">{shortDate(entry.updatedAt) || "—"}</Fact>
         </Facts>
+        {actions.zip && <ZipNotices zip={actions.zip} />}
         <div className="flex flex-wrap gap-1.5">
           <Button size="xs" onClick={() => actions.onOpen(entry)}>
             Open
           </Button>
+          {actions.zip && <ZipDownloadButton zip={actions.zip} />}
+          {actions.zip && <ZipCopyLinkMenu zip={actions.zip} />}
           {canWrite && (
             <Button size="xs" variant="outline" onClick={actions.onRename}>
               Rename

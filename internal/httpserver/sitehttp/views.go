@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/objectobs"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
@@ -61,10 +62,9 @@ type SiteView struct {
 	// pages address, by environment (#2659); absent when no script is chosen,
 	// and on the Sites list.
 	PagesRouting map[string]*site.Routing `json:"pages_routing,omitempty"`
-	// DNSInstructions is which DNS record a domain of this site needs, in
-	// Markdown (#3045): only for someone who manages the site, on the site's
-	// own page and never the Sites list. Absent when none is saved.
-	DNSInstructions string `json:"dns_instructions,omitempty"`
+	// Managers is the DNS instructions (#3045, #3136) and Domain addresses (#3137),
+	// only for someone who manages the site and never on the Sites list.
+	sitedns.Managers
 	// Permissions is what the caller may do to this site.
 	Permissions sitesvc.Permissions `json:"permissions"`
 	// Traffic is the site's last 24 hours over the environments the caller

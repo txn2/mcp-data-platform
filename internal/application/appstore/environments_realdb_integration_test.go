@@ -202,3 +202,39 @@ func TestRealDB_EnvironmentSchemasAndRunRoles(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM application_run_roles WHERE application_id = $1`, app.ID).Scan(&roles))
 	assert.Equal(t, 1, roles, "the removed environment's run role went with it, the application's stayed")
 }
+
+// An environment moved off a shared schema records its own schema and run
+// role in one transaction (#3151).
+func TestRealDB_SetEnvironmentSchema(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := New(db)
+	app := &application.Application{Name: "shop", OwnerEmail: owner, CreatedBy: owner}
+	require.NoError(t, s.Create(ctx, app))
+	require.NoError(t, s.SetSchema(ctx, app.ID, application.HeldSchema{
+		Connection: "orders", Schema: "orders", AddedBy: owner, Role: "orders_run", SealedPassword: "sealed-prod",
+	}))
+	require.NoError(t, s.AddEnvironment(ctx, app.ID, application.Environment{Name: "staging", UpdatedBy: owner}, ""))
+	got, err := s.Get(ctx, app.ID)
+	require.NoError(t, err)
+	require.Empty(t, got.Environments[0].Schema, "staging shares the application's schema")
+
+	require.NoError(t, s.SetEnvironmentSchema(ctx, app.ID, "staging", application.HeldSchema{
+		Connection: "orders", Schema: "orders_staging", Role: "orders_staging_run", SealedPassword: "sealed-staging",
+	}, "admin@example.com"))
+	got, err = s.Get(ctx, app.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "orders_staging", got.Environments[0].Schema)
+	rr, err := s.RunRoleIn(ctx, app.ID, "staging")
+	require.NoError(t, err)
+	assert.Equal(t, "orders_staging_run", rr.Role)
+	prod, err := s.RunRoleIn(ctx, app.ID, "")
+	require.NoError(t, err)
+	assert.Equal(t, "orders_run", prod.Role, "the last environment keeps the application's role")
+	held, err := s.Holding(ctx, "orders", "orders_staging")
+	require.NoError(t, err)
+	assert.Equal(t, app.ID, held.ID)
+
+	err = s.SetEnvironmentSchema(ctx, app.ID, "qa", application.HeldSchema{Connection: "orders", Schema: "orders_qa", Role: "r"}, owner)
+	require.Error(t, err, "an environment the application lacks")
+}

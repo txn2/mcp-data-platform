@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 	"strings"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/tablename"
 )
 
 // Target is where a registration on a connection would land, as Check
@@ -43,11 +45,11 @@ func (r *Registrar) Check(ctx context.Context, caller Caller, connection, tableN
 	if strings.TrimSpace(tableName) == "" {
 		return out, nil
 	}
-	slug := SlugifyTableName(tableName)
+	slug := tablename.Slugify(tableName)
 	if slug == "" {
 		return Target{}, refusedf("table name %q has no letter or digit to name a table with; give another", tableName)
 	}
-	out.Table = PrefixedTableName(caller.Persona, slug)
+	out.Table = tablename.Prefixed(caller.Persona, slug)
 	existing, err := r.deps.Store.ByName(ctx, connection, target.Catalog, target.Schema, out.Table)
 	if err != nil {
 		return Target{}, failedf("checking the table name", err)

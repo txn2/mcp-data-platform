@@ -36,6 +36,9 @@ function useShare(site: Site, startLevel: ShareLevel, env: string | undefined, o
   const [notify, setNotify] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The addresses shared with that no one has signed in at yet (#3139): the
+  // grant is saved, and the dialog stays open to say so.
+  const [unknown, setUnknown] = useState<string[]>([]);
   const persona = picked.find((r) => r.kind === "group");
   const manageWhy = whyNotManage(site, persona, picked.find((r) => externals.has(r.key)));
   const level: ShareLevel = manageWhy ? "view" : chosen;
@@ -51,8 +54,13 @@ function useShare(site: Site, startLevel: ShareLevel, env: string | undefined, o
     setFailure(null);
     setBusy(true);
     try {
-      for (const r of picked) await grant.mutateAsync(grantBody(r, level, envs, notify));
-      onClose();
+      const waiting: string[] = [];
+      for (const r of picked) {
+        const got = await grant.mutateAsync(grantBody(r, level, envs, notify));
+        if (got.account_exists === false && got.email) waiting.push(got.email);
+      }
+      if (waiting.length === 0) onClose();
+      else setUnknown(waiting);
     } catch (e) {
       setFailure(errorText(e, "This could not be shared"));
     } finally {
@@ -60,7 +68,7 @@ function useShare(site: Site, startLevel: ShareLevel, env: string | undefined, o
     }
   };
   return {
-    access, picked, setPicked, markExternal, persona, manageWhy, level, setChosen, envs, notify, setNotify, failure, busy, submit,
+    access, unknown, picked, setPicked, markExternal, persona, manageWhy, level, setChosen, envs, notify, setNotify, failure, busy, submit,
     toggle: (name: string) => setEnvs((cur) => (cur.includes(name) ? cur.filter((e) => e !== name) : [...cur, name])),
     ready: picked.length > 0 && (level === "manage" || envs.length > 0),
   };
@@ -86,6 +94,7 @@ export function ShareDialog({
   const personas = useMemo(() => (sh.access?.personas ?? []).map((name) => ({ name, display_name: name })), [sh.access]);
   const has = useHasAccess(sh.access?.grants ?? [], sh.envs, sh.level);
   const pickedKeys = useMemo(() => new Set(sh.picked.map((r) => r.key)), [sh.picked]);
+  if (sh.unknown.length > 0) return <SharedNotSignedIn site={site} emails={sh.unknown} onClose={onClose} />;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[560px]">
@@ -303,5 +312,32 @@ function PersonaNote({ persona }: { persona: Recipient }) {
         Whoever holds this persona when they visit can open what you share. Someone added to it gets in on their next visit; someone removed is refused on theirs.
       </AlertDescription>
     </Alert>
+  );
+}
+
+// SharedNotSignedIn is what Share says once the grants are saved when an
+// address shared with has no one signed in at it yet (#3139): the grant waits
+// for that address's first sign-in, so a misspelt address is seen now.
+function SharedNotSignedIn({ site, emails, onClose }: { site: Site; emails: string[]; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle>Shared {site.name}</DialogTitle>
+          <DialogDescription>People sign in with their platform account first</DialogDescription>
+        </DialogHeader>
+        {emails.map((email) => (
+          <Alert key={email} variant="warning" data-testid="share-not-signed-in">
+            <AlertDescription>
+              <b className="break-all">{email}</b> has not signed in to the platform yet. The grant is saved, and takes effect the first time that address
+              signs in. Check the spelling if you expected someone who already uses the platform.
+            </AlertDescription>
+          </Alert>
+        ))}
+        <DialogFooter>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

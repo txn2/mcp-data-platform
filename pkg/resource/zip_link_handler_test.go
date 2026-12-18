@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/zipout"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +23,7 @@ type zipAsked struct {
 	By, Name, Path, Expires string
 	Folder                  ScopeFilter
 	Files                   []*Resource
+	Whole                   bool
 }
 
 type zipFixture struct {
@@ -40,8 +43,8 @@ func zipHandler(t *testing.T) *zipFixture {
 	seedResource(f.store, s3, "theirs", ScopeUser, "someone-else", "someone-else")
 	deps := Deps{
 		Store: f.store, S3Client: s3, S3Bucket: "b", URIScheme: "mcp",
-		ZipLink: func(_ context.Context, by, name string, folder ScopeFilter, path string, files []*Resource, expires string) (string, time.Time, error) {
-			z := zipAsked{By: by, Name: name, Path: path, Expires: expires, Folder: folder, Files: files}
+		ZipLink: func(_ context.Context, by, name string, folder ScopeFilter, path string, files []*Resource, whole bool, expires string) (string, time.Time, error) {
+			z := zipAsked{By: by, Name: name, Path: path, Expires: expires, Folder: folder, Files: files, Whole: whole}
 			if z.Expires == "2h" {
 				return "", time.Time{}, errors.New("expires is single_download or 6h")
 			}
@@ -117,18 +120,36 @@ func TestHandleZipLinkRefusals(t *testing.T) {
 	for i := range maxZipFiles + 1 {
 		seedResource(f.store, s3, fmt.Sprintf("bulk-%d", i), ScopeUser, "user-123", "user-123").Path = "big"
 	}
+	// A folder holds every file beneath it at any count (#3153): the minter
+	// bounds it by bytes, told it is a whole folder.
 	rec := postZip(f.h, `{"scope":"user","scope_id":"user-123","folders":["big"]}`)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NotNil(t, f.asked)
+	assert.Len(t, f.asked.Files, maxZipFiles+1)
+	assert.True(t, f.asked.Whole, "a selection holding a folder is bounded by bytes")
+
+	// Past the most files a folder zip holds, the folder is refused naming
+	// its count, before a link records them.
+	for i := maxZipFiles + 1; i <= zipout.MaxFolderFiles; i++ {
+		seedResource(f.store, s3, fmt.Sprintf("bulk-%d", i), ScopeUser, "user-123", "user-123").Path = "big"
+	}
+	f.asked = nil
+	rec = postZip(f.h, `{"scope":"user","scope_id":"user-123","folders":["big"]}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "up to 1,000 files. The folder big has 1001")
+	assert.Contains(t, rec.Body.String(), "up to 100,000 files beneath its folders. The folder big holds 100001")
+	assert.Nil(t, f.asked, "no link is minted")
 
 	ids := make([]string, 0, maxZipFiles+1)
 	for i := range maxZipFiles + 1 {
 		ids = append(ids, fmt.Sprintf("%q", fmt.Sprintf("bulk-%d", i)))
 	}
 	rec = postZip(f.h, `{"scope":"user","scope_id":"user-123","ids":[`+strings.Join(ids, ",")+`]}`)
-	assert.Contains(t, rec.Body.String(), "This selection has 1001")
+	assert.Contains(t, rec.Body.String(), "up to 1,000 files picked one by one. This selection has 1001")
+	rec = postZip(f.h, `{"scope":"user","scope_id":"user-123","ids":["bulk-1","bulk-2"]}`)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.False(t, f.asked.Whole, "files picked one by one keep the file limit")
 
-	failing := NewHandler(Deps{Store: failingList{f.store}, ZipLink: func(context.Context, string, string, ScopeFilter, string, []*Resource, string) (string, time.Time, error) {
+	failing := NewHandler(Deps{Store: failingList{f.store}, ZipLink: func(context.Context, string, string, ScopeFilter, string, []*Resource, bool, string) (string, time.Time, error) {
 		return "", time.Time{}, nil
 	}}, memberExtractor, nil)
 	rec = postZip(failing, `{"scope":"user","scope_id":"user-123","folders":["exports"]}`)

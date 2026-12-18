@@ -123,3 +123,22 @@ func TestUnicodeEscapes(t *testing.T) {
 	assert.Equal(t, "a😀", unicodeEscapes(`a\+01F600`))
 	assert.Equal(t, `a\zz`, unicodeEscapes(`a\zz`))
 }
+
+// TestLocationRefusalNamesTheRouteNotTheBucket is #3140: a statement over the
+// managed-resource bucket is told that manage_table register makes such a
+// table and to report a gap with manage_feedback, and the refusal does not
+// repeat the bucket, so it hands out no storage location.
+func TestLocationRefusalNamesTheRouteNotTheBucket(t *testing.T) {
+	reserve(t)
+	_, err := LocationInterceptor{}.Intercept(context.Background(),
+		"CREATE TABLE scratch.s.t (a varchar) WITH (external_location = 's3a://managed-resources/resources/user/bob/', format = 'CSV')", "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "only manage_table register makes a table over a managed resource")
+	assert.Contains(t, err.Error(), "manage_feedback")
+	assert.NotContains(t, err.Error(), "managed-resources")
+
+	_, err = LocationInterceptor{}.Intercept(context.Background(), "CREATE TABLE s.t (a int) WITH (location = 's3://portal-assets/x/')", "")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "portal-assets")
+	assert.Contains(t, err.Error(), "manage_asset")
+}

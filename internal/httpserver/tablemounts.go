@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcesharewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/storagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablehttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/tableobjects"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablesource"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/webhookwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
@@ -23,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/tablelookup"
 	"github.com/txn2/mcp-data-platform/internal/platform/tablereconcile"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regcatalog"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regstore"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
@@ -30,6 +32,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/portal/s3adapter"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 	portaltoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 	trinotoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
@@ -76,10 +79,11 @@ func buildTableRegistrar(p *platform.Platform) *tableregister.Registrar {
 		Audit:    auditLogger,
 		// A managed resource that is a compacted window of a webhook source
 		// reports that source's table (#1870).
-		Holders:     whstore.New(p.DB()),
-		Connections: trinoConnectionNames(p),
-		NewID:       newRegistrationID,
-		MaxBytes:    registrationMaxBytes(p.Config()),
+		Holders:         whstore.New(p.DB()),
+		Connections:     trinoConnectionNames(p),
+		NewID:           newRegistrationID,
+		MaxBytes:        registrationMaxBytes(p.Config()),
+		MaxConvertBytes: convertMaxBytes(p.Config()),
 	})
 }
 
@@ -102,26 +106,27 @@ func trinoConnectionNames(p *platform.Platform) func() []string {
 }
 
 // registrationMaxBytes is the largest CSV or JSON-lines file a registration
-// reads, which it reads whole (#2069): the deployment's
-// table_registration_max_bytes, else its max_upload_bytes when set, else
+// reads whole (#2069): the deployment's table_registration_max_bytes, else
 // tableregister.DefaultMaxBytes.
 //
-// The middle step keeps #1634: a deployment that raised its upload ceiling
-// registers over the files it stores. The last step is what changed when the
-// upload default became 1 GiB: a deployment that configures nothing stores a
-// video without registering a 1 GiB CSV read into memory.
+// It no longer follows max_upload_bytes (#1634): a CSV over it is converted to
+// Parquet as it registers, streamed, so a deployment that raised its upload
+// ceiling registers every CSV it stores without reading one whole (#3147).
 func registrationMaxBytes(cfg *platform.Config) int64 {
-	if cfg == nil {
+	if cfg == nil || cfg.Resources.Managed.TableRegistrationMaxBytes <= 0 {
 		return tableregister.DefaultMaxBytes
 	}
-	m := cfg.Resources.Managed
-	switch {
-	case m.TableRegistrationMaxBytes > 0:
-		return m.TableRegistrationMaxBytes
-	case m.MaxUploadBytes > 0:
-		return m.MaxUploadBytes
+	return cfg.Resources.Managed.TableRegistrationMaxBytes
+}
+
+// convertMaxBytes bounds the CSV a conversion to Parquet reads, decompressed
+// (#3147, decision 6): the deployment's max_upload_bytes, else the upload
+// default.
+func convertMaxBytes(cfg *platform.Config) int64 {
+	if cfg == nil || cfg.Resources.Managed.MaxUploadBytes <= 0 {
+		return resource.MaxUploadBytes
 	}
-	return tableregister.DefaultMaxBytes
+	return cfg.Resources.Managed.MaxUploadBytes
 }
 
 // tableRegistrarOnce caches the registrar per platform so the REST routes, the
@@ -182,56 +187,12 @@ func trinoExecutor(p *platform.Platform) tableregister.Executor {
 func tableObjectReaders(p *platform.Platform) map[string]tableregister.ObjectReader {
 	readers := make(map[string]tableregister.ObjectReader, 2)
 	if client, ok := p.PortalS3Client().(*s3adapter.ClientAdapter); ok && client != nil {
-		readers[tableregister.KindAsset] = objectReaderAdapter{client: client}
+		readers[tableregister.KindAsset] = tableobjects.ObjectReadWriter{Client: client, Writer: client}
 	}
 	if client, ok := p.ResourceS3Client().(*s3adapter.ClientAdapter); ok && client != nil {
-		readers[tableregister.KindResource] = objectReaderAdapter{client: client}
+		readers[tableregister.KindResource] = tableobjects.ObjectReadWriter{Client: client, Writer: client}
 	}
 	return readers
-}
-
-// blobStore is the half of the shared S3 adapter the registrar reads through.
-// Naming it as an interface is what lets the conversion below be exercised
-// without standing up an S3 endpoint.
-type blobStore interface {
-	GetObject(ctx context.Context, bucket, key string) ([]byte, string, error)
-	GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) ([]byte, int64, error)
-	ListDirectory(ctx context.Context, bucket, prefix string) ([]s3adapter.ObjectEntry, bool, error)
-}
-
-// objectReaderAdapter converts the S3 adapter's listing entries into the
-// registrar's, which is the whole of the impedance between them.
-type objectReaderAdapter struct {
-	client blobStore
-}
-
-// GetObject reads an object's bytes.
-func (a objectReaderAdapter) GetObject(
-	ctx context.Context, bucket, key string,
-) (body []byte, contentType string, err error) {
-	return a.client.GetObject(ctx, bucket, key) //nolint:wrapcheck // transparent pass-through
-}
-
-// GetObjectRange reads part of an object and reports its whole size.
-func (a objectReaderAdapter) GetObjectRange(
-	ctx context.Context, bucket, key string, offset, length int64,
-) (body []byte, size int64, err error) {
-	return a.client.GetObjectRange(ctx, bucket, key, offset, length) //nolint:wrapcheck // transparent pass-through
-}
-
-// ListDirectory lists the objects directly under a prefix.
-func (a objectReaderAdapter) ListDirectory(
-	ctx context.Context, bucket, prefix string,
-) ([]tableregister.ObjectEntry, bool, error) {
-	entries, truncated, err := a.client.ListDirectory(ctx, bucket, prefix)
-	if err != nil {
-		return nil, false, err //nolint:wrapcheck // transparent pass-through
-	}
-	out := make([]tableregister.ObjectEntry, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, tableregister.ObjectEntry{Key: e.Key, Size: e.Size})
-	}
-	return out, truncated, nil
 }
 
 // mountTableAPI registers the register / unregister routes for both kinds and
@@ -349,6 +310,7 @@ func wireTableToolRegistrar(p *platform.Platform, _ func([]string) bool) {
 		}
 	}
 	wireTableLookup(p, tablelookup.New(registrar))
+	trinotoolkit.SetRegisteredSource(regcatalog.DescribedSource(regstore.NewPostgresStore(p.DB())))
 }
 
 // tableRegistrarSink is satisfied by the portal toolkit, which serves

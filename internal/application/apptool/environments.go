@@ -20,7 +20,7 @@ func (t *Tool) removeEnvironment(ctx context.Context, actor application.Actor, i
 }
 
 func (t *Tool) setEnvironment(ctx context.Context, actor application.Actor, in Input) (any, error) {
-	r := application.EnvironmentRules{ReleasedOnly: in.ReleasedOnly}
+	r := application.EnvironmentRules{ReleasedOnly: in.ReleasedOnly, OwnSchema: in.OwnSchema}
 	if in.WhoMayRelease != "" {
 		r.WhoMayRelease = &in.WhoMayRelease
 	}

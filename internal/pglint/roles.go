@@ -50,7 +50,7 @@ func (l *linter) rolesNamed(n int, ts toks) {
 				"platform grants on it alone, and a role belongs to the whole server, so a grant here would reach data in " +
 				"another environment or another application",
 			Safe: "leave the role out: the platform grants each environment's run role SELECT, INSERT, UPDATE and DELETE on " +
-				"what the migration creates in that environment's schema",
+				"the tables and EXECUTE on the functions the migration creates in that environment's schema",
 		})
 	}
 }
@@ -160,7 +160,7 @@ func (l *linter) rolesInDo(n int, stmt string) {
 			Effect: "builds a statement at run time that names a role, which cannot be read before it runs; a role belongs " +
 				"to the whole server, so a grant it makes would reach data in another environment or another application",
 			Safe: "leave the role out: the platform grants each environment's run role SELECT, INSERT, UPDATE and DELETE on " +
-				"what the migration creates in that environment's schema",
+				"the tables and EXECUTE on the functions the migration creates in that environment's schema",
 		})
 		return
 	}

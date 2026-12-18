@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/tablecsv"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 )
 
 // The sentence a correction is summarized by, over the report tablecsv
@@ -31,21 +32,21 @@ func TestNormalizeCSV_CorrectsTheLineEndingsAndTheEncodingTogether(t *testing.T)
 	assert.Equal(t, "store_id,note\n101,15% © ACME\n", string(out))
 	assert.Equal(t,
 		"rewrote the carriage return line endings as newlines and converted the text from windows-1252 to UTF-8",
-		repairSummary(report))
+		regrecord.RepairSummary(report))
 }
 
 // TestRepairSummary_SaysWhatChanged renders each correction in the words the
 // person who uploaded the file reads them in.
 func TestRepairSummary_SaysWhatChanged(t *testing.T) {
 	assert.Equal(t, "put 3 rows back onto one line",
-		repairSummary(tablecsv.NormalizeReport{RowsRepaired: 3}))
+		regrecord.RepairSummary(tablecsv.NormalizeReport{RowsRepaired: 3}))
 	assert.Equal(t, "converted the text from windows-1252 to UTF-8",
-		repairSummary(tablecsv.NormalizeReport{FromEncoding: "windows-1252"}))
+		regrecord.RepairSummary(tablecsv.NormalizeReport{FromEncoding: "windows-1252"}))
 	assert.Equal(t, "put 1 row back onto one line and converted the text from windows-1252 to UTF-8",
-		repairSummary(tablecsv.NormalizeReport{RowsRepaired: 1, FromEncoding: "windows-1252"}))
+		regrecord.RepairSummary(tablecsv.NormalizeReport{RowsRepaired: 1, FromEncoding: "windows-1252"}))
 	assert.Equal(t, "rewrote the carriage return line endings as newlines",
-		repairSummary(tablecsv.NormalizeReport{FromLineEndings: "carriage return"}))
-	assert.Equal(t, "rewrote it as a plain UTF-8 CSV", repairSummary(tablecsv.NormalizeReport{}))
+		regrecord.RepairSummary(tablecsv.NormalizeReport{FromLineEndings: "carriage return"}))
+	assert.Equal(t, "rewrote it as a plain UTF-8 CSV", regrecord.RepairSummary(tablecsv.NormalizeReport{}))
 
 	report := &RepairReport{NormalizeReport: tablecsv.NormalizeReport{RowsRepaired: 2}, Version: 3}
 	assert.Contains(t, report.Summary(), "version 3")

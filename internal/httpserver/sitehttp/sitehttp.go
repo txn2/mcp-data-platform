@@ -62,7 +62,10 @@ func Build(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 	mux.HandleFunc("GET /sites/handoff", deps.Access.Handoff)
 	gateway := sitegw.New(deps)
 	rt.Service.Invalidate = rt.Certificates.Checking(gateway.Invalidate)
+	// A path check decides each path by the gateway's own routing (#3150).
+	rt.Paths.Router = gateway.Router
 	rt.Service.External, rt.Service.PersonaExists = sitepeople.Checks(p.PersonaRegistry(), p.UserStore)
+	rt.Service.SignedIn = sitepeople.SignedIn(p.UserStore)
 	layer := &Layer{gateway: gateway, runtime: rt, watcher: sitewatch.New(p.Config().Database.DSN, deps.Routes, deps.MediaChanges)}
 	if rt.ContentPages != nil {
 		layer.watcher.OnChange = rt.ContentPages.Wake

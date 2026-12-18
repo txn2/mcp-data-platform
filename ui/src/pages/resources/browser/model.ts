@@ -9,7 +9,7 @@ import { listedName } from "../shared";
  * selection, drag, the context menu, the keyboard -- acts on either.
  */
 export type Entry =
-  | { kind: "folder"; key: string; name: string; path: string; count: number; updatedAt?: string; subfolders?: number }
+  | { kind: "folder"; key: string; name: string; path: string; count: number; updatedAt?: string; subfolders?: number; bytes?: number }
   | { kind: "file"; key: string; name: string; resource: Resource };
 
 /** The selection key of a folder row. A file's key is its resource id. */
@@ -57,6 +57,7 @@ export function folderEntries(folders: Folder[], at: string): Entry[] {
     count: f.count,
     updatedAt: f.updated_at,
     subfolders: f.subfolders,
+    bytes: f.bytes,
   }));
 }
 

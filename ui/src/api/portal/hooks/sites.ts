@@ -6,7 +6,7 @@ import type { ApprovalRequest } from "./approvals";
 import type { ContentStatus, FolderBody, SiteMedia } from "./siteContent";
 import type { EnvironmentStatus, PartWarning } from "./siteOps";
 import type { SiteBranch } from "./siteBranches";
-import type { SiteDomain } from "./siteDomainTypes";
+import type { DNSGuide, SiteDomain } from "./siteDomainTypes";
 import type { Routing } from "./siteRouting";
 import { releaseQueryString } from "./siteReleaseTypes";
 import type { ReleaseQuery, SiteComparison, SiteDeployment, SiteReleaseDetail, SiteReleasePage } from "./siteReleaseTypes";
@@ -125,6 +125,10 @@ export interface Site {
   domains: SiteDomain[];
   /** Which DNS record a domain needs, in Markdown (#3045): on the site's own page, for someone who manages it; absent when none is saved. */
   dns_instructions?: string;
+  /** The instructions filled in for each domain whose certificate is not issued yet (#3136), for someone who manages the site. */
+  domain_dns?: Record<string, DNSGuide>;
+  /** The Domain addresses an administrator saved (#3137), for someone who manages the site; absent when none are. */
+  domain_addresses?: string[];
   pages_routing?: Record<string, Routing>; // each pages address's routing status by environment (#2659)
   permissions: SitePermissions;
   /** The media folders it serves, outside its releases (#2591); never null. */
@@ -200,6 +204,14 @@ export interface SiteAccessList {
   grants: SiteGrant[];
   /** Every persona on the deployment, for sharing; sent to whoever manages the site. */
   personas: string[];
+  /** The granted addresses no one has signed in at yet (#3139). */
+  not_signed_in?: string[];
+}
+
+/** What a grant answers (#3139): for an address, whether anyone has signed in at it, and a note when no one has. */
+export interface SiteGrantResult extends SiteGrant {
+  account_exists?: boolean;
+  note?: string;
 }
 
 export interface SitePromoted {
@@ -449,7 +461,7 @@ export interface GrantBody {
 export function useGrantSite(site: string) {
   const invalidate = useInvalidate(site);
   return useMutation({
-    mutationFn: (b: GrantBody) => apiFetch<SiteGrant>(`${one(site)}/access`, json("PUT", b)),
+    mutationFn: (b: GrantBody) => apiFetch<SiteGrantResult>(`${one(site)}/access`, json("PUT", b)),
     onSuccess: invalidate,
   });
 }

@@ -54,6 +54,20 @@ type TableRegistration struct {
 	// It is a change report, not an inventory, and it is named apart from the
 	// `tables` a reader queries for that reason (#1666).
 	TableChanges []string `json:"table_changes,omitempty"`
+	// Headerless: no header line; ColumnsGiven: the columns were named (#3146).
+	Headerless   bool `json:"headerless,omitempty"`
+	ColumnsGiven bool `json:"columns_given,omitempty"`
+	// Converted: the table reads a Parquet copy of the CSV, of Rows rows (#3147).
+	Converted bool  `json:"converted,omitempty"`
+	Rows      int64 `json:"rows,omitempty"`
+	// Warnings is what a register noticed and did not refuse (#3146).
+	Warnings []string `json:"warnings,omitempty"`
+	// State is "converting", ReadBytes of TotalBytes read, or "failed" (#3147);
+	// Conversion says the same, or why it failed, as a sentence.
+	State      string `json:"state,omitempty"`
+	ReadBytes  int64  `json:"read_bytes,omitempty"`
+	TotalBytes int64  `json:"total_bytes,omitempty"`
+	Conversion string `json:"conversion,omitempty"`
 }
 
 // TableColumn is one column a registered table declares, with its type.
@@ -131,6 +145,10 @@ type RegisterOptions struct {
 	// registered over. It is the resolved choice: the tool defaults it to on
 	// when the caller says nothing.
 	Follow bool
+	// Header false reads every line as a row; Columns names the columns, each
+	// "name" or "name TYPE", a typed one converting the file (#3146).
+	Header  *bool
+	Columns []string
 }
 
 // followRequested resolves the tool's optional follow argument: on unless the
@@ -169,6 +187,9 @@ type manageTableInput struct {
 	// new revision or version of the file as it is written, which is what a
 	// caller replacing a file expects of the table over it.
 	Follow *bool `json:"follow,omitempty"`
+	// Header and Columns are how a CSV is read (#3146).
+	Header  *bool    `json:"header,omitempty"`
+	Columns []string `json:"columns,omitempty"`
 }
 
 // tableRegistrationOutput is the result of the register action.
@@ -279,13 +300,19 @@ func (t *Toolkit) handleRegisterTable(
 	}
 
 	reg, err := t.tables.Register(ctx, input.Reference, input.Connection, input.TableName,
-		RegisterOptions{Repair: input.Repair, Follow: followRequested(input.Follow)})
+		RegisterOptions{
+			Repair: input.Repair, Follow: followRequested(input.Follow),
+			Header: input.Header, Columns: input.Columns,
+		})
 	if err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
+		return toolkit.ErrorResult(registerRefusal(err)), nil, nil
 	}
 
-	message := "Registered as " + reg.QueryTable + " on connection " + reg.Connection + ". " +
-		typesNote(reg.Format) + " " + followNote(reg.Follow)
+	message := convertingMessage(*reg)
+	if reg.State == "" {
+		message = "Registered as " + reg.QueryTable + " on connection " + reg.Connection + ". " +
+			typesNote(reg.Format) + " " + followNote(reg.Follow) + convertedNote(reg.Converted)
+	}
 	// A registration that corrected the file says so first: the file changed,
 	// and that is the more consequential half of what just happened.
 	if reg.Repaired != "" {
@@ -294,11 +321,38 @@ func (t *Toolkit) handleRegisterTable(
 	if len(reg.TableChanges) > 0 {
 		message += " " + strings.Join(reg.TableChanges, " ")
 	}
+	if len(reg.Warnings) > 0 {
+		message += " " + strings.Join(reg.Warnings, " ")
+	}
 	return toolkit.JSONResultTyped(tableRegistrationOutput{
 		Reference:         input.Reference,
 		TableRegistration: *reg,
 		Message:           message,
 	})
+}
+
+// convertingMessage answers a register whose conversion runs on (#3147).
+func convertingMessage(reg TableRegistration) string {
+	return reg.QueryTable + " on connection " + reg.Connection + " is being made. " + reg.Conversion +
+		" Call manage_table action=list on this reference to see how far it is."
+}
+
+// convertedNote is what a register over a converted CSV adds (#3147).
+func convertedNote(converted bool) string {
+	if !converted {
+		return ""
+	}
+	return " The CSV was converted to a Parquet copy the table reads, rebuilt with each new version of the file."
+}
+
+// registerGap is what every register refusal ends with (#3140): the way to
+// say the platform could not make the table, never a lower-level route
+// around it.
+const registerGap = " If manage_table register cannot make the table you need, report the gap with manage_feedback action=report."
+
+// registerRefusal is a register refusal as the caller reads it.
+func registerRefusal(err error) string {
+	return strings.TrimRight(err.Error(), " ") + registerGap
 }
 
 // handleUnregisterTable drops a registered table.

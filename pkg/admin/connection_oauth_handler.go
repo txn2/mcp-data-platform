@@ -40,5 +40,6 @@ func (h *Handler) registerConnectionOAuthRoutes() {
 		DecodeOptional: decodeStrictOptional,
 		Revocations:    h.deps.ConnectionRevocations,
 		PublicBaseURL:  h.deps.PublicBaseURL,
+		ClientIPs:      h.deps.ClientIPs,
 	})
 }

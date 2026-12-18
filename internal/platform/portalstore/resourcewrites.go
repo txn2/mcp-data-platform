@@ -97,7 +97,26 @@ func (h *Handle) BindResourceWrites(d ResourceWriteDeps) {
 type extractorAdapter struct {
 	x interface {
 		ExtractArchive(ctx context.Context, req resourcewrite.Extraction, claims resource.Claims) (*resourcewrite.Extracted, error)
+		MeasureArchive(ctx context.Context, req resourcewrite.Extraction, claims resource.Claims) (resourcewrite.Measure, error)
 	}
+}
+
+// extraction is the writer's copy of the toolkit's request.
+func extraction(req portalkit.ArchiveExtraction) resourcewrite.Extraction {
+	return resourcewrite.Extraction{
+		ArchiveID: req.ArchiveID, Scope: req.Scope, ScopeID: req.ScopeID, Path: req.Path,
+		Members: req.Members, Filename: req.Filename, Replace: req.Replace,
+		Description: req.Description, Tags: req.Tags, ChangeSummary: req.ChangeSummary, Index: req.Index,
+		Types: req.Types,
+	}
+}
+
+// MeasureArchive reads how large the extraction would be (#3141).
+func (a extractorAdapter) MeasureArchive(
+	ctx context.Context, req portalkit.ArchiveExtraction, claims resource.Claims,
+) (portalkit.ArchiveMeasure, error) {
+	m, err := a.x.MeasureArchive(ctx, extraction(req), claims)
+	return portalkit.ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err //nolint:wrapcheck // the writer's sentence names the archive
 }
 
 // ExtractArchive runs the extraction and reports what it wrote, including on a
@@ -105,12 +124,7 @@ type extractorAdapter struct {
 func (a extractorAdapter) ExtractArchive(
 	ctx context.Context, req portalkit.ArchiveExtraction, claims resource.Claims,
 ) (*portalkit.ExtractedArchive, error) {
-	out, err := a.x.ExtractArchive(ctx, resourcewrite.Extraction{
-		ArchiveID: req.ArchiveID, Scope: req.Scope, ScopeID: req.ScopeID, Path: req.Path,
-		Members: req.Members, Filename: req.Filename, Replace: req.Replace,
-		Description: req.Description, Tags: req.Tags, ChangeSummary: req.ChangeSummary, Index: req.Index,
-		Types: req.Types,
-	}, claims)
+	out, err := a.x.ExtractArchive(ctx, extraction(req), claims)
 	if out == nil {
 		return nil, err //nolint:wrapcheck // the writer's sentence names the archive and what stopped it
 	}
@@ -129,6 +143,22 @@ func (a extractorAdapter) ExtractArchive(
 type prefixAdapter struct {
 	x interface {
 		ExtractPrefix(ctx context.Context, req resourcewrite.PrefixExtraction, claims resource.Claims) (*resourcewrite.Extracted, error)
+		MeasurePrefix(ctx context.Context, req resourcewrite.PrefixExtraction) (resourcewrite.Measure, error)
+	}
+}
+
+// MeasurePrefix lists the prefix and answers its size (#3141).
+func (a prefixAdapter) MeasurePrefix(ctx context.Context, req portalkit.PrefixExtraction) (portalkit.ArchiveMeasure, error) {
+	m, err := a.x.MeasurePrefix(ctx, prefixExtraction(req))
+	return portalkit.ArchiveMeasure{Members: m.Members, Bytes: m.Bytes}, err //nolint:wrapcheck // the writer's sentence names the source
+}
+
+// prefixExtraction is the writer's form of an extraction from a bucket prefix.
+func prefixExtraction(req portalkit.PrefixExtraction) resourcewrite.PrefixExtraction {
+	return resourcewrite.PrefixExtraction{
+		Source: bucketsource.Source{Connection: req.Source.Connection, Bucket: req.Source.Bucket, Prefix: req.Source.Prefix},
+		Scope:  req.Scope, ScopeID: req.ScopeID, Path: req.Path, Replace: req.Replace,
+		Description: req.Description, Tags: req.Tags, ChangeSummary: req.ChangeSummary, Index: req.Index,
 	}
 }
 
@@ -137,11 +167,7 @@ type prefixAdapter struct {
 func (a prefixAdapter) ExtractPrefix(
 	ctx context.Context, req portalkit.PrefixExtraction, claims resource.Claims,
 ) (*portalkit.ExtractedArchive, error) {
-	out, err := a.x.ExtractPrefix(ctx, resourcewrite.PrefixExtraction{
-		Source: bucketsource.Source{Connection: req.Source.Connection, Bucket: req.Source.Bucket, Prefix: req.Source.Prefix},
-		Scope:  req.Scope, ScopeID: req.ScopeID, Path: req.Path, Replace: req.Replace,
-		Description: req.Description, Tags: req.Tags, ChangeSummary: req.ChangeSummary, Index: req.Index,
-	}, claims)
+	out, err := a.x.ExtractPrefix(ctx, prefixExtraction(req), claims)
 	if out == nil {
 		return nil, err //nolint:wrapcheck // the writer's sentence names the source and what stopped it
 	}

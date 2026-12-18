@@ -40,6 +40,10 @@ type Settings struct {
 	// clears it: the file's value does not come back. Read back, it is absent
 	// when there is none.
 	DNSInstructions *string `json:"dns_instructions,omitempty" example:"For www.example.com, create a CNAME to edge.example.net."`
+	// DomainAddresses are the IPv4 and IPv6 addresses site domains point at
+	// (#3137); nil keeps what is in force and [] clears it. Read back, it is
+	// always a list.
+	DomainAddresses []string `json:"domain_addresses" example:"198.51.100.20,2001:db8::20"`
 }
 
 // Settings is the config's run-time values, every bound at its default when
@@ -56,6 +60,7 @@ func (c Config) Settings() Settings {
 		TrafficEnabled: &traffic, TrafficMinuteHours: &minuteHours, TrafficHourDays: &hourDays,
 		IdentityPrivateCIDRs: append([]string{}, c.Identity.AllowPrivateCIDRs...),
 		DNSInstructions:      c.shownDNS(),
+		DomainAddresses:      append([]string{}, c.DomainAddresses...),
 	}
 }
 
@@ -92,11 +97,21 @@ func (c Config) With(s Settings) Config {
 	if s.TrafficHourDays != nil && *s.TrafficHourDays > 0 {
 		c.Traffic.HourRetention = time.Duration(*s.TrafficHourDays) * day
 	}
+	c = c.withDNS(s)
+	if s.IdentityPrivateCIDRs != nil {
+		c.Identity.AllowPrivateCIDRs = append([]string{}, s.IdentityPrivateCIDRs...)
+	}
+	return c
+}
+
+// withDNS is the config with the saved DNS instructions and Domain addresses
+// over it; each left nil keeps the seed.
+func (c Config) withDNS(s Settings) Config {
 	if s.DNSInstructions != nil {
 		c.DNSInstructions = *s.DNSInstructions
 	}
-	if s.IdentityPrivateCIDRs != nil {
-		c.Identity.AllowPrivateCIDRs = append([]string{}, s.IdentityPrivateCIDRs...)
+	if s.DomainAddresses != nil {
+		c.DomainAddresses = append([]string{}, s.DomainAddresses...)
 	}
 	return c
 }

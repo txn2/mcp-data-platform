@@ -3,6 +3,7 @@ package whadmin
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
@@ -26,10 +27,34 @@ const partitionReadBound = 3 * slowPartitionRead
 func (s *Service) Warnings(ctx context.Context, src whsource.Source) []string {
 	src = src.WithDefaults()
 	out := make([]string, 0, 1)
+	if w := waitingCheck(src); w != "" {
+		out = append(out, w)
+	}
 	if w := s.partitionWarning(ctx, src); w != "" {
 		out = append(out, w)
 	}
 	return out
+}
+
+// waitingCheck says a disabled postgres source's database was not read
+// (#3152): it is read when the source is enabled.
+func waitingCheck(src whsource.Source) string {
+	if !src.IsPostgres() || src.Enabled || src.Config.Postgres == nil {
+		return ""
+	}
+	return fmt.Sprintf("the source is disabled, so its %s was not read; it is checked when the source is enabled, "+
+		"which is refused while it cannot be read", readWhat(src.Config.Postgres))
+}
+
+// readWhat names what a postgres source reads: its outbox table or its
+// channels, on its connection, so a refusal names the schema and table a
+// release has not created yet (#3152).
+func readWhat(p *whsource.Postgres) string {
+	what := "channels " + strings.Join(p.Channels, ", ")
+	if p.Mode == whsource.PostgresOutbox {
+		what = "outbox " + p.Table
+	}
+	return what + " on connection " + p.Connection
 }
 
 // partitionWarning times a read of the source's partitions.

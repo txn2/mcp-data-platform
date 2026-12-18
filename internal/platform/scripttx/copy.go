@@ -1,6 +1,7 @@
 package scripttx
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -19,10 +20,14 @@ const (
 	CapabilityCopyOut = "platform.copy_out"
 )
 
-// CopyIn is platform.copy_in(connection, table, columns, rows, on_error =
-// ""): rows written into table's columns through COPY, in a transaction of
-// their own, and the number written. A row is a list in columns' order or a
-// dict keyed by column.
+// CopyIn is platform.copy_in(connection, table, columns, rows = None,
+// resource = "", format = "csv", header = False, gzip = None, on_error = ""):
+// rows written into table's columns through COPY, in a transaction of their
+// own, and the number written. A row is a list in columns' order or a dict
+// keyed by column. In place of rows, resource names a managed resource by its
+// reference, a CSV whose lines stream into COPY without becoming values
+// (#3148): header skips its first line, and gzip decompresses it (None reads
+// its first bytes to tell).
 func (h *Host) CopyIn(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var connection string
 	call, returnFailure, err := copyInCall(b, args, kwargs, &connection)
@@ -72,29 +77,33 @@ func count(v any) int64 {
 	return 0
 }
 
+// copyInArgs are copy_in's arguments as the script gave them.
+type copyInArgs struct {
+	table, onError, resource, format string
+	columns, rows                    *starlark.List
+	header                           bool
+	gzip                             starlark.Value
+}
+
 // copyInCall reads copy_in's arguments into its call.
 func copyInCall(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple, connection *string) (call map[string]any, returnFailure bool, err error) {
 	var (
-		table, onError string
-		columns, rows  *starlark.List
-		pairs          []any
+		a     copyInArgs
+		pairs []any
 	)
 	if connection != nil {
 		pairs = append(pairs, argConnection, connection)
 	}
-	pairs = append(pairs, "table", &table, "columns", &columns, "rows", &rows, argOnError, &onError)
+	pairs = append(pairs, "table", &a.table, "columns", &a.columns, "rows?", &a.rows, "resource?", &a.resource,
+		"format?", &a.format, "header?", &a.header, "gzip?", &a.gzip, argOnError, &a.onError)
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs, pairs...); err != nil {
 		return nil, false, fmt.Errorf(inBinding, b.Name(), err)
 	}
-	returnFailure, err = scriptfail.OnError(b.Name(), onError)
+	returnFailure, err = scriptfail.OnError(b.Name(), a.onError)
 	if err != nil {
 		return nil, false, err //nolint:wrapcheck // names the binding
 	}
-	names, err := columnNames(columns)
-	if err != nil {
-		return nil, false, fmt.Errorf(inBinding, b.Name(), err)
-	}
-	values, err := rowValues(rows, names)
+	names, err := columnNames(a.columns)
 	if err != nil {
 		return nil, false, fmt.Errorf(inBinding, b.Name(), err)
 	}
@@ -102,7 +111,47 @@ func copyInCall(b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tupl
 	for i, n := range names {
 		cols[i] = n
 	}
-	return map[string]any{"table": table, "columns": cols, "rows": values}, returnFailure, nil
+	call = map[string]any{"table": a.table, "columns": cols}
+	if err := a.source(call, names); err != nil {
+		return nil, false, fmt.Errorf(inBinding, b.Name(), err)
+	}
+	return call, returnFailure, nil
+}
+
+// source puts the rows, or the resource and how to read it, into call.
+func (a copyInArgs) source(call map[string]any, names []string) error {
+	if a.resource == "" {
+		return a.rowsSource(call, names)
+	}
+	if a.rows != nil {
+		return errors.New("copy_in takes rows or a resource, not both")
+	}
+	call["resource"], call["header"] = a.resource, a.header
+	if a.format != "" {
+		call["format"] = a.format
+	}
+	switch g := a.gzip.(type) {
+	case nil, starlark.NoneType:
+	case starlark.Bool:
+		call["gzip"] = bool(g)
+	default:
+		return fmt.Errorf("gzip is a %s; it is True, False or None", g.Type())
+	}
+	return nil
+}
+
+// rowsSource puts copy_in's rows into call, refusing the arguments that read
+// a resource.
+func (a copyInArgs) rowsSource(call map[string]any, names []string) error {
+	if a.rows == nil {
+		return errors.New("copy_in takes rows, or a resource naming a CSV file")
+	}
+	if a.format != "" || a.header || (a.gzip != nil && a.gzip != starlark.None) {
+		return errors.New("format, header and gzip read a resource; pass resource with them")
+	}
+	values, err := rowValues(a.rows, names)
+	call["rows"] = values
+	return err
 }
 
 func columnNames(list *starlark.List) ([]string, error) {

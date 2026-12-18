@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
+	"github.com/txn2/mcp-data-platform/pkg/resource"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -222,4 +223,26 @@ func TestAppDBRunner_AnotherKindsNameReadsNoStore(t *testing.T) {
 	assert.Zero(t, store.reads, "a Trino connection's name is answered without the store")
 	assert.False(t, r.ServesConnection(context.Background(), "nowhere"))
 	assert.Equal(t, 1, store.reads, "a name no toolkit holds is read from the store")
+}
+
+// rangeClient is an object client with a ranged read.
+type rangeClient struct{}
+
+func (rangeClient) GetObjectRange(context.Context, string, string, int64, int64) (body []byte, size int64, err error) {
+	return nil, 0, nil
+}
+
+// noLookup is a resource store that finds nothing.
+type noLookup struct{}
+
+func (noLookup) GetByURI(context.Context, string) (*resource.Resource, error) {
+	return nil, errors.New("not found")
+}
+
+// TestResourceStreams: copy_in from a resource is installed with a store and
+// a client read by range, and with either missing installs nothing (#3148).
+func TestResourceStreams(t *testing.T) {
+	assert.False(t, ResourceStreams(nil, rangeClient{}, "b"))
+	assert.False(t, ResourceStreams(noLookup{}, struct{}{}, "b"))
+	assert.True(t, ResourceStreams(noLookup{}, rangeClient{}, "b"))
 }

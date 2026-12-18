@@ -228,10 +228,15 @@ func TestZipLink(t *testing.T) {
 	assert.Equal(t, "exports/2026-q3", d.zip.Path)
 	assert.Equal(t, resource.ScopeUser, d.zip.Folder.Scope)
 
-	w.total = 1240
+	// A folder's zip holds every file at any count (#3153); the minter bounds
+	// it by bytes, and its refusal is the answer.
+	out = decodeAny[resourcebatch.ZipLink](t, callResource(t, tk, manageResourceInput{Action: "download_link", Folder: "exports/2026-q3"}))
+	assert.True(t, d.zip.Whole, "a folder is bounded by bytes, not count")
+	assert.Equal(t, 12, out.FileCount)
+	d.err = resourcedownload.TooLarge(15<<30, 10<<30, true)
 	res := callResource(t, tk, manageResourceInput{Action: "download_link", Folder: "exports/2026-q3"})
 	require.True(t, res.IsError)
-	assert.Contains(t, errTextOrBody(res), "up to 1000 files. This folder has 1240")
+	assert.Contains(t, errTextOrBody(res), "This folder comes to 15 GB, and a zip can hold up to 10 GB")
 }
 
 func TestZipLinkRefusals(t *testing.T) {

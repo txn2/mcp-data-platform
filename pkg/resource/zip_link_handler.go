@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/zipout"
+
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 )
 
@@ -18,8 +20,9 @@ import (
 // link to a zip of the selected files and of everything beneath the selected
 // folders, holding only what the caller could download one at a time.
 
-// maxZipFiles is the most files one zip holds, as the zip link's minter
-// holds it.
+// maxZipFiles is the most files selected one by one a zip holds, as the zip
+// link's minter holds it. A selected folder adds every file beneath it at any
+// count, bounded by bytes when the link is minted (#3153).
 const maxZipFiles = 1000
 
 // zipLinkBody is a POST /api/v1/resources/zip-links request.
@@ -64,7 +67,7 @@ const msgNotDownloadable = "you cannot download this file"
 // handleZipLink handles POST /api/v1/resources/zip-links.
 //
 // @Summary      Get one download link to several files
-// @Description  Returns one short-lived link anybody holding it can download a zip from with no sign-in (#3089): the selected files and every file beneath the selected folders, up to 1,000. A file is in it only when the caller could get a download link to it alone; any other selected file is listed in left_out. The link holds the files and their content as they are now: a file added to a folder later is never in it. expires is single_download (the default), which ends after the first download or an hour, or 6h.
+// @Description  Returns one short-lived link anybody holding it can download a zip from with no sign-in (#3089): the selected files, up to 1,000, and every file beneath the selected folders, up to 100,000 (#3153). The files added up may be at most the zip limit in Admin > Settings > Resources (10 GiB by default); past it the refusal names their size and the limit. A file is in it only when the caller could get a download link to it alone; any other selected file is listed in left_out. The link holds the files and their content as they are now: a file added to a folder later is never in it. expires is single_download (the default), which ends after the first download or an hour, or 6h.
 // @Tags         Resources
 // @Accept       json
 // @Produce      json
@@ -97,7 +100,8 @@ func (h *Handler) handleZipLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := zipName(body.Path)
-	url, expiresAt, err := h.deps.ZipLink(r.Context(), cmp.Or(claims.Sub, claims.Email), name, libraryInView(files, body.Scope, body.ScopeID), body.Path, files, body.Expires)
+	whole := len(body.Folders) > 0
+	url, expiresAt, err := h.deps.ZipLink(r.Context(), cmp.Or(claims.Sub, claims.Email), name, libraryInView(files, body.Scope, body.ScopeID), body.Path, files, whole, body.Expires)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -138,10 +142,7 @@ func (h *Handler) zipSelection(ctx context.Context, claims Claims, scopes []Scop
 			}
 		}
 	}
-	switch {
-	case len(files) > maxZipFiles:
-		return nil, nil, tooManyFiles(len(files))
-	case len(files) == 0:
+	if len(files) == 0 {
 		return nil, nil, "none of the selected files can be downloaded"
 	}
 	return files, leftOut, ""
@@ -184,9 +185,10 @@ func libraryInView(files []*Resource, scope, scopeID string) ScopeFilter {
 	return named
 }
 
-// tooManyFiles refuses a selection of more files than a zip holds.
+// tooManyFiles refuses a selection of more files, picked one by one, than a
+// zip holds.
 func tooManyFiles(n int) string {
-	return fmt.Sprintf("A download holds up to 1,000 files. This selection has %d. Select fewer, or download a folder at a time.", n)
+	return fmt.Sprintf("A download holds up to 1,000 files picked one by one. This selection has %d. Select fewer, or download their folder.", n)
 }
 
 // folderFiles is every file beneath a folder of the library in view the
@@ -203,13 +205,13 @@ func (h *Handler) folderFiles(ctx context.Context, claims Claims, scopes []Scope
 			slog.ErrorContext(ctx, "zip link: listing a folder failed", msgError, logsan.SanitizeForLog(err.Error()))
 			return nil, "the folder could not be listed"
 		}
-		if total > maxZipFiles {
-			return nil, fmt.Sprintf("A download holds up to 1,000 files. The folder %s has %d. Select fewer, or download a folder at a time.", folder, total)
-		}
 		for i := range page {
 			if CanAccessResource(claims, &page[i]) {
 				out = append(out, &page[i])
 			}
+		}
+		if len(out) > zipout.MaxFolderFiles {
+			return nil, zipout.FolderTooLarge(folder, total)
 		}
 		offset += len(page)
 		if len(page) == 0 || offset >= total {

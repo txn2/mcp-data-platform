@@ -177,8 +177,19 @@ export interface ApplicationPartView {
   updated_at?: string;
   /** Requests a webhook source accepted in the last day; administrators only. */
   requests_last_day?: number;
+  /** A webhook source saved disabled until the release that creates its outbox table (#3152). */
+  waiting?: ApplicationOutboxWait;
   added_by: string;
   added_at: string;
+}
+
+/** What a webhook source part waits for: its outbox table and the environment whose release creates it. */
+export interface ApplicationOutboxWait {
+  table: string;
+  /** The environment whose schema holds the table. */
+  environment: string;
+  /** Whether that environment has run a release. */
+  released: boolean;
 }
 
 /** A script, asset or webhook source the caller may add to an application. */

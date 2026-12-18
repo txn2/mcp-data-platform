@@ -508,9 +508,10 @@ tuning:
 #     # downloads are read by range, so raising it raises what is stored, not
 #     # what is held in memory.
 #     max_upload_bytes: 1073741824   # default: 1073741824 (1 GiB)
-#     # Largest CSV or JSON-lines file a table registration reads, which it
-#     # holds in memory. Default: max_upload_bytes when set, else 100 MB.
-#     # Parquet registers at any size.
+#     # Largest CSV or JSON-lines file a table registration reads whole,
+#     # which it holds in memory. Default: 100 MB. A larger CSV, or any
+#     # .csv.gz, is converted to Parquet as it registers, streamed and bounded
+#     # by max_upload_bytes. Parquet registers at any size.
 #     table_registration_max_bytes: 104857600
 #   # How search indexes a resource whose writer did not say (#2111): full
 #   # (details and contents), metadata (details only) or none (found through

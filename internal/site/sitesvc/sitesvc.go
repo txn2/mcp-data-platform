@@ -79,6 +79,8 @@ type Service struct {
 	// PersonaExists reports whether a persona a grant names exists; nil takes
 	// any name.
 	PersonaExists func(name string) bool
+	// SignedIn reports whether someone has signed in at an address (#3139).
+	SignedIn func(ctx context.Context, email string) bool
 	// MediaFolders checks a folder a site mounts and MediaStore keeps the
 	// mounts (#2591); either nil refuses every mount.
 	MediaFolders MediaFolders

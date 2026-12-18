@@ -13,33 +13,23 @@ import {
 import {
   useTableRegistrations,
   useTableConnections,
-  useRegisterTable,
   useUnregisterTable,
-  TableApiError,
 } from "@/api/tables/hooks";
 import {
-  CSV_NEEDS_REPAIR,
   columnTypesText,
   isRegistrableType,
   registrableFormat,
 } from "@/api/tables/types";
 import type { TableRegistration, TableSourceKind } from "@/api/tables/types";
-import { RefusalDialog } from "./RefusalDialog";
+import { RegisterForm } from "./RegisterForm";
+import { ConversionState, tableExists } from "./ConversionState";
+import { errorText } from "./registerText";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { EmptyState } from "@/components/patterns/EmptyState";
 import { CopyButton } from "@/components/provenance/parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { byName } from "@/lib/sortByName";
 
 // TablesPanel is the register / unregister surface for a stored file, shared
@@ -85,6 +75,10 @@ export function TablesPanel({
   // file itself has a new version, which outlives the registration that caused
   // it and is the part the person most needs to see.
   const [repaired, setRepaired] = useState<string | null>(null);
+  // Whether the register just made warned that the file's first line reads
+  // like a row (#3146): the table is made either way, so the warning is shown
+  // beside it rather than as a refusal.
+  const [dataFirstLine, setDataFirstLine] = useState(false);
 
   if (!visible) {
     return null;
@@ -114,8 +108,9 @@ export function TablesPanel({
           id={id}
           filename={filename}
           connections={connections}
-          onDone={(note) => {
+          onDone={(note, warned) => {
             setRepaired(note ?? null);
+            setDataFirstLine(warned ?? false);
             setAdding(false);
           }}
         />
@@ -128,12 +123,32 @@ export function TablesPanel({
         </Alert>
       )}
 
+      {dataFirstLine && (
+        <Alert
+          variant="warning"
+          className="py-2"
+          data-testid="table-header-warning"
+        >
+          <AlertTriangle />
+          <AlertDescription>
+            <span className="block font-medium">
+              The first line looks like data
+            </span>
+            Its values look like a row, so the table&apos;s columns may be
+            named after data and that row is not in the table. If so, register
+            again with <span className="font-medium">First line is a header</span>{" "}
+            turned off.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <RegistrationList
         kind={kind}
         id={id}
         registrations={registrations}
         isLoading={isLoading}
         canModify={canModify}
+        onRegisterAgain={() => setAdding(true)}
       />
     </SectionCard>
   );
@@ -201,12 +216,14 @@ function RegistrationList({
   registrations,
   isLoading,
   canModify,
+  onRegisterAgain,
 }: {
   kind: TableSourceKind;
   id: string;
   registrations: TableRegistration[];
   isLoading: boolean;
   canModify: boolean;
+  onRegisterAgain: () => void;
 }) {
   if (isLoading) {
     return <p className="text-xs text-muted-foreground">Loading&hellip;</p>;
@@ -227,6 +244,7 @@ function RegistrationList({
           id={id}
           reg={reg}
           canModify={canModify}
+          onRegisterAgain={onRegisterAgain}
         />
       ))}
     </ul>
@@ -240,11 +258,13 @@ function RegistrationRow({
   id,
   reg,
   canModify,
+  onRegisterAgain,
 }: {
   kind: TableSourceKind;
   id: string;
   reg: TableRegistration;
   canModify: boolean;
+  onRegisterAgain: () => void;
 }) {
   const unregister = useUnregisterTable(kind, id);
   // A compacted window of a webhook source is one partition of the source's
@@ -258,58 +278,117 @@ function RegistrationRow({
       className="rounded-md border p-2.5 text-xs"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          {/*
-            The qualified name is what a reader came for and what they type
-            into a query, so it wraps rather than truncating: the asset
-            viewer's sidebar is narrow enough that "scratch.uploads..." was all
-            of it a CSV asset ever showed. It has no spaces, so the break has
-            to be allowed mid-token.
-          */}
-          <code className="block font-mono text-sm break-all text-foreground">
-            {reg.query_table}
-          </code>
-          <p className="mt-0.5 text-muted-foreground">
-            on{" "}
-            <span className="font-medium text-foreground">
-              {reg.connection}
-            </span>{" "}
-            · registered by {reg.registered_by}
-          </p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {webhook ? (
-              <Badge variant="muted">
-                Part of webhook source {reg.source_id}
-              </Badge>
-            ) : (
-              <>
-                <FollowBadge reg={reg} />
-                <RepairBadge reg={reg} />
-              </>
-            )}
-          </div>
-        </div>
+        <RegistrationSummary reg={reg} webhook={webhook} />
         <div className="flex shrink-0 items-center gap-1">
           <CopyButton text={reg.query_table} label="Copy the table name" />
           {canModify && !webhook && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={unregister.isPending}
-              onClick={() => unregister.mutate(reg.id)}
-              title="Drop this table"
-              aria-label={`Drop ${reg.query_table}`}
-            >
-              {unregister.isPending ? (
-                <Loader2 className="animate-spin" />
-              ) : (
-                <Trash2 />
-              )}
-            </Button>
+            <DropTableButton reg={reg} unregister={unregister} />
           )}
         </div>
       </div>
+
+      <ConversionState kind={kind} id={id} reg={reg} onRegisterAgain={onRegisterAgain} />
+
+      <RegistrationNotes reg={reg} />
+
+      <ColumnBadges reg={reg} />
+
+      {unregister.isError && (
+        <p className="mt-2 text-destructive">{errorText(unregister.error)}</p>
+      )}
+    </li>
+  );
+}
+
+type Unregister = ReturnType<typeof useUnregisterTable>;
+
+// RegistrationSummary is the table's qualified name, where it lives and who
+// registered it, and the badges saying how it tracks its file.
+function RegistrationSummary({
+  reg,
+  webhook,
+}: {
+  reg: TableRegistration;
+  webhook: boolean;
+}) {
+  return (
+    <div className="min-w-0 flex-1">
+      {/*
+        The qualified name is what a reader came for and what they type
+        into a query, so it wraps rather than truncating: the asset
+        viewer's sidebar is narrow enough that "scratch.uploads..." was all
+        of it a CSV asset ever showed. It has no spaces, so the break has
+        to be allowed mid-token.
+      */}
+      <code className="block font-mono text-sm break-all text-foreground">
+        {reg.query_table}
+      </code>
+      <p className="mt-0.5 text-muted-foreground">
+        on{" "}
+        <span className="font-medium text-foreground">
+          {reg.connection}
+        </span>{" "}
+        · registered by {reg.registered_by}
+        {reg.converted && tableExists(reg) && (reg.rows ?? 0) > 0 && (
+          <> · {(reg.rows ?? 0).toLocaleString()} rows</>
+        )}
+      </p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {webhook ? (
+          <Badge variant="muted">
+            Part of webhook source {reg.source_id}
+          </Badge>
+        ) : (
+          <>
+            <FollowBadge reg={reg} />
+            <RepairBadge reg={reg} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// DropTableButton takes the registered table back out.
+function DropTableButton({
+  reg,
+  unregister,
+}: {
+  reg: TableRegistration;
+  unregister: Unregister;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      disabled={unregister.isPending}
+      onClick={() => unregister.mutate(reg.id)}
+      title="Drop this table"
+      aria-label={`Drop ${reg.query_table}`}
+    >
+      {unregister.isPending ? (
+        <Loader2 className="animate-spin" />
+      ) : (
+        <Trash2 />
+      )}
+    </Button>
+  );
+}
+
+// RegistrationNotes says the table reads a Parquet copy, and warns when it is
+// behind its file.
+function RegistrationNotes({ reg }: { reg: TableRegistration }) {
+  return (
+    <>
+      {reg.converted && tableExists(reg) && (
+        <p
+          className="mt-1 text-muted-foreground"
+          data-testid="table-converted"
+        >
+          Read from a Parquet copy, rebuilt with each new version of the file.
+        </p>
+      )}
 
       {reg.stale && (
         <Alert variant="warning" className="mt-2 py-2">
@@ -317,30 +396,30 @@ function RegistrationRow({
           <AlertDescription>{behindText(reg)}</AlertDescription>
         </Alert>
       )}
+    </>
+  );
+}
 
-      {reg.columns.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {reg.columns.map((c) => (
-            <Badge
-              key={c.name}
-              variant="muted"
-              className="rounded px-1.5 font-mono"
-            >
-              {c.name}
-              {/* A typed table's column carries its type; a CSV's are all
-                  VARCHAR, which the panel's sentence already says (#1833). */}
-              {reg.format === "csv" || !reg.format ? null : (
-                <span className="ml-1 opacity-70">{c.type}</span>
-              )}
-            </Badge>
-          ))}
-        </div>
-      )}
-
-      {unregister.isError && (
-        <p className="mt-2 text-destructive">{errorText(unregister.error)}</p>
-      )}
-    </li>
+// ColumnBadges names the table's columns.
+function ColumnBadges({ reg }: { reg: TableRegistration }) {
+  if (reg.columns.length === 0) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1">
+      {reg.columns.map((c) => (
+        <Badge
+          key={c.name}
+          variant="muted"
+          className="rounded px-1.5 font-mono"
+        >
+          {c.name}
+          {/* A typed table's column carries its type; a CSV's are all
+              VARCHAR, which the panel's sentence already says (#1833). */}
+          {reg.format === "csv" || !reg.format ? null : (
+            <span className="ml-1 opacity-70">{c.type}</span>
+          )}
+        </Badge>
+      ))}
+    </div>
   );
 }
 
@@ -404,191 +483,4 @@ function behindText(reg: TableRegistration): string {
     "This file has a newer version than the table points at, so the table still returns the " +
     "older one. Register it again to move the table to the current version."
   );
-}
-
-// RegisterForm is the register action: which connection, and what to call the
-// table. The connection list is the only source of choices, so every option it
-// offers is one the platform will accept.
-function RegisterForm({
-  kind,
-  id,
-  filename,
-  connections,
-  onDone,
-}: {
-  kind: TableSourceKind;
-  id: string;
-  filename?: string;
-  connections: {
-    name: string;
-    description?: string;
-    catalog: string;
-    schema: string;
-  }[];
-  /** onDone closes the form, carrying what a correction of the file changed. */
-  onDone: (repaired?: string) => void;
-}) {
-  const [connection, setConnection] = useState(connections[0]?.name ?? "");
-  const [tableName, setTableName] = useState("");
-  // Following is the default: a person replacing the file expects the table
-  // over it to read the new contents. Pinning is the choice, made here.
-  const [follow, setFollow] = useState(true);
-  const register = useRegisterTable(kind, id);
-
-  const target = connections.find((c) => c.name === connection);
-
-  const send = (repair: boolean) => {
-    register.mutate(
-      {
-        connection,
-        table_name: tableName.trim() || undefined,
-        repair: repair || undefined,
-        follow: follow ? undefined : false,
-      },
-      { onSuccess: (reg) => onDone(reg.repaired) },
-    );
-  };
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    send(false);
-  };
-
-  return (
-    <form
-      onSubmit={submit}
-      className="space-y-3 rounded-md border bg-muted/30 p-3"
-    >
-      <div className="space-y-1.5">
-        <Label htmlFor="table-connection" className="text-xs">
-          Connection
-        </Label>
-        <Select value={connection} onValueChange={setConnection}>
-          <SelectTrigger id="table-connection" size="sm" className="w-full">
-            <SelectValue placeholder="Choose a connection" />
-          </SelectTrigger>
-          <SelectContent>
-            {connections.map((c) => (
-              <SelectItem key={c.name} value={c.name}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {target && (
-          <p className="text-xs text-muted-foreground">
-            The table is created in{" "}
-            <code className="font-mono">
-              {target.catalog}.{target.schema}
-            </code>
-            , a workspace everyone with this connection can read.
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="table-name" className="text-xs">
-          Table name{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
-        </Label>
-        <Input
-          id="table-name"
-          value={tableName}
-          onChange={(e) => setTableName(e.target.value)}
-          placeholder={filename ? suggestName(filename) : "vendor_keys"}
-          className="h-8 text-sm"
-        />
-        {/*
-          The prefix separates personas, not people: two analysts share it. So
-          the hint has to say what actually happens on a name that is taken,
-          which the registrar decides by who registered it rather than by the
-          prefix (mayReplace, internal/platform/tableregister/registrar.go).
-        */}
-        <p className="text-xs text-muted-foreground">
-          Your persona is added as a prefix. The schema is shared, so reusing a
-          name you registered replaces that table, and a name someone else
-          registered is refused.
-        </p>
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="flex items-start gap-2 text-xs">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={follow}
-            onChange={(e) => setFollow(e.target.checked)}
-            data-testid="table-follow"
-          />
-          <span>
-            <span className="font-medium">Follow the file</span>
-            <span className="block text-muted-foreground">
-              Each new version of the file moves the table onto it, so a refresh
-              by a person or a script is what the table reads next. Turn this
-              off to pin the table to the version it is registered over.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      {register.isError && (
-        <RefusalDialog
-          reason={errorText(register.error)}
-          repairable={needsRepair(register.error)}
-          pending={register.isPending}
-          follow={follow}
-          onRepair={() => send(true)}
-          onClose={() => register.reset()}
-        />
-      )}
-
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => onDone()}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!connection || register.isPending}
-        >
-          {register.isPending && <Loader2 className="animate-spin" />}
-          Register
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-// needsRepair reports whether a refusal is one the platform can offer to
-// correct. It matches the problem type rather than the message: the sentence a
-// person reads is prose and is free to change.
-function needsRepair(err: unknown): boolean {
-  return err instanceof TableApiError && err.type === CSV_NEEDS_REPAIR;
-}
-
-// suggestName renders the default table name the server would derive, so the
-// placeholder shows what leaving the field empty produces rather than an
-// unrelated example.
-function suggestName(filename: string): string {
-  const stem = filename.replace(/\.[^.]+$/, "");
-  const slug = stem
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return slug || "table";
-}
-
-// errorText renders what the platform refused with. Its refusals name what to
-// do next -- the object in the way, who holds the name -- so they are shown as
-// written rather than replaced with a generic failure.
-function errorText(err: unknown): string {
-  if (err instanceof TableApiError) {
-    return err.detail;
-  }
-  return err instanceof Error ? err.message : "The registration failed.";
 }

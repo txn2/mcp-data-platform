@@ -149,6 +149,12 @@ ${MAP_TRACKER}
   function isSheet(t) {
     return t && t.tagName === 'LINK' && /(^|\\s)stylesheet(\\s|$)/i.test(t.rel || '');
   }
+  // A script the browser fetches and runs: one with a src, of a type it
+  // executes. A nomodule script never loads in a browser that runs modules.
+  function isScript(t) {
+    if (!t || t.tagName !== 'SCRIPT' || !t.src || t.noModule) return false;
+    return /^(|module|(text|application)\\/(java|ecma)script)$/i.test((t.type || '').trim());
+  }
   document.addEventListener('securitypolicyviolation', function(e) {
     if (e.effectiveDirective === 'font-src') return;
     if (isRef(e.blockedURI)) state.failed++;
@@ -156,7 +162,7 @@ ${MAP_TRACKER}
   window.addEventListener('error', function(e) {
     var t = e.target;
     if (t && t.tagName === 'IMG' && isRef(t.currentSrc || t.src)) state.failed++;
-    if (isSheet(t)) t.__thumbnailSettled = true;
+    if (isSheet(t) || isScript(t)) t.__thumbnailSettled = true;
     if (t && t.tagName === 'SCRIPT') window.__thumbnailScriptFailed = true;
   }, true);
   // On the document, not the window: an element's load event never reaches
@@ -164,7 +170,7 @@ ${MAP_TRACKER}
   document.addEventListener('load', function(e) {
     var t = e.target;
     if (t && t.tagName === 'IMG' && isRef(t.currentSrc || t.src)) state.started++;
-    if (isSheet(t)) t.__thumbnailSettled = true;
+    if (isSheet(t) || isScript(t)) t.__thumbnailSettled = true;
   }, true);
   // Resolves once the document's styles are in (#2122): every stylesheet it
   // names, including one a script added after load, has loaded or failed, its
@@ -176,7 +182,7 @@ ${MAP_TRACKER}
     for (var i = 0; i < styles.length; i++) text += (styles[i].textContent || '').length;
     var root = document.documentElement;
     var body = document.body;
-    return [document.styleSheets.length, styles.length, text,
+    return [document.styleSheets.length, styles.length, text, document.getElementsByTagName('*').length,
       root ? root.scrollWidth : 0, root ? root.scrollHeight : 0,
       body ? body.getBoundingClientRect().height : 0].join(',');
   }
@@ -185,6 +191,16 @@ ${MAP_TRACKER}
     for (var i = 0; i < links.length; i++) {
       var l = links[i];
       if (isSheet(l) && !l.disabled && !l.sheet && !l.__thumbnailSettled) return true;
+    }
+    return false;
+  }
+  // A script a page adds after load (#3138): markmap-autoloader fetches the
+  // library that draws only once the page has loaded, so until that script
+  // has run there is nothing in the picture but the background.
+  function scriptsPending() {
+    var scripts = document.getElementsByTagName('script');
+    for (var i = 0; i < scripts.length; i++) {
+      if (isScript(scripts[i]) && !scripts[i].__thumbnailSettled) return true;
     }
     return false;
   }
@@ -199,7 +215,7 @@ ${MAP_TRACKER}
       function look() {
         var sig = styleSignature();
         if (sig !== last) { last = sig; still = 0; } else { still += 50; }
-        if (waited >= bound || (fontsDone && !sheetsPending() && still >= quiet)) { resolve(); return; }
+        if (waited >= bound || (fontsDone && !sheetsPending() && !scriptsPending() && still >= quiet)) { resolve(); return; }
         waited += 50;
         setTimeout(look, 50);
       }

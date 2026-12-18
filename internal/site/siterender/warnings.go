@@ -37,7 +37,7 @@ func (r *run) warnings() []Warning {
 	if !r.liquid {
 		return nil
 	}
-	out := slices.Clone(r.unrendered)
+	out := append(slices.Clone(r.clashes), r.unrendered...)
 	if out == nil {
 		out = []Warning{}
 	}
@@ -162,4 +162,19 @@ func (r *run) noteUnrendered(in instance, output string, body []byte) {
 	}
 	r.unrendered = append(r.unrendered, Warning{File: in.page.src, Message: fmt.Sprintf(
 		"%s still holds Liquid markup ({{ ... }} or {%% ... %%}), which is served as written: a value it reads holds markup that is not rendered", output)})
+}
+
+// noteTaxonomyClash records a for_each over a collection named tags or
+// categories while pages also carry that field (#3149): the collection wins,
+// so the pages' own values make no page.
+func (r *run) noteTaxonomyClash(p *page, field string) {
+	if !slices.ContainsFunc(r.pages, func(q *page) bool { _, ok := q.meta[field]; return ok }) {
+		return
+	}
+	w := Warning{File: p.src, Message: fmt.Sprintf(
+		"for_each: %[1]s walks the collection %[2]s/%[1]s, not the %[1]s field of the site's pages: a collection named %[1]s wins over the pages' %[1]s. "+
+			"To make a page per value of the pages' field, rename the collection; templates read the collection as site.data.%[1]s", field, dataDir)}
+	if !slices.Contains(r.clashes, w) {
+		r.clashes = append(r.clashes, w)
+	}
 }

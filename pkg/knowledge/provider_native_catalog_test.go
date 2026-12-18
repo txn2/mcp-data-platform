@@ -426,3 +426,16 @@ func TestNativeCatalogThroughTheRouter(t *testing.T) {
 	assert.Equal(t, ScopeShared, NewNativeCatalogProvider(nil, nil).Scope())
 	assert.Equal(t, SourceCatalog, NewNativeCatalogProvider(nil, nil).Name())
 }
+
+// A registered table's fetch names the file it was registered over as its
+// source (#3140); a table no registration made names none.
+func TestNativeCatalogFetchNamesTheRegisteredSource(t *testing.T) {
+	f := nativeFixture()
+	plain, _, err := NewNativeCatalogProvider(f, nil).Fetch(context.Background(), nativeOrders.String(), Caller{})
+	require.NoError(t, err)
+	assert.Empty(t, plain.RegisteredOver)
+	f.datasets[nativeOrders.String()].SchemaResourceID = "res-1"
+	doc, _, err := NewNativeCatalogProvider(f, nil).Fetch(context.Background(), nativeOrders.String(), Caller{})
+	require.NoError(t, err)
+	assert.Equal(t, "mcp:resource:res-1", doc.RegisteredOver)
+}

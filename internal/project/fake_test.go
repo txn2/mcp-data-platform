@@ -104,6 +104,11 @@ func (m *memRepo) SetBrief(_ context.Context, id, pageID string) error {
 	return nil
 }
 
+func (m *memRepo) SetPageArrangement(_ context.Context, id string, order []string, pinned string) error {
+	m.projects[id].PageOrder, m.projects[id].PinnedPage = order, pinned
+	return nil
+}
+
 func (m *memRepo) Delete(_ context.Context, id string) error {
 	delete(m.projects, id)
 	m.members = slices.DeleteFunc(m.members, func(x Member) bool { return x.ProjectID == id })

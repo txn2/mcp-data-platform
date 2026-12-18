@@ -56,7 +56,7 @@ func createTableStatement(r Registration) string {
 	b.WriteString(strings.Join(cols, ", "))
 	b.WriteString(") WITH (external_location = ")
 	b.WriteString(QuoteLiteral(r.Location))
-	_, _ = b.WriteString(", " + formatProperties(r.FormatOrDefault()) + ")")
+	_, _ = b.WriteString(", " + formatProperties(r.FormatOrDefault(), r.Headerless) + ")")
 	return b.String()
 }
 
@@ -66,13 +66,17 @@ func createTableStatement(r Registration) string {
 // A JSON-lines table needs only the format: the JSON reader finds each value
 // by its key, so there is no header to skip and no escape to declare, and
 // every string arrives exactly as written (#1820). A Parquet table needs only
-// the format too: the reader finds each column in the file by name.
-func formatProperties(format string) string {
+// the format too: the reader finds each column in the file by name. A CSV
+// skips its header line, unless it was registered as having none (#3146).
+func formatProperties(format string, headerless bool) string {
 	switch format {
 	case FormatJSONLines:
 		return "format = 'JSON'"
 	case FormatParquet:
 		return "format = 'PARQUET'"
+	}
+	if headerless {
+		return "format = 'CSV', csv_escape = " + noCSVEscape
 	}
 	return "format = 'CSV', skip_header_line_count = 1, csv_escape = " + noCSVEscape
 }

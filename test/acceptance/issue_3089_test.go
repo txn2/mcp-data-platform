@@ -356,7 +356,7 @@ func TestIssue3089_MoreThanAThousandIsRefused(t *testing.T) {
 	}
 	mine := create3089(t, c, folder3089("many"), "one.csv", "1")
 	status, out := c.rest(http.MethodPost, "/api/v1/resources/zip-links", jsonBody(t, map[string]any{"scope": "user", "ids": append(ids, mine.id)}))
-	if status != http.StatusBadRequest || !strings.Contains(asString(out["error"]), "up to 1,000 files. This selection has 1002") {
+	if status != http.StatusBadRequest || !strings.Contains(asString(out["error"]), "up to 1,000 files picked one by one. This selection has 1002") {
 		t.Errorf("the portal's zip of 1,002 answered %d %v", status, out)
 	}
 }
@@ -372,7 +372,8 @@ func TestIssue3089_AThousandFileLinkStaysShort(t *testing.T) {
 	}
 	archive := issue1879Store(t, c, "thousand-"+unique1579()+".zip", issue1879Zip(t, entries...))
 	issue1879Cleanup(t, c, archive)
-	members := issue1879Members(t, c.call("manage_resource", map[string]any{"action": "extract", "reference": archive, "path": folder}))
+	// 1,000 members run as a background job (#3141); summary false answers each.
+	members := issue1879Members(t, extract3141(t, c, map[string]any{"action": "extract", "reference": archive, "path": folder, "summary": false}))
 	refs := make([]any, 0, len(members))
 	for _, m := range members {
 		refs = append(refs, m["reference"])
@@ -391,7 +392,8 @@ func TestIssue3089_AThousandFileLinkStaysShort(t *testing.T) {
 	status, byPortal := c.rest(http.MethodPost, "/api/v1/resources/zip-links", jsonBody(t, map[string]any{
 		"scope": "user", "path": folder, "folders": []string{folder},
 	}))
-	if status != http.StatusOK || asInt(byPortal["files"]) != 1000 || len(asList(byTool["files"])) != 1000 {
+	// A folder's answer counts every file and names the first 50 (#3153).
+	if status != http.StatusOK || asInt(byPortal["files"]) != 1000 || asInt(byTool["file_count"]) != 1000 || len(asList(byTool["files"])) != 50 {
 		t.Fatalf("a zip of 1,000 files: the tool answered %.300v, the portal %d %.300v", byTool, status, byPortal)
 	}
 	for name, link := range map[string]string{"tool": asString(byTool["url"]), "portal": asString(byPortal["url"])} {

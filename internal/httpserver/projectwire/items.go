@@ -106,7 +106,7 @@ func (s pageStore) Update(ctx context.Context, projectID string, edit project.Pa
 }
 
 func toPage(p knowledgepage.Page, body bool) project.Page {
-	out := project.Page{ID: p.ID, Title: p.Title, ParentPageID: p.ParentPageID, UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt, Version: p.CurrentVersion}
+	out := project.Page{ID: p.ID, Title: p.Title, Summary: p.Summary, ParentPageID: p.ParentPageID, UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt, Version: p.CurrentVersion}
 	if body {
 		out.Body = p.Body
 	}
@@ -333,6 +333,8 @@ func (i *items) page(ctx context.Context, id string) (project.Item, bool) {
 	}
 	return project.Item{Name: pg.Title, Path: "/portal/knowledge/pages/" + id, Facts: map[string]any{
 		"updated_by": pg.UpdatedBy, factUpdatedAt: pg.UpdatedAt, "version": pg.CurrentVersion,
+		// What Find a page matches besides the title (#3145).
+		factDescription: pg.Summary,
 	}}, true
 }
 

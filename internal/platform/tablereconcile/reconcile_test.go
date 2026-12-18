@@ -199,6 +199,10 @@ func TestReconcile(t *testing.T) {
 	r.add(reg("wh", "webhook_esp", tableregister.KindWebhook, "s3://resources/webhooks/esp/"), false)
 	r.engine.views = []string{"webhook_esp"}
 	r.add(reg("whgone", "webhook_gone", tableregister.KindWebhook, "s3://resources/webhooks/gone/"), false)
+	// A registration waiting on its first conversion has no table yet (#3147).
+	waiting := reg("waiting", "analyst_waiting", tableregister.KindAsset, "s3://portal-assets/artifacts/u1/asset_1/_tables/waiting/")
+	waiting.Columns, waiting.State = nil, tableregister.StateConverting
+	r.add(waiting, false)
 	r.engine.tables["left_over"] = "s3://portal-assets/artifacts/u1/asset_1/"
 	r.engine.tables["deleted_upload"] = "s3://resources/resources/user/u1/res_gone/v/x/"
 	r.engine.tables["by_hand"] = "s3://somebody/else/"

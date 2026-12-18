@@ -3,6 +3,7 @@ import { Boxes, CircleMinus, Copy, Ellipsis, ExternalLink, Plus } from "lucide-r
 import {
   useRemoveApplicationPart,
   type ApplicationDetail,
+  type ApplicationOutboxWait,
   type ApplicationPartView,
   type ApplicationSchemaView,
 } from "@/api/portal/hooks/applications";
@@ -383,7 +384,7 @@ function SchemaVersion({ schema }: { schema?: ApplicationSchemaView }) {
 
 function PartVersion({ part, pinned }: { part: ApplicationPartView; pinned: number | undefined }) {
   if (part.kind === "source") {
-    return <span className="text-[13px] text-muted-foreground">Not versioned</span>;
+    return part.waiting ? <OutboxWaiting wait={part.waiting} /> : <span className="text-[13px] text-muted-foreground">Not versioned</span>;
   }
   const latest = part.latest_version;
   if (pinned === undefined) {
@@ -404,6 +405,23 @@ function PartVersion({ part, pinned }: { part: ApplicationPartView; pinned: numb
     );
   }
   return <span className="text-[13px]">Pinned v{pinned}{latest === pinned ? " · latest" : ""}</span>;
+}
+
+/** OutboxWaiting is a webhook source saved disabled until a release creates its outbox table (#3152). */
+export function OutboxWaiting({ wait }: { wait: ApplicationOutboxWait }) {
+  const label = wait.released ? "Waiting for its table" : `Waiting for ${wait.environment}'s first release`;
+  return (
+    <div className="flex flex-col items-start gap-1" data-testid="source-waiting">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />
+        {label}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        Outbox <span className="font-mono">{wait.table}</span>. Saved disabled. The outbox is checked and the source enabled by the
+        release that creates the table.
+      </span>
+    </div>
+  );
 }
 
 function RemovePartDialog({

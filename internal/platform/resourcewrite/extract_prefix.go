@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/bucketsource"
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
@@ -66,13 +67,30 @@ func (e *Extractor) ExtractPrefix(ctx context.Context, req PrefixExtraction, cla
 	return out, err
 }
 
-func (e *Extractor) landPrefix(ctx context.Context, req PrefixExtraction, claims resource.Claims) (*Extracted, error) {
+// MeasurePrefix lists the prefix as ExtractPrefix does, refusing what it
+// would refuse, and answers how many objects it holds and their size (#3141),
+// before anything is written.
+func (e *Extractor) MeasurePrefix(ctx context.Context, req PrefixExtraction) (Measure, error) {
+	_, objects, err := e.listPrefix(ctx, req)
+	if err != nil {
+		return Measure{}, err
+	}
+	m := Measure{Members: len(objects)}
+	for _, o := range objects {
+		m.Bytes += o.Size
+	}
+	return m, nil
+}
+
+// listPrefix opens the source and lists its objects within the extract
+// limits, refusing an empty prefix.
+func (e *Extractor) listPrefix(ctx context.Context, req PrefixExtraction) (*bucketsource.Bucket, []bucketsource.Object, error) {
 	if e.buckets == nil {
-		return nil, fmt.Errorf("this deployment cannot read a bucket: it has no S3 connections: %w", ErrExtractRefused)
+		return nil, nil, fmt.Errorf("this deployment cannot read a bucket: it has no S3 connections: %w", ErrExtractRefused)
 	}
 	b, err := e.buckets.Open(ctx, req.Source)
 	if err != nil {
-		return nil, sourceRefusal(err)
+		return nil, nil, sourceRefusal(err)
 	}
 	objects, err := b.List(ctx, bucketsource.Limits{
 		MaxObjects: e.limits.MaxMembers, MaxObjectBytes: e.limits.MaxMemberBytes, MaxTotalBytes: e.limits.MaxTotalBytes,
@@ -81,10 +99,18 @@ func (e *Extractor) landPrefix(ctx context.Context, req PrefixExtraction, claims
 		TotalBytesKey:  "resources.managed.extract." + unarchive.LimitTotalBytes,
 	})
 	if err != nil {
-		return nil, sourceRefusal(err)
+		return nil, nil, sourceRefusal(err)
 	}
 	if len(objects) == 0 {
-		return nil, fmt.Errorf("there are no objects under %s: %w", b.Source(), ErrExtractRefused)
+		return nil, nil, fmt.Errorf("there are no objects under %s: %w", b.Source(), ErrExtractRefused)
+	}
+	return b, objects, nil
+}
+
+func (e *Extractor) landPrefix(ctx context.Context, req PrefixExtraction, claims resource.Claims) (*Extracted, error) {
+	b, objects, err := e.listPrefix(ctx, req)
+	if err != nil {
+		return nil, err
 	}
 	origin := &resource.Resource{URI: b.Source().String()}
 	plans, err := e.planMembers(ctx, origin, membersOf(objects), req.asExtraction(), claims)
@@ -106,6 +132,7 @@ func (e *Extractor) landPrefix(ctx context.Context, req PrefixExtraction, claims
 			return out, fmt.Errorf("extracting %s: %w", b.Source(), err)
 		}
 		out.Members = append(out.Members, ExtractedMember{Member: objects[i].Path, Landing: *landed})
+		exportasync.Report(ctx, len(out.Members), len(plans))
 	}
 	return out, nil
 }

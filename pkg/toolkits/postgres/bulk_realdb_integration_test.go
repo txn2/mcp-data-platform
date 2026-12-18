@@ -167,3 +167,54 @@ func TestCopyInRunsAsThePersonasRole_RealDB(t *testing.T) {
 		}
 	})
 }
+
+// TestCopyInFromAFile_RealDB (#3148): a CSV streamed from a reader lands
+// every row, with or without a header, inside a transaction as outside one;
+// past copy_max_bytes it is refused and nothing of it is kept.
+func TestCopyInFromAFile_RealDB(t *testing.T) {
+	onTargets(t, func(t *testing.T) {
+		tk, _ := newOrdersTarget(t, map[string]any{cfgKeyMaxRows: 1000, cfgKeyCopyMaxBytes: 1 << 20})
+		ctx := context.Background()
+		var csv strings.Builder
+		csv.WriteString("id,total\n")
+		for i := range 20000 {
+			csv.WriteString(strconv.Itoa(i+1) + ",2.50\n")
+		}
+		n, err := tk.CopyIn(ctx, CopyIn{
+			Connection: "target", Table: "orders", Columns: []string{"id", "total"},
+			Source: strings.NewReader(csv.String()), Header: true, SourceBytes: int64(csv.Len()),
+		})
+		if err != nil || n != 20000 {
+			t.Fatalf("copied %d, %v; want 20000", n, err)
+		}
+		x, err := tk.Begin(ctx, TxOptions{Connection: "target"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x.CopyIn(ctx, CopyIn{
+			Table: "items", Columns: []string{"order_id", "sku", "qty"},
+			Source: strings.NewReader("1,a,2\n1,b,3\n"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := x.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if c := count(t, tk, "items"); c != "2" {
+			t.Fatalf("items = %s, want 2", c)
+		}
+
+		// Past copy_max_bytes, an unknown size is refused as it streams.
+		huge := strings.Repeat("1,z,1\n", (1<<20)/6+10)
+		_, err = tk.CopyIn(ctx, CopyIn{
+			Connection: "target", Table: "items", Columns: []string{"order_id", "sku", "qty"},
+			Source: strings.NewReader(huge),
+		})
+		if err == nil || !strings.Contains(err.Error(), "more than copy_max_bytes") {
+			t.Fatalf("err = %v, want the copy_max_bytes refusal", err)
+		}
+		if c := count(t, tk, "items"); c != "2" {
+			t.Fatalf("items = %s after the refusal, want 2", c)
+		}
+	})
+}

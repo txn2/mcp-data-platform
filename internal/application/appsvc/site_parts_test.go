@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
 )
 
 const sitePart = "marketing/prod"
@@ -412,7 +413,7 @@ func TestFindCandidates_Sites(t *testing.T) {
 	got, err := svc.FindCandidates(ctx, jane, "shop", "", application.KindSite)
 	require.NoError(t, err)
 	require.Len(t, got.Candidates, 2, "a person lists the environments of their own sites")
-	assert.Equal(t, Candidate{Kind: application.KindSite, ID: "marketing/dev", Name: "marketing/dev", OwnerEmail: "JANE@example.com", UpdatedAt: &moved}, got.Candidates[0])
+	assert.Equal(t, appcandidates.Candidate{Kind: application.KindSite, ID: "marketing/dev", Name: "marketing/dev", OwnerEmail: "JANE@example.com", UpdatedAt: &moved}, got.Candidates[0])
 	assert.Equal(t, sitePart, got.Candidates[1].ID)
 	require.NotNil(t, got.Candidates[1].Application, "an environment in another application names it")
 	assert.Equal(t, "billing", got.Candidates[1].Application.Name)
@@ -429,14 +430,14 @@ func TestFindCandidates_Sites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, after.Candidates, 1, "a part of this application is not listed")
 
-	many := make([]application.SiteEnvironment, 0, MaxCandidates+5)
-	for i := range MaxCandidates + 5 {
+	many := make([]application.SiteEnvironment, 0, appcandidates.MaxCandidates+5)
+	for i := range appcandidates.MaxCandidates + 5 {
 		many = append(many, application.SiteEnvironment{Site: "big", Environment: fmt.Sprintf("e%03d", i), Owner: jane.Email})
 	}
 	sites.envs = many
 	bounded, err := svc.FindCandidates(ctx, jane, "shop", "", application.KindSite)
 	require.NoError(t, err)
-	assert.Len(t, bounded.Candidates, MaxCandidates, "at most MaxCandidates of a kind")
+	assert.Len(t, bounded.Candidates, appcandidates.MaxCandidates, "at most appcandidates.MaxCandidates of a kind")
 
 	sites.candidateErr = errors.New("db down")
 	_, err = svc.FindCandidates(ctx, jane, "shop", "", "")

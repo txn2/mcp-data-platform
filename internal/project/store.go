@@ -18,12 +18,18 @@ type Store struct{ db *sql.DB }
 // NewStore returns the store over db.
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
-const projectColumns = `id, name, description, status, COALESCE(parent_id, ''), brief_page_id, created_by, created_at, updated_at`
+const projectColumns = `id, name, description, status, COALESCE(parent_id, ''), brief_page_id, created_by, created_at, updated_at, page_order, pinned_page_id`
 
 func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	var p Project
-	if err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Status, &p.ParentID, &p.BriefPageID, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	var order pq.StringArray
+	if err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Status, &p.ParentID, &p.BriefPageID, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
+		&order, &p.PinnedPage); err != nil {
 		return nil, err //nolint:wrapcheck // each caller says what it read
+	}
+	p.PageOrder = []string(order)
+	if p.PageOrder == nil {
+		p.PageOrder = []string{}
 	}
 	return &p, nil
 }
@@ -144,6 +150,23 @@ func (s *Store) Update(ctx context.Context, p *Project) error {
 	}
 	if err != nil {
 		return fmt.Errorf("update project: %w", err)
+	}
+	return nil
+}
+
+// SetPageArrangement records the order a lead set for the project's linked
+// pages and the page pinned to the top (#3145).
+func (s *Store) SetPageArrangement(ctx context.Context, id string, order []string, pinned string) error {
+	if order == nil {
+		order = []string{}
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET page_order = $2, pinned_page_id = $3, updated_at = NOW() WHERE id = $1`,
+		id, pq.Array(order), pinned)
+	if err != nil {
+		return fmt.Errorf("record page order: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

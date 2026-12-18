@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -140,6 +141,10 @@ type registerRequest struct {
 	// registered over (#1536). Absent or true, the table is moved onto each
 	// new revision or version of the file as it is written.
 	Follow *bool `json:"follow,omitempty"`
+	// Header, when false, reads a CSV with no header line, every line a row;
+	// Columns names its columns in order, each "name" or "name TYPE" (#3146).
+	Header  *bool    `json:"header,omitempty"`
+	Columns []string `json:"columns,omitempty"`
 }
 
 // followRequested resolves the optional follow flag: on unless the body said
@@ -161,15 +166,33 @@ type registrationView struct {
 	// the registration that made the correction: it describes what happened
 	// just now, not a property of the record.
 	Repaired string `json:"repaired,omitempty"`
+	// Converted means the table reads a Parquet copy of the CSV (#3147).
+	// Conversion says where a conversion of it stands: how far a running one
+	// has read and when the table is there, or why the last one failed; the
+	// record's state, read_bytes and total_bytes say the same as fields.
+	Converted  bool   `json:"converted"`
+	Conversion string `json:"conversion,omitempty"`
+	// Warnings is what a register noticed and did not refuse, such as a first
+	// line that reads like a row (#3146).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func viewOf(reg tableregister.Registration, src tableregister.Source) registrationView {
-	return registrationView{
+	now := time.Now()
+	view := registrationView{
 		Registration: reg,
 		QueryTable:   reg.QualifiedName(),
 		SampleSQL:    tableregister.SampleJoinSQL(reg),
 		Stale:        reg.IsStale(src.Bucket, src.HeadKey),
+		Converted:    reg.ConvertedKey != "",
+		Conversion:   reg.Sentence(now),
 	}
+	// A conversion a stopped replica was running reads as failed.
+	view.Registration.Conversion = reg.Now(now)
+	if !reg.Created() {
+		view.SampleSQL = "" // waiting on its first conversion, there is no table yet
+	}
+	return view
 }
 
 // listTables answers the registrations over one source, for either kind.
@@ -216,6 +239,8 @@ func (h *Handler) registerTable(w http.ResponseWriter, r *http.Request, subject 
 		Source:     "portal",
 		Repair:     req.Repair,
 		Follow:     followRequested(req.Follow),
+		Header:     req.Header,
+		Columns:    req.Columns,
 	})
 	if err != nil {
 		refuse(w, "registering a table", err)
@@ -227,7 +252,13 @@ func (h *Handler) registerTable(w http.ResponseWriter, r *http.Request, subject 
 	// version it replaced would mark a fresh registration stale.
 	view := viewOf(res.Registration, res.Source)
 	view.Repaired = res.Correction.Summary()
-	writeJSON(w, http.StatusCreated, view)
+	view.Warnings = res.Warnings
+	status := http.StatusCreated
+	if res.State == tableregister.StateConverting {
+		// The table is made when the conversion finishes (#3147).
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, view)
 }
 
 // unregisterTable drops one registration, for either kind.
@@ -272,6 +303,7 @@ func (h *Handler) listResourceTables(w http.ResponseWriter, r *http.Request) {
 // @Param        id    path  string           true  "Managed resource ID"
 // @Param        body  body  registerRequest  true  "Connection to register on, and the optional table name, repair and follow choices"
 // @Success      201  {object}  registrationView
+// @Success      202  {object}  registrationView  "a CSV converted to Parquet: the registration, in state converting, before its table exists"
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -335,6 +367,7 @@ func (h *Handler) listAssetTables(w http.ResponseWriter, r *http.Request) {
 // @Param        id    path  string           true  "Portal asset ID"
 // @Param        body  body  registerRequest  true  "Connection to register on, and the optional table name, repair and follow choices"
 // @Success      201  {object}  registrationView
+// @Success      202  {object}  registrationView  "a CSV converted to Parquet: the registration, in state converting, before its table exists"
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail

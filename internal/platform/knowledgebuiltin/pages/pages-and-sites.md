@@ -390,7 +390,9 @@ permalink: /products/{{ item.slug }}/
 ```
 
 That is one page per record, with the record as `item`. `for_each: tags` or
-`categories` makes one page per value, where `item` has `name`, `slug` and `pages`.
+`categories` makes one page per value, where `item` has `name`, `slug` and `pages`;
+when the site has a collection of that name (a `_data` or content folder), the
+collection wins, and a publish whose pages also carry the field warns of the clash.
 Add `per_page: 20` for paged lists: `paginator` has `items`, `page`, `per_page`,
 `total_pages`, `total_items`, `previous_page` and `next_page`, and the permalink
 uses `{{ paginator.page }}`. A sitemap or feed is an ordinary `.xml` or `.json` page
@@ -817,10 +819,13 @@ system administrator adds the ingress, and whoever owns the domain points its DN
 at the deployment. `dev` cannot have a domain: it is where changes are made.
 
 Which DNS record to create is the deployment administrator's to say.
-`add_domain` answers it as `dns_instructions` with the domain it added, for a
-site or an application, and `get` answers it to someone who manages the site, so
-you can answer "what do I set my DNS to?" before anything is added. Give the
-person that text as it is written. When there is no `dns_instructions`, say that
+`add_domain` answers it as `dns_instructions` filled in for the domain it added
+(its zone, record name and the addresses the deployment's domains point at), for
+a site or an application, with `dns_prompt`: text the person can paste into
+their DNS provider's assistant to make exactly that change. `get` answers the
+text to someone who manages the site, so you can answer "what do I set my DNS
+to?" before anything is added, and both per domain not yet served in
+`domain_dns`. Give the person that text as it is written. When there is no `dns_instructions`, say that
 an administrator has not provided any, and that one can add them under Admin >
 Settings > Sites. Never invent a record or a target, and never work one out from
 another site's address.
@@ -853,6 +858,16 @@ manage_site command=crawl site=marketing url=https://www.example.com/
 
 A URL holding a user name or password is refused, and a release records only the
 address it was copied from, without a query string.
+
+Before a domain moves, check the old site's addresses against the new one:
+`check_paths` takes up to 5,000 paths (or a text resource of them, one per line,
+as `paths_ref`) and says what each gets from an environment, page, redirect with
+its status and target, or not found, without fetching any.
+
+```
+manage_site command=check_paths site=marketing environment=prod
+  paths=["/","/about/","/old/pricing.html"]
+```
 
 A public or bot-checked endpoint answers the sites its application holds without
 listing them in `allowed_origins`, and a public form may be framed by them.

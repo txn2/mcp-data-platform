@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/zipout"
+
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -41,11 +43,20 @@ type ZipFile struct {
 // ZipLink is a zip link as the caller is handed it.
 type ZipLink struct {
 	resourcedownload.Link
-	Name    string    `json:"name"`
+	Name string `json:"name"`
+	// FileCount and TotalBytes are every file the zip holds, added up.
+	FileCount  int   `json:"file_count"`
+	TotalBytes int64 `json:"total_bytes"`
+	// Files are the files the zip holds, the first MaxZipFilesListed of
+	// them for a whole folder (#3153).
 	Files   []ZipFile `json:"files"`
 	LeftOut []Skipped `json:"left_out"`
 	Message string    `json:"message"`
 }
+
+// MaxZipFilesListed is the most files a folder's zip link answer names; a
+// folder of thousands answers its count and size, not each file.
+const MaxZipFilesListed = 50
 
 // SelectZip finds the files req names, or the folder it names with
 // everything beneath it, as the caller may download them, or the refusal.
@@ -84,22 +95,23 @@ func SelectZip(ctx context.Context, claims resource.Claims, lookup Lookup, liste
 }
 
 // zipFolder lists a folder, and everything beneath it, as the caller may
-// read it.
+// read it: up to zipout.MaxFolderFiles files, bounded by bytes when the
+// link is minted (#3153).
 func zipFolder(ctx context.Context, claims resource.Claims, lister Lister, folder toolkit.ResourceAddress) (zipped Zipped, refusal string) {
 	sel := Zipped{Name: folderName(folder.Path), Path: folder.Path, By: cmp.Or(claims.Sub, claims.Email), LeftOut: []Skipped{}}
+	sel.Whole = true
 	for offset := 0; ; {
 		page, total, err := lister.List(ctx, toolkit.ResourceQuery{
 			Scope: folder.Scope, ScopeID: folder.ScopeID, Path: folder.Path, Offset: offset,
 		}, claims)
-		switch {
-		case err != nil:
+		if err != nil {
 			return Zipped{}, err.Error()
-		case total > resourcedownload.MaxZipFiles:
-			return Zipped{}, fmt.Sprintf("A download holds up to %d files. This folder has %d. "+
-				"Download a folder beneath it at a time, or name the files with references.", resourcedownload.MaxZipFiles, total)
 		}
 		for i := range page {
 			sel.Files = append(sel.Files, &page[i])
+		}
+		if len(sel.Files) > zipout.MaxFolderFiles {
+			return Zipped{}, zipout.FolderTooLarge(folder.Path, total)
 		}
 		offset += len(page)
 		if len(page) == 0 || offset >= total {
@@ -115,18 +127,24 @@ func zipFolder(ctx context.Context, claims resource.Claims, lister Lister, folde
 
 // Answer is the zip link link is to sel, as the caller is handed it.
 func (sel Zipped) Answer(link resourcedownload.Link) ZipLink {
-	out := ZipLink{Link: link, Name: resourcedownload.ZipName(sel.Name), Files: make([]ZipFile, 0, len(sel.Files)), LeftOut: sel.LeftOut}
+	out := ZipLink{Link: link, Name: resourcedownload.ZipName(sel.Name), FileCount: len(sel.Files), Files: []ZipFile{}, LeftOut: sel.LeftOut}
 	for i, name := range resourcedownload.ZipNames(sel.Folder, sel.Path, sel.Files) {
 		f := sel.Files[i]
-		out.Files = append(out.Files, ZipFile{Reference: refscheme.Resource + f.ID, Filename: f.Filename, Entry: name, SizeBytes: f.SizeBytes})
+		out.TotalBytes += f.SizeBytes
+		if !sel.Whole || len(out.Files) < MaxZipFilesListed {
+			out.Files = append(out.Files, ZipFile{Reference: refscheme.Resource + f.ID, Filename: f.Filename, Entry: name, SizeBytes: f.SizeBytes})
+		}
 	}
 	until := "until its first download or expires_at, whichever comes first"
 	if link.Expires == resourcedownload.SixHours {
 		until = "until expires_at"
 	}
-	out.Message = fmt.Sprintf("Anybody holding url can download a zip of these %d files, with no sign-in, %s. "+
+	out.Message = fmt.Sprintf("Anybody holding url can download a zip of these %d files (%s), with no sign-in, %s. "+
 		"It holds the files as they are now: a file changed later is served as it is now, and a file added to "+
-		"the folder later is not in it.", len(out.Files), until)
+		"the folder later is not in it.", out.FileCount, resourcedownload.FormatBytes(out.TotalBytes), until)
+	if len(out.Files) < out.FileCount {
+		out.Message += fmt.Sprintf(" files names the first %d; manage_resource action=list on the folder lists every one.", len(out.Files))
+	}
 	if len(out.LeftOut) > 0 {
 		out.Message += fmt.Sprintf(" %d named files were left out; left_out says why for each.", len(out.LeftOut))
 	}

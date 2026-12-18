@@ -122,6 +122,12 @@ type manageResourceInput struct {
 	Folder string `json:"folder,omitempty"`
 	// Members is the glob an extract selects archive members with.
 	Members string `json:"members,omitempty"`
+	// Summary is whether an extract answers counts and its first members in
+	// place of every member (#3141); unset, a model client's extract of more
+	// than 50 members does.
+	Summary *bool `json:"summary,omitempty"`
+	// Job reads an extract running in the background (#3141).
+	Job string `json:"job,omitempty"`
 	// FromBucket is a bucket prefix an extract writes out in place of an
 	// archive (#2593).
 	FromBucket *BucketSource `json:"from_bucket,omitempty"`

@@ -138,7 +138,9 @@ type Deps struct {
 	// Download and Copy link for a selection: named name, with each file's
 	// entry its path below folder's path in the folder library, and kept
 	// with by, who minted it. Nil answers 503, as DownloadLink's absence does.
-	ZipLink func(ctx context.Context, by, name string, folder ScopeFilter, path string, files []*Resource, expires string) (url string, expiresAt time.Time, err error)
+	// whole marks a selection holding folders, whose files are bounded by
+	// bytes rather than count (#3153).
+	ZipLink func(ctx context.Context, by, name string, folder ScopeFilter, path string, files []*Resource, whole bool, expires string) (url string, expiresAt time.Time, err error)
 }
 
 // ClaimsExtractor extracts resource Claims from an HTTP request.

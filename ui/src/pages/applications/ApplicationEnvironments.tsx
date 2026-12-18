@@ -11,6 +11,7 @@ import { AddEnvironmentDialog, PromoteDialog, RemoveEnvironmentDialog } from "./
 import { EnvironmentEndpoints, endpointsOf } from "./EnvironmentEndpoints";
 import { counted, envSchemaOf, prepareTotal, siteLabel, sitePartsCalling } from "./environmentModel";
 import { EnvironmentSettingsDialog, ruleSentence } from "./EnvironmentRules";
+import { MoveSchemaButton } from "./MoveSchemaDialog";
 import { PrepareDialog } from "./PrepareDialog";
 import { EnvironmentSignIn } from "./EnvironmentSignIn";
 
@@ -148,7 +149,6 @@ function EnvironmentCard({
   onFailure: (msg: string | null) => void;
 }) {
   const schema = envSchemaOf(detail, env.name);
-  const sites = sitePartsCalling(detail, env.name);
   return (
     <section
       aria-label={env.name}
@@ -157,16 +157,7 @@ function EnvironmentCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{env.name}</h3>
-        <div className="flex flex-wrap gap-1.5">
-          {env.released_only && <Badge variant="muted">Released versions only</Badge>}
-          {env.release > 0 ? (
-            <Badge variant="info" aria-label={`${env.name} runs release ${env.release}`}>
-              Release {env.release}
-            </Badge>
-          ) : (
-            <Badge variant="muted">No release</Badge>
-          )}
-        </div>
+        <ReleaseBadges env={env} />
       </div>
       <p className="text-sm" data-testid={`environment-rules-${env.name}`}>
         {ruleSentence(env)}
@@ -176,36 +167,84 @@ function EnvironmentCard({
         <dd className="min-w-0">
           <EnvironmentEndpoints env={env.name} endpoints={endpointsOf(detail, env.name)} />
         </dd>
-        {schema && (
-          <>
-            <dt className="text-muted-foreground">Schema</dt>
-            <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid={`environment-schema-${env.name}`}>
-              <span className="font-mono text-xs">{schema.schema}</span>
-              <span className="text-xs text-muted-foreground">
-                on {detail.application.connection} · migration {schema.migration_version}
-                {schema.shared ? ` · shared with ${schema.shared}` : ""}
-              </span>
-              {schema.problem && <span className="text-xs text-destructive">{schema.problem}</span>}
-            </dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">Sites</dt>
-        <dd className="flex min-w-0 flex-col gap-0.5" data-testid={`environment-sites-${env.name}`}>
-          {sites.length === 0 ? (
-            <span className="text-muted-foreground">None</span>
-          ) : (
-            sites.map((p) => <span key={p.part_id}>{siteLabel(p.part_id)}</span>)
-          )}
-        </dd>
+        {schema && <SchemaRow detail={detail} env={env.name} schema={schema} isAdmin={isAdmin} last={last} />}
+        <SitesRow detail={detail} env={env.name} />
         {canEdit && <EnvironmentSignIn detail={detail} env={env.name} />}
       </dl>
-      {env.updated_by && (
-        <p className="text-xs text-muted-foreground">
-          Changed by {env.updated_by}, {formatWhen(env.updated_at)}
-        </p>
-      )}
+      <ChangedBy env={env} />
       {isAdmin && <EnvironmentActions detail={detail} env={env} next={next} last={last} onFailure={onFailure} />}
     </section>
+  );
+}
+
+function ReleaseBadges({ env }: { env: ApplicationEnvironment }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {env.released_only && <Badge variant="muted">Released versions only</Badge>}
+      {env.release > 0 ? (
+        <Badge variant="info" aria-label={`${env.name} runs release ${env.release}`}>
+          Release {env.release}
+        </Badge>
+      ) : (
+        <Badge variant="muted">No release</Badge>
+      )}
+    </div>
+  );
+}
+
+// SchemaRow is the schema an environment runs in, and who shares it.
+function SchemaRow({
+  detail,
+  env,
+  schema,
+  isAdmin,
+  last,
+}: {
+  detail: ApplicationDetail;
+  env: string;
+  schema: NonNullable<ReturnType<typeof envSchemaOf>>;
+  isAdmin: boolean;
+  last: boolean;
+}) {
+  return (
+    <>
+      <dt className="text-muted-foreground">Schema</dt>
+      <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-testid={`environment-schema-${env}`}>
+        <span className="font-mono text-xs">{schema.schema}</span>
+        <span className="text-xs text-muted-foreground">
+          on {detail.application.connection} · migration {schema.migration_version}
+          {schema.shared ? ` · shared with ${schema.shared}` : ""}
+        </span>
+        {schema.problem && <span className="text-xs text-destructive">{schema.problem}</span>}
+        {isAdmin && schema.shared && !last && <MoveSchemaButton detail={detail} env={env} />}
+      </dd>
+    </>
+  );
+}
+
+// SitesRow lists the site environments that call this environment.
+function SitesRow({ detail, env }: { detail: ApplicationDetail; env: string }) {
+  const sites = sitePartsCalling(detail, env);
+  return (
+    <>
+      <dt className="text-muted-foreground">Sites</dt>
+      <dd className="flex min-w-0 flex-col gap-0.5" data-testid={`environment-sites-${env}`}>
+        {sites.length === 0 ? (
+          <span className="text-muted-foreground">None</span>
+        ) : (
+          sites.map((p) => <span key={p.part_id}>{siteLabel(p.part_id)}</span>)
+        )}
+      </dd>
+    </>
+  );
+}
+
+function ChangedBy({ env }: { env: ApplicationEnvironment }) {
+  if (!env.updated_by) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      Changed by {env.updated_by}, {formatWhen(env.updated_at)}
+    </p>
   );
 }
 

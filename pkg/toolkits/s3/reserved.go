@@ -21,6 +21,10 @@ type ReservedBucket struct {
 	Holds string
 	// Use names the platform surface that reads it instead.
 	Use string
+	// SQLUse is what a SQL statement pointing a table at the bucket is told
+	// instead (#3140): the one platform route that makes such a table, never
+	// a lower-level one. Empty answers Use.
+	SQLUse string
 }
 
 // reserved is the source of the reserved buckets, read on every call so a
@@ -57,6 +61,8 @@ func PlatformBuckets(portalBucket, resourceBucket string) func() []ReservedBucke
 			Name:  resourceBucket,
 			Holds: "the managed-resource library, webhook events and registered tables",
 			Use:   "read a resource with fetch or manage_resource (a script with platform.read_resource), and a registered table with trino_query",
+			SQLUse: "only manage_table register makes a table over a managed resource; when it cannot make the table you need, " +
+				"report the gap with manage_feedback",
 		})
 	}
 	return func() []ReservedBucket { return out }

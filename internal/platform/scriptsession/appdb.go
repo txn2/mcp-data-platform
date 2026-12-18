@@ -824,7 +824,29 @@ func refusalEnv(code, message string) map[string]any {
 // copyIn writes copy_in's rows: in the transaction args name, or in one of
 // its own on the connection args name.
 func (c *appdbCaller) copyIn(ctx context.Context, args map[string]any) (map[string]any, error) {
-	in := postgres.CopyIn{}
+	// A copy_in from a resource is the run's session's to read (#3148); one
+	// that reaches here, a script test's database, has no file to stream.
+	if fromResource(AppDBCopyIn, args) {
+		return nil, invalid(errors.New("a script test's database copies rows, not a resource; pass rows in the test"))
+	}
+	return c.copyInFrom(ctx, args, postgres.CopyIn{})
+}
+
+// callFrom is a copy_in whose rows stream from src (#3148), answered as call
+// answers any call.
+func (c *appdbCaller) callFrom(ctx context.Context, args map[string]any, src postgres.CopyIn) (map[string]any, error) {
+	if !c.served() {
+		return nil, NewRefusal(errNoAppDB, refusalEnv(postgres.CodeUnknownConnection, errNoAppDB))
+	}
+	out, err := c.copyInFrom(ctx, args, src)
+	if err != nil {
+		return nil, c.reword(c.connectionOf(args), err)
+	}
+	return out, nil
+}
+
+// copyInFrom writes copy_in's rows, or the stream in carries.
+func (c *appdbCaller) copyInFrom(ctx context.Context, args map[string]any, in postgres.CopyIn) (map[string]any, error) {
 	in.Table, _ = args[argTable].(string)
 	for _, col := range anyList(args["columns"]) {
 		name, _ := col.(string)

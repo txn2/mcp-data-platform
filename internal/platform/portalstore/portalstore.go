@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/txn2/mcp-data-platform/internal/exportasync"
 	"github.com/txn2/mcp-data-platform/internal/platform/assetindex"
 	"github.com/txn2/mcp-data-platform/internal/platform/collectionindex"
 	"github.com/txn2/mcp-data-platform/internal/platform/exportadapters"
@@ -82,6 +83,8 @@ type Config struct {
 	// Personas answers whether a persona lets its people share (#2241) and
 	// read an asset's earlier versions (#2290), for the asset toolkit.
 	Personas *persona.Registry
+	// Background is the runner a long extract runs on (#3141).
+	Background func() exportasync.Runner
 }
 
 // Handle owns the assembled portal store layer: the six stores, the S3 blob
@@ -257,6 +260,7 @@ func NewFromStores(s Stores, embedder embedding.Provider, cfg Config) *Handle {
 		SharingAllowed:    cfg.Personas.SharingAllowed,
 		HistoryAllowed:    cfg.Personas.HistoryAllowed,
 		ExternalRoles:     cfg.Personas.IsExternalRoles,
+		Background:        cfg.Background,
 	})
 	h.toolkit.SetContentRefs(h.declarer)
 	// manage_asset export files through the same lander the export tools

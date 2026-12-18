@@ -29,7 +29,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitecapture"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepaths"
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/siteteam"
@@ -79,7 +81,7 @@ var Commands = []string{
 	CmdCreate, CmdGet, CmdList, CmdUpdate, CmdDelete, CmdEnvironment, CmdPublish, CmdPromote, CmdRollback,
 	CmdReleases, CmdDeployments, CmdAddDomain, CmdSetDomain, CmdRemoveDomain, CmdDomains, CmdCrawl, CmdGrant, CmdRevoke,
 	CmdRemoveEnvironment, CmdImports, CmdBuildReport, CmdSymbolicate, CmdTypecheck, CmdCapture, CmdExport,
-	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch,
+	CmdBranchCheck, CmdBranchCopy, CmdReleaseBranch, CmdCloseBranch, CmdCheckPaths,
 }
 
 // File is one file handed to publish.
@@ -192,7 +194,9 @@ type Input struct {
 	// Paths, AllUnchanged and Replace are what branch_copy copies (#3083).
 	Paths        []string `json:"paths,omitempty"`
 	AllUnchanged bool     `json:"all_unchanged,omitempty"`
-	Replace      bool     `json:"replace,omitempty"`
+	// PathsRef is check_paths' text resource of paths, one per line (#3150).
+	PathsRef string `json:"paths_ref,omitempty"`
+	Replace  bool   `json:"replace,omitempty"`
 	// Look is capture's color scheme, clip, picture format and steps (#3029).
 	sitecapture.Look
 	// Rendered and Filename are export's (#3093): the served pages (the
@@ -253,6 +257,8 @@ type Tool struct {
 	// Certificates reads and checks the certificate each domain serves
 	// (#3114); nil shows none.
 	Certificates *sitecert.Service
+	// Paths is check_paths' (#3150); nil refuses it.
+	Paths *sitepaths.Checker
 }
 
 const description = "Static sites served by the platform. AGENTS WORK IN dev, PEOPLE USE WHAT WAS PROMOTED: every publish, " +
@@ -273,8 +279,8 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"until the application has it (#3023): give the site exactly the application's environments. " +
 	"ADDRESSES: every environment answers at <site>--<env>.<pages domain>; the main address, <site>.<pages domain>, serves " +
 	"one environment the owner chooses (prod on a new site) or none; add_domain adds a hostname to any environment but dev. " +
-	"DNS: add_domain, and get for someone who manages the site, answer dns_instructions, the administrator's text on which DNS record a domain needs: " +
-	"give it to the person as written. When it is absent, say an administrator has not provided any; never invent a record. " +
+	"DNS: add_domain answers dns_instructions (the administrator's DNS text, filled in for the domain) and dns_prompt (for the DNS " +
+	"provider's assistant); get, for a site's managers, answers both in domain_dns per domain not yet served: give them to the person as written. When it is absent, say an administrator has not provided any; never invent a record. " +
 	"No domain is needed: an environment works at its pages addresses for people who sign in. " +
 	"ACCESS: every address on the pages domain asks for the platform's sign-in and opens only for administrators, the owner, " +
 	"the people who manage the site and whoever the environment is shared with. ONLY AN ADDED DOMAIN CAN BE PUBLIC: add_domain " +
@@ -333,7 +339,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"with TypeScript after it publishes, a check and never a gate; build_report shows the release's result (each error's file, " +
 	"line, column, code and message), and typecheck runs it again. LOOK AT YOUR WORK: capture draws a page of an environment (path, size " +
 	"phone, tablet or desktop, or sizes for several at once, full_page) as you see it and returns the picture, the files that did not load and whether the page is wider than the " +
-	"screen; check phone and desktop after a change of layout, before giving the person the dev address. An environment that signs people " +
+	"screen; check phone and desktop after a change of layout, before giving the person the dev address. check_paths: what each path gets (page, redirect, not found), unfetched. An environment that signs people " +
 	"in through its application is drawn as the account the person confirmed there; a refusal gives the address to send them to. color_scheme, clip_selector or clip, " +
 	"output_width, format and steps (click, fill, wait_for) draw it dark, cropped, sized, or after acting on it."
 
@@ -384,8 +390,9 @@ func schema() map[string]any {
 			"offset":      num("list, releases: how many to skip, newest release first."),
 			"paths": map[string]any{
 				keyType: typArray, keyItems: map[string]any{keyType: typString},
-				keyDesc: "branch_copy: the files branch_check lists to copy from the original into the branch's dev.",
+				keyDesc: "branch_copy: the files branch_check lists to copy from the original into the branch's dev. check_paths: the paths to check (up to 5,000; a URL counts as its path).",
 			},
+			"paths_ref": str("check_paths: a text resource (mcp:resource:<id>) of the paths to check, one per line, in place of paths."),
 			"all_unchanged": map[string]any{
 				keyType: typBool,
 				keyDesc: "branch_copy: copy every file branch_check lists that the branch did not change, in place of paths.",
@@ -433,7 +440,7 @@ func schema() map[string]any {
 			"persona":          str("grant, revoke: a persona in place of email; everyone holding it, read on every request. Always level view."),
 			"environments":     map[string]any{keyType: typArray, keyItems: map[string]any{keyType: typString}, keyDesc: "grant with level view: the private environments it opens; none is every private environment."},
 			"level":            map[string]any{keyType: typString, keyEnum: []string{site.LevelManage, site.LevelView}, keyDesc: "grant: manage publishes, promotes, rolls back, adds domains and shares (internal people only, site-wide); view opens the private environments it names and reads their current files, and changes nothing."},
-			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev. export: the environment whose release is exported."),
+			"environment":      str("publish: always dev (it may be left out); any other environment is refused, and moves by promote. rollback, set_environment, deployments: the environment. add_domain: the environment the hostname serves, created private when it does not exist; never dev. export: the environment whose release is exported. check_paths: the environment checked (dev when left out)."),
 			releasepolicy.Key:  map[string]any{keyType: typString, keyEnum: releasepolicy.Choices(), keyDesc: "set_environment: " + releasepolicy.Description},
 			"keep_releases": map[string]any{keyType: []string{"integer", typString}, keyDesc: "set_environment, or add_domain creating an environment: " +
 				"how many releases it keeps, the last N distinct releases it pointed at (0 keeps every one), or \"default\" for the deployment's default. " +
@@ -460,7 +467,8 @@ func schema() map[string]any {
 			keyFolder: str("publish: a managed-resource folder path."),
 			"from_bucket": map[string]any{
 				keyType: typObject, keyReq: []string{"connection", "bucket"},
-				keyDesc: "publish: the objects under a prefix of a bucket on an S3 connection, each at its path under the prefix, so a " +
+				keyDesc: "publish: the objects under a prefix of a bucket that lives outside the platform, such as a partner's delivery " +
+					"bucket, on an S3 connection, each at its path under the prefix, so a " +
 					"source tree of thousands of files arrives without a tool call carrying it. It is read as you: your persona must " +
 					"hold s3_list and s3_object and the connection, and the bucket must be inside its bucket_prefix; the release " +
 					"limits apply and are checked before an object is read.",
@@ -629,6 +637,7 @@ func (t *Tool) handlers() map[string]handler {
 		CmdBranchCopy:    t.branchCopy,
 		CmdReleaseBranch: t.releaseBranch,
 		CmdCloseBranch:   t.closeBranch,
+		CmdCheckPaths:    t.checkPaths,
 		CmdCreate: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			if in.BranchOf != "" {
 				return t.startBranch(ctx, a, in)
@@ -704,12 +713,7 @@ func (t *Tool) handlers() map[string]handler {
 		},
 		CmdDomains: t.domains,
 		CmdCrawl:   t.crawl,
-		CmdGrant: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
-			if in.Project != "" {
-				return t.teamGrant(ctx, a, in)
-			}
-			return s.Grant(ctx, a, in.Site, sitesvc.GrantRequest{Email: in.Email, Persona: in.Persona, Level: in.Level, Environments: in.Environments})
-		},
+		CmdGrant:   t.grant,
 		CmdRevoke: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			if in.Project != "" {
 				return t.teamRevoke(ctx, a, in)
@@ -855,8 +859,8 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 		out[fieldGuide] = guide
 	}
 	if perms.Manage {
-		if dns := t.Service.DNSInstructions(); dns != "" {
-			out["dns_instructions"] = dns
+		if dns := sitedns.ForManagers(t.Service.DNSFor, nil, t.Certificates.Decorate(ctx, domains)); dns.DNSInstructions != "" {
+			out["dns_instructions"], out["domain_dns"] = dns.DNSInstructions, dns.DomainDNS
 		}
 		if out["grants"], err = t.Service.Store.Grants(ctx, st.ID); err != nil {
 			return nil, fmt.Errorf("listing grants: %w", err)

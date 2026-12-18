@@ -74,9 +74,15 @@ func TestCatalogingStoreCatalogsARegisteredTable(t *testing.T) {
 	assert.Equal(t, catalog.DatasetWebhookTable, cat.datasets[2].Type)
 	assert.Len(t, cat.edges, 2, "a webhook table reads many windows and names no one file")
 
-	require.NoError(t, s.Relocate(ctx, "reg-r1", "s3://b/new/", "csv", []tableregister.Column{{Name: "b", Type: "varchar"}}))
+	require.NoError(t, s.Relocate(ctx, "reg-r1", tableregister.Registration{Location: "s3://b/new/", Format: "csv", Columns: []tableregister.Column{{Name: "b", Type: "varchar"}}}))
 	require.Len(t, cat.datasets, 4)
 	assert.Equal(t, "b", cat.datasets[3].Columns[0].Name, "a relocated table is cataloged with its new columns")
+
+	// One waiting on its first conversion has no table yet (#3147).
+	waiting := catalogReg(tableregister.KindResource, "r2")
+	waiting.Columns, waiting.State = nil, tableregister.StateConverting
+	require.NoError(t, s.Insert(ctx, waiting))
+	assert.Len(t, cat.datasets, 4, "nothing to catalog until the table is made")
 }
 
 func TestCatalogingStoreFailures(t *testing.T) {
@@ -99,10 +105,10 @@ func TestCatalogingStoreFailures(t *testing.T) {
 		"with no lookup the connection name is used as it stands")
 
 	inner.relocateErr = errCatalog
-	assert.ErrorIs(t, s.Relocate(ctx, "reg-r3", "x", "csv", nil), errCatalog)
+	assert.ErrorIs(t, s.Relocate(ctx, "reg-r3", tableregister.Registration{Location: "x", Format: "csv"}), errCatalog)
 	inner.relocateErr = nil
 	lost := New(getFails{inner}, cat, nil, nil)
-	require.NoError(t, lost.Relocate(ctx, "reg-r3", "x", "csv", nil),
+	require.NoError(t, lost.Relocate(ctx, "reg-r3", tableregister.Registration{Location: "x", Format: "csv"}),
 		"a relocation whose row cannot be read back is logged, not failed")
 }
 
@@ -131,7 +137,8 @@ func (m *memStore) Insert(_ context.Context, r tableregister.Registration) error
 	return nil
 }
 
-func (m *memStore) Relocate(_ context.Context, id, location, format string, columns []tableregister.Column) error {
+func (m *memStore) Relocate(_ context.Context, id string, moved tableregister.Registration) error {
+	location, format, columns := moved.Location, moved.Format, moved.Columns
 	if m.relocateErr != nil {
 		return m.relocateErr
 	}

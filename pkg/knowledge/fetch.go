@@ -41,6 +41,13 @@ type Document struct {
 	// page by, and what it takes as base_version (#2917).
 	Slug    string `json:"slug,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// PortalURL is where a person reads it on this deployment's portal: a
+	// project's page inside its project (#3143).
+	PortalURL string `json:"portal_url,omitempty"`
+	// RegisteredOver is, for a table manage_table register made over a
+	// managed resource, that file's reference (#3140): the source a person
+	// reads and replaces, never the storage the table points at.
+	RegisteredOver string `json:"registered_over,omitempty"`
 	// Body is the full textual content for text-bodied sources (knowledge page
 	// markdown, context-document body, prompt content). Empty for purely structured
 	// sources (a dataset, an asset, a connection), which carry their payload in

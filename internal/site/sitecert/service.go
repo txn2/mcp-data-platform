@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
-	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -62,9 +62,12 @@ type Service struct {
 	// Notifier tells a site's managers of a certificate nearing expiry; nil
 	// tells no one.
 	Notifier Notifier
-	// PortalHost is the platform's own hostname: the addresses it resolves
-	// to are the ones a domain is expected to.
-	PortalHost string
+	// Addresses is the deployment's Domain addresses setting (#3137): the
+	// IPv4 and IPv6 addresses site domains point at. A domain that is not
+	// served is compared with them; nil, or none saved, compares with
+	// nothing. The portal's own hostname is never taken for them: site
+	// domains can be served from another ingress than the portal.
+	Addresses func() []string
 	// BaseURL is the portal's public address, for the notice's link.
 	BaseURL string
 	// Now is the clock; nil is time.Now.
@@ -102,7 +105,7 @@ func (s *Service) Decorate(ctx context.Context, domains []site.Domain) []site.Do
 	now := s.now()
 	for i := range out {
 		if c, ok := certs[out[i].Hostname]; ok {
-			read := c.Read(now)
+			read := s.pointAt(c.Read(now))
 			out[i].Certificate = &read
 		}
 	}
@@ -132,7 +135,7 @@ func (s *Service) CheckAgain(ctx context.Context, host string) (*CheckResult, er
 	now := s.now()
 	if prev != nil && prev.RequestedAt != nil && now.Sub(*prev.RequestedAt) < site.CertRecheckAfter {
 		next := prev.RequestedAt.Add(site.CertRecheckAfter)
-		read := prev.Read(now)
+		read := s.pointAt(prev.Read(now))
 		return &CheckResult{Hostname: host, Certificate: &read, NextCheckAt: &next}, nil
 	}
 	c, err := s.check(ctx, host, prev, &now)
@@ -174,29 +177,57 @@ func (s *Service) prev(ctx context.Context, host string) (*site.Certificate, err
 // check checks host, records it and sends the expiry notice it is owed.
 // requested is when a person asked, nil for the schedule.
 func (s *Service) check(ctx context.Context, host string, prev *site.Certificate, requested *time.Time) (*site.Certificate, error) {
-	c := s.Checker.Check(ctx, host, s.expected(ctx), prev, s.now())
+	c := s.Checker.Check(ctx, host, prev, s.now())
 	c.RequestedAt = requested
 	if err := s.Store.PutCertificate(ctx, host, c); err != nil {
 		return nil, fmt.Errorf("recording the certificate of %s: %w", host, err)
 	}
-	read := c.Read(s.now())
+	read := s.pointAt(c.Read(s.now()))
 	s.warn(ctx, host, read)
 	return &read, nil
 }
 
-// expected is the public addresses the portal's hostname resolves to, none
-// when it resolves to none or to an internal one.
-func (s *Service) expected(ctx context.Context) []string {
-	if s.PortalHost == "" || egressguard.InternalName(s.PortalHost) {
+// pointAt is c with Expected set to the Domain addresses when it should say
+// where the domain ought to point (#3137): only for a domain that serves no
+// certificate of its own or an expired one, only when addresses are saved,
+// and only when the name resolves to none of them. A certificate that is
+// issued or expiring was read at the address the name resolves to, which
+// proves the platform serves it there, so it never carries the comparison.
+func (s *Service) pointAt(c site.Certificate) site.Certificate {
+	c.Expected = nil
+	if c.State != site.CertNotServed && c.State != site.CertExpired {
+		return c
+	}
+	addrs := s.addresses()
+	if len(addrs) == 0 || overlaps(c.Addresses, addrs) {
+		return c
+	}
+	c.Expected = addrs
+	return c
+}
+
+// addresses is the Domain addresses in force, each in its canonical form,
+// sorted; a value that is not an address is skipped.
+func (s *Service) addresses() []string {
+	if s.Addresses == nil {
 		return nil
 	}
-	addrs, err := s.Checker.resolver().LookupNetIP(ctx, "ip", s.PortalHost)
-	if err != nil || private(addrs) {
-		return nil
-	}
-	out := make([]string, 0, len(addrs))
-	for _, a := range addrs {
-		out = append(out, a.Unmap().String())
+	return CanonicalAddresses(s.Addresses())
+}
+
+// CanonicalAddresses is each IP address in list in its canonical form
+// (2001:db8::20, not 2001:0db8:0:0:0:0:0:20), sorted, each once; anything
+// that is not an address is left out.
+func CanonicalAddresses(list []string) []string {
+	out := []string{}
+	for _, v := range list {
+		a, err := netip.ParseAddr(strings.TrimSpace(v))
+		if err != nil {
+			continue
+		}
+		if s := a.Unmap().String(); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
 	}
 	slices.Sort(out)
 	return out

@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/txn2/mcp-data-platform/internal/pgcopy"
 )
 
 // CopyIn is one copy_in call (#2453): rows written into a table's columns
@@ -23,6 +25,13 @@ type CopyIn struct {
 	// Rows are the values, each row in Columns' order, in the JSON forms a
 	// bound parameter takes.
 	Rows [][]any
+	// Source, in place of Rows, is CSV streamed into COPY as it is read
+	// (#3148), never held; Header says its first line names the columns
+	// and is skipped. SourceBytes is its size when known before it is read,
+	// which refuses a file past copy_max_bytes before a byte is sent.
+	Source      io.Reader
+	Header      bool
+	SourceBytes int64
 }
 
 // The formats copy_out writes.
@@ -96,6 +105,9 @@ func (c *conn) checkCopyIn(in CopyIn) error {
 	if len(in.Columns) == 0 {
 		return refuse("copy_in names no columns")
 	}
+	if in.Source != nil && (len(in.Rows) > 0 || in.SourceBytes > c.cfg.CopyMaxBytes) {
+		return c.pastCopyBytes(in, in.SourceBytes)
+	}
 	for _, col := range in.Columns {
 		if strings.TrimSpace(col) == "" {
 			return refuse("copy_in names an empty column")
@@ -139,6 +151,9 @@ func (c *conn) copyIn(ctx context.Context, tx pgx.Tx, in CopyIn) (int64, error) 
 	for i, f := range sd.Fields {
 		oids[i] = f.DataTypeOID
 	}
+	if in.Source != nil {
+		return c.copyInSource(ctx, tx, in, "COPY "+ident.Sanitize()+" ("+colList+") FROM STDIN"+pgcopy.CSVOptions(in.Header))
+	}
 	types, err := c.typesOf(ctx, tx, oids)
 	if err != nil {
 		return 0, err
@@ -163,7 +178,7 @@ func (c *conn) encodeCopy(rows [][]any, types []typeInfo) (*bytes.Buffer, error)
 		if err != nil {
 			return nil, refuse(fmt.Errorf("row %d: %w", i+1, err))
 		}
-		writeTextRecord(&buf, values)
+		pgcopy.WriteTextRecord(&buf, values)
 		if int64(buf.Len()) > c.cfg.CopyMaxBytes {
 			return nil, refuse(fmt.Errorf("copy_in is more than copy_max_bytes (%d) on connection %q; copy in smaller calls",
 				c.cfg.CopyMaxBytes, c.cfg.ConnectionName))
@@ -282,7 +297,7 @@ func streamRows(rr rowSource, res *CopyOutResult, sink copySink) error {
 			_, _ = rr.Close()
 			return refuse(fmt.Errorf("the result is more than copy_max_rows (%d) rows; narrow the query or raise copy_max_rows on the connection", sink.rows))
 		}
-		textFields(rr.Values(), fields)
+		pgcopy.TextFields(rr.Values(), fields)
 		if err := w.emit(fields); err != nil {
 			_, _ = rr.Close()
 			return err
@@ -291,17 +306,6 @@ func streamRows(rr rowSource, res *CopyOutResult, sink copySink) error {
 	}
 	_, err := rr.Close()
 	return err //nolint:wrapcheck // read by its type
-}
-
-// textFields fills fields with a row's values as text, a null as nil.
-func textFields(values [][]byte, fields []any) {
-	for i, v := range values {
-		if v == nil {
-			fields[i] = nil
-			continue
-		}
-		fields[i] = string(v)
-	}
 }
 
 // copyWriter writes copy_out's records to its sink, counting the bytes.
@@ -315,9 +319,9 @@ type copyWriter struct {
 func (w *copyWriter) emit(fields []any) error {
 	w.line.Reset()
 	if w.sink.format == CopyFormatCSV {
-		writeCSVRecord(&w.line, fields)
+		pgcopy.WriteCSVRecord(&w.line, fields)
 	} else {
-		writeTextRecord(&w.line, fields)
+		pgcopy.WriteTextRecord(&w.line, fields)
 	}
 	if w.res.Bytes+int64(w.line.Len()) > w.sink.limit {
 		return refuse(fmt.Errorf("the result is more than %d bytes, the most copy_out writes; narrow the query or "+
@@ -328,43 +332,39 @@ func (w *copyWriter) emit(fields []any) error {
 	return err //nolint:wrapcheck // the writer's own failure
 }
 
-// writeTextRecord writes one row in COPY's text format: fields separated by a
-// tab, null as \N, a backslash, tab, newline or carriage return escaped.
-func writeTextRecord(b *bytes.Buffer, fields []any) {
-	for i, f := range fields {
-		if i > 0 {
-			_ = b.WriteByte('\t')
-		}
-		s, ok := f.(string)
-		if !ok {
-			_, _ = b.WriteString(`\N`)
-			continue
-		}
-		_, _ = b.WriteString(textEscaper.Replace(s))
+// pastCopyBytes refuses a copy_in from a file (#3148): rows given beside it,
+// or a file past copy_max_bytes, of size when known.
+func (c *conn) pastCopyBytes(in CopyIn, size int64) error {
+	msg := fmt.Sprintf("%s: the file is more than copy_max_bytes (%d) on connection %q; an administrator raises it, up to %d",
+		errPrefix, c.cfg.CopyMaxBytes, c.cfg.ConnectionName, int64(maxCopyMaxBytes))
+	switch {
+	case len(in.Rows) > 0:
+		msg = errPrefix + ": copy_in takes rows or a resource, not both"
+	case size > 0:
+		msg = strings.Replace(msg, "the file is more than", fmt.Sprintf("the file is %d bytes, more than", size), 1)
 	}
-	_ = b.WriteByte('\n')
+	return &RefusedError{Code: CodeInvalidStatement, msg: msg}
 }
 
-//nolint:gochecknoglobals // a fixed escaper
-var textEscaper = strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
+// copyInSource streams the file into COPY within copy_max_bytes and
+// copy_max_rows; past either it is refused, and its transaction rolls back.
+func (c *conn) copyInSource(ctx context.Context, tx pgx.Tx, in CopyIn, copySQL string) (int64, error) {
+	src := &pgcopy.Bounded{R: in.Source, Limit: c.cfg.CopyMaxBytes}
+	tag, err := tx.Conn().PgConn().CopyFrom(ctx, src, copySQL)
+	return c.copiedFrom(src.Over, tag.RowsAffected(), err)
+}
 
-// writeCSVRecord writes one row as COPY's CSV does: null as nothing, an empty
-// string as "", a field holding a comma, quote, newline or carriage return
-// quoted with its quotes doubled.
-func writeCSVRecord(b *bytes.Buffer, fields []any) {
-	for i, f := range fields {
-		if i > 0 {
-			_ = b.WriteByte(',')
-		}
-		s, ok := f.(string)
-		if !ok {
-			continue
-		}
-		if s == "" || strings.ContainsAny(s, ",\"\n\r") {
-			_, _ = b.WriteString(`"` + strings.ReplaceAll(s, `"`, `""`) + `"`)
-			continue
-		}
-		_, _ = b.WriteString(s)
+// copiedFrom is a streamed copy's answer: refused past copy_max_bytes, which
+// over says it went, or past copy_max_rows, else the rows written.
+func (c *conn) copiedFrom(over bool, rows int64, err error) (int64, error) {
+	switch {
+	case over:
+		return 0, c.pastCopyBytes(CopyIn{}, 0)
+	case err != nil:
+		return 0, err //nolint:wrapcheck // read by its type
+	case rows > c.cfg.CopyMaxRows:
+		return 0, &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf("%s: the file holds %d rows, more than copy_max_rows (%d) on connection %q; nothing was kept",
+			errPrefix, rows, c.cfg.CopyMaxRows, c.cfg.ConnectionName)}
 	}
-	_ = b.WriteByte('\n')
+	return rows, nil
 }

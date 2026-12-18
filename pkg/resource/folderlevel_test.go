@@ -75,19 +75,20 @@ func TestFolderLevel_Store(t *testing.T) {
 	ctx := context.Background()
 	lib := Filter{Scopes: []ScopeFilter{{Scope: ScopePersona, ScopeID: "admin"}}}
 	early, late := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
-	cols := []string{"child", "count", "updated_at", "subfolders"}
+	cols := []string{"child", "count", "updated_at", "subfolders", "bytes"}
 
 	mock.ExpectQuery(`substr\(path, 7\)`).WithArgs("persona", "admin", "a/day", "a/day/%", "persona", "admin", "a/day", "a/day/%").
-		WillReturnRows(sqlmock.NewRows(cols).AddRow("", 1, early, 0).AddRow("m1", 2, late, 0).AddRow("m2", 4, nil, 3))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow("", 1, early, 0, 10).AddRow("m1", 2, late, 0, 20).AddRow("m2", 4, nil, 3, 40))
 	got, err := s.FolderLevel(ctx, lib, "a/day")
 	require.NoError(t, err)
 	require.Len(t, got, 3)
-	assert.Equal(t, Folder{Path: "a/day", Count: 7, UpdatedAt: &late, Subfolders: new(2)}, got[0])
+	assert.Equal(t, Folder{Path: "a/day", Count: 7, UpdatedAt: &late, Subfolders: new(2), Bytes: new(int64(70))}, got[0])
+	assert.Equal(t, int64(20), *got[1].Bytes, "a folder's size is its files' at every depth")
 	assert.Equal(t, "a/day/m1", got[1].Path)
 	assert.Nil(t, got[2].UpdatedAt)
 	assert.Equal(t, 3, *got[2].Subfolders)
 
-	mock.ExpectQuery(`SELECT path AS rest`).WillReturnRows(sqlmock.NewRows(cols).AddRow("webhooks", 9, late, 1))
+	mock.ExpectQuery(`SELECT path AS rest`).WillReturnRows(sqlmock.NewRows(cols).AddRow("webhooks", 9, late, 1, 0))
 	got, err = s.FolderLevel(ctx, lib, "")
 	require.NoError(t, err)
 	require.Len(t, got, 1, "the root lists no parent")

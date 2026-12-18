@@ -578,6 +578,17 @@ func buildAdminAuth(p *platform.Platform) func(http.Handler) http.Handler {
 	), p.PersonaRegistry(), adminPersona))
 }
 
+// serverClientIPs reads a request's client address over server.trusted_proxies
+// (#3135). A list that does not parse is refused when the config loads; here
+// it falls back to the direct peer rather than trusting any header.
+func serverClientIPs(p *platform.Platform) *ratelimit.Resolver {
+	r, err := ratelimit.NewResolver(p.Config().Server.TrustedProxies)
+	if err != nil {
+		r, _ = ratelimit.NewResolver(nil)
+	}
+	return r
+}
+
 // AdminHandler constructs the admin REST API handler from the platform: the one
 // assembly of admin.Deps, mounted by Serve and built by the E2E suite (#2037),
 // so a dependency the admin routes gain reaches both. notify may be nil, which
@@ -619,6 +630,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 		// (#1474): an administrator opening an asset sees what its owner sees.
 		ContentRefs:   p.PortalContentRefStore(),
 		PublicBaseURL: p.Config().Portal.PublicBaseURL,
+		ClientIPs:     serverClientIPs(p),
 		// An administrator's content write moves the tables that follow the
 		// asset, exactly as the owner's does (#1536).
 		OnAssetRevised:     tableSourceHooks(p).AssetRevised,

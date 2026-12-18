@@ -614,7 +614,15 @@ It takes no `auth`: nothing is posted to it, and it reads the database as the
 connection's own role, on a connection of its own outside the pool. Saving the
 source checks the database: in mode `outbox`, that the outbox exists and the
 role may `SELECT` and `DELETE` on it; in mode `notify`, that it can `LISTEN` on
-each channel.
+each channel. A source saved disabled is not checked (#3152): its answer's
+`warnings` says the outbox or channels were not read and are checked when the
+source is enabled, and enabling it is refused, naming the outbox or channels
+and the connection, while they cannot be read. An application environment's
+tables appear with its first release, so a source on one not yet released is
+saved disabled; when the source is a part of the application, the release
+that creates its outbox enables it, and until then the application's page
+shows it waiting for that environment's first release (`waiting` on the part:
+the table, the environment and whether it has released).
 
 | Mode | What becomes an event | Delivery |
 |---|---|---|

@@ -160,11 +160,13 @@ func (s *Service) Listener(ctx context.Context, name string) (whpgstate.State, e
 // so a source the listener could never read is refused when it is saved
 // rather than failing on every pass.
 func (s *Service) checkDatabase(ctx context.Context, src whsource.Source) error {
-	if !src.IsPostgres() || s.deps.Database == nil {
+	// A source saved disabled is not checked until it is enabled (#3152):
+	// an application environment's outbox appears with its first release.
+	if !src.IsPostgres() || !src.Enabled || s.deps.Database == nil {
 		return nil
 	}
 	if err := s.deps.Database.Check(ctx, src); err != nil {
-		return whsource.Refusal("the source's database could not be read: %v", err) //nolint:wrapcheck // ErrInvalid is what a surface renders
+		return whsource.Refusal("the source's database could not be read (%s): %v", readWhat(src.Config.Postgres), err) //nolint:wrapcheck // ErrInvalid is what a surface renders
 	}
 	return nil
 }

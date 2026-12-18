@@ -46,6 +46,9 @@ type PagesProvider struct {
 	// opens decides which of a page's references a fetch caller is shown; nil
 	// shows none of the kinds it judges (ReferenceOpener).
 	opens ReferenceOpener
+	// portalBase is the deployment's public portal address, for the
+	// portal_url a hit and a fetched page carry (#3143); "" sets none.
+	portalBase string
 }
 
 // ReferenceOpener reports whether a caller may open what one of a page's
@@ -58,6 +61,10 @@ type ReferenceOpener func(ctx context.Context, ref knowledgepage.EntityRef, call
 
 // SetReferenceOpener wires the rule a fetched page's references are judged by.
 func (p *PagesProvider) SetReferenceOpener(opens ReferenceOpener) { p.opens = opens }
+
+// SetPortalBase wires the public portal address a page's portal_url is
+// built on: a project's page opens inside its project (#3143).
+func (p *PagesProvider) SetPortalBase(base string) { p.portalBase = base }
 
 // judged reports whether a reference names something a reader may be denied:
 // the kinds the portal withholds from a reader who cannot open them. A page,
@@ -152,6 +159,7 @@ func (p *PagesProvider) searchByText(ctx context.Context, q Query, seen map[stri
 			Ref:       scored[i].Page.ID,
 			Score:     scored[i].Score,
 			Reference: knowledgepage.PageReference(scored[i].Page.ID),
+			PortalURL: knowledgepage.PagePortalURL(p.portalBase, scored[i].Page.ProjectID, scored[i].Page.ID),
 		})
 	}
 	return hits, nil
@@ -181,6 +189,7 @@ func (p *PagesProvider) Fetch(ctx context.Context, ref string, caller Caller) (*
 		Title:              page.Title,
 		Slug:               page.Slug,
 		Version:            page.CurrentVersion,
+		PortalURL:          knowledgepage.PagePortalURL(p.portalBase, page.ProjectID, page.ID),
 		Body:               page.Body,
 		References:         refs,
 		ReferencesWithheld: withheld,
@@ -270,6 +279,7 @@ func (p *PagesProvider) Browse(ctx context.Context, q BrowseQuery) (BrowsePage, 
 			Source:    SourceKnowledgePages,
 			Ref:       pages[i].ID,
 			Reference: knowledgepage.PageReference(pages[i].ID),
+			PortalURL: knowledgepage.PagePortalURL(p.portalBase, pages[i].ProjectID, pages[i].ID),
 		})
 	}
 	return BrowsePage{Hits: hits, Total: total}, nil

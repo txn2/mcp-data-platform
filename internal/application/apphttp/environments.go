@@ -101,7 +101,7 @@ func (h *handler) addEnvironment(w http.ResponseWriter, r *http.Request) {
 // setEnvironment changes who may release into an environment and what it runs.
 //
 // @Summary      Change an application environment
-// @Description  Sets who_may_release (anyone who manages the application, agents and scripts included, or people: an agent's release, promote or rollback into the environment is refused, for a person to carry out here) and released_only (the environment runs only the script versions its release holds). A field left out is left alone. For administrators.
+// @Description  Sets who_may_release (anyone who manages the application, agents and scripts included, or people: an agent's release, promote or rollback into the environment is refused, for a person to carry out here) and released_only (the environment runs only the script versions its release holds). own_schema true moves an environment that shares its schema onto <schema>_<env> of its own, built from the application's migrations with no rows; the rows stay in the shared schema with the last environment, which is never moved, and the move is refused while a job of the environment runs (#3151). A field left out is left alone. For administrators.
 // @Param        app   path  string            true  "Application name or id"
 // @Param        env   path  string            true  "Environment"
 // @Param        body  body  application.EnvironmentRules  true  "The setting"

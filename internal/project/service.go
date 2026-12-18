@@ -45,6 +45,9 @@ type Repo interface {
 	All(ctx context.Context) ([]Project, error)
 	Update(ctx context.Context, p *Project) error
 	SetBrief(ctx context.Context, id, pageID string) error
+	// SetPageArrangement records the order of the project's linked pages and
+	// the one pinned to the top (#3145).
+	SetPageArrangement(ctx context.Context, id string, order []string, pinned string) error
 	Delete(ctx context.Context, id string) error
 	HasChildren(ctx context.Context, id string) (bool, error)
 	// Children is every project whose parent is one of ids, by name.
@@ -75,13 +78,19 @@ type Repo interface {
 
 // Page is one of a project's knowledge pages, as the project reads it.
 type Page struct {
-	ID           string    `json:"id"`
-	Title        string    `json:"title"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Summary is the page's description, what a search of the page list
+	// matches besides the title (#3145).
+	Summary      string    `json:"summary,omitempty"`
 	Body         string    `json:"body,omitempty"`
 	ParentPageID string    `json:"parent_page_id,omitempty"`
 	UpdatedBy    string    `json:"updated_by,omitempty"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	Version      int       `json:"version"`
+	// PortalURL is where a person reads the page inside its project
+	// (#3143), answered by manage_project.
+	PortalURL string `json:"portal_url,omitempty"`
 }
 
 // Pages is the knowledge system as a project uses it: the pages it owns.
@@ -375,7 +384,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, in CreateInput) (*Pro
 	if err != nil {
 		return nil, err
 	}
-	p := &Project{ID: NewID("prj_"), Name: name, Description: strings.TrimSpace(in.Description), Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email}
+	p := &Project{ID: NewID("prj_"), Name: name, Description: strings.TrimSpace(in.Description), Status: StatusActive, ParentID: in.Parent, CreatedBy: actor.Email, PageOrder: []string{}}
 	if err := s.Repo.Insert(ctx, p, Member{ProjectID: p.ID, Email: strings.ToLower(actor.Email), Role: RoleLead, AddedBy: actor.Email}); err != nil {
 		return nil, err //nolint:wrapcheck // the store says what failed
 	}

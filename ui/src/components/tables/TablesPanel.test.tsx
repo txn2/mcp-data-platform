@@ -453,3 +453,78 @@ describe("a CSV a query engine cannot read", () => {
     expect(screen.queryByTestId("table-repair-button")).not.toBeInTheDocument();
   });
 });
+
+// #3146 and #3147: how a CSV's first line is read, the warning a first line
+// that looks like data earns, and a table read from a Parquet copy.
+describe("a CSV's header and a converted copy", () => {
+  function captureBodies(answer: object): string[] {
+    const bodies: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/table-connections")) {
+          return Promise.resolve(new Response(JSON.stringify(CONNECTIONS), { status: 200 }));
+        }
+        if (url.includes("/tables") && init?.method === "POST") {
+          bodies.push(String(init.body));
+          return Promise.resolve(new Response(JSON.stringify(answer), { status: 201 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ table_registrations: [] }), { status: 200 }));
+      }),
+    );
+    return bodies;
+  }
+
+  it("reads the first line as a header unless the person turns it off, and sends the names given", async () => {
+    const bodies = captureBodies(REGISTERED.table_registrations[0]!);
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /register/i }));
+
+    const header = await screen.findByTestId("table-header");
+    expect((header as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText(/column names/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(JSON.parse(bodies[0]!)).not.toHaveProperty("header");
+    expect(JSON.parse(bodies[0]!)).not.toHaveProperty("columns");
+
+    fireEvent.click(await screen.findByRole("button", { name: /register/i }));
+    fireEvent.click(await screen.findByTestId("table-header"));
+    expect(screen.getByText(/Left\s+empty: col1, col2, col3\./)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/column names/i), {
+      target: { value: "zip varchar, amount decimal(10,2), state" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    const sent = JSON.parse(bodies[1]!);
+    expect(sent.header).toBe(false);
+    expect(sent.columns).toEqual(["zip varchar", "amount decimal(10,2)", "state"]);
+
+    fireEvent.click(await screen.findByRole("button", { name: /register/i }));
+    fireEvent.click(await screen.findByTestId("table-header"));
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(JSON.parse(bodies[2]!)).not.toHaveProperty("columns");
+  });
+
+  it("warns, beside the new table, when the first line looks like data", async () => {
+    captureBodies({ ...REGISTERED.table_registrations[0]!, warnings: ["The first line looks like data"] });
+    renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: /register/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Register" }));
+    const warning = await screen.findByTestId("table-header-warning");
+    expect(within(warning).getByText("The first line looks like data")).toBeInTheDocument();
+    expect(warning).toHaveTextContent("First line is a header turned off");
+  });
+
+  it("says a table reads a Parquet copy of the file", async () => {
+    stubFetch(CONNECTIONS, {
+      table_registrations: [{ ...REGISTERED.table_registrations[0]!, format: "parquet", converted: true }],
+    });
+    renderPanel();
+    expect(await screen.findByTestId("table-converted")).toHaveTextContent(
+      "Read from a Parquet copy, rebuilt with each new version of the file.",
+    );
+  });
+});

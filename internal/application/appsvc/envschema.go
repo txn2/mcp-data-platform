@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appoutbox"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -105,24 +106,161 @@ func (s *Service) newEnvironmentSchema(ctx context.Context, actor application.Ac
 	if err := s.mayBuild(ctx, a, schema); err != nil {
 		return err
 	}
-	last := a.Last()
-	from := envSchema(a, last)
-	st, err := s.Schema.StateIn(ctx, schemaTarget(a, last))
+	held, err := s.buildOwnSchema(ctx, actor, a, ownSchema{env: e.Name, from: envSchema(a, a.Last()), schema: schema, failed: "was not added"})
 	if err != nil {
-		return refused("environment %s was not added: reading where schema %s's migrations stand: %s", e.Name, from, err.Error())
+		return err
 	}
-	if err := s.Roles.CloneSchema(ctx, a.Connection, from, schema); err != nil {
-		return refused("environment %s was not added: building schema %s from %s: %s", e.Name, schema, from, err.Error())
+	e.Schema, e.Held = schema, held
+	return nil
+}
+
+// ownSchema is one schema built for an environment: the environment, the
+// schema whose structure and migration version it starts from, the schema
+// built, and the words a failure says was not done.
+type ownSchema struct {
+	env, from, schema, failed string
+}
+
+// buildOwnSchema builds o.schema from the structure of o.from on the
+// application's connection, records it as having applied what o.from has,
+// and creates its run role, granted on it alone.
+func (s *Service) buildOwnSchema(ctx context.Context, actor application.Actor, a *application.Application, o ownSchema) (*application.HeldSchema, error) {
+	st, err := s.Schema.StateIn(ctx, appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: o.from})
+	if err != nil {
+		return nil, refused("environment %s %s: reading where schema %s's migrations stand: %s", o.env, o.failed, o.from, err.Error())
 	}
-	at := appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: schema}
+	if err := s.Roles.CloneSchema(ctx, a.Connection, o.from, o.schema); err != nil {
+		return nil, refused("environment %s %s: building schema %s from %s: %s", o.env, o.failed, o.schema, o.from, err.Error())
+	}
+	at := appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: o.schema}
 	if err := s.Schema.Baseline(ctx, at, actorName(actor, a), st.Applied); err != nil {
-		return fmt.Errorf("environment %s was not added; schema %s was built and is left for an administrator to drop: %w", e.Name, schema, err)
+		return nil, fmt.Errorf("environment %s %s; schema %s was built and is left for an administrator to drop: %w", o.env, o.failed, o.schema, err)
 	}
-	held := application.HeldSchema{Connection: a.Connection, Schema: schema}
+	held := application.HeldSchema{Connection: a.Connection, Schema: o.schema}
 	if err := s.newRunRole(ctx, a.ID, &held); err != nil {
-		return fmt.Errorf("environment %s was not added; schema %s was built and is left for an administrator to drop: %w", e.Name, schema, err)
+		return nil, fmt.Errorf("environment %s %s; schema %s was built and is left for an administrator to drop: %w", o.env, o.failed, o.schema, err)
 	}
-	e.Schema, e.Held = schema, &held
+	return &held, nil
+}
+
+// sharing is the environments of a but the last that run in the
+// application's schema, as every environment did before #2709 and as one
+// existing when the schema was added did before #3151.
+func sharing(a *application.Application) []*application.Environment {
+	var out []*application.Environment
+	for i := 0; i < len(a.Environments)-1; i++ {
+		if envSchema(a, &a.Environments[i]) == a.Schema {
+			out = append(out, &a.Environments[i])
+		}
+	}
+	return out
+}
+
+// mayGiveOwnSchemas refuses taking on a schema when an environment of a but
+// the last could not be given a schema of its own (#3151): a is the
+// application with the schema it is taking on.
+func (s *Service) mayGiveOwnSchemas(ctx context.Context, a *application.Application) error {
+	for _, e := range sharing(a) {
+		if err := s.mayBuild(ctx, a, DefaultSchema(a.Schema, e.Name)); err != nil {
+			return fmt.Errorf("environment %s would get schema %s of its own: %w", e.Name, DefaultSchema(a.Schema, e.Name), err)
+		}
+	}
+	return nil
+}
+
+// giveOwnSchemas gives every environment of a but the last, all running in
+// the schema a has just taken on, a schema of its own (#3151), as adding an
+// environment does: built from the schema's structure and recorded at its
+// migration version, with a run role granted on it alone. The last
+// environment keeps the application's schema and any rows it held.
+func (s *Service) giveOwnSchemas(ctx context.Context, actor application.Actor, a *application.Application) error {
+	if s.Environments == nil {
+		return nil
+	}
+	for _, e := range sharing(a) {
+		schema := DefaultSchema(a.Schema, e.Name)
+		held, err := s.buildOwnSchema(ctx, actor, a, ownSchema{env: e.Name, from: a.Schema, schema: schema, failed: "still shares schema " + a.Schema})
+		if err != nil {
+			return stillShares(e.Name, err)
+		}
+		if err := s.Environments.SetEnvironmentSchema(ctx, a.ID, e.Name, *held, actor.Email); err != nil {
+			s.dropRunRole(ctx, a.Connection, schema)
+			return stillShares(e.Name, fmt.Errorf("schema %s was built and is left for an administrator to drop: %w", schema, err))
+		}
+		e.Schema = schema
+	}
+	return nil
+}
+
+// stillShares says the schema was added while env still shares it.
+func stillShares(env string, err error) error {
+	return fmt.Errorf("the schema was added, and environment %s still runs in it (move it with set_environment own_schema): %w", env, err)
+}
+
+// moveToOwnSchema moves environment env of a, which shares its schema, onto
+// a schema of its own (#3151): DefaultSchema, built from the shared schema's
+// structure and recorded at its migration version, with its own run role.
+// The rows stay in the shared schema, with the environments still running
+// there; the last environment never moves. Refused while a job of env runs.
+func (s *Service) moveToOwnSchema(ctx context.Context, actor application.Actor, store application.EnvironmentStore, a *application.Application, env string) error {
+	e, i, err := environment(a, env)
+	if err != nil {
+		return err
+	}
+	shared := envSchema(a, e)
+	switch {
+	case a.Schema == "":
+		return refused("application %q holds no schema, so environment %s has none to move off", a.Name, e.Name)
+	case exclusive(a, i):
+		return refused("%s runs in schema %s of its own already", e.Name, shared)
+	case i == len(a.Environments)-1:
+		return refused("%s is application %q's last environment and keeps schema %s with its rows; move %s onto a schema of its own instead",
+			e.Name, a.Name, shared, strings.Join(sharers(a, i), ", "))
+	}
+	if err := s.idle(ctx, a, e.Name); err != nil {
+		return err
+	}
+	schema := DefaultSchema(a.Schema, e.Name)
+	if err := s.mayBuild(ctx, a, schema); err != nil {
+		return err
+	}
+	held, err := s.buildOwnSchema(ctx, actor, a, ownSchema{env: e.Name, from: shared, schema: schema, failed: "was not moved"})
+	if err != nil {
+		return err
+	}
+	if err := store.SetEnvironmentSchema(ctx, a.ID, e.Name, *held, actor.Email); err != nil {
+		s.dropRunRole(ctx, a.Connection, schema)
+		return fmt.Errorf("environment %s was not moved; schema %s was built and is left for an administrator to drop: %w", e.Name, schema, err)
+	}
+	return nil
+}
+
+// sharers is the other environments of a running in the schema the one at i
+// runs in.
+func sharers(a *application.Application, i int) []string {
+	schema := envSchema(a, &a.Environments[i])
+	var out []string
+	for j := range a.Environments {
+		if j != i && envSchema(a, &a.Environments[j]) == schema {
+			out = append(out, a.Environments[j].Name)
+		}
+	}
+	return out
+}
+
+// idle refuses a move while a run of one of a's scripts is running in env,
+// never the last (#3151): it reads and writes the schema being left.
+func (s *Service) idle(ctx context.Context, a *application.Application, env string) error {
+	if s.RunningJob == nil {
+		return nil
+	}
+	job, err := s.RunningJob(ctx, a.ID, env)
+	if err != nil {
+		return fmt.Errorf("reading the runs of environment %s: %w", env, err)
+	}
+	if job != "" {
+		return refused("%s was not moved: a job of %s is running (%s). Move it when the job finishes", env, env, job)
+	}
 	return nil
 }
 
@@ -189,11 +327,15 @@ func (s *Service) forgetEnvironmentSchema(ctx context.Context, a *application.Ap
 // one), and grants its run role what they made.
 func (s *Service) applyToEnvironment(ctx context.Context, actor application.Actor, a *application.Application, e *application.Environment, upTo int) (*appschema.Applied, error) {
 	at := schemaTarget(a, e)
+	waiting := appoutbox.Waiting(ctx, s.Outboxes, a)
 	applied, err := s.Schema.ApplyIn(ctx, at, actorName(actor, a), upTo)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each caller says what was not done
 	}
 	s.grantRunRole(ctx, a, at.Schema)
+	// A source waiting for an outbox these migrations created is enabled
+	// (#3152).
+	appoutbox.EnableCreated(ctx, s.Outboxes, a, waiting)
 	return applied, nil
 }
 

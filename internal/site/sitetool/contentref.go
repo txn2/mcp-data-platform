@@ -80,3 +80,28 @@ func withServedFrom(v any, paths []string, env string) any {
 	out["served_note"] = fmt.Sprintf("%s now serves %s to everyone who can open %s.", env, strings.Join(paths, ", "), env)
 	return out
 }
+
+// CmdCheckPaths answers what each of a list of paths gets on an environment
+// (#3150).
+const CmdCheckPaths = "check_paths"
+
+// checkPaths reads the paths given inline or in a text resource, one per
+// line, and answers the service's check of them.
+func (t *Tool) checkPaths(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
+	lines := in.Paths
+	if ref := strings.TrimSpace(in.PathsRef); ref != "" {
+		if len(lines) > 0 {
+			return nil, &sitesvc.RefusedError{Msg: "check_paths takes paths or paths_ref, not both"}
+		}
+		rs, ok := t.Sources.(ResourceSources)
+		if !ok {
+			return nil, &sitesvc.RefusedError{Msg: "this deployment has no managed resources to read paths from"}
+		}
+		body, err := rs.File(ctx, ref)
+		if err != nil {
+			return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("paths_ref %q: %s", ref, err.Error())}
+		}
+		lines = []string{string(body)}
+	}
+	return t.Paths.Check(ctx, actor, in.Site, in.Environment, lines) //nolint:wrapcheck // the service's own refusal is what the caller reads
+}

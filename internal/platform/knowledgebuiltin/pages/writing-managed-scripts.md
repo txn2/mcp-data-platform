@@ -13,6 +13,11 @@ tools directly while you are still exploring. The tool is `manage_script`, and
 `manage_script command=help` returns the full dialect contract plus worked
 examples you can copy.
 
+Files an automation makes belong in Resources and its rows in tables or the
+application database; `s3_list` and `s3_object` are for buckets that live
+outside the platform, such as a partner's delivery bucket, never a way around
+a refusal.
+
 ## The loop
 
 ```mermaid

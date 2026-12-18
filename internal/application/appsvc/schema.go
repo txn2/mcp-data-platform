@@ -150,18 +150,36 @@ func (s *Service) addSchema(ctx context.Context, actor application.Actor, a *app
 	if err != nil {
 		return nil, err
 	}
-	conn := held.Connection
-	if err := s.newRunRole(ctx, a.ID, &held); err != nil {
+	taking := *a
+	taking.Connection, taking.Schema, taking.Environments = held.Connection, schema, slices.Clone(a.Environments)
+	if err := s.mayGiveOwnSchemas(ctx, &taking); err != nil {
 		return nil, err
 	}
-	if err := s.Store.SetSchema(ctx, a.ID, held); err != nil {
-		s.dropRunRole(ctx, conn, schema)
-		if errors.Is(err, application.ErrSchemaHeld) {
-			return nil, s.schemaTaken(ctx, conn, schema)
-		}
-		return nil, err //nolint:wrapcheck // the store's errors are read by identity
+	if err := s.holdSchema(ctx, a.ID, held); err != nil {
+		return nil, err
+	}
+	// Each environment but the last gets a schema of its own at once
+	// (#3151): the last keeps the application's, with any rows it holds.
+	if err := s.giveOwnSchemas(ctx, actor, &taking); err != nil {
+		return nil, err
 	}
 	return s.Store.Get(ctx, a.ID) //nolint:wrapcheck // the store's errors are read by identity
+}
+
+// holdSchema records held as the application's schema with a run role of its
+// own; the role is dropped when the record is refused.
+func (s *Service) holdSchema(ctx context.Context, applicationID string, held application.HeldSchema) error {
+	if err := s.newRunRole(ctx, applicationID, &held); err != nil {
+		return err
+	}
+	if err := s.Store.SetSchema(ctx, applicationID, held); err != nil {
+		s.dropRunRole(ctx, held.Connection, held.Schema)
+		if errors.Is(err, application.ErrSchemaHeld) {
+			return s.schemaTaken(ctx, held.Connection, held.Schema)
+		}
+		return err //nolint:wrapcheck // the store's errors are read by identity
+	}
+	return nil
 }
 
 // schemaToHold is the schema an application takes on: on the connection

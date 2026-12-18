@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptevents"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -197,7 +198,7 @@ func TestFindCandidates(t *testing.T) {
 	assert.Equal(t, "revenue", lister.filters[0].Search, "the query is trimmed")
 	assert.Equal(t, jane.Email, lister.filters[0].OwnerEmail, "a person lists their own scripts")
 	assert.Equal(t, []string{jane.Email}, lister.afilters[0].Owners)
-	ids := map[string]*AppRef{}
+	ids := map[string]*appcandidates.AppRef{}
 	for _, c := range got.Candidates {
 		ids[c.ID] = c.Application
 	}

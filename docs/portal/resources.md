@@ -166,22 +166,32 @@ links and says so. The portal route is
 
 With two or more items selected, **Download** in the selection bar and in the
 preview pane saves one zip of them (#3089), named after the folder you are in
-(`2026-q3.zip`). A selected folder is included with everything in it, each file
+(`2026-q3.zip`). With one folder selected, the preview pane shows how many files
+it holds and their size, and offers **Download** and **Copy link** for a zip of
+the folder named after it (`raw.zip`), its files at their paths inside it
+(#3153). A selected folder is included with everything in it, each file
 keeping its path below the folder you are in. The button shows *Preparing…*
 while the zip is made and its progress as it downloads, and one download runs
 at a time. A file you can view but not download is left out, and a notice
-names each one and says how many are in the zip. A download holds up to 1,000
-files: a larger selection disables Download, its tooltip says how many the
-selection has, and nothing is fetched. **Copy link** in the preview pane makes
+names each one and says how many are in the zip. A folder's zip holds every
+file beneath it, up to 100,000 files and the size an administrator sets under
+**Admin > Settings > Resources** (10 GiB unless set): a larger one is refused
+with the folder's size and the limit, and Download stays disabled with that
+reason until the selection changes. Files picked one by one are up to 1,000: a
+larger selection disables Download, its tooltip says how many the selection
+has, and nothing is fetched. The zip is streamed as it is read, a few files at
+a time, so its size does not use server memory. **Copy link** in the preview pane makes
 the same two kinds of link to the zip. The link holds the files as they are
 when it is made: a file added to a folder later is not in it. The link is as
-short for 1,000 files as for two, so it can be pasted anywhere a link to one
+short for 25,000 files as for two, so it can be pasted anywhere a link to one
 file can.
 
 The portal route is `POST /api/v1/resources/zip-links` with the folder in view
 (`scope`, `scope_id`, `path`), the selected files' `ids`, the selected
 `folders` and `expires`; it answers the link, the zip's `name`, how many
-`files` it holds and the selected files `left_out`. An agent makes the same
+`files` it holds and the selected files `left_out`. The size limit is
+`GET`/`PUT /api/v1/admin/settings/resources`
+([Admin API](../server/admin-api.md#resource-settings-endpoints)). An agent makes the same
 link with `manage_resource action=download_link` and `references`, `filenames`
 or a `folder` ([manage_resource](../server/tools.md#manage_resource)).
 

@@ -3,6 +3,7 @@ package tableparquet
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"reflect"
 	"sort"
 	"strings"
@@ -34,6 +35,48 @@ const Extension = ".parquet"
 // precisely -- a UUID, a TIME -- is written as a string, and the names are
 // held to the rules Columns holds them to before anything is written.
 func Write(columns []tabletype.Column, rows [][]any) ([]byte, error) {
+	var buf bytes.Buffer
+	w, err := NewStreamWriter(&buf, columns)
+	if err != nil {
+		return nil, err
+	}
+	for i, row := range rows {
+		if err := w.WriteRow(row); err != nil {
+			return nil, fmt.Errorf("row %d, %w", i+1, err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// StreamWriter writes a Parquet file to an io.Writer a row at a time, the way
+// Write does, holding at most one row group in memory: a group is flushed to
+// the output once it holds streamGroupRows rows or streamGroupBytes bytes, so a
+// file of any size is written in bounded memory (#3147).
+type StreamWriter struct {
+	columns []tabletype.Column
+	plans   []*plan
+	w       *parquet.GenericWriter[any]
+	rows    int64
+	// flushed is the writer's size at the last flush, so the size of the
+	// group it holds is Size less this.
+	flushed int64
+}
+
+// Bounds on one row group a StreamWriter holds before flushing it.
+const (
+	streamGroupRows  = 100_000
+	streamGroupBytes = 64 << 20
+	// streamSizeEvery is how often, in rows, the held group's size is
+	// estimated: the estimate walks every column.
+	streamSizeEvery = 1000
+)
+
+// NewStreamWriter starts a Parquet file on out with one column per entry of
+// columns, in that order, held to the names Columns reads back.
+func NewStreamWriter(out io.Writer, columns []tabletype.Column) (*StreamWriter, error) {
 	if err := CheckNames(columns); err != nil {
 		return nil, err
 	}
@@ -49,22 +92,43 @@ func Write(columns []tabletype.Column, rows [][]any) ([]byte, error) {
 		plans = append(plans, p)
 	}
 	schema := parquet.NewSchema("table", root)
+	w := parquet.NewGenericWriter[any](out, append(blobOptions(schema), schema, parquet.Compression(&parquet.Zstd))...)
+	return &StreamWriter{columns: columns, plans: plans, w: w}, nil
+}
 
-	var buf bytes.Buffer
-	w := parquet.NewWriter(&buf, append(blobOptions(schema), schema, parquet.Compression(&parquet.Zstd))...)
-	for i, row := range rows {
-		out, err := shredRow(plans, columns, row)
-		if err != nil {
-			return nil, fmt.Errorf("row %d, %w", i+1, err)
-		}
-		if _, err := w.WriteRows([]parquet.Row{out}); err != nil {
-			return nil, fmt.Errorf("writing row %d: %w", i+1, err)
-		}
+// WriteRow writes one row, its values positional to the columns.
+func (s *StreamWriter) WriteRow(row []any) error {
+	out, err := shredRow(s.plans, s.columns, row)
+	if err != nil {
+		return err
 	}
-	if err := w.Close(); err != nil {
-		return nil, fmt.Errorf("closing the Parquet file: %w", err)
+	if _, err := s.w.WriteRows([]parquet.Row{out}); err != nil {
+		return fmt.Errorf("writing: %w", err)
 	}
-	return buf.Bytes(), nil
+	s.rows++
+	full := s.rows%streamGroupRows == 0
+	if !full && s.rows%streamSizeEvery == 0 {
+		full = s.w.Size()-s.flushed >= streamGroupBytes
+	}
+	if !full {
+		return nil
+	}
+	if err := s.w.Flush(); err != nil {
+		return fmt.Errorf("writing a row group: %w", err)
+	}
+	s.flushed = s.w.Size()
+	return nil
+}
+
+// Rows is how many rows have been written.
+func (s *StreamWriter) Rows() int64 { return s.rows }
+
+// Close writes the last row group and the footer.
+func (s *StreamWriter) Close() error {
+	if err := s.w.Close(); err != nil {
+		return fmt.Errorf("closing the Parquet file: %w", err)
+	}
+	return nil
 }
 
 // blobOptions leaves the page statistics and bounds out for every VARBINARY

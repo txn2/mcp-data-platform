@@ -40,6 +40,10 @@ type fakeTableRegistrar struct {
 	lastRepair       bool
 	lastFollow       bool
 	repaired         string
+	lastOpts         RegisterOptions
+	warnings         []string
+	converted        bool
+	converting       bool
 	// followed is what the fake answers a content write with, and followedFor
 	// records which files it was asked about, as kind:id:version.
 	followed      []string
@@ -54,6 +58,7 @@ func (f *fakeTableRegistrar) Register(
 	_ context.Context, reference, connection, tableName string, opts RegisterOptions,
 ) (*TableRegistration, error) {
 	f.lastRef, f.lastConn, f.lastName, f.lastRepair, f.lastFollow = reference, connection, tableName, opts.Repair, opts.Follow
+	f.lastOpts = opts
 	if f.registerErr != nil {
 		return nil, f.registerErr
 	}
@@ -66,6 +71,12 @@ func (f *fakeTableRegistrar) Register(
 		RegisteredBy:   ownerEmail,
 		Repaired:       f.repaired,
 		Follow:         opts.Follow,
+		Warnings:       f.warnings,
+		Converted:      f.converted,
+	}
+	if f.converting {
+		reg.State, reg.ReadBytes, reg.TotalBytes, reg.SampleSQL = "converting", 0, 300, ""
+		reg.Conversion = "Converting the CSV to Parquet: 0% (0 B of 300 B). The table appears when the conversion finishes."
 	}
 	f.registered = append(f.registered, reg)
 	return &reg, nil
@@ -473,6 +484,49 @@ func TestRegisterTable_CarriesTheRepairAskAndReportsWhatChanged(t *testing.T) {
 	assert.Equal(t, reg.repaired, body["repaired"])
 	assert.Contains(t, body["message"], "Saved version 2 of this file")
 	assert.Contains(t, body["message"], "CAST", "and the registration is still described")
+}
+
+// TestRegisterTable_CarriesHowACSVIsRead (#3146, #3147): header and columns
+// reach the registrar, and the answer says what a register noticed and that
+// the table reads a Parquet copy.
+func TestRegisterTable_CarriesHowACSVIsRead(t *testing.T) {
+	reg := &fakeTableRegistrar{warnings: []string{"The first line looks like data (1, 2, 3)."}, converted: true}
+	tk := tableToolkit(t, reg)
+	headerless := false
+	res := callTable(ownerCtx(), t, tk, manageTableInput{
+		Action: tableActionRegister, Reference: assetReference, Connection: "scratch",
+		Header: &headerless, Columns: []string{"zip VARCHAR", "city"},
+	})
+	require.False(t, res.IsError, resultText(t, res))
+	require.NotNil(t, reg.lastOpts.Header)
+	assert.False(t, *reg.lastOpts.Header)
+	assert.Equal(t, []string{"zip VARCHAR", "city"}, reg.lastOpts.Columns)
+
+	body := decodeResult(t, res)
+	assert.Equal(t, true, body["converted"])
+	assert.Contains(t, body["message"], "Parquet copy")
+	assert.Contains(t, body["message"], "The first line looks like data")
+}
+
+// TestRegisterTable_AConversionAnswersAtOnce: a CSV converted to Parquet is
+// answered while the conversion runs, saying the table is not there yet and
+// how to see how far it is (#3147).
+func TestRegisterTable_AConversionAnswersAtOnce(t *testing.T) {
+	reg := &fakeTableRegistrar{converted: true, converting: true, warnings: []string{"The first line looks like data."}}
+	tk := tableToolkit(t, reg)
+	res := callTable(ownerCtx(), t, tk, manageTableInput{
+		Action: tableActionRegister, Reference: assetReference, Connection: "scratch",
+	})
+	require.False(t, res.IsError, resultText(t, res))
+	body := decodeResult(t, res)
+	assert.Equal(t, "converting", body["state"])
+	assert.EqualValues(t, 300, body["total_bytes"])
+	msg, _ := body["message"].(string)
+	assert.Contains(t, msg, "is being made. Converting the CSV to Parquet: 0% (0 B of 300 B).")
+	assert.Contains(t, msg, "manage_table action=list")
+	assert.Contains(t, msg, "The first line looks like data.")
+	assert.NotContains(t, msg, "Registered as", "the table is not there yet")
+	assert.NotContains(t, msg, "Parquet copy the table reads")
 }
 
 // TestRegisterTable_WithoutTheRepairAsk is the default: the platform does not

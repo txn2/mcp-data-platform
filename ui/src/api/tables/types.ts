@@ -29,12 +29,19 @@ export function registrableFormat(contentType: string, filename = ""): TableForm
   if (ct.includes("csv")) return "csv";
   if (JSON_LINES_TYPES.some((t) => ct.startsWith(t))) return "jsonl";
   if (PARQUET_TYPES.some((t) => ct.startsWith(t))) return "parquet";
-  if (ct === "" || ct.startsWith("application/octet-stream") || ct.startsWith("text/plain")) return named;
+  if (namesNoFormat(ct)) return named;
   return ct.startsWith("application/json") && named === "jsonl" ? "jsonl" : null;
 }
 
+// namesNoFormat reports whether a content type leaves the format to the
+// file's name: a generic type, or gzip, whose name alone says that what it
+// compresses is a CSV a register converts (#3147).
+function namesNoFormat(ct: string): boolean {
+  return ["application/octet-stream", "text/plain"].some((t) => ct.startsWith(t)) || ct === "" || ct.includes("gzip");
+}
+
 function formatNamed(name: string): TableFormat | null {
-  if (name.endsWith(".csv")) return "csv";
+  if (name.endsWith(".csv") || name.endsWith(".csv.gz")) return "csv";
   if (name.endsWith(".jsonl") || name.endsWith(".ndjson")) return "jsonl";
   if (name.endsWith(".parquet")) return "parquet";
   return null;
@@ -70,6 +77,9 @@ export function columnTypesText(format: TableFormat | null | undefined): string 
       return "Every column of a CSV comes back as text.";
   }
 }
+
+// ConversionStateName is where a registration's conversion to Parquet stands.
+export type ConversionStateName = "converting" | "failed";
 
 export interface TableRegistration {
   id: string;
@@ -115,6 +125,32 @@ export interface TableRegistration {
   // registered (#1441). It is set only on the registration that made the
   // correction: it describes what just happened, not a property of the record.
   repaired?: string;
+  // headerless means the CSV is read with no header line, every line a row,
+  // and columns_given that its columns are the names the registration gave
+  // (#3146).
+  headerless?: boolean;
+  columns_given?: boolean;
+  // converted means the table reads a Parquet copy of the CSV, made because
+  // the file is large, gzipped or given typed columns, and made again for
+  // each new version the table follows (#3147). rows is how many rows the
+  // copy a register just made holds.
+  converted?: boolean;
+  rows?: number;
+  // state is where a conversion to Parquet stands (#3147): "converting" while
+  // one runs on the platform, apart from the register that started it, with
+  // read_bytes of total_bytes read; "failed" when it stopped, with
+  // conversion_error saying why. Absent when the table reads what it says. A
+  // registration converting for the first time has no columns and no table
+  // yet; one converting a new version keeps reading the version before.
+  // conversion is the same as a sentence.
+  state?: ConversionStateName;
+  read_bytes?: number;
+  total_bytes?: number;
+  conversion_error?: string;
+  conversion?: string;
+  // warnings is what a register noticed and did not refuse, such as a first
+  // line that reads like a row (#3146). Set only on the register's answer.
+  warnings?: string[];
 }
 
 // CSV_NEEDS_REPAIR is the problem type a registration is refused with when the

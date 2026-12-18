@@ -1177,8 +1177,8 @@ type ManagedResourcesCfg struct {
 	// bounds bytes streamed, not held (#1631, #2395). See configuration.md.
 	MaxUploadBytes int64 `yaml:"max_upload_bytes"`
 	// TableRegistrationMaxBytes is the largest CSV or JSON-lines file a table
-	// registration reads whole (#2069); non-positive selects MaxUploadBytes
-	// when set (#1634), else 100 MB. Parquet registers at any size.
+	// registration reads whole (#2069), else 100 MB; a larger CSV converts to
+	// Parquet up to MaxUploadBytes (#3147). Parquet registers at any size.
 	TableRegistrationMaxBytes int64 `yaml:"table_registration_max_bytes"`
 	// Extract bounds manage_resource extract (#1879): the largest member, the
 	// most the selected members may add up to, how many entries an archive

@@ -26,6 +26,11 @@ describe("which stored files a table can be registered over", () => {
     expect(isRegistrableType("text/html", "rows.jsonl")).toBe(false);
   });
 
+  it("takes a gzipped CSV by its name, which a register converts (#3147)", () => {
+    expect(isRegistrableType("application/gzip", "orders.csv.gz")).toBe(true);
+    expect(isRegistrableType("application/gzip", "orders.tar.gz")).toBe(false);
+  });
+
   it("refuses everything else, JSON documents included", () => {
     for (const ct of ["application/json", "text/html", "text/plain", ""]) {
       expect(isRegistrableType(ct), ct).toBe(false);

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"strings"
 	"time"
 )
@@ -87,23 +88,63 @@ func Write(ctx context.Context, w io.Writer, entries []Entry) error {
 	return nil
 }
 
+// WriteSeq streams entries into one zip on w as they are produced, so a zip of
+// any number of files never holds them all (#3153). Each name is checked as
+// its entry comes, so a bad or repeated name stops the zip part way, leaving
+// w holding a truncated zip; a producer whose names are checked ahead (as a
+// zip link's are when it is minted) never meets that. An error the sequence
+// yields stops the zip the same way.
+func WriteSeq(ctx context.Context, w io.Writer, entries iter.Seq2[Entry, error]) error {
+	zw := zip.NewWriter(w)
+	seen := map[string]bool{}
+	for e, err := range entries {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("zip stopped before %s: %w", e.Name, err)
+		}
+		name, err := cleanOne(e, seen)
+		if err != nil {
+			return err
+		}
+		if err := writeEntry(ctx, zw, name, e); err != nil {
+			return err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("finishing the zip: %w", err)
+	}
+	return nil
+}
+
+// cleanOne cleans one entry's name, refusing a name already in seen or an
+// entry with nothing to open, and records it.
+func cleanOne(e Entry, seen map[string]bool) (string, error) {
+	name, err := CleanName(e.Name)
+	if err != nil {
+		return "", err
+	}
+	if seen[name] {
+		return "", fmt.Errorf("two entries are named %q: %w", name, ErrDuplicateName)
+	}
+	if e.Open == nil {
+		return "", fmt.Errorf("entry %q has nothing to open", name)
+	}
+	seen[name] = true
+	return name, nil
+}
+
 // cleanNames cleans every entry's name and refuses a list whose names
 // collide once cleaned or that has an entry with nothing to open.
 func cleanNames(entries []Entry) ([]string, error) {
 	names := make([]string, len(entries))
 	seen := make(map[string]bool, len(entries))
 	for i, e := range entries {
-		name, err := CleanName(e.Name)
+		name, err := cleanOne(e, seen)
 		if err != nil {
 			return nil, err
 		}
-		if seen[name] {
-			return nil, fmt.Errorf("two entries are named %q: %w", name, ErrDuplicateName)
-		}
-		if e.Open == nil {
-			return nil, fmt.Errorf("entry %q has nothing to open", name)
-		}
-		seen[name] = true
 		names[i] = name
 	}
 	return names, nil

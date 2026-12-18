@@ -275,6 +275,8 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 	connRequired := buildConnectionRequired(defaultName, cfg.Instances)
 	opts := buildToolkitOptions(defaultCfg, connRequired, t.readOnly)
 	opts = append(opts, t.observerOptions()...)
+	// A registered table's describe names the file it reads (#3140).
+	opts = append(opts, trinotools.WithMiddleware(RegisteredSourceNote{DefaultConn: defaultName}))
 	t.trinoToolkit = trinotools.NewToolkitWithManager(mgr, trinotools.Config{
 		DefaultLimit: defaultCfg.DefaultLimit,
 		MaxLimit:     defaultCfg.MaxLimit,

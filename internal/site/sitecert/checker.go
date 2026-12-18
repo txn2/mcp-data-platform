@@ -49,11 +49,11 @@ type Checker struct {
 	Timeout time.Duration
 }
 
-// Check reads the certificate host serves at now. expected is the addresses
-// the platform answers on, shown beside the name's when they differ. prev is
-// the last read: when the name cannot be reached, the certificate it read
-// is kept beside the error.
-func (c *Checker) Check(ctx context.Context, host string, expected []string, prev *site.Certificate, now time.Time) site.Certificate {
+// Check reads the certificate host serves at now. prev is the last read: when
+// the name cannot be reached, the certificate it read is kept beside the
+// error. Where the name should point is not the check's: it is compared when
+// the certificate is read (Service.pointAt, #3137).
+func (c *Checker) Check(ctx context.Context, host string, prev *site.Certificate, now time.Time) site.Certificate {
 	out := site.Certificate{Addresses: []string{}, CheckedAt: now}
 	if egressguard.InternalName(host) {
 		out.State = site.CertPrivate
@@ -73,9 +73,6 @@ func (c *Checker) Check(ctx context.Context, host string, expected []string, pre
 		// No connection is made to a name with any private answer.
 		out.State = site.CertPrivate
 		return out
-	}
-	if len(expected) > 0 && !overlaps(out.Addresses, expected) {
-		out.Expected = expected
 	}
 	certs, err := c.handshake(ctx, host, addrs, now)
 	if err != nil {

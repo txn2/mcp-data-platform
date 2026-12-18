@@ -183,27 +183,6 @@ func truncateForLog(s string) string {
 	return s[:truncateLen] + "…"
 }
 
-// clientIP returns the originating client's address, honoring
-// X-Forwarded-For when the request arrived via a reverse proxy or
-// ingress (Kubernetes, Cloudflare, etc.). Without this, every
-// request behind an ingress logs the ingress controller's IP, which
-// is identical for every operator and useless for forensics.
-//
-// Trust model: only the first hop in X-Forwarded-For is consulted,
-// matching what most ingress controllers emit. Operators running
-// trust-bottom-of-chain proxies can opt to log the full header
-// elsewhere if needed. r.RemoteAddr is the fallback when no
-// X-Forwarded-For is present (direct-connection deployments).
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if comma := strings.Index(xff, ","); comma > 0 {
-			return strings.TrimSpace(xff[:comma])
-		}
-		return strings.TrimSpace(xff)
-	}
-	return r.RemoteAddr
-}
-
 // loadAuthCodeOAuthConfig looks up the named connection, parses its
 // config, and verifies it's configured for authorization_code OAuth.
 // Writes the appropriate HTTP error and returns ok=false on any
@@ -297,7 +276,7 @@ func (h *handler) gatewayOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		logKeyStatePrefix, statePrefix,
 		"has_code", q.Get("code") != "",
 		"has_error", q.Get("error") != "",
-		"client_ip", logsan.SanitizeForLog(clientIP(r)))
+		"client_ip", logsan.SanitizeForLog(h.cfg.ClientIPs.ClientIP(r)))
 	if state == "" {
 		slog.Warn("oauth-callback: missing state parameter")
 		writeOAuthError(w, "missing state parameter")

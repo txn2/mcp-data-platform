@@ -251,7 +251,7 @@ describe("the page list (#3048)", () => {
     fireEvent.change(find, { target: { value: "refunds" } });
     expect(await titles()).toEqual(["How refunds work"]);
     fireEvent.change(find, { target: { value: "zzz" } });
-    expect(screen.getByText("No page matches the search.")).toBeInTheDocument();
+    expect(screen.getByText("No page matches the search. It looks in titles and descriptions.")).toBeInTheDocument();
   });
 
   it("places a new page under an existing one", async () => {

@@ -30,13 +30,17 @@ const (
 	listTitle   = "List S3 Buckets or Objects"
 	objectTitle = "S3 Object"
 
-	listDescription = "List the buckets of an S3 connection, or the objects in one bucket. " +
+	// outsideScope is when the S3 tools apply (#3140): object storage outside
+	// the platform, never the home of what an automation makes.
+	outsideScope = "For buckets that live outside the platform, such as a partner's delivery bucket: files an automation makes belong in Resources (manage_resource), and its rows in tables or the application database. "
+
+	listDescription = outsideScope + "List the buckets of an S3 connection, or the objects in one bucket. " +
 		"With no bucket: every bucket the connection can see (filtered by the connection's bucket_prefix when it sets one). " +
 		"With a bucket: the objects under an optional prefix (refused for a bucket outside the connection's bucket_prefix), grouped by an optional delimiter ('/' lists a folder level), " +
 		"up to max_keys per page (default and maximum 1000), continued with the continuation_token the previous page returned. " +
 		"Use this to browse a data lake, find the files in a bucket, or discover a key before reading it with s3_object."
 
-	objectDescription = "Act on one S3 object by (bucket, key). action is one of: " +
+	objectDescription = outsideScope + "Act on one S3 object by (bucket, key). action is one of: " +
 		"get (download the object's content; text is returned as-is, binary as base64 with is_base64 true, bounded by the connection's max_get_size), " +
 		"metadata (size, content type, last modified, ETag and custom metadata without the content), " +
 		"put (upload a file to a bucket: content as text, or base64 with is_base64 true, with an optional content_type and metadata map), " +

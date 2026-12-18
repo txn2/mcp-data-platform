@@ -97,6 +97,8 @@ type Service struct {
 	uses    Uses
 	// zips keeps the files each zip link holds; nil mints no zip links.
 	zips ZipLinks
+	// settings bounds a zip by bytes (#3153); nil is the default limit.
+	settings *Settings
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -114,6 +116,9 @@ type Options struct {
 	Uses Uses
 	// ZipLinks keeps the files of each zip link (NewZipLinks, #3089).
 	ZipLinks ZipLinks
+	// Settings bounds a zip by bytes (NewSettings, #3153); nil is the
+	// default limit.
+	Settings *Settings
 }
 
 // New is the service o describes, nil when it has no signing key, public
@@ -127,6 +132,7 @@ func New(o Options) *Service {
 	return &Service{
 		key: shareguest.DeriveKey(o.Master, KeyLabel), zipKey: shareguest.DeriveKey(o.Master, ZipKeyLabel),
 		base: base, store: o.Store, objects: o.Objects, bucket: o.Bucket, uses: o.Uses, zips: o.ZipLinks,
+		settings: o.Settings,
 	}
 }
 

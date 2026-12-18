@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -114,6 +115,28 @@ func TestToolAdapter_RegisterReportsWhatTheToolShows(t *testing.T) {
 
 	// The registration went through the real registrar, so the DDL ran.
 	assert.Len(t, h.trino.statements, 2)
+}
+
+// TestToolAdapter_RegisterCarriesHowACSVIsRead (#3146): header and columns
+// reach the registrar, and the tool shows the reading kept on the record.
+func TestToolAdapter_RegisterCarriesHowACSVIsRead(t *testing.T) {
+	adapter, h := newAdapterHarness(t)
+	h.objects.body = []byte("1,2,3\n4,5,6\n")
+	headerless := false
+	got, err := adapter.Register(callerContext("alice@example.com", "analyst"), assetRef, "scratch", "nums",
+		portaltoolkit.RegisterOptions{Header: &headerless, Columns: []string{"a", "b", "c"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b", "c"}, got.Columns)
+	assert.True(t, got.Headerless)
+	assert.True(t, got.ColumnsGiven)
+	assert.False(t, got.Converted)
+	assert.Empty(t, got.Warnings)
+
+	got, err = adapter.Register(callerContext("alice@example.com", "analyst"), assetRef, "scratch", "nums2",
+		portaltoolkit.RegisterOptions{})
+	require.NoError(t, err)
+	require.Len(t, got.Warnings, 1)
+	assert.Contains(t, got.Warnings[0], "header: false")
 }
 
 // TestToolAdapter_ResolvesTheKindFromTheReference: one action serves both
@@ -420,4 +443,25 @@ func TestToolAdapter_RepairIsCarriedAndReported(t *testing.T) {
 	assert.False(t, got.Stale, "the registration points at the version the correction wrote")
 	require.Len(t, h.reviser.saved, 1)
 	assert.Contains(t, string(h.reviser.saved[0].content), "12 Mill Rd Suite 4")
+}
+
+// TestToolView_SaysWhereAConversionStands: a registration waiting on its
+// first conversion reports the state, how far it has read and that no table
+// is there to query yet; one whose replica stopped reads as failed (#3147).
+func TestToolView_SaysWhereAConversionStands(t *testing.T) {
+	reg := Registration{
+		ID: "reg_1", Connection: "scratch", Catalog: "scratch", Schema: "uploads", Table: "big",
+		State: StateConverting, ReadBytes: 50, TotalBytes: 200, At: time.Now(),
+	}
+	got := toolView(reg, testSource())
+	assert.Equal(t, StateConverting, got.State)
+	assert.EqualValues(t, 50, got.ReadBytes)
+	assert.EqualValues(t, 200, got.TotalBytes)
+	assert.Contains(t, got.Conversion, "25% (50 B of 200 B)")
+	assert.Empty(t, got.SampleSQL, "there is no table to query yet")
+
+	reg.At = time.Now().Add(-time.Hour)
+	got = toolView(reg, testSource())
+	assert.Equal(t, StateFailed, got.State)
+	assert.Contains(t, got.Conversion, "the platform restarted")
 }

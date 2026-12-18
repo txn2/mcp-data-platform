@@ -1663,6 +1663,7 @@ func (p *Platform) initSearch() error {
 		CatalogEnabled:     nativeCatalog(p.semanticProvider),
 		SemanticProvider:   p.semanticProvider,
 		CatalogIndex:       datasetindex.Searcher(p.db, p.config.Knowledge.CatalogIndex),
+		PortalBaseURL:      p.config.Portal.PublicBaseURL,
 		MemoryStore:        p.memory.MemoryStore(),
 		InsightStore:       p.knowledge.InsightStore(),
 		KnowledgePageStore: p.portalStore.KnowledgePageStore(),
@@ -1723,9 +1724,7 @@ func (p *Platform) initPortal() error {
 		configwarn.Warn(context.Background(), configwarn.CodePortalNoObjectStorage, "portal: no s3_connection configured; assets will be saved to database only")
 	}
 
-	// Assemble the portal store layer (six stores + S3 client + asset
-	// toolkit) behind one handle from p.db + the resolved S3 client +
-	// embeddingProv (both stay owned by Platform).
+	// The portal store layer: six stores, the S3 client and the asset toolkit.
 	p.portalStore = portalstore.New(p.db, s3Client, p.embeddingProv, portalstore.Config{
 		Name:              instanceDefault,
 		S3Bucket:          p.config.Portal.S3Bucket,
@@ -1737,6 +1736,7 @@ func (p *Platform) initPortal() error {
 		CaptureProvenance: p.captureProvenance,
 		Directory:         p.UserStore(),
 		Personas:          p.personaRegistry,
+		Background:        p.backgroundExportRunner,
 	})
 
 	// Registration stays a Platform/registry concern.
@@ -2776,12 +2776,12 @@ func (p *Platform) Start(ctx context.Context) error {
 		return fmt.Errorf("loading prompts: %w", err)
 	}
 
-	// Wire toolkit-level metrics BEFORE registering tools: the S3 toolkit
-	// installs its mcp-s3 metrics middleware in SetMetrics, which must be in
-	// place when RegisterAllTools registers the handlers.
+	// Metrics BEFORE tools: the S3 toolkit's SetMetrics installs the mcp-s3
+	// middleware RegisterAllTools must find in place.
 	p.WireToolkitMetrics()
 	toolkitwire.PostgresGuard(p.toolkitRegistry.All(), p.db, p.restEncryptor, p.savedConnections)
 	toolkitwire.AppDB(p.toolkitRegistry.All, p.authenticator, p.authorizer, p.config.Admin.Persona, p.db)
+	toolkitwire.ResourceStreams(p.ResourceStore(), p.ResourceS3Client(), p.config.Resources.Managed.S3Bucket) // copy_in from a file (#3148)
 
 	// Register tools from all toolkits
 	p.toolkitRegistry.RegisterAllTools(p.mcpServer)

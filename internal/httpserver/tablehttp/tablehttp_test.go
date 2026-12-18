@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,6 +73,17 @@ func (f *fakeObjects) GetObject(_ context.Context, _, _ string) (body []byte, co
 	}
 	return f.body, "text/csv", nil
 }
+
+// PutObjectStream and DeleteObject take the Parquet copy a conversion writes.
+func (*fakeObjects) PutObjectStream(_ context.Context, _, _ string, body io.Reader, _ string) (int64, error) {
+	n, err := io.Copy(io.Discard, body)
+	if err != nil {
+		return n, fmt.Errorf("reading the body: %w", err)
+	}
+	return n, nil
+}
+
+func (*fakeObjects) DeleteObject(context.Context, string, string) error { return nil }
 
 // GetObjectRange serves a slice of the body and its whole length.
 func (f *fakeObjects) GetObjectRange(
@@ -240,7 +254,8 @@ func (m *memStore) Delete(_ context.Context, id string) error {
 	return nil
 }
 
-func (m *memStore) Relocate(_ context.Context, id, location, format string, columns []tableregister.Column) error {
+func (m *memStore) Relocate(_ context.Context, id string, moved tableregister.Registration) error {
+	location, format, columns := moved.Location, moved.Format, moved.Columns
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.rows[id]
@@ -248,8 +263,34 @@ func (m *memStore) Relocate(_ context.Context, id, location, format string, colu
 		return tableregister.ErrNotFound
 	}
 	r.Location, r.Format, r.Columns, r.FollowError = location, format, columns, ""
+	r.ConvertedKey, r.Rows, r.Conversion = moved.ConvertedKey, moved.Rows, tableregister.Conversion{}
 	m.rows[id] = r
 	return nil
+}
+
+func (m *memStore) ClaimConversion(_ context.Context, id, token string, total int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[id]
+	if !ok {
+		return tableregister.ErrNotFound
+	}
+	r.Conversion = tableregister.Conversion{State: tableregister.StateConverting, Token: token, TotalBytes: total, At: time.Now()}
+	m.rows[id] = r
+	return nil
+}
+
+func (m *memStore) ReportConversion(_ context.Context, id string, c tableregister.Conversion) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[id]
+	if !ok || r.Token != c.Token || r.State != tableregister.StateConverting {
+		return false, nil
+	}
+	c.At = time.Now()
+	r.Conversion = c
+	m.rows[id] = r
+	return true, nil
 }
 
 func (m *memStore) RecordFollowFailure(_ context.Context, id, reason string) error {
@@ -288,6 +329,8 @@ type harness struct {
 	// the failures that happen before anything is settled.
 	getErr  error
 	reviser *fakeReviser
+	// maxBytes is the size past which a CSV is converted to Parquet (#3147).
+	maxBytes int64
 	// The three seams the cross-source listing adds (#1472). Each has a
 	// default below, so a test that is not about the listing states none of
 	// them.
@@ -342,8 +385,9 @@ func newHarness(t *testing.T, opts ...func(*harness)) *harness {
 			tableregister.KindAsset:    h.reviser,
 			tableregister.KindResource: h.reviser,
 		},
-		Scope: h.scope,
-		NewID: func() (string, error) { n++; return "reg_" + strconv.Itoa(n), nil },
+		Scope:    h.scope,
+		MaxBytes: h.maxBytes,
+		NewID:    func() (string, error) { n++; return "reg_" + strconv.Itoa(n), nil },
 	})
 
 	handler := New(Deps{
@@ -439,6 +483,30 @@ func TestRegisterRoute_CreatesTheTable(t *testing.T) {
 	assert.False(t, got.Stale)
 	assert.Contains(t, got.SampleSQL, "CAST")
 	assert.Contains(t, h.trino.statements[1], "CREATE TABLE")
+}
+
+// TestRegisterRoute_ReadsAsTheBodySays (#3146): header false and the names
+// given reach the registration, and the answer carries the warning a first
+// line that looks like data earns when header is left out.
+func TestRegisterRoute_ReadsAsTheBodySays(t *testing.T) {
+	h := newHarness(t)
+	w := h.do(http.MethodPost, "/api/v1/portal/assets/asset_1/tables",
+		`{"connection":"scratch","header":false,"columns":["a","b"]}`)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var got registrationView
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.True(t, got.Headerless)
+	assert.True(t, got.ColumnsGiven)
+	assert.Equal(t, "a", got.Columns[0].Name)
+	assert.False(t, got.Converted)
+	assert.NotContains(t, h.trino.statements[len(h.trino.statements)-1], "skip_header_line_count")
+
+	h2 := newHarness(t, func(h *harness) { h.body = "1,2,3\n4,5,6\n" })
+	w = h2.do(http.MethodPost, "/api/v1/portal/assets/asset_1/tables", `{"connection":"scratch"}`)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	require.Len(t, got.Warnings, 1)
+	assert.Contains(t, got.Warnings[0], "header: false")
 }
 
 func TestListRoute_ReportsWhatIsRegistered(t *testing.T) {
@@ -961,4 +1029,28 @@ func TestRegisterRoute_ACorrectionAndAStageAreBothReported(t *testing.T) {
 		"the file changed, which is the consequential half")
 	assert.Contains(t, problem.Detail, "The table was not created: the registration stopped while registering the table")
 	assert.NotContains(t, problem.Detail, "10.0.0.7")
+}
+
+// TestRegisterRoute_AConvertedCSVIsAccepted: a CSV converted to Parquet is
+// answered at once, 202 with the registration in state converting and no
+// query to run yet; the list shows it until the table is made (#3147).
+func TestRegisterRoute_AConvertedCSVIsAccepted(t *testing.T) {
+	h := newHarness(t, func(h *harness) { h.maxBytes = 4 })
+	w := h.do(http.MethodPost, "/api/v1/portal/assets/asset_1/tables", `{"connection":"scratch"}`)
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	var got registrationView
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.Equal(t, tableregister.StateConverting, got.State)
+	assert.EqualValues(t, len(csvBody), got.TotalBytes)
+	assert.Empty(t, got.SampleSQL)
+	assert.Contains(t, got.Conversion, "The table appears when the conversion finishes.")
+
+	require.Eventually(t, func() bool {
+		w := h.do(http.MethodGet, "/api/v1/portal/assets/asset_1/tables", "")
+		var body struct {
+			Registrations []registrationView `json:"table_registrations"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		return len(body.Registrations) == 1 && body.Registrations[0].State == "" && body.Registrations[0].Converted
+	}, 10*time.Second, 10*time.Millisecond, "the table is made when the conversion is done")
 }

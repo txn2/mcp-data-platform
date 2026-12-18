@@ -3,6 +3,7 @@ package tableregister
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -74,6 +75,8 @@ func (a *ToolAdapter) Register(
 		Source:     mcpcontext.CallSource(ctx),
 		Repair:     opts.Repair,
 		Follow:     opts.Follow,
+		Header:     opts.Header,
+		Columns:    opts.Columns,
 	})
 	if err != nil {
 		return nil, err
@@ -85,6 +88,7 @@ func (a *ToolAdapter) Register(
 	view := toolView(res.Registration, res.Source)
 	view.Repaired = res.Correction.Summary()
 	view.TableChanges = Sentences(res.Siblings)
+	view.Warnings, view.Rows = res.Warnings, res.Rows
 	return &view, nil
 }
 
@@ -257,7 +261,8 @@ func toolView(reg Registration, src Source) portaltoolkit.TableRegistration {
 		names = append(names, c.Name)
 		typed = append(typed, portaltoolkit.TableColumn{Name: c.Name, Type: c.Type})
 	}
-	return portaltoolkit.TableRegistration{
+	conv := reg.Now(time.Now())
+	view := portaltoolkit.TableRegistration{
 		RegistrationID: reg.ID,
 		Connection:     reg.Connection,
 		QueryTable:     reg.QualifiedName(),
@@ -270,7 +275,20 @@ func toolView(reg Registration, src Source) portaltoolkit.TableRegistration {
 		FollowError:    reg.FollowError,
 		Repair:         reg.Repair,
 		Format:         reg.FormatOrDefault(),
+		Headerless:     reg.Headerless,
+		ColumnsGiven:   reg.ColumnsGiven,
+		Converted:      reg.ConvertedKey != "",
+		Rows:           reg.Rows,
+		State:          conv.State,
+		ReadBytes:      conv.ReadBytes,
+		TotalBytes:     conv.TotalBytes,
+		Conversion:     reg.Sentence(time.Now()),
 	}
+	if !reg.Created() {
+		// Waiting on its first conversion, there is no table to query yet.
+		view.SampleSQL = ""
+	}
+	return view
 }
 
 // callerFrom builds the registrar's view of whoever is making this tool call.

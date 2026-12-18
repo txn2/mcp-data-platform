@@ -12,10 +12,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/tableobjects"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablesource"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/pkg/portal/s3adapter"
@@ -90,7 +92,8 @@ func (*followStore) List(context.Context, tableregister.Filter) ([]tableregister
 	return nil, 0, nil
 }
 
-func (s *followStore) Relocate(_ context.Context, id, location, format string, columns []tableregister.Column) error {
+func (s *followStore) Relocate(_ context.Context, id string, moved tableregister.Registration) error {
+	location, format, columns := moved.Location, moved.Format, moved.Columns
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.rows[id]
@@ -98,8 +101,34 @@ func (s *followStore) Relocate(_ context.Context, id, location, format string, c
 		return tableregister.ErrNotFound
 	}
 	r.Location, r.Format, r.Columns, r.FollowError = location, format, columns, ""
+	r.ConvertedKey, r.Rows, r.Conversion = moved.ConvertedKey, moved.Rows, tableregister.Conversion{}
 	s.rows[id] = r
 	return nil
+}
+
+func (s *followStore) ClaimConversion(_ context.Context, id, token string, total int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.rows[id]
+	if !ok {
+		return tableregister.ErrNotFound
+	}
+	r.Conversion = tableregister.Conversion{State: tableregister.StateConverting, Token: token, TotalBytes: total, At: time.Now()}
+	s.rows[id] = r
+	return nil
+}
+
+func (s *followStore) ReportConversion(_ context.Context, id string, c tableregister.Conversion) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.rows[id]
+	if !ok || r.Token != c.Token || r.State != tableregister.StateConverting {
+		return false, nil
+	}
+	c.At = time.Now()
+	r.Conversion = c
+	s.rows[id] = r
+	return true, nil
 }
 
 func (s *followStore) RecordFollowFailure(_ context.Context, id, reason string) error {
@@ -190,7 +219,7 @@ func newFollowHarness(t *testing.T) *followHarness {
 	h.registrar = tableregister.New(tableregister.Deps{
 		Store:   h.store,
 		Trino:   h.trino,
-		Objects: map[string]tableregister.ObjectReader{tableregister.KindResource: objectReaderAdapter{client: objects}},
+		Objects: map[string]tableregister.ObjectReader{tableregister.KindResource: tableobjects.ObjectAdapter{Client: objects}},
 		NewID:   func() (string, error) { n++; return "reg_" + strconv.Itoa(n), nil },
 	})
 	follower := sourceFollower{registrar: h.registrar, locate: tablesource.Locator(resources, "managed-resources", nil)}

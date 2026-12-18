@@ -120,7 +120,8 @@ WHAT IS AVAILABLE
       ceiling.
   platform.transaction, platform.batch, platform.query_iter,
   platform.copy_in, copy_out, maintain: an application database; see
-      mcp:knowledge_page:platform-application-databases.
+      mcp:knowledge_page:platform-application-databases (copy_in
+      resource=, a CSV).
   platform.export(name, rows, format="csv", destination="portal", key=None,
                   register=None, references=None, tags=None, metadata=None,
                   append=False, scope=None, scope_id=None, index=None)
@@ -790,18 +791,17 @@ THE LOOP
   administrator's ask over 60 runs in the background: run_draft answers its
   run_id at once, and get_run reads its log and progress, then what run_draft
   would have returned.
-  Both act on the source you send, else the saved version: a save is at once
-  what run_script and a schedule execute, so send an edit to try it unsaved.
-  create, update, validate, test and run_draft take source_ref instead of
-  source: a managed resource holding it, as mcp:resource:<id> or its mcp://
-  uri. A refusal lists every gate that refused. A refused create, patch or
-  update is kept for you alone: command=patch name=<name> edits it, so send
+  Both act on the source you send, else the saved version (a save is what
+  run_script and a schedule execute), so send an edit to try it unsaved.
+  create, update, validate, test and run_draft take source_ref
+  (mcp:resource:<id>) for source: file a draft once with manage_resource,
+  edit it by manage_asset patch, then pass source_ref. A refusal lists
+  every gate that refused. A refused create, patch or update is kept for you alone: command=patch name=<name> edits it, so send
   only the fix, or only change_summary and user_agreed once the person
   agrees; get reads it, discard_pending=true drops a change, and saving
-  crosses every gate again. Agreement is to the source last described: edit
-  it and ask again. A refusal leaves the formatted source out unless
-  verbose=true, and a diff shows the changed span of a line over 400
-  characters.
+  crosses every gate again. Agreement covers the source last described.
+  A refusal leaves the formatted source out unless
+  verbose=true; a diff shows a line over 400 characters by its changed span.
   An automation never releases: a script changes rows, or a file in a folder
   a site mounts (manage_resource replace_content), and a person releases.
   validate also reports a destination this deployment does not declare, which

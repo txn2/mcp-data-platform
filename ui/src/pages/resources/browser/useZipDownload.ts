@@ -7,6 +7,7 @@ import type { Entry } from "./model";
 import {
   copiedZipMessage,
   downloadZip,
+  isTooLarge,
   leftOutNotice,
   selectionFileCount,
   tooManyMessage,
@@ -38,7 +39,24 @@ function selectionKey(picked: Entry[]): string {
   return picked.map((e) => e.key).join("\n");
 }
 
-/** useZipDownload is the page's Download and Copy link over a selection of two or more items. */
+/** A value held for one selection: shown only while that selection is the one picked. */
+interface Held<T> {
+  key: string;
+  value: T;
+}
+
+/** heldFor is a held value when it was made for this selection, null otherwise. */
+function heldFor<T>(held: Held<T> | null, key: string): T | null {
+  return held && held.key === key ? held.value : null;
+}
+
+/** zipBase is the folder the zip is made from: one folder picked is zipped as itself, named after it, its files at their paths inside it. */
+function zipBase(picked: Entry[], path: string): string {
+  const only = picked.length === 1 ? picked[0] : undefined;
+  return only?.kind === "folder" ? only.path : path;
+}
+
+/** useZipDownload is the page's Download and Copy link over a selection of two or more items, or one folder (#3153). */
 export function useZipDownload(
   root: ResourceRoot,
   path: string,
@@ -46,36 +64,40 @@ export function useZipDownload(
   download: Download,
   show: (message: string) => void,
 ): ZipControls {
-  const [notice, setNotice] = useState<{
-    key: string;
-    notice: ZipNotice;
-  } | null>(null);
+  const [notice, setNotice] = useState<Held<ZipNotice> | null>(null);
+  const [refused, setRefused] = useState<Held<string> | null>(null);
   const key = selectionKey(picked);
-  const tooMany = tooManyMessage(selectionFileCount(picked));
+  // A refusal of the zip's size holds for this selection until it changes (#3153).
+  const tooMany = tooManyMessage(selectionFileCount(picked)) ?? heldFor(refused, key);
+  const refuse = (message: string) => setRefused({ key, value: message });
+  const base = zipBase(picked, path);
   const mine = download.key === ZIP_KEY;
-  const record = (n: ZipNotice | null) => setNotice(n ? { key, notice: n } : null);
+  const record = (n: ZipNotice | null) => setNotice(n ? { key, value: n } : null);
   return {
     tooMany,
     progress: mine ? download.progress : null,
     blocked: download.busy && !mine ? `${download.name} is downloading` : null,
-    notice: notice?.key === key ? notice.notice : null,
+    notice: heldFor(notice, key),
     start: () => {
       if (tooMany) return;
       setNotice(null);
-      void download.run(zipFileName(path), downloadZip(zipSelection(root, path, picked), picked, record), ZIP_KEY);
+      void download.run(zipFileName(base), downloadZip(zipSelection(root, base, picked), picked, record, refuse), ZIP_KEY);
     },
     copy: (expires) => {
       if (tooMany) {
         show(tooMany);
         return;
       }
-      fetchZipLink(zipSelection(root, path, picked, expires))
+      fetchZipLink(zipSelection(root, base, picked, expires))
         .then((link) => {
           record(leftOutNotice(link, picked));
           void navigator.clipboard?.writeText(link.url).catch(() => undefined);
           show(copiedZipMessage(link));
         })
-        .catch((err: Error) => show(`The link couldn't be made: ${err.message}`));
+        .catch((err: Error) => {
+          if (isTooLarge(err.message)) refuse(err.message);
+          show(`The link couldn't be made: ${err.message}`);
+        });
     },
     dismiss: () => setNotice(null),
   };

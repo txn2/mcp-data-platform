@@ -55,6 +55,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 LOG_DIR="build/release"
 LOG="$LOG_DIR/dev-stack.log"
+# The container events of the stack's start (#3134), uploaded with the logs.
+export DEV_EVENTS_LOG="$LOG_DIR/docker-events.log"
 READY="Press Ctrl-C to stop all services."
 TIMEOUT="${RELEASE_DEV_TIMEOUT:-900}"
 ACCEPTANCE_ENV="${ACCEPTANCE_ENV:-}"

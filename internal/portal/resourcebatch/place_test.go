@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/zipout"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -190,11 +192,8 @@ func TestSelectZipRefusals(t *testing.T) {
 		_, refusal := SelectZip(context.Background(), claims, lookup, l, *req)
 		assert.Contains(t, refusal, want, "%+v", *req)
 	}
-	l.total = 1240
-	_, refusal := SelectZip(context.Background(), claims, lookup, l, Request{Folder: "x"})
-	assert.Contains(t, refusal, "up to 1000 files. This folder has 1240")
 	l.total, l.listErr = 0, errors.New("list failed")
-	_, refusal = SelectZip(context.Background(), claims, lookup, l, Request{Folder: "x"})
+	_, refusal := SelectZip(context.Background(), claims, lookup, l, Request{Folder: "x"})
 	assert.Equal(t, "list failed", refusal)
 	l.listErr, l.files = nil, nil
 	_, refusal = SelectZip(context.Background(), claims, lookup, l, Request{Folder: "x"})
@@ -221,4 +220,28 @@ func TestZipAnswer(t *testing.T) {
 	assert.Contains(t, out.Message, "1 named files were left out")
 	assert.Equal(t, resource.ScopeFilter{}, libraryOf(nil))
 	assert.Equal(t, "files", folderName("/"))
+}
+
+// TestZipAnswerOfAWholeFolder: a folder of more files than the answer names
+// counts and sizes every file and names the first MaxZipFilesListed (#3153).
+func TestZipAnswerOfAWholeFolder(t *testing.T) {
+	l := newLibrary(MaxZipFilesListed + 20)
+	sel, refusal := SelectZip(context.Background(), claims, Lookup{Finder: l, ParseRef: parseRef}, l, Request{Folder: "exports/2026-q3"})
+	require.Empty(t, refusal)
+	assert.True(t, sel.Whole, "a folder is bounded by bytes, not count")
+	out := sel.Answer(resourcedownload.Link{Expires: resourcedownload.SixHours})
+	assert.Equal(t, MaxZipFilesListed+20, out.FileCount)
+	assert.Len(t, out.Files, MaxZipFilesListed)
+	assert.Equal(t, int64((MaxZipFilesListed+20)*(MaxZipFilesListed+21)/2), out.TotalBytes)
+	assert.Contains(t, out.Message, "these 70 files (2.4 KB)")
+	assert.Contains(t, out.Message, "files names the first 50; manage_resource action=list on the folder lists every one")
+}
+
+// TestZipOfAFolderPastTheFileBound: a folder holding more files than a zip
+// holds is refused naming its count, as the portal's folder zip is.
+func TestZipOfAFolderPastTheFileBound(t *testing.T) {
+	l := newLibrary(zipout.MaxFolderFiles + 1)
+	_, refusal := SelectZip(context.Background(), claims, Lookup{Finder: l, ParseRef: parseRef}, l, Request{Folder: "exports/2026-q3"})
+	assert.Contains(t, refusal, "up to 100,000 files beneath its folders")
+	assert.Contains(t, refusal, "100001")
 }

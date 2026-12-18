@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -49,6 +50,10 @@ const logErr = "error"
 // ErrTooManyFiles is a zip asked of more than MaxZipFiles files.
 var ErrTooManyFiles = fmt.Errorf("a download holds up to %d files", MaxZipFiles)
 
+// ErrTooLarge is a zip whose files add up to more than the limit an
+// administrator set (#3153).
+var ErrTooLarge = errors.New("the files are larger than a zip may be")
+
 // ErrNoFiles is a zip asked of nothing.
 var ErrNoFiles = errors.New("there is no file to put in the zip")
 
@@ -68,6 +73,10 @@ type Zip struct {
 	Files  []*resource.Resource
 	// By is who minted the link, kept with it for the record.
 	By string
+	// Whole marks the files of a whole folder (#3153): any number of
+	// them, bounded only by bytes. Files named one by one keep
+	// MaxZipFiles.
+	Whole bool
 }
 
 // ZipNames are the entry names files take in a zip rooted at the folder:
@@ -175,11 +184,8 @@ func (s *Service) MintZip(ctx context.Context, z Zip, expires string) (Link, err
 	if s == nil || s.zips == nil {
 		return Link{}, ErrUnavailable
 	}
-	switch {
-	case len(z.Files) == 0:
-		return Link{}, ErrNoFiles
-	case len(z.Files) > MaxZipFiles:
-		return Link{}, fmt.Errorf("%w; this one names %d", ErrTooManyFiles, len(z.Files)) //nolint:revive // begins with the error it wraps
+	if err := s.admitZip(ctx, z); err != nil {
+		return Link{}, err
 	}
 	// The id is a resource id's shape and the token a single file's, so a
 	// zip link is as long as a link to one file.
@@ -209,6 +215,43 @@ func (s *Service) MintZip(ctx context.Context, z Zip, expires string) (Link, err
 	}, nil
 }
 
+// admitZip refuses a zip of nothing, of more files named one by one than
+// MaxZipFiles, or of more bytes than the deployment's limit.
+func (s *Service) admitZip(ctx context.Context, z Zip) error {
+	switch {
+	case len(z.Files) == 0:
+		return ErrNoFiles
+	case !z.Whole && len(z.Files) > MaxZipFiles:
+		return fmt.Errorf("%w; this one names %d", ErrTooManyFiles, len(z.Files)) //nolint:revive // begins with the error it wraps
+	}
+	var total int64
+	for _, f := range z.Files {
+		total += f.SizeBytes
+	}
+	if limit := s.settings.ZipMaxBytes(ctx); total > limit {
+		return TooLarge(total, limit, z.Whole)
+	}
+	return nil
+}
+
+// TooLarge is the refusal of a zip of total bytes past limit, naming both
+// and where the limit is set. It wraps ErrTooLarge.
+func TooLarge(total, limit int64, whole bool) error {
+	what, fix := "These files come", "Select fewer files"
+	if whole {
+		what, fix = "This folder comes", "Select a folder beneath it"
+	}
+	return tooLargeError(fmt.Sprintf("%s to %s, and a zip can hold up to %s (Admin > Settings > Resources). %s, or ask "+
+		"an administrator to raise the limit.", what, FormatBytes(total), FormatBytes(limit), fix))
+}
+
+// tooLargeError is a refusal that reads as its own sentence and is ErrTooLarge.
+type tooLargeError string
+
+func (t tooLargeError) Error() string { return string(t) }
+
+func (tooLargeError) Unwrap() error { return ErrTooLarge }
+
 // serveZip answers GET /api/v1/resources/zips/{token}/{filename}.
 //
 // @Summary      Download several files through one zip link
@@ -237,7 +280,7 @@ func (s *Service) serveZip(w http.ResponseWriter, r *http.Request) {
 	if target.Once != "" && !s.spendZip(w, r, target) {
 		return
 	}
-	if err := zipout.Write(r.Context(), w, s.zipEntries(r.Context(), l)); err != nil {
+	if err := zipout.WriteSeq(r.Context(), w, s.zipEntries(r.Context(), l)); err != nil {
 		slog.WarnContext(r.Context(), "zip link: streaming the zip stopped", logErr, logsan.SanitizeForLog(err.Error()))
 	}
 }
@@ -291,14 +334,48 @@ func (s *Service) spendZip(w http.ResponseWriter, r *http.Request, target conten
 // zipReads is how many of a zip's files are looked up at once.
 const zipReads = 8
 
+// zipWindow is how many of a zip's files are looked up ahead of the ones
+// being written: a zip of any number of files holds at most this many
+// lookups at a time (#3153).
+const zipWindow = 64
+
 // zipEntries resolves the files a link holds to the objects their content
-// was in at mint time, leaving out a file since deleted or whose pinned
-// version is no longer kept. Each entry's bytes are read when it is written.
-func (s *Service) zipEntries(ctx context.Context, l zipLink) []zipout.Entry {
-	found := make([]*pinned, len(l.Files))
+// was in at mint time, a window at a time, leaving out a file since deleted
+// or whose pinned version is no longer kept. Each entry's bytes are read
+// when it is written.
+func (s *Service) zipEntries(ctx context.Context, l zipLink) iter.Seq2[zipout.Entry, error] {
+	return func(yield func(zipout.Entry, error) bool) {
+		for start := 0; start < len(l.Files); start += zipWindow {
+			window := l.Files[start:min(start+zipWindow, len(l.Files))]
+			if !s.yieldWindow(ctx, window, yield) {
+				return
+			}
+		}
+	}
+}
+
+// yieldWindow yields the entries of a window of a zip's files that still
+// resolve, reporting false when the writer stopped.
+func (s *Service) yieldWindow(ctx context.Context, window []zipFile, yield func(zipout.Entry, error) bool) bool {
+	for i, p := range s.resolveWindow(ctx, window) {
+		if p == nil {
+			continue
+		}
+		obj := *p
+		open := func() (io.ReadCloser, error) { return s.openObject(ctx, obj) }
+		if !yield(zipout.Entry{Name: window[i].Entry, Modified: p.modified, Open: open}, nil) {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveWindow looks up a window of a zip's files, zipReads at a time.
+func (s *Service) resolveWindow(ctx context.Context, files []zipFile) []*pinned {
+	found := make([]*pinned, len(files))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, zipReads)
-	for i, f := range l.Files {
+	for i, f := range files {
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
@@ -307,17 +384,7 @@ func (s *Service) zipEntries(ctx context.Context, l zipLink) []zipout.Entry {
 		}()
 	}
 	wg.Wait()
-	entries := make([]zipout.Entry, 0, len(found))
-	for i, p := range found {
-		if p == nil {
-			continue
-		}
-		obj := *p
-		entries = append(entries, zipout.Entry{Name: l.Files[i].Entry, Modified: p.modified, Open: func() (io.ReadCloser, error) {
-			return s.openObject(ctx, obj)
-		}})
-	}
-	return entries
+	return found
 }
 
 // pinned is a file of a zip and the object its pinned content is in.

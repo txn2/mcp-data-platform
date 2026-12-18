@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,4 +134,22 @@ func TestTablesForFindsNothing(t *testing.T) {
 
 	_, err = New(&fakeTables{err: errors.New("down")}).TablesFor(context.Background(), []knowledge.TableSubject{asset})
 	require.Error(t, err)
+}
+
+// TestTablesFor_SaysWhereAConversionStands: a fetched document's table says a
+// conversion is running and has no query until the table is made (#3147).
+func TestTablesFor_SaysWhereAConversionStands(t *testing.T) {
+	waiting := csvReg("reg_3", "analyst_big")
+	waiting.Columns = nil
+	waiting.Conversion = tableregister.Conversion{
+		State: tableregister.StateConverting, ReadBytes: 1, TotalBytes: 4, At: time.Now(),
+	}
+	l := New(&fakeTables{bySrc: map[string][]tableregister.Registration{"asset_1": {waiting}}})
+	got, err := l.TablesFor(context.Background(), []knowledge.TableSubject{asset})
+	require.NoError(t, err)
+	require.Len(t, got["asset_1"], 1)
+	table := got["asset_1"][0]
+	assert.Equal(t, tableregister.StateConverting, table.State)
+	assert.Contains(t, table.Conversion, "25% (1 B of 4 B)")
+	assert.Empty(t, table.Sample, "there is no table to query yet")
 }

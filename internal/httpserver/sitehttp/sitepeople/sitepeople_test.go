@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,4 +53,23 @@ func TestChecks(t *testing.T) {
 	assert.False(t, external(ctx, "nobody@example.com"))
 	assert.True(t, exists("staff"))
 	assert.False(t, exists("ghost"))
+}
+
+// #3139: an address counts as an account once someone has signed in at it; a
+// person an administrator added who never signed in, an unknown address and
+// no directory do not.
+func TestSignedIn(t *testing.T) {
+	ctx := context.Background()
+	seen := time.Now()
+	d := directory{people: map[string]*user.User{
+		"lee@example.com":   {LastSeenAt: &seen},
+		"added@example.com": {Confirmed: true},
+	}}
+	var dir user.Store
+	signedIn := SignedIn(func() user.Store { return dir })
+	assert.False(t, signedIn(ctx, "lee@example.com"), "no directory wired yet")
+	dir = d
+	assert.True(t, signedIn(ctx, "lee@example.com"))
+	assert.False(t, signedIn(ctx, "added@example.com"))
+	assert.False(t, signedIn(ctx, "jo@example.org"))
 }

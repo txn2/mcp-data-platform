@@ -10,10 +10,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/dnshttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteaddr"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siteprune"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
@@ -39,6 +41,7 @@ func (a *adminAPI) mount(mux *http.ServeMux, wrap func(http.Handler) http.Handle
 	mux.Handle("GET "+adminDomains, wrap(http.HandlerFunc(a.domains)))
 	mux.Handle("POST "+adminDomains, wrap(http.HandlerFunc(a.addDomain)))
 	mux.Handle("DELETE "+adminDomains+"/{hostname}", wrap(http.HandlerFunc(a.removeDomain)))
+	dnshttp.RegisterAdmin(mux, wrap, dnshttp.Deps{Live: a.rt.Live})
 	mux.Handle("GET "+adminSettings, wrap(http.HandlerFunc(a.settings)))
 	mux.Handle("PUT "+adminSettings, wrap(http.HandlerFunc(a.saveSettings)))
 	mux.Handle("GET "+adminRetention, wrap(http.HandlerFunc(a.retention)))
@@ -74,8 +77,9 @@ func (a *adminAPI) domains(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := a.rt.Live.Get()
-	out := siteaddr.List(a.rt.Certificates.Decorate(r.Context(), domains), sites, cfg.PagesDomain)
-	out.DNSInstructions = cfg.DNSInstructions
+	decorated := a.rt.Certificates.Decorate(r.Context(), domains)
+	out := siteaddr.List(decorated, sites, cfg.PagesDomain)
+	out.Managers = sitedns.ForManagers(a.rt.Service.DNSFor, cfg.DomainAddresses, decorated)
 	writeJSON(w, http.StatusOK, out)
 }
 

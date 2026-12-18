@@ -430,7 +430,8 @@ func (l *linter) definersLeftToPublic() {
 		l.add(Finding{
 			Rule: ruleDefinerPublic, Severity: SeverityWarning, Statement: n, Object: name,
 			Effect: name + " runs with its owner's privileges, and every role may execute it until EXECUTE is revoked from PUBLIC",
-			Safe:   "REVOKE EXECUTE ON FUNCTION " + name + " FROM PUBLIC in the same migration, then GRANT it to the roles that call it",
+			Safe: "REVOKE EXECUTE ON FUNCTION " + name + " FROM PUBLIC in the same migration, and name no other role: the platform " +
+				"grants each environment's run role EXECUTE on the functions in its own schema, so the application's scripts still call it",
 		})
 	}
 }
