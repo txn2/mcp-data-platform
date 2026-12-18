@@ -402,6 +402,7 @@ func (t *Toolkit) ListConnections() []toolkit.ConnectionDetail {
 			Description: t.connections[name].cfg.Description,
 			IsDefault:   name == t.defaultName,
 			ReadOnly:    &readOnly,
+			Statement:   t.connections[name].cfg.statementLimits(),
 		})
 	}
 	return out

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/txn2/mcp-data-platform/internal/pgcopy"
+	"github.com/txn2/mcp-data-platform/internal/pglex"
 )
 
 // CopyIn is one copy_in call (#2453): rows written into a table's columns
@@ -61,7 +62,7 @@ func (t *Toolkit) CopyIn(ctx context.Context, in CopyIn) (int64, error) {
 	})
 	observe(c.cfg.ConnectionName, err)
 	if err != nil {
-		return 0, c.failure(ctx, err)
+		return 0, c.bounded(ctx, err, 0)
 	}
 	n, _ := out.(int64)
 	return n, nil
@@ -88,7 +89,7 @@ func (x *Tx) CopyIn(ctx context.Context, in CopyIn) (int64, error) {
 	observe(x.c.cfg.ConnectionName, err)
 	if err != nil {
 		x.failed(err)
-		return 0, x.c.failure(ctx, err)
+		return 0, x.c.bounded(ctx, err, 0)
 	}
 	return n, nil
 }
@@ -222,7 +223,7 @@ func (t *Toolkit) CopyOut(ctx context.Context, s Statement, format string, w io.
 	})
 	observe(c.cfg.ConnectionName, err)
 	if err != nil {
-		return nil, c.failure(ctx, err)
+		return nil, c.bounded(ctx, err, s.TimeoutSeconds)
 	}
 	res, _ := out.(*CopyOutResult)
 	return res, nil
@@ -237,7 +238,7 @@ type copySink struct {
 }
 
 func (c *conn) copyOut(ctx context.Context, tx pgx.Tx, stmt boundStatement, sink copySink) (*CopyOutResult, error) {
-	if err := refuseTransactionControl(stmt.sql); err != nil {
+	if err := pglex.RefuseControl(stmt.sql); err != nil {
 		return nil, refuse(err)
 	}
 	sd, err := c.describe(ctx, tx, stmt.sql)

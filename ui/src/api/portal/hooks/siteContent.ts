@@ -20,6 +20,13 @@ export interface SiteMedia {
   created_at: string;
 }
 
+/** The folder an environment serves at one of its site's addresses (#3162): its own, or the site's. */
+export interface EnvironmentFolder extends Pick<SiteMedia, "prefix" | "scope" | "scope_id" | "folder"> {
+  content: boolean;
+  /** The environment serves it in place of the site's. */
+  own: boolean;
+}
+
 /** A folder as a save names it. */
 export type FolderBody = Pick<SiteMedia, "prefix" | "folder"> & { scope: SiteMedia["scope"] | ""; scope_id: string; content?: boolean };
 

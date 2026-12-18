@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/txn2/mcp-data-platform/internal/pglex"
 )
 
 // Cursor reads one query's result in pages from a server-side cursor (#2454),
@@ -44,7 +46,7 @@ func (t *Toolkit) OpenCursor(ctx context.Context, s Statement, pageRows int) (*C
 	k := &Cursor{c: c, tx: tx, name: "mcp_cursor", pageRows: pageSize(c.cfg, pageRows)}
 	if err := k.declare(ctx, stmt, s.TimeoutSeconds); err != nil {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
-		return nil, c.failure(ctx, err)
+		return nil, c.bounded(ctx, err, s.TimeoutSeconds)
 	}
 	k.unhook = context.AfterFunc(ctx, k.Close)
 	return k, nil
@@ -72,7 +74,7 @@ func (x *Tx) OpenCursor(ctx context.Context, s Statement, pageRows int) (*Cursor
 	k := &Cursor{c: x.c, tx: x.tx, x: x, name: "mcp_cursor_" + strconv.Itoa(x.cursors), pageRows: pageSize(x.c.cfg, pageRows)}
 	if err := k.declare(ctx, stmt, s.TimeoutSeconds); err != nil {
 		x.failed(err)
-		return nil, x.c.failure(ctx, err)
+		return nil, x.c.bounded(ctx, err, s.TimeoutSeconds)
 	}
 	return k, nil
 }
@@ -89,7 +91,7 @@ func pageSize(cfg Config, asked int) int {
 // declare describes the query, which types its parameters and columns, and
 // declares the cursor over it with the parameters bound.
 func (k *Cursor) declare(ctx context.Context, stmt boundStatement, seconds int) error {
-	if err := refuseTransactionControl(stmt.sql); err != nil {
+	if err := pglex.RefuseControl(stmt.sql); err != nil {
 		return refuse(err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, effectiveTimeout(k.c.cfg, seconds)+graceAfterTimeout)
@@ -160,7 +162,7 @@ func (k *Cursor) Next(ctx context.Context) (page *Result, done bool, err error) 
 		if k.x != nil {
 			k.x.failed(err)
 		}
-		return nil, true, k.c.failure(ctx, err)
+		return nil, true, k.c.bounded(ctx, err, 0)
 	}
 	k.read += int64(len(set.rows))
 	if k.read > k.c.cfg.IterMaxRows {

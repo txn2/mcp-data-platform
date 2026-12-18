@@ -98,4 +98,6 @@ changes nothing saves as it is. A version that changes an exported column, the
 state it saves, what it posts or which tools it reaches is refused until it
 carries `change_summary`, what the automation will now do differently in plain
 words, and `user_agreed=true` once the person it runs for has agreed.
-`validate` shows the same differences before anything is saved.
+`validate`, and `patch` with `dry_run=true`, show the same differences before
+anything is saved. A patch carrying its edits, the summary and the agreement
+saves in that one call when its tests pass.

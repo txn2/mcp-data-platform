@@ -117,7 +117,8 @@ authored by a principal carrying no address and is visible only to
 administrators. Opening a row opens the script.
 
 One health line above the table counts the listing — how many scripts, how many
-are scheduled, how many failed their last run, the last of which also filters to
+are scheduled, how many are failing (their last run failed and nobody has marked it
+as looked at), the last of which also filters to
 them — and one filter bar narrows it: a search box and a facet each for author,
 category, tag, status and handler type, every one a query predicate answered by the server over
 every script rather than over the rows this page happened to load. The Script,

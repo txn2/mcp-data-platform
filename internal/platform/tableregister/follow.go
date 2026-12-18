@@ -243,8 +243,8 @@ type followHead struct {
 	// nothing was corrected.
 	repair *RepairReport
 	err    error
-	// convert means the new version is a CSV converted to Parquet rather
-	// than read in place (#3147); each registration converts it into its own
+	// convert means the new version is converted to Parquet rather than read
+	// in place (#3147, #3173); each registration converts it into its own
 	// file, read as that registration reads the file. src is where the
 	// version sits, and convertedKey what a conversion wrote.
 	convert      bool
@@ -583,9 +583,10 @@ func (r *Registrar) followFailed(
 	return outcome
 }
 
-// sameColumns reports whether two column lists declare the same table.
+// sameColumns reports whether two column lists declare the same table. What a
+// file stores a column as before it is converted is not part of that.
 func sameColumns(a, b []Column) bool {
-	return slices.Equal(a, b)
+	return slices.EqualFunc(a, b, func(x, y Column) bool { return x.Name == y.Name && x.Type == y.Type })
 }
 
 // followRecord is one audited follow: the registration as it was, as it is
@@ -645,6 +646,9 @@ func (r *Registrar) auditFollow(ctx context.Context, rec followRecord) {
 // converted -- is converted into the registration's own file.
 func shapeTarget(reg Registration, target followHead) (followHead, error) {
 	if target.format != FormatCSV {
+		if target.convert {
+			return convertTarget(reg, fileread.Shape{}, target)
+		}
 		return target, nil
 	}
 	shape := fileread.Recorded(reg.Headerless, reg.ColumnsGiven, reg.Columns)

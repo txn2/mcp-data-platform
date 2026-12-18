@@ -775,7 +775,7 @@ its rule, its line in the formatted source, and the fix, in the shape
 | `call-a-run-may-not-make` | a `platform.call` whose tool and command are written in the source is one no run may make: starting another run, changing scripts or handlers, releasing, deciding an approval (#2961). A test may declare its error, never a success. To start another script, write a row to an outbox table a webhook source reads |
 | `save-state-without-read` | `platform.save_state` is called and `run.state` is never read |
 | `test-called` | the script calls one of its `test_*` functions, which only the test runner calls |
-| `test-module-outside-test` | `testing` or `assert` is used outside a `test_*` function |
+| `test-module-outside-test` | `testing` or `assert` is used outside a `test_*` function, where a run can reach it; the finding names the function that reaches a helper |
 | `constant-assertion` | an assertion compares only values written into the test |
 
 The docstring rule is also what labels the [flow diagram](#documenting-a-script):
@@ -854,9 +854,12 @@ for example `the recording holds no answer for platform.query("select 1")`. A
 test that names no recording answers only what it declares, and its exports
 are previewed.
 
-A function no run can reach, one that neither `main()` nor anything it names
-calls, may use `testing` and `assert`, so the tests of one flow share a helper
-such as `fake_login()` that declares the answers they have in common. A test
+A function no run can reach, one that neither a function the platform calls
+(`main()`, `handle(req)`, a form's two functions) nor anything those refer to
+uses, may use `testing` and `assert`, so the tests of one flow share a helper
+such as `fake_login()` that declares the answers they have in common. A
+function is reached when it is called or passed as a value; a local variable,
+a parameter, an attribute or a keyword argument of the same name is not it. A test
 still names its own recording: `testing.replay` in a helper is refused.
 
 #### Declaring the answer a call gets
@@ -1152,13 +1155,44 @@ patch that passes every gate saves the script, and `get` reads the pending
 source meanwhile.
 
 A `patch` or `update` of a saved script the gates refuse is kept for 24 hours as
-its author's pending change (#2919): it never runs, nobody else reads it, and
+its author's pending change (#2919): no run executes it, nobody else reads it, and
 `get` shows it as `pending_change`. The next `patch` edits it, so it carries only
-the fix, or only `change_summary` and `user_agreed` once the person agrees to the
-change the refusal described; an edit made after that needs agreement again. A
+the fix, with `change_summary` and `user_agreed` once the person agrees to what
+the script will do differently. The agreement is to the source that call saves
+(#3167): a patch carrying edits, the summary and the agreement saves in that one
+call when its tests pass, whether or not a change was pending. A
 save passes every gate again, a change made to a version that is no longer the
 saved one is dropped, and `discard_pending=true` drops it. A refusal lists every
 gate that could be checked, not only the first.
+
+### Drafting with edits
+
+`validate`, `test` and `run_draft` take `edits`, the list `patch` takes, in
+place of `source` (#3168). The edits are made to the caller's pending change of
+the script, or to its saved source when there is none, and the result is kept as
+the pending change. A call that sends neither `source` nor `edits` acts on the
+pending change when there is one, and otherwise on the saved version;
+`source_used` in the answer says which it was (`sent`, `pending_change`,
+`pending_create` or `saved_version`). A round of work on one function then sends
+that function:
+
+```json
+{"command": "test", "name": "nightly-orders", "edits": [
+  {"op": "replace", "find": "assert.eq(len(rows), 2)", "replace": "assert.eq(len(rows), 3)"}]}
+{"command": "run_draft", "name": "nightly-orders"}
+{"command": "patch", "name": "nightly-orders", "change_summary": "Includes returns.", "user_agreed": true}
+```
+
+The second call drafts the source the first one tested, and the third saves it.
+An edit that does not resolve is refused naming it, and nothing is run or kept.
+A pending create is edited the same way. `dry_run=true` on any of the three acts
+on the edited source without keeping it.
+
+`patch` with `dry_run=true` also runs the save gate on the edited source: the
+tests, the replay of recent runs and the reach. The answer carries `ok`,
+`save_refusal` when a save would be refused, `findings`, `tests`,
+`differences`, `replayed`, and `change_needed` when only the summary and the
+agreement are missing. It saves nothing and leaves the pending change as it was.
 
 A refusal, and `validate`, leave the formatted source out unless
 `verbose=true` (#3106); findings' line numbers refer to that formatted source.
@@ -1201,6 +1235,19 @@ call that ended the run in `refused_write` — the point of a draft is to
 exercise a landing pipeline without landing (#1664). It is the same execution
 `manage_script command=run_draft` performs, through one implementation
 (`internal/platform/scriptdraft`), so neither surface can drift from the other.
+
+**What was written.** Each export in a `run_draft` answer of a text format
+(CSV, JSON, Markdown, HTML and the other document formats) carries `body`, its
+first 2 KB, and `truncated`, true when the output holds more (#3169). The
+bodies of one answer are held to 8 KB together, so a later export may show less
+or nothing, with `truncated` true. A binary format, an Excel workbook, reports
+its shape alone. A file an export tool writes through `platform.call` is listed
+under `writes` with no body. A
+body is what the draft wrote as its caller: a form's sensitive field the script
+did not decrypt is the ciphertext it read, and a stored secret is the
+`{{secret:<name>}}` the script wrote, or the redaction an answer holds in its
+place. It is in the answer only: the recording, the audit row and the dict the
+script receives do not carry it.
 
 **Writing for real.** A pipeline whose next step reads what the last one
 created cannot be rehearsed without the create, so both surfaces take
@@ -1830,6 +1877,14 @@ loop fails it with cause `worker_lost` and an error naming the last holder:
 the worker executing this run stopped without reporting a result 3 times (last held by
 worker-7f3a91c2d4e5b608 until 2026-09-23T10:14:00Z); it is not run again, ...
 ```
+
+Failing to write a finished run's result is not a dead worker (#3177). A worker
+whose result write meets a database that is restarting, out of connections or
+dropping them writes it again, waiting 0.1s and up to 2s between tries and
+keeping the run's heartbeat and lease, until it is written or the lease runs out.
+The run ends once, at the attempt that did the work, with its outputs recorded
+once. A worker that has lost the run to another never writes, and a replica that
+is stopping stops trying in time to release the run for another.
 
 Until then the run never reads as plainly running. `get_run`, `runs`, the
 portal's run detail and `manage_script get` report its `liveness`
@@ -2894,9 +2949,71 @@ scripts:
     max_timeout_seconds: 300   # the most timeout_seconds may be; 1 to 300
 ```
 
+A statement on an application database runs under its connection's
+`statement_timeout` instead, which `timeout_seconds` only lowers; a request above
+it runs at the ceiling and its answer says `timeout_capped_by`
+([Application databases](../server/appdb.md#how-long-a-statement-may-run)).
+
 `manage_script help` reports `statement_default_timeout_seconds`,
 `statement_max_timeout_seconds` and `statement_max_timeout_key`, and
 `platform_info`'s `limits.query` reports `script_max_timeout_seconds`.
+
+### How large a tool result may be
+
+One tool call hands a script at most 8 MiB of result (#3166), counted as the
+JSON the script receives: the structured result, or the text of a tool that
+returns none. `manage_script help` reports it as `tool_result_max_bytes`. A
+result over it fails that call, with code `result_too_large` and an error naming
+the result's size and the limit; with `on_error = "return"` the envelope carries
+`result_bytes` and `tool_result_max_bytes`. The tool did run: only its answer is
+withheld, so a call that wrote something has written it.
+
+The size is checked before the result is sent, so the run's session stays open
+and the next call works. Ask for less at a time:
+
+```python
+def main():
+    """Reads large pages of text a few rows at a time."""
+    last = 0
+    for _ in range(100):
+        page = platform.query(
+            "SELECT id, body FROM docs.pages WHERE id > :last ORDER BY id LIMIT 10",
+            connection = "lake",
+            params = {"last": last},
+        )
+        if page["row_count"] == 0:
+            break
+        last = page["rows"][-1]["id"]
+        platform.export("pages", page["rows"], format = "jsonl", append = True)
+```
+
+A query on an application database is answered without a tool call. It is
+bounded by the connection's `max_rows`, by 32 MiB of JSON in a run and 8 MiB in
+a draft, and by the run's memory budget.
+
+### Marking a failed run as looked at
+
+Once you know why a run failed, record it on the run (#3170): **Mark as looked
+at** on the failed run in the portal, or
+
+```json
+{"command": "mark_looked_at", "run_id": "dpx_…", "note": "The statement timed out on the full table. Split it by warehouse."}
+```
+
+The note is required, plain text, at most 2000 characters. The script's owner
+and administrators may record one; anyone else is refused. The run keeps its
+status and its error, and gains who looked at it, when, and the note, which
+`get_run` and `runs` answer as `looked_at`, `looked_by` and `looked_note`.
+Everyone who can open the whole run reads the note, so leave out passwords and
+keys. Where a run is withheld from a reader (a watch's run, from an owner who is
+not an administrator), it shows who looked and when, and not the note. Marking a run again
+replaces all three.
+
+The script then stops counting as failing: it leaves the portal's failing count
+and filter, the `failing_automations` briefing and the streak its owner is mailed
+about. Its next failed run is a new failure, counted from one, and alerts as a
+first failure does. Marking an older run while a newer one has failed leaves the
+newer failure standing.
 
 ### The owner's email
 

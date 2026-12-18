@@ -78,6 +78,10 @@ type Record struct {
 	UndeclaredReferences []string `json:"undeclared_references,omitempty"`
 	// Sheets is an xlsx output's sheets and the data rows in each (#1849).
 	Sheets []tablexlsx.SheetShape `json:"sheets,omitempty"`
+	// Head is the start of a text output's body, kept only by a draft and
+	// shown only in its answer (#3169): it is left out of every stored form
+	// of the record and of the dict the script receives.
+	Head *Head `json:"-"`
 }
 
 // Value renders one export record as the dict the script receives. Where

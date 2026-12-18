@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/platform/connalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptincident"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -45,8 +46,8 @@ var kindLinks = map[string]string{
 	notification.KindAlert:                  notification.PortalLink(guardBase, "/admin/webhooks"),
 	notification.KindAccessRequest:          notification.PortalLink(guardBase, InboxWaitingRoute),
 	notification.KindAccessDecision:         notification.PortalLink(guardBase, "/collections/c1"),
-	notification.KindApprovalRequest:        ApprovalLink(guardBase, "apr_1"),
-	notification.KindApprovalDecision:       ApprovalLink(guardBase, "apr_1"),
+	notification.KindApprovalRequest:        approval.PortalLink(guardBase, "apr_1"),
+	notification.KindApprovalDecision:       approval.PortalLink(guardBase, "apr_1"),
 	notification.KindFeedbackReceived:       notification.PortalLink(guardBase, "/feedback#thread-th1"),
 	notification.KindVerificationExpiring:   guardBase + "/portal/assets/a1",
 	notification.KindAddressAdded:           "",

@@ -188,9 +188,11 @@ func (x *Tx) statement(ctx context.Context, s Statement, limit int, stop cancelO
 	observe(x.c.cfg.ConnectionName, err)
 	if err != nil {
 		x.failed(err)
-		return nil, x.c.failure(ctx, err)
+		return nil, x.c.bounded(ctx, err, s.TimeoutSeconds)
 	}
-	return x.result(set, limit), nil
+	res := x.result(set, limit)
+	res.TimeoutCappedBy = cappedBy(x.c.cfg, s.TimeoutSeconds)
+	return res, nil
 }
 
 // Batch runs statements in the transaction pipelined: sent together and
@@ -214,7 +216,7 @@ func (x *Tx) Batch(ctx context.Context, stmts []Statement) ([]*Result, error) {
 	observe(x.c.cfg.ConnectionName, err)
 	if err != nil {
 		x.failed(err)
-		return nil, x.c.failure(ctx, err)
+		return nil, x.c.bounded(ctx, err, 0)
 	}
 	out := make([]*Result, len(sets))
 	for i, set := range sets {
@@ -482,7 +484,7 @@ func (t *Toolkit) Batch(ctx context.Context, connection string, stmts []Statemen
 	})
 	observe(c.cfg.ConnectionName, err)
 	if err != nil {
-		return nil, c.failure(ctx, err)
+		return nil, c.bounded(ctx, err, 0)
 	}
 	sets, _ := out.([]rowSet)
 	results := make([]*Result, len(sets))

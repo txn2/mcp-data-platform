@@ -48,7 +48,7 @@ func (r *Renamer) Tool(ctx context.Context, req *mcp.CallToolRequest, actor Acto
 			}
 			return filed.ID, nil
 		},
-		Message: Message,
+		Message: Message, PortalURL: r.PortalURL,
 		Result: func(v any) *mcp.CallToolResult {
 			data, err := wirejson.Marshal(v)
 			if err != nil {

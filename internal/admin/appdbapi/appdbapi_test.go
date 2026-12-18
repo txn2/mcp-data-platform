@@ -55,6 +55,10 @@ func (*kit) Apply(_ context.Context, _ postgres.ApplyOptions, ms []postgres.Migr
 	return ms, nil
 }
 
+func (*kit) MaintainableTables(context.Context, string, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (k *kit) RunMaintenance(context.Context, string, string, time.Duration, time.Duration) error {
 	return k.maintErr
 }

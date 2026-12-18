@@ -69,7 +69,26 @@ func SanitizeParameters(params map[string]any) map[string]any {
 	}
 	s := sanitizer{secretValue: callSetsSecret(params), platformFeedback: isPlatformReport(params)}
 	out, _ := s.value(params).(map[string]any)
-	return withoutCopiedURLSecrets(out)
+	return withoutEndpointRequest(withoutCopiedURLSecrets(out))
+}
+
+// endpointRequestKeys are what manage_script's handler_call sends an endpoint
+// (#3171).
+var endpointRequestKeys = []string{"path", "query", "body"}
+
+// withoutEndpointRequest keeps a tool call to an endpoint to what the
+// endpoint's own audit row keeps of any request: its name, environment and
+// method, never its path, query or body, which may hold what a person sent.
+func withoutEndpointRequest(params map[string]any) map[string]any {
+	if params["command"] != "handler_call" {
+		return params
+	}
+	for _, k := range endpointRequestKeys {
+		if _, sent := params[k]; sent {
+			params[k] = redactedSentinel
+		}
+	}
+	return params
 }
 
 // platformReportKeys are the free-text fields only a platform report takes.

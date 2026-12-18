@@ -31,6 +31,26 @@ function renderViewer(conn: EffectiveConnection) {
   );
 }
 
+// Only an application database runs statements under these limits (#3165).
+describe("ConnectionViewer statement limits", () => {
+  const limits = {
+    statement_timeout_seconds: 30,
+    statement_timeout_source: "default",
+    max_rows: 1000,
+    max_rows_source: "default",
+  } as const;
+
+  it("shows them on an application database", () => {
+    renderViewer(connection({ kind: "appdb", name: "orders", ...limits }));
+    expect(screen.getByRole("heading", { name: "Statement limits" })).toBeInTheDocument();
+  });
+
+  it("has none on another kind", () => {
+    renderViewer(connection());
+    expect(screen.queryByRole("heading", { name: "Statement limits" })).not.toBeInTheDocument();
+  });
+});
+
 describe("ConnectionViewer edit and delete affordances", () => {
   // The API refuses both writes for a connection the configuration file
   // declares: a delete takes it out of every live toolkit until each replica

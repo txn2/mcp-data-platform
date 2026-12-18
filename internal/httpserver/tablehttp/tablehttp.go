@@ -166,12 +166,16 @@ type registrationView struct {
 	// the registration that made the correction: it describes what happened
 	// just now, not a property of the record.
 	Repaired string `json:"repaired,omitempty"`
-	// Converted means the table reads a Parquet copy of the CSV (#3147).
+	// Converted means the table reads a Parquet copy of the file (#3147,
+	// #3173), and ConvertedBecause says why, with names and types in
+	// backquotes: the CSV is compressed, too large or given types, or the
+	// file stores unsigned integers, which its columns' stored_as names.
 	// Conversion says where a conversion of it stands: how far a running one
 	// has read and when the table is there, or why the last one failed; the
 	// record's state, read_bytes and total_bytes say the same as fields.
-	Converted  bool   `json:"converted"`
-	Conversion string `json:"conversion,omitempty"`
+	Converted        bool   `json:"converted"`
+	ConvertedBecause string `json:"converted_because,omitempty"`
+	Conversion       string `json:"conversion,omitempty"`
 	// Warnings is what a register noticed and did not refuse, such as a first
 	// line that reads like a row (#3146).
 	Warnings []string `json:"warnings,omitempty"`
@@ -180,12 +184,13 @@ type registrationView struct {
 func viewOf(reg tableregister.Registration, src tableregister.Source) registrationView {
 	now := time.Now()
 	view := registrationView{
-		Registration: reg,
-		QueryTable:   reg.QualifiedName(),
-		SampleSQL:    tableregister.SampleJoinSQL(reg),
-		Stale:        reg.IsStale(src.Bucket, src.HeadKey),
-		Converted:    reg.ConvertedKey != "",
-		Conversion:   reg.Sentence(now),
+		Registration:     reg,
+		QueryTable:       reg.QualifiedName(),
+		SampleSQL:        tableregister.SampleJoinSQL(reg),
+		Stale:            reg.IsStale(src.Bucket, src.HeadKey),
+		Converted:        reg.ConvertedKey != "",
+		ConvertedBecause: reg.ConvertedBecause(src.HeadKey),
+		Conversion:       reg.Sentence(now),
 	}
 	// A conversion a stopped replica was running reads as failed.
 	view.Registration.Conversion = reg.Now(now)
@@ -303,7 +308,7 @@ func (h *Handler) listResourceTables(w http.ResponseWriter, r *http.Request) {
 // @Param        id    path  string           true  "Managed resource ID"
 // @Param        body  body  registerRequest  true  "Connection to register on, and the optional table name, repair and follow choices"
 // @Success      201  {object}  registrationView
-// @Success      202  {object}  registrationView  "a CSV converted to Parquet: the registration, in state converting, before its table exists"
+// @Success      202  {object}  registrationView  "a file converted to Parquet: the registration, in state converting, before its table exists"
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -367,7 +372,7 @@ func (h *Handler) listAssetTables(w http.ResponseWriter, r *http.Request) {
 // @Param        id    path  string           true  "Portal asset ID"
 // @Param        body  body  registerRequest  true  "Connection to register on, and the optional table name, repair and follow choices"
 // @Success      201  {object}  registrationView
-// @Success      202  {object}  registrationView  "a CSV converted to Parquet: the registration, in state converting, before its table exists"
+// @Success      202  {object}  registrationView  "a file converted to Parquet: the registration, in state converting, before its table exists"
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail

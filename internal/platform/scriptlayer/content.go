@@ -2,7 +2,6 @@ package scriptlayer
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -10,6 +9,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfmt"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/versionview"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch/patchmcp"
@@ -95,9 +97,10 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 	report := textpatch.PatchFields(res, input.Verbose)
 	if input.DryRun {
 		maps.Copy(report, identity(existing))
-		report["dry_run"] = true
-		report["message"] = "Dry run: no version was created."
-		return jsonResult(report)
+		after := *existing
+		applyFields(&after, input)
+		after.Source = res.Body
+		return h.dryRunPatch(ctx, existing, &after, input, report)
 	}
 	before := *existing
 	gated, errResult := h.gateSource(ctx, existing, res.Body, "the patch", input)
@@ -121,10 +124,22 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 	return h.persist(ctx, &before, existing, report)
 }
 
+// dryRunPatch answers a dry run of a patch that would leave after: the edits'
+// report, and what a save of it would say (#3168). It saves nothing and leaves
+// the pending change as it was. existing is nil for a pending create.
+func (h *Handle) dryRunPatch(
+	ctx context.Context, existing, after *script.Script, input manageScriptInput, report map[string]any,
+) (*mcp.CallToolResult, any, error) {
+	drafted.WouldSave(report, after, func() scriptsave.Result {
+		return h.gate.Check(ctx, h.saveRequest(ctx, existing, after.Name, after.Source, input))
+	})
+	return jsonResult(report)
+}
+
 // patched is a patch's result: its edits to the caller's pending change of the
-// script (#2919), or to the saved source when there is none. Agreement to a
-// pending change is to the source the gate described, so one the edits change
-// drops it. The refused patch sent again is the pending change itself.
+// script (#2919), or to the saved source when there is none. The refused
+// patch sent again is the pending change itself. Agreement sent with it is to
+// the source this call gates, whatever was pending before (#3167).
 func (h *Handle) patched(ctx context.Context, sc *script.Script, input *manageScriptInput) (textpatch.Result, *mcp.CallToolResult, error) {
 	opts := textpatch.Options{Syntax: scriptSyntax}
 	p, errResult := h.resume(ctx, sc, input)
@@ -148,7 +163,6 @@ func (h *Handle) patched(ctx context.Context, sc *script.Script, input *manageSc
 			res, err = textpatch.Apply(p.Source, input.Edits, opts)
 		}
 	}
-	input.UserAgreed = input.UserAgreed && p.Agreed(res.Body)
 	return res, nil, err //nolint:wrapcheck // patchmcp reads it by type
 }
 
@@ -171,15 +185,15 @@ func (h *Handle) handleDiff(ctx context.Context, input manageScriptInput) (*mcp.
 		slog.ErrorContext(ctx, "failed to list script versions", fieldName, sc.Name, logKeyError, err)
 		return errorResult("failed to read the version history"), nil, nil
 	}
-	from, to, err := resolveDiffVersions(history, sc, input)
+	from, to, err := versionview.Between(sc.Version, input.FromVersion, input.ToVersion)
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
-	oldBody, err := versionSource(ctx, versions, history, sc, from)
+	oldBody, err := versionview.Source(ctx, versions, history, sc, from)
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
-	newBody, err := versionSource(ctx, versions, history, sc, to)
+	newBody, err := versionview.Source(ctx, versions, history, sc, to)
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
@@ -188,45 +202,6 @@ func (h *Handle) handleDiff(ctx context.Context, input manageScriptInput) (*mcp.
 		textpatch.FieldDiff: shortened(textpatch.UnifiedDiffLabeled(
 			oldBody, newBody, fmt.Sprintf("v%d", from), fmt.Sprintf("v%d", to), 0), input),
 	})
-}
-
-// resolveDiffVersions picks the two versions a diff compares.
-func resolveDiffVersions(history []script.Version, sc *script.Script, input manageScriptInput) (from, to int, err error) {
-	from, to = input.FromVersion, input.ToVersion
-	if to <= 0 {
-		to = sc.Version
-	}
-	if from <= 0 {
-		from = sc.Version
-		if from == to {
-			from = to - 1
-		}
-	}
-	if from < 1 || to < 1 {
-		return 0, 0, errors.New("this script has no earlier version to compare against")
-	}
-	return from, to, nil
-}
-
-// versionSource returns one version's source, preferring the already-listed
-// history and falling back to the live row for the version it carries.
-func versionSource(ctx context.Context, versions script.VersionStore, history []script.Version, sc *script.Script, version int) (string, error) {
-	for _, v := range history {
-		if v.Version == version {
-			return v.Source, nil
-		}
-	}
-	v, err := versions.GetVersion(ctx, sc.ID, version)
-	if err != nil {
-		return "", fmt.Errorf("failed to read version %d", version)
-	}
-	if v == nil {
-		if version == sc.Version {
-			return sc.Source, nil
-		}
-		return "", fmt.Errorf("version %d not found", version)
-	}
-	return v.Source, nil
 }
 
 // handleVersions returns the script's version history: who wrote each version
@@ -259,33 +234,12 @@ func (h *Handle) handleVersions(ctx context.Context, input manageScriptInput) (*
 	withRoles := h.ownsOrAdmin(ctx, sc)
 	entries := make([]map[string]any, 0, len(history))
 	for i := range history {
-		entries = append(entries, versionFields(&history[i], withRoles))
+		entries = append(entries, versionview.Fields(&history[i], withRoles))
 	}
 	return jsonResult(map[string]any{
 		fieldName: sc.Name, fieldOwner: sc.OwnerEmail,
 		"versions": entries, fieldCount: len(entries),
 	})
-}
-
-// versionFields renders one version for a history response: what was saved,
-// who saved it, and, when withRoles, the authority they held at that save.
-func versionFields(v *script.Version, withRoles bool) map[string]any {
-	fields := map[string]any{
-		fieldVersion: v.Version, "author": v.Author,
-		fieldStatus: v.Status, "created_at": v.CreatedAt.UTC(),
-		"display_name": v.DisplayName, "description": v.Description,
-		fieldCategory: v.Category, fieldTags: orEmpty(v.Tags),
-	}
-	if withRoles {
-		fields["author_roles"] = orEmpty(v.AuthorRoles)
-	}
-	// What the version does differently, as the person it runs for agreed to
-	// it (#1942).
-	if v.ChangeSummary != "" {
-		fields["change_summary"], fields["change_agreed_by"] = v.ChangeSummary, v.ChangeAgreedBy
-		fields["change_agreed_at"] = v.ChangeAgreedAt
-	}
-	return fields
 }
 
 // shortened is a diff with its long changed lines cut to the span that

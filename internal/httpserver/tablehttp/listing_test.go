@@ -361,3 +361,61 @@ func TestGetOne_ForAnAdministratorReachesEveryConnection(t *testing.T) {
 	assert.Equal(t, "reg_shut", got.ID)
 	assert.True(t, got.CanUnregister, "an administrator may drop any registration")
 }
+
+// TestListing_CarriesWhereAConversionStands: the listing and one table's route
+// say of a conversion what the file's own route says (#3176), while it runs,
+// when it stopped reporting, when it failed and when it is done.
+func TestListing_CarriesWhereAConversionStands(t *testing.T) {
+	copyKey := "artifacts/u1/asset_1/_tables/reg_1/data.parquet"
+	row := func(c tableregister.Conversion, cols ...tableregister.Column) tableregister.Registration {
+		reg := listedRow("reg_1", "scratch", tableregister.KindAsset, "asset_1", currentLocation+"_tables/reg_1/")
+		reg.Columns, reg.ConvertedKey, reg.Format, reg.Conversion = cols, copyKey, tableregister.FormatParquet, c
+		return reg
+	}
+	count := tableregister.Column{Name: "count", Type: "BIGINT", StoredAs: "UINT32"}
+	for name, tt := range map[string]struct {
+		reg        tableregister.Registration
+		state      string
+		conversion string
+		sample     bool
+	}{
+		"converting": {
+			row(tableregister.Conversion{State: tableregister.StateConverting, ReadBytes: 38, TotalBytes: 100, At: time.Now()}),
+			tableregister.StateConverting, "38%", false,
+		},
+		"silent for longer than a conversion reports": {
+			row(tableregister.Conversion{State: tableregister.StateConverting, ReadBytes: 38, TotalBytes: 100, At: time.Now().Add(-time.Hour)}),
+			tableregister.StateFailed, "stopped before it finished", false,
+		},
+		"failed": {
+			row(tableregister.Conversion{State: tableregister.StateFailed, Error: "line 4: not a number", TotalBytes: 100}),
+			tableregister.StateFailed, "line 4: not a number", false,
+		},
+		"done": {row(tableregister.Conversion{}, count), "", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			seed(t, h, tt.reg)
+
+			var one scratchTableView
+			res := h.do(http.MethodGet, "/api/v1/tables/reg_1", "")
+			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &one))
+			page := listing(t, h, "")
+			require.Len(t, page.Data, 1)
+
+			file := viewOf(tt.reg, tableregister.Source{Bucket: "portal-assets", HeadKey: "artifacts/u1/asset_1/content.csv"})
+			for _, got := range []scratchTableView{one, page.Data[0]} {
+				assert.True(t, got.Converted)
+				assert.Equal(t, tt.state, got.State)
+				assert.Equal(t, tt.reg.ReadBytes, got.ReadBytes)
+				assert.Equal(t, tt.reg.TotalBytes, got.TotalBytes)
+				assert.Contains(t, got.Conversion, tt.conversion)
+				assert.Equal(t, tt.sample, got.SampleSQL != "", "a sample only once there is a table")
+				assert.Equal(t, file.Conversion, got.Conversion, "as the file's own route says")
+				assert.Equal(t, file.ConvertedBecause, got.ConvertedBecause)
+				assert.NotEmpty(t, got.ConvertedBecause)
+			}
+		})
+	}
+}

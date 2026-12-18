@@ -24,7 +24,7 @@ a refusal.
 flowchart LR
   C["create / update<br/>parsed on save"] --> V["validate<br/>reports what it would reach<br/>executes nothing"]
   V --> D["run_draft<br/>executes as YOU<br/>writes nothing unless you ask"]
-  D -- "edit and send source again" --> V
+  D -- "send edits" --> V
   D --> S["save the version"]
   S --> R["run_script or a schedule<br/>runs as script:name<br/>with your roles at the save"]
 ```
@@ -50,10 +50,15 @@ flowchart LR
    can take the table, in a draft as in a run, and writes nothing when it
    cannot; the refusal names the connections that can.
 
-Steps 2 and 3 act on the `source` you send with the call, and on the saved
-version when you send none. That is what makes them a loop: a save is
-immediately the version `run_script` executes and a schedule fires, so sending
-the edit is how you try a change without making it live.
+Steps 2 and 3, and `command=test`, act on the `source` you send with the call,
+else on your pending change to the script, else on the saved version. They also
+take `edits`, as `patch` does: the edits are made to your pending change, or to
+the saved source when you have none, and kept as your pending change, so one
+round sends the function you changed and not the script. That is what makes them
+a loop: a save is immediately the version `run_script` executes and a schedule
+fires, so sending the edit is how you try a change without making it live.
+`command=patch dry_run=true` says what a save would: the tests, and what the
+new version does differently. A draft shows the first 2 KB of each text export.
 4. Once saved, `run_script` executes the latest saved version — on demand, or
    started by one of the script's handlers — as the script's own principal,
    presenting the roles you held at the save. A script that belongs to a
@@ -135,6 +140,11 @@ A script that wants to decide for itself passes `on_error = "return"` to
 back as `{"error": {...}}` (code, category, retryable, message, and Trino's own
 error type, name and SQLSTATE) instead of the run ending. A test reaches that
 branch with `testing.answer(tool, args, error = {...})`.
+
+Once you know why a run failed, record it: `manage_script mark_looked_at` with
+its `run_id` and a `note` of what you found, readable by everyone who can open
+the run, so never a password or key. Only who may change the script may. The
+script stops counting as failing, and its next failed run is a new failure.
 
 ## The mistakes that cost a round trip
 
@@ -429,6 +439,12 @@ keeps running meanwhile. Their runs are administrators' only. `handler_test`
 shows what each handler on a connection would make of a call without making it.
 The built-in `policy-rate-limit` and `policy-business-hours` examples are worked
 policies.
+
+`handler_call` sends an endpoint one request as you (`endpoint`, `environment`,
+`method`, `path`, `query`, `body`) and returns its status, headers and body. Its
+writes are kept, and the endpoint checks you as it checks anyone: callers, rate
+limits and bot check. An endpoint whose `auth_mode` is `application` is refused,
+since its callers are the application's own users.
 
 A script may hold several handlers of each kind, at most 20 of a kind: two
 schedules fire on two cadences, and one script may run for several sources.

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,8 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/txn2/mcp-data-platform/internal/sqltables"
 )
 
 // Column is one result column: its name and the type PostgreSQL gave it.
@@ -58,73 +55,6 @@ func effectiveTimeout(cfg Config, seconds int) time.Duration {
 	return cfg.StatementTimeout
 }
 
-// transactionControl are the leading keywords of a statement that begins,
-// ends or splits a transaction. The tools hold the transaction themselves, so
-// such a statement would commit part of a statements list or end the READ ONLY
-// transaction a query runs in.
-var transactionControl = map[string]bool{
-	"begin": true, "start": true, "commit": true, "end": true, "rollback": true, "abort": true,
-	"savepoint": true, "release": true, "prepare": true,
-}
-
-// sessionControl are the leading keywords of a statement that changes what
-// the platform keeps on a pooled connection: its prepared statements, which
-// the statement cache owns (stmtcache.go).
-var sessionControl = map[string]bool{"deallocate": true, "discard": true}
-
-// refuseTransactionControl refuses a statement whose first word is one of
-// transactionControl or sessionControl, works a savepoint, or is COPY (#2453):
-// COPY FROM PROGRAM runs a program on the server for a user allowed to, and
-// copy_in and copy_out are how rows are copied.
-func refuseTransactionControl(sql string) error {
-	word := sqltables.StatementKind(sql)
-	if word == sqltables.KindOther {
-		word = pglex.FirstWord(sql)
-	}
-	if word == "copy" {
-		return errors.New("a COPY statement is not run: copy rows with platform.copy_in and platform.copy_out, which " +
-			"keep their values bound and reach no file or program on the database server")
-	}
-	if savepointControl(word, sql) {
-		return fmt.Errorf("a %s statement is not run: the platform names and closes savepoints; run the "+
-			"statements in tx.savepoint(fn), which rolls back only fn's work when it fails", savepointWords(word))
-	}
-	if transactionControl[word] {
-		return fmt.Errorf("a %s statement is not run: the platform holds the transaction; use "+
-			"platform.transaction to run statements that commit together", strings.ToUpper(word))
-	}
-	if sessionControl[word] {
-		return fmt.Errorf("a %s statement is not run: the platform resets each connection's session "+
-			"when a call releases it", strings.ToUpper(word))
-	}
-	return nil
-}
-
-// savepointControl reports whether a statement starting with word works a
-// savepoint: SAVEPOINT, RELEASE, or ROLLBACK TO (#2452).
-func savepointControl(word, sql string) bool {
-	switch word {
-	case "savepoint", "release":
-		return true
-	case "rollback":
-		rest := strings.Fields(strings.ToLower(sql))
-		for i, w := range rest {
-			if w == "to" && i > 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// savepointWords names the statement a savepoint refusal is about.
-func savepointWords(word string) string {
-	if word == "rollback" {
-		return "ROLLBACK TO"
-	}
-	return strings.ToUpper(word)
-}
-
 // beginSQL begins a transaction in opts' mode with every statement of it
 // bounded by timeout and, when idle is set, the session's idle time bounded
 // by idle: one simple-protocol round trip in place of three. SET LOCAL makes
@@ -157,7 +87,7 @@ func beginSQL(opts pgx.TxOptions, timeout, idle time.Duration) string {
 // its own type. The extended protocol carries exactly one statement: a string
 // holding two is refused by the server.
 func (c *conn) runStatement(ctx context.Context, tx pgx.Tx, stmt boundStatement, limit int, stop cancelOnCap) (rowSet, error) {
-	if err := refuseTransactionControl(stmt.sql); err != nil {
+	if err := pglex.RefuseControl(stmt.sql); err != nil {
 		return rowSet{}, refuse(err)
 	}
 	sd, err := c.describe(ctx, tx, stmt.sql)

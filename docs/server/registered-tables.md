@@ -257,7 +257,7 @@ registration and shown as `format` wherever the registration is listed.
 | Column types | Every column `VARCHAR` | Inferred from every record (below) | The file's own (below) |
 | A line break inside a value | Refused unless `repair` is set, and repair joins the value's lines with single spaces | Carried exactly | Carried exactly |
 | A null | Reads back as an empty string | Reads back as NULL | Reads back as NULL |
-| What is read to register it | The whole file, within the read cap; past it, or gzipped, the file is converted (below) | The whole file, within the read cap | The footer only, by range, at any size |
+| What is read to register it | The whole file, within the read cap; past it, or gzipped, the file is converted (below) | The whole file, within the read cap | The footer only, by range, at any size; one storing unsigned 32- or 64-bit integers is then converted (below) |
 | Correction (`repair`) | Offered for the defects listed below | Never; a defect is refused by line number. `repair` is accepted and does nothing | Never; nothing to correct. `repair` is accepted and does nothing |
 
 JSON lines and Parquet are the formats for values that must come back exactly:
@@ -313,6 +313,13 @@ registration's `state: converting`, the file's `total_bytes`, and a
 person can leave the page. When it finishes the table reads the copy, the
 registration answers `converted: true` and the `rows` it wrote, and the portal
 says *Read from a Parquet copy, rebuilt with each new version of the file.*
+`converted_because` is the reason in a sentence: the CSV is compressed, too
+large to read directly or given types, or a Parquet file
+[stores unsigned integers](#unsigned-integers). The table's own page under
+**Scratch Tables** shows it, and the listing there tags a table whose conversion
+is running, with its percentage, or failed. `GET /api/v1/tables` and
+`GET /api/v1/tables/{regID}` answer the same conversion fields as the file's own
+route, and no `sample_sql` until the table exists (#3176).
 
 - A conversion runs for at most 6 hours, and a replica runs at most 2 at once.
 - Registering the same file again cancels the conversion in flight and starts
@@ -408,17 +415,42 @@ A file written with only the older converted-type annotations (`UTF8`,
 `TIME`, `UUID`, `FLOAT16`, `INTERVAL`, a plain `FIXED_LEN_BYTE_ARRAY`, a
 repeated field outside a `LIST` or `MAP`, a `DECIMAL` wider than 38 digits - is
 refused naming the column and its Parquet type, and no table is created: there
-is no partial registration. So is an unsigned 32- or 64-bit integer, which has
-no declaration that reads back exactly: a `UINT32` of 4294967295 declared
-`BIGINT` reads as -1, because the reader takes the physical `INT32` as signed
-whatever the column says, and a `UINT64` declared `DECIMAL(20,0)`, the only
-type wide enough, is refused by the connector. So are two columns one apart by case (`Id` and
+is no partial registration. So are two columns one apart by case (`Id` and
 `id`), because the reader matches a Parquet column by name without regard to
 case, and a field inside a group whose name the metastore cannot store (see
 [JSON lines](#json-lines)). A timestamp is read at the catalog's precision,
 which is why the catalog sets `hive.timestamp-precision=MICROSECONDS` (see
 [Scratch Catalog](scratch-catalog.md)); a nanosecond timestamp reads back at
 microseconds.
+
+#### Unsigned integers
+
+An unsigned 32- or 64-bit integer has no declaration that reads back exactly
+from the file itself: a `UINT32` of 4294967295 declared `BIGINT` reads as -1,
+because the reader takes the physical `INT32` as signed whatever the column
+says, and a `UINT64` declared `DECIMAL(20,0)`, the only type wide enough, is
+refused by the connector. A file that stores one, at the top level or inside a
+list, map or group, is registered through a converted copy instead (#3173),
+written the way [a large CSV's](#a-large-or-gzipped-csv) is: in the background,
+into `_tables/<registration id>/data.parquet` beside the file, and made again for
+each new version the table follows.
+
+| The file stores | The copy holds | Declared as |
+|---|---|---|
+| `UINT32` | a signed 64-bit integer | `BIGINT` |
+| `UINT64` | a 20-digit decimal | `DECIMAL(20,0)` |
+
+Every other column is copied byte for byte, so its values, nulls and compression
+are the file's. Each widened column carries `stored_as`, what the file stores it
+as. A file with no such column is read where it is, with no copy, and a
+following table goes back to that when a new version has none.
+
+The conversion reads a file of at most `max_upload_bytes`, and at most that many
+bytes of its unsigned columns, decompressed; a page of one of those columns may
+hold 32 MB. A file past either, or one whose pages are not what its footer says,
+fails with the reason and leaves no copy behind.
+
+#### A new version of a Parquet file
 
 When a new version of a following Parquet file arrives, its footer is read
 again and the table is declared again from it. An added, removed or retyped

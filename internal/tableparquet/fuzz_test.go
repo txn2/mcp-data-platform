@@ -19,7 +19,7 @@ func FuzzColumns(f *testing.F) {
 	f.Add(seed)
 	f.Add([]byte("PAR1PAR1"))
 	f.Add([]byte{})
-	got, err := Columns(bytes.NewReader(seed), int64(len(seed)))
+	got, _, err := Columns(bytes.NewReader(seed), int64(len(seed)))
 	if err != nil || len(got) != 2 || got[0].Name != "id" || got[1].Name != "name" {
 		f.Fatalf("the writer's own file reads back %v, %v", got, err)
 	}
@@ -27,6 +27,6 @@ func FuzzColumns(f *testing.F) {
 		if len(b) > 1<<16 {
 			return
 		}
-		_, _ = Columns(bytes.NewReader(b), int64(len(b)))
+		_, _, _ = Columns(bytes.NewReader(b), int64(len(b)))
 	})
 }

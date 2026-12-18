@@ -80,3 +80,21 @@ func TestOwnerAndExplain(t *testing.T) {
 		t.Errorf("Explain = %q; want %q", got, want)
 	}
 }
+
+func TestStoppedAtCeiling(t *testing.T) {
+	const most = 10 * time.Minute
+	for _, tc := range []struct {
+		ceiling time.Duration
+		asked   int
+		want    string
+	}{
+		{30 * time.Second, 600, "Stopped at 30 seconds, the longest a statement may run on orders. The script asked for 600 seconds. An administrator can raise Statement timeout (statement_timeout) on the connection, up to 10 minutes."},
+		{time.Minute, 0, "Stopped at 1 minute, the longest a statement may run on orders. An administrator can raise Statement timeout (statement_timeout) on the connection, up to 10 minutes."},
+		{1500 * time.Millisecond, 0, "Stopped at 2 seconds, the longest a statement may run on orders. An administrator can raise Statement timeout (statement_timeout) on the connection, up to 10 minutes."},
+		{most, 0, "Stopped at 10 minutes, the longest a statement may run on orders. No connection allows longer, so the statement must do less."},
+	} {
+		if got := StoppedAtCeiling("orders", tc.ceiling, most, tc.asked); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}

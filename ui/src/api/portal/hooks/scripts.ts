@@ -68,6 +68,12 @@ export interface ScriptRun {
   // liveness is what a running run's worker is doing (#1860): executing, or
   // gone -- stopped reporting while its lease still runs, or past its lease.
   liveness?: ScriptRunLiveness;
+  // looked_at and looked_by are when somebody looked at this failed run and
+  // who (#3170): the script no longer counts as failing for it. looked_note is
+  // what they found, left out for a reader the run is withheld from.
+  looked_at?: string;
+  looked_by?: string;
+  looked_note?: string;
 }
 
 // ScriptRunCause is why a failed run failed.
@@ -329,6 +335,7 @@ export {
   hasRunInFlight,
   isRunInFlight,
   useCancelScriptRun,
+  useMarkRunLookedAt,
   useScriptLiveRuns,
   useScriptRun,
   useScriptRuns,

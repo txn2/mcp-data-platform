@@ -1,7 +1,6 @@
 package scriptlayer
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
-	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
@@ -206,60 +204,15 @@ func (h *Handle) awaitRun(ctx context.Context, sc *script.Script, run *script.Ru
 		slog.WarnContext(ctx, "failed to read a script run while waiting", "run_id", run.ID, logKeyError, err)
 	}
 	if finished {
-		return runResult(sc, current)
+		return runview.Result(sc, current)
 	}
 	return pendingResult(sc, current, budget)
-}
-
-// runResult renders a finished run.
-func runResult(sc *script.Script, run *script.Run) map[string]any {
-	out := runSummary(sc, run)
-	out["log"] = run.Log
-	out["log_truncated"] = run.LogTruncated
-	// The state read is an input of the run exactly as params are, and what
-	// it saved is part of what it did (#1537): a run explains itself from its
-	// own row, including the revision it read and the one it wrote.
-	out["state_revision"] = run.StateRevision
-	out["state_read"] = orEmptyParams(run.StateRead)
-	if run.StateWritten != nil {
-		out["state_written"] = run.StateWritten
-		out["state_revision_written"] = run.StateRevisionWritten
-		if run.StateCheckpoint {
-			// The state saved is the run's last checkpoint (#2003): what it
-			// got through before it failed, was halted, or finished without a
-			// save_state.
-			out["state_checkpoint"] = true
-		}
-	}
-	// The value the run handed back with platform.result (#1845), which is
-	// what a caller running a script for an answer came for.
-	if run.Result != nil {
-		out["result"] = run.Result
-	}
-	out["metrics"] = run.Metrics
-	switch run.Status {
-	case script.RunStatusFailed:
-		// Why it failed decides whether running it again helps (#1859).
-		cause := cmp.Or(run.Cause, runstate.CauseScript)
-		out["error"] = run.Error
-		out["cause"] = cause
-		out["retryable"] = runstate.CauseRetryable(cause)
-		out["message"] = runview.FailureMessages[cause]
-	case script.RunStatusRunning:
-		if msg := runview.Liveness(run, time.Now()); msg != "" {
-			out["message"] = msg
-		}
-	case script.RunStatusCanceled:
-		out["error"] = run.Error
-		out["message"] = "The run was canceled. The outputs it wrote before it stopped are listed and stand."
-	}
-	return out
 }
 
 // pendingResult renders a run that outlived the caller's wait, or one the
 // caller asked not to wait for at all.
 func pendingResult(sc *script.Script, run *script.Run, budget time.Duration) map[string]any {
-	out := runSummary(sc, run)
+	out := runview.Summary(sc, run)
 	if budget <= 0 {
 		out["message"] = fmt.Sprintf(
 			"The run is queued and executes in the background. Read it with manage_script command=get_run run_id=%s.", run.ID)
@@ -269,80 +222,6 @@ func pendingResult(sc *script.Script, run *script.Run, budget time.Duration) map
 		"The run is still going after %s and continues in the background. Read it with manage_script command=get_run run_id=%s.",
 		budget, run.ID)
 	return out
-}
-
-// runSummary is the shared shape of every run a tool reports, so the answer to
-// "run it" and the answer to "what happened" describe a run the same way.
-func runSummary(sc *script.Script, run *script.Run) map[string]any {
-	out := map[string]any{
-		fieldName:    sc.Name,
-		fieldOwner:   sc.OwnerEmail,
-		"run_id":     run.ID,
-		fieldStatus:  run.Status,
-		fieldVersion: run.Version,
-		"trigger":    run.Trigger,
-		"attempt":    run.Attempt,
-		"queries":    run.Metrics.Queries,
-		"outputs":    orEmptyOutputs(run.Outputs),
-	}
-	if run.EventID != "" { // the event an event run was enqueued for (#2332)
-		out["event_source"], out["event_id"] = run.EventSource, run.EventID
-	}
-	if run.StartedAt != nil {
-		out["started_at"] = run.StartedAt.UTC()
-	}
-	if run.FinishedAt != nil {
-		out["finished_at"] = run.FinishedAt.UTC()
-		out["duration_ms"] = run.Metrics.DurationMS
-	}
-	// The statement that ran longest against its timeout (#2073), so an owner
-	// sees one approaching its limit before a run fails on it.
-	if run.Metrics.SlowestStatement != nil {
-		out["slowest_statement"] = run.Metrics.SlowestStatement
-	}
-	// The latest platform.progress report (#1847): on a running run it is
-	// how far the run has got, on a finished one the last thing it said.
-	if run.Progress != nil {
-		out["progress"] = run.Progress
-	}
-	if run.CancelRequestedAt != nil && !run.Terminal() {
-		out["cancel_requested_by"] = run.CancelRequestedBy
-	}
-	// Why a fire produced nothing (#1986): the open run it waited on, what
-	// started that run and since when; or why an event was not run (#2332).
-	// The listing carries it so a reader of the history learns it without
-	// opening each skip.
-	if (run.Status == script.RunStatusSkippedOverlap || run.Status == runstate.StatusSkippedBacklog) && run.Error != "" {
-		out["reason"] = run.Error
-	}
-	holderFields(out, run)
-	return out
-}
-
-// holderFields adds who holds a run and how each earlier attempt ended
-// (#1860), so an orphaned or looping run is visible without the run table.
-func holderFields(out map[string]any, run *script.Run) {
-	out["reclaims"] = run.Reclaims
-	if len(run.Attempts) > 0 {
-		out["attempts"] = run.Attempts
-	}
-	if run.Status != script.RunStatusRunning {
-		return
-	}
-	out["liveness"] = run.Liveness(time.Now())
-	out["locked_by"] = run.LockedBy
-	out["locked_until"] = run.LockedUntil
-	out["heartbeat_at"] = run.HeartbeatAt
-	out["claimed_at"] = run.ClaimedAt
-}
-
-// orEmptyOutputs normalizes a nil output slice so a response carries a list
-// rather than null.
-func orEmptyOutputs(outputs []script.RunOutput) []script.RunOutput {
-	if outputs == nil {
-		return []script.RunOutput{}
-	}
-	return outputs
 }
 
 // runScriptDescription is the tool description an agent reads.

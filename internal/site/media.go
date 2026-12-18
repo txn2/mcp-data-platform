@@ -59,9 +59,61 @@ type ContentStatus struct {
 	Failures   []ContentFailure `json:"failures"`
 }
 
-// HasContent reports whether any folder the site serves is content.
-func (s *Site) HasContent() bool {
-	return slices.ContainsFunc(s.Media, func(m Mount) bool { return m.Content })
+// EnvironmentFolder is the folder an environment serves at one of its site's
+// prefixes (#3162): its own, or the site's.
+type EnvironmentFolder struct {
+	Prefix  string `json:"prefix" example:"/content/"`
+	Scope   string `json:"scope" example:"global"`
+	ScopeID string `json:"scope_id,omitempty"`
+	Folder  string `json:"folder" example:"news/live"`
+	// Content is whether the folder's records are pages of the environment.
+	Content bool `json:"content" example:"true"`
+	// Own is true for a folder the environment serves in place of the site's.
+	Own bool `json:"own" example:"false"`
+}
+
+// FolderChange changes the folder an environment serves at a prefix of its
+// site (#2956). With Folder it serves that one; with Content alone, the folder
+// it serves now as pages or as files (#3162); with neither, the site's again.
+type FolderChange struct {
+	Prefix  string `json:"prefix" example:"/content/"`
+	Scope   string `json:"scope,omitempty" example:"global"`
+	ScopeID string `json:"scope_id,omitempty"`
+	Folder  string `json:"folder,omitempty" example:"news/live"`
+	// Content is whether the folder's records are pages; left out, it stays
+	// what it is at the prefix.
+	Content *bool `json:"content,omitempty"`
+}
+
+// Mount is the change as a folder the whole site serves, whose records are
+// pages only when it says so.
+func (c FolderChange) Mount() Mount {
+	return Mount{Prefix: c.Prefix, Scope: c.Scope, ScopeID: c.ScopeID, Folder: c.Folder, Content: c.Content != nil && *c.Content}
+}
+
+// FoldersOf is the folder the environment env serves at each of the site's
+// prefixes: its own where it has one, the site's otherwise.
+func (s *Site) FoldersOf(env string) []EnvironmentFolder {
+	var own []Mount
+	if e := s.Environment(env); e != nil {
+		own = e.Media
+	}
+	out := make([]EnvironmentFolder, 0, len(s.Media))
+	for _, m := range s.Media {
+		i := slices.IndexFunc(own, func(o Mount) bool { return o.Prefix == m.Prefix })
+		if i >= 0 {
+			m = own[i]
+		}
+		out = append(out, EnvironmentFolder{
+			Prefix: m.Prefix, Scope: m.Scope, ScopeID: m.ScopeID, Folder: m.Folder, Content: m.Content, Own: i >= 0,
+		})
+	}
+	return out
+}
+
+// HasContent reports whether any folder the environment env serves is content.
+func (s *Site) HasContent(env string) bool {
+	return slices.ContainsFunc(s.FoldersOf(env), func(f EnvironmentFolder) bool { return f.Content })
 }
 
 // EnvironmentRef names one environment of a site.
@@ -211,6 +263,19 @@ func ValidateMounts(in []Mount) ([]Mount, error) {
 // SameFolder reports whether two mounts serve one folder.
 func (m Mount) SameFolder(o Mount) bool {
 	return m.Scope == o.Scope && m.ScopeID == o.ScopeID && m.Folder == o.Folder
+}
+
+// Same reports whether two mounts serve one folder the same way at one prefix.
+func (m Mount) Same(o Mount) bool {
+	return m.Prefix == o.Prefix && m.Content == o.Content && m.SameFolder(o)
+}
+
+// ServedAs says how the mount's files are served: "pages" or "files".
+func (m Mount) ServedAs() string {
+	if m.Content {
+		return "pages"
+	}
+	return "files"
 }
 
 // Library is the mount's folder as a reader reads it: "global:news/live".

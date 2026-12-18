@@ -57,7 +57,9 @@ func Connect(ctx context.Context, server *mcp.Server, label string) (*SessionCal
 		return nil, nil, errors.New("script execution is unavailable on this deployment")
 	}
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	serverSession, err := server.Connect(ctx, &limitedTransport{
+		Transport: serverTransport, maxResult: MaxToolResultBytes, maxFrame: maxFrameBytes,
+	}, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening a script session: %w", err)
 	}

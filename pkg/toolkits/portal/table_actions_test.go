@@ -74,9 +74,12 @@ func (f *fakeTableRegistrar) Register(
 		Warnings:       f.warnings,
 		Converted:      f.converted,
 	}
+	if f.converted {
+		reg.ConvertedBecause = "The file stores `count` as an unsigned integer."
+	}
 	if f.converting {
 		reg.State, reg.ReadBytes, reg.TotalBytes, reg.SampleSQL = "converting", 0, 300, ""
-		reg.Conversion = "Converting the CSV to Parquet: 0% (0 B of 300 B). The table appears when the conversion finishes."
+		reg.Conversion = "Converting the file: 0% (0 B of 300 B). The table appears when the conversion finishes."
 	}
 	f.registered = append(f.registered, reg)
 	return &reg, nil
@@ -522,11 +525,27 @@ func TestRegisterTable_AConversionAnswersAtOnce(t *testing.T) {
 	assert.Equal(t, "converting", body["state"])
 	assert.EqualValues(t, 300, body["total_bytes"])
 	msg, _ := body["message"].(string)
-	assert.Contains(t, msg, "is being made. Converting the CSV to Parquet: 0% (0 B of 300 B).")
+	assert.Contains(t, msg, "is being made. Converting the file: 0% (0 B of 300 B).")
+	assert.Contains(t, msg, "The file stores `count` as an unsigned integer.", "why the table will read a copy (#3173)")
 	assert.Contains(t, msg, "manage_table action=list")
 	assert.Contains(t, msg, "The first line looks like data.")
 	assert.NotContains(t, msg, "Registered as", "the table is not there yet")
 	assert.NotContains(t, msg, "Parquet copy the table reads")
+}
+
+// TestRegisterTable_SaysWhyTheTableReadsACopy: a registration over a converted
+// file says so and why, and one that reads the file says nothing of it.
+func TestRegisterTable_SaysWhyTheTableReadsACopy(t *testing.T) {
+	for _, converted := range []bool{true, false} {
+		tk := tableToolkit(t, &fakeTableRegistrar{converted: converted})
+		res := callTable(ownerCtx(), t, tk, manageTableInput{Action: tableActionRegister, Reference: assetReference, Connection: "scratch"})
+		require.False(t, res.IsError, resultText(t, res))
+		body := decodeResult(t, res)
+		msg, _ := body["message"].(string)
+		const why = "The table reads a converted Parquet copy of the file. The file stores `count` as an unsigned integer."
+		assert.Equal(t, converted, strings.Contains(msg, why), msg)
+		assert.Equal(t, converted, body["converted_because"] != nil)
+	}
 }
 
 // TestRegisterTable_WithoutTheRepairAsk is the default: the platform does not

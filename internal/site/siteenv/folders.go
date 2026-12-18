@@ -112,7 +112,7 @@ func (o Ops) planFolders(ctx context.Context, actor sitesvc.Actor, ref, name str
 
 // foldersAfter sets plan's folders to had with each change made, checking a
 // folder newly named against the caller, and says what changes.
-func (o Ops) foldersAfter(ctx context.Context, st *site.Site, had, changes []site.Mount, plan *folderPlan) ([]string, error) {
+func (o Ops) foldersAfter(ctx context.Context, st *site.Site, had []site.Mount, changes []site.FolderChange, plan *folderPlan) ([]string, error) {
 	plan.mounts = slices.Clone(had)
 	var said []string
 	for _, c := range changes {
@@ -130,7 +130,7 @@ func (o Ops) foldersAfter(ctx context.Context, st *site.Site, had, changes []sit
 
 // folderAfter makes one change to plan's folders and says what it changes, ""
 // for nothing.
-func (o Ops) folderAfter(ctx context.Context, st *site.Site, c site.Mount, plan *folderPlan) (string, error) {
+func (o Ops) folderAfter(ctx context.Context, st *site.Site, c site.FolderChange, plan *folderPlan) (string, error) {
 	prefix, err := site.CleanPrefix(c.Prefix)
 	if err != nil {
 		return "", refusedBy(err)
@@ -140,30 +140,65 @@ func (o Ops) folderAfter(ctx context.Context, st *site.Site, c site.Mount, plan 
 	if i < 0 {
 		return "", refused("media: the site serves no folder at %s; add it to the site first (manage_site update with media)", prefix)
 	}
-	from, want := st.Media[i], st.Media[i]
-	j := slices.IndexFunc(plan.mounts, at)
-	if j >= 0 {
-		from = plan.mounts[j]
-		plan.mounts = slices.Delete(plan.mounts, j, j+1)
+	from, owned := st.Media[i], false
+	if j := slices.IndexFunc(plan.mounts, at); j >= 0 {
+		from, owned = plan.mounts[j], true
 	}
-	if c.Folder != "" {
-		if want, err = site.ValidateMount(c); err != nil {
-			return "", refusedBy(err)
-		}
-		plan.mounts = append(plan.mounts, want)
+	want, own, err := folderWanted(st.Media[i], from, c)
+	if err != nil {
+		return "", err
 	}
-	if (j >= 0) == (c.Folder != "") && from.SameFolder(want) {
+	if from.Same(want) && (owned == own || c.Folder == "" && own) {
 		return "", nil
 	}
-	said := fmt.Sprintf("%s from %s to %s", prefix, from.Library(), want.Library())
-	if c.Folder == "" {
+	plan.mounts = slices.DeleteFunc(plan.mounts, at)
+	said := fmt.Sprintf("%s from %s to %s", prefix, from.Library(), changedTo(from, want))
+	if !own {
 		return said, nil // the site's own folder is already published at the prefix
 	}
+	plan.mounts = append(plan.mounts, want)
+	return said, o.mayServe(ctx, want, plan.env)
+}
+
+// mayServe refuses a folder the caller can neither read nor start.
+func (o Ops) mayServe(ctx context.Context, want site.Mount, env string) error {
 	if err := o.MediaFolders.CheckFolder(ctx, want); err != nil {
-		return "", &sitesvc.RefusedError{Err: sitesvc.ErrNoFolder, Msg: fmt.Sprintf(
-			"media: there is no folder %q in the %s library that you can read, and you cannot write there to start one, so %s cannot serve it at %s", want.Folder, want.Scope, plan.env, prefix)}
+		return &sitesvc.RefusedError{Err: sitesvc.ErrNoFolder, Msg: fmt.Sprintf(
+			"media: there is no folder %q in the %s library that you can read, and you cannot write there to start one, so %s cannot serve it at %s",
+			want.Folder, want.Scope, env, want.Prefix)}
 	}
-	return said, nil
+	return nil
+}
+
+// changedTo is the folder a change goes to, and how it is served when that
+// changes too: "global:news/live as pages".
+func changedTo(from, want site.Mount) string {
+	if from.Content == want.Content {
+		return want.Library()
+	}
+	return want.Library() + " as " + want.ServedAs()
+}
+
+// folderWanted is the folder a change asks for where the environment serves
+// from, and whether it is the environment's own: the one it names, the one
+// served now with its records as pages or files, or the site's. A change that
+// does not say whether the records are pages leaves that as it is.
+func folderWanted(shared, from site.Mount, c site.FolderChange) (want site.Mount, own bool, err error) {
+	switch {
+	case c.Folder != "":
+		if want, err = site.ValidateMount(c.Mount()); err != nil {
+			return want, true, refusedBy(err)
+		}
+		want.Content = from.Content
+	case c.Content != nil:
+		want = from
+	default:
+		return shared, false, nil
+	}
+	if c.Content != nil {
+		want.Content = *c.Content
+	}
+	return want, true, nil
 }
 
 // foldersDecision is the request the change waits on, nil when it may go
@@ -242,18 +277,7 @@ func replaced(old site.Mount, clean []site.Mount) (to string, kept, changed bool
 	if i < 0 {
 		return "nothing", false, true
 	}
-	to = clean[i].Library()
-	if clean[i].Content != old.Content {
-		to += " as " + usedFor(clean[i])
-	}
-	return to, true, !clean[i].SameFolder(old) || clean[i].Content != old.Content
-}
-
-func usedFor(m site.Mount) string {
-	if m.Content {
-		return "pages"
-	}
-	return "files"
+	return changedTo(old, clean[i]), true, !clean[i].Same(old)
 }
 
 // shownBy are the environments an agent may not release into that show the

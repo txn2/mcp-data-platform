@@ -21,6 +21,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/connchoicehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/handlerhttp"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -46,6 +47,8 @@ type Deps struct {
 	// Runs is the run history. Nil leaves the portal run routes unmounted: a
 	// deployment that keeps no runs has no history to show.
 	Runs script.RunStore
+	// Looked records failed runs as looked at (#3170). Nil refuses it.
+	Looked *runlooked.Service
 	// Contracts composes one script's contract document for the portal detail
 	// route. Nil leaves that route unmounted.
 	Contracts ContractReader

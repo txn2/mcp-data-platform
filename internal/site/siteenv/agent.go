@@ -85,7 +85,6 @@ func (m AgentMove) Question() string {
 			fmt.Fprintf(&b, " %s", names)
 		}
 	}
-	fmt.Fprintf(&b, " %s", "Accept to carry it out now.")
 	return b.String()
 }
 

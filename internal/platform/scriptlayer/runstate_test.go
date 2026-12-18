@@ -176,6 +176,20 @@ func TestHelp_ReportsTheStatementTimeouts(t *testing.T) {
 	}
 }
 
+// TestHelp_ReportsTheResultAndConnectionLimits: the help names the most one
+// tool result may be (#3166) and lists each application database's statement
+// ceiling (#3165), [] on a deployment with none.
+func TestHelp_ReportsTheResultAndConnectionLimits(t *testing.T) {
+	h := New(Config{Store: newMemStore()})
+	got := resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdHelp}))
+	limits, _ := got["limits"].(map[string]any)
+	assert.EqualValues(t, 8<<20, limits["tool_result_max_bytes"])
+	assert.Equal(t, []any{}, limits["appdb_statement_limits"])
+	note, _ := limits["note"].(string)
+	assert.Contains(t, note, "timeout_capped_by")
+	assert.Contains(t, note, "tool_result_max_bytes")
+}
+
 // TestGetRun_ReportsTheSlowestStatement: get_run carries the statement that
 // came nearest its timeout (#2073), and a run that issued none carries none.
 func TestGetRun_ReportsTheSlowestStatement(t *testing.T) {

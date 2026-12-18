@@ -376,6 +376,7 @@ internal/application/scriptparts -> internal/application/appdiagram
 internal/application/scriptparts -> pkg/script
 internal/approval -> internal/logsan
 internal/approval -> internal/personaname
+internal/approval -> pkg/notification
 internal/approval -> pkg/script
 internal/approval -> pkg/textpatch
 internal/approval/apprhttp -> internal/approval
@@ -433,6 +434,12 @@ internal/endpoint/epbinding -> internal/endpoint/epform
 internal/endpoint/epbinding -> internal/personaname
 internal/endpoint/epbinding -> internal/platform/scriptdialect
 internal/endpoint/epbinding -> pkg/script
+internal/endpoint/epcall -> internal/application
+internal/endpoint/epcall -> internal/endpoint/epbinding
+internal/endpoint/epcall -> internal/endpoint/ephttp
+internal/endpoint/epcall -> internal/endpoint/eprun
+internal/endpoint/epcall -> internal/inproc
+internal/endpoint/epcall -> internal/logsan
 internal/endpoint/epcmd -> internal/approval
 internal/endpoint/epcmd -> internal/endpoint/epaddr
 internal/endpoint/epcmd -> internal/endpoint/epbinding
@@ -527,6 +534,7 @@ internal/endpoint/epwire -> internal/approval
 internal/endpoint/epwire -> internal/botcheck
 internal/endpoint/epwire -> internal/egressguard
 internal/endpoint/epwire -> internal/endpoint/epbinding
+internal/endpoint/epwire -> internal/endpoint/epcall
 internal/endpoint/epwire -> internal/endpoint/epcmd
 internal/endpoint/epwire -> internal/endpoint/epform
 internal/endpoint/epwire -> internal/endpoint/ephttp
@@ -649,6 +657,7 @@ internal/httpserver -> internal/platform/notifydelivery
 internal/httpserver -> internal/platform/resourceaudit
 internal/httpserver -> internal/platform/resourcedownload
 internal/httpserver -> internal/platform/resourceupload
+internal/httpserver -> internal/platform/runlooked
 internal/httpserver -> internal/platform/scriptgrant
 internal/httpserver -> internal/platform/scriptstore
 internal/httpserver -> internal/platform/scriptwiring
@@ -906,6 +915,7 @@ internal/httpserver/embedwire -> internal/platform/settingsjson
 internal/httpserver/embedwire -> internal/portal/embedhosts
 internal/httpserver/endpointwire -> internal/admin/botcheckapi
 internal/httpserver/endpointwire -> internal/admin/endpointapi
+internal/httpserver/endpointwire -> internal/endpoint/epcall
 internal/httpserver/endpointwire -> internal/endpoint/epform
 internal/httpserver/endpointwire -> internal/endpoint/epformpage
 internal/httpserver/endpointwire -> internal/endpoint/ephttp
@@ -1168,6 +1178,7 @@ internal/httpserver/scripthttp -> internal/libraryuse
 internal/httpserver/scripthttp -> internal/logsan
 internal/httpserver/scripthttp -> internal/openrun
 internal/httpserver/scripthttp -> internal/platform/runcontrol
+internal/httpserver/scripthttp -> internal/platform/runlooked
 internal/httpserver/scripthttp -> internal/platform/scriptbehavior
 internal/httpserver/scripthttp -> internal/platform/scriptdraft
 internal/httpserver/scripthttp -> internal/platform/scriptgrant
@@ -1179,6 +1190,7 @@ internal/httpserver/scripthttp -> internal/platform/scriptsave
 internal/httpserver/scripthttp -> internal/platform/scriptshare
 internal/httpserver/scripthttp -> internal/platform/scripttest
 internal/httpserver/scripthttp -> internal/producedview
+internal/httpserver/scripthttp -> internal/reqlog
 internal/httpserver/scripthttp -> internal/runstate
 internal/httpserver/scripthttp -> pkg/audit
 internal/httpserver/scripthttp -> pkg/portal
@@ -1536,8 +1548,11 @@ internal/pagepassage -> pkg/textpatch
 internal/pagewalk -> internal/exportasync
 internal/pagewalk -> internal/outbound
 internal/pagewalk -> internal/upstreamretry
+internal/persondecide -> internal/approval
+internal/persondecide -> internal/logsan
 internal/persondecide -> pkg/audit
 internal/persondecide -> pkg/middleware
+internal/pglex -> internal/sqltables
 internal/pglint -> internal/pglex
 internal/pglisten -> internal/bgloop
 internal/platform/apigwwiring -> internal/application/appsecret
@@ -1822,6 +1837,7 @@ internal/platform/notices -> internal/runstate
 internal/platform/notices -> pkg/middleware
 internal/platform/notices -> pkg/portal/threads
 internal/platform/notices -> pkg/script
+internal/platform/notifydelivery -> internal/approval
 internal/platform/notifydelivery -> internal/bgloop
 internal/platform/notifydelivery -> internal/logsan
 internal/platform/notifydelivery -> internal/notification/notifyalert
@@ -2066,6 +2082,9 @@ internal/platform/reviewalert -> pkg/toolkits/knowledge
 internal/platform/routepolicy -> pkg/middleware
 internal/platform/routepolicy -> pkg/persona
 internal/platform/runcontrol -> pkg/script
+internal/platform/runlooked -> internal/logsan
+internal/platform/runlooked -> internal/runstate
+internal/platform/runlooked -> pkg/script
 internal/platform/schedulefire -> internal/application/appenv
 internal/platform/schedulefire -> pkg/script
 internal/platform/schedulefire/firestore -> internal/logsan
@@ -2146,6 +2165,7 @@ internal/platform/scriptexec -> internal/platform/schedulefire
 internal/platform/scriptexec -> internal/platform/schedulefire/firestore
 internal/platform/scriptexec -> internal/platform/scriptadmit
 internal/platform/scriptexec -> internal/platform/scriptalert
+internal/platform/scriptexec -> internal/platform/scriptexec/resultwrite
 internal/platform/scriptexec -> internal/platform/scriptguard
 internal/platform/scriptexec -> internal/platform/scriptincident
 internal/platform/scriptexec -> internal/platform/scriptlib
@@ -2174,6 +2194,8 @@ internal/platform/scriptexec -> pkg/resource
 internal/platform/scriptexec -> pkg/script
 internal/platform/scriptexec -> pkg/session
 internal/platform/scriptexec -> pkg/toolkit
+internal/platform/scriptexec/resultwrite -> internal/logsan
+internal/platform/scriptexec/resultwrite -> pkg/script
 internal/platform/scriptfail -> internal/platform/scriptguard
 internal/platform/scriptfail -> internal/platform/scriptsession
 internal/platform/scriptfail -> internal/secretref
@@ -2228,6 +2250,7 @@ internal/platform/scriptindex -> internal/textchunk
 internal/platform/scriptindex -> pkg/indexjobs
 internal/platform/scriptindex -> pkg/script
 internal/platform/scriptlayer -> internal/application/appenv
+internal/platform/scriptlayer -> internal/endpoint/epcall
 internal/platform/scriptlayer -> internal/endpoint/epcmd
 internal/platform/scriptlayer -> internal/endpoint/eppreview
 internal/platform/scriptlayer -> internal/endpoint/epwire
@@ -2240,6 +2263,7 @@ internal/platform/scriptlayer -> internal/platform/callrun
 internal/platform/scriptlayer -> internal/platform/notifylayer
 internal/platform/scriptlayer -> internal/platform/resourcewrite
 internal/platform/scriptlayer -> internal/platform/runcontrol
+internal/platform/scriptlayer -> internal/platform/runlooked
 internal/platform/scriptlayer -> internal/platform/scriptbgdraft
 internal/platform/scriptlayer -> internal/platform/scriptcontract
 internal/platform/scriptlayer -> internal/platform/scriptdraft
@@ -2249,10 +2273,12 @@ internal/platform/scriptlayer -> internal/platform/scriptfmt
 internal/platform/scriptlayer -> internal/platform/scriptgrant
 internal/platform/scriptlayer -> internal/platform/scripthandler
 internal/platform/scriptlayer -> internal/platform/scriptindex
+internal/platform/scriptlayer -> internal/platform/scriptlayer/drafted
 internal/platform/scriptlayer -> internal/platform/scriptlayer/handlercmd
 internal/platform/scriptlayer -> internal/platform/scriptlayer/listanswer
 internal/platform/scriptlayer -> internal/platform/scriptlayer/runview
 internal/platform/scriptlayer -> internal/platform/scriptlayer/scriptschema
+internal/platform/scriptlayer -> internal/platform/scriptlayer/versionview
 internal/platform/scriptlayer -> internal/platform/scriptlib
 internal/platform/scriptlayer -> internal/platform/scriptlint
 internal/platform/scriptlayer -> internal/platform/scriptpace
@@ -2263,6 +2289,7 @@ internal/platform/scriptlayer -> internal/platform/scriptrename
 internal/platform/scriptlayer -> internal/platform/scriptres
 internal/platform/scriptlayer -> internal/platform/scriptrun
 internal/platform/scriptlayer -> internal/platform/scriptsave
+internal/platform/scriptlayer -> internal/platform/scriptsession
 internal/platform/scriptlayer -> internal/platform/scriptshare
 internal/platform/scriptlayer -> internal/platform/scriptsrc
 internal/platform/scriptlayer -> internal/platform/scriptstmt
@@ -2284,13 +2311,21 @@ internal/platform/scriptlayer -> pkg/session
 internal/platform/scriptlayer -> pkg/textpatch
 internal/platform/scriptlayer -> pkg/textpatch/patchmcp
 internal/platform/scriptlayer -> pkg/toolkit
+internal/platform/scriptlayer/drafted -> internal/platform/scriptfmt
+internal/platform/scriptlayer/drafted -> internal/platform/scriptrun
+internal/platform/scriptlayer/drafted -> internal/platform/scriptsave
+internal/platform/scriptlayer/drafted -> pkg/script
+internal/platform/scriptlayer/drafted -> pkg/textpatch
+internal/platform/scriptlayer/handlercmd -> internal/endpoint/epcall
 internal/platform/scriptlayer/handlercmd -> internal/endpoint/epcmd
 internal/platform/scriptlayer/handlercmd -> internal/platform/callhandler
 internal/platform/scriptlayer/handlercmd -> internal/platform/scripthandler
 internal/platform/scriptlayer/listanswer -> pkg/script
+internal/platform/scriptlayer/runview -> internal/platform/runlooked
 internal/platform/scriptlayer/runview -> internal/runstate
 internal/platform/scriptlayer/runview -> pkg/script
 internal/platform/scriptlayer/scriptschema -> internal/endpoint/epcmd
+internal/platform/scriptlayer/scriptschema -> internal/platform/runlooked
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/handlercmd
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptlayer/runview
 internal/platform/scriptlayer/scriptschema -> internal/platform/scriptrename
@@ -2298,6 +2333,7 @@ internal/platform/scriptlayer/scriptschema -> internal/platform/scriptshare
 internal/platform/scriptlayer/scriptschema -> internal/project/linkfilter
 internal/platform/scriptlayer/scriptschema -> pkg/script
 internal/platform/scriptlayer/scriptschema -> pkg/textpatch
+internal/platform/scriptlayer/versionview -> pkg/script
 internal/platform/scriptlib -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptdialect
 internal/platform/scriptlint -> internal/platform/scriptfmt
@@ -2325,6 +2361,7 @@ internal/platform/scriptout/exportrecord -> internal/platform/exporttable
 internal/platform/scriptout/exportrecord -> internal/platform/scriptout
 internal/platform/scriptout/exportrecord -> internal/platform/starlarkconv
 internal/platform/scriptout/exportrecord -> internal/tablexlsx
+internal/platform/scriptout/exportrecord -> pkg/contenttype
 internal/platform/scriptpending -> pkg/script
 internal/platform/scriptqueue -> internal/bgloop
 internal/platform/scriptqueue -> internal/platform/scriptstore
@@ -2396,6 +2433,7 @@ internal/platform/scriptrun -> internal/scriptxml
 internal/platform/scriptrun -> internal/tablexlsx
 internal/platform/scriptrun -> internal/toolwrite
 internal/platform/scriptrun -> internal/upstreamretry
+internal/platform/scriptrun -> pkg/contenttype
 internal/platform/scriptrun -> pkg/script
 internal/platform/scriptsave -> internal/logsan
 internal/platform/scriptsave -> internal/platform/scriptbehavior
@@ -2429,6 +2467,7 @@ internal/platform/scriptsession -> internal/refscheme
 internal/platform/scriptsession -> internal/scriptcallsite
 internal/platform/scriptsession -> pkg/middleware
 internal/platform/scriptsession -> pkg/resource
+internal/platform/scriptsession -> pkg/toolkit
 internal/platform/scriptsession -> pkg/toolkits/postgres
 internal/platform/scriptshare -> internal/platform/scriptdialect
 internal/platform/scriptsql -> internal/platform/starlarkconv
@@ -2445,11 +2484,14 @@ internal/platform/scriptstore -> internal/platform/scriptindex
 internal/platform/scriptstore -> internal/platform/scriptlib
 internal/platform/scriptstore -> internal/platform/scriptrun
 internal/platform/scriptstore -> internal/platform/scriptshare
+internal/platform/scriptstore -> internal/platform/scriptstore/streaks
 internal/platform/scriptstore -> internal/runexclusive
 internal/platform/scriptstore -> internal/runstate
 internal/platform/scriptstore -> internal/testreport
 internal/platform/scriptstore -> pkg/indexjobs
 internal/platform/scriptstore -> pkg/script
+internal/platform/scriptstore/streaks -> internal/runstate
+internal/platform/scriptstore/streaks -> pkg/script
 internal/platform/scripttest -> internal/jsonnum
 internal/platform/scripttest -> internal/platform/scriptdialect
 internal/platform/scripttest -> internal/platform/scriptlib
@@ -2669,6 +2711,7 @@ internal/platform/toolkitwire -> pkg/observability
 internal/platform/toolkitwire -> pkg/persona
 internal/platform/toolkitwire -> pkg/platform/fieldcrypt
 internal/platform/toolkitwire -> pkg/registry
+internal/platform/toolkitwire -> pkg/toolkit
 internal/platform/toolkitwire -> pkg/toolkits/postgres
 internal/platform/tooloutput -> pkg/script
 internal/platform/toolratelimit -> internal/logsan
@@ -2921,6 +2964,9 @@ internal/portal/vendortemplates -> internal/httpjson
 internal/portal/vendortemplates -> internal/logsan
 internal/portal/vendortemplates -> internal/platform/scriptflow
 internal/portal/vendortemplates -> pkg/script
+internal/portal/versionread -> internal/portal/portaldomain
+internal/portal/versionread -> pkg/middleware
+internal/portal/versionread -> pkg/toolkit
 internal/portal/viewerlimit -> internal/httpobs
 internal/portal/viewerlimit -> pkg/ratelimit
 internal/portal/views -> internal/portal/portaldomain
@@ -4004,6 +4050,7 @@ pkg/toolkits/portal -> internal/portal/library
 pkg/toolkits/portal -> internal/portal/portaldomain
 pkg/toolkits/portal -> internal/portal/resourcebatch
 pkg/toolkits/portal -> internal/portal/resourcetext
+pkg/toolkits/portal -> internal/portal/versionread
 pkg/toolkits/portal -> internal/portal/views
 pkg/toolkits/portal -> internal/producedby
 pkg/toolkits/portal -> internal/project/linkfilter
@@ -4042,9 +4089,11 @@ pkg/toolkits/postgres -> internal/personaname
 pkg/toolkits/postgres -> internal/pgcopy
 pkg/toolkits/postgres -> internal/pglex
 pkg/toolkits/postgres -> internal/pglint
+pkg/toolkits/postgres -> internal/pgproto
 pkg/toolkits/postgres -> internal/pgtext
 pkg/toolkits/postgres -> internal/secretref
 pkg/toolkits/postgres -> internal/sqltables
+pkg/toolkits/postgres -> internal/timeoutcap
 pkg/toolkits/postgres -> pkg/mcpcontext
 pkg/toolkits/postgres -> pkg/observability
 pkg/toolkits/postgres -> pkg/query

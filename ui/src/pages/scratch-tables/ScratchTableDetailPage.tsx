@@ -12,6 +12,7 @@ import { columnTypesText, formatLabel, type ScratchTable } from "@/api/tables/ty
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { CopyButton } from "@/components/provenance/parts";
+import { ConversionState, ConvertedNote, tableExists } from "@/components/tables/ConversionState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,9 @@ function Registration({
   onBack: () => void;
   onNavigate: (path: string) => void;
 }) {
+  // Waiting on its first conversion, there is no table to query and no columns
+  // to list (#3176).
+  const waiting = Boolean(row.state) && !tableExists(row);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -93,25 +97,29 @@ function Registration({
 
       <StateNotice row={row} />
 
-      <SectionCard title="Query it">
-        <p className="text-xs text-muted-foreground">{queryNote(row)}</p>
-        {/* A registration that recorded columns always carries a sample, since
-            the platform derives one from them. The fallback is the plain
-            select, which is true of any registration and says nothing the
-            columns below it contradict. */}
-        {row.sample_sql ? (
-          <div className="mt-2 flex items-start gap-2">
-            <pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
-              {row.sample_sql}
-            </pre>
-            <CopyButton text={row.sample_sql} label="Copy the sample query" />
-          </div>
-        ) : (
-          <p className="mt-2 font-mono text-xs">SELECT * FROM {row.query_table}</p>
-        )}
-      </SectionCard>
+      <ConversionSection row={row} onNavigate={onNavigate} />
 
-      <ColumnsSection row={row} />
+      {!waiting && (
+        <SectionCard title="Query it">
+          <p className="text-xs text-muted-foreground">{queryNote(row)}</p>
+          {/* A registration that recorded columns always carries a sample, since
+              the platform derives one from them. The fallback is the plain
+              select, which is true of any registration and says nothing the
+              columns below it contradict. */}
+          {row.sample_sql ? (
+            <div className="mt-2 flex items-start gap-2">
+              <pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+                {row.sample_sql}
+              </pre>
+              <CopyButton text={row.sample_sql} label="Copy the sample query" />
+            </div>
+          ) : (
+            <p className="mt-2 font-mono text-xs">SELECT * FROM {row.query_table}</p>
+          )}
+        </SectionCard>
+      )}
+
+      {!waiting && <ColumnsSection row={row} />}
 
       {row.source.kind === "webhook" ? (
         <WebhookSourceSection row={row} onNavigate={onNavigate} />
@@ -147,6 +155,36 @@ function Registration({
       </SectionCard>
       )}
     </div>
+  );
+}
+
+// ConversionSection says which copy of its file the table reads and why
+// (#3173), and where a conversion of it stands, as the file's own panel does
+// (#3176). Registering again makes a new registration, so the page moves to it.
+function ConversionSection({
+  row,
+  onNavigate,
+}: {
+  row: ScratchTable;
+  onNavigate: (path: string) => void;
+}) {
+  const path = sourcePath(row.source.kind, row.source.id, row.source.missing);
+  return (
+    <>
+      <ConvertedNote reg={row} file={row.source.name || row.source.id} />
+      {row.state && (
+        <div className="text-xs">
+          <ConversionState
+            kind={row.source.kind === "asset" ? "asset" : "resource"}
+            id={row.source.id}
+            reg={row}
+            canRegister={row.can_unregister}
+            onRegisterAgain={() => path && onNavigate(path)}
+            onRegistered={(reg) => onNavigate(`/scratch-tables/${reg.id}`)}
+          />
+        </div>
+      )}
+    </>
   );
 }
 

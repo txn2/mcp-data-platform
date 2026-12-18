@@ -146,9 +146,6 @@ type Result struct {
 	// ChangeNeeded is true when the refusal is only that a behavior change
 	// needs a summary and the person's agreement.
 	ChangeNeeded bool `json:"change_needed,omitempty"`
-	// ChangeDescribed is true when the refusal describes a behavior change,
-	// alone or among others (#2919).
-	ChangeDescribed bool `json:"-"`
 	// ChangeSummary and ChangeAgreedBy are what the saved version carries,
 	// empty when there is nothing.
 	ChangeSummary  string `json:"-"`
@@ -222,7 +219,6 @@ func (g *Gate) Check(ctx context.Context, req Request) Result {
 		g.compare(ctx, req, source, &res)
 		if len(res.Differences) > 0 && (strings.TrimSpace(req.ChangeSummary) == "" || !req.Agreed) {
 			res.ChangeNeeded = len(refused) == 0
-			res.ChangeDescribed = true
 			refuse(changeRefusal(res.Differences))
 		}
 	}

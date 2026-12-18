@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/tablecsv"
 	"github.com/txn2/mcp-data-platform/internal/platform/tablejsonl"
 	"github.com/txn2/mcp-data-platform/internal/tableparquet"
@@ -120,9 +122,13 @@ func JSONLinesColumns(body []byte) ([]tablecsv.Column, error) {
 // store failed is the platform's failure; anything the footer says that no
 // table can be declared over -- bytes that are not Parquet, a type nothing
 // reads back exactly, two columns one apart by case -- is a refusal naming it.
-func ParquetColumns(ctx context.Context, objects Objects, bucket, key string) ([]tablecsv.Column, error) {
+//
+// A column of unsigned 32- or 64-bit integers is declared as the type a
+// conversion stores it as, with StoredAs naming what the file holds: a table
+// is declared over the converted copy, never over the file (#3173).
+func ParquetColumns(ctx context.Context, objects Objects, bucket, key string) (cols []tablecsv.Column, size int64, err error) {
 	ra := &rangeReader{ctx: ctx, objects: objects, bucket: bucket, key: key}
-	size, err := ra.size()
+	size, err = ra.size()
 	if err != nil || size < 0 {
 		// The probe cannot always answer: a store refuses a ranged read of an
 		// empty object outright, and one that satisfies a range may report no
@@ -130,27 +136,49 @@ func ParquetColumns(ctx context.Context, objects Objects, bucket, key string) ([
 		// both, and an empty one is refused by name below.
 		body, _, getErr := objects.GetObject(ctx, bucket, key)
 		if getErr != nil {
-			return nil, &ReadError{Err: cmp.Or(err, getErr)}
+			return nil, 0, &ReadError{Err: cmp.Or(err, getErr)}
 		}
 		size = int64(len(body))
 	}
-	cols, err := tableparquet.Columns(ra, size)
+	declared, unsigned, err := tableparquet.Columns(ra, size)
+	if err != nil {
+		return nil, 0, parquetError(ra, err)
+	}
+	return declaredColumns(declared, unsigned), size, nil
+}
+
+// parquetExcerpt bounds how much of a refusal's text is repeated: it names
+// columns, and a file's footer gives a name of any length.
+const parquetExcerpt = 400
+
+// parquetError is why a Parquet file could not be read: the store's failure
+// when a read of it failed, and otherwise a refusal of the file.
+func parquetError(ra *rangeReader, err error) error {
+	reason := logsan.Excerpt(err.Error(), parquetExcerpt)
 	switch {
 	case ra.err != nil:
-		return nil, &ReadError{Err: ra.err}
+		return &ReadError{Err: ra.err}
 	case errors.Is(err, tableparquet.ErrNotParquet):
-		return nil, refusef("the file is named or typed as Parquet, but %s", err.Error())
-	case err != nil:
-		return nil, refusef("%s", err.Error())
+		return refusef("the file is named or typed as Parquet, but %s", reason)
 	}
-	return declaredColumns(cols), nil
+	return refusef("%s", reason)
+}
+
+// Unsigned reports columns whose Parquet file stores unsigned integers the
+// query engine reads back wrongly, so a table over it reads a converted copy.
+func Unsigned(cols []tablecsv.Column) bool {
+	return slices.ContainsFunc(cols, func(c tablecsv.Column) bool { return c.StoredAs != "" })
 }
 
 // declaredColumns renders inferred columns as a registration records them.
-func declaredColumns(cols []tabletype.Column) []tablecsv.Column {
+func declaredColumns(cols []tabletype.Column, unsigned []tableparquet.Unsigned) []tablecsv.Column {
+	stored := make(map[string]string, len(unsigned))
+	for _, u := range unsigned {
+		stored[u.Column] = u.StoredAs
+	}
 	out := make([]tablecsv.Column, 0, len(cols))
 	for _, c := range cols {
-		out = append(out, tablecsv.Column{Name: c.Name, Type: c.Type.SQL()})
+		out = append(out, tablecsv.Column{Name: c.Name, Type: c.Type.SQL(), StoredAs: stored[c.Name]})
 	}
 	return out
 }
@@ -160,10 +188,12 @@ func declaredColumns(cols []tabletype.Column) []tablecsv.Column {
 // from a file the footer parse refused.
 type rangeReader struct {
 	ctx     context.Context //nolint:containedctx // an io.ReaderAt carries no context of its own
-	objects Objects
+	objects tablecsv.RangeGetter
 	bucket  string
 	key     string
 	err     error
+	// read, when given, is told how many more bytes each read returned.
+	read func(n int64)
 }
 
 // sizeProbe is how much of the object the size is learned from: the magic the
@@ -195,6 +225,9 @@ func (r *rangeReader) ReadAt(p []byte, off int64) (int, error) {
 		return 0, err //nolint:wrapcheck // kept on r.err and named by the caller
 	}
 	n := copy(p, body)
+	if r.read != nil {
+		r.read(int64(n))
+	}
 	if n < len(p) {
 		return n, io.EOF
 	}

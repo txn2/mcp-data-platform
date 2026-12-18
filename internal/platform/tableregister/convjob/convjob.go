@@ -1,4 +1,4 @@
-// Package convjob runs the conversions of CSV files to Parquet a table
+// Package convjob runs the conversions of files to Parquet a table
 // registration starts (#3147) apart from the requests that start them: a
 // request answers at once, and the conversion goes on after it has ended.
 //

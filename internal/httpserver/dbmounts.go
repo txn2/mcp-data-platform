@@ -66,6 +66,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceaudit"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceupload"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptwiring"
@@ -385,6 +386,7 @@ func scriptDeps(p *platform.Platform) (scripthttp.Deps, bool) {
 		Versions:   store,
 		Schedules:  store,
 		Runs:       store,
+		Looked:     runlooked.New(p.DB(), store, store),
 		DryRuns:    store,
 		Contracts:  store,
 		LatestRuns: store,

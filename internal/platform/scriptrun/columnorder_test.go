@@ -49,3 +49,25 @@ print(list(res["rows"][0].keys()))
 	require.NoError(t, err)
 	assert.Equal(t, "[\"zeta\", \"alpha\", \"mid\"]\n", result.Log)
 }
+
+// cappedCaller answers a query its connection's ceiling capped, with the
+// number as a live answer and as a recording holds it.
+type cappedCaller struct{ by any }
+
+func (c cappedCaller) CallTool(context.Context, string, map[string]any) (map[string]any, error) {
+	return map[string]any{"columns": []any{}, "rows": []any{}, "row_count": 0, "timeout_capped_by": c.by}, nil
+}
+
+// A query asking for more than the connection allows tells the script so
+// (#3165), and any other query's answer has no such field.
+func TestQuery_SaysTheCeilingThatCappedIt(t *testing.T) {
+	const src = `print(platform.query(sql="SELECT 1").get("timeout_capped_by"))`
+	for _, by := range []any{30, float64(30)} {
+		result, err := execute(t, src, cappedCaller{by: by}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "30\n", result.Log)
+	}
+	result, err := execute(t, src, selectOrderCaller{}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "None\n", result.Log)
+}

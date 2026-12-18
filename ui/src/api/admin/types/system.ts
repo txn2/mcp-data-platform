@@ -90,6 +90,13 @@ export interface EffectiveConnection {
   // every file-configured connection, so those report "both" as well. The file
   // owns such a connection, and deleting it is refused.
   file_declared?: boolean;
+  // How long one statement may run on an application database and how many rows
+  // it may return, and where each is set (#3165). Absent for every other kind,
+  // and for a stored connection this server does not serve yet.
+  statement_timeout_seconds?: number;
+  statement_timeout_source?: "connection" | "default";
+  max_rows?: number;
+  max_rows_source?: "connection" | "default";
 }
 
 // ---------------------------------------------------------------------------

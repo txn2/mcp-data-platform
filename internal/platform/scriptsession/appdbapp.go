@@ -18,8 +18,12 @@ type Applications struct {
 	// RunAs is the id of the application whose run role the statements of
 	// the script scriptID runs on connection log in as: the application it
 	// is a part of, when that application holds a schema on connection. ""
-	// for none.
-	RunAs func(ctx context.Context, scriptID, connection string) string
+	// for none. An error is a lookup that failed, which is not the same
+	// answer: the run's role cannot be told.
+	RunAs func(ctx context.Context, scriptID, connection string) (string, error)
+	// Schema is the schema the application's environment ("" for the last)
+	// runs in on connection, "" when it holds none there (#3164).
+	Schema func(ctx context.Context, application, environment, connection string) (string, error)
 	// Holder is the id and name of the application holding schema on
 	// connection, empty for none.
 	Holder func(ctx context.Context, connection, schema string) (id, name string)
@@ -105,12 +109,12 @@ func RunAsApplication(ctx context.Context) string {
 
 // runAs is the application whose run role the session's statements on
 // connection log in as: the one WithRunAs recorded, else asked once per
-// connection.
-func (c *appdbCaller) runAs(connection string) string {
+// connection. A lookup that fails is asked again by the next statement.
+func (c *appdbCaller) runAs(connection string) (string, error) {
 	c.mu.Lock()
 	if app, ok := c.apps[connection]; ok {
 		c.mu.Unlock()
-		return app
+		return app, nil
 	}
 	c.mu.Unlock()
 	app := ""
@@ -120,7 +124,10 @@ func (c *appdbCaller) runAs(connection string) string {
 		}
 	} else if c.db.Applications.RunAs != nil {
 		if id := ScriptOf(c.ctx); id != "" {
-			app = c.db.Applications.RunAs(c.ctx, id, connection)
+			var err error
+			if app, err = c.db.Applications.RunAs(c.ctx, id, connection); err != nil {
+				return "", err
+			}
 		}
 	}
 	c.mu.Lock()
@@ -129,7 +136,37 @@ func (c *appdbCaller) runAs(connection string) string {
 	}
 	c.apps[connection] = app
 	c.mu.Unlock()
-	return app
+	return app, nil
+}
+
+// errSchemaUnknown refuses maintenance whose schema could not be read: it
+// runs as the connection's own login, so it never runs unqualified for want
+// of an answer.
+var errSchemaUnknown = errors.New("the schema this run's application environment runs in could not be read, so nothing was maintained; run it again")
+
+// maintainedSchema is the schema platform.maintain is kept to on connection
+// (#3164): the one the run's application environment runs in, or "" for a
+// script whose application holds no schema there.
+func (c *appdbCaller) maintainedSchema(ctx context.Context, connection string) (string, error) {
+	app, err := c.runAs(connection)
+	if err != nil {
+		return "", errSchemaUnknown
+	}
+	if app == "" {
+		return "", nil
+	}
+	if c.db.Applications.Schema == nil {
+		return "", errSchemaUnknown
+	}
+	env := environmentOf(c.ctx)
+	schema, err := c.db.Applications.Schema(ctx, app, env, connection)
+	if err != nil {
+		return "", errSchemaUnknown
+	}
+	if schema == "" {
+		return "", fmt.Errorf("the application environment this run is in holds no schema on connection %q, so platform.maintain has nothing to act on", connection)
+	}
+	return schema, nil
 }
 
 // deniedSchemaPrefix opens PostgreSQL's refusal of a schema the role has no
@@ -161,7 +198,7 @@ func (c *appdbCaller) reword(connection string, err error) error {
 	}
 	schema = strings.Trim(schema, `"`)
 	id, name := c.db.Applications.Holder(c.ctx, connection, schema)
-	if id == "" || id == c.runAs(connection) {
+	if own, _ := c.runAs(connection); id == "" || id == own {
 		return err
 	}
 	text := fmt.Sprintf("schema %s on connection %s belongs to application %q, and only its own scripts read and write it; "+

@@ -48,7 +48,7 @@ func Apply(ceiling time.Duration, requested int, by string) (time.Duration, Cap)
 	if asked <= ceiling {
 		return asked, Cap{}
 	}
-	return ceiling, Cap{AppliedSeconds: wholeSeconds(ceiling), CappedBy: by, RequestedSeconds: requested}
+	return ceiling, Cap{AppliedSeconds: WholeSeconds(ceiling), CappedBy: by, RequestedSeconds: requested}
 }
 
 // TimedOut is the sentence a call that failed on its deadline is reported
@@ -60,7 +60,7 @@ func (c Cap) TimedOut(limit time.Duration, owner string) string {
 	if c.Capped() {
 		capped = fmt.Sprintf("; timeout_seconds %d was capped", c.RequestedSeconds)
 	}
-	return fmt.Sprintf("timed out after %ds (%s%s)", wholeSeconds(limit), owner, capped)
+	return fmt.Sprintf("timed out after %ds (%s%s)", WholeSeconds(limit), owner, capped)
 }
 
 // IsTimeout reports whether an error message carries a timeout signature:
@@ -74,9 +74,9 @@ func IsTimeout(msg string) bool {
 		strings.Contains(lower, "i/o timeout")
 }
 
-// wholeSeconds rounds d up to a whole second, so a sub-second ceiling is
+// WholeSeconds rounds d up to a whole second, so a sub-second ceiling is
 // never reported as zero.
-func wholeSeconds(d time.Duration) int {
+func WholeSeconds(d time.Duration) int {
 	return int((d + time.Second - 1) / time.Second)
 }
 
@@ -98,4 +98,31 @@ func Explain(msg string, timeout time.Duration, requested int, c Cap) string {
 		return msg
 	}
 	return c.TimedOut(timeout, Owner(requested, c, msg)) + ": " + msg
+}
+
+// StoppedAtCeiling says which limit stopped a statement on connection and what
+// raises it (#3165): ceiling is the connection's statement_timeout, most the
+// longest any connection may set, and asked the timeout_seconds the call named,
+// zero for none. It names limits and the setting, never a value.
+func StoppedAtCeiling(connection string, ceiling, most time.Duration, asked int) string {
+	text := fmt.Sprintf("Stopped at %s, the longest a statement may run on %s.", inWords(ceiling), connection)
+	if asked > 0 {
+		text += fmt.Sprintf(" The script asked for %d seconds.", asked)
+	}
+	if ceiling >= most {
+		return text + " No connection allows longer, so the statement must do less."
+	}
+	return text + fmt.Sprintf(" An administrator can raise Statement timeout (statement_timeout) on the connection, up to %s.", inWords(most))
+}
+
+// inWords is d as a person reads it: whole minutes, or seconds.
+func inWords(d time.Duration) string {
+	n, unit := WholeSeconds(d), "second"
+	if d >= time.Minute && d%time.Minute == 0 {
+		n, unit = int(d/time.Minute), "minute"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
 }

@@ -499,7 +499,8 @@ script with `platform.env("PAYMENTS_CONNECTION")`. A secret is never a
 variable's value: write `{{secret:<name>}}` and the gateway fills it when the
 request is sent. In an environment whose `who_may_release` is `people`, your release,
 promote or rollback waits on a person: your client asks them, or the call
-answers `APPROVAL_REQUIRED` with a request filed in Approvals, and you call
+answers `APPROVAL_REQUIRED` with the address of a request filed in Approvals,
+which you give the person, and you call
 again with the same arguments once it is approved. The approval covers that one
 move of that one release. One with
 `released_only` runs only the versions its release holds, so a save reaches it

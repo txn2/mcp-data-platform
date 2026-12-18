@@ -60,7 +60,7 @@ toolkits:
 | `tls_ca_bundle_pem` | | Certificates trusted beside the system roots |
 | `mtls_client_cert_pem`, `mtls_client_key_pem` | | A client certificate and its key. The key is encrypted at rest and never returned by a read |
 | `max_conns` | `5` | Pool size on each replica, at most 100 |
-| `statement_timeout` | `30s` | Longest one statement may run, at most `10m`. A statement's `timeout_seconds` may only lower it |
+| `statement_timeout` | `30s` | Longest one statement may run, at most `10m`. A statement's `timeout_seconds` may only lower it; see [How long a statement may run](#how-long-a-statement-may-run) |
 | `max_rows` | `1000` | Most rows one result returns, at most 100000 |
 | `iter_max_rows` | `1000000` | Most rows one [`query_iter`](#results-larger-than-max_rows) loop reads, at most 100000000. Past it the run fails naming the bound |
 | `copy_max_rows` | `1000000` | Most rows one [`copy_in` or `copy_out`](#copying-rows-in-and-out) call moves, at most 10000000 |
@@ -284,6 +284,20 @@ The same shapes bind as parameters: a range object, a list of them for a multira
 
 A query returns at most the run's row cap and the connection's `max_rows`; a result cut at either fails the run, as for every query a script makes, since a partial result would silently change what it computes.
 
+## How long a statement may run
+
+A statement runs at most the connection's `statement_timeout`, 30 seconds unless the connection sets it. `timeout_seconds` on `platform.query`, `platform.execute`, `tx.query`, `tx.execute`, `query_iter` and `copy_out` only lowers it (#3165).
+
+- `manage_script help` lists `limits.appdb_statement_limits`: for each application database the caller may use, `statement_timeout_seconds`, `max_rows`, and for each a `_source` of `connection` (set on the connection) or `default`. `statement_max_timeout_seconds` in the same list is the query engine's ceiling, not this one.
+- A call asking for more than the ceiling runs under the ceiling, and its answer carries `timeout_capped_by`, the ceiling in seconds: `platform.execute(..., timeout_seconds = 600)` on a connection at the default answers `timeout_capped_by: 30`. A failure of such a call carries it in its envelope (`on_error = "return"`).
+- A statement the ceiling stops fails naming the ceiling, what the script asked for and the setting that raises it, and its envelope carries `timeout_capped_by` whether or not the call named a timeout:
+
+```text
+postgres: statement failed with SQLSTATE 57014 (query_canceled): canceling statement due to statement timeout. Stopped at 30 seconds, the longest a statement may run on orders. The script asked for 600 seconds. An administrator can raise Statement timeout (statement_timeout) on the connection, up to 10 minutes.
+```
+
+The connection's page in the portal shows both limits and where each is set. `GET /api/v1/admin/connection-instances/effective` reports them on each application database as `statement_timeout_seconds`, `statement_timeout_source`, `max_rows` and `max_rows_source`.
+
 ## Errors
 
 A statement PostgreSQL refuses fails with its SQLSTATE, condition name, and the constraint, table, column and type it named. That sentence is what the run's error, its audit record and the logs carry. The server's message, `DETAIL` and `HINT` can repeat a value (`Key (email)=(ada@example.com) already exists`), so they go to the script alone: with `on_error="return"` the failure is returned to the script, and its `postgres` field holds them.
@@ -446,7 +460,9 @@ One replica at a time (advisory lock 4713210404) samples every application datab
 
 `POST .../maintenance` with `{"command": "analyze" | "vacuum" | "vacuum_full" | "reindex", "table": "schema.table", "timeout_seconds": 600}` runs `ANALYZE`, `VACUUM (ANALYZE)`, `VACUUM (FULL, ANALYZE)` (an ACCESS EXCLUSIVE lock on the table while it is rewritten) or `REINDEX TABLE CONCURRENTLY` outside a transaction as the connection's own login, under a 5 second `lock_timeout`, one statement through the extended protocol. `vacuum_full` and `reindex` need a table. Any other command, creating or dropping an index among them, is refused naming `manage_schema`.
 
-A script runs the same commands with `platform.maintain(connection, command, table=None)` (`analyze`, `vacuum`, `vacuum_full`, `reindex`), for the administrator persona and the personas the connection's `schema_apply_personas` names; any other persona's run fails naming the grant. It is refused in a draft. The built-in example `example-nightly-maintenance` is a scheduled one.
+A script runs the same commands with `platform.maintain(connection, command, table=None)` (`analyze`, `vacuum`, `vacuum_full`, `reindex`), for the administrator persona and the personas the connection's `schema_apply_personas` names; any other persona's run fails naming the grant. It is refused in a draft.
+
+A script that is part of an application maintains the schema of the environment it runs in, and no other (#3164). `table` is looked up in that schema: `platform.maintain(db, "analyze", table="orders")` analyzes dev's `orders` in dev and prod's in prod. A name the schema does not hold, one qualified with another schema and a quoted one are refused, the first two naming the schema looked in. `analyze` and `vacuum` without a table act on every table of that schema rather than the whole database. The statement still runs as the connection's own login, which maintenance needs, with the schema and the table written and quoted by the platform. A script in no application names its table as the API does. The built-in example `example-nightly-maintenance` is a scheduled one.
 
 ### Cancelling and terminating a backend
 

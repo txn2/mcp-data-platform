@@ -33,3 +33,51 @@ func TestLiveness(t *testing.T) {
 	assert.Equal(t, "an unknown time", timeText(nil))
 	assert.Contains(t, FailureMessages[runstate.CauseStateConflict], "Run it again")
 }
+
+// TestResult_Failed: a failed run says why, what that means, and who looked at
+// it with what they found (#3170).
+func TestResult_Failed(t *testing.T) {
+	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.FixedZone("x", 3600))
+	sc := &script.Script{Name: "refresh", OwnerEmail: "jane@example.com"}
+	out := Result(sc, &script.Run{
+		ID: "r1", Status: script.RunStatusFailed, Error: "boom", StartedAt: &at, FinishedAt: &at,
+		StateWritten: map[string]any{"a": 1}, StateRevisionWritten: 5, StateCheckpoint: true, Result: []byte(`1`),
+		EventID: "e1", EventSource: "orders", Progress: &script.RunProgress{}, Attempts: []runstate.Attempt{{}},
+		Looked: &runstate.Looked{At: at, By: "lee@example.com", Note: "Split it."},
+	})
+	assert.Equal(t, "refresh", out["name"])
+	assert.Equal(t, runstate.CauseScript, out["cause"])
+	assert.Equal(t, FailureMessages[runstate.CauseScript], out["message"])
+	assert.Equal(t, map[string]any{}, out["state_read"], "never null")
+	assert.Equal(t, true, out["state_checkpoint"])
+	assert.Equal(t, []script.RunOutput{}, out["outputs"], "never null")
+	assert.Equal(t, at.UTC(), out["finished_at"])
+	assert.Equal(t, "e1", out["event_id"])
+	assert.Equal(t, "lee@example.com", out["looked_by"])
+	assert.Equal(t, "Split it.", out["looked_note"])
+	assert.Contains(t, out, "attempts")
+	assert.Contains(t, out, "progress")
+	assert.NotContains(t, out, "locked_by", "nobody holds it")
+}
+
+// TestResult_OtherEndings is what the rest of the statuses say.
+func TestResult_OtherEndings(t *testing.T) {
+	sc := &script.Script{Name: "refresh"}
+	now := time.Now()
+	old, ahead := now.Add(-time.Hour), now.Add(time.Minute)
+	running := Result(sc, &script.Run{
+		Status: script.RunStatusRunning, LockedBy: "worker-a", HeartbeatAt: &old, LockedUntil: &ahead,
+		CancelRequestedAt: &now, CancelRequestedBy: "lee@example.com",
+	})
+	assert.Equal(t, runstate.LivenessUnresponsive, running["liveness"])
+	assert.Contains(t, running["message"], "worker-a")
+	assert.Equal(t, "lee@example.com", running["cancel_requested_by"])
+	assert.NotContains(t, running, "looked_at")
+
+	canceled := Result(sc, &script.Run{Status: script.RunStatusCanceled, Error: "by lee"})
+	assert.Equal(t, "by lee", canceled["error"])
+	assert.Contains(t, canceled["message"], "canceled")
+
+	skipped := Summary(sc, &script.Run{Status: script.RunStatusSkippedOverlap, Error: "run r0 is open"})
+	assert.Equal(t, "run r0 is open", skipped["reason"])
+}

@@ -759,12 +759,24 @@ definitions:
       kind:
         example: trino
         type: string
+      max_rows:
+        example: 1000
+        type: integer
+      max_rows_source:
+        example: default
+        type: string
       name:
         example: acme-warehouse
         type: string
       source:
         description: '"file", "database", or "both"'
         example: file
+        type: string
+      statement_timeout_seconds:
+        example: 30
+        type: integer
+      statement_timeout_source:
+        example: default
         type: string
       tools:
         example:
@@ -19156,6 +19168,17 @@ definitions:
           other status, so a run whose worker is gone never reads as running.
         example: executing
         type: string
+      looked_at:
+        description: |-
+          LookedAt and LookedBy are when somebody looked at a failed run and who
+          (#3170), for every reader; LookedNote is what they found, for a reader
+          of the whole run. All absent while nobody has.
+        type: string
+      looked_by:
+        example: jane@example.com
+        type: string
+      looked_note:
+        type: string
       output_count:
         description: |-
           OutputCount counts what the run persisted. It is deliberately not called
@@ -19283,6 +19306,12 @@ definitions:
         additionalProperties: {}
         type: object
       source:
+        type: string
+    type: object
+  scripthttp.lookedRequest:
+    properties:
+      note:
+        example: The inventory query passed the 30 second limit. Split it by warehouse.
         type: string
     type: object
   scripthttp.metadataRequest:
@@ -19459,6 +19488,17 @@ definitions:
           other status, so a run whose worker is gone never reads as running.
         example: executing
         type: string
+      looked_at:
+        description: |-
+          LookedAt and LookedBy are when somebody looked at a failed run and who
+          (#3170), for every reader; LookedNote is what they found, for a reader
+          of the whole run. All absent while nobody has.
+        type: string
+      looked_by:
+        example: jane@example.com
+        type: string
+      looked_note:
+        type: string
       output_count:
         description: |-
           OutputCount counts what the run persisted. It is deliberately not called
@@ -19558,6 +19598,17 @@ definitions:
         type: string
       log_truncated:
         type: boolean
+      looked_at:
+        description: |-
+          LookedAt and LookedBy are when somebody looked at a failed run and who
+          (#3170), for every reader; LookedNote is what they found, for a reader
+          of the whole run. All absent while nobody has.
+        type: string
+      looked_by:
+        example: jane@example.com
+        type: string
+      looked_note:
+        type: string
       metrics:
         $ref: '#/definitions/script.RunMetrics'
       output_count:
@@ -19784,6 +19835,17 @@ definitions:
           unresponsive (it stopped reporting), or lease_expired. Absent on any
           other status, so a run whose worker is gone never reads as running.
         example: executing
+        type: string
+      looked_at:
+        description: |-
+          LookedAt and LookedBy are when somebody looked at a failed run and who
+          (#3170), for every reader; LookedNote is what they found, for a reader
+          of the whole run. All absent while nobody has.
+        type: string
+      looked_by:
+        example: jane@example.com
+        type: string
+      looked_note:
         type: string
       output_count:
         description: |-
@@ -21308,7 +21370,14 @@ definitions:
         - $ref: '#/definitions/site.ContentStatus'
         description: |-
           Content is how its pages from content stand (#2955), absent when no
-          folder of the site is content.
+          folder it serves is content.
+      folders:
+        description: |-
+          Folders is the folder it serves at each of the site's prefixes, its own
+          or the site's, and whether its records are pages (#3162).
+        items:
+          $ref: '#/definitions/site.EnvironmentFolder'
+        type: array
       internal_view:
         description: |-
           InternalView opens the environment's private addresses to everyone
@@ -21426,6 +21495,29 @@ definitions:
         example: hello
         type: string
     type: object
+  site.EnvironmentFolder:
+    properties:
+      content:
+        description: Content is whether the folder's records are pages of the environment.
+        example: true
+        type: boolean
+      folder:
+        example: news/live
+        type: string
+      own:
+        description: Own is true for a folder the environment serves in place of the
+          site's.
+        example: false
+        type: boolean
+      prefix:
+        example: /content/
+        type: string
+      scope:
+        example: global
+        type: string
+      scope_id:
+        type: string
+    type: object
   site.File:
     properties:
       brotli_size:
@@ -21445,6 +21537,25 @@ definitions:
         type: string
       size:
         type: integer
+    type: object
+  site.FolderChange:
+    properties:
+      content:
+        description: |-
+          Content is whether the folder's records are pages; left out, it stays
+          what it is at the prefix.
+        type: boolean
+      folder:
+        example: news/live
+        type: string
+      prefix:
+        example: /content/
+        type: string
+      scope:
+        example: global
+        type: string
+      scope_id:
+        type: string
     type: object
   site.Grant:
     properties:
@@ -22584,9 +22695,9 @@ definitions:
         description: |-
           Media are the folders the environment serves in place of the site's
           (#2956), each for a prefix the site already serves; a prefix with no
-          folder goes back to the site's, and one left out is left alone.
+          folder or content goes back to the site's, one left out is left alone.
         items:
-          $ref: '#/definitions/site.Mount'
+          $ref: '#/definitions/site.FolderChange'
         type: array
       message:
         type: string
@@ -24612,6 +24723,13 @@ definitions:
     properties:
       name:
         type: string
+      stored_as:
+        description: |-
+          StoredAs is what a Parquet file stores the column as when that is an
+          unsigned integer the query engine reads back wrongly, and the table
+          reads a converted copy that holds it as Type: "UINT32", or "UINT32 in
+          stats.count" for one inside the column (#3173).
+        type: string
       type:
         type: string
     type: object
@@ -24683,15 +24801,20 @@ definitions:
         type: string
       converted:
         description: |-
-          Converted means the table reads a Parquet copy of the CSV (#3147).
+          Converted means the table reads a Parquet copy of the file (#3147,
+          #3173), and ConvertedBecause says why, with names and types in
+          backquotes: the CSV is compressed, too large or given types, or the
+          file stores unsigned integers, which its columns' stored_as names.
           Conversion says where a conversion of it stands: how far a running one
           has read and when the table is there, or why the last one failed; the
           record's state, read_bytes and total_bytes say the same as fields.
         type: boolean
+      converted_because:
+        type: string
       converted_key:
         description: |-
-          ConvertedKey is the Parquet file a CSV was converted to (#3147), which
-          the table reads; empty for a table over the file itself. It is removed
+          ConvertedKey is the Parquet file the source was converted to (#3147,
+          #3173), which the table reads; empty for a table over the file itself. It is removed
           with the registration and replaced by each follow.
         type: string
       follow:
@@ -24862,15 +24985,20 @@ definitions:
         type: string
       converted:
         description: |-
-          Converted means the table reads a Parquet copy of the CSV (#3147).
+          Converted means the table reads a Parquet copy of the file (#3147,
+          #3173), and ConvertedBecause says why, with names and types in
+          backquotes: the CSV is compressed, too large or given types, or the
+          file stores unsigned integers, which its columns' stored_as names.
           Conversion says where a conversion of it stands: how far a running one
           has read and when the table is there, or why the last one failed; the
           record's state, read_bytes and total_bytes say the same as fields.
         type: boolean
+      converted_because:
+        type: string
       converted_key:
         description: |-
-          ConvertedKey is the Parquet file a CSV was converted to (#3147), which
-          the table reads; empty for a table over the file itself. It is removed
+          ConvertedKey is the Parquet file the source was converted to (#3147,
+          #3173), which the table reads; empty for a table over the file itself. It is removed
           with the registration and replaced by each follow.
         type: string
       follow:
@@ -25100,8 +25228,8 @@ definitions:
         type: string
       converted_key:
         description: |-
-          ConvertedKey is the Parquet file a CSV was converted to (#3147), which
-          the table reads; empty for a table over the file itself. It is removed
+          ConvertedKey is the Parquet file the source was converted to (#3147,
+          #3173), which the table reads; empty for a table over the file itself. It is removed
           with the registration and replaced by each follow.
         type: string
       follow:
@@ -43155,7 +43283,7 @@ paths:
           schema:
             $ref: '#/definitions/tablehttp.registrationView'
         "202":
-          description: 'a CSV converted to Parquet: the registration, in state converting,
+          description: 'a file converted to Parquet: the registration, in state converting,
             before its table exists'
           schema:
             $ref: '#/definitions/tablehttp.registrationView'
@@ -50689,6 +50817,71 @@ paths:
       summary: Draw a script run on its flow diagram
       tags:
       - Scripts
+  /portal/scripts/{id}/runs/{runID}/looked:
+    put:
+      consumes:
+      - application/json
+      description: Records on a failed run that the caller looked at it, with a note
+        of what they found (required, plain text, at most 2000 characters), and answers
+        the run. The script no longer counts as failing for that run, and its next
+        failed run starts a new failure. Marking a run again replaces who, when and
+        the note. Restricted to the script's owner and administrators. Every reader
+        of the run is shown who looked and when; the note is shown to the readers
+        of the whole run.
+      parameters:
+      - description: Script ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Run ID
+        in: path
+        name: runID
+        required: true
+        type: string
+      - description: What was found
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/scripthttp.lookedRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/scripthttp.portalRunDetail'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Mark a failed run as looked at
+      tags:
+      - Scripts
   /portal/scripts/{id}/runs/{runID}/posts:
     get:
       description: 'Returns the posts a run made with platform.notify and platform.publish,
@@ -56604,7 +56797,7 @@ paths:
           schema:
             $ref: '#/definitions/tablehttp.registrationView'
         "202":
-          description: 'a CSV converted to Parquet: the registration, in state converting,
+          description: 'a file converted to Parquet: the registration, in state converting,
             before its table exists'
           schema:
             $ref: '#/definitions/tablehttp.registrationView'
@@ -57693,6 +57886,7 @@ paths:
     get:
       description: |-
         Returns a page of the tables registered across every managed resource and portal asset, on the connections this caller's persona is granted; an administrator sees all of them. Each row carries the registration, its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.
+        A row carries where a conversion of its file stands (state, read_bytes, total_bytes, conversion) and why its table reads a converted copy (converted, converted_because), as the routes of one file do; sample_sql is absent until the table exists.
         A `connection` this caller does not reach answers an empty page rather than a refusal, so the listing never confirms that a connection exists. A `kind` outside `resource`, `asset` and `webhook` is dropped rather than passed through.
       parameters:
       - description: Only registrations on this connection
@@ -57745,6 +57939,7 @@ paths:
     get:
       description: |-
         Returns a single registration with its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.
+        A table that reads a converted copy of its file says so in converted and converted_because; while a conversion runs or after one failed, state, read_bytes, total_bytes and conversion say where it stands, and sample_sql is absent until the table exists.
         A registration on a connection this caller's persona is not granted is answered as not found rather than as a denial: they cannot query the table and cannot act on it, and saying it exists would disclose a table name in a schema they have no reach into. An administrator is unrestricted.
       parameters:
       - description: Table registration ID

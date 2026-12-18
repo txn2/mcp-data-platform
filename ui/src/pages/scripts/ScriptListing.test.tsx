@@ -220,7 +220,7 @@ describe("ScriptListing: the health line", () => {
     list();
 
     const control = screen.getByTestId("script-health-failing");
-    expect(control).toHaveTextContent("1 failed its last run");
+    expect(control).toHaveTextContent("1 failing");
     expect(control).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(control);
@@ -231,6 +231,25 @@ describe("ScriptListing: the health line", () => {
 
     fireEvent.click(control);
     expect(screen.getByText("Daily Sales Report")).toBeInTheDocument();
+  });
+
+  it("leaves a failure somebody looked at out of the failing ones, tagged (#3170)", () => {
+    const looked = row({
+      script: { ...row().script, id: "script-002", display_name: "Refresh Inventory" },
+      last_run: { ...row().last_run!, status: "failed", looked_at: "2026-08-14T09:24:00Z", looked_by: "lee@example.com" },
+    });
+    const failed = row({
+      script: { ...row().script, id: "script-003", display_name: "Nightly Orders" },
+      last_run: { ...row().last_run!, status: "failed" },
+    });
+    mockScripts.mockReturnValue(answer([looked, failed], { failing: 1 }));
+    list();
+    expect(screen.getAllByText("looked at")).toHaveLength(1);
+    expect(screen.getAllByText("failed")).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId("script-health-failing"));
+    expect(screen.getByText("Nightly Orders")).toBeInTheDocument();
+    expect(screen.queryByText("Refresh Inventory")).not.toBeInTheDocument();
   });
 
   it("offers nothing to press when nothing failed", () => {

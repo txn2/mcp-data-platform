@@ -12,7 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/fileread"
 )
 
-// DefaultMaxConvertBytes bounds the CSV a conversion to Parquet reads,
+// DefaultMaxConvertBytes bounds the file a conversion to Parquet reads,
 // decompressed, when the deployment sets no bound: the upload default (#3147).
 const DefaultMaxConvertBytes = 1 << 30
 
@@ -47,16 +47,17 @@ func readRefusal(err error) error {
 }
 
 // cannotConvert refuses a conversion on a store that cannot write its file.
-func cannotConvert() error {
+func cannotConvert(format string) error {
+	if format == FormatParquet {
+		return refusedf("the file stores unsigned 32- or 64-bit integers, which the query engine reads back " +
+			"wrongly, and this deployment cannot write a converted copy; store them as signed integers")
+	}
 	return refusedf("this deployment cannot convert a large or compressed CSV to a table; " +
 		"upload it as Parquet, or as a CSV under the size a registration reads")
 }
 
-// head reads a CSV source's first record, from a store that can convert it.
+// head reads a CSV source's first record.
 func (r *Registrar) head(ctx context.Context, src Source) ([]string, error) {
-	if _, ok := r.objectsFor(src.Kind).(fileread.Store); !ok {
-		return nil, cannotConvert()
-	}
 	record, err := fileread.Head(ctx, r.objectsFor(src.Kind), src.Bucket, src.HeadKey)
 	if err = csvRefusal(err); err == nil || errors.Is(err, ErrRefused) || errors.Is(err, ErrEmptyHeader) {
 		return record, err
@@ -64,17 +65,18 @@ func (r *Registrar) head(ctx context.Context, src Source) ([]string, error) {
 	return nil, failedf("reading the file", err)
 }
 
-// convert streams a CSV source into a Parquet file at key, telling prog how
+// convert streams a source into a Parquet file at key, telling prog how
 // far through the file it is. A failure leaves no file behind.
 func (r *Registrar) convert(
 	ctx context.Context, src Source, shape fileread.Shape, key string, prog *convjob.Progress,
 ) (*fileread.Converted, error) {
 	store, ok := r.objectsFor(src.Kind).(fileread.Store)
 	if !ok {
-		return nil, cannotConvert()
+		return nil, cannotConvert(fileread.FormatOf(src.ContentType, src.HeadKey))
 	}
 	conv, err := fileread.ConvertObject(ctx, store, fileread.ConvertRequest{
-		Bucket: src.Bucket, HeadKey: src.HeadKey, Key: key, MaxBytes: r.maxConvertBytes(), Shape: shape, Progress: prog.Set,
+		Bucket: src.Bucket, HeadKey: src.HeadKey, Key: key, Format: fileread.FormatOf(src.ContentType, src.HeadKey),
+		MaxBytes: r.maxConvertBytes(), Shape: shape, Progress: prog.Set,
 	})
 	if err = csvRefusal(err); err == nil || errors.Is(err, ErrRefused) || errors.Is(err, ErrEmptyHeader) {
 		return conv, err

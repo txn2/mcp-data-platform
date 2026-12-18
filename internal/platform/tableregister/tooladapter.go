@@ -259,30 +259,31 @@ func toolView(reg Registration, src Source) portaltoolkit.TableRegistration {
 	typed := make([]portaltoolkit.TableColumn, 0, len(reg.Columns))
 	for _, c := range reg.Columns {
 		names = append(names, c.Name)
-		typed = append(typed, portaltoolkit.TableColumn{Name: c.Name, Type: c.Type})
+		typed = append(typed, portaltoolkit.TableColumn{Name: c.Name, Type: c.Type, StoredAs: c.StoredAs})
 	}
 	conv := reg.Now(time.Now())
 	view := portaltoolkit.TableRegistration{
-		RegistrationID: reg.ID,
-		Connection:     reg.Connection,
-		QueryTable:     reg.QualifiedName(),
-		Columns:        names,
-		ColumnTypes:    typed,
-		SampleSQL:      SampleJoinSQL(reg),
-		RegisteredBy:   reg.RegisteredBy,
-		Stale:          reg.IsStale(src.Bucket, src.HeadKey),
-		Follow:         reg.Follow,
-		FollowError:    reg.FollowError,
-		Repair:         reg.Repair,
-		Format:         reg.FormatOrDefault(),
-		Headerless:     reg.Headerless,
-		ColumnsGiven:   reg.ColumnsGiven,
-		Converted:      reg.ConvertedKey != "",
-		Rows:           reg.Rows,
-		State:          conv.State,
-		ReadBytes:      conv.ReadBytes,
-		TotalBytes:     conv.TotalBytes,
-		Conversion:     reg.Sentence(time.Now()),
+		RegistrationID:   reg.ID,
+		Connection:       reg.Connection,
+		QueryTable:       reg.QualifiedName(),
+		Columns:          names,
+		ColumnTypes:      typed,
+		SampleSQL:        SampleJoinSQL(reg),
+		RegisteredBy:     reg.RegisteredBy,
+		Stale:            reg.IsStale(src.Bucket, src.HeadKey),
+		Follow:           reg.Follow,
+		FollowError:      reg.FollowError,
+		Repair:           reg.Repair,
+		Format:           reg.FormatOrDefault(),
+		Headerless:       reg.Headerless,
+		ColumnsGiven:     reg.ColumnsGiven,
+		Converted:        reg.ConvertedKey != "",
+		ConvertedBecause: reg.ConvertedBecause(src.HeadKey),
+		Rows:             reg.Rows,
+		State:            conv.State,
+		ReadBytes:        conv.ReadBytes,
+		TotalBytes:       conv.TotalBytes,
+		Conversion:       reg.Sentence(time.Now()),
 	}
 	if !reg.Created() {
 		// Waiting on its first conversion, there is no table to query yet.

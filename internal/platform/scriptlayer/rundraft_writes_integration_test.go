@@ -3,6 +3,7 @@ package scriptlayer
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 )
 
@@ -344,4 +346,89 @@ func TestIntegration_ADraftRefusesAToolNobodyClassified(t *testing.T) {
 	assert.Equal(t, "failed", ran["status"])
 	assert.Contains(t, ran["error"], "cannot tell whether vendor__create_invoice persists")
 	assert.Empty(t, calls)
+}
+
+// TestIntegration_ADraftShowsTheStartOfEachExport is #3169 through the tool: a
+// short document whole, a long CSV cut, an appended output, a published data
+// region, and a workbook's shape alone, for a draft that previews and for one
+// that writes.
+func TestIntegration_ADraftShowsTheStartOfEachExport(t *testing.T) {
+	ctx := context.Background()
+	var calls []string
+	h := writeToolServer(t, &calls)
+	writer := &draftExporter{}
+	h.handle.draftExports = writer.exports
+	session := connectAgent(ctx, t, h.server)
+	source := inMain(`rows = [{"order": i, "customer": "Acme Corporation", "note": "standard shipping"} for i in range(120)]
+platform.export(name="orders", rows=rows, format="csv", destination="resources", key="d/orders.csv")
+platform.export(name="summary", rows="# Week\n\n120 orders.\n", format="markdown", destination="resources", key="d/summary.md")
+platform.export(name="book", rows={"sheets": [{"name": "Orders", "columns": ["order"], "rows": rows}]}, format="xlsx", destination="resources", key="d/book.xlsx")
+platform.export(name="paged", rows=[{"a": 1}], format="jsonl", destination="resources", key="d/paged.jsonl", append=True)
+`)
+	seed(t, h, "bodies", source)
+	for _, allow := range []bool{false, true} {
+		ran, isErr := callTool(ctx, t, session, map[string]any{"command": "run_draft", "name": "bodies", "allow_writes": allow})
+		require.False(t, isErr, ran)
+		require.Equal(t, "succeeded", ran["status"], ran["error"])
+		exports, _ := ran["exports"].([]any)
+		require.Len(t, exports, 4)
+		row := func(i int) map[string]any { r, _ := exports[i].(map[string]any); return r }
+
+		body, _ := row(0)["body"].(string)
+		assert.True(t, strings.HasPrefix(body, "order,customer,note\n0,Acme Corporation,standard shipping\n"), body)
+		assert.Len(t, body, 2048)
+		assert.Equal(t, true, row(0)["truncated"])
+		assert.Equal(t, "# Week\n\n120 orders.\n", row(1)["body"])
+		assert.Equal(t, false, row(1)["truncated"])
+		assert.NotContains(t, row(2), "body")
+		assert.Contains(t, row(3)["body"], `"a":1`)
+		assert.Equal(t, !allow, row(0)["preview"])
+	}
+	assert.Len(t, writer.requests, 4)
+}
+
+// TestIntegration_AnEditedDraftIsWhatTheNextTestReads is #3168 through the
+// tool: run_draft runs the edits made to the saved source, with the
+// parameters sent beside them, and a test sent no source tests what it ran.
+func TestIntegration_AnEditedDraftIsWhatTheNextTestReads(t *testing.T) {
+	ctx := context.Background()
+	var calls []string
+	h := writeToolServer(t, &calls)
+	h.handle.changes = memChanges{}
+	session := connectAgent(ctx, t, h.server)
+	seed(t, h, "edited", "def main():\n    \"\"\"Prints.\"\"\"\n    print(\"one\")\n\ndef test_main():\n    \"\"\"Prints two.\"\"\"\n    main()\n    assert.eq(testing.outputs().log, \"two\\n\")\n")
+
+	before, isErr := callTool(ctx, t, session, map[string]any{"command": "test", "name": "edited"})
+	require.False(t, isErr, before)
+	assert.Equal(t, false, before["ok"])
+
+	ran, isErr := callTool(ctx, t, session, map[string]any{
+		"command": "run_draft", "name": "edited",
+		"edits":  []any{map[string]any{"op": "replace", "find": `print("one")`, "replace": `print(run.params.get("word", "two"))`}},
+		"params": []any{map[string]any{"name": "word", "type": "string", "default": "two"}},
+	})
+	require.False(t, isErr, ran)
+	require.Equal(t, "succeeded", ran["status"], ran["error"])
+	assert.Equal(t, "two\n", ran["log"])
+	assert.Equal(t, drafted.PendingChange, ran["source_used"])
+	assert.Contains(t, ran["pending"], "command=patch name=edited")
+
+	after, isErr := callTool(ctx, t, session, map[string]any{"command": "run_draft", "name": "edited", "args": map[string]any{"word": "three"}})
+	require.False(t, isErr, after)
+	assert.Equal(t, "three\n", after["log"], "the pending change's parameters bind")
+	tested, isErr := callTool(ctx, t, session, map[string]any{"command": "test", "name": "edited"})
+	require.False(t, isErr, tested)
+	assert.Equal(t, true, tested["ok"], tested)
+	for _, sc := range h.store.scripts {
+		assert.Contains(t, sc.Source, `print("one")`, "nothing was saved")
+		assert.Equal(t, 1, sc.Version)
+	}
+
+	broken, isErr := callTool(ctx, t, session, map[string]any{
+		"command": "run_draft", "name": "edited",
+		"edits": []any{map[string]any{"op": "replace", "find": "def main():", "replace": "def main(:"}},
+	})
+	assert.True(t, isErr)
+	text, _ := broken["text"].(string)
+	assert.Contains(t, text+fmt.Sprint(broken), "pending change", "the refusal says the edit was kept")
 }

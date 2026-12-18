@@ -48,6 +48,20 @@ type ConnectionDetail struct {
 	// Name, the instance it is stored under: an MCP connection whose
 	// connection_name its calls carry (#2649). Empty means Name.
 	Bound string
+	// Statement is how long one statement may run on the connection and how
+	// many rows it may return, each with where it is set (#3165). Nil on a
+	// kind that sets neither per connection.
+	Statement *StatementLimits
+}
+
+// StatementLimits are the bounds a connection puts on each statement. A
+// source is "connection" when the connection sets the limit and "default"
+// when it takes the kind's.
+type StatementLimits struct {
+	TimeoutSeconds int    `json:"statement_timeout_seconds" example:"30"`
+	TimeoutSource  string `json:"statement_timeout_source" example:"default"`
+	MaxRows        int    `json:"max_rows" example:"1000"`
+	MaxRowsSource  string `json:"max_rows_source" example:"default"`
 }
 
 // ConnectionHealth is the runtime reachability of a gateway upstream.

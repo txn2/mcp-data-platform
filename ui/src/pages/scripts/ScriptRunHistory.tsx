@@ -34,6 +34,7 @@ import {
 import { RunAttempts, RunHolder } from "./ScriptRunAttempts";
 import { IncompleteBadge } from "@/components/IncompleteBadge";
 import { truncationLabel } from "@/lib/truncation";
+import { LookedAtBadge, RunLooked } from "./ScriptRunLooked";
 import { ScriptRunPosts } from "./ScriptRunPosts";
 
 // ScriptRunHistory is the refresh history of one script: every run, what
@@ -55,8 +56,12 @@ export function ScriptRunHistory({
   openRunId = null,
   onNavigate,
   setting,
+  mayChange = false,
 }: {
   scriptId: string;
+  /** mayChange is whether the reader may change the script, so may mark its
+   * failed runs as looked at (#3170). */
+  mayChange?: boolean;
   /** setting is the owner's control over how runs start, drawn above the
    * history it governs (#1986). */
   setting?: ReactNode;
@@ -93,6 +98,7 @@ export function ScriptRunHistory({
           openRun={openRun}
           onOpenRun={setOpenRun}
           onNavigate={onNavigate}
+          mayChange={mayChange}
         />
       )}
       {runs.length >= RUN_PAGE_SIZE && (
@@ -144,12 +150,14 @@ function RunTable({
   openRun,
   onOpenRun,
   onNavigate,
+  mayChange,
 }: {
   runs: ScriptRun[];
   scriptId: string;
   openRun: string | null;
   onOpenRun: (runId: string | null) => void;
   onNavigate: (path: string) => void;
+  mayChange: boolean;
 }) {
   return (
     <Table>
@@ -169,6 +177,7 @@ function RunTable({
             open={openRun === run.id}
             onToggle={() => onOpenRun(openRun === run.id ? null : run.id)}
             onNavigate={onNavigate}
+            mayChange={mayChange}
           />
         ))}
       </TableBody>
@@ -182,12 +191,14 @@ function RunRows({
   open,
   onToggle,
   onNavigate,
+  mayChange,
 }: {
   run: ScriptRun;
   scriptId: string;
   open: boolean;
   onToggle: () => void;
   onNavigate: (path: string) => void;
+  mayChange: boolean;
 }) {
   return (
     <>
@@ -204,6 +215,7 @@ function RunRows({
         <TableCell>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <Badge variant={runBadge(run).variant}>{runBadge(run).label}</Badge>
+            <LookedAtBadge run={run} />
             <span className="text-xs">{runWhen(run)}</span>
           </div>
           <div className="text-xs text-muted-foreground">
@@ -236,7 +248,7 @@ function RunRows({
       {open && (
         <TableRow>
           <TableCell colSpan={RUN_COLUMNS} className="bg-muted/30 whitespace-normal">
-            <RunDetail scriptId={scriptId} runId={run.id} onNavigate={onNavigate} />
+            <RunDetail scriptId={scriptId} runId={run.id} onNavigate={onNavigate} mayChange={mayChange} />
           </TableCell>
         </TableRow>
       )}
@@ -277,17 +289,20 @@ function RunDetail({
   scriptId,
   runId,
   onNavigate,
+  mayChange,
 }: {
   scriptId: string;
   runId: string;
   onNavigate: (path: string) => void;
+  mayChange: boolean;
 }) {
   const { data: run, isLoading, error } = useScriptRun(scriptId, runId);
   if (isLoading) return <p className="text-xs text-muted-foreground">Loading run...</p>;
   if (error || !run) {
     return <p className="text-xs text-muted-foreground">This run could not be loaded.</p>;
   }
-  if (run.withheld) return <WithheldRunDetail run={run} />;
+  const looked = <RunLooked scriptId={scriptId} run={run} mayChange={mayChange} />;
+  if (run.withheld) return <WithheldRunDetail run={run} looked={looked} />;
   return (
     <div className="space-y-3">
       <RunControl scriptId={scriptId} run={run} />
@@ -299,6 +314,7 @@ function RunDetail({
         </pre>
       )}
       {causeNote(run) && <p className="text-xs text-muted-foreground">{causeNote(run)}</p>}
+      {looked}
       <RunAttempts run={run} />
       <RunResult run={run} />
       <RunOutputs run={run} onNavigate={onNavigate} />
@@ -311,7 +327,7 @@ function RunDetail({
 // WithheldRunDetail is a run read by someone who neither owns its script nor
 // asked for the run (#1994): how it went, what it cost and why it failed, and
 // none of what it was given, printed or wrote.
-function WithheldRunDetail({ run }: { run: ScriptRunDetail }) {
+function WithheldRunDetail({ run, looked }: { run: ScriptRunDetail; looked: ReactNode }) {
   return (
     <div className="space-y-3">
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3">
@@ -332,6 +348,7 @@ function WithheldRunDetail({ run }: { run: ScriptRunDetail }) {
         </pre>
       )}
       {causeNote(run) && <p className="text-xs text-muted-foreground">{causeNote(run)}</p>}
+      {looked}
       <p className="text-xs text-muted-foreground">
         What this run was given, printed and wrote is the script owner's and an
         administrator's.

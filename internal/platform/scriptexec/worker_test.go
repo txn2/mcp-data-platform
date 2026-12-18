@@ -717,23 +717,6 @@ func TestWorker_StoppingWithNoRunInFlightDoesNotWait(t *testing.T) {
 	assert.Less(t, time.Since(start), drainWindowCap, "an idle worker stops immediately")
 }
 
-// TestShutdownWrite_SurvivesTheCancelAndIsStillBounded pins both halves of the
-// contract for a write made while stopping: the run's cancellation must not
-// erase the record of what the run did, and the write must not be able to
-// spend the pod's whole termination grace period.
-func TestShutdownWrite_SurvivesTheCancelAndIsStillBounded(t *testing.T) {
-	parent, cancelParent := context.WithCancel(context.Background())
-	cancelParent()
-
-	ctx, cancel := shutdownWrite(parent)
-	defer cancel()
-
-	require.NoError(t, ctx.Err(), "a canceled run must still record what happened to it")
-	deadline, ok := ctx.Deadline()
-	require.True(t, ok, "an unbounded write can outlive the process's own budget")
-	assert.LessOrEqual(t, time.Until(deadline), releaseReserve)
-}
-
 // TestWorker_ShutdownDoesNotHangOnAWedgedStore is the same contract from the
 // outside: the release write cannot reach the database, and the shutdown still
 // completes rather than holding the pod open until it is killed.

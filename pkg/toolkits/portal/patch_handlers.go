@@ -10,7 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
-	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/versionread"
 	"github.com/txn2/mcp-data-platform/pkg/contenttype"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -41,15 +41,15 @@ func assetIdentity(asset *portal.Asset) map[string]any {
 	}
 }
 
-// contentVerb runs a read-only content verb: load the asset's text, build the
-// body fields under the asset's region syntax, and stamp the asset's identity
-// onto them.
+// contentVerb runs a read-only content verb: load the asset's text at the
+// version asked for (#3161), build the body fields under the asset's region
+// syntax, and stamp the identity of the version read onto them.
 func (t *Toolkit) contentVerb(
 	ctx context.Context,
-	assetID string,
+	input manageAssetInput,
 	build func(body string, syntax textpatch.Syntax) (map[string]any, error),
 ) (*mcp.CallToolResult, any, error) {
-	asset, body, errResult := t.readAssetText(ctx, assetID)
+	asset, body, errResult := t.readAssetText(ctx, input.AssetID, input.Version)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
@@ -65,7 +65,7 @@ func (t *Toolkit) contentVerb(
 // per section — plus, for an HTML/JSX/SVG asset, its addressable landmarks. It
 // is the cheapest way to decide where to patch without reading any of the body.
 func (t *Toolkit) handleOutline(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	return t.contentVerb(ctx, input.AssetID, func(body string, syntax textpatch.Syntax) (map[string]any, error) {
+	return t.contentVerb(ctx, input, func(body string, syntax textpatch.Syntax) (map[string]any, error) {
 		return textpatch.OutlineFields(body, syntax), nil
 	})
 }
@@ -73,7 +73,7 @@ func (t *Toolkit) handleOutline(ctx context.Context, input manageAssetInput) (*m
 // handleStats returns the asset's size, line count, current version, content
 // type, and body hash, with none of the body.
 func (t *Toolkit) handleStats(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	return t.contentVerb(ctx, input.AssetID, func(body string, _ textpatch.Syntax) (map[string]any, error) {
+	return t.contentVerb(ctx, input, func(body string, _ textpatch.Syntax) (map[string]any, error) {
 		return textpatch.StatsFields(body), nil
 	})
 }
@@ -82,7 +82,7 @@ func (t *Toolkit) handleStats(ctx context.Context, input manageAssetInput) (*mcp
 // selector-addressed element, or a line range, always with the document's size,
 // line count, version, and type.
 func (t *Toolkit) handleGetContent(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	return t.contentVerb(ctx, input.AssetID, func(body string, syntax textpatch.Syntax) (map[string]any, error) {
+	return t.contentVerb(ctx, input, func(body string, syntax textpatch.Syntax) (map[string]any, error) {
 		return textpatch.ContentFields(body, textpatch.ContentRequest{
 			Syntax:     syntax,
 			Section:    input.Section,
@@ -98,7 +98,7 @@ func (t *Toolkit) handleGetContent(ctx context.Context, input manageAssetInput) 
 // byte offset, enclosing section, and a context window wide enough to copy
 // verbatim into a patch anchor.
 func (t *Toolkit) handleLocate(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	return t.contentVerb(ctx, input.AssetID, func(body string, syntax textpatch.Syntax) (map[string]any, error) {
+	return t.contentVerb(ctx, input, func(body string, syntax textpatch.Syntax) (map[string]any, error) {
 		return textpatch.LocateFields(body, textpatch.LocateQuery{
 			Find:         input.Find,
 			Pattern:      input.Pattern,
@@ -119,7 +119,7 @@ func (t *Toolkit) handleLocate(ctx context.Context, input manageAssetInput) (*mc
 // the new body: the point of patching is that the document crosses the wire in
 // neither direction.
 func (t *Toolkit) handlePatch(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
-	asset, body, errResult := t.readAssetText(ctx, input.AssetID)
+	asset, body, errResult := t.readAssetText(ctx, input.AssetID, 0)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
@@ -231,7 +231,7 @@ func (t *Toolkit) handleDiff(ctx context.Context, input manageAssetInput) (*mcp.
 	if from <= 0 {
 		from = to - 1
 	}
-	if !readsVersion(asset, newest, to) || !readsVersion(asset, newest, from) {
+	if reach := (versionread.Reach{Newest: newest}); !reach.Reads(asset, to) || !reach.Reads(asset, from) {
 		return middleware.UnauthorizedResult(fmt.Sprintf("versions after %d are not published", newest),
 			fmt.Sprintf("Compare versions up to %d, or ask the owner for editor access.", newest)), nil, nil
 	}
@@ -304,24 +304,21 @@ func (t *Toolkit) patchOptions(syntax textpatch.Syntax) textpatch.Options {
 	return textpatch.Options{Syntax: syntax, MaxResultBytes: t.maxContentSize}
 }
 
-// readAssetText loads an asset's current bytes for the text verbs, refusing a
-// binary asset rather than corrupting it or dumping it as garbage.
-func (t *Toolkit) readAssetText(ctx context.Context, assetID string) (*portal.Asset, string, *mcp.CallToolResult) {
+// readAssetText loads an asset's bytes for the text verbs, at a version or, for
+// 0, the one the caller is served, refusing a binary asset rather than
+// corrupting it or dumping it as garbage.
+func (t *Toolkit) readAssetText(ctx context.Context, assetID string, version int) (asset *portal.Asset, body string, errResult *mcp.CallToolResult) {
 	if assetID == "" {
 		return nil, "", middleware.MissingParameterResult(fieldAssetID)
 	}
-	asset, errResult := t.loadReadableAsset(ctx, assetID)
-	if errResult != nil {
+	if asset, errResult = t.loadReadableAsset(ctx, assetID); errResult != nil {
 		return nil, "", errResult
 	}
-	// A reader reads the version the asset serves readers (#2411, #2510);
-	// the owner, an administrator and an editor read the newest.
-	_, _, editor := t.versionReach(ctx, asset)
-	served, err := portaldomain.ServedFor(ctx, t.versionStore, asset, editor)
-	if err != nil {
-		return nil, "", toolkit.ErrorResult("failed to read asset content: " + err.Error())
+	newest, history, editor := t.versionReach(ctx, asset)
+	reach := versionread.Reach{Newest: newest, History: history, Editor: editor}
+	if asset, errResult = versionread.At(ctx, t.versionStore, asset, reach, version); errResult != nil {
+		return nil, "", errResult
 	}
-	asset = served
 	if !contenttype.IsTextual(asset.ContentType) {
 		return nil, "", patchmcp.ErrorResult(textpatch.NotTextError(asset.ContentType))
 	}
@@ -441,13 +438,6 @@ func (t *Toolkit) sharedPermission(ctx context.Context, asset *portal.Asset) por
 		return viaCollection
 	}
 	return cmp.Or(direct, viaCollection)
-}
-
-// readsVersion reports whether a caller whose reach is newest may read version
-// v: at or before newest, or anything when newest is the asset's newest (a
-// version past it is answered as missing).
-func readsVersion(asset *portal.Asset, newest, v int) bool {
-	return v <= newest || newest == asset.CurrentVersion
 }
 
 // historyRefusal is what a viewer asking for an asset's history is told.

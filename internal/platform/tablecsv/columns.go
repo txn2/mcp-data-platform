@@ -15,6 +15,11 @@ import (
 type Column struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// StoredAs is what a Parquet file stores the column as when that is an
+	// unsigned integer the query engine reads back wrongly, and the table
+	// reads a converted copy that holds it as Type: "UINT32", or "UINT32 in
+	// stats.count" for one inside the column (#3173).
+	StoredAs string `json:"stored_as,omitempty"`
 }
 
 // ColumnType is the only column type a Hive CSV table admits. Declaring a

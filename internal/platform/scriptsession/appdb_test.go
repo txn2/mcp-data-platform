@@ -38,6 +38,20 @@ type fakeAppDB struct {
 	maintained    []string
 	applyPersonas []string
 	maintainErr   error
+	// tables are the tables each schema holds, looked what was looked up.
+	tables map[string][]string
+	looked []string
+}
+
+func (f *fakeAppDB) MaintainableTables(_ context.Context, _, schema, table string) ([]string, error) {
+	f.looked = append(f.looked, schema+"/"+table)
+	out := []string{}
+	for _, t := range f.tables[schema] {
+		if table == "" || t == table {
+			out = append(out, t)
+		}
+	}
+	return out, f.maintainErr
 }
 
 func (f *fakeAppDB) RunMaintenance(_ context.Context, _, stmt string, _, _ time.Duration) error {

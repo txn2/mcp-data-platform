@@ -82,6 +82,10 @@ func TestCall_ChoosesThePathByConnection(t *testing.T) {
 	require.Error(t, err)
 }
 
+func (shop) MaintainableTables(context.Context, string, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (shop) RunMaintenance(context.Context, string, string, time.Duration, time.Duration) error {
 	return nil
 }

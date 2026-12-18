@@ -6,7 +6,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
+	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptcontract"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
@@ -145,6 +147,8 @@ type manageScriptInput struct {
 	// while this selects runs already recorded.
 	RunID     string `json:"run_id,omitempty"`
 	RunStatus string `json:"run_status,omitempty"`
+	// Note is what the caller found on looking at a failed run (#3170).
+	Note string `json:"note,omitempty"`
 	// IncludeState is get_run's: "full" returns the state objects (#2918).
 	IncludeState string `json:"include_state,omitempty"`
 
@@ -184,6 +188,8 @@ type manageScriptInput struct {
 	scriptshare.ListInput
 	// A tool-call handler's settings and handler_test's call (#2436).
 	handlercmd.CallSettings
+	// handler_call's request (#3171).
+	epcall.Sent
 	// update's rename (#2875).
 	scriptrename.Fields
 }
@@ -248,6 +254,8 @@ func (h *Handle) commands() map[string]commandHandler {
 		cmdTest:       h.handleTest,
 		cmdRecording:  h.handleRecording,
 
+		runlooked.Command: h.handleMarkLookedAt,
+
 		handlercmd.Set:         h.handleHandlerSet,
 		handlercmd.List:        h.handleHandlerList,
 		handlercmd.Get:         h.handleHandlerGet,
@@ -256,6 +264,7 @@ func (h *Handle) commands() map[string]commandHandler {
 		handlercmd.Delete:      h.handleHandlerDelete,
 		handlercmd.Test:        h.handleHandlerTest,
 		handlercmd.Environment: h.handleHandlerEnvironment,
+		epcall.Command:         h.handleHandlerCall,
 		epcmd.CmdFormPreview:   h.handleFormPreview,
 	}
 }
@@ -317,6 +326,6 @@ func manageScriptSchema() any {
 		cmdCreate, cmdUpdate, cmdDelete, cmdGet, cmdList, cmdValidate,
 		cmdRunDraft, cmdHelp, cmdPatch, cmdLocate, cmdGetContent,
 		cmdOutline, cmdStats, cmdDiff, cmdVersions, cmdRuns, cmdGetRun, cmdCancelRun, cmdState,
-		cmdTest, cmdRecording,
+		cmdTest, cmdRecording, runlooked.Command,
 	}, handlercmd.Commands...))
 }

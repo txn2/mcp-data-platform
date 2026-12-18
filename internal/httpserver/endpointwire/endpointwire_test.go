@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -119,4 +120,23 @@ func TestMount_TheEndpointAndSettingsRoutes(t *testing.T) {
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/admin/bot-checks", http.NoBody))
 	assert.Equal(t, http.StatusUnauthorized, rec.Code, "the settings routes are behind the admin API's authentication")
+}
+
+// A tool call's person is to an endpoint who their own request is (#3171):
+// the same persona, administrator and key name, and no external person.
+func TestPersonasCallerIsWhoTheirOwnRequestIs(t *testing.T) {
+	personas := Personas{
+		External: func(roles []string) bool { return roles[0] == "client-a" },
+		Name:     func(roles []string) string { return roles[0] },
+		Admin:    func(roles []string) bool { return roles[0] == "admin" },
+	}
+	for _, role := range []string{"staff", "admin", "client-a"} {
+		req := httptest.NewRequestWithContext(context.Background(), "GET", "/endpoints/x", http.NoBody)
+		sent, sentErr := Authenticator(authFunc(func(*http.Request) (*portal.User, error) {
+			return &portal.User{UserID: "u", Email: "p@example.com", AuthType: "apikey", Roles: []string{role}, APIKeyName: "etl"}, nil
+		}), personas)(req)
+		called, calledErr := personas.Caller(epcall.Person{UserID: "u", Email: "p@example.com", AuthType: "apikey", Roles: []string{role}, APIKey: "etl"})
+		assert.Equal(t, sent, called, role)
+		assert.Equal(t, sentErr == nil, calledErr == nil, role)
+	}
 }

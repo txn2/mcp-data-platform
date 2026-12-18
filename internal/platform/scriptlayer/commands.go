@@ -39,17 +39,22 @@ const (
 	logKeyRunID = "run_id"
 )
 
-// handleCreate creates a script. The source is validated before the row exists,
-// so a script that cannot parse never reaches the store: an unparseable script
-// is not a draft, it is a typo, and keeping it out means every stored version
-// is one a reviewer could meaningfully read.
-func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
-	sc := &script.Script{
+// newScript is the caller's script a create of input makes.
+func newScript(ctx context.Context, input manageScriptInput) *script.Script {
+	return &script.Script{
 		Name: input.Name, DisplayName: input.DisplayName, Description: input.Description,
 		Category: derefOr(input.Category), Source: input.Source, Params: input.Params,
 		Tags:       orEmpty(input.Tags),
 		OwnerEmail: resolveEmail(ctx), Enabled: true, Status: script.StatusActive,
 	}
+}
+
+// handleCreate creates a script. The source is validated before the row exists,
+// so a script that cannot parse never reaches the store: an unparseable script
+// is not a draft, it is a typo, and keeping it out means every stored version
+// is one a reviewer could meaningfully read.
+func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
+	sc := newScript(ctx, input)
 	if err := sc.Validate(); err != nil {
 		return errorResult(withGateNote(ctx, sc.Source, err.Error())), nil, nil
 	}
@@ -161,7 +166,7 @@ func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mc
 			return errResult, nil, nil
 		}
 		if p != nil {
-			input.Source, input.UserAgreed = p.Source, input.UserAgreed && p.Agreed(p.Source)
+			input.Source = p.Source
 		}
 	}
 	before := *existing
@@ -210,16 +215,12 @@ func (h *Handle) gateSource(ctx context.Context, sc *script.Script, source, what
 	}
 	if report := scriptrun.Validate(source); !report.OK {
 		out := refusedReport("the source does not parse, so "+what+" was not saved", report)
-		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, scriptpending.Change{Source: source}, out))
+		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, source, out))
 		return nil, result
 	}
 	gated := h.gate.Check(ctx, h.saveRequest(ctx, sc, sc.Name, source, input))
 	if gated.Refused() {
-		kept := scriptpending.Change{Source: cmp.Or(gated.Lint.Source, source)}
-		if gated.ChangeDescribed {
-			kept.Described = scriptpending.Digest(kept.Source)
-		}
-		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, kept, saveRefusal(ctx, gated, input.Verbose)))
+		result, _, _ := jsonResult(h.keepChange(ctx, sc, input, cmp.Or(gated.Lint.Source, source), saveRefusal(ctx, gated, input.Verbose)))
 		return nil, result
 	}
 	gated.Apply(sc)
@@ -410,7 +411,7 @@ func (h *Handle) liveRuns(ctx context.Context, sc *script.Script) []map[string]a
 		return out
 	}
 	for i := range runs {
-		summary := runSummary(sc, &runs[i])
+		summary := runview.Summary(sc, &runs[i])
 		if msg := runview.Liveness(&runs[i], time.Now()); msg != "" {
 			summary[fieldMessage] = msg
 		}
@@ -659,16 +660,17 @@ func (h *Handle) patchPending(ctx context.Context, input manageScriptInput, p *s
 	if err != nil {
 		return patchmcp.ErrorResult(err), nil, nil
 	}
-	if input.DryRun {
-		report := textpatch.PatchFields(res, input.Verbose)
-		report["dry_run"], report["pending"] = true, true
-		return jsonResult(report)
-	}
-	return h.handleCreate(ctx, manageScriptInput{
+	next := manageScriptInput{
 		Command: cmdCreate, Name: p.Name, DisplayName: p.DisplayName, Description: p.Description,
 		Category: p.Category, Params: p.Params, Tags: p.Tags, Source: res.Body,
 		ChangeSummary: input.ChangeSummary, UserAgreed: input.UserAgreed, Verbose: input.Verbose,
-	})
+	}
+	if input.DryRun {
+		report := textpatch.PatchFields(res, input.Verbose)
+		report["pending"] = true
+		return h.dryRunPatch(ctx, nil, newScript(ctx, next), next, report)
+	}
+	return h.handleCreate(ctx, next)
 }
 
 // change is the caller's pending change to sc (#2919), nil for none.
@@ -700,7 +702,7 @@ func (h *Handle) resume(ctx context.Context, sc *script.Script, input *manageScr
 		return nil, nil
 	}
 	if moved {
-		return nil, errorResult(p.Moved(sc.Version))
+		return nil, errorResult(p.Moved(sc.Version, !input.DryRun))
 	}
 	kept, err := overKept(p.Fields, *input)
 	if err != nil {
@@ -719,21 +721,28 @@ func keptFields(in manageScriptInput) manageScriptInput {
 }
 
 // keepChange keeps an edit of sc the gates refused and says so on the refusal.
-func (h *Handle) keepChange(ctx context.Context, sc *script.Script, input manageScriptInput, kept scriptpending.Change, out map[string]any) map[string]any {
+func (h *Handle) keepChange(ctx context.Context, sc *script.Script, input manageScriptInput, source string, out map[string]any) map[string]any {
 	if h.changes == nil || sc.ID == "" {
 		return out
 	}
-	fields, err := json.Marshal(keptFields(input))
-	if err == nil {
-		kept.ScriptID, kept.Author, kept.BaseVersion, kept.Fields = sc.ID, resolveEmail(ctx), sc.Version, fields
-		err = h.changes.PutChange(ctx, kept)
-	}
-	if err != nil {
+	if err := h.putChange(ctx, sc, input, source); err != nil {
 		slog.WarnContext(ctx, "scripts: keeping a refused change failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 		return out
 	}
 	out["pending"] = scriptpending.ChangeNotice(sc.Name)
 	return out
+}
+
+// putChange keeps source, and the rest of what input changes, as the caller's
+// pending change to sc.
+func (h *Handle) putChange(ctx context.Context, sc *script.Script, input manageScriptInput, source string) error {
+	fields, err := json.Marshal(keptFields(input))
+	if err != nil {
+		return fmt.Errorf("encoding the change's fields: %w", err)
+	}
+	return h.changes.PutChange(ctx, scriptpending.Change{ //nolint:wrapcheck // the caller logs it
+		ScriptID: sc.ID, Author: resolveEmail(ctx), BaseVersion: sc.Version, Source: source, Fields: fields,
+	})
 }
 
 // dropChange removes the caller's pending change to sc.

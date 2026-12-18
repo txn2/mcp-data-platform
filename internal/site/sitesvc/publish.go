@@ -7,9 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -41,10 +39,6 @@ const (
 	maxManifestDepth = 32
 )
 
-// junkNames are files an archive tool or an OS leaves behind, dropped without
-// complaint. Every other dotfile is refused, since a release is public.
-var junkNames = []string{".DS_Store", "Thumbs.db"}
-
 // InputFile is one file a publish was handed.
 type InputFile struct {
 	Path string
@@ -56,10 +50,6 @@ type InputFile struct {
 
 // CleanPath is a file's path as the release keys it, or a refusal.
 var CleanPath = sitepath.CleanPath
-
-func isJunk(name string) bool {
-	return slices.Contains(junkNames, path.Base(name)) || strings.HasPrefix(name, "__MACOSX/")
-}
 
 // contentTypeOf is the type a file is served as (site.ServedType).
 var contentTypeOf = site.ServedType
@@ -156,7 +146,7 @@ func (s *Service) prepare(req PublishRequest, base *basis) (*built, error) {
 	seen := make(map[string]bool, len(req.Files))
 	limits := s.cfg().Limits()
 	for _, f := range req.Files {
-		if isJunk(f.Path) {
+		if sitepath.IsJunk(f.Path) {
 			continue
 		}
 		if err := b.add(f, seen, limits); err != nil {
@@ -386,6 +376,9 @@ type Published struct {
 	Builds []sitebuild.Report `json:"builds,omitempty"`
 	// Warnings are what the source holds or reads to no effect (#2960).
 	Warnings []siterender.Warning `json:"warnings,omitempty"`
+	// Rules is the redirect and header rules published, against the release
+	// served before (#3172): manage_site answers it in place of every rule.
+	Rules site.RuleChanges `json:"-"`
 }
 
 // Publish writes a new release and points the environment at it. An
@@ -413,7 +406,7 @@ func (s *Service) Publish(ctx context.Context, actor Actor, req PublishRequest) 
 	if req.Base != 0 && built.unchanged(base) {
 		rel := *base.release
 		rel.Files = nil
-		return &Published{Release: &rel, Env: env.Name, Address: s.Address(ctx, st, env.Name), Unchanged: true}, nil
+		return &Published{Release: &rel, Env: env.Name, Address: s.Address(ctx, st, env.Name), Unchanged: true, Rules: site.RulesOf(rel.Redirects, rel.Headers, &rel)}, nil
 	}
 	p := publication{st: st, env: env, req: req, built: built, base: base}
 	if p.meta, err = s.releaseMeta(ctx, st); err != nil {
@@ -431,7 +424,10 @@ func (s *Service) Publish(ctx context.Context, actor Actor, req PublishRequest) 
 		s.Invalidate(st.Name)
 	}
 	rel.Files, rel.Removed = nil, nil
-	return &Published{Release: rel, Env: env.Name, Address: s.Address(ctx, st, env.Name), Builds: p.builds, Warnings: p.warnings}, nil
+	return &Published{
+		Release: rel, Env: env.Name, Address: s.Address(ctx, st, env.Name), Builds: p.builds, Warnings: p.warnings,
+		Rules: site.RulesOf(rel.Redirects, rel.Headers, base.release),
+	}, nil
 }
 
 // releaseMeta is import.meta.site (#2784): the number the write then checks.
@@ -557,7 +553,7 @@ func (s *Service) record(ctx context.Context, actor Actor, p *publication) (*sit
 		p.req.Phase("Switching " + p.env.Name + " to the new release")
 	}
 	move := &site.Pointer{SiteID: p.st.ID, Environment: p.env.Name, After: p.env.Release, Action: site.ActionPublish, Actor: actor.Email}
-	if s.Content != nil && p.st.HasContent() {
+	if s.Content != nil && p.st.HasContent(p.env.Name) {
 		if move.Render, err = s.prepareContent(ctx, p.st, p.env.Name, ReleaseTrees{
 			Redirects: rel.Redirects, Source: trees.source, Output: trees.output, Index: trees.builds, Meta: p.meta,
 		}); err != nil {

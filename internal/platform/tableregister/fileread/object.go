@@ -17,9 +17,10 @@ import (
 // columns the caller typed is streamed into a Parquet file written beside it,
 // and the table reads that file (#3147). Nothing holds the file: the object
 // is read a block at a time, rows are written a row group at a time, and the
-// Parquet file is uploaded as it is written.
+// Parquet file is uploaded as it is written. A Parquet file storing unsigned
+// 32- or 64-bit integers is copied the same way, with those widened (#3173).
 
-// Store reads a CSV by range and writes and removes the Parquet file a
+// Store reads a file by range and writes and removes the Parquet file a
 // conversion makes. The shared S3 adapter satisfies it.
 type Store interface {
 	tablecsv.RangeGetter
@@ -52,24 +53,43 @@ func IsConvertedLocation(location, versionLocation string) bool {
 // pathSep separates the folders of an object key.
 const pathSep = "/"
 
-// ConvertRequest is one conversion of a stored CSV: the CSV at HeadKey in
-// Bucket, written as Parquet at Key, reading at most MaxBytes of CSV after
-// decompression, read as Shape says. Progress, when given, is told how many of
-// the stored bytes have been read of their total as the conversion reads them.
+// ConvertRequest is one conversion of a stored file: the one at HeadKey in
+// Bucket, of Format, written as Parquet at Key. A CSV is read as Shape says,
+// at most MaxBytes of it after decompression; of a Parquet file, MaxBytes
+// bounds both the file and what its unsigned columns hold. Progress, when
+// given, is told how many of the stored bytes have been read of their total as
+// the conversion reads them.
 type ConvertRequest struct {
 	Bucket, HeadKey, Key string
+	Format               string
 	MaxBytes             int64
 	Shape                Shape
 	Progress             func(read, total int64)
 }
 
-// ConvertObject converts the CSV req names to a Parquet file at req.Key. A
-// file named .gz is read as gzip, and bytes that are not are refused. A
+// ConvertObject converts the file req names to a Parquet file at req.Key. A
 // failure leaves no file behind. What the file or the request did wrong is a
 // *RefusalError.
 func ConvertObject(ctx context.Context, store Store, req ConvertRequest) (*Converted, error) {
-	bucket, key := req.Bucket, req.Key
-	stream, err := open(ctx, store, bucket, req.HeadKey, req.MaxBytes)
+	convert := convertCSV
+	if req.Format == FormatParquet {
+		convert = widenParquet
+	}
+	conv, err := convert(ctx, store, req, func(body io.Reader) error {
+		_, err := store.PutObjectStream(ctx, req.Bucket, req.Key, body, tableparquet.ContentType)
+		return err //nolint:wrapcheck // named by the caller
+	})
+	if err != nil {
+		_ = store.DeleteObject(context.WithoutCancel(ctx), req.Bucket, req.Key)
+		return nil, streamError(err)
+	}
+	return conv, nil
+}
+
+// convertCSV converts a CSV. A file named .gz is read as gzip, and bytes that
+// are not are refused.
+func convertCSV(ctx context.Context, store Store, req ConvertRequest, put func(io.Reader) error) (*Converted, error) {
+	stream, err := open(ctx, store, req.Bucket, req.HeadKey, req.MaxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -78,15 +98,71 @@ func ConvertObject(ctx context.Context, store Store, req ConvertRequest) (*Conve
 	if req.Progress != nil {
 		in = &reporting{stream: stream, progress: req.Progress}
 	}
-	conv, err := Convert(in, req.Shape, func(body io.Reader) error {
-		_, err := store.PutObjectStream(ctx, bucket, key, body, tableparquet.ContentType)
-		return err //nolint:wrapcheck // named by the caller
-	})
+	return Convert(in, req.Shape, put)
+}
+
+// widenParquet copies a Parquet file with its unsigned integers stored as the
+// types its columns declare.
+func widenParquet(ctx context.Context, store Store, req ConvertRequest, put func(io.Reader) error) (*Converted, error) {
+	ra := &rangeReader{ctx: ctx, objects: store, bucket: req.Bucket, key: req.HeadKey}
+	size, err := ra.size()
 	if err != nil {
-		_ = store.DeleteObject(context.WithoutCancel(ctx), bucket, key)
-		return nil, streamError(err)
+		return nil, &ReadError{Err: err}
 	}
-	return conv, nil
+	if size < 0 {
+		return nil, &ReadError{Err: errors.New("the store did not say how large the file is")}
+	}
+	if req.MaxBytes > 0 && size > req.MaxBytes {
+		return nil, TooLargeParquet(req.MaxBytes)
+	}
+	if req.Progress != nil {
+		var read int64
+		ra.read = func(n int64) {
+			read += n
+			req.Progress(min(read, size), size)
+		}
+	}
+	var done *tableparquet.Widened
+	out := &sink{}
+	err = streamTo(put, func(w io.Writer) (err error) {
+		out.w = w
+		done, err = tableparquet.Widen(ra, size, out, req.MaxBytes)
+		return err //nolint:wrapcheck // named below
+	})
+	var tooLarge *tableparquet.TooLargeError
+	switch {
+	case err == nil:
+		return &Converted{Columns: declaredColumns(done.Columns, done.Unsigned), Rows: done.Rows}, nil
+	case out.err != nil:
+		return nil, out.err
+	case done != nil:
+		return nil, err
+	case errors.As(err, &tooLarge):
+		return nil, TooLargeParquet(tooLarge.Limit)
+	}
+	return nil, parquetError(ra, err)
+}
+
+// sink is a writer that keeps why a write to it failed, which tells an upload
+// that stopped from a file that was refused.
+type sink struct {
+	w   io.Writer
+	err error
+}
+
+// Write writes b.
+func (s *sink) Write(b []byte) (int, error) {
+	n, err := s.w.Write(b)
+	s.err = err
+	return n, err //nolint:wrapcheck // kept on s.err and named by the caller
+}
+
+// TooLargeParquet is the refusal of a Parquet file whose unsigned integers
+// take more to convert than a conversion reads.
+func TooLargeParquet(limit int64) error {
+	return refusef("the file stores unsigned integers, so a table over it reads a converted copy, and it is more "+
+		"than the %d MB a conversion reads (resources.managed.max_upload_bytes); store them as signed integers, "+
+		"split the file, or ask an administrator to raise the limit", limit>>20)
 }
 
 // Head reads the first record of the CSV at headKey, without reading the rest:

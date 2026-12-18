@@ -66,7 +66,7 @@ func TestRealDB_AConversionIsWaitedOnByToken(t *testing.T) {
 	assert.False(t, ok, "a failed conversion reports no more")
 
 	done := *got
-	done.Columns = []tableregister.Column{{Name: "id", Type: "BIGINT"}}
+	done.Columns = []tableregister.Column{{Name: "id", Type: "BIGINT"}, {Name: "count", Type: "BIGINT", StoredAs: "UINT32"}}
 	done.Rows = 4_000_000
 	stale := done
 	stale.Token = "t1"
@@ -77,5 +77,6 @@ func TestRealDB_AConversionIsWaitedOnByToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, tableregister.Conversion{}, got.Conversion)
 	assert.EqualValues(t, 4_000_000, got.Rows)
+	assert.Equal(t, done.Columns, got.Columns, "what the file stores a widened column as is kept with it (#3173)")
 	assert.True(t, got.Created())
 }

@@ -92,15 +92,16 @@ WHAT IS AVAILABLE
       is issued again by the host, at most 3 times; retry=False turns that
       off.
       timeout_seconds is how long the statement may run: 120 when omitted,
-      at most the deployment's ceiling (300 unless scripts.sql
-      max_timeout_seconds lowers it; help reports it as
-      statement_max_timeout_seconds), and never past the time left in the
-      run. A value above the ceiling is refused, never cut. A statement
-      Trino stops at its timeout is canceled and fails the run as the
-      script's, naming the limit, how long it ran and the query id: the
-      next run fails the same way, so make the statement do less, split
-      it, or give it a longer timeout_seconds. get_run reports the
-      slowest statement and its share_of_limit.
+      at most help's statement_max_timeout_seconds (a value above it is
+      refused, never cut), and never past the time left in the run. A
+      statement Trino stops at its timeout is canceled and fails the run as
+      the script's: make it do less, split it, or give it longer. get_run
+      reports the slowest statement and its share_of_limit.
+      On an application database it only lowers the connection's ceiling
+      (help: appdb_statement_limits); asking for more runs under it and
+      answers timeout_capped_by, in seconds.
+      A tool result over help's tool_result_max_bytes fails its call with
+      code result_too_large; ask again for a smaller page.
   platform.execute(sql, connection=..., params={}, on_error="raise",
                    timeout_seconds=None)
       Run a statement that
@@ -778,7 +779,8 @@ THE LOOP
   run_draft -> write a test that replays the draft -> test -> create, then
   patch -> validate -> run_draft -> test -> save. validate
   parses and reports the capabilities, the tools platform.call names, the
-  connections, and the destinations the script's OUTPUTS go to; run_draft
+  connections, and the destinations the script's OUTPUTS go to, naming one
+  this deployment does not declare; run_draft
   executes it under your own identity with nothing persisted unless you pass
   allow_writes. A draft in an application runs in its first environment
   (the answer's "environment"). run_draft also runs unsaved source: send the name it will
@@ -786,30 +788,30 @@ THE LOOP
   with empty state, saving nothing. util fetch_url (POST /util/fetch) is a
   read.
   A draft stops after 60 seconds. An administrator may give run_draft
-  timeout_seconds up to scripts.draft.max_seconds (help: draft_max_seconds);
-  more than you may ask for runs at your limit and timeout_note says so. An
-  administrator's ask over 60 runs in the background: run_draft answers its
-  run_id at once, and get_run reads its log and progress, then what run_draft
-  would have returned.
-  Both act on the source you send, else the saved version (a save is what
-  run_script and a schedule execute), so send an edit to try it unsaved.
+  timeout_seconds up to help's draft_max_seconds; more runs at your limit and
+  timeout_note says so. An administrator's ask over 60 runs in the background:
+  run_draft answers its run_id at once, and get_run reads its log, then what
+  run_draft would have returned.
+  validate, test and run_draft act on the source you send, else your pending
+  change, else the saved version (what run_script and a schedule execute);
+  source_used says which. They take patch's edits too, made to your pending
+  change or the saved source and kept as your pending change, so a round sends
+  only what it changes. run_draft shows the first 2 KB of each text export's
+  body (8 KB in all); truncated says there is more.
   create, update, validate, test and run_draft take source_ref
-  (mcp:resource:<id>) for source: file a draft once with manage_resource,
-  edit it by manage_asset patch, then pass source_ref. A refusal lists
-  every gate that refused. A refused create, patch or update is kept for you alone: command=patch name=<name> edits it, so send
-  only the fix, or only change_summary and user_agreed once the person
-  agrees; get reads it, discard_pending=true drops a change, and saving
-  crosses every gate again. Agreement covers the source last described.
+  (mcp:resource:<id>) for source, a file manage_resource wrote. A refusal
+  lists every gate that refused. A refused create, patch or update is your
+  pending change, kept for you alone: command=patch name=<name> edits it, so
+  send only the fix, with change_summary and user_agreed once the person
+  agrees; the agreement covers the source that call saves. get reads it and
+  discard_pending=true drops it.
   A refusal leaves the formatted source out unless
   verbose=true; a diff shows a line over 400 characters by its changed span.
   An automation never releases: a script changes rows, or a file in a folder
   a site mounts (manage_resource replace_content), and a person releases.
-  validate also reports a destination this deployment does not declare, which
-  the run would otherwise refuse only after your queries had already run.
   A draft reads the script's live state and reports what it would have saved;
-  manage_script command=state reads, replaces or clears the state itself, which
-  is how a wrong watermark is corrected: clear it and let the next run start
-  over.
+  command=state reads, replaces or clears the state itself, which is how a
+  wrong watermark is corrected.
 
 TESTS, AND WHAT A SAVE RUNS
   Every run_draft and every run records each host call it made and the answer
@@ -835,18 +837,16 @@ TESTS, AND WHAT A SAVE RUNS
   classifies its failure with, such as error={"category":
   "upstream_unavailable", "retryable": True, "message": "...", "trino":
   {"error_type": "EXTERNAL", "sql_state": "08001"}}, which reaches the
-  script's on_error="return" branch as the tool's would. Declared answers are matched in the order
-  they were declared, before the recording, and each answers one call, or
-  times=n calls: testing.answer(tool, args, answer, times=9) answers nine
-  calls alike. testing.answers(tool, args, [a1, a2, ...]) answers successive
-  matching calls in order, one each, which is how a test polls a job until
-  its third answer says done. A function no run can reach -- one that neither
-  main() nor anything it names calls -- may use testing and assert, so tests
-  share a fake_login() that declares a flow's common answers; the test still
-  names its own recording with testing.replay. That
-  is how a test reaches a write no draft performed (a draft without
-  allow_writes stops at the write, and its recording holds every call before
-  it), a failure path, or a branch no recording takes:
+  script's on_error="return" branch as the tool's would. Declared answers are
+  matched in order, before the recording, and each answers one call, or n with
+  times=n. testing.answers(tool, args, [a1, a2, ...]) answers successive
+  matching calls in order, one each, which is how a test polls a job. A
+  function no run can reach -- one that neither main() nor anything it refers
+  to uses -- may use testing and assert, so tests share a fake_login() that
+  declares a flow's common answers; the test still names its own recording.
+  A declared answer is how a test reaches a write no draft performed (a draft
+  without allow_writes stops at the write, and its recording holds every call
+  before it), a failure path, or a branch no recording takes:
     def main():
         """Files the day's extract and reports the resource it became."""
         rows = platform.query(connection = "warehouse", sql = "select region, n from daily")["rows"]
@@ -900,12 +900,10 @@ TESTS, AND WHAT A SAVE RUNS
   assert.contains(container, item) and assert.lt(got, bound), each with
   msg="", fail the test at their line saying what they got; assert.fails(fn, *args) calls
   fn and returns the message it failed with, failing the test if it did not.
-  Neither module exists in a run, and a schedule never runs a test.
-  command=test runs the tests of the source you send, or of the saved script,
-  and reports each test's result, the failing assertion and its line, and
-  coverage: the statements the tests reached, and the lines of the ones they
-  did not (per statement: the branches inside one expression are not
-  counted). command=recording with run_id reads a recording; recordings are
+  Neither module exists in a run.
+  command=test reports each test's result, the failing assertion and its
+  line, and coverage: the statements the tests reached, and the lines of the
+  ones they did not (the branches inside one expression are not counted). command=recording with run_id reads a recording; recordings are
   read by the script's owner and administrators, and swept with runs at
   scripts.run_retention_days unless a test in the script's latest version
   names them.
@@ -922,7 +920,7 @@ TESTS, AND WHAT A SAVE RUNS
   staged state, each notification, each published region and
   platform.result. One test may read what another produced. A save naming
   one no test reads is refused, as output "weekly" column "region" is never
-  asserted on; command=test lists them under "unread".
+  asserted on; command=test lists them as "unread".
   A new version of a script that has run also replays the script's recent
   recorded runs through both versions and compares what they produced (rows,
   columns and their types, the state saved, notifications, platform.result,
@@ -932,8 +930,7 @@ TESTS, AND WHAT A SAVE RUNS
   difference, until it carries change_summary, what the automation will now
   do differently in plain words for the person it runs for, and
   user_agreed=true, once that person has agreed. Both are kept on the
-  version. A refactor that changes no output saves without them, and
-  validate reports the differences without saving.
+  version. A refactor that changes no output saves without them.
 
 EDITING THE SOURCE
   patch takes "edits", an ordered list of anchored edits. Each edit names the
@@ -948,21 +945,19 @@ EDITING THE SOURCE
   "find", and "occurrence" ("first", "last", "all", or a 1-based index) acts on
   a repeated anchor. An edit that omits the key its op reads is REFUSED rather
   than treated as empty, and so is one carrying a key this list does not name:
-  deleting the anchor is "replace": "" written out, never a key going
-  unrecognized. An anchor matching nothing or matching ambiguously refuses the
+  deleting the anchor is "replace": "" written out. An anchor matching nothing or matching ambiguously refuses the
   whole call and writes nothing, so a patch lands as sent or leaves the script
-  exactly as it was. dry_run returns the diff without saving, and base_version
-  refuses a patch composed against a version the script has since moved past.
+  exactly as it was. dry_run returns the diff and what a save would say
+  (ok, save_refusal, tests, differences), saving and keeping nothing;
+  base_version refuses a patch made to a version the script has moved past.
 
 WHO OWNS IT AND WHO WROTE IT
   get reports owner_email, the person the script is filed under now; an
   administrator can move it to somebody else. command=versions reports the
-  history newest first — the version number, its author, the roles that author
-  held at that save, the status, when it was written, and what the script
-  called itself then. The roles are the authority a run of that version
-  presents, and the oldest entry names whoever created the script, so a
-  transfer never loses the author. It carries no source; read an earlier
-  version's code with command=diff.
+  history newest first: the version number, its author, the roles that author
+  held at that save (the authority a run of that version presents), the
+  status, when it was written, and the script's name then. It carries no
+  source; read an earlier version's code with command=diff.
 
 READING ANOTHER PERSON'S SCRIPT
   A script is how a resource or an asset was produced, so its definition is

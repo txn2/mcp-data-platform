@@ -36,6 +36,8 @@ const (
 
 	noRun = "a run waiting on a run it started holds a worker slot while it waits, and runs waiting on each other can hold every slot there is. " +
 		"Do the work in this script, or give the second script its own schedule. " + StartAnother
+	noCall = "it sends the request as a signed-in person, and a run is not one. Call a function the endpoint's script and this one both load, " +
+		"or send the request through a connection to the endpoint's address."
 	noAuthoring = "a run may read the script surface but never change what exists or what will execute. A script that could write a script " +
 		"could schedule unbounded work, and a script that could edit itself would capture the roles it is running with as a new version's authority. " +
 		"Make the change from your own session. " + StartAnother
@@ -81,7 +83,7 @@ var rules = map[string]rule{
 			"create": noAuthoring, "update": noAuthoring, "patch": noAuthoring, "delete": noAuthoring,
 			"handler_set": noAuthoring, "handler_enable": noAuthoring, "handler_disable": noAuthoring,
 			"handler_delete": noAuthoring, "handler_environment": noAuthoring,
-			"cancel_run": noAuthoring, "run_draft": noRun,
+			"cancel_run": noAuthoring, "mark_looked_at": noAuthoring, "run_draft": noRun, "handler_call": noCall,
 		},
 		// Reset from a run, state would step around save_state's
 		// compare-and-set.

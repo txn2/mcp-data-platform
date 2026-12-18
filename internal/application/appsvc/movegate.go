@@ -83,7 +83,6 @@ func (m Move) Question() string {
 	if m.Migrations > 0 && m.Action != MoveRollback {
 		fmt.Fprintf(&b, " Its schema holds migrations up to version %d, applied in %s first.", m.Migrations, m.Environment)
 	}
-	_, _ = b.WriteString(" Accept to do it now.")
 	return b.String()
 }
 

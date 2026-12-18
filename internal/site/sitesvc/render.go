@@ -133,7 +133,10 @@ func (s *Service) buildTrees(ctx context.Context, p publication) (*builtTrees, e
 // target's content records on a site with content folders (#3094).
 func (s *Service) preview(ctx context.Context, p publication) (*Published, error) {
 	whole := previewSource(p.built)
-	out := &Published{Env: p.env.Name, Address: s.Address(ctx, p.st, p.env.Name)}
+	out := &Published{
+		Env: p.env.Name, Address: s.Address(ctx, p.st, p.env.Name),
+		Rules: site.RulesOf(p.built.data.Redirects, p.built.data.Headers, p.base.release),
+	}
 	if p.base.release != nil { // none before an environment's first publish (#2817)
 		out.Release = p.base.release.WithoutFiles()
 	}
@@ -147,7 +150,7 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 		t.Output, t.Index, out.Builds, out.Warnings = sink.output(), index, index.Builds, index.Warnings
 	}
 	var made *sitetree.ContentPreview
-	if s.Content != nil && p.st.HasContent() {
+	if s.Content != nil && p.st.HasContent(p.env.Name) {
 		var err error
 		if made, err = s.Content.Preview(ctx, p.st, p.env.Name, t); err != nil {
 			return nil, err //nolint:wrapcheck // the renderer's refusal
@@ -217,7 +220,7 @@ type renderJob struct {
 
 func (s *Service) render(ctx context.Context, job renderJob, p publication, sink *outputSink) (*siterender.Index, error) {
 	opts := siterender.Options{Previous: p.base.index, Changed: sitetree.ChangedPaths(p.base.files, job.whole), Site: p.meta}
-	if s.Content != nil && p.st.HasContent() {
+	if s.Content != nil && p.st.HasContent(p.env.Name) {
 		// A collection the release does not hold is in a content folder, and a
 		// publish reads none of its records (#3024).
 		opts.Content = &siterender.Content{Unread: s.unreadCollections(ctx, p.st, p.env.Name)}
@@ -307,7 +310,7 @@ func (s *Service) Trees(ctx context.Context, siteID, name string, rel *site.Rele
 // moveContent renders the release an environment is about to move to with the
 // environment's content.
 func (s *Service) moveContent(ctx context.Context, m repoint) (site.Rendering, error) {
-	if s.Content == nil || !m.st.HasContent() {
+	if s.Content == nil || !m.st.HasContent(m.env.Name) {
 		return site.Rendering{}, nil
 	}
 	rel, err := s.Store.Release(ctx, m.st.ID, m.to)

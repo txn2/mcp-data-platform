@@ -130,6 +130,9 @@ type Tool struct {
 	Bundles Bundles
 	// Renamer renames applications (#2875); nil refuses a rename.
 	Renamer *apprename.Renamer
+	// PortalURL is the portal's public address, which a filed approval
+	// request's address is under (#3174); "" leaves it out.
+	PortalURL string
 }
 
 // Register adds manage_application to the server.

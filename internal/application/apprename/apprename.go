@@ -368,7 +368,7 @@ func (m Move) Key() string { return KeyPrefix + m.Stamp }
 // Question is what the person is asked.
 func (m Move) Question() string {
 	parts := append([]string{fmt.Sprintf("An agent asks to rename application %s to %s.", m.From, m.To)}, m.Changes...)
-	return strings.Join(append(parts, "Accept to rename it now."), " ")
+	return strings.Join(parts, " ")
 }
 
 // WaitingError is an agent's rename that waits on the person.

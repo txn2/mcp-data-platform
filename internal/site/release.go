@@ -611,6 +611,41 @@ func MissingRedirects(a, b []Redirect) []Redirect {
 	return out
 }
 
+// MissingHeaders is the rules of a that b has no rule equal to.
+func MissingHeaders(a, b []HeaderRule) []HeaderRule {
+	out := []HeaderRule{}
+	for _, r := range a {
+		if !slices.ContainsFunc(b, func(o HeaderRule) bool { return o.Path == r.Path && slices.Equal(o.Headers, r.Headers) }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// RuleChanges is how many redirect and header rules a file set declares, and
+// the ones it adds to and takes from the release before it (#3172).
+type RuleChanges struct {
+	Redirects        int          `json:"redirects" example:"400"`
+	RedirectsAdded   []Redirect   `json:"redirects_added"`
+	RedirectsRemoved []Redirect   `json:"redirects_removed"`
+	Headers          int          `json:"headers" example:"2"`
+	HeadersAdded     []HeaderRule `json:"headers_added"`
+	HeadersRemoved   []HeaderRule `json:"headers_removed"`
+}
+
+// RulesOf compares a file set's rules with those of the release before it,
+// nil for none.
+func RulesOf(redirects []Redirect, headers []HeaderRule, before *Release) RuleChanges {
+	if before == nil {
+		before = &Release{}
+	}
+	return RuleChanges{
+		Redirects: len(redirects), Headers: len(headers),
+		RedirectsAdded: MissingRedirects(redirects, before.Redirects), RedirectsRemoved: MissingRedirects(before.Redirects, redirects),
+		HeadersAdded: MissingHeaders(headers, before.Headers), HeadersRemoved: MissingHeaders(before.Headers, headers),
+	}
+}
+
 // MaxFind bounds the text a site's releases are narrowed by (#2895).
 const MaxFind = 200
 

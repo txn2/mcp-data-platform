@@ -93,8 +93,8 @@ pq.write_table(
     use_deprecated_int96_timestamps=True,
 )
 
-# A TIME column, a UUID column and unsigned 32- and 64-bit columns, which no
-# registration declares.
+# A TIME column and a UUID column, which no registration declares, and an
+# unsigned 32-bit column, which a table reads through a converted copy (#3173).
 pq.write_table(
     pa.table({"id": pa.array([1], pa.int64()), "at": pa.array([datetime.time(12, 0)], pa.time64("us"))}),
     os.path.join(HERE, "issue_1833_time.parquet"),

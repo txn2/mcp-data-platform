@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
@@ -37,12 +38,12 @@ func TestRunResult_Checkpoint(t *testing.T) {
 		ID: "run_1", Status: script.RunStatusFailed,
 		StateWritten: map[string]any{"through": 4}, StateRevisionWritten: 3, StateCheckpoint: true,
 	}
-	out := runResult(sc, run)
+	out := runview.Result(sc, run)
 	assert.Equal(t, true, out["state_checkpoint"])
 	assert.Equal(t, map[string]any{"through": 4}, out["state_written"])
 
 	run.StateCheckpoint = false
-	assert.NotContains(t, runResult(sc, run), "state_checkpoint")
+	assert.NotContains(t, runview.Result(sc, run), "state_checkpoint")
 }
 
 // TestAddGateNotes_Warnings hands the author what the lint warned about on a

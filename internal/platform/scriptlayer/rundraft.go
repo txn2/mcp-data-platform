@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfind"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptres"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -19,16 +23,18 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
+	"github.com/txn2/mcp-data-platform/pkg/textpatch"
+	"github.com/txn2/mcp-data-platform/pkg/textpatch/patchmcp"
 )
 
 // handleValidate parses a script without running it and reports what it would
-// reach. The source may be sent inline (validating an edit before saving it) or
-// resolved by name.
+// reach. Which source that is, draftSource says.
 func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
-	source, errResult := h.draftSource(ctx, input)
+	d, errResult := h.draftSource(ctx, &input)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	source := d.Text
 	report := scriptlint.WithDestinationCheck(scriptrun.Validate(source), h.destinations)
 	report = scriptlint.WithRegisterCheck(report, h.registerCheck(ctx))
 	// The gate, as a save of this source would apply it (#1913): the script
@@ -37,7 +43,7 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	// verbose), and
 	// the tests' report and the differences from the saved version are what a
 	// save would be told (#1939, #1942).
-	target := h.validateTarget(ctx, input)
+	target := h.target(ctx, input, d)
 	name := input.Name
 	if target != nil {
 		name = target.Name
@@ -64,6 +70,7 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 		// the library of the person the run acts for.
 		"resource_libraries": report.ResourceLibraries,
 	}
+	d.Into(out)
 	if report.DynamicConnections {
 		out["connections_note"] = "At least one call computes its connection instead of naming one, or passes platform.call an argument set that cannot be read from the source, so this connection list is incomplete."
 	}
@@ -91,29 +98,31 @@ func (h *Handle) handleValidate(ctx context.Context, input manageScriptInput) (*
 	return jsonResult(out)
 }
 
-// handleTest runs a script's tests (#1939): the saved script's, or the tests
-// in the source sent. Every host call a test makes is answered from the
+// handleTest runs the tests in a script's source (#1939), the one draftSource
+// resolves. Every host call a test makes is answered from the
 // recording it names, so nothing reaches an upstream and nothing is written.
 func (h *Handle) handleTest(ctx context.Context, input manageScriptInput) (*mcp.CallToolResult, any, error) {
-	source, errResult := h.draftSource(ctx, input)
+	d, errResult := h.draftSource(ctx, &input)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
-	target := h.validateTarget(ctx, input)
+	target := h.target(ctx, input, d)
 	caller := h.saveCaller(ctx)
 	report, err := scripttest.Run(ctx, scripttest.Request{
-		Source: source, Name: orScriptName(input.Name), Params: declaredParams(target, input), Destinations: h.destinations,
+		Source: d.Text, Name: orScriptName(input.Name), Params: declaredParams(target, input), Destinations: h.destinations,
 		Load: h.gate.Loader(target, caller), MaxMemoryBytes: h.runLimits.MaxMemoryBytes,
 		Contracts: h.gate.Contracts, Libraries: scriptres.With(h.gate.Libraries, h.sources, nil, new(resourcewrite.CallerClaims(ctx))),
 	})
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
-	return jsonResult(map[string]any{
+	out := map[string]any{
 		"ok": report.OK(), "tests": report.Tests, "passed": report.Passed, "failed": report.Failed,
 		"coverage": report.Coverage, "min_coverage_percent": scriptsave.MinCoverage, "unread": report.Unread,
 		"steps_by_function": report.StepsByFunction,
-	})
+	}
+	d.Into(out)
+	return jsonResult(out)
 }
 
 // orScriptName is the name a script is labeled with in a traceback.
@@ -176,9 +185,8 @@ func (h *Handle) handleRecording(ctx context.Context, input manageScriptInput) (
 // before it is saved as the version that runs.
 //
 // It is deliberately NOT a platform run: it runs under tighter limits, and it
-// executes the source as sent rather than the saved version. Sending no source
-// runs the saved version, which is how an author dry-runs a script they have
-// not edited.
+// executes the source as sent, or the caller's pending change with the call's
+// edits made to it, rather than the saved version (draftSource).
 //
 // By default it persists nothing. platform.export previews, platform.save_state
 // reports, and the engine's write barrier refuses every write-class call the
@@ -206,16 +214,19 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 	if errResult := refuseInRun(ctx, ToolNameManageScript, map[string]any{fieldCommand: cmdRunDraft}); errResult != nil {
 		return errResult, nil, nil
 	}
-	sc, errResult := h.draftScript(ctx, input)
+	d, errResult := h.draftSource(ctx, &input)
+	if errResult != nil {
+		return errResult, nil, nil
+	}
+	sc, errResult := h.draftScript(ctx, input, d)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
 	if errResult := runnable(sc); errResult != nil {
 		return errResult, nil, nil
 	}
-	source := script.DraftSource(input.Source, sc)
-	if errResult := refuseDraftSource(source, h.destinations); errResult != nil {
-		return errResult, nil, nil
+	if detail := scriptlint.DraftRefusal(d.Text, h.destinations); detail != "" {
+		return errorResult(strings.TrimSpace(detail + " " + d.Notice)), nil, nil
 	}
 	// Values bind against the LIVE record's contract, which is the contract the
 	// source being run was written against.
@@ -238,7 +249,7 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 			WithStatementCeiling(h.runLimits.MaxStatementTimeout).
 			WithRecordings(h.recordings).WithLibraries(h.gate.Libraries).WithResources(h.sources).
 			WithTokens(h.endpoints.TokenIssuer()).WithScanner(h.endpoints.FileScanner()).Run(ctx, scriptdraft.Request{
-			Source: source, Name: sc.Name, Script: sc, Params: params,
+			Source: d.Text, Name: sc.Name, Script: sc, Params: params,
 			// The live state, so the draft reads what a platform run created now
 			// would read. Nothing is written back: what the draft would have saved
 			// is reported beside the outputs it would have written.
@@ -263,19 +274,151 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
+	d.Into(out)
 	if limited != "" {
 		out["timeout_note"] = limited
 	}
 	return jsonResult(out)
 }
 
+// draftSource resolves the source a validate, test or run_draft acts on: the
+// source sent, else the caller's pending change of the script named, else its
+// saved source. Edits are made to the latter two and the result is kept as the
+// pending change, which the next call and the patch that saves it read. The
+// fields a pending change carries are read into the ones input does not send.
+func (h *Handle) draftSource(ctx context.Context, input *manageScriptInput) (drafted.Source, *mcp.CallToolResult) {
+	editing := len(input.Edits) > 0
+	if editing {
+		if refused := editsRefused(ctx, input); refused != nil {
+			return drafted.Source{}, refused
+		}
+	}
+	if input.Source != "" {
+		return drafted.Source{Text: input.Source, From: drafted.Sent}, nil
+	}
+	if p := h.pendingCreate(ctx, *input); p != nil {
+		return h.draftCreate(ctx, input, p)
+	}
+	if editing {
+		return h.draftEdits(ctx, input)
+	}
+	sc, errResult := h.owned(ctx, *input)
+	if errResult != nil {
+		return drafted.Source{}, errResult
+	}
+	p, errResult := h.resume(ctx, sc, input)
+	if errResult != nil {
+		return drafted.Source{}, errResult
+	}
+	if p != nil {
+		return drafted.Source{Text: p.Source, From: drafted.PendingChange, Script: sc}, nil
+	}
+	return drafted.Source{Text: sc.Source, From: drafted.Saved, Script: sc}, nil
+}
+
+// editsRefused refuses edits that have nothing to act on: beside a whole
+// source, and in a script run, which keeps no pending change.
+func editsRefused(ctx context.Context, input *manageScriptInput) *mcp.CallToolResult {
+	if input.Source != "" {
+		return errorResult("pass source or edits, not both: edits act on your pending change to the script, " +
+			"or on its saved source when you have none")
+	}
+	if insideRun(ctx) {
+		return errorResult("edits are kept as a person's pending change, which a script run has none of; send source")
+	}
+	return nil
+}
+
+// draftEdits is the saved script input names with input's edits made, over the
+// caller's pending change when there is one, kept as that change unless the
+// call is a dry run.
+func (h *Handle) draftEdits(ctx context.Context, input *manageScriptInput) (drafted.Source, *mcp.CallToolResult) {
+	sc, errResult := h.editable(ctx, *input)
+	if errResult != nil {
+		return drafted.Source{}, errResult
+	}
+	if input.BaseVersion > 0 && input.BaseVersion != sc.Version {
+		return drafted.Source{}, patchmcp.ErrorResult(textpatch.StaleBaseError(input.BaseVersion, sc.Version))
+	}
+	res, errResult, err := h.patched(ctx, sc, input)
+	if errResult != nil {
+		return drafted.Source{}, errResult
+	}
+	source, err := drafted.Edited(res, err)
+	if err != nil {
+		return drafted.Source{}, patchmcp.ErrorResult(err)
+	}
+	out := drafted.Source{Text: source, From: drafted.PendingChange, Script: sc}
+	if input.DryRun {
+		return out, nil
+	}
+	if h.changes == nil {
+		return drafted.Source{}, errorResult("this deployment keeps no pending changes; send the whole source")
+	}
+	if err := h.putChange(ctx, sc, *input, source); err != nil {
+		slog.ErrorContext(ctx, "scripts: keeping an edited draft failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return drafted.Source{}, errorResult("the edits could not be kept as your pending change, so nothing was run; try again, or send the whole source")
+	}
+	out.Notice = scriptpending.ChangeNotice(sc.Name)
+	return out, nil
+}
+
+// draftCreate is the caller's pending create with input's edits made, kept in
+// its place.
+func (h *Handle) draftCreate(ctx context.Context, input *manageScriptInput, p *scriptpending.Create) (drafted.Source, *mcp.CallToolResult) {
+	if input.Params != nil {
+		p.Params = input.Params
+	}
+	input.Params = p.Params
+	out := drafted.Source{Text: p.Source, From: drafted.PendingCreate}
+	if len(input.Edits) == 0 {
+		return out, nil
+	}
+	source, err := drafted.Edited(textpatch.Apply(p.Source, input.Edits, textpatch.Options{Syntax: scriptSyntax}))
+	if err != nil {
+		return drafted.Source{}, patchmcp.ErrorResult(err)
+	}
+	p.Source, out.Text = source, source
+	if input.DryRun {
+		return out, nil
+	}
+	if err := h.pending.Put(ctx, resolveEmail(ctx), *p); err != nil {
+		slog.ErrorContext(ctx, "scripts: keeping an edited pending create failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return drafted.Source{}, errorResult("the edits could not be kept with your pending create, so nothing was run; try again, or send the whole source")
+	}
+	out.Notice = scriptpending.Notice(p.Name)
+	return out, nil
+}
+
+// target is the saved script d's source would be saved into, nil for a new one.
+func (h *Handle) target(ctx context.Context, input manageScriptInput, d drafted.Source) *script.Script {
+	if d.From == drafted.Sent {
+		return h.validateTarget(ctx, input)
+	}
+	return d.Script
+}
+
 // draftScript resolves the script a draft runs as: the saved one the name
-// addresses, or, when source was sent under a name the caller has no saved
-// script by, the script that source would be saved as.
-func (h *Handle) draftScript(ctx context.Context, input manageScriptInput) (*script.Script, *mcp.CallToolResult) {
+// addresses, or the script that source sent under a name the caller has no
+// saved script by, or their pending create, would be saved as. A pending
+// change runs with the parameters it declares.
+func (h *Handle) draftScript(ctx context.Context, input manageScriptInput, d drafted.Source) (*script.Script, *mcp.CallToolResult) {
+	switch d.From {
+	case drafted.PendingCreate:
+		return prospective(ctx, input)
+	case drafted.Saved:
+		return d.Script, nil
+	case drafted.PendingChange:
+		sc := *d.Script
+		sc.Params = declaredParams(d.Script, input)
+		if err := script.ValidateParams(sc.Params); err != nil {
+			return nil, errorResult(err.Error())
+		}
+		return &sc, nil
+	}
 	// A prospective script is the caller's own: one addressed under another
 	// owner is only ever a saved one.
-	if input.Name == "" || input.Source == "" || input.OwnerEmail != "" || scriptfind.IsReference(input.Name) {
+	if input.Name == "" || input.OwnerEmail != "" || scriptfind.IsReference(input.Name) {
 		return h.owned(ctx, input)
 	}
 	saved, err := h.store.GetByName(ctx, resolveEmail(ctx), input.Name)
@@ -285,39 +428,16 @@ func (h *Handle) draftScript(ctx context.Context, input manageScriptInput) (*scr
 	if saved != nil {
 		return saved, nil
 	}
-	prospective := &script.Script{
-		Name: input.Name, OwnerEmail: resolveEmail(ctx), Params: input.Params, Enabled: true,
-	}
-	if err := script.ValidateName(prospective.Name); err != nil {
-		return nil, errorResult(err.Error())
-	}
-	if err := script.ValidateParams(prospective.Params); err != nil {
-		return nil, errorResult(err.Error())
-	}
-	return prospective, nil
+	return prospective(ctx, input)
 }
 
-// draftSource resolves the source a validate acts on: the edit when one was
-// sent, and the stored code otherwise. A name is only read when no source came
-// with the call, so validating an inline edit needs no stored script.
-func (h *Handle) draftSource(ctx context.Context, input manageScriptInput) (string, *mcp.CallToolResult) {
-	if input.Source != "" {
-		return input.Source, nil
+// prospective is the caller's script input's source would be saved as.
+func prospective(ctx context.Context, input manageScriptInput) (*script.Script, *mcp.CallToolResult) {
+	sc, err := drafted.Prospective(resolveEmail(ctx), input.Name, input.Params)
+	if err != nil {
+		return nil, errorResult(err.Error())
 	}
-	sc, errResult := h.owned(ctx, input)
-	if errResult != nil {
-		return "", errResult
-	}
-	return sc.Source, nil
-}
-
-// refuseDraftSource refuses a draft whose source every other path would refuse
-// (scriptlint.DraftRefusal).
-func refuseDraftSource(source string, destinations []script.Destination) *mcp.CallToolResult {
-	if detail := scriptlint.DraftRefusal(source, destinations); detail != "" {
-		return errorResult(detail)
-	}
-	return nil
+	return sc, nil
 }
 
 // runnable refuses a draft run of a script that has been taken out of service,

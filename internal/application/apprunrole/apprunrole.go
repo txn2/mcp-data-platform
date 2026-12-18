@@ -127,12 +127,21 @@ func SessionApplications(db *sql.DB) scriptsession.Applications {
 	}
 	store := appstore.New(db)
 	return scriptsession.Applications{
-		RunAs: func(ctx context.Context, scriptID, connection string) string {
+		RunAs: func(ctx context.Context, scriptID, connection string) (string, error) {
 			a, err := store.Owning(ctx, application.KindScript, scriptID)
-			if err != nil || a.Connection != connection {
-				return ""
+			if errors.Is(err, application.ErrNotFound) {
+				return "", nil
 			}
-			return a.ID
+			if err != nil {
+				return "", fmt.Errorf("reading the application of script %q: %w", scriptID, err)
+			}
+			if a.Connection != connection {
+				return "", nil
+			}
+			return a.ID, nil
+		},
+		Schema: func(ctx context.Context, applicationID, environment, connection string) (string, error) {
+			return environmentSchema(ctx, store, applicationID, environment, connection)
 		},
 		Holder: func(ctx context.Context, connection, schema string) (id, name string) {
 			a, err := store.Holding(ctx, connection, schema)
@@ -142,4 +151,23 @@ func SessionApplications(db *sql.DB) scriptsession.Applications {
 			return a.ID, a.Name
 		},
 	}
+}
+
+// environmentSchema is the schema the application's environment runs in on
+// connection, the one its run role reads and writes (#3164); "" for none.
+func environmentSchema(ctx context.Context, store interface {
+	RunRoleIn(ctx context.Context, applicationID, env string) (*application.RunRole, error)
+}, applicationID, environment, connection string,
+) (string, error) {
+	rr, err := store.RunRoleIn(ctx, applicationID, environment)
+	if errors.Is(err, application.ErrNoRunRole) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the schema of application %q: %w", applicationID, err)
+	}
+	if rr.Connection != connection {
+		return "", nil
+	}
+	return rr.Schema, nil
 }

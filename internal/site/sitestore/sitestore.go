@@ -135,6 +135,9 @@ func (s *Store) one(ctx context.Context, query, arg string) (*site.Site, error) 
 	if st.Media, err = s.Media(ctx, st.ID); err != nil {
 		return nil, err
 	}
+	for i := range st.Environments {
+		st.Environments[i].Folders = st.FoldersOf(st.Environments[i].Name)
+	}
 	return st, nil
 }
 
@@ -148,12 +151,17 @@ const windowOf = `
 	 GROUP BY d.to_release ORDER BY MAX(d.id) DESC
 	 LIMIT NULLIF(COALESCE(e.keep_releases, $2), 0)`
 
+// servesContent is whether a folder environment e serves is content (#3162).
+const servesContent = `EXISTS (SELECT 1 FROM site_media m
+		          LEFT JOIN site_environment_media o ON o.site_id = m.site_id AND o.prefix = m.prefix AND o.environment = e.name
+		         WHERE m.site_id = e.site_id AND COALESCE(o.content, m.content))`
+
 func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environment, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT e.name, COALESCE(e.release_number, 0), e.requires_approval, e.internal_view, e.updated_by, e.updated_at,
 		       e.keep_releases, e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
 		       e.status_changed_by, e.status_changed_at, e.shared_cache_seconds, e.folders_changed_at,
-		       COALESCE((SELECT json_agg(json_build_object('prefix', o.prefix, 'scope', o.scope, 'scope_id', o.scope_id, 'folder', o.folder,
+		       COALESCE((SELECT json_agg(json_build_object('prefix', o.prefix, 'scope', o.scope, 'scope_id', o.scope_id, 'folder', o.folder, 'content', o.content,
 		                                                    'created_by', o.created_by, 'created_at', o.created_at) ORDER BY o.prefix)
 		                   FROM site_environment_media o WHERE o.site_id = e.site_id AND o.environment = e.name), '[]'),
 		       CASE WHEN e.name = 'dev' THEN 'anyone' ELSE e.who_may_release END,
@@ -165,7 +173,7 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		                  WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number), ''),
 		       COALESCE(a.id::text, ''), COALESCE(a.name, ''), e.access,
 		       e.content_failures, e.content_rendered_at, COALESCE(n.records, 0), COALESCE(n.pages, 0),
-		       e.render_id IS NOT NULL OR EXISTS (SELECT 1 FROM site_media m WHERE m.site_id = e.site_id AND m.content)
+		       e.render_id IS NOT NULL OR `+servesContent+`
 		  FROM site_environments e
 		  JOIN sites s ON s.id = e.site_id
 		  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name

@@ -257,14 +257,14 @@ func TestIssue1833_ABigintColumnJoinsWithoutACast(t *testing.T) {
 }
 
 // TestIssue1833_ATypeNothingReadsBackIsRefusedByColumn is criterion 3: a
-// Parquet file with a TIME, a UUID or an unsigned 32-bit column is refused,
-// naming the column and its Parquet type, and no table is created.
+// Parquet file with a TIME or a UUID column is refused, naming the column and
+// its Parquet type, and no table is created. An unsigned 32-bit column was one
+// of them until #3173, which reads it through a converted copy.
 func TestIssue1833_ATypeNothingReadsBackIsRefusedByColumn(t *testing.T) {
 	c := connect(t)
 	for fixture, want := range map[string][]string{
-		"time":   {`"at"`, "INT64 TIME("},
-		"uuid":   {`"u"`, "FIXED_LEN_BYTE_ARRAY(16) UUID"},
-		"uint32": {`"big"`, "INT32 INT(32,false)"},
+		"time": {`"at"`, "INT64 TIME("},
+		"uuid": {`"u"`, "FIXED_LEN_BYTE_ARRAY(16) UUID"},
 	} {
 		t.Run(fixture, func(t *testing.T) {
 			stamp := issue1833Stamp()

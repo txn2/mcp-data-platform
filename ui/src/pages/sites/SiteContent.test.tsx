@@ -40,10 +40,20 @@ describe("content on the environments", () => {
     expect(onNavigate).toHaveBeenCalledWith("/sites/marketing/media");
   });
 
-  it("names the folder each environment's pages come from", async () => {
+  it("lists the folder each environment serves at each address (#3162)", async () => {
     environments();
-    expect(await screen.findByTestId("env-content-dev")).toHaveTextContent("/news/ from Newsroom/draftsIts own");
-    expect(screen.getByTestId("env-content-prod")).toHaveTextContent("/news/ from Newsroom/liveSite default");
+    const dev = await screen.findByRole("table", { name: "Folders of dev" });
+    expect(within(dev).getByRole("row", { name: "/news/ Global: Newsroom/drafts Its own Pages" })).toBeInTheDocument();
+    expect(within(dev).getByRole("row", { name: "/media/ Global: sites/marketing/media Site default Files" })).toBeInTheDocument();
+    const prod = screen.getByRole("table", { name: "Folders of prod" });
+    expect(within(prod).getByRole("row", { name: "/news/ Global: Newsroom/live Site default Pages" })).toBeInTheDocument();
+    expect(screen.getByTestId("env-folders-prod")).toHaveTextContent("Pages rendered");
+  });
+
+  it("shows no table for a site with no folders", async () => {
+    environments("annual-report");
+    await screen.findByTestId("env-dev");
+    expect(screen.queryByTestId("env-folders-dev")).toBeNull();
   });
 });
 
@@ -55,8 +65,31 @@ describe("an environment's folders", () => {
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: "Newsroom/stage/" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(saved(sent).media).toEqual([{ prefix: "/news/", scope: "global", scope_id: "", folder: "Newsroom/stage" }]));
+    await waitFor(() => expect(saved(sent).media).toEqual([{ prefix: "/news/", scope: "global", scope_id: "", folder: "Newsroom/stage", content: true }]));
     expect(saved(sent)).not.toHaveProperty("shared_cache_seconds");
+  });
+
+  it("saves a change of only Pages or Files, and says what is served now (#3162)", async () => {
+    const { sent } = environments();
+    const dialog = await settings("dev");
+    const serves = within(dialog).getByRole("group", { name: "What /news/ serves" });
+    expect(within(serves).getByRole("radio", { name: /^Pages/ })).toBeChecked();
+    fireEvent.click(within(serves).getByRole("radio", { name: /^Files/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByTestId("folders-saved")).toHaveTextContent("Saved. /news/ in dev now serves files.");
+    expect(saved(sent).media).toEqual([{ prefix: "/news/", scope: "global", scope_id: "", folder: "Newsroom/drafts", content: false }]);
+    const dev = screen.getByRole("table", { name: "Folders of dev" });
+    expect(await within(dev).findByRole("row", { name: "/news/ Global: Newsroom/drafts Its own Files" })).toBeInTheDocument();
+  });
+
+  it("asks Pages or Files only of a folder of the environment's own", async () => {
+    environments();
+    const dialog = await settings("stage");
+    expect(within(dialog).queryByRole("radio", { name: /^Pages/ })).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Folder for /media/"), { target: { value: "own" } });
+    expect(within(dialog).getByRole("radio", { name: /^Files/ })).toBeChecked();
+    fireEvent.change(within(dialog).getByLabelText("Library"), { target: { value: "user" } });
+    expect(within(dialog).getByRole("radio", { name: /^Files/ })).toBeChecked();
   });
 
   it("goes back to the site's folder", async () => {

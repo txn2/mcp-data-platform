@@ -14,6 +14,9 @@ type fakeMaint struct {
 	stmts        []string
 	lock, budget time.Duration
 	err          error
+	tables       map[string][]string
+	looked       int
+	lookErr      error
 }
 
 func (f *fakeMaint) RunMaintenance(_ context.Context, _, stmt string, lockTimeout, timeout time.Duration) error {
@@ -66,4 +69,54 @@ func TestMaintain(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, time.Second, f.lock)
 	assert.Equal(t, []string{CommandAnalyze, CommandVacuum, CommandVacuumFull, CommandReindex}, Commands)
+}
+
+func (f *fakeMaint) MaintainableTables(_ context.Context, _, schema, table string) ([]string, error) {
+	f.looked++
+	out := []string{}
+	for _, t := range f.tables[schema] {
+		if table == "" || t == table {
+			out = append(out, t)
+		}
+	}
+	return out, f.lookErr
+}
+
+// TestMaintain_InOneSchema keeps a command to one schema (#3164): every table
+// is one the catalog lists there, written and quoted here.
+func TestMaintain_InOneSchema(t *testing.T) {
+	f := &fakeMaint{tables: map[string][]string{"shop_dev": {"items", "orders"}}}
+	run := func(command, schema, table string) (string, error) {
+		out, err := Maintain(context.Background(), f, Request{Connection: "shop", Command: command, Schema: schema, Table: table})
+		if err != nil {
+			return "", err
+		}
+		return out.Statement, nil
+	}
+	got, err := run(CommandReindex, "shop_dev", "orders")
+	require.NoError(t, err)
+	assert.Equal(t, `REINDEX TABLE CONCURRENTLY "shop_dev"."orders"`, got)
+	got, err = run(CommandVacuum, "shop_dev", "")
+	require.NoError(t, err)
+	assert.Equal(t, `VACUUM (ANALYZE) "shop_dev"."items", "shop_dev"."orders"`, got)
+
+	looked := f.looked
+	_, err = run(CommandAnalyze, "shop_dev", "shop.orders")
+	var outside *NotInSchemaError
+	require.ErrorAs(t, err, &outside)
+	assert.Equal(t, "shop_dev", outside.Schema)
+	_, err = run(CommandVacuumFull, "shop_dev", "")
+	require.ErrorIs(t, err, ErrTableRequired)
+	_, err = run("create_index", "shop_dev", "orders")
+	require.ErrorIs(t, err, ErrSchemaChange)
+	assert.Equal(t, looked, f.looked, "refused before the catalog is asked")
+
+	_, err = run(CommandAnalyze, "shop_dev", "payments")
+	require.ErrorContains(t, err, `no table "payments" in schema "shop_dev"`)
+	_, err = run(CommandAnalyze, "empty", "")
+	require.ErrorContains(t, err, `schema "empty" on connection "shop" holds no table`)
+	f.lookErr = errors.New("unreachable")
+	_, err = run(CommandAnalyze, "shop_dev", "orders")
+	require.ErrorIs(t, err, f.lookErr)
+	assert.Len(t, f.stmts, 2, "nothing else ran")
 }

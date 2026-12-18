@@ -232,3 +232,118 @@ func TestSampleJoinSQL_FollowsTheFormat(t *testing.T) {
 	assert.Contains(t, SampleJoinSQL(reg), "CAST(", "a JSON-lines table declared VARCHAR still casts")
 	assert.Empty(t, SampleJoinSQL(Registration{}))
 }
+
+// downloadsFile is a Parquet file whose count is an unsigned 32-bit integer
+// (#3173), or a signed 64-bit one.
+func downloadsFile[N uint32 | int64](t *testing.T, counts ...N) []byte {
+	t.Helper()
+	type download struct {
+		Package string `parquet:"package"`
+		Count   N      `parquet:"count"`
+	}
+	var buf bytes.Buffer
+	w := parquet.NewGenericWriter[download](&buf)
+	for _, n := range counts {
+		_, err := w.Write([]download{{Package: "acme", Count: n}})
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+	return buf.Bytes()
+}
+
+// unsignedHarness serves body as the Parquet file downloads.parquet, from a
+// store a conversion can write to.
+func unsignedHarness(t *testing.T, body []byte) (*harness, *writableObjects) {
+	t.Helper()
+	h, w := convertHarness(t, body, 4)
+	h.objects.bodyCT = tableparquet.ContentType
+	h.objects.entries = []ObjectEntry{{Key: downloadsKey}}
+	return h, w
+}
+
+const downloadsKey = "artifacts/u1/asset_1/downloads.parquet"
+
+// TestRegister_UnsignedParquetReadsAConvertedCopy: a file storing unsigned
+// 32-bit integers is copied beside it with them widened, and the table reads
+// the copy and says why; nothing about the file itself changes.
+func TestRegister_UnsignedParquetReadsAConvertedCopy(t *testing.T) {
+	h, w := unsignedHarness(t, downloadsFile[uint32](t, 4294967295, 7))
+	res, err := h.reg.Register(context.Background(), testCaller(), parquetSource(downloadsKey),
+		Request{Connection: "scratch", Source: "mcp", Follow: true})
+	require.NoError(t, err)
+	assert.Equal(t, StateConverting, res.State)
+	assert.Equal(t, "The file stores unsigned integers, which the query engine reads back wrongly. "+
+		"The copy is made again with each new version of the file.", res.ConvertedBecause(downloadsKey))
+
+	h.reg.jobs.Wait()
+	got, err := h.store.Get(context.Background(), res.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.State, got.Error)
+	assert.Equal(t, "artifacts/u1/asset_1/_tables/reg_1/data.parquet", got.ConvertedKey)
+	assert.EqualValues(t, 2, got.Rows)
+	assert.Equal(t, []Column{{Name: "package", Type: "VARCHAR"}, {Name: "count", Type: "BIGINT", StoredAs: "UINT32"}}, got.Columns)
+	assert.Equal(t, [][]string{{"acme", "4294967295"}, {"acme", "7"}}, parquetRows(t, w.puts[got.ConvertedKey]))
+	assert.Contains(t, h.trino.statements[len(h.trino.statements)-1], `"count" BIGINT`)
+	assert.Contains(t, got.ConvertedBecause(downloadsKey), "The file stores `count` as an unsigned integer")
+}
+
+// TestFollow_AnUnsignedParquetVersionIsCopiedAgain: each new version is
+// copied into its own directory and the copy before it removed; a version that
+// stores nothing unsigned is read as it is, and the next that does is copied.
+func TestFollow_AnUnsignedParquetVersionIsCopiedAgain(t *testing.T) {
+	h, w := unsignedHarness(t, downloadsFile[uint32](t, 1))
+	ctx := context.Background()
+	res, err := h.reg.Register(ctx, testCaller(), parquetSource(downloadsKey), Request{Connection: "scratch", Source: "mcp", Follow: true})
+	require.NoError(t, err)
+	h.reg.jobs.Wait()
+	follow := func(version string, body []byte) *Registration {
+		src := parquetSource("artifacts/u1/asset_1/" + version + "/downloads.parquet")
+		h.objects.body = body
+		h.objects.entries = append(h.objects.entries, ObjectEntry{Key: src.HeadKey})
+		out := h.reg.FollowSource(ctx, src, 2)
+		require.Len(t, out, 1)
+		require.Empty(t, out[0].Reason)
+		h.reg.jobs.Wait()
+		got, err := h.store.Get(ctx, res.ID)
+		require.NoError(t, err)
+		require.Empty(t, got.Error)
+		return got
+	}
+
+	second := follow("v2", downloadsFile[uint32](t, 4294967295))
+	assert.Equal(t, "artifacts/u1/asset_1/v2/_tables/reg_1/data.parquet", second.ConvertedKey)
+	assert.Equal(t, [][]string{{"acme", "4294967295"}}, parquetRows(t, w.puts[second.ConvertedKey]))
+	assert.Len(t, w.puts, 1, "the copy before is removed")
+
+	plain := follow("v3", downloadsFile[int64](t, 5))
+	assert.Empty(t, plain.ConvertedKey)
+	assert.Equal(t, "s3://portal-assets/artifacts/u1/asset_1/v3/", plain.Location)
+	assert.Empty(t, plain.Columns[1].StoredAs)
+	assert.Empty(t, plain.ConvertedBecause(downloadsKey))
+	assert.Empty(t, w.puts)
+
+	again := follow("v4", downloadsFile[uint32](t, 6))
+	assert.NotEmpty(t, again.ConvertedKey)
+	assert.Equal(t, "UINT32", again.Columns[1].StoredAs)
+}
+
+// TestRegister_UnsignedParquetRefusals: a file a copy could not be made of is
+// refused at once, with no registration waiting on it.
+func TestRegister_UnsignedParquetRefusals(t *testing.T) {
+	body := downloadsFile[uint32](t, 1)
+	register := func(h *harness, key string) error {
+		_, err := h.reg.Register(context.Background(), testCaller(), parquetSource(key), Request{Connection: "scratch", Source: "mcp"})
+		require.ErrorIs(t, err, ErrRefused)
+		assert.Empty(t, h.trino.statements)
+		return err
+	}
+	h, _ := unsignedHarness(t, body)
+	h.reg.deps.MaxConvertBytes = 10
+	assert.ErrorContains(t, register(h, downloadsKey), "store them as signed integers")
+
+	readOnly := parquetHarness(t, body)
+	assert.ErrorContains(t, register(readOnly, "artifacts/u1/asset_1/rows.parquet"), "cannot write a converted copy")
+
+	h, _ = unsignedHarness(t, body)
+	assert.ErrorContains(t, register(h, "downloads.parquet"), "directory of its own")
+}

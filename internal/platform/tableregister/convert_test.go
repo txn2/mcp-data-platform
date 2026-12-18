@@ -134,7 +134,7 @@ func TestRegister_ACSVOverTheBoundIsConverted(t *testing.T) {
 
 	file := w.puts[reg.ConvertedKey]
 	require.NotEmpty(t, file)
-	cols, err := tableparquet.Columns(bytes.NewReader(file), int64(len(file)))
+	cols, _, err := tableparquet.Columns(bytes.NewReader(file), int64(len(file)))
 	require.NoError(t, err)
 	assert.Len(t, cols, 3)
 	assert.Equal(t, [][]string{

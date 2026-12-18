@@ -122,7 +122,7 @@ func TestWorker_RecordsHowARequeuedAttemptEnded(t *testing.T) {
 
 	run := &script.Run{ID: "dpx_1", LockedBy: w.id, Attempt: 2}
 	runs.queue[0].LockedBy, runs.queue[0].Attempt = w.id, 2
-	w.release(context.Background(), run)
+	w.release(run, releaseReserve)
 	require.Len(t, runs.ends, 2)
 	assert.Equal(t, runstate.AttemptReleased, runs.ends[1].outcome)
 }

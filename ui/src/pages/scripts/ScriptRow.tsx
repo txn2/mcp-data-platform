@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { scheduleLine, scheduleState } from "./cadence";
 import { agoText, endpointTail, endpointURL, exactWhen, nextFireText } from "./listingFormat";
 import { runStatusLabel, runStatusVariant } from "./runFormat";
+import { LookedAtBadge } from "./ScriptRunLooked";
 
 // One row of the scripts listing, and the cells that need more than a string.
 // Split out of ScriptListing for that file's line budget; the listing above it
@@ -110,7 +111,7 @@ function NameCell({ row, chip }: { row: PortalScriptRow; chip: boolean }) {
             </>
           )}
         </span>
-        <HandlerTypeBadges types={row.handler_types} omit={endpoint ? ["endpoint"] : []} className="shrink-0" />
+        <HandlerTypeBadges types={row.handler_types} omit={endpoint ? ["endpoint"] : []} oneLine />
         <ListedProjects id={script.id} name={name} inline />
         {endpoint && (
           <span className="inline-flex max-w-[50%] min-w-0 items-center gap-1 rounded border bg-background px-1.5 text-[11px] text-foreground">
@@ -324,6 +325,7 @@ export function LastRunCell({ row }: { row: PortalScriptRow }) {
       <div className="flex items-center gap-1.5 whitespace-nowrap">
         <RunDot status={run.status} />
         <span>{lastRunLabel(run)}</span>
+        <LookedAtBadge run={run} />
       </div>
       <div className="text-muted-foreground" title={exactWhen(at)}>
         {run.status === "running" ? `started ${ago}` : ago}

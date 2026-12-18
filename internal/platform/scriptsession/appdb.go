@@ -89,7 +89,7 @@ type AppDBRunner interface {
 	OpenCursor(ctx context.Context, s postgres.Statement, pageRows int) (AppDBCursor, error)
 	CopyIn(ctx context.Context, in postgres.CopyIn) (int64, error)
 	CopyOut(ctx context.Context, s postgres.Statement, format string, w io.Writer, maxBytes int64) (*postgres.CopyOutResult, error)
-	RunMaintenance(ctx context.Context, connection, stmt string, lockTimeout, timeout time.Duration) error
+	appdbops.Maintainer
 	ApplyPersonas(connection string) []string
 }
 
@@ -677,7 +677,10 @@ func (c *appdbCaller) identity(ctx context.Context, connection string) context.C
 	c.mu.Lock()
 	id := postgres.Identity{Persona: c.authorized[connection]}
 	c.mu.Unlock()
-	id.Application, id.Environment = c.runAs(connection), environmentOf(c.ctx)
+	// A lookup that failed leaves the statement to the persona's role, which
+	// the application's schema does not admit.
+	id.Application, _ = c.runAs(connection)
+	id.Environment = environmentOf(c.ctx)
 	if ep, ok := EndpointOf(c.ctx); ok {
 		id.Source, id.UserID, id.Email = postgres.SourceEndpoint, ep.UserID, ep.Email
 	} else if u := middleware.GetPreAuthenticatedUser(c.ctx); u != nil {
@@ -767,7 +770,7 @@ func resultMap(res *postgres.Result) map[string]any {
 		}
 		rows[i] = row
 	}
-	return map[string]any{
+	return withCap(map[string]any{
 		argConnection:   res.Connection,
 		"command":       res.Command,
 		"rows_affected": res.RowsAffected,
@@ -775,7 +778,7 @@ func resultMap(res *postgres.Result) map[string]any {
 		argRows:         rows,
 		"row_count":     len(rows),
 		"stats":         map[string]any{"truncated": res.Truncated, "limit": res.Limit},
-	}
+	}, res.TimeoutCappedBy)
 }
 
 // appdbRefusal is a failed statement as the host reads a refused call. The
@@ -791,7 +794,7 @@ func appdbRefusal(err error) error {
 	}
 	if failed, ok := errors.AsType[*postgres.FailedError](err); ok {
 		text := failedText(failed)
-		env := refusalEnv(failed.Code, text)
+		env := withCap(refusalEnv(failed.Code, text), failed.TimeoutCappedBy)
 		if failed.Statement != nil {
 			env["postgres"] = map[string]any{
 				"sqlstate": failed.Statement.SQLState, "condition": failed.Statement.Condition,
@@ -814,7 +817,24 @@ func failedText(failed *postgres.FailedError) string {
 	if failed.Statement == nil || failed.Statement.Message == "" {
 		return failed.Error()
 	}
-	return failed.Error() + ": " + failed.Statement.Message
+	text := failed.Summary + ": " + failed.Statement.Message
+	if failed.Stopped != "" {
+		text += ". " + failed.Stopped
+	}
+	return text
+}
+
+// TimeoutCappedBy is the field a statement's answer and its failure carry the
+// connection's statement timeout under, in seconds, when the call asked for
+// more or the timeout stopped it (#3165).
+const TimeoutCappedBy = "timeout_capped_by"
+
+// withCap adds the ceiling that capped a statement to its answer or failure.
+func withCap(out map[string]any, seconds int) map[string]any {
+	if seconds > 0 {
+		out[TimeoutCappedBy] = seconds
+	}
+	return out
 }
 
 func refusalEnv(code, message string) map[string]any {
@@ -975,11 +995,17 @@ func (c *appdbCaller) maintain(ctx context.Context, args map[string]any) (map[st
 	if _, err := c.throughHandlers(ctx, AppDBMaintain, connection, strings.ToUpper(command)+" "+table); err != nil {
 		return nil, err
 	}
+	schema, err := c.maintainedSchema(ctx, connection)
+	if err != nil {
+		return nil, NewRefusal(err.Error(), refusalEnv(postgres.CodeUnavailable, err.Error()))
+	}
 	timeout := time.Duration(0)
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = time.Until(deadline)
 	}
-	out, err := appdbops.Maintain(ctx, runner, appdbops.Request{Connection: connection, Command: command, Table: table, Timeout: timeout})
+	out, err := appdbops.Maintain(ctx, runner, appdbops.Request{
+		Connection: connection, Command: command, Schema: schema, Table: table, Timeout: timeout,
+	})
 	if err != nil {
 		var refused *postgres.RefusedError
 		var failed *postgres.FailedError

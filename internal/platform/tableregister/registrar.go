@@ -350,7 +350,7 @@ func (r *Registrar) plan(ctx context.Context, caller Caller, src Source, req Req
 	}
 	p.reg.Headerless, p.reg.ColumnsGiven = shape.Headerless, len(shape.Given) > 0
 	if c.convert {
-		return p, r.describeConverted(ctx, p, shape, c.size)
+		return p, r.describeConverted(ctx, p, shape, c)
 	}
 	// Only a CSV is corrected. A JSON-lines file carries every value exactly,
 	// so what can be wrong with one is the shape of a line, which describe
@@ -371,30 +371,24 @@ func (r *Registrar) plan(ctx context.Context, caller Caller, src Source, req Req
 	return p, err
 }
 
-// describeConverted describes a registration over a CSV converted to Parquet
-// (#3147): the table reads its own converted file, which a conversion run apart
-// from the request writes, and until it does the registration waits on it.
-//
-// Its first record is read now, so a file refused at its first line, or one
-// whose first line reads like a row, is answered at once.
-func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fileread.Shape, size int64) error {
+// describeConverted describes a registration over a file converted to Parquet
+// (#3147, #3173): the table reads its own converted file, which a conversion
+// run apart from the request writes, and until it does the registration waits
+// on it. What can be refused now is, rather than after the conversion starts.
+func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fileread.Shape, c content) error {
 	if DirectoryOf(p.src.HeadKey) == "" {
 		return refusedf("this file is not stored under a directory of its own, so no table can be pointed at it")
 	}
-	// A plain CSV's size is what a conversion would read: past the bound it
-	// is refused now, not after the conversion reads that far.
-	if !tablecsv.IsGzipName(p.src.HeadKey) && size > r.maxConvertBytes() {
-		return csvRefusal(fileread.TooLarge(r.maxConvertBytes()))
+	if _, ok := r.objectsFor(p.src.Kind).(fileread.Store); !ok {
+		return cannotConvert(c.format)
 	}
-	record, err := r.head(ctx, p.src)
-	if err == nil {
-		_, err = csvColumns(shape, record)
-	}
-	if err != nil {
+	if err := r.checkConvertSize(p.src, c); err != nil {
 		return err
 	}
-	if warning := fileread.Warning(shape, record); warning != "" {
-		p.warnings = append(p.warnings, warning)
+	if c.format == FormatCSV {
+		if err := r.describeHead(ctx, p, shape); err != nil {
+			return err
+		}
 	}
 	id, err := r.newID()
 	if err != nil {
@@ -407,7 +401,36 @@ func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fil
 	key := fileread.KeyFor(p.src.HeadKey, id)
 	p.reg.ID, p.reg.Format, p.shape = id, FormatParquet, shape
 	p.reg.Location, p.reg.ConvertedKey = LocationURI(p.src.Bucket, DirectoryOf(key)), key
-	p.reg.Conversion = Conversion{State: StateConverting, TotalBytes: size, Token: token, At: time.Now()}
+	p.reg.Conversion = Conversion{State: StateConverting, TotalBytes: c.size, Token: token, At: time.Now()}
+	return nil
+}
+
+// checkConvertSize refuses a file whose size alone is past what a conversion
+// reads. A gzipped CSV's is not what it reads, so it is measured as it runs.
+func (r *Registrar) checkConvertSize(src Source, c content) error {
+	switch limit := r.maxConvertBytes(); {
+	case c.size <= limit || tablecsv.IsGzipName(src.HeadKey) && c.format == FormatCSV:
+		return nil
+	case c.format == FormatParquet:
+		return csvRefusal(fileread.TooLargeParquet(limit))
+	default:
+		return csvRefusal(fileread.TooLarge(limit))
+	}
+}
+
+// describeHead reads a CSV's first record, so one refused at its first line,
+// or whose first line reads like a row, is answered at once.
+func (r *Registrar) describeHead(ctx context.Context, p *planned, shape fileread.Shape) error {
+	record, err := r.head(ctx, p.src)
+	if err == nil {
+		_, err = csvColumns(shape, record)
+	}
+	if err != nil {
+		return err
+	}
+	if warning := fileread.Warning(shape, record); warning != "" {
+		p.warnings = append(p.warnings, warning)
+	}
 	return nil
 }
 
@@ -702,8 +725,9 @@ type content struct {
 	format  string
 	body    []byte
 	columns []Column
-	// convert means a CSV is converted to Parquet rather than read in place
-	// (#3147), and body is empty: the conversion streams the file, of size.
+	// convert means the table reads a Parquet copy a conversion makes rather
+	// than the file (#3147, #3173), and body is empty: the conversion streams
+	// the file, of size.
 	convert bool
 	size    int64
 }
@@ -723,7 +747,8 @@ func (c content) columnsOf(shape fileread.Shape) (cols []Column, warning string,
 //
 // A CSV or JSON-lines file is read whole, within the deployment's read cap. A
 // Parquet file is not: its footer is read by range, so it registers at any
-// size (#1833).
+// size (#1833), and only one storing unsigned 32- or 64-bit integers, which
+// the query engine reads back wrongly, is converted (#3173).
 func (r *Registrar) contentFor(ctx context.Context, src Source, shape fileread.Shape) (content, error) {
 	format := fileread.FormatOf(src.ContentType, src.HeadKey)
 	if format == "" {
@@ -734,8 +759,8 @@ func (r *Registrar) contentFor(ctx context.Context, src Source, shape fileread.S
 		return content{}, ErrUnavailable
 	}
 	if format == FormatParquet {
-		cols, err := fileread.ParquetColumns(ctx, objects, src.Bucket, src.HeadKey)
-		return content{format: format, columns: cols}, readRefusal(err)
+		cols, size, err := fileread.ParquetColumns(ctx, objects, src.Bucket, src.HeadKey)
+		return content{format: format, columns: cols, convert: fileread.Unsigned(cols), size: size}, readRefusal(err)
 	}
 	// The size is learned by a ranged read first, so a file over the bound is
 	// refused without being read into memory (#2069). A store that cannot

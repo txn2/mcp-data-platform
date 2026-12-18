@@ -24,6 +24,15 @@ const (
 	maxPathLen     = 1024
 )
 
+// junkNames are files an archive tool or an OS leaves behind, dropped without
+// complaint. Every other dotfile is refused, since a release is public.
+var junkNames = []string{".DS_Store", "Thumbs.db"}
+
+// IsJunk reports whether name is a file an archive tool or an OS left behind.
+func IsJunk(name string) bool {
+	return slices.Contains(junkNames, path.Base(name)) || strings.HasPrefix(name, "__MACOSX/")
+}
+
 // CleanPath is a file's path as the release keys it, or a refusal: relative,
 // forward-slashed, with no parent reference, no control character, and no
 // dotted segment other than .well-known, so a source tree's .env or .git never

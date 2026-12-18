@@ -29,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/botcheck"
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
@@ -86,6 +87,9 @@ type Endpoints struct {
 	Handler *ephttp.Handler
 	// PortalCaller is who a portal request is signed in as, set with Handler.
 	PortalCaller func(r *http.Request) (*eprun.Caller, error)
+	// Calls makes manage_script handler_call's requests (#3171), answered by
+	// Handler once it is mounted.
+	Calls *epcall.Service
 	// CallHandlers is the tool-call handlers' runtime (#2436), set once
 	// they are wired; the portal's test panel asks it.
 	CallHandlers *callrun.Runtime
@@ -197,6 +201,7 @@ func Build(deps Deps) *Endpoints {
 		e.Identity.Port = u.Port()
 	}
 	apps := appstore.New(deps.DB)
+	e.Calls = &epcall.Service{Apps: apps}
 	e.AppSecrets = &appsecret.Service{Apps: apps, Secrets: secrets, Setter: secretset.Setter{Audit: deps.Audit, Source: middleware.SourceScript}} // a script member, never an agent call
 	tokens.SetAppSecrets(e.AppSecrets)
 	e.IdentityCaller = appidentity.EndpointIdentity{Service: e.Identity, AppName: func(ctx context.Context, id string) string {

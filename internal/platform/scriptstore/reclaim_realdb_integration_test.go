@@ -167,3 +167,37 @@ func TestRealDB_ListRunsLive(t *testing.T) {
 	require.Len(t, live, 1)
 	assert.NotEqual(t, done.ID, live[0].ID)
 }
+
+// TestRealDB_AResultWrittenTwiceIsRecordedOnce is #3177 at the store: a result
+// whose answer was lost is written again by the same attempt, and the second
+// write changes nothing: one history entry, one state revision, and no
+// conflict with the state the first one saved.
+func TestRealDB_AResultWrittenTwiceIsRecordedOnce(t *testing.T) {
+	db := testdb.New(t)
+	s := New(db)
+	ctx := context.Background()
+	enqueueOne(ctx, t, s, "dpx_twice")
+	run, err := s.Claim(ctx, "worker-a", time.Minute, 2)
+	require.NoError(t, err)
+	require.NoError(t, s.RecordOutput(ctx, run.Lease(), script.RunOutput{Name: "daily"}))
+
+	result := script.RunResult{
+		Status: script.RunStatusSucceeded,
+		State:  &script.StateWrite{Value: map[string]any{"page": 7.0}},
+	}
+	require.NoError(t, s.Finish(ctx, run.Lease(), result))
+	require.NoError(t, s.Finish(ctx, run.Lease(), result))
+
+	got, err := s.GetRun(ctx, run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, script.RunStatusSucceeded, got.Status, "the second write is not a state conflict")
+	assert.Empty(t, got.Error)
+	assert.Len(t, got.Attempts, 1)
+	assert.Len(t, got.Outputs, 1)
+	assert.EqualValues(t, 1, got.StateRevisionWritten)
+
+	require.ErrorIs(t, s.Retry(ctx, run.Lease(), runstate.AttemptReleased, "", 0), script.ErrLeaseLost,
+		"a recorded run is never put back on the queue")
+	_, err = s.Claim(ctx, "worker-b", time.Minute, 2)
+	require.ErrorIs(t, err, script.ErrNoWork)
+}

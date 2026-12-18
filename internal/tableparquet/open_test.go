@@ -25,7 +25,7 @@ func TestOpen_AFooterDeclaringNegativeChildrenIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, open := range map[string]func() error{
-		"Columns": func() error { _, err := Columns(bytes.NewReader([]byte(body)), int64(len(body))); return err },
+		"Columns": func() error { _, _, err := Columns(bytes.NewReader([]byte(body)), int64(len(body))); return err },
 		"Open":    func() error { _, err := Open(bytes.NewReader([]byte(body)), int64(len(body))); return err },
 	} {
 		err := open()

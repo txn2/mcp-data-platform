@@ -310,14 +310,31 @@ apply. `describe` adds `findings` a build can act on in the schema its
 migrations made: an index never scanned, indexes that index the same thing,
 and a table whose dead rows outrun autovacuum.
 
+## How long a statement may run
+
+A statement runs at most the connection's statement timeout, 30 seconds unless
+the connection sets it. `timeout_seconds` only lowers it. `manage_script
+command=help` lists each connection's `statement_timeout_seconds` and where it is
+set under `limits.appdb_statement_limits`. A call asking for more runs under the
+ceiling, and its answer, or its failure's envelope, carries `timeout_capped_by`,
+the ceiling in seconds. A statement the ceiling stops fails naming the ceiling;
+make it do less, work in smaller batches, or ask an administrator to raise
+Statement timeout on the connection, at most 10 minutes.
+
 ## Maintenance
 
 `platform.maintain(connection, command, table=None, on_error="raise")` runs
 `analyze`, `vacuum` (with ANALYZE), `vacuum_full` (VACUUM FULL, which holds an
 ACCESS EXCLUSIVE lock on the table while it rewrites it) or `reindex` (REINDEX
 TABLE CONCURRENTLY) outside a transaction, under a 5 second lock timeout, and
-returns `statement` and `duration_ms`. `analyze` and `vacuum` act on the whole
-database without a table; the other two need one. It is allowed for the
+returns a struct, read as `done.statement` and `done.duration_ms`; with
+`on_error="return"` a failure is the dict `{"error": {...}}`, so
+`type(done) == "dict"` tells them apart. A script that is part of an application
+maintains the schema of the environment it runs in and no other: `table` is
+looked up there, and a name that schema does not hold is refused naming it.
+`analyze` and `vacuum` without a table act on every table of that schema, or on
+the whole database for a script in no application; the other two need a table.
+It is allowed for the
 administrator and the personas the connection's `schema_apply_personas`
 names, refused in a draft, and audited. A scheduled script calling it is how
 maintenance runs on a timer (the built-in example `example-nightly-maintenance`

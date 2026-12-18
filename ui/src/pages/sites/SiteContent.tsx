@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { agoText } from "@/pages/scripts/listingFormat";
+import { libraryLabel } from "./siteFolders";
 import { orderedEnvironments, when } from "./siteFormat";
 
 // How a site's pages from content stand (#2955): on the Content tab, on each
@@ -48,25 +49,36 @@ export function ContentAlerts({ site, onNavigate }: { site: Site; onNavigate: (p
   );
 }
 
-// ContentLine is an environment card's folders that make pages, and when they
-// last did.
-export function ContentLine({ site, env }: { site: Site; env: SiteEnvironment }) {
-  const folders = (site.media ?? []).filter((m) => m.content);
+// FolderLines is an environment card's folders (#3162): what each of the site's
+// addresses serves there, and when the pages were last rendered.
+export function FolderLines({ env }: { env: SiteEnvironment }) {
+  const folders = env.folders ?? [];
   if (folders.length === 0) return null;
   return (
-    <div className="space-y-1" data-testid={`env-content-${env.name}`}>
-      <p className="text-xs font-medium text-muted-foreground">Content</p>
-      {folders.map((m) => {
-        const own = env.media?.find((x) => x.prefix === m.prefix);
-        return (
-          <p key={m.prefix} className="flex flex-wrap items-center gap-1.5 text-sm">
-            <span className="min-w-0 break-all">
-              <span className="font-mono text-[13px]">{m.prefix}</span> from <span className="font-mono text-[13px]">{(own ?? m).folder}</span>
-            </span>
-            <Badge variant="muted">{own ? "Its own" : "Site default"}</Badge>
-          </p>
-        );
-      })}
+    <div className="space-y-1" data-testid={`env-folders-${env.name}`}>
+      <div className="overflow-x-auto rounded-md border">
+        <Table aria-label={`Folders of ${env.name}`}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Address</TableHead>
+              <TableHead>Folder</TableHead>
+              <TableHead>Serves</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {folders.map((f) => (
+              <TableRow key={f.prefix}>
+                <TableCell className="font-mono text-[13px]">{f.prefix}</TableCell>
+                <TableCell className="whitespace-normal">
+                  <div className="[overflow-wrap:anywhere]">{libraryLabel(f)}</div>
+                  <div className="text-xs text-muted-foreground">{f.own ? "Its own" : "Site default"}</div>
+                </TableCell>
+                <TableCell>{f.content ? <Badge variant="info">Pages</Badge> : <Badge variant="muted">Files</Badge>}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
       {env.content?.rendered_at && <p className="text-xs text-muted-foreground">Pages rendered {agoText(env.content.rendered_at)}</p>}
     </div>
   );

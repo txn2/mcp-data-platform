@@ -52,6 +52,32 @@ func TestMaintain_RealDB(t *testing.T) {
 		_, err = Maintain(ctx, tk, Request{Connection: "shop", Command: CommandAnalyze, Table: ""})
 		require.NoError(t, err, "analyze of the whole database")
 
+		// Kept to a schema (#3164), a command maintains that schema's tables
+		// and no other's, whatever the login's search path finds first.
+		_, err = target.Exec(`CREATE SCHEMA shop_dev; CREATE TABLE shop_dev.orders (id bigint PRIMARY KEY); CREATE TABLE shop_dev.items (id bigint)`)
+		require.NoError(t, err)
+		analyzed := func(schema, table string) (n int64) {
+			require.NoError(t, target.QueryRow(`SELECT analyze_count FROM pg_stat_all_tables WHERE schemaname = $1 AND relname = $2`, schema, table).Scan(&n))
+			return n
+		}
+		before := analyzed("public", "orders")
+		for _, req := range []Request{
+			{Command: CommandAnalyze, Table: "orders"},
+			{Command: CommandVacuum},
+			{Command: CommandVacuumFull, Table: "items"},
+			{Command: CommandReindex, Table: "orders"},
+		} {
+			req.Connection, req.Schema = "shop", "shop_dev"
+			_, err = Maintain(ctx, tk, req)
+			require.NoError(t, err, req.Command)
+		}
+		require.Eventually(t, func() bool { return analyzed("shop_dev", "orders") >= 2 && analyzed("shop_dev", "items") >= 1 }, 10*time.Second, 50*time.Millisecond)
+		assert.Equal(t, before, analyzed("public", "orders"), "another schema's table of the same name is left alone")
+		_, err = Maintain(ctx, tk, Request{Connection: "shop", Command: CommandAnalyze, Schema: "shop_dev", Table: "public.orders"})
+		require.ErrorContains(t, err, `in schema "shop_dev"`)
+		_, err = target.Exec(`DROP SCHEMA shop_dev CASCADE`)
+		require.NoError(t, err)
+
 		lock, err := target.Begin()
 		require.NoError(t, err)
 		_, err = lock.Exec(`LOCK TABLE orders IN ACCESS EXCLUSIVE MODE`)

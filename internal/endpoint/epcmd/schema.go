@@ -27,14 +27,16 @@ func Properties() map[string]any {
 			"script's endpoint handler with this name and adds one under a name it does not hold yet; a name another " +
 			"script holds is refused. A script may hold several endpoint handlers. Setting, changing, turning off or " +
 			"deleting an endpoint handler is an administrator's, except a form's owner, who binds their own form " +
-			"authenticated, and public or bot_check once an administrator approved a version of it (manage_approval)."),
+			"authenticated, and public or bot_check once an administrator approved a version of it (manage_approval). For " +
+			"handler_call: the endpoint to send the request to."),
 		"methods": strings(fmt.Sprintf("For an endpoint handler: the HTTP methods the endpoint answers (%v; default GET). "+
 			"HEAD is answered wherever GET is.", epbinding.Methods)),
 		"path": str("For an endpoint handler: the path template under /endpoints/{name}, empty for the name alone. " +
 			"\"/{id}\" takes one segment the script reads as req.params[\"id\"]. A last segment \"/{route...}\" takes the " +
 			"rest of the path at any depth, read as req.params[\"route\"] with no leading slash: an application's root " +
 			"endpoint bound at \"/{route...}\" answers every path of its page origin but /endpoints/, /_static/, /_viewer " +
-			"and /_auth, and routes them itself (robots.txt, a 404 page)."),
+			"and /_auth, and routes them itself (robots.txt, a 404 page). For handler_call: the path to request after " +
+			"/endpoints/<endpoint>, such as /recount."),
 		"auth_mode": map[string]any{
 			keyType: valString, "enum": epbinding.AuthModes,
 			keyDescription: "For an endpoint handler: authenticated answers a platform API key or a browser session among " +

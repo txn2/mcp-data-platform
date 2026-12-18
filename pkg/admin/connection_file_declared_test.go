@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
 )
 
@@ -252,4 +253,42 @@ func TestFileDeclaresConnectionWithoutAConfig(t *testing.T) {
 	assert.False(t, NewHandler(Deps{}, nil).fileDeclaresConnection("api", "acme"))
 	assert.False(t, NewHandler(Deps{Config: testConfig()}, nil).fileDeclaresConnection("api", "acme"),
 		"a config that never snapshotted declares nothing")
+}
+
+// TestEffectiveConnectionsReportStatementLimits: an application database says
+// how long a statement may run and how many rows it may return, and whether
+// each was set on it (#3165); no other kind carries the fields.
+func TestEffectiveConnectionsReportStatementLimits(t *testing.T) {
+	reg := &mockToolkitRegistry{rawToolkits: []registry.Toolkit{
+		mockMultiConnectionToolkit{
+			kind: "appdb", name: "appdb",
+			connections: []toolkit.ConnectionDetail{{Name: "orders", Statement: &toolkit.StatementLimits{
+				TimeoutSeconds: 120, TimeoutSource: "connection", MaxRows: 1000, MaxRowsSource: "default",
+			}}},
+		},
+		mockToolkit{kind: "api", name: "acme", connection: "acme"},
+	}}
+	h := NewHandler(Deps{
+		Config: testConfig(), ConnectionStore: &mockConnectionStore{}, ConfigStore: &mockConfigStore{mode: "database"}, ToolkitRegistry: reg,
+	}, nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet,
+		"/api/v1/admin/connection-instances/effective", http.NoBody))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var got []map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	byName := map[string]map[string]any{}
+	for _, c := range got {
+		name, _ := c["name"].(string)
+		byName[name] = c
+	}
+	require.Contains(t, byName, "orders")
+	require.Contains(t, byName, "acme")
+	assert.EqualValues(t, 120, byName["orders"]["statement_timeout_seconds"])
+	assert.Equal(t, "connection", byName["orders"]["statement_timeout_source"])
+	assert.EqualValues(t, 1000, byName["orders"]["max_rows"])
+	assert.Equal(t, "default", byName["orders"]["max_rows_source"])
+	assert.NotContains(t, byName["acme"], "statement_timeout_seconds")
+	assert.NotContains(t, byName["acme"], "max_rows")
 }

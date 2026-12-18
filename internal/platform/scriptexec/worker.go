@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptadmit"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptexec/resultwrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptincident"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
@@ -80,6 +81,11 @@ const (
 	// and the run would sit until the lease expired instead of being picked up
 	// by the replica that replaced it.
 	releaseReserve = 2 * time.Second
+
+	// resultGrace is the part of releaseReserve a finished run's result may
+	// still be written in once the worker is stopped (#3177); the rest is for
+	// releasing the run when it could not be.
+	resultGrace = releaseReserve / 2
 )
 
 // ScriptReader is the script lookup the execution side needs, narrowed to the
@@ -298,7 +304,7 @@ func (w *worker) Start(_ context.Context) {
 // queue's own calls has nothing worth saving, and waiting it out would only
 // delay the cancel that unblocks it. What follows the wait is bounded too: the
 // cancel ends the interpreter, and the write that records the outcome is
-// bounded by shutdownWrite.
+// bounded by releaseReserve.
 func (w *worker) Stop(ctx context.Context) {
 	w.stopOnce.Do(func() { close(w.stopCh) })
 	if w.inFlight.Load() > 0 && !w.awaitIdle(drainWindow(ctx)) {
@@ -352,17 +358,6 @@ func (w *worker) awaitIdle(d time.Duration) bool {
 	case <-timer.C:
 		return false
 	}
-}
-
-// shutdownWrite builds the context for a store write made while the worker is
-// stopping. It survives the run's cancellation, because the one thing a
-// shutting-down worker must still manage is recording what happened to the run
-// it was holding — and it is bounded by the reserve the drain window held back,
-// because a worker blocked on an unreachable database would otherwise spend the
-// pod's whole termination grace period on a write whose only alternative,
-// letting the lease expire, costs one reap interval.
-func shutdownWrite(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), releaseReserve)
 }
 
 // drainWindow is how much of the caller's shutdown budget the run in flight may
@@ -571,9 +566,7 @@ func (w *worker) processNext(ctx context.Context) (bool, error) {
 	// window on it.
 	select {
 	case <-w.stopCh:
-		releaseCtx, cancel := shutdownWrite(ctx)
-		defer cancel()
-		w.release(releaseCtx, run)
+		w.release(run, releaseReserve)
 		return false, nil
 	default:
 	}
@@ -793,43 +786,44 @@ func retryable(reason string) *attempt {
 // resolve writes the attempt's outcome: a terminal result, or a return to the
 // queue when the failure was the platform's own and the attempt budget allows.
 //
-// Every write here uses a context of its own rather than the run's, because the
-// run's context is what a shutdown cancels — and the one thing a shutting-down
-// worker must still manage is recording what happened to the run it was holding.
+// Every write goes through resultwrite (#3177), which repeats it while the
+// database is briefly unavailable, under a context of its own: the run's is
+// what a shutdown cancels, and the one thing a shutting-down worker must still
+// manage is recording what happened to the run it was holding.
 //
 // A shutdown releases the run rather than recording a verdict on it, with one
 // exception: a run whose interpreter reported success finished, and the cancel
 // that raced it decided nothing. Releasing that one would re-execute a script
-// that had already done its work. Either way the write goes through
-// shutdownWrite, which bounds it.
+// that had already done its work, so it is released only when its result could
+// not be written in the time a stopping worker has.
 //
 // It reports whether the run reached a terminal state HERE — which is what
 // entitles the caller to tell somebody about the outcome. A released or retried
 // run has not finished, and a Finish whose lease was lost was decided by
 // another worker, which will report it.
 func (w *worker) resolve(run *script.Run, a attempt) bool {
-	ctx := context.WithoutCancel(w.runCtx)
-	if w.runCtx.Err() != nil {
-		var cancel context.CancelFunc
-		ctx, cancel = shutdownWrite(w.runCtx)
-		defer cancel()
-		if a.result.Status != script.RunStatusSucceeded {
-			w.release(ctx, run)
-			return false
-		}
+	if w.runCtx.Err() != nil && a.result.Status != script.RunStatusSucceeded {
+		w.release(run, releaseReserve)
+		return false
 	}
+	write := resultwrite.Writer{Runs: w.cfg.runs, Stopping: w.runCtx, Grace: resultGrace}.Write
 	if a.retryable && run.Attempt < w.cfg.maxAttempts {
 		backoff := computeBackoff(run.Attempt)
 		slog.Warn("scripts: run failed on a platform fault; retrying",
 			logKeyRunID, run.ID, logKeyAttempt, run.Attempt, "backoff", backoff, logKeyError, a.result.Error)
 		outcome := cmp.Or(a.requeue, runstate.AttemptRetried)
-		if err := w.cfg.runs.Retry(ctx, run.Lease(), outcome, a.result.Error, backoff); err != nil {
+		if err := write(run, func(ctx context.Context) error {
+			return w.cfg.runs.Retry(ctx, run.Lease(), outcome, a.result.Error, backoff)
+		}); err != nil {
 			logLeaseAware("scripts: returning a run to the queue failed", run, err)
 		}
 		return false
 	}
-	if err := w.cfg.runs.Finish(ctx, run.Lease(), a.result); err != nil {
+	if err := write(run, func(ctx context.Context) error { return w.cfg.runs.Finish(ctx, run.Lease(), a.result) }); err != nil {
 		logLeaseAware("scripts: recording a run result failed", run, err)
+		if w.runCtx.Err() != nil && !errors.Is(err, script.ErrLeaseLost) {
+			w.release(run, releaseReserve-resultGrace)
+		}
 		return false
 	}
 	slog.Info("scripts: run finished", logKeyRunID, run.ID, "status", a.result.Status,
@@ -839,12 +833,18 @@ func (w *worker) resolve(run *script.Run, a attempt) bool {
 
 // release hands a run back to the queue because this worker is shutting down,
 // not because anything about the run failed. It bypasses the attempt budget for
-// the same reason: a restart is not an attempt at the work. Its caller bounds
-// the write.
-func (w *worker) release(ctx context.Context, run *script.Run) {
-	slog.InfoContext(ctx, "scripts: releasing a run at shutdown", logKeyRunID, run.ID, logKeyAttempt, run.Attempt)
-	if err := w.cfg.runs.Retry(ctx, run.Lease(), runstate.AttemptReleased,
-		"the worker executing this run shut down; it was requeued", 0); err != nil {
+// the same reason: a restart is not an attempt at the work. limit bounds the
+// write, because a worker blocked on an unreachable database would otherwise
+// spend the pod's whole termination grace period on it, and letting the lease
+// expire costs less.
+func (w *worker) release(run *script.Run, limit time.Duration) {
+	slog.Info("scripts: releasing a run at shutdown", logKeyRunID, run.ID, logKeyAttempt, run.Attempt)
+	stopped, stop := context.WithCancel(w.runCtx)
+	stop()
+	if err := (resultwrite.Writer{Runs: w.cfg.runs, Stopping: stopped, Grace: limit}).Write(run, func(ctx context.Context) error {
+		return w.cfg.runs.Retry(ctx, run.Lease(), runstate.AttemptReleased,
+			"the worker executing this run shut down; it was requeued", 0)
+	}); err != nil {
 		// Nothing more to do: the lease expires on its own and another replica
 		// reclaims the run, which is the slower path to the same place.
 		logLeaseAware("scripts: releasing a run at shutdown failed", run, err)

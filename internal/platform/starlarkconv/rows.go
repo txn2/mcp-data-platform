@@ -6,6 +6,9 @@ import (
 	"go.starlark.net/starlark"
 )
 
+// rowsField is the field of a tabular result that holds its rows.
+const rowsField = "rows"
+
 // ResultToStarlark converts a tool result as ToStarlark does, except that a
 // tabular result -- a "rows" list beside a "columns" list naming them, which is
 // what trino_query and trino_execute answer -- has each row built in column
@@ -13,14 +16,14 @@ import (
 // without the columns it would reach the script alphabetized, and an export
 // written straight from it would move the query's columns.
 func ResultToStarlark(out map[string]any) (starlark.Value, error) {
-	rows, ok := out["rows"].([]any)
+	rows, ok := out[rowsField].([]any)
 	names := ColumnNames(out["columns"])
 	if !ok || names == nil {
 		return ToStarlark(out)
 	}
 	rest := make(map[string]any, len(out))
 	for k, v := range out {
-		if k != "rows" {
+		if k != rowsField {
 			rest[k] = v
 		}
 	}
@@ -33,7 +36,7 @@ func ResultToStarlark(out map[string]any) (starlark.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := dict.SetKey(starlark.String("rows"), value); err != nil {
+	if err := dict.SetKey(starlark.String(rowsField), value); err != nil {
 		return nil, fmt.Errorf("setting rows: %w", err)
 	}
 	return dict, nil
@@ -123,4 +126,40 @@ func ColumnNames(columns any) []string {
 		}
 	}
 	return names
+}
+
+// queryResultFields is how many fields the dict QueryResult builds always has.
+const queryResultFields = 3
+
+// QueryResult is the dict platform.query returns for a query tool's answer:
+// its columns, rows and row_count, and each field of carried the answer has.
+// Each row is built in the SELECT's column order (#1852); the columns field is
+// the only place that order survives the JSON object a row is.
+func QueryResult(out map[string]any, rows []any, carried ...string) (*starlark.Dict, error) {
+	converted, err := RowsToStarlark(rows, ColumnNames(out["columns"]))
+	if err != nil {
+		return nil, fmt.Errorf("converting the rows field: %w", err)
+	}
+	result := starlark.NewDict(queryResultFields + len(carried))
+	set := func(field string) error {
+		v, err := ToStarlark(out[field])
+		if err != nil {
+			return fmt.Errorf("converting the %s field: %w", field, err)
+		}
+		return result.SetKey(starlark.String(field), v) //nolint:wrapcheck // a string key cannot fail to hash
+	}
+	if err := set("columns"); err != nil {
+		return nil, err
+	}
+	_ = result.SetKey(starlark.String(rowsField), converted)
+	_ = result.SetKey(starlark.String("row_count"), starlark.MakeInt(len(rows)))
+	for _, field := range carried {
+		if _, ok := out[field]; !ok {
+			continue
+		}
+		if err := set(field); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
 }

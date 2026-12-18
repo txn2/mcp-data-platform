@@ -48,8 +48,8 @@ export function truncate(text: string, max = 120): string {
   return text.length > max ? text.slice(0, max) + "..." : text;
 }
 
-/** Copy control shared by the call detail and the call reference. */
-export function CopyButton({ text, label }: { text: string; label: string }) {
+/** Copy control shared by the call detail, the call reference and an asset version. */
+export function CopyButton({ text, label, caption = "Copy" }: { text: string; label: string; caption?: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -92,7 +92,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       ) : (
         <>
           <Copy />
-          Copy
+          {caption}
         </>
       )}
     </Button>

@@ -20,8 +20,8 @@ was renamed, opens the same page under `/portal/automations`.
 ![Automations](../images/screenshots/light/user-scripts-light.webp#only-light)![Automations](../images/screenshots/dark/user-scripts-dark.webp#only-dark)
 
 Above the table is one line of numbers: how many scripts, how many are scheduled
-(anything with a cadence, paused or not), and how many failed their last run. Only the
-last one is a control, because it is the number most people open this page for: pressing
+(anything with a cadence, paused or not), and how many are failing: their last
+run failed and nobody has marked it as looked at. Only the last one is a control, because it is the number most people open this page for: pressing
 it narrows the table to those scripts, and pressing it again shows all of them. The first
 two counts are the server's, over every script the filters match rather than over the
 rows this page happened to load, so the line says "showing 200" beside the total when the
@@ -453,6 +453,12 @@ a service it called that was briefly unavailable reads "Temporary: ... the next 
 succeed", a run that held too much memory says to page the work, and a script error keeps
 only its own message, because it is the script that needs the fix. Opening a run shows the
 most memory it held under Cost (#1861).
+
+Opening a failed run also offers its script's owner and an administrator **Mark as looked
+at**, which asks what they found (#3170). The run keeps the failure and gains a **looked
+at** tag, with who looked, when and the note under its error; the script leaves the
+listing's failing count, and its next failed run counts again. Somebody who can open only
+how the run went reads who looked and when, not the note.
 
 A running run whose worker has stopped reporting -- a replica that was killed, most often
 by running out of memory -- does not read as running (#1860). Its badge is **worker not

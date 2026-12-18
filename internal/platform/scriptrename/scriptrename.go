@@ -99,6 +99,9 @@ type Renamer struct {
 	// PersonaOf is the persona roles resolve to, which an approval request
 	// names; nil is none.
 	PersonaOf func(roles []string) string
+	// PortalURL is the portal's public address, which a filed approval
+	// request's address is under (#3174); "" leaves it out.
+	PortalURL string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }

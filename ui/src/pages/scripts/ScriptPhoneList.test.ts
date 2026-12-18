@@ -50,6 +50,8 @@ describe("whoAndHow", () => {
     expect(whoAndHow(row())).toBe("dana@example.com · never run");
     const ran = row({ last_run: { id: "r", status: "failed", trigger: "schedule", version: 1, finished_at: new Date(Date.now() - 3 * 3600_000).toISOString() } as PortalScriptRow["last_run"] });
     expect(whoAndHow(ran)).toBe("dana@example.com · failed 3h ago");
+    const looked = row({ last_run: { ...ran.last_run!, looked_at: new Date().toISOString() } });
+    expect(whoAndHow(looked)).toBe("dana@example.com · failed 3h ago, looked at");
     const running = row({ last_run: { id: "r", status: "running", trigger: "manual", version: 1 } as PortalScriptRow["last_run"] });
     expect(whoAndHow(running)).toBe("dana@example.com · running");
   });

@@ -71,8 +71,13 @@ for. Over MCP the platform asks the person through their client (elicitation),
 naming the site, the release, the environment, the address to look at and the
 files the move changes; accepting carries out exactly that move, and a site that
 changed in the meantime is asked about again. A client that cannot ask files a
-request in **Approvals** and answers `APPROVAL_REQUIRED`: a person decides it in
-the portal, and the agent's session can never decide it (`manage_approval decide`
+request in **Approvals** and answers `APPROVAL_REQUIRED` with the request's id,
+its address in the portal and why it was not asked (the client does not support
+questions, it uses an MCP revision older than 2026-07-28, which a deployment with a
+database cannot ask, or the question failed, with the error), also as `approval`
+(`request_id`, `url`, `not_asked`) in the structured answer (#3174). The address
+opens the request and decides nothing: someone signed out signs in and lands on
+it. A person decides it in the portal, and the agent's session can never decide it (`manage_approval decide`
 refuses a site request, and so does the portal's own API reached through the
 `platform-admin` connection, whose every call is served in process and marked as
 a tool call's whether or not it carries the caller's token, #2656). The portal's buttons are the person and are
@@ -1457,8 +1462,9 @@ rendered has the same files either way.
   caller names a folder a site serves, the answer says `served: true` and that
   everyone who can open that site can now open the zip.
 - **What is left out.** Pages made from a content folder are not part of a release.
-  On a site with content folders the answer carries `left_out`: the
-  `content_folders`, and for served pages the count of `pages` the environment
+  For an environment with content folders the answer carries `left_out`: the
+  `content_folders` it serves, its own or the site's (every environment's, for a
+  release none serves), and for served pages the count of `pages` the environment
   serves from them and their `paths` (the first 50).
 
 ## Media folders
@@ -1508,10 +1514,18 @@ and serves the site's otherwise:
 
 ```
 manage_site command=set_environment site=harbor environment=preview
-  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview"}]
+  media=[{"prefix":"/content/","scope":"global","folder":"sites/harbor/preview","content":true}]
 ```
 
-A prefix given no `folder` goes back to the site's. Promote and rollback never change
+`content` is the environment's own (#3162): `true` makes the folder's records pages of
+this environment and `false` serves its files as they are, whatever the site's mount
+says. Left out, it stays what it is at the prefix. `{"prefix":"/content/","content":false}`
+changes only that, for the folder served there now, and is decided as any other change
+of folder is. `get` answers each environment's `folders`: every prefix with the folder
+it serves, `content`, and `own` for one that is not the site's. The portal's
+Environments list shows the same table.
+
+A prefix given neither goes back to the site's. Promote and rollback never change
 it, a rename keeps it, and removing the environment removes it. It needs read access
 to the folder, and is decided as a release into the environment is: an agent's change
 anywhere but `dev` waits on a person, unless anyone may release there.
@@ -1674,7 +1688,7 @@ it.
 | `set_environment` | Creates, places or changes an environment: `after` (the environment it goes after, or moves after), `internal_view`, `who_may_release`, `keep_releases` (owner and administrators), `shared_cache_seconds` (0 to 60), `media` (the environment's own [folders](#each-environments-folders)), `access` (`platform` or `application`, #2878), and `main: true` to give it the main address. `public` is refused: it is a setting of a domain. `status` (`online`, `offline` with `message` and `back_at`, `redirect` with `redirect_to` and `keep_path`) changes what it answers; `rename_to`, alone, renames it; `who_may_release` `anyone` is refused, an administrator's in the portal |
 | `remove_environment` | Removes an environment between dev and prod with no domain, main address, application part or running job |
 | `update` | `description`, `owner_email`, `main_environment` to move the main address (`""` gives it to none), and `media`, every mounted resource folder |
-| `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release). A file takes `content` or `content_ref`, a managed resource's bytes (#3095) |
+| `publish` | A new release into `dev` (files, an archive or a folder; `base` overlays dev's release). A file takes `content` or `content_ref`, a managed resource's bytes (#3095). The answer has how many `redirects` and `headers` rules the release has, with `redirects_added`, `redirects_removed`, `headers_added` and `headers_removed` against the release before; `verbose` lists every rule in `release` (#3172) |
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
 | `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910). A grant to an `email` answers `account_exists`, and when no one has signed in at that address yet a `note` that the grant takes effect at its first sign-in (#3139); it is never refused for that, and the portal's Share dialog shows the same note |
 | `revoke` | `email`, `persona` or `project` |
@@ -1925,6 +1939,16 @@ manage_site command=promote site=cool-site to=prod                             #
 
 `cool-site.<pages_domain>` and `cool-site--prod.<pages_domain>` still ask for a
 sign-in; only `cool-site.example.com` answers anyone.
+
+## Upgrading to v1.190.0 (migration 000320)
+
+A folder an environment serves in place of the site's keeps its own `content` (#3162).
+Every one that exists takes the site's setting for its prefix, so nothing served
+changes. From then on, changing the site's `content` at a prefix does not change an
+environment with a folder of its own there.
+
+`manage_site publish` no longer lists every redirect and header rule of the release
+unless `verbose` is true (#3172). The portal's publish routes answer as before.
 
 ## Upgrading to v1.188.0 (migration 000315)
 

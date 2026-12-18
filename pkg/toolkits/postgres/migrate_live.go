@@ -135,6 +135,38 @@ func (t *Toolkit) Apply(ctx context.Context, o ApplyOptions, migrations []Migrat
 // VACUUM, and REINDEX CONCURRENTLY, in a transaction.
 var maintenanceVerbs = []string{"ANALYZE", "VACUUM", "REINDEX"}
 
+// maintainableSQL lists what maintenance may name in schema $1: its tables,
+// partitioned tables and materialized views, the one named $2 when it is not
+// empty. A partition is listed only by name, since its parent's maintenance
+// reaches it.
+const maintainableSQL = "/* mcp-data-platform */ SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +
+	"WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'm') AND (c.relname = $2 OR ($2 = '' AND NOT c.relispartition)) ORDER BY 1"
+
+// MaintainableTables lists the tables of schema on connection that
+// maintenance may act on, read from the catalog, so a name is matched exactly
+// and never resolved through a search path (#3164). table keeps the one of
+// that name; "" is every one.
+func (t *Toolkit) MaintainableTables(ctx context.Context, connection, schema, table string) ([]string, error) {
+	c, ok := t.lookup(connection)
+	if !ok {
+		return nil, &RefusedError{Code: CodeUnknownConnection, msg: fmt.Sprintf("%s: no application database named %q", errPrefix, connection)}
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.StatementTimeout)
+	defer cancel()
+	out, err := c.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, c.cfg.StatementTimeout, false, func(tx pgx.Tx) (any, error) {
+		rows, err := tx.Query(ctx, maintainableSQL, schema, table)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // read by its type
+		}
+		return pgx.CollectRows(rows, pgx.RowTo[string])
+	})
+	if err != nil {
+		return nil, c.failure(ctx, err)
+	}
+	names, _ := out.([]string)
+	return names, nil
+}
+
 // RunMaintenance runs one ANALYZE, VACUUM or REINDEX statement outside a
 // transaction on the connection's own pool (#2410), under lockTimeout and
 // timeout (zero is the connection's statement_timeout). The reset a released

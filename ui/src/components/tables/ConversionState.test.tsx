@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TablesPanel } from "./TablesPanel";
-import { progressText, registerAgainBody } from "./ConversionState";
+import { ConversionBadge, ConvertedNote, progressText, registerAgainBody } from "./ConversionState";
 import type { TableRegistration } from "@/api/tables/types";
 
 // Board T2 (#3147): a CSV converted to Parquet is converted on the platform,
@@ -91,7 +91,7 @@ describe("a conversion to Parquet", () => {
 
     const running = await screen.findByTestId("table-converting");
     expect(within(running).getByText("Converting")).toBeInTheDocument();
-    expect(running).toHaveTextContent("Reading the CSV and writing Parquet… 37% (812 MB of 2.1 GB)");
+    expect(running).toHaveTextContent("Reading the file and writing Parquet… 37% (812 MB of 2.1 GB)");
     expect(within(running).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "37");
     expect(running).toHaveTextContent("You can leave this page: the table appears when the conversion finishes.");
     expect(screen.queryByTestId("table-converted")).not.toBeInTheDocument();
@@ -156,6 +156,50 @@ describe("registerAgainBody", () => {
   });
 
   it("says when nothing has been read yet", () => {
-    expect(progressText({ ...CONVERTING, total_bytes: 0 })).toBe("Reading the CSV and writing Parquet…");
+    expect(progressText({ ...CONVERTING, total_bytes: 0 })).toBe("Reading the file and writing Parquet…");
+  });
+});
+
+describe("the copy a table reads", () => {
+  it("names the copy and the reason, with column names and types set apart", () => {
+    render(
+      <ConvertedNote
+        file="downloads.parquet"
+        reg={{
+          ...BASE,
+          columns: [{ name: "count", type: "BIGINT", stored_as: "UINT32" }],
+          converted_because:
+            "The file stores `count` as an unsigned integer, which the query engine reads back wrongly. The copy holds the same values as `BIGINT`.",
+        }}
+      />,
+    );
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Reads a converted copy of downloads.parquet");
+    expect(note).toHaveTextContent("The file stores count as an unsigned integer");
+    expect(within(note).getByText("count")).toHaveClass("font-mono");
+    expect(within(note).getByText("BIGINT")).toHaveClass("font-mono");
+  });
+
+  it("calls a CSV's a Parquet copy, and says nothing of a file read directly or not converted yet", () => {
+    const because = "The CSV is compressed, or too large to read directly.";
+    render(<ConvertedNote file="shipments.csv.gz" reg={{ ...REGISTERED, converted_because: because }} />);
+    expect(screen.getByRole("note")).toHaveTextContent("Reads a Parquet copy of shipments.csv.gz");
+    cleanup();
+    render(<ConvertedNote file="a.csv" reg={{ ...REGISTERED, converted: false }} />);
+    render(<ConvertedNote file="a.csv" reg={{ ...CONVERTING, converted_because: because }} />);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+});
+
+describe("a conversion in a list row", () => {
+  it("says how far it is, or that it failed, and nothing once it is done", () => {
+    const { container, rerender } = render(<ConversionBadge reg={CONVERTING} />);
+    expect(container).toHaveTextContent("Converting 37%");
+    rerender(<ConversionBadge reg={{ ...CONVERTING, total_bytes: 0 }} />);
+    expect(container.textContent).toBe("Converting");
+    rerender(<ConversionBadge reg={{ ...BASE, state: "failed" }} />);
+    expect(container).toHaveTextContent("Conversion failed");
+    rerender(<ConversionBadge reg={REGISTERED} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

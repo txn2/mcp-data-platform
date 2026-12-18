@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchRaw, ApiError } from "../client";
 import type { ApprovalRequest } from "./approvals";
-import type { ContentStatus, FolderBody, SiteMedia } from "./siteContent";
+import type { ContentStatus, EnvironmentFolder, FolderBody, SiteMedia } from "./siteContent";
 import type { EnvironmentStatus, PartWarning } from "./siteOps";
 import type { SiteBranch } from "./siteBranches";
 import type { DNSGuide, SiteDomain } from "./siteDomainTypes";
@@ -48,6 +48,8 @@ export interface SiteEnvironment extends PartWarning {
   releases_kept: number;
   /** The folders it serves in place of the site's, by prefix (#2956). */
   media?: SiteMedia[];
+  /** The folder it serves at each of the site's addresses (#3162). */
+  folders?: EnvironmentFolder[];
   /** How long a CDN or proxy may hold what its public domains answer, in seconds; 0 is not at all (#2965). */
   shared_cache_seconds?: number;
   content?: ContentStatus;
@@ -500,7 +502,7 @@ export interface EnvironmentBody {
   after?: string;
   /** How many releases it keeps: a number (0 for every release) or "default". The owner and administrators only. */
   keep_releases?: number | "default";
-  /** The folders it changes, one to a prefix; no folder goes back to the site's (#2956). */
+  /** The folders it changes, one to a prefix; neither a folder nor content goes back to the site's (#2956, #3162). */
   media?: FolderBody[];
   shared_cache_seconds?: number;
 }

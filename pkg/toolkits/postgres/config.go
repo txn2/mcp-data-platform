@@ -28,6 +28,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apigwtls"
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
+	"github.com/txn2/mcp-data-platform/internal/timeoutcap"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 const (
@@ -161,6 +163,9 @@ type Config struct {
 	StatementTimeout time.Duration
 	// MaxRows caps the rows one result returns.
 	MaxRows int
+	// statementTimeoutSet and maxRowsSet are whether the configuration sets
+	// each, rather than taking its default (#3165).
+	statementTimeoutSet, maxRowsSet bool
 	// ReadOnly refuses platform.execute on this connection for every script.
 	ReadOnly bool
 	// StatementCache keeps each statement prepared on the physical
@@ -283,6 +288,10 @@ func fillRolePasswords(name string, cfg map[string]any) (map[string]any, error) 
 	return filled, nil
 }
 
+// unsetLimit is what reading a limit the configuration does not set answers;
+// Validate refuses it as a value.
+const unsetLimit = -1
+
 // ParseConfig reads a Config from the map a connection is stored as, applies
 // the defaults and validates it.
 func ParseConfig(cfg map[string]any) (Config, error) {
@@ -314,6 +323,9 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 
 		PersonaRoles:         cfgmap.StringMap(cfg, CfgKeyPersonaRoles),
 		PersonaRolePasswords: cfgmap.StringMap(cfg, CfgKeyPersonaRolePasswords),
+
+		statementTimeoutSet: cfgmap.Duration(cfg, cfgKeyStatementTimeout, unsetLimit) != unsetLimit,
+		maxRowsSet:          cfgmap.Int64(cfg, cfgKeyMaxRows, unsetLimit) != unsetLimit,
 	}
 	if err := c.Validate(); err != nil {
 		return Config{}, err
@@ -412,5 +424,29 @@ func (c Config) tlsMaterial() apigwtls.Material {
 		ClientKeyPEM:  c.ClientKeyPEM,
 		CABundlePEM:   c.CABundlePEM,
 		ErrPrefix:     errPrefix,
+	}
+}
+
+// The sources a statement limit is reported with (#3165): the connection sets
+// it, or it is the kind's default.
+const (
+	limitFromConnection = "connection"
+	limitFromDefault    = "default"
+)
+
+// limitSource is where a limit comes from.
+func limitSource(set bool) string {
+	if set {
+		return limitFromConnection
+	}
+	return limitFromDefault
+}
+
+// statementLimits are the bounds the connection puts on each statement, and
+// where each is set.
+func (c Config) statementLimits() *toolkit.StatementLimits {
+	return &toolkit.StatementLimits{
+		TimeoutSeconds: timeoutcap.WholeSeconds(c.StatementTimeout), TimeoutSource: limitSource(c.statementTimeoutSet),
+		MaxRows: c.MaxRows, MaxRowsSource: limitSource(c.maxRowsSet),
 	}
 }

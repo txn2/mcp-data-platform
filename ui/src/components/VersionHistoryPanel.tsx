@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import { truncationLabel, truncationOf } from "@/lib/truncation";
 import { type ComparePair, VersionCompareDialog, comparable, completeVersion } from "./VersionCompareDialog";
+import { VersionViewDialog } from "./VersionViewDialog";
 
 /** CompareTarget is the asset whose versions can be compared (#2600). */
 export interface CompareTarget {
@@ -17,7 +18,7 @@ interface VersionHistoryPanelProps {
   versions: AssetVersion[];
   currentVersion: number;
   isLoading: boolean;
-  /** compare turns on comparing versions; left out, or for a binary asset, the list shows none. */
+  /** compare turns on opening and comparing versions; left out, or for a binary asset, the list shows neither. */
   compare?: CompareTarget;
   /** The version readers are served (#2510), marked for the owner and editors; left out for a reader. */
   publishedVersion?: number;
@@ -32,6 +33,7 @@ export function VersionHistoryPanel({
 }: VersionHistoryPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [pair, setPair] = useState<ComparePair | null>(null);
+  const [viewed, setViewed] = useState<AssetVersion | null>(null);
   const cmp = compareState(versions, currentVersion, compare);
 
   if (isLoading) {
@@ -70,27 +72,24 @@ export function VersionHistoryPanel({
         {preview.map((v) => (
           <VersionRow key={v.id} version={v} currentVersion={currentVersion} published={!!publishedVersion && v.version === publishedVersion}>
             {cmp.canCompare && (
-              <CompareLink
-                version={v}
-                currentVersion={currentVersion}
-                previous={cmp.previous}
-                currentComplete={cmp.currentComplete}
-                onCompare={setPair}
-              />
+              <VersionActions version={v} currentVersion={currentVersion} previous={cmp.previous} currentComplete={cmp.currentComplete} onCompare={setPair} onView={setViewed} />
             )}
           </VersionRow>
         ))}
       </div>
 
       {compare && cmp.canCompare && (
-        <CompareFooter
-          compare={compare}
-          versions={versions}
-          currentVersion={currentVersion}
-          twoVersions={cmp.twoVersions}
-          pair={pair}
-          onPair={setPair}
-        />
+        <>
+          <CompareFooter
+            compare={compare}
+            versions={versions}
+            currentVersion={currentVersion}
+            twoVersions={cmp.twoVersions}
+            pair={pair}
+            onPair={setPair}
+          />
+          <Viewed compare={compare} version={viewed} currentVersion={currentVersion} currentComplete={cmp.currentComplete} onCompare={setPair} onClose={() => setViewed(null)} />
+        </>
       )}
 
       {!expanded && versions.length > 3 && (
@@ -102,24 +101,62 @@ export function VersionHistoryPanel({
   );
 }
 
-// CompareLink is a version's compare control: what changed in the current
-// version since the one before it, "Compare with current" on an older one, and
-// on a version that holds part of its content why it cannot be compared.
-function CompareLink({
-  version,
-  currentVersion,
-  previous,
-  currentComplete,
-  onCompare,
-}: {
+interface VersionActionProps {
   version: AssetVersion;
   currentVersion: number;
   previous: number;
   currentComplete: boolean;
   onCompare: (pair: ComparePair) => void;
+}
+
+// VersionActions are a version's controls: opening it (#3161) and comparing it.
+function VersionActions({ onView, ...compare }: VersionActionProps & { onView: (v: AssetVersion) => void }) {
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-3.5">
+      <Button type="button" variant="link" size="xs" className="h-auto px-0" aria-label={`View v${compare.version.version}`} onClick={() => onView(compare.version)}>
+        View
+      </Button>
+      <CompareLink {...compare} />
+    </div>
+  );
+}
+
+// Viewed is the dialog of the version opened, while one is. An older version is
+// compared with the current one when both hold all of their content.
+function Viewed({
+  compare,
+  version,
+  currentVersion,
+  currentComplete,
+  onCompare,
+  onClose,
+}: {
+  compare: CompareTarget;
+  version: AssetVersion | null;
+  currentVersion: number;
+  currentComplete: boolean;
+  onCompare: (pair: ComparePair) => void;
+  onClose: () => void;
 }) {
+  if (!version) return null;
+  const comparison = version.version !== currentVersion && currentComplete && completeVersion(version);
+  return (
+    <VersionViewDialog
+      assetId={compare.assetId}
+      assetName={compare.assetName}
+      version={version}
+      onCompare={comparison ? () => onCompare({ from: version.version, to: currentVersion }) : undefined}
+      onClose={onClose}
+    />
+  );
+}
+
+// CompareLink is a version's compare control: what changed in the current
+// version since the one before it, "Compare with current" on an older one, and
+// on a version that holds part of its content why it cannot be compared.
+function CompareLink({ version, currentVersion, previous, currentComplete, onCompare }: VersionActionProps) {
   if (!completeVersion(version)) {
-    return <div className="mt-0.5 text-muted-foreground">Cannot be compared: this version holds only part of its content.</div>;
+    return <div className="text-muted-foreground">Cannot be compared: this version holds only part of its content.</div>;
   }
   if (version.version === currentVersion) {
     if (previous === 0) return null;

@@ -256,9 +256,9 @@ function UnreadableListing({ failed, audience }: { failed: boolean; audience: Au
   );
 }
 
-/** hasFailedLastRun is the one narrowing the server cannot do. */
-function hasFailedLastRun(row: PortalScriptRow): boolean {
-  return row.last_run?.status === "failed";
+/** isFailing is the one narrowing the server cannot do: a failed last run nobody has looked at (#3170). */
+function isFailing(row: PortalScriptRow): boolean {
+  return row.last_run?.status === "failed" && !row.last_run.looked_at;
 }
 
 /**
@@ -272,7 +272,7 @@ function listingAnswer(data: ScriptListResponse | undefined, onlyFailing: boolea
   const rows = data?.data ?? [];
   return {
     rows,
-    shown: onlyFailing ? rows.filter(hasFailedLastRun) : rows,
+    shown: onlyFailing ? rows.filter(isFailing) : rows,
     total: data?.total ?? 0,
     scheduled: data?.scheduled ?? 0,
     failing: data?.failing ?? 0,
@@ -373,7 +373,7 @@ function ScriptHealth({
             onClick={onToggleFailing}
             data-testid="script-health-failing"
           >
-            {failing} failed {failing === 1 ? "its" : "their"} last run
+            {failing} failing
           </Button>
         </>
       )}

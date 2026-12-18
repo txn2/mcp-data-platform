@@ -202,10 +202,10 @@ func TestEncodeArgs(t *testing.T) {
 
 func TestTransactionControl(t *testing.T) {
 	for _, sql := range []string{"COMMIT", "  begin;", "-- note\nROLLBACK", "/* x */ end", "Abort", "(savepoint s)", "PREPARE TRANSACTION 'x'", "release s", "start transaction"} {
-		assert.Error(t, refuseTransactionControl(sql), sql)
+		assert.Error(t, pglex.RefuseControl(sql), sql)
 	}
 	for _, sql := range []string{"SELECT 1", "-- only a comment", "/* unterminated", "WITH x AS (SELECT 1) SELECT * FROM x", "commitments"} {
-		assert.NoError(t, refuseTransactionControl(sql), sql)
+		assert.NoError(t, pglex.RefuseControl(sql), sql)
 	}
 	assert.Equal(t, "", pglex.FirstWord("-- no newline"))
 }

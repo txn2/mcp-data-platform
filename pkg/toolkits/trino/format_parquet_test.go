@@ -23,7 +23,7 @@ import (
 
 func declaredOf(t *testing.T, b []byte) []string {
 	t.Helper()
-	cols, err := tableparquet.Columns(bytes.NewReader(b), int64(len(b)))
+	cols, _, err := tableparquet.Columns(bytes.NewReader(b), int64(len(b)))
 	require.NoError(t, err)
 	out := make([]string, 0, len(cols))
 	for _, c := range cols {

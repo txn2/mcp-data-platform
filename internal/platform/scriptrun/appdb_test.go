@@ -198,6 +198,10 @@ func TestHoldPageCountsTowardThePeak(t *testing.T) {
 	}
 }
 
+func (shopOnly) MaintainableTables(context.Context, string, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (shopOnly) RunMaintenance(context.Context, string, string, time.Duration, time.Duration) error {
 	return nil
 }

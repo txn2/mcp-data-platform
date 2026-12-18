@@ -109,6 +109,9 @@ type Deps struct {
 	// with an environment only people release into waits on (#2875); nil
 	// refuses such a rename to an agent.
 	RenameApprovals apprename.Approvals
+	// PortalURL is the portal's public address, for the address of a filed
+	// approval request (#3174).
+	PortalURL string
 	// Audit records each rename (#2875); nil records none.
 	Audit middleware.AuditLogger
 }
@@ -248,7 +251,7 @@ func Register(server *mcp.Server, d Deps) *appsvc.Service {
 	if svc == nil {
 		return nil
 	}
-	(&apptool.Tool{Service: svc, Bundles: Bundler(svc, d), Renamer: Renamer(svc, d)}).Register(server)
+	(&apptool.Tool{Service: svc, Bundles: Bundler(svc, d), Renamer: Renamer(svc, d), PortalURL: d.PortalURL}).Register(server)
 	return svc
 }
 

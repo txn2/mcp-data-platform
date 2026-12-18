@@ -12,7 +12,7 @@ import (
 type FailureStreak struct {
 	// Failed is how many of the most recent finished runs failed in a row,
 	// newest first, up to the window the store reads; zero when the newest
-	// finished run succeeded.
+	// finished run succeeded, or failed and was looked at (#3170).
 	Failed int
 	// SameError is how many of those, newest first, ended on the same last
 	// error line as the newest one. A failure that repeats word for word is
@@ -56,4 +56,12 @@ type LatestRun struct {
 // A script with no finished run is absent from the map.
 type FailureStreakReader interface {
 	FailureStreaks(ctx context.Context, scriptIDs []string) (map[string]FailureStreak, error)
+}
+
+// Looked is the record that somebody looked at a failed run (#3170): when,
+// who, and the note they left on what they found.
+type Looked struct {
+	At   time.Time
+	By   string
+	Note string
 }

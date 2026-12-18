@@ -34,12 +34,25 @@ func TestRealDB_EnvironmentFolders(t *testing.T) {
 	}
 	assert.Equal(t, "news/dev", served(site.EnvDev).Folder)
 	assert.Equal(t, "persona/web:news/live", served(realProd).Library())
-	assert.True(t, served(realProd).Content, "an environment's folder is content where the site's is")
+	assert.False(t, served(realProd).Content, "an environment's folder keeps its own content flag (#3162)")
+	assert.True(t, served(site.EnvDev).Content)
+	got, err := s.Get(ctx, st.ID)
+	require.NoError(t, err)
+	assert.Equal(t, site.EnvironmentFolder{Prefix: "/content/", Scope: "persona", ScopeID: "web", Folder: "news/live", Own: true}, got.Environment(realProd).Folders[0])
+	assert.True(t, got.Environment(site.EnvDev).Folders[0].Content)
+	assert.Nil(t, got.Environment(realProd).Content, "no folder it serves is content")
+	assert.NotNil(t, got.Environment(site.EnvDev).Content)
+	live.Content = true
+	require.NoError(t, s.SetEnvironmentMedia(ctx, ref, []site.Mount{live}, got.Environment(realProd).FoldersChangedAt, realOwner))
+	shared.Content = false
+	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{shared, {Prefix: "/media/", Scope: "global", Folder: "media"}}, realOwner))
+	assert.True(t, served(realProd).Content)
+	assert.False(t, served(site.EnvDev).Content)
 	require.ErrorIs(t, s.SetEnvironmentMedia(ctx, ref, nil, nil, realOwner), site.ErrFoldersMoved)
 
 	require.NoError(t, s.RenameEnvironment(ctx, st.ID, realProd, "live", realOwner))
 	assert.Equal(t, "news/live", served("live").Folder)
-	got, err := s.Get(ctx, st.ID)
+	got, err = s.Get(ctx, st.ID)
 	require.NoError(t, err)
 	require.Len(t, got.Environment("live").Media, 1)
 

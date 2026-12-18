@@ -82,6 +82,7 @@ type scratchTableList struct {
 //
 // @Summary      List every registered table this caller can see
 // @Description  Returns a page of the tables registered across every managed resource and portal asset, on the connections this caller's persona is granted; an administrator sees all of them. Each row carries the registration, its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.
+// @Description  A row carries where a conversion of its file stands (state, read_bytes, total_bytes, conversion) and why its table reads a converted copy (converted, converted_because), as the routes of one file do; sample_sql is absent until the table exists.
 // @Description  A `connection` this caller does not reach answers an empty page rather than a refusal, so the listing never confirms that a connection exists. A `kind` outside `resource`, `asset` and `webhook` is dropped rather than passed through.
 // @Tags         Tables
 // @Produce      json
@@ -131,6 +132,7 @@ func (h *Handler) listAll(w http.ResponseWriter, r *http.Request) {
 //
 // @Summary      Get one registered table
 // @Description  Returns a single registration with its fully qualified query name, a sample SELECT, whether it has fallen behind the file, the source record it was built over, and whether this caller is offered the unregister action.
+// @Description  A table that reads a converted copy of its file says so in converted and converted_because; while a conversion runs or after one failed, state, read_bytes, total_bytes and conversion say where it stands, and sample_sql is absent until the table exists.
 // @Description  A registration on a connection this caller's persona is not granted is answered as not found rather than as a denial: they cannot query the table and cannot act on it, and saying it exists would disclose a table name in a schema they have no reach into. An administrator is unrestricted.
 // @Tags         Tables
 // @Produce      json
@@ -290,12 +292,7 @@ func scratchViewOf(
 	reg tableregister.Registration, ref tableregister.SourceRef, found bool, caller tableregister.Caller,
 ) scratchTableView {
 	return scratchTableView{
-		registrationView: registrationView{
-			Registration: reg,
-			QueryTable:   reg.QualifiedName(),
-			SampleSQL:    tableregister.SampleJoinSQL(reg),
-			Stale:        reg.IsStale(ref.Bucket, ref.HeadKey),
-		},
+		registrationView: viewOf(reg, tableregister.Source{Bucket: ref.Bucket, HeadKey: ref.HeadKey}),
 		Source: scratchSource{
 			Kind:        reg.SourceKind,
 			ID:          reg.SourceID,

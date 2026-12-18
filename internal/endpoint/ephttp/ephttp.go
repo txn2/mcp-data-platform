@@ -269,7 +269,7 @@ func (h *Handler) serveIn(w http.ResponseWriter, r *http.Request, env, name, res
 	if !ok {
 		return
 	}
-	caller, ok := h.admit(w, r, t)
+	caller, ok := h.admitted(w, r, t)
 	if !ok {
 		return
 	}
@@ -323,7 +323,7 @@ func (h *Handler) routed(w http.ResponseWriter, r *http.Request, t *eprun.Target
 	}
 	// One client's limit is taken before the endpoint's, so a client past its
 	// own spends none of everyone else's.
-	if b.IPRateLimit > 0 && !h.ipLimits.allow(b.Name, b.IPRateLimit, ratelimit.Bucket(h.clientIP(r))) {
+	if b.IPRateLimit > 0 && !h.ipLimits.allow(b.Name, b.IPRateLimit, h.client(r)) {
 		h.refused(b, eprefusal.ReasonIPRateLimit)
 		tooMany(w, r, b.IPRateLimit)
 		return nil, false
@@ -426,11 +426,7 @@ func (h *Handler) authenticated(w http.ResponseWriter, r *http.Request, t *eprun
 		httpjson.WriteError(w, http.StatusForbidden, "this endpoint does not admit this caller")
 		return nil, false
 	}
-	key := caller.UserID
-	if key == "" {
-		key = caller.Email
-	}
-	if !h.callerLimits.allow(b.Name, b.CallerRateLimit, key) {
+	if !h.callerLimits.allow(b.Name, b.CallerRateLimit, callerKey(caller)) {
 		h.refused(b, eprefusal.ReasonCallerRateLimit)
 		tooMany(w, r, b.CallerRateLimit)
 		return nil, false
@@ -459,6 +455,9 @@ func (h *Handler) optional(r *http.Request, t *eprun.Target) *eprun.Caller {
 func (h *Handler) caller(r *http.Request, t *eprun.Target) (*eprun.Caller, error) {
 	if page := pageOf(r); page != nil {
 		return page.Caller(r)
+	}
+	if call := callOf(r); call != nil {
+		return call.Caller, nil
 	}
 	caller, err := h.Authenticate(r)
 	if err == nil && caller == nil && t.Form && r.Header.Get(epform.ViewerHeader) != "" {
@@ -648,6 +647,10 @@ type AppIdentity interface {
 // persona is read (#2878).
 func (h *Handler) application(w http.ResponseWriter, r *http.Request, t *eprun.Target) (*eprun.Caller, bool) {
 	b := t.Binding
+	if call := callOf(r); call != nil {
+		call.refused = ErrApplicationCallers
+		return nil, false
+	}
 	if h.Identity == nil {
 		httpjson.WriteError(w, http.StatusServiceUnavailable, noApplicationIdentity)
 		return nil, false

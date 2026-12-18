@@ -43,3 +43,16 @@ func TestObjectKeyAndDigest(t *testing.T) {
 		t.Errorf("Digest depends on order: %s %s", a, b)
 	}
 }
+
+func TestIsJunk(t *testing.T) {
+	for _, name := range []string{".DS_Store", "assets/.DS_Store", "Thumbs.db", "a/b/Thumbs.db", "__MACOSX/a/b"} {
+		if !IsJunk(name) {
+			t.Errorf("%s is taken as a file", name)
+		}
+	}
+	for _, name := range []string{"index.html", "a/__MACOSX/b", ".env", "thumbs.db"} {
+		if IsJunk(name) {
+			t.Errorf("%s is dropped", name)
+		}
+	}
+}

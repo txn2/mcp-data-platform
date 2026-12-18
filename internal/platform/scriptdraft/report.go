@@ -13,7 +13,7 @@ func Report(sc *script.Script, outcome *Outcome) map[string]any {
 	result, runErr := outcome.Result, outcome.Err
 	out := map[string]any{
 		"name": sc.Name, "run_id": outcome.RunID, "draft": true,
-		"status": "succeeded", "queries": 0, "exports": []scriptrun.ExportRecord{},
+		"status": "succeeded", "queries": 0, "exports": []exportRow{},
 		"writes": []scriptrun.WriteRecord{},
 	}
 	if outcome.Environment != "" {
@@ -80,13 +80,36 @@ func orEmptyWrites(writes []scriptrun.WriteRecord) []scriptrun.WriteRecord {
 	return writes
 }
 
-// orEmptyExports normalizes a nil export slice so the response carries a list
-// rather than null.
-func orEmptyExports(exports []scriptrun.ExportRecord) []scriptrun.ExportRecord {
-	if exports == nil {
-		return []scriptrun.ExportRecord{}
+// How much of its exports' bodies a draft's answer shows (#3169): the start of
+// each text output, and so much over all of them.
+const (
+	exportHeadBytes  = 2 << 10
+	exportHeadsBytes = 8 << 10
+)
+
+// exportRow is one export as a draft answers it: its record and, for a text
+// format, the start of its body. A binary format has neither field.
+type exportRow struct {
+	scriptrun.ExportRecord
+	Body      *string `json:"body,omitempty"`
+	Truncated *bool   `json:"truncated,omitempty"`
+}
+
+// exportRows is the draft's exports in the order the script made them, their
+// bodies held to exportHeadsBytes together; [] for none.
+func exportRows(exports []scriptrun.ExportRecord) []exportRow {
+	rows := make([]exportRow, 0, len(exports))
+	left := exportHeadsBytes
+	for _, e := range exports {
+		row := exportRow{ExportRecord: e}
+		if e.Head != nil {
+			head := e.Head.Cut(min(exportHeadBytes, left))
+			left -= len(head.Body)
+			row.Body, row.Truncated = &head.Body, &head.Truncated
+		}
+		rows = append(rows, row)
 	}
-	return exports
+	return rows
 }
 
 // orEmptyMap normalizes a nil map so the response carries an object rather
@@ -118,7 +141,7 @@ func resultFields(out map[string]any, result *scriptrun.Result) {
 	if result.StepsByFunction != nil {
 		out["steps_by_function"] = result.StepsByFunction
 	}
-	out["exports"] = orEmptyExports(result.Exports)
+	out["exports"] = exportRows(result.Exports)
 	out["writes"] = orEmptyWrites(result.Writes)
 	// A draft reports what a platform run would hand back and its last
 	// progress report, the same fields get_run carries (#1845, #1847).

@@ -352,7 +352,7 @@ var manageAssetSchemaBase = json.RawMessage(`{
     },
     "version": {
       "type": "integer",
-      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content or locate of a site folder or tree the release the previous answer named, to go on reading the same one; for capture and export the version drawn or exported, the one you are served when omitted)"
+      "description": "Version number (required for revert; for publish_version the version readers are served, the newest when omitted; for get_content, locate, outline and stats the version to read, the one you are served when omitted: a version you are not served or the asset no longer keeps is refused, naming the ones you can read; of a site folder or tree the release the previous answer named, to go on reading the same one; for capture and export the version drawn or exported, the one you are served when omitted)"
     },
     "collection_id": {
       "type": "string",
@@ -558,7 +558,7 @@ var manageTableSchema = json.RawMessage(`{
     "action": {
       "type": "string",
       "enum": ["register", "list", "unregister", "check"],
-      "description": "What to do: register the file as a table, list the registrations already over it, unregister one, or check whether a table could be registered on a connection without registering anything. list answers with table_registrations, one row per registration; the same registrations appear as tables on a search hit and a fetched document, projected for querying rather than for maintenance. A CSV that is converted to Parquet (large, gzipped, or given typed columns) is converted after register answers: the answer and list carry state converting with read_bytes of total_bytes until the table is made, and state failed with the reason if it is not. check takes connection and, optionally, table_name, and answers with the catalog and schema the table would go in, or the refusal register would give, which names the connections you can register on."
+      "description": "What to do: register the file as a table, list the registrations already over it, unregister one, or check whether a table could be registered on a connection without registering anything. list answers with table_registrations, one row per registration; the same registrations appear as tables on a search hit and a fetched document, projected for querying rather than for maintenance. A file converted to Parquet (a CSV that is large, gzipped, or given typed columns; a Parquet file storing unsigned 32- or 64-bit integers) is converted after register answers: the answer and list carry state converting with read_bytes of total_bytes until the table is made, and state failed with the reason if it is not. check takes connection and, optionally, table_name, and answers with the catalog and schema the table would go in, or the refusal register would give, which names the connections you can register on."
     },
     "reference": {
       "type": "string",

@@ -3,6 +3,9 @@ package persondecide
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,7 +90,9 @@ func TestRun_WithNoWayToAskTheRequestIsFiled(t *testing.T) {
 	assert.Zero(t, did)
 	got := text(t, res)
 	assert.Contains(t, got, "APPROVAL_REQUIRED: not done. May I do rename?")
-	assert.Contains(t, got, "Approval request apr_1 is filed")
+	assert.Contains(t, got, "Approval request apr_1 is filed, because this client does not support questions.")
+	assert.NotContains(t, got, "Accept to", "a filed request is not accepted in the client")
+	assert.NotContains(t, got, "opens at", "no address without a public one")
 	assert.Contains(t, got, "Give the person the request and the address to look at, and call again once it is approved.")
 }
 
@@ -136,7 +141,7 @@ func TestRun_ThePersonIsAskedThroughTheirClient(t *testing.T) {
 
 			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "rename", Arguments: map[string]any{}})
 			require.NoError(t, err)
-			require.Equal(t, []string{"May I do rename?"}, asked)
+			require.Equal(t, []string{"May I do rename? Accept to do it now."}, asked)
 			assert.Equal(t, !tc.done, res.IsError)
 			assert.Equal(t, map[bool]int{true: 1, false: 0}[tc.done], did)
 			assert.Empty(t, filed)
@@ -194,4 +199,96 @@ func TestRun_AnAcceptanceThatNoLongerFitsIsNotCarriedOut(t *testing.T) {
 	f.Changed = "Not done: the site changed."
 	res = f.Run(context.Background(), req, moved)
 	assert.Equal(t, "Not done: the site changed.", text(t, res))
+}
+
+// TestRun_AFiledRequestNamesItsPage: the answer carries the address that opens
+// the request, in its text and beside the error, and why it was not asked.
+func TestRun_AFiledRequestNamesItsPage(t *testing.T) {
+	did := 0
+	f := flow(new([]string))
+	f.PortalURL = "https://portal.example.com/"
+	res := f.Run(context.Background(), nil, gated(move{key: "rename"}, &did))
+	const page = "https://portal.example.com/portal/approvals/apr_1"
+	assert.Contains(t, text(t, res), "The request opens at "+page)
+	sc, ok := res.StructuredContent.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, Filed{RequestID: "apr_1", URL: page, NotAsked: "this client does not support questions"}, sc["approval"])
+	assert.Contains(t, sc, "error")
+}
+
+// TestRun_AQuestionThatFailsIsFiledSayingWhy: a client that can be asked and
+// answers with an error gets the request filed, with its error sanitized and
+// bounded.
+func TestRun_AQuestionThatFailsIsFiledSayingWhy(t *testing.T) {
+	var filed []string
+	did := 0
+	server := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "rename", InputSchema: map[string]any{"type": "object"}},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return flow(&filed).Run(ctx, req, gated(move{key: "rename"}, &did)), nil
+		})
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := server.Connect(ctx, st, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ss.Close() })
+	client := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			return nil, errors.New("window closed\n" + strings.Repeat("x", 4000))
+		},
+	})
+	cs, err := client.Connect(ctx, ct, &mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "rename", Arguments: map[string]any{}})
+	require.NoError(t, err)
+	assert.True(t, res.IsError)
+	assert.Zero(t, did)
+	assert.Equal(t, []string{"test_move:rename"}, filed)
+	got := text(t, res)
+	assert.Contains(t, got, "because the question failed in this client: ")
+	assert.Contains(t, got, "window closed")
+	assert.Less(t, len(got), 1000)
+}
+
+func TestElicit_WithNoSessionToAskOn(t *testing.T) {
+	r, why := elicit(context.Background(), &mcp.CallToolRequest{}, move{key: "x"})
+	assert.Nil(t, r)
+	assert.Equal(t, notAskedFailed, why)
+}
+
+// TestRun_AnOlderClientOnASessionlessServerIsNotCalledUnsupported: over a
+// transport that keeps no connection an older client's capabilities never
+// arrive, so the answer says why it cannot be asked and not that the client
+// supports no questions, which this one does.
+func TestRun_AnOlderClientOnASessionlessServerIsNotCalledUnsupported(t *testing.T) {
+	var filed []string
+	server := mcp.NewServer(&mcp.Implementation{Name: "s", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "rename", InputSchema: map[string]any{"type": "object"}},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			var did int
+			return flow(&filed).Run(ctx, req, gated(move{key: "rename"}, &did)), nil
+		})
+	web := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	t.Cleanup(web.Close)
+	for version, want := range map[string]string{
+		"2025-11-25": "because a client using MCP 2025-11-25 cannot be asked on this deployment; questions need MCP 2026-07-28 or later.",
+		"2026-07-28": "because this client does not support questions.",
+	} {
+		opts := &mcp.ClientOptions{}
+		if version == "2025-11-25" {
+			opts.ElicitationHandler = func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+				return &mcp.ElicitResult{Action: "accept"}, nil
+			}
+		}
+		client := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, opts)
+		cs, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: web.URL}, &mcp.ClientSessionOptions{ProtocolVersion: version})
+		require.NoError(t, err, version)
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "rename", Arguments: map[string]any{}})
+		require.NoError(t, err, version)
+		assert.Contains(t, text(t, res), want, version)
+		require.NoError(t, cs.Close())
+	}
+	assert.Len(t, filed, 2)
 }

@@ -11,6 +11,9 @@
 export interface TableColumn {
   name: string;
   type: string;
+  // stored_as is the unsigned integer the file stores the column as, when the
+  // table reads a converted copy that holds it as type (#3173).
+  stored_as?: string;
 }
 
 // TableFormat is the reader a registered table is declared with.
@@ -130,11 +133,13 @@ export interface TableRegistration {
   // (#3146).
   headerless?: boolean;
   columns_given?: boolean;
-  // converted means the table reads a Parquet copy of the CSV, made because
-  // the file is large, gzipped or given typed columns, and made again for
-  // each new version the table follows (#3147). rows is how many rows the
-  // copy a register just made holds.
+  // converted means the table reads a Parquet copy of the file, made again for
+  // each new version the table follows (#3147). converted_because is why, with
+  // names and types in backquotes: the CSV is large, gzipped or given typed
+  // columns, or the file stores unsigned integers (#3173). rows is how many
+  // rows the copy a register just made holds.
   converted?: boolean;
+  converted_because?: string;
   rows?: number;
   // state is where a conversion to Parquet stands (#3147): "converting" while
   // one runs on the platform, apart from the register that started it, with

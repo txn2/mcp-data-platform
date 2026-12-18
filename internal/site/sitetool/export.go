@@ -82,6 +82,33 @@ type Exported struct {
 	Message string `json:"message"`
 }
 
+// LinkMinter mints the download link an export answers
+// (resourcedownload.Service).
+type LinkMinter interface {
+	Mint(res *resource.Resource, expires string) (resourcedownload.Link, error)
+}
+
+// ServedCounter counts the sites serving the folder a resource is in (the
+// resource store's CountMounting).
+type ServedCounter interface {
+	CountMounting(ctx context.Context, resourceID string, limit int) (int, error)
+}
+
+// Bind gives an export the download links it answers and the check of
+// whether a site serves the folder it filed the zip in; either may be nil.
+// The serving layer binds them once it has assembled them.
+func (e *Exports) Bind(links LinkMinter, served ServedCounter) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.links, e.served = links, served
+}
+
+func (e *Exports) bound() (LinkMinter, ServedCounter) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.links, e.served
+}
+
 // LeftOut is the pages made from content folders, which an export leaves
 // out (#3093).
 type LeftOut struct {
@@ -297,11 +324,12 @@ type leftOutQuery struct {
 	rendered bool
 }
 
-// leftOut names the content folders the site's pages are made from and, for
-// the served pages, the pages q.env serves from them that the release does
-// not hold; nil for a site with no content folder.
+// leftOut names the content folders q.env's pages are made from and, for the
+// served pages, the pages it serves from them that the release does not hold;
+// nil when it has no content folder. With no environment serving the release
+// it names every environment's.
 func (e *Exports) leftOut(ctx context.Context, q leftOutQuery) *LeftOut {
-	folders := contentFolders(q.site)
+	folders := contentFolders(q.site, q.env)
 	if len(folders) == 0 {
 		return nil
 	}
@@ -342,20 +370,26 @@ func notIn(served, files []site.File) (count int, named []string) {
 	return count, named
 }
 
-// contentFolders is every folder the site or one of its environments makes
-// pages from, once each, in order.
-func contentFolders(st *site.Site) []string {
-	out := []string{}
-	add := func(mounts []site.Mount) {
-		for _, m := range mounts {
-			if m.Content && !slices.Contains(out, m.Folder) {
-				out = append(out, m.Folder)
-			}
+// contentFolders is every folder env makes pages from, once each, in order;
+// for "", every one the site or any of its environments does.
+func contentFolders(st *site.Site, env string) []string {
+	var mounts []site.Mount
+	if env == "" {
+		mounts = st.Media
+	}
+	for _, e := range st.Environments {
+		if env != "" && e.Name != env {
+			continue
+		}
+		for _, f := range st.FoldersOf(e.Name) {
+			mounts = append(mounts, site.Mount{Folder: f.Folder, Content: f.Content})
 		}
 	}
-	add(st.Media)
-	for _, e := range st.Environments {
-		add(e.Media)
+	out := []string{}
+	for _, m := range mounts {
+		if m.Content && !slices.Contains(out, m.Folder) {
+			out = append(out, m.Folder)
+		}
 	}
 	return out
 }

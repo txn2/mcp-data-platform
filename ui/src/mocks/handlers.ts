@@ -1851,6 +1851,10 @@ export const handlers = [
         config: { host: "shop-db.internal", port: 5432, database: "shop", user: "shop_app", password: "[REDACTED]" },
         created_by: "sarah.chen@example.com",
         updated_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+        statement_timeout_seconds: 30,
+        statement_timeout_source: "default",
+        max_rows: 1000,
+        max_rows_source: "default",
       },
       {
         kind: "trino",

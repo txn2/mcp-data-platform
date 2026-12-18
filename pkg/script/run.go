@@ -268,6 +268,10 @@ type Run struct {
 	// Cause is why a failed run failed, one of the runstate.Cause* values,
 	// and empty on every other status (#1859).
 	Cause string `json:"cause,omitempty"`
+	// Looked is who looked at a failed run, when, and what they found
+	// (#3170), nil while nobody has. Each surface that shows a run decides
+	// who reads the note.
+	Looked *runstate.Looked `json:"-"`
 	// Reclaimed is set on a run a Claim took over from a worker whose lease
 	// expired, for the worker to count; it is not stored.
 	Reclaimed bool `json:"-"`

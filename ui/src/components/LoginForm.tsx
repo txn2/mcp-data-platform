@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const DEFAULT_PORTAL_TAGLINE = "Sign in to access the platform.";
+const APPROVAL_TAGLINE = "Sign in to open this approval request.";
 const DEFAULT_OIDC_BUTTON_LABEL = "Sign in with OIDC";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -25,6 +26,11 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 // that sends sign-in straight to the identity provider (#2242).
 function apiKeyLoginRequested(): boolean {
   return new URLSearchParams(window.location.search).get("login") === "api_key";
+}
+
+/** Whether the page signed out of is one approval request (#3174): the address an agent or an email hands a person. */
+function openingApproval(): boolean {
+  return /^\/portal\/approvals\/[^/]+\/?$/.test(window.location.pathname);
 }
 
 function getAuthError(): string | null {
@@ -53,7 +59,7 @@ export function LoginForm() {
   const isDark = useResolvedDark();
 
   const { portalTitle } = usePortalTitle();
-  const portalTagline = branding?.portal_tagline || DEFAULT_PORTAL_TAGLINE;
+  const portalTagline = openingApproval() ? APPROVAL_TAGLINE : branding?.portal_tagline || DEFAULT_PORTAL_TAGLINE;
   const oidcButtonLabel = branding?.oidc_button_label || DEFAULT_OIDC_BUTTON_LABEL;
   const portalLogo = resolvePortalLogo(branding ?? undefined, isDark);
   const oidcEnabled = branding?.oidc_enabled ?? false;
