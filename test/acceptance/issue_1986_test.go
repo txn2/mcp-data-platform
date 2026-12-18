@@ -289,8 +289,16 @@ func TestIssue1986_RunScriptWhileAScheduledRunIsOpenIsRefused(t *testing.T) {
 			t.Errorf("the refusal %q does not say %q", text, want)
 		}
 	}
-	if n := len(runs1986(t, c, name)); n != 1 {
-		t.Errorf("the script has %d runs, want only the scheduled one", n)
+	// The every-minute schedule's next fire can land while the held run is
+	// open; it is recorded as skipped_overlap, by design, and queues nothing.
+	queued := 0
+	for _, r := range runs1986(t, c, name) {
+		if r["status"] != "skipped_overlap" {
+			queued++
+		}
+	}
+	if queued != 1 {
+		t.Errorf("the script has %d runs besides overlap skips, want only the scheduled one", queued)
 	}
 }
 

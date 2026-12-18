@@ -51,6 +51,7 @@ function serve(): SentRequest[] {
 const row = (host: string) => screen.getByText(host).closest("tr")!;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   cleanup();
 });
@@ -62,6 +63,9 @@ describe("the Domains tab's Certificate column (#3114)", () => {
   });
 
   it("shows each state the way the domain serves it", () => {
+    // "2 hours ago" reads as yesterday between midnight and 2 a.m., so the clock is held at noon.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 0));
     renderWithQuery(
       <SiteDomainsTab
         site={site([
